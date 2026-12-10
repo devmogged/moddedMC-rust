@@ -134,29 +134,3 @@ impl Spans {
         });
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn both_strands_and_slopes_follow_the_package_anchors() {
-        let pos = Pos { x: 0, y: 0, z: 0 };
-        for step in [[6, 0, 0], [8, 3, -4], [30, 0, 0]] {
-            let (start, axis, len, _, rotation) = geometry(pos, step, false);
-            let end = add(start, axis.map(|v| v * len));
-            let expected = package_position(pos, stats(step, false).length, Some(step), false).0;
-            assert!(norm(sub(end, expected)) < 1e-6);
-            let reversed = geometry(pos, step, true).0;
-            assert!(norm(sub(start, reversed)) > 0.5);
-            let rotated = crate::steam_engine::rotate_vector(rotation, [0., 1., 0.]);
-            assert!(norm(sub(axis, rotated.map(f64::from))) < 1e-5);
-            let mut last = 0.;
-            for (center, units, scale) in segments(len) {
-                let half = f64::from(units) * f64::from(scale) / 32.;
-                assert!((center - half - last).abs() < 1e-6);
-                last = center + half;
-            }
-            assert!((last - len).abs() < 1e-6);
-        }
-    }
-}

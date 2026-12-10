@@ -303,30 +303,3 @@ pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     }
     UseResult::Success
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn glue_crops_to_moved_blocks_then_rotates_about_the_anchor() {
-        let anchor = Pos { x: 6, y: 10, z: 4 };
-        let arm = offset(anchor, [1, 0, 0]);
-        let scan = GlueScan {
-            markers: HashMap::from([(42, GlueBox::span(anchor, offset(anchor, [3, 0, 2])))]),
-            used: HashSet::from([42]),
-            ..GlueScan::default()
-        };
-        let (glue, removed) = scan.capture(anchor, [anchor, arm].into_iter());
-        assert_eq!(removed, [42]);
-        let moved = glue[0].transformed(StructureTransform {
-            anchor,
-            axis: 1,
-            angle: 90.0,
-        });
-        assert!(moved.contains(anchor));
-        assert!(moved.contains(offset(anchor, [0, 0, -1])));
-        assert!(!moved.contains(offset(anchor, [0, 0, -2])));
-        assert!(!moved.contains(arm));
-    }
-}

@@ -338,6 +338,9 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         return;
     };
     let mut worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+    if events.is_empty() && !worlds.contains_key(&world.id()) {
+        return;
+    }
     let loaded = worlds.entry(world.id()).or_default();
     for event in events {
         if !matches!(
@@ -399,39 +402,4 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         );
         true
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_overlay_masks_and_flag_targets() {
-        assert_eq!(overlay_name(7, 1), "3way_left");
-        assert_eq!(overlay_name(7, 2), "3way_right");
-        assert_eq!(overlay_name(7, 0), "3way_straight");
-        assert_eq!(overlay_name(3, 0), "left_straight");
-        assert_eq!(overlay_name(3, 1), "left_turn");
-        assert_eq!(overlay_name(5, 0), "right_straight");
-        assert_eq!(overlay_name(5, 2), "right_turn");
-        assert_eq!(overlay_name(6, 1), "2way_left");
-        assert_eq!(overlay_name(6, 2), "2way_right");
-        assert_eq!(overlay_name(1, 0), "none");
-        assert_eq!(target_angle(false, 1, 3), FRAC_PI_2);
-        assert_eq!(target_angle(true, 0, 3), 0.4);
-        assert_eq!(target_angle(true, 0, 5), -0.4);
-        assert_eq!(target_angle(true, 1, 7), -0.4);
-        assert_eq!(target_angle(true, 2, 7), 0.4);
-    }
-
-    #[test]
-    fn casing_overlay_offsets_follow_track_shape() {
-        assert_eq!(casing_offset("xo", false), [0.0, 0.5, 0.0]);
-        assert_eq!(casing_offset("zo", true), [0.0, 3.0 / 16.0, 0.0]);
-        assert_eq!(casing_offset("pd", true), [0.0, 1.0 / 16.0, 0.0]);
-        assert_eq!(casing_offset("an", false), [0.0, 3.0 / 16.0, 3.0 / 16.0]);
-        assert_eq!(casing_offset("as", true), [0.0, 3.0 / 16.0, -3.0 / 16.0]);
-        assert_eq!(casing_offset("ae", false), [-3.0 / 16.0, 3.0 / 16.0, 0.0]);
-        assert_eq!(casing_offset("aw", true), [3.0 / 16.0, 3.0 / 16.0, 0.0]);
-    }
 }

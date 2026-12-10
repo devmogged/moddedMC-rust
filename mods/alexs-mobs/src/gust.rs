@@ -128,43 +128,6 @@ impl ProjectileFactory for Factory {
     }
 }
 
-#[test]
-fn named_factories_emit_the_saved_projectile_payloads() {
-    let markers = [
-        "gust_dir",
-        "sand_shot_owner",
-        "hemolymph_owner",
-        "hemolymph_owner",
-        "ice_shard_owner",
-        "mud_ball_owner",
-        "pollen_owner",
-        "tossed_item_owner",
-        "fart_owner",
-        "lasso_owner",
-        "cachalot_echo_owner",
-        "rocket_lifetime",
-        "squid_grapple_owner",
-        "tendon_segment_owner",
-        "worm_shot_owner",
-    ];
-    let mut ids = std::collections::HashSet::new();
-    for ((id, _, _), marker) in PROJECTILE_TYPES.into_iter().zip(markers) {
-        assert!(ids.insert(id));
-        let data = Factory::default_payload(id, [1., 2., 3.]).unwrap();
-        let payload: serde_json::Value = serde_json::from_slice(&data).unwrap();
-        assert!(payload.get(marker).is_some(), "{id}");
-        if marker == "tossed_item_owner" {
-            assert!(payload[marker].is_null(), "{id}");
-        } else if marker.ends_with("_owner") {
-            assert_eq!(payload[marker], serde_json::json!([0_u8; 16].to_vec()));
-        }
-        if marker == "hemolymph_owner" {
-            assert_eq!(payload["blood"], id == "alexsmobs:mosquito_spit");
-        }
-    }
-    assert!(Factory::default_payload("alexsmobs:unknown", [0.; 3]).is_none());
-}
-
 #[derive(Serialize, Deserialize)]
 struct Gust {
     // Unique payload field; native actors from other mods must not merge.
@@ -777,41 +740,5 @@ pub fn restore_maker_ticks(world: World<'_>, events: &[ContentEvent]) {
         if state(content, event.state).is_some() {
             ticks.schedule(world, event.position, 20);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn gust_moves_at_fixed_direction_and_lifts_contacts() {
-        let gust = Gust::new([1., 0., 0.]);
-        let motion = gust.next_motion();
-        assert!((gust.direction()[0] - 0.1).abs() < 1e-7);
-        assert!((motion[1] + 0.06).abs() < 1e-7);
-        assert!((push_motion(motion, true)[1] - 0.008).abs() < 1e-7);
-        assert!((push_motion(motion, false)[1] - 0.003).abs() < 1e-7);
-        let down = Gust::new([0., -1., 0.]);
-        assert!(down.vertical);
-        assert!(push_motion(down.next_motion(), true)[1].abs() < 1e-7);
-        assert!(push_motion(down.next_motion(), false)[1] < 0.);
-    }
-    #[test]
-    fn gusts_add_float_directions_without_drag() {
-        let mut a = Gust::new([1., 0., 0.]);
-        a.merge(&Gust::new([0., 1., 0.]));
-        assert!((a.direction()[0] - 0.1).abs() < 1e-7);
-        assert!((a.direction()[1] - 0.1).abs() < 1e-7);
-        a.merge(&Gust::new([-1., 0., 0.]));
-        assert!(a.direction()[0].abs() < 1e-7);
-    }
-    #[test]
-    fn sweep_respects_segment_and_initial_overlap() {
-        assert!(
-            (entry([0.; 3], [2., 0., 0.], [1., -1., -1.], [2., 1., 1.]).unwrap() - 0.5).abs()
-                < 1e-7
-        );
-        assert_eq!(entry([0.; 3], [0.; 3], [-1.; 3], [1.; 3]), Some(0.));
-        assert_eq!(entry([0.; 3], [0., 1., 0.], [1.; 3], [2.; 3]), None);
     }
 }

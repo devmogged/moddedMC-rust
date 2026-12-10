@@ -47,8 +47,9 @@ Run this scenario on disposable worlds using the verified subject and bot from t
 
 ```powershell
 $scenario = 'tests/scenarios/survival-mushroom-spawn-distribution.txt'
-$common = @('-Scenario', $scenario, '-BotExe', "$binaries/moddedmc-bot.exe", '-Seed', 12345,
-    '-ViewDistance', 8, '-SimulationDistance', 8, '-Fresh', '-Keep', '-Compression', '-NoCache')
+$common = @{ Scenario = $scenario; BotExe = "$binaries/moddedmc-bot.exe"; Seed = 12345;
+    ViewDistance = 8; SimulationDistance = 8; Fresh = $true; Keep = $true;
+    Compression = $true; NoCache = $true }
 & scripts/scenario.ps1 @common -Exe "$binaries/pack-dev.exe" -RunDir run/e5-native -Port 28392
 & scripts/scenario.ps1 @common -Exe "$binaries/pack-dev.exe" -RunDir run/e5-full -Port 28388 -ModsDirectory $mods
 $java = (Get-Command java).Source
@@ -89,9 +90,145 @@ Desert Parched were observed in every nighttime window on all three runtimes. De
 
 The fixtures use published shared-server manifest `490ea8dc4d3dceb0` (source `679afe114161bccdb26738bc83bffbaebf532374`), the same server, bot, Java jar and 33-package hashes as the Mushroom Fields test above. The subject advanced 2,400 ticks per window and Java 2,401; both full-pack boots loaded 33 mods (Plains 4.6517295 s, Desert 3.6525537 s). Tracked scenario SHA-256 at execution: Plains `E57803CB770F6793BDF430DE8730A471DAC6D35F4A09E21558D5301C066405E2`, Desert `B5803ECE049AF50E235B22454A9EC696549B8F3FF5EE590FF203740F657D98FD`. Raw per-species snapshots and input evidence are retained in the survival worktree at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`plains-final-*.log`, `desert-final-*.log`). This is server-side eligibility and sampled population evidence on the recorded build; aquatic, ambient, additional dimension and structure spawn pools, broader behavior, and current-main runtime revalidation remain open in #2679 and #2722.
 
+### Ocean, underground water and ambient spawn pools
+
+The [ocean distribution scenario](../tests/scenarios/survival-ocean-spawn-distribution.txt) uses the normal Overworld noise generator with a fixed ocean biome and seed 12345. It verifies water at Y=59 and Y=62 and air above the surface at four cardinal points, before sampling a 128-block radius from a creative observer on a single glass block at (0.5, 64, 0.5). Run the three commands above with this scenario and fresh distinct run directories. It observes three independent 2,400-tick windows at fixed midnight, clearing entities with spawning disabled between windows and subtracting positively identified mod carriers. A tagged native cod verifies the counter and is removed before natural spawning.
+
+The fixture requires positive aggregate cod, surface water creature (squid, dolphin or nautilus), glow squid and bat populations. It rejects native salmon, tropical fish, pufferfish, axolotls, turtles, cows, sheep and pigs in this ocean biome. Drowned, guardians, elder guardians and chickens are observations because local structures, cave conditions or jockeys can affect their presence. Rare individual species are not required in every window.
+
+All three final executions passed on 2026-12-10. Sums of three population snapshots:
+
+| Runtime | Cod | Squid | Dolphin | Nautilus | Glow squid | Bat | Drowned | Custom mobs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Java 26.3 | 61 | 3 | 3 | 11 | 18 | 45 | 1 | 0 |
+| Native subject | 74 | 3 | 2 | 12 | 17 | 47 | 1 | 0 |
+| 33-mod subject | 29 | 6 | 2 | 10 | 22 | 47 | 1 | 40 |
+
+All four positive aggregate assertions and all strict absence assertions passed. Earlier noise-world runs without the additional ambient aggregate gates also passed (cod 71/69/34 and surface water creatures 16/20/17 for Java/native/full). The final subject tick endpoints advanced exactly 2,400 per window and Java 2,401. The full pack loaded 33 mods in 3.3440402 s, with all 33 archive hashes unchanged after execution. Modded counts include competition from custom mobs and are observations rather than exact spawn-rate parity.
+
+Published shared manifest `51aee3f0db6e8165`, source `9cc093ee30731701c2511515d20084b6a1995058`, server SHA-256 `16103E480121285F09469FDD62D0920FB1F7CC2F771DB57BB3E6D8DDDCF4226D`, bot SHA-256 `ED2E3A5717EA2E454637854972E136F4E182D6A70EB36D3DB10DCC8EDA8CF6D2`, Java jar SHA-256 `D052F14D7A173734FBA553711E5B570162E2F2A313267EE31A21B975A679BE64`. Tracked final scenario SHA-256 `B6BF5F20717352361AE9271EBF1BF74C7889142A598B3209F51E279C3DD5272E`. Raw logs, both diagnostic versions, final scenario, dimension data and input hashes are retained in the survival worktree at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`ocean-final-*.log`, `ocean-final-scenario.txt`, `ocean-server-manifest.json`, `ocean-mods.sha256`). This is server-side population evidence on the recorded published build, not a fresh build of later main or a graphical run. Warm and cold ocean species, other dimensions and structure pools, and mob behavior remain open for #2679 and #2722.
+
+The preceding flat-water diagnostic exposed a distinct generator discrepancy ([#3043](https://github.com/devmogged/moddedMC-rust/issues/3043)): with the same water layer at Y=50..62, Java produced zero aquatic mobs across all three windows, whereas the subject produced 67 cod, 17 surface water creatures and 20 drowned. Java's `FlatLevelSource.getSeaLevel()` returns -63; the subject's world initialization falls back to dimension noise settings for a flat generator. The final control uses noise terrain to avoid that mismatch. Neither the flat-world issue nor exact spawn-rate parity is claimed fixed.
+
+### Warm and cold ocean spawn pools
+
+The [warm ocean](../tests/scenarios/survival-warm-ocean-spawn-distribution.txt) and [cold ocean](../tests/scenarios/survival-cold-ocean-spawn-distribution.txt) fixtures use the same noise-generator control, native counting check and three independent 2,400-tick windows. The official Java 26.3 biome data (`minecraft:gameplay/natural_mob_spawns`) defines pufferfish and tropical fish in warm oceans and cod and salmon in cold oceans. The cold ocean surface water pool contains squid and nautilus but no dolphin. Both scenarios require their two native fish types, surface water creatures, glow squid and bats in aggregate, and zero incompatible native species in every snapshot. Run the three commands above with either scenario and fresh distinct run directories.
+
+All six executions passed on 2026-12-10. Sums of three population snapshots:
+
+| Biome / runtime | Cod | Salmon | Pufferfish | Tropical fish | Squid | Dolphin | Nautilus | Glow squid | Bat | Drowned | Custom mobs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Warm / Java | 0 | 0 | 14 | 56 | 20 | 0 | 0 | 20 | 49 | 2 | 0 |
+| Warm / native subject | 0 | 0 | 7 | 58 | 16 | 1 | 1 | 20 | 45 | 0 | 0 |
+| Warm / 33-mod subject | 0 | 0 | 6 | 57 | 9 | 0 | 1 | 22 | 45 | 0 | 7 |
+| Cold / Java | 44 | 24 | 0 | 0 | 13 | 0 | 4 | 22 | 45 | 1 | 0 |
+| Cold / native subject | 56 | 12 | 0 | 0 | 15 | 0 | 3 | 18 | 45 | 1 | 0 |
+| Cold / 33-mod subject | 38 | 26 | 0 | 0 | 6 | 0 | 1 | 19 | 45 | 1 | 11 |
+
+All five positive aggregate checks and strict absence checks passed in each run. The individual warm-ocean dolphin and nautilus counts are small, and the Java snapshots do not establish their absence as a rule. Tick endpoints advanced 2,400 per subject window and 2,401 per Java window. Both full-pack runs loaded all 33 packages (warm 4.026287 s, cold 4.2070617 s), with all archive and binary hashes unchanged. The runtime manifest, server, bot, Java jar and archive hashes match the preceding ordinary-ocean control. Tracked scenario SHA-256: warm `C154D4EDD750876C0BF7AB0D7031D8234DFD141F2BF7E4C17C46D1F71C2A30CD`, cold `9BF507B49C52C0D2A92C417838094CBFC3C2E25E2626B9058408ED2EEEAB6F88`. Raw scenario and console logs, fixture copies and the official biome pool summary are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/` (`warm-ocean-*`, `cold-ocean-*`, `ocean-temperature-results.jsonl`). This extends server-side eligibility coverage on the recorded build, not exact spawn-rate or graphical parity. Frozen oceans, other biome/dimension pools, structures and mob behaviors remain open.
+
+### Nether Wastes and Warped Forest spawn pools
+
+The [Nether Wastes](../tests/scenarios/survival-nether-wastes-spawn-distribution.txt) and [Warped Forest](../tests/scenarios/survival-warped-forest-spawn-distribution.txt) scenarios use the vanilla Nether noise settings with fixed biome sources and seed 12345. Four cardinal biome checks and a dimension-aware creative observer check precede the native counter control. Only the small glass observation chamber at (0.5, 64, 0.5) is constructed; the sampled terrain is generated. Commands explicitly target the Nether, and three independent 2,400-tick windows count native and custom entities separately within 128 blocks. Run the three commands above with either scenario and fresh distinct run directories.
+
+The Java 26.3 biome pools include zombified piglins and piglins in Nether Wastes and endermen as the ordinary Warped Forest monster. Both include striders. The fixtures require the common native monster groups in aggregate, exclude hoglins and sampled overworld species, and additionally exclude piglins and ghasts in Warped Forest. Other Nether mobs are recorded rather than rejected because structures and secondary spawns can contribute to the population.
+
+All six runs passed on 2026-12-10. Sums of three population snapshots:
+
+| Biome / runtime | Zombified piglin | Piglin | Enderman | Ghast | Magma cube | Strider | Custom entities |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Wastes / Java | 182 | 30 | 0 | 0 | 2 | 32 | 0 |
+| Wastes / native subject | 175 | 33 | 2 | 1 | 0 | 34 | 0 |
+| Wastes / 33-mod subject | 193 | 10 | 0 | 2 | 0 | 21 | 7 |
+| Warped / Java | 1 | 0 | 124 | 0 | 0 | 32 | 0 |
+| Warped / native subject | 1 | 0 | 100 | 0 | 0 | 35 | 0 |
+| Warped / 33-mod subject | 0 | 0 | 85 | 0 | 0 | 16 | 1,710 |
+
+All native positive and absence assertions passed. Native striders were observed in every window on all three runtimes. No sampled hoglins, skeletons, blazes, wither skeletons, zombies, creepers, spiders, cows or bats occurred. The single native zombified piglin in Warped Forest occurred in both Java and native subject samples. The full-pack Warped Forest custom-entity counts (579, 572, 559) include 521/514/506 Alex's Mobs bone serpent body segments, 51/53/50 serpent heads, 7/5/2 warped toads and one laviathan in the third window. Thus the total is not a population of 1,710 independent mobs. The mod's source registers bone serpents in Nether biomes as monsters with a separate body chain; this does not establish Java-mod spawn-rate parity.
+
+Both full-pack boots loaded all 33 archives (Wastes 4.2795317 s, Warped 4.6297781 s), with every source archive hash unchanged. Tick endpoints advanced 2,400 on the subject and 2,401 on Java. The subject manifest `51aee3f0db6e8165`, source, binary and Java jar hashes match the ordinary-ocean control. Tracked scenario SHA-256: Wastes `CFBF9E9E04A93E3EF1DF82A7A19621BEA02F660C5ADC4104C26C8562988BCCBF`, Warped `87E0DAE832B03A691D4722323C53F3904043F58CDA7DFE14585CD01D30A85E13`. Exact scenario, fixture, official biome pool summary, raw logs and logical custom-entity breakdown are retained at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`nether-wastes-*`, `warped-forest-*`, `nether-distribution-results.jsonl`, `nether-java-pools.txt`). This is server-side population evidence on the recorded published build; the remaining Nether biomes, End, structure pools, broader behaviors and current-main runtime validation remain open.
+
+### Crimson Forest, Soul Sand Valley and Basalt Deltas spawn pools
+
+The [Crimson Forest](../tests/scenarios/survival-crimson-forest-spawn-distribution.txt), [Soul Sand Valley](../tests/scenarios/survival-soul-sand-valley-spawn-distribution.txt) and [Basalt Deltas](../tests/scenarios/survival-basalt-deltas-spawn-distribution.txt) scenarios use the same fixed-biome Nether noise control, dimension-aware observer and native counter checks. The Java 26.3 pools define piglins and hoglins in Crimson Forest, skeletons, ghasts and endermen in Soul Sand Valley, and magma cubes and ghasts in Basalt Deltas; all three contain striders. The scenarios require the common native groups (piglin and hoglin, skeleton, or magma cube respectively) across three independent windows and exclude incompatible native groups. Other possible secondary or structure spawns are observations.
+
+All nine runs passed on 2026-12-10. Sums of three population snapshots:
+
+| Biome / runtime | Zombified piglin | Piglin | Hoglin | Enderman | Skeleton | Ghast | Magma cube | Strider | Custom entities |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Crimson / Java | 21 | 114 | 79 | 0 | 0 | 0 | 0 | 39 | 0 |
+| Crimson / native | 20 | 153 | 50 | 0 | 0 | 0 | 0 | 34 | 0 |
+| Crimson / 33-mod | 19 | 73 | 43 | 0 | 0 | 0 | 0 | 29 | 109 |
+| Soul Sand / Java | 2 | 0 | 0 | 2 | 92 | 1 | 0 | 12 | 0 |
+| Soul Sand / native | 0 | 0 | 0 | 4 | 89 | 2 | 0 | 13 | 0 |
+| Soul Sand / 33-mod | 0 | 0 | 0 | 2 | 76 | 3 | 0 | 10 | 175 |
+| Basalt / Java | 0 | 0 | 0 | 0 | 0 | 3 | 211 | 28 | 0 |
+| Basalt / native | 1 | 0 | 0 | 0 | 0 | 1 | 209 | 35 | 0 |
+| Basalt / 33-mod | 0 | 0 | 0 | 0 | 0 | 0 | 141 | 27 | 73 |
+
+All native presence/absence gates passed. Rare ghasts and zombified piglins are sampled observations, not guaranteed rates. The Crimson custom observations include 76 crimson mosquitoes, three bone serpent heads, 29 segments and one laviathan; Soul Sand includes 98 soul vultures, six heads and 71 segments; Basalt includes 69 straddlers, three laviathans and one stradpole. These totals separate custom identities from native counts and include body segments where applicable. The three full-pack boots loaded all 33 mods in 3.3878903 s, 3.4275456 s and 3.3743969 s respectively. All archive and binary hashes remained unchanged; subject tick windows advanced 2,400 and Java 2,401. The published runtime manifest `51aee3f0db6e8165` matches the preceding Nether comparison. Scenario SHA-256: Crimson `28E210F5DF6A4F63C10E786E7372E5050402969C6A608E55710ABF109D780472`, Soul Sand `16A5C5F43B99A3E6D2EB19174F87B1146667104E67F9F3065B85D37C79688DDB`, Basalt `11FD1B70045F9FEFA38AF48CC0FCA6153FAF5BDAE78E8F6C6F464CEAE9618240`. The survival worktree retains the nine raw scenario and console logs, fixture copies, Java pool summary, exact custom identities and results at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`crimson-forest-*`, `soul-sand-valley-*`, `basalt-deltas-*`, `nether-variant-results.jsonl`, `nether-variant-java-pools.txt`, `nether-variant-logical-identities.txt`). All five Nether biomes now have sampled server-side distribution evidence; exact Java-mod rates, End and structure pools, wider behavior, fresh current-main runtime and graphical parity are not established by these runs.
+
+### End Highlands spawn pool
+
+The [End Highlands scenario](../tests/scenarios/survival-end-highlands-spawn-distribution.txt) uses vanilla End noise settings, a fixed highlands biome source, and seed 12345. It observes generated outer-island terrain at (2032.5, 80, -271.5), with four biome checks, a generated End Stone surface check, a native counter control and a small glass observer chamber. Three 2,400-tick windows clear custom entities and endermen but retain native shulkers and other generated structure entities. Run the same three comparison commands above with this scenario and fresh distinct run directories.
+
+All three runs passed on 2026-12-10. Population snapshots within 128 blocks:
+
+| Runtime | Native endermen | Native shulkers | Custom entities |
+| --- | --- | --- | --- |
+| Java 26.3 | 37, 38, 37 | 35, 35, 35 | 0, 0, 0 |
+| Native subject | 60, 63, 63 | 12, 8, 8 | 0, 0, 0 |
+| Full pack | 51, 52, 61 | 9, 8, 8 | 41, 42, 26 |
+
+Every native enderman presence and incompatible native species exclusion gate passed. No native endermites were observed. The custom observations comprised 48 cosmic cod, 23 mimicubes, 33 choruslings, four endergrades and one cosmaw. The full pack loaded all 33 verified archives in 3.0192834 s. Subject tick windows advanced 2,400; Java advanced 2,401. Archive, server, bot and Java jar hashes were unchanged, matching runtime manifest `51aee3f0db6e8165`. Scenario SHA-256: `A1A32B6D6163482738768118F8E9B02F104153A543C88DC2E8B72CF842009513`. Raw logs and fixture copies are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/` (`end-highlands-*`).
+
+The shulker count difference is tracked separately in [#3058](https://github.com/devmogged/moddedMC-rust/issues/3058). A follow-up with the normal generated End, no biome override, natural spawning disabled, and the observer at (2032.5, 120, -271.5) found 35 shulkers initially on each runtime. After tagging them and sprinting 2,400 ticks, Java retained all 35 both locally and by dimension-wide tag count; the subject retained seven by both counts. Restart preserved the respective 35 and seven, and the generated Elytra item frame remained present on both. Every observed initial and surviving native shulker had 30 health. This isolates loss from the loaded population after generation, not a demonstrated cause of death or unload. Diagnostic scenario SHA-256 `482A39A4BCCB6D382A74D990EF98CD27D395448FE65CC587C28B64DCEEC1BC8B`, retained with raw logs as `end-city-diagnostic.txt`, `end-city-java.log` and `end-city-native.log` in the same evidence directory. Exact natural spawn rates, structure lifecycle parity, current-main runtime validation and graphical parity are not established. Other End biome pools, structure-specific populations and broader mob behavior remain open.
+
+### Naturally generated Nether fortress spawn pool
+
+The [fortress population scenario](../tests/scenarios/survival-fortress-spawn-distribution.txt) uses normal Nether generation, seed 12345, the located fortress at (112, 672), and its generated spawner block at (117, 75, 681). The creative observer is at (112.5, 100, 672.5), with view and simulation distance eight. No structure placement or biome override is used. Three independent 2,400-tick windows sample populations within 128 blocks, after a native wither-skeleton counter control. The generated spawner is left intact, so blaze counts cannot distinguish spawner output from natural spawning. Native wither skeletons demonstrate the structure-specific natural pool.
+
+All three executions passed on 2026-12-10. Population snapshots:
+
+| Runtime | Native wither skeletons | Native skeletons | Native blazes | Native zombified piglins | Native endermen | Custom entities |
+| --- | --- | --- | --- | --- | --- | --- |
+| Java 26.3 | 15, 6, 4 | 1, 0, 2 | 13, 4, 7 | 19, 35, 36 | 23, 35, 31 | 0, 0, 0 |
+| Native subject | 7, 8, 1 | 2, 3, 3 | 11, 7, 9 | 23, 22, 30 | 26, 26, 26 | 0, 0, 0 |
+| Full pack | 8, 10, 7 | 1, 4, 3 | 7, 7, 12 | 32, 22, 26 | 8, 9, 9 | 32, 58, 20 |
+
+All wither-skeleton aggregate presence and incompatible native species exclusion gates passed; no sampled native zombies, creepers, cows or bats appeared. The full-pack custom observations included ten bone serpent heads, 83 segments, eleven crimson mosquitoes, four warped toads, one dropbear and one laviathan. The full pack loaded all 33 verified archives in 4.7205893 s; archive and binary hashes remained unchanged. Tick windows advanced 2,400 on the subject and 2,401 on Java. Runtime manifest `51aee3f0db6e8165` matches the preceding End comparison. Scenario SHA-256: `1C0BBA3E738A8A90A60FAAF9F17ECFFB191DD85938585E64B9FF85B78BF3D352`. Raw logs and the scenario copy are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/` (`fortress-*`). These samples establish eligible native structure spawns, not exact spawn rates or structure layout parity; neighboring biome populations also contribute to the radius.
+
+### Generated ocean monument and pillager outpost populations
+
+The [monument population scenario](../tests/scenarios/survival-monument-spawn-distribution.txt) uses normal Overworld generation, seed 12345, the located monument at (1760, -1360), and a creative observer at (1760.5, 70, -1359.5). Both reference and subject found three generated Elder Guardians initially. Three 2,400-tick windows clear regular Guardians and positively identified custom entities while retaining Elder Guardians; surrounding populations are observations. Native Guardian aggregate presence is the required gate. All three runs passed on 2026-12-10:
+
+| Runtime | Native Guardians | Elder Guardians | Salmon | Drowned | Custom entities |
+| --- | --- | --- | --- | --- | --- |
+| Java 26.3 | 26, 24, 35 | 3, 3, 3 | 24, 22, 20 | 4, 4, 4 | 0, 0, 0 |
+| Native subject | 65, 57, 57 | 2, 2, 2 | 21, 20, 21 | 4, 4, 4 | 0, 0, 0 |
+| Full pack | 5, 15, 9 | 2, 2, 2 | 19, 20, 18 | 5, 5, 5 | 10, 17, 17 |
+
+The subject's Elder Guardian count drops from three to two despite no explicit Elder Guardian removal. This is tracked in [#3063](https://github.com/devmogged/moddedMC-rust/issues/3063), separately from the passing natural Guardian gate. The full pack loaded 33 packages in 5.4559677 s. Scenario SHA-256 `5AFD4C4679C80838C766C630621F0415F5377CFA7F8F45616675E33131146E4A`; exact scenario and logs retained as `monument-*` in the evidence directory.
+
+The outpost diagnostic located the same structure at (272, -960) on Java and native Rust. The native counting control passed, followed by three population windows at (272.5, 90, -959.5). With ordinary advancing time, Java native Pillagers were 3/2/3, native subject 1/4/0, full pack 0/0/0. At fixed noon they were 4/3/1, 2/4/4, and 0/0/0. Both full-pack runs failed the strict positive aggregate gate, despite other hostile and custom mobs spawning. The reproducible discrepancy is [#3064](https://github.com/devmogged/moddedMC-rust/issues/3064); the failing scenarios and logs are retained as `outpost-*` and `outpost-noon-*` in `cache/handoffs/cos-2722-e5-distribution-evidence/`. The outpost fixture is diagnostic, not accepted full-pack coverage. The separate generated-structure location and roof probes are retained as `structure-locate-*` and `structure-probe-*`. All archive and runtime hashes were unchanged on manifest `51aee3f0db6e8165`. No exact spawn-rate or graphical parity is implied.
+
+### Native ranged combat and Creeper detonation
+
+The [Skeleton ranged](../tests/harness/survival-skeleton-ranged.txt) and [Creeper explosion](../tests/harness/survival-creeper-explosion.txt) differentials passed with Java 26.3 and the full 33-package subject. With spawning and natural regeneration disabled, a solid wall prevented Skeleton damage; after removal the player took damage on both runtimes (remaining health 17.199999 and 16.8). The Creeper detonated and was removed, the nearby dirt marker survived disabled mob griefing, and the player survived with reduced health. The remaining health was 11.841666 on Java and 18.505667 on the subject, a quantitative difference tracked in [#3068](https://github.com/devmogged/moddedMC-rust/issues/3068). These behavioral gates do not establish exact damage or fuse/AI timing parity. The first diagnostic incorrectly used Resistance V, which prevented damage on both runtimes; the final fixture uses Resistance III.
+
+Run both stages with `scripts/survival-playthrough.ps1 -Stage skeleton-ranged,creeper-explosion` and the artifact arguments above. With `-Mods` and `-Client`, the Skeleton stage also runs the combined [native combat client fixture](../tests/client/survival-native-combat.txt). On 2026-12-10 it passed all 54 steps with the isolated Java 26.3 companion client and all 33 mods. The required pack reload completed; the native SkeletonRenderer and CreeperRenderer resolved without missing assets; strict renderer diagnostics returned an empty error list. All five framebuffer screenshots were inspected: wall blocking view at full health, exposed bow-carrying Skeleton, subsequent health reduction with the Skeleton still present, the Creeper in front of the player, and the empty arena with the dirt marker and reduced HUD health after detonation. The night lighting is intentional. This is subject-client acceptance of these encounters, not a reference-client pixel comparison.
+
+The server and bot from published manifest `51aee3f0db6e8165`, Java jar, and all 33 archive hashes were unchanged; harness SHA-256 `53FB1C6C42AAA1EB16BC6D340CBF71C133397EE39217D842B9EBED83A3932FFA`. Scenario hashes: Skeleton `58B716D0DA8F7F576BC88CC2E95859AE849273C3F463D7B9781E9561E21F6CD9`, Creeper `C6486B732D95938FDD2A950F7A0E411DC1E24720521C770F6AF6791C1FCD2E43`, client `FE8263819070A611EB86F5673B34409E419FA5843D97267A913D189F790DC4D9`. Raw differential reports, both console logs, failed diagnostic, exact scenarios, client report and five screenshots are preserved in the survival worktree at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`skeleton-ranged-*`, `creeper-*`, `native-combat-client/`). The client run directory was `run/cl-e5combat/701988403012afc24f3f0da1ac3c80a3/run-000001a25ff37885-f7cde81524f64b039514d11d4751ada5`.
+
 The `redstone` differential compared ten snapshots as both repeaters switched on and off and the lamp turned off after its delay. The 32-package candidate matched Java 26.3 at every checkpoint.
 
-The `observer-piston` stage compares the idle circuit, leading edge, moving piston and stone, retraction when the observer pulse ends, and settled circuit. The 33-package candidate matched the Java 26.3 blocks and live movement progress after [mmc-engine #143](https://github.com/devmogged/mmc-engine/pull/143). [mmc-engine #146](https://github.com/devmogged/mmc-engine/pull/146) matched the Java saved block state and facing fields and kept saves from older engine builds readable. One save-based retraction progress sample still differs.
+The `observer-piston` stage compares the idle circuit, leading edge, moving piston and stone, retraction when the observer pulse ends, and settled circuit. The 33-package candidate matched the Java 26.3 blocks and live movement progress after [mmc-engine #143](https://github.com/devmogged/mmc-engine/pull/143). [mmc-engine #146](https://github.com/devmogged/mmc-engine/pull/146) matched the Java saved block state and facing fields and kept saves from older engine builds readable.
+
+The original consecutive-save probe reproduced the second retraction snapshot difference (Java `0f`, subject `0.5f`) even though both live progress probes matched. A separate probe that first saved at the second retraction tick matched, and a probe that changed a distant support block in the same chunk between saves also matched. These controls distinguish a clean-chunk disk snapshot from the piston serializer: the Java save can retain the earlier snapshot when the chunk has not been marked dirty. The revised tracked fixture explicitly dirties that chunk before the second save, preserves both live progress assertions, and compares both freshly saved retraction snapshots. Its final full-pack differential passed with zero differences and zero allowed exceptions. The clean-chunk save-policy difference is recorded, not claimed to be identical.
+
+The [interacting-circuits fixture](../tests/harness/redstone-interacting-circuits.txt) compares comparator subtraction feeding a delayed repeater and lamp (eleven snapshots), then repeater locking at both high and low inputs and unlocking in both directions (six snapshots). The initial strict full-pack run reported 34 differences, all at the same comparator block entity: Java `components={}` and `keepPacked=0b` are absent on the subject. No block states, output signal, or timing differed. The final fixture allows only those two metadata field paths in this single-comparator scenario, reports every occurrence and links the separate serializer issue [#3073](https://github.com/devmogged/moddedMC-rust/issues/3073). All seventeen snapshots passed with zero unallowed differences and 34 reported metadata exceptions.
+
+Both final tests used all 33 verified packages with published runtime manifest `51aee3f0db6e8165` and Java 26.3, not a newly built current-main runtime. The final fixture SHA-256 values are `5627759A25B583C232A023D8AAD7C58C6C1CEE8908C3F313AA1E4BC25640BA45` (observer-piston) and `66424E36EE7322F1AD5703FE0902EE16F0E2DD2A96FC2156D451E051FF876596` (interacting circuits). The original strict reports, save-policy controls, final reports and fixture copies are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/e7-redstone/`. These are headless functional comparisons, not additional graphical acceptance.
 
 Nether fixtures check portal travel, Piglin bartering, rod and pearl loot, and Eye of Ender crafting. The bot retains a rod from a generated fortress spawner and a smithing template from a generated bastion treasure chest across restarts. Another fixture throws an Eye, inserts Eyes into the twelve naturally generated stronghold frames, enters the End and checks that the portal and player dimension persist. The End fixtures also compare dragon part damage against Java and check arena movement at simulation distance 3, restart during dragon death, XP, the exit portal, the egg, gateway travel, and Elytra pickup from a generated End ship with Shulkers. The client hits one crystal, restarts the server and reconnects to the same dragon with the crystal still gone.
 
@@ -583,3 +720,284 @@ the bot's rejected natural placement; an isolated real 26.3 client succeeded
 at ordinary top-face placement on prepared platforms in both dimensions
 (44/45 diagnostic steps passed; launcher shutdown failed). This is not a
 clean client-scenario acceptance or proof of natural bridging.
+
+### Upper Nether ridge
+
+The original eastern survivor used a route derived from its ten recorded
+terrain surveys, with every support, headroom and excavation rechecked live.
+Fifty ordinary movement waypoints climbed from Y65 to Y80, ending at
+(13.62336036914422, 80, -133.49999539290275). Five netherrack blocks were
+mined: (14,80,-134), (14,79,-134), (14,81,-134), (13,81,-134), and
+(13,80,-134). Health remained 20 and both gold armor pieces remained equipped.
+No grants, teleports, world edits or difficulty changes were used. The
+live inventory query recorded ten netherrack (six before the route), and
+both subsequent cold boots recorded eleven: all five mined blocks accounted
+for, with no other inventory delta except iron-pickaxe damage 144 to 149.
+The first checkpoint replay expected ten before the last pickup had settled;
+both boots observed eleven. The corrected fixture asserts eleven exactly,
+not a widened range, and passed from a separate verified original copy.
+
+The [upper-ridge checkpoint](../tests/scenarios/survival-natural-nether-upper-ridge-checkpoint.txt)
+passed two cold boots, requiring the exact 23 inventory/equipment stacks,
+position, Nether dimension, 20 health, support and all five excavation
+cells still air. Live and replay used the published shared manifest
+`490ea8dc4d3dceb0`, server and bot hashes above, not a fresh main build.
+All 33 packages loaded in 7.2207095 s live, then 498.6731 ms and 374.153 ms
+on the final checkpoint boots. Fixture SHA-256
+`282D3CE439E0D59EDE99D2821B75256972AD3AFC68DE482BC3B309F4BDBFA558`.
+The 46 world hashes, 33 unchanged package hashes, live script/transcript,
+path, failed exact-count diagnostic and final replay evidence are preserved
+at `cache/handoffs/cos-2683-nether-upper-ridge-save/`; final replay log is
+`run/cos-2683-nether-upper-ridge-checkpoint-final/scenario.log`. The earlier
+eastern checkpoint remains byte-identical. This is a new higher supported
+frontier, not arrival at the fortress or new graphical acceptance.
+
+### Upper-west Nether corridor
+
+The next live continuation used eight bounded terrain searches and
+ordinary Survival movement/mining. It traveled 213 waypoints and mined
+85 blocks, ending at (-66.29652065468885, 72, -228.45285245119433),
+115.04 horizontal blocks closer to the located fortress at (-832, -608).
+Health remained 20 and both gold armor pieces stayed equipped. The iron
+pickaxe's damage rose from 149 to 234 (16 uses remain); netherrack rose
+from eleven to ninety, and the player picked up two warped fungi, two
+twisting vines and two warped roots. This is the observed inventory,
+not an assertion that every dropped block was collected. No grants,
+teleports, world edits or difficulty changes were used.
+
+The [upper-west checkpoint](../tests/scenarios/survival-natural-nether-upper-west-checkpoint.txt)
+passed two cold boots from a separately verified copy, asserting the
+Nether position, 20 health, exact 27 inventory/equipment entries and all
+85 excavated cells still air. All 33 original archive hashes match;
+48 world-file hashes were recorded for the new stopped checkpoint. Live
+and replay used manifest `490ea8dc4d3dceb0`, not a fresh main build.
+All 33 packages loaded in 382.0452 ms live and 3.4996773 s and 382.5802 ms
+on the replay boots. Fixture SHA-256
+`8EFC160FD6221C20E1C2DB4160F4FD016CA673788EA184AE11FBF6B77D3AF2B4`.
+The scripts, eight surveys and plans, transcript, path, and hashes are
+preserved in `cache/handoffs/cos-2683-nether-upper-west-save/`; the replay
+log is `run/cos-2683-nether-upper-west-checkpoint-replay/scenario.log`.
+This is another verified intermediate frontier, not the fortress arrival
+or a new graphical acceptance.
+
+### Natural Nether tool replenishment
+
+The survivor's retained iron pickaxe had only sixteen uses left after the
+upper-west corridor. From a verified copy of that checkpoint, two ordinary
+movement waypoints returned to (-65.49131991062804, 73, -229.55604296655508).
+The retained crafting table was placed on natural warped nylium at
+(-64,73,-230), then used to craft a new stone pickaxe. Exactly three acquired
+cobblestone and two retained sticks were consumed; the original worn stone
+and iron tools, both equipped gold armor pieces and all other inventory
+entries were preserved. No grants, teleports, world edits or difficulty
+changes were used. Health remained 20.
+
+Earlier bot and actual Java companion client probes on published manifests
+`490ea8dc4d3dceb0` and `51aee3f0db6e8165` observed air and an unchanged
+table stack after placement. The actual client showed a predicted table
+and empty hand in the framebuffer, but a cold restart confirmed air and
+the original table stack. These failed diagnostics remain in #2988.
+The successful run used the refreshed main-input manifest
+`d8932ebf049d17de` (source `2457084c95a532e6121e090549684b00f555acd1`,
+server SHA-256 `42A430A4ED054C8BE5390D794618386382F6215DF492CB7FE81AA541237FDABD`,
+bot SHA-256 `B72D433BD23B4F1A67EC3C038828940901E6260FC440FAAE82E12217DABF147D`).
+After a single placement packet, several authoritative and wire probes
+initially observed air, then both observed the table within the 15-second
+bounded window. The item was debited once. This establishes successful
+placement and crafting on the refreshed artifact, not the exact cause of
+older-manifest failures or matching vanilla acknowledgement latency.
+
+The [toolmaking checkpoint](../tests/scenarios/survival-natural-nether-toolmaking-checkpoint.txt)
+passed two cold boots from a separately hash-verified copy, with the exact
+26 inventory/equipment entries, placed table, Nether location and health.
+The live boot loaded all 33 original packages in 10.8187318 s; replay boots
+loaded them in 7.1765909 s and 715.528 ms. Fixture SHA-256
+`3173461113A4FB1D2D59C07A5DCB53CD57C84B927524511E7828BCBBC47F22C3`.
+The stopped checkpoint, 48 world-file hashes, unchanged 33 archive hashes,
+manifest, live script, result, transcript, exact scenario and replay evidence
+are in `cache/handoffs/cos-2683-nether-toolmaking-current-save/`. The original
+upper-west save remains byte-identical. This is intermediate natural
+progression; the fortress and End route remain open.
+
+An isolated Java 26.3 companion client subsequently joined a separate
+copy of the pre-placement save under the original offline survivor name
+and UUID, using the same machine-wide client slot and refreshed server.
+Resource reload, actual top-face pick at distance 2.5677457, one use tap,
+bounded authoritative placement, crafting screen, recipe result and
+server-side inventory consumption passed. The three framebuffer captures
+show the natural ledge before/after placement and the three cobblestone,
+two sticks and stone-pickaxe result in the native crafting GUI. The strict
+render assertion failed on eight missing vanilla model IDs from the
+older five archives (Alex's Mobs, Small Ships, Lootr, Recruits and Siege
+Weapons); this is not a new clean graphical acceptance. The source-fixed
+archive set documented in #2832/#2471 differs in exactly those five hashes.
+Both the failed strict report and the successful gameplay evidence are
+preserved at `cache/handoffs/cos-2683-nether-real-toolmaking-current-save/`.
+The real-client branch also incurred one damage point on each gold armor
+piece and is not substituted for the separately verified bot checkpoint.
+
+### Corrected pack migration and portable Nether tools
+
+A stopped copy of the toolmaking checkpoint was upgraded by replacing
+exactly five stale archives with the source-verified #2832/#2471 set:
+Alex's Mobs, Small Ships, Lootr, Recruits and Siege Weapons. All 48 source
+world-file hashes were verified before the first join; the other 28
+archive hashes were identical. The isolated real companion client joined
+as the original survivor, completed resource reload and terrain readiness,
+and passed strict renderer diagnostics with an empty error list. The
+initial inventory comparison detected one additional Animal Dictionary,
+the configured UUID-tracked first-join award in Alex's Mobs
+(`pack6n_items.rs::player_join`). The stopped migrated copy was preserved.
+
+On a separately verified continuation of that migrated copy, the original
+survivor rejoined with all 26 pre-migration entries and exactly one
+dictionary. Ordinary crafting-table inventory actions consumed the two
+retained dark-oak planks, both dark-oak logs and eighteen cobblestone.
+The survivor crafted twelve sticks, consumed them in six new stone
+pickaxes, and made a portable crafting table. All unrelated inventory,
+the original equipped gold armor, and 20 health were retained. The final
+inventory had 32 entries, including the six fresh picks, the previous
+fresh pick and worn tools, one dictionary and a portable table. No grants,
+teleports, world edits or difficulty changes were used.
+
+The [portable tools checkpoint](../tests/scenarios/survival-natural-nether-portable-tools-checkpoint.txt)
+passed both cold boots with exact 32-entry inventory and one dictionary.
+The initial replay's support assertion expected warped nylium; an
+independent server and wire probe showed the table still present above
+netherrack. The revised fixture asserts that exact observed support and
+retained table. The live craft and final replay used manifest
+`d8932ebf049d17de` and the corrected 33 archive hashes; the live boot
+loaded all 33 in 6.3747926 s and the two final boots in 3.2943772 s and
+393.6237 ms. Fixture SHA-256
+`2820617FF561E4D7727F894BD02B8A4545D288928C8BBD235015A70E2C5E6EC5`.
+Both source saves remain unchanged. The stopped checkpoint, 48 world-file
+hashes, 33 archive hashes, exact inventory, scripts, support probe and
+final replay are in `cache/handoffs/cos-2683-nether-portable-tools-save/`.
+The migration client's strict report is in
+`cache/handoffs/cos-2683-nether-upgraded-toolmaking-initial-save/`.
+The migration resource check was real-client verified; the six-pick and
+portable-table crafting sequence was headless. This is intermediate
+natural progression, not fortress or End arrival.
+
+### Crimson forest recovery and sheltered weapon
+
+From the verified portable-tools checkpoint, a broader supported-terrain
+search admitted lower ledges and ordinary vegetation clearing. The survivor
+advanced to `(-154.55296, 70, -244.22967)` without bridge placement, but took
+four hits in the crimson forest, reducing health to 12.639999 and adding
+four damage points to each equipped gold armor piece. The client log also
+recorded Crimson Mosquito sounds; the individual damage sources were not
+independently established. The injured save was stopped and preserved.
+One remaining crimson-roots drop was picked up on the next join, then a
+separate continuation consumed one of the two retained golden apples.
+Five supported descending steps and nine ordinary excavations reached a
+two-block-high rock shelter with three solid sides and a roof. Health
+settled at 16.64 and food at 16; the other apple remained in inventory.
+
+From that recovered save, two additional netherrack blocks were mined
+to make a roofed crafting alcove. A normal hotbar swap, top-face click,
+wire and authoritative block/inventory checks placed the portable table.
+The acquired warped stem became four planks and eight sticks; two
+cobblestone and one stick made a stone sword. The table was broken,
+collected and returned to slot 27, the water bucket restored to slot 0,
+and seven sticks retained. The resulting inventory exactly matched the
+expected 37 entries, including all seven fresh picks, the worn stone pick,
+one dictionary, the sword and the remaining apple. Health remained 16.64.
+A read-only locate from this sheltered position confirmed the nearest
+Nether fortress at `[-832, ~, -608]`, 768 blocks away.
+
+The [sheltered weapon checkpoint](../tests/scenarios/survival-natural-nether-sheltered-weapon-checkpoint.txt)
+passed two cold boots on manifest `d8932ebf049d17de` with the corrected
+33 archive hashes, exact inventory and health, armor, position, and
+the intact roofed alcove. The two boots loaded all 33 in 3.1156201 s and
+329.8333 ms. Fixture SHA-256:
+`EA805DCA2D8DE0DB31459531B1A48956E3FCA2C3654AC0DB6D96ADD238212240`.
+The stopped save, 51 world-file hashes, archive hashes, live script,
+result, server manifest and replay are preserved in
+`cache/handoffs/cos-2683-nether-sheltered-weapon-save/`. The earlier
+injured, pickup and recovered checkpoints remain unchanged. These
+headless survival actions do not yet establish fortress or End arrival.
+
+### Covered Nether advance
+
+The recovered survivor continued through naturally generated rock using
+only ordinary mining, movement and hotbar actions. The planner required a
+solid floor, roof and both side walls, rechecking the shell against live
+block observations. Fourteen bounded searches advanced through 259
+waypoints and 535 excavated blocks to (-374.40692, 73, -272.48188),
+201.388 blocks closer to the located fortress. Five normal inventory
+swaps moved the acquired replacement picks into the active hotbar.
+Health remained 16.64 and food 16, with the remaining apple, sword,
+portable table and both gold armor pieces retained. No grants, teleports,
+world edits, difficulty changes or bridge placements were used.
+
+The [covered advance checkpoint](../tests/scenarios/survival-natural-nether-sheltered-advance-checkpoint.txt)
+passed two cold boots from an independently hash-verified copy, checking
+the exact 38 inventory/equipment entries, health, position, Nether
+dimension and all 535 excavated cells. Both boots loaded all 33 corrected
+archives (3.4779571 s and 330.5411 ms) using manifest `d8932ebf049d17de`.
+Fixture SHA-256 `6AD88B153F4E2E117542CD8072D7DCBA724B8272B40F6675FB35843A422C271A`.
+The stopped save, 52 world hashes, 33 unchanged archive hashes, live
+script, result, path, shell observations, plans, surveys and replay log
+are preserved in `cache/handoffs/cos-2683-nether-sheltered-advance-save/`.
+The source shelter checkpoint remains unchanged. This is an intermediate
+headless natural-route checkpoint; fortress and End arrival remain open.
+
+### High shelter and tool replenishment
+
+The covered passage ended at a natural cavity. A stricter continuation
+could not find a covered neighbor; its source was preserved. The same
+survivor backtracked nine ordinary waypoints and ascended to Y87 through
+nineteen covered waypoints and 52 excavations. Four worn stone picks
+broke normally after eleven further uses each. The total remaining stone
+durability fell from 452 to 400, exactly accounting for the excavation.
+Health and food remained 16.64 and 16.
+
+The first retool attempt found one additional netherrack on reconnect.
+The stopped player NBT confirmed the exact inventory with that one
+remaining drop collected, unchanged health and position. From that
+verified copy, one further ordinary backtrack and two netherrack
+excavations opened a sheltered crafting alcove. Two retained crimson
+stems yielded eight planks and sixteen sticks. Twelve retained
+cobblestone and eight sticks made four fresh stone picks. The table
+was placed, used, broken, collected and returned to its original slot.
+The survivor retained fifteen sticks and 922 stone-pick mining uses,
+both gold armor pieces, the sword and the remaining golden apple.
+No grants, teleports or world edits were used.
+
+The [high retool checkpoint](../tests/scenarios/survival-natural-nether-high-retool-final-checkpoint.txt)
+passed both cold boots with the exact 38 inventory/equipment entries,
+health, Nether location (-370.50287, 87, -279.70389), and all 54
+excavations from the ascent and crafting alcove. Both boots loaded
+all 33 corrected packages in 2.9746822 s and 357.5708 ms, on manifest
+`d8932ebf049d17de`. Fixture SHA-256
+`8EFB31EE418940315FDDBC13F2EC9F10F731045107E978EF335D7E292F3EEA2E`.
+The stopped checkpoint, 52 world hashes, 33 archive hashes and exact
+replay are preserved in
+`cache/handoffs/cos-2683-nether-high-retool-final-save/`; the ascent and
+late-pickup diagnostics remain in their separately preserved source saves.
+This is headless intermediate progression, with fortress arrival and
+the End still outstanding.
+
+### Upper Nether layer
+
+The same retooled survivor climbed through covered rock from Y87 to Y111,
+then proceeded west and north on that level. Ten bounded terrain plans
+produced 238 ordinary waypoints and 500 excavations. Four stone picks
+were consumed at their normal durability limits, leaving 422 mining
+uses from the original 922. The endpoint (-553.41292, 111, -328.49242)
+is 171.72 horizontal blocks closer to the located fortress. Health
+remained 16.64 and food 16; the sword, portable table, fifteen sticks,
+remaining apple and both gold armor pieces were preserved.
+
+The [upper layer checkpoint](../tests/scenarios/survival-natural-nether-upper-layer-checkpoint.txt)
+passed two cold boots with the exact 38 inventory/equipment entries,
+position, health, Nether dimension and all 500 excavated cells. The
+corrected 33 archives loaded in 3.4448507 s and 439.6948 ms on manifest
+`d8932ebf049d17de`. Fixture SHA-256
+`84867E419EB147059656EB9C32E2158B337A32AA11E9E119EA91AF80C5477637`.
+The stopped checkpoint, 52 verified world hashes, unchanged 33 archive
+hashes, route, surveys, tool transitions, and replay log are in
+`cache/handoffs/cos-2683-nether-upper-layer-save/`. No grants, teleports,
+world edits or difficulty changes were used. Fortress arrival and End
+progression still require natural-route and real-client evidence.

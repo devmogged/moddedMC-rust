@@ -1,0 +1,51 @@
+# Configured color is submitted for the measured path, including after restart.
+seed 12345
+area -8 145 -8 12 158 12
+properties gamemode=survival
+properties save-player-data=true
+client-config-file ../fixtures/quark-client-config/abacus-highlight.properties quark-client.properties
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 12 157 12 minecraft:air
+cmd fill -8 148 -8 12 148 12 minecraft:smooth_stone
+cmd setblock 0 151 4 minecraft:stone
+cmd setblock 2 151 4 minecraft:stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with quark:abacus
+cmd item replace entity TestClient hotbar.1 with minecraft:stone
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,149,1.5],"yaw":0,"pitch":-16.35}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,4]}}
+client-step 10 use {"ticks":1}
+client-step 10 assert_measurement {"expected":{"label":"1","outline":true,"outline_argb":3439263872}}
+client look_at {"pos":[2.5,151.5,4.5]}
+client assert_measurement {"expected":{"label":"3","outline":true,"outline_argb":3439263872}}
+live 60000
+client screenshot {"name":"abacus-custom-outline","hide_hud":false}
+freeze
+client hotbar_select {"slot":1}
+client assert_measurement {"expected":{"label":"","outline":false}}
+live 60000
+client screenshot {"name":"ordinary-outline","hide_hud":false}
+freeze
+client hotbar_select {"slot":0}
+client assert_measurement {"expected":{"label":"3","outline":true,"outline_argb":3439263872}}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,1.5],"yaw":0,"pitch":-16.35}
+client hotbar_select {"slot":0}
+client look_at {"pos":[2.5,151.5,4.5]}
+client-step 10 assert_measurement {"expected":{"label":"3","outline":true,"outline_argb":3439263872}}
+live 60000
+client screenshot {"name":"abacus-custom-outline-restart","hide_hud":false}
+freeze
+client assert_no_render_errors
+stop

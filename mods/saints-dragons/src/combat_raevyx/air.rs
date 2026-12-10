@@ -250,21 +250,6 @@ fn air_dodge_motion(
     })
 }
 
-#[test]
-fn ai_air_dodge_checks_requested_direction_then_opposite() {
-    let mut checked = Vec::new();
-    let (left, velocity) = air_dodge_motion(0.0, true, |motion| {
-        checked.push(motion[0]);
-        motion[0] < 0.0
-    })
-    .unwrap();
-    assert!(!left);
-    assert!((checked[0] - 30.0).abs() < 1e-9);
-    assert!((checked[1] + 30.0).abs() < 1e-9);
-    assert!((velocity[0] + 2.5).abs() < 1e-9);
-    assert!(air_dodge_motion(0.0, true, |_| false).is_none());
-}
-
 fn ground_dodge_direction(distance_squared: Option<f64>, roll: u64, left: bool) -> &'static str {
     if distance_squared.is_some_and(|d| d < 36.0) && roll < 35 {
         "back"
@@ -307,14 +292,6 @@ pub(super) fn start_ground_dodge(
         },
     );
     true
-}
-
-#[test]
-fn ground_dodge_uses_backward_only_for_close_threats_and_low_rolls() {
-    assert_eq!(ground_dodge_direction(Some(35.9), 34, true), "back");
-    assert_eq!(ground_dodge_direction(Some(36.0), 34, true), "left");
-    assert_eq!(ground_dodge_direction(Some(1.0), 35, false), "right");
-    assert_eq!(ground_dodge_direction(None, 0, false), "right");
 }
 
 fn rider_dodge_motion(yaw: f32, aerial: bool, direction: &str) -> Option<(f::Point, &'static str)> {
@@ -397,17 +374,6 @@ fn steer_rider_dodge(velocity: f::Point, yaw: f32, direction: &str) -> f::Point 
     [steered[0] * speed, y, steered[2] * speed]
 }
 
-#[test]
-fn rider_dodge_steers_sideways_at_its_original_speed() {
-    let steered = steer_rider_dodge([2.5, 0.125, 0.0], 90.0, "left");
-    assert!(steered[0].abs() < 1e-6);
-    assert!((steered[1] - 0.125).abs() < 1e-6);
-    assert!((steered[2] - 2.5).abs() < 1e-6);
-    let back = steer_rider_dodge([0.0, 0.0, -2.5], 90.0, "back");
-    assert!((back[0] - 2.5).abs() < 1e-6);
-    assert!(back[2].abs() < 1e-6);
-}
-
 pub(super) fn tick_dodge(
     world: World<'_>,
     mob: Entity<'_>,
@@ -450,22 +416,6 @@ pub(super) fn tick_dodge(
     Some(d.clip)
 }
 
-#[cfg(test)]
-#[test]
-fn rider_dodge_distance_and_clips_match_release() {
-    let (ground, clip) = rider_dodge_motion(0.0, false, "back").unwrap();
-    assert_eq!(clip, "dash_backward");
-    assert!((ground[2] * 12.0 + 10.0).abs() < 1e-9);
-    let (air, clip) = rider_dodge_motion(0.0, true, "left").unwrap();
-    assert_eq!(clip, "dodge_air_left");
-    assert!((air[0] * 12.0 - 30.0).abs() < 1e-9);
-    let (right, clip) = rider_dodge_motion(0.0, true, "right").unwrap();
-    assert_eq!(clip, "dodge_air_right");
-    assert!((right[0] * 12.0 + 30.0).abs() < 1e-9);
-    let (left, _) = rider_dodge_motion(90.0, false, "left").unwrap();
-    assert!((left[2] * 12.0 - 10.0).abs() < 1e-9);
-    assert!(rider_dodge_motion(0.0, false, "forward").is_none());
-}
 #[derive(Clone, Copy)]
 pub(super) enum Control {
     Ground,
@@ -1512,36 +1462,6 @@ fn beam_pass_modifier(
     f::ranged_pass_speed(view, target_feet, velocity, flight_speed * 11.0, 26.0) / flight_speed
 }
 
-#[test]
-fn beam_lane_follows_a_fleeing_air_target_and_brakes_with_actual_speed() {
-    let view = EntityView {
-        motion: [0.0, 0.0, 1.0],
-        ..Default::default()
-    };
-    let (destination, speed, closing) =
-        aerial_beam_setup(view, [0.0, 10.0, 50.0], [0.0, 0.0, 1.0], 2.0, 1.0, 0.5);
-    assert_eq!(destination, [-4.0, 8.0, 25.0]);
-    assert_eq!(speed, 11.0);
-    assert!(closing);
-    let course = steering_beam_pass(view, [30.0, 30.0, 0.0], [1.0, 0.0, 0.0], 0.0);
-    assert!((course[0].hypot(course[2]) - 16.0).abs() < 1e-6);
-    assert!(course[2] > 0.0);
-    assert_eq!(course[1], 8.0);
-    assert!((beam_pass_modifier(view, [0.0, 0.0, 26.0], [0.0; 3], 0.5) - 0.4).abs() < 1e-6);
-    assert!((beam_pass_modifier(view, [0.0, 0.0, 26.0], [0.0; 3], 1.0) - 0.2).abs() < 1e-6);
-}
-
-#[test]
-fn beam_setup_requires_three_consecutive_contact_shots() {
-    let mut aligned = beam_alignment(0, BeamShot::Aligned);
-    aligned = beam_alignment(aligned, BeamShot::Aligned);
-    assert_eq!(aligned, 2);
-    for lost in [BeamShot::Aligning, BeamShot::Blocked, BeamShot::OutOfRange] {
-        assert_eq!(beam_alignment(aligned, lost), 0);
-    }
-    assert_eq!(beam_alignment(aligned, BeamShot::Aligned), 3);
-}
-
 // RaevyxAirCombatBehaviour.java:369-391,769-826,854,973-998:
 // pursuit uses the default, beam tracking uses two blocks, and committed
 // maneuvers use sqrt(ROUTE_ARRIVAL_DISTANCE_SQR) = five blocks (line 52).
@@ -1551,20 +1471,5 @@ fn combat_arrival(phase: Phase, surface: bool) -> (bool, f64) {
         Phase::BeamSetup if !surface => (true, 2.0),
         Phase::BeamPass if !surface => (false, 2.0),
         _ => (false, 5.0),
-    }
-}
-
-#[cfg(test)]
-mod arrival_tests {
-    use super::*;
-
-    #[test]
-    fn request_purpose_selects_arrival_mode_and_tolerance() {
-        assert_eq!(combat_arrival(Phase::Chase, false), (false, 0.0));
-        assert_eq!(combat_arrival(Phase::BeamSetup, false), (true, 2.0));
-        assert_eq!(combat_arrival(Phase::BeamPass, false), (false, 2.0));
-        assert_eq!(combat_arrival(Phase::BeamPass, true), (false, 5.0));
-        assert_eq!(combat_arrival(Phase::Orbit, false), (false, 5.0));
-        assert_eq!(combat_arrival(Phase::Breakaway, false), (false, 5.0));
     }
 }

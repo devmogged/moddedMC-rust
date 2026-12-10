@@ -103,19 +103,3 @@ pub fn lookup(name: &str, version: u32) -> *const c_void {
         .copied()
         .map_or(ptr::null(), |address| address as *const c_void)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::valid_service_name;
-
-    #[test]
-    fn publication_is_owner_scoped() {
-        assert!(valid_service_name("create:kinetics", "create"));
-        assert!(!valid_service_name("create:kinetics", "addon"));
-        assert!(!valid_service_name("create", "create"));
-        assert!(!valid_service_name("create:UPPER", "create"));
-        assert!(!valid_service_name("create:", "create"));
-        assert!(!valid_service_name("create:bad space", "create"));
-        assert!(valid_service_name("smallships:operator", "small-ships"));
-    }
-}

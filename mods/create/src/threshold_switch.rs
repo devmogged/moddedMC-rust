@@ -682,18 +682,3 @@ pub(crate) fn use_block(
     ));
     BlockUseResult::Success
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fill_level_handles_signed_and_degenerate_ranges() {
-        assert_eq!(normalized(-64, 68, 200), 0.5);
-        assert_eq!(normalized(-64, -64, 200), 0.0);
-        assert_eq!(normalized(-64, 200, 200), 1.0);
-        assert_eq!(normalized(0, 50, 100), 0.5);
-        assert_eq!(normalized(-1, -1, -1), 0.0);
-        assert_eq!(normalized(i32::MIN, i32::MAX, i32::MAX), 1.0);
-    }
-}

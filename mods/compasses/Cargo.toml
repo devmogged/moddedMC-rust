@@ -6,7 +6,7 @@ license = "CC-BY-NC-SA-4.0"
 description = "Explorer's Compass 26.3-3.3.2-neoforge and Nature's Compass 26.3-3.3.1-neoforge; partial port"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api.workspace = true

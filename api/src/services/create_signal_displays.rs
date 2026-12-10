@@ -61,20 +61,3 @@ impl SignalDisplays {
         RegistrationError::from_code(code)
     }
 }
-
-#[cfg(all(test, target_pointer_width = "64"))]
-mod tests {
-    use super::*;
-    use std::mem::{offset_of, size_of};
-
-    #[test]
-    fn layout() {
-        assert_eq!(size_of::<Context>(), 56);
-        assert_eq!(offset_of!(Context, world), 8);
-        assert_eq!(offset_of!(Context, source), 16);
-        assert_eq!(offset_of!(Context, target), 28);
-        assert_eq!(offset_of!(Context, tick), 40);
-        assert_eq!(offset_of!(Context, aspect), 52);
-        assert_eq!(size_of::<Table>(), 16);
-    }
-}

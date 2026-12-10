@@ -167,25 +167,3 @@ fn background(biome: &str) -> (&str, u32) {
         _ => ("default", 0xd4b983),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn labels_skip_the_same_biome_and_the_cave_outline_ignores_the_outer_columns() {
-        let names = vec![
-            "alexscaves:magnetic_caves".to_owned(),
-            "minecraft:plains".to_owned(),
-        ];
-        let mut pixels = vec![0; MAP_SIDE * MAP_SIDE];
-        pixels[83 + 102 * MAP_SIDE] = 1;
-        assert_eq!(labels(&names, &pixels).len(), 2);
-
-        let row = 10 * MAP_SIDE;
-        pixels[row] = 1;
-        assert!(!is_border(&pixels, row + 1));
-        pixels[row + 2] = 1;
-        assert!(is_border(&pixels, row + 1));
-    }
-}

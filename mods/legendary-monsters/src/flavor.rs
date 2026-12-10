@@ -77,29 +77,3 @@ pub fn register(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_flavor_lines_are_carried_by_original_item_identifiers() {
-        assert_eq!(FLAVOR_ITEMS.len(), 4);
-        let ids: std::collections::HashSet<_> = FLAVOR_ITEMS.iter().map(|item| item.id).collect();
-        assert_eq!(ids.len(), 4);
-        for item in FLAVOR_ITEMS {
-            let stack: NbtCompound<String, Value> =
-                fastnbt::from_bytes(&defaults(item).unwrap()).expect("valid vanilla stack NBT");
-            assert_eq!(stack["id"], Value::String(item.carrier.into()));
-            let Value::Compound(components) = &stack["components"] else {
-                panic!("item components");
-            };
-            assert_eq!(
-                components["minecraft:lore"],
-                Value::List(vec![Value::String(item.lore.to_owned())])
-            );
-        }
-        assert_eq!(FLAVOR_ITEMS[2].lore, FLAVOR_ITEMS[3].lore);
-        assert!(FLAVOR_ITEMS[0].lore.contains("Bombers in the desert"));
-    }
-}

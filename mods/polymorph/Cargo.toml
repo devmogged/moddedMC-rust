@@ -6,7 +6,7 @@ license = "LGPL-3.0-or-later"
 description = "Native Polymorph 1.1.0+1.21.1 (NeoForge) recipe conflict selection for Minecraft 26.3"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api.workspace = true

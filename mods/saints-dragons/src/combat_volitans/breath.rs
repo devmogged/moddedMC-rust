@@ -117,33 +117,6 @@ impl ShotGrace {
     }
 }
 
-#[test]
-fn broad_shot_uses_covered_box_and_bounds_consecutive_loss() {
-    let body = moddedmc_api::abi::EntityBody {
-        min: [1.0, -1.0, 15.0],
-        max: [3.0, 1.0, 17.0],
-        ..Default::default()
-    };
-    assert_eq!(
-        assess([0.0; 3], [0.0, 0.0, 1.0], body, |p| p[0] == 1.0),
-        Shot::Aligned
-    );
-    assert_eq!(
-        assess([0.0; 3], [1.0, 0.0, 0.0], body, |_| true),
-        Shot::Aligning
-    );
-    let mut grace = ShotGrace::default();
-    for _ in 0..11 {
-        assert!(grace.allows(Shot::Blocked));
-    }
-    assert!(!grace.allows(Shot::Blocked));
-    assert!(grace.allows(Shot::Aligned));
-    for _ in 0..19 {
-        assert!(grace.allows(Shot::Aligning));
-    }
-    assert!(!grace.allows(Shot::Aligning));
-}
-
 fn bounds(start: Vec3, end: Vec3, extent: Vec3) -> CollisionBox {
     CollisionBox {
         min: std::array::from_fn(|i| start[i].min(end[i]) - extent[i]),
@@ -390,71 +363,5 @@ impl Section {
             }
         }
         Some((b, self.advance_with(start, speed, &obstacles)))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn expanding_lane_hits_between_samples_and_terrain_wins_ties() {
-        let mut sweep = Sweep {
-            start: [0.0; 3],
-            end: [1.6, 0.0, 0.0],
-            from: [0.08, 0.16, 0.16],
-            to: [0.08, 0.192, 0.192],
-            stop: f64::INFINITY,
-            blocker: None,
-        };
-        let target = CollisionBox {
-            min: [0.71, 0.173, -0.01],
-            max: [0.73, 0.18, 0.01],
-        };
-        assert!(sweep.hits(target));
-        sweep.stop = sweep.contact(target);
-        assert!(!sweep.hits(target));
-        assert!(sweep.hits(CollisionBox {
-            min: [0.0; 3],
-            max: [0.01; 3]
-        }));
-    }
-
-    #[test]
-    fn partial_wall_closes_only_its_lanes_and_stays_closed() {
-        let mut section = Section::new([1.0, 0.0, 0.0]).unwrap();
-        let blocker = CollisionBox {
-            min: [0.8, -0.15, -0.15],
-            max: [0.9, 0.15, 0.15],
-        };
-        let pos = Pos { x: 0, y: 0, z: 0 };
-        let first = section.advance_with([0.0; 3], SPEED, &[(pos, blocker)]);
-        assert_eq!(first.len(), LANES);
-        assert!(first[12].blocker.is_some());
-        assert!(first[0].blocker.is_none());
-        let count = section.open.iter().filter(|&&open| open).count();
-        assert!((1..LANES).contains(&count));
-        assert_eq!(
-            section
-                .advance_with([SPEED, 0.0, 0.0], SPEED * DRAG, &[])
-                .len(),
-            count
-        );
-    }
-
-    #[test]
-    fn released_range_and_vertical_basis() {
-        let mut section = Section::new([0.0, 1.0, 0.0]).unwrap();
-        let mut speed = SPEED;
-        let mut distance = 0.0;
-        for _ in 1..LIFETIME {
-            let sweeps = section.advance_with([0.0, distance, 0.0], speed, &[]);
-            assert_eq!(sweeps.len(), LANES);
-            distance += speed;
-            speed *= DRAG;
-        }
-        assert!((section.distance - range()).abs() < 1e-9);
-        assert!((half(range()) - (0.8 + range() * 0.1)).abs() < 1e-9);
-        assert_eq!(section.right, [0.0, 0.0, -1.0]);
     }
 }

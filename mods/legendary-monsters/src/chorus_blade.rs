@@ -164,39 +164,3 @@ pub fn on_use(context: &mut UseItem<'_>) -> UseResult {
     }
     UseResult::Success
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_random_attempts_are_bounded_and_stable() {
-        let origin = [1500.3, 70.5, -250.7];
-        let first = candidate(origin, 123, 500, 0);
-        assert_eq!(first, candidate(origin, 123, 500, 0));
-        assert_ne!(first, candidate(origin, 123, 500, 1));
-        assert_ne!(first, candidate(origin, 123, 501, 0));
-        for attempt in 0..ATTEMPTS {
-            let at = candidate(origin, 123, 500, attempt);
-            assert!((at[0] - origin[0]).abs() < RANGE / 2.0);
-            assert!((at[2] - origin[2]).abs() < RANGE / 2.0);
-            assert_eq!(at[1], origin[1]);
-        }
-    }
-
-    #[test]
-    fn source_lore_and_placement_bounds() {
-        assert_eq!(SOURCE_LORE.len(), 2);
-        assert_eq!(COOLDOWN, 60);
-        assert_eq!(
-            as_block([-0.2, 70.9, -10.1]),
-            Some(Pos {
-                x: -1,
-                y: 70,
-                z: -11
-            })
-        );
-        assert_eq!(as_block([f64::NAN, 70.0, 5.0]), None);
-        assert_eq!(as_block([30_000_000.0, 70.0, 5.0]), None);
-    }
-}

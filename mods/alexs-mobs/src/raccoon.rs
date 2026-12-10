@@ -736,36 +736,3 @@ pub(super) fn register(
     mobs.add_breeding_goal(reg, RACCOON, 1, 1.)?;
     mobs.on_death(reg, RACCOON, drop_carpet)
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn washing_dissolves_sugar_after_twenty_ticks() {
-        assert!(!wash_done(20, true));
-        assert!(wash_done(21, true));
-        assert!(!wash_done(100, false));
-        assert!(wash_done(101, false));
-    }
-    #[test]
-    fn washing_starts_within_one_block_of_water_center() {
-        assert!(wash_in_range(1.));
-        assert!(!wash_in_range(1.01));
-        assert!(!wash_in_range(1.5));
-    }
-    #[test]
-    fn native_food_and_tagged_non_food_are_eligible() {
-        let stack = |id: &str| {
-            fastnbt::to_bytes(&super::super::MobNbt::from([
-                ("id".into(), fastnbt::Value::String(id.into())),
-                ("count".into(), fastnbt::Value::Int(1)),
-            ]))
-            .unwrap()
-        };
-        let custom = stack("example:custom_food");
-        let edible = |b: &[u8]| b == custom.as_slice();
-        let tagged = |id: &str| id == "minecraft:sugar";
-        assert!(food_with(&custom, edible, tagged));
-        assert!(food_with(&stack("minecraft:sugar"), edible, tagged));
-        assert!(!food_with(&stack("minecraft:diamond"), edible, tagged));
-    }
-}

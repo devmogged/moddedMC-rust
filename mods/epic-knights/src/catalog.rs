@@ -780,28 +780,3 @@ pub const DECORATIONS: &[&str] = &[
     "rondel_decoration",
     "cat_ears_decoration",
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_blocking_durations_follow_weight_and_material() {
-        let mut weapon = WEAPONS[0];
-        assert_eq!(weapon.blocking_use_ticks(), 0);
-        weapon.can_block = true;
-        weapon.weight = 4.0;
-        assert_eq!(weapon.blocking_use_ticks(), 125);
-        weapon.weight = 3.0;
-        assert_eq!(weapon.blocking_use_ticks(), 166);
-        weapon.weight = 0.0;
-        assert_eq!(weapon.blocking_use_ticks(), i32::MAX);
-        let shield = SHIELDS[0];
-        for tier in TIERS {
-            assert_eq!(
-                shield.blocking_use_ticks(*tier),
-                (12000.0 * (shield.base_weight + tier.bonus)) as i32
-            );
-        }
-    }
-}

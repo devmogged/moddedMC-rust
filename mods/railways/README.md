@@ -29,3 +29,34 @@ resolved graph state through `create:switch_views` v1. Indicators account for
 signal overlap, track slope and casing; on Phantom Track they use the same
 effective held-item reveal tag as the track. The full sloped and curved track
 casing mesh is a separate remaining port item tracked in #2224.
+
+### Train couplers
+
+Bind a Train Coupler to the first track and place it alongside the rails. Set
+the distance to the second targeting point with the wrench's Edge spacing
+board (3–15 blocks). Wrench the side outside the board to cycle Both,
+Coupling and Decoupling. A redstone rising edge performs the allowed operation
+only when the appropriate carriage ends align; holding the signal cannot
+repeat it. Goggles and the comparator report which ends are occupied and the
+available operation.
+
+Coupling appends the rear carriages to the front train. A rear schedule is
+adopted if the front has no schedule or has completed it; otherwise the rear
+schedule is dropped. When both trains have schedules and the front one has
+completed, that front schedule is dropped. Decoupling keeps the schedule on
+the carriage that held it, including after saving and reloading the world.
+
+### Wireless conductor train controls
+
+Equip a conductor with a Redstone Link and copy the six frequencies from a
+configured Linked Controller. Seat the conductor beside correctly facing Train
+Controls before assembly. The forward and backward frequencies cancel by signal
+strength; two opposing cabs allow full-speed travel in either direction. Left
+and right steer relative to the selected cab, Jump brakes at an approaching
+station, and Sneak sounds an assembled Steam Whistle. An active schedule or a
+mounted player takes priority. Removing wireless input or dismounting releases
+the control lease without ejecting the conductor from its seat.
+
+The seat and copied frequencies persist across a world reload. For now, equip
+or remove the job while the conductor is standing: the generic mounted-mob
+inventory transaction is tracked separately in #3079.

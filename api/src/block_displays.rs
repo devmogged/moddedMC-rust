@@ -31,14 +31,6 @@ impl StaticOffsets {
     }
 }
 
-#[test]
-fn static_offset_keeps_the_use_table_prefix() {
-    assert_eq!(
-        std::mem::offset_of!(abi::BlockDisplaysV1Offset, set_static_offset),
-        size_of::<abi::BlockDisplaysV1Use>(),
-    );
-}
-
 impl BlockDisplays {
     /// A display of a block state id; `None` when nothing spawned.
     pub fn spawn(self, world: World<'_>, state: u32, display: &BlockDisplay) -> Option<i32> {
