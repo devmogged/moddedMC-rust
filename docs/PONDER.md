@@ -64,6 +64,13 @@ open it and a schematic, then lists timed steps. Transcribe each step from the r
 | `animate_parts` | `pos`, `motion`, `parts`, optional `orientation` [x,y,z,w], `initial` data and `static_overlay` | Bind scene-local animated item models to a block's center and section pose; `static_overlay` keeps the base display from rotating |
 | `orient_parts` / `clear_parts` | `pos`, optional `orientation` [x,y,z,w] | Change the bound parts' orientation without resetting their motion, or remove the binding |
 | `show_item` | `pos`, `item` (item model id), optional `dir`, `ticks` | `world.createItemOnBeltLike` (the item lands on the block's top) |
+| `bind_arm` / `instruct_arm` | `pos`, input/output point lists with coordinates and approach direction; instruction has `phase`, `index`, optional held `item` | Mechanical Arm selection and transfer animation |
+| `bind_deployer` / `move_deployer` | `pos`, `facing`, `axis_along_first`, optional held `item`; movement has `distance`, `ticks` | Deployer hand and held-tool motion |
+| `slot_item` | `pos`, `slot`, optional `item` (omit to clear), `offset`, `angles`, `scale` | A virtual item on a machine or depot |
+| `belt_item` | `action`, `id`; create has `item`, `count`, `path`, optional `saw` with `pos`, `duration`, `outputs`; stall/change/remove actions update the virtual item | Belt transport and saw processing |
+| `bind_packager` / `packager` | `pos`, `facing`; action `create`, `unpack` or `clear` and optional package `item` | Packager tray and package animation |
+| `factory_panel` | `pos`, `slot`, `facing`, `face`; action `filter`, `connect` or `count` | Factory gauge filters and ingredient links |
+| `link_effect` | `pos`, `facing`, `face` | Stock-link bulb pulse and 16-frame WiFi sprite |
 | `super_glue` | `from`, optional `to`, `ticks` | `effects.superGlue` / glue outline |
 | `wire` | `from`, `to` (blocks), `material` (`copper`/`gold`/`electrum`/`festive`), optional `from_point`/`to_point` [x,y,z] connector tips, optional `texture` (defaults to `textures/wire/<material>.png` in the scene namespace), `connected` (false removes it) | Saved links draw only when both sockets are visible, follow the same section poses as their blocks, and use 24 crossed-strip sections with the release sag. |
 | `rotate_camera` | `degrees` | `scene.rotateCameraY` |
@@ -99,7 +106,11 @@ and resolves each palette state to what a vanilla client can draw: the carrier b
 the pack already replaces with the mod's model) and, for blocks with a rotating part, the overlay item
 model and its orientation. It writes `assets/<namespace>/moddedmc/ponder/<scene>.json` and one index,
 `assets/moddedmc/moddedmc/ponder_index.json`, mapping item ids to scene ids. A storyboard whose schematic
-or states don't resolve is left out with one warning naming the file.
+or states don't resolve is left out with one warning naming the file. Storyboard-only add-ons
+need not register items in their own namespace. The index includes registered custom item names
+as catalog label fallbacks when client translations are absent. Optional `tags` list scene category ids;
+`group` has an id, translation key `title` and integer `order`. Optional `textures` lists
+the namespaced PNG paths needed by scene effects; the host resolves them from loaded release assets.
 
 ## Companion player
 
@@ -110,6 +121,7 @@ skip, scene picker (when an item has several) and back. Without the companion no
 
 Controls: drag to turn the camera, Space pauses, R replays, Left/Right (or A/D) switch scenes, a click on
 the timeline jumps to the keyframe before that point, Esc returns to the previous screen.
+T or the Tags label opens the current scene's category browser, including its item groups.
 Rotation indicators orbit the block in its spin direction, colored by speed level.
 
 `tests/client/ponder-electric-motor.txt` opens the Crafts & Additions Electric Motor scene in the real

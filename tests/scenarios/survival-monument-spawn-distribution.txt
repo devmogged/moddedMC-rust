@@ -1,0 +1,262 @@
+# E5: natural populations around the generated monument, seed 12345.
+# Radius 128, view/simulation distance 8; no placed structure or biome override.
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd execute positioned 0 64 0 run locate structure minecraft:monument
+await 120 The nearest minecraft:monument is at \[1760, ~, -1360\]
+cmd forceload add 1632 -1488 1887 -1233
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+cmd op survivor
+await 15 Made survivor a server operator
+cmd gamemode creative survivor
+bot physics manual
+cmd tp survivor 1760.5 70 -1359.5
+await 45 \[bot\] teleported to .*1760\.5.*70\.0.*-1359.5
+await-cmd 120 Test passed && execute positioned 1760.5 70 -1359.5 if entity @e[type=minecraft:elder_guardian,distance=..96]
+cmd scoreboard objectives add distribution dummy
+cmd tick freeze
+cmd summon minecraft:guardian 1760.5 70 -1359.5 {Tags:["e5_count_control"],NoAI:1b}
+await-cmd 15 Test passed && execute if entity @e[type=minecraft:guardian,tag=e5_count_control]
+cmd scoreboard players set #native_control distribution 0
+cmd execute as @e[type=minecraft:guardian,tag=e5_count_control] run scoreboard players add #native_control distribution 1
+cmd execute as @e[type=minecraft:guardian,tag=e5_count_control] if data entity @s data.moddedmc.mob run scoreboard players remove #native_control distribution 1
+await-cmd 15 #native_control has 1 (?:\[distribution\]|distribution)$ && scoreboard players get #native_control distribution
+cmd scoreboard players set #guardian_total distribution 0
+
+# Population snapshot 1
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=minecraft:guardian]
+cmd execute as @e[type=!minecraft:player] if data entity @s data.moddedmc.mob run kill @s
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #monument1_guardian distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:guardian,distance=..128] run scoreboard players add #monument1_guardian distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_guardian distribution 1
+await-cmd 15 #monument1_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_guardian distribution
+cmd scoreboard players set #monument1_elder_guardian distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:elder_guardian,distance=..128] run scoreboard players add #monument1_elder_guardian distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:elder_guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_elder_guardian distribution 1
+await-cmd 15 #monument1_elder_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_elder_guardian distribution
+cmd scoreboard players set #monument1_cod distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cod,distance=..128] run scoreboard players add #monument1_cod distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cod,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_cod distribution 1
+await-cmd 15 #monument1_cod has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_cod distribution
+cmd scoreboard players set #monument1_salmon distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:salmon,distance=..128] run scoreboard players add #monument1_salmon distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:salmon,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_salmon distribution 1
+await-cmd 15 #monument1_salmon has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_salmon distribution
+cmd scoreboard players set #monument1_squid distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:squid,distance=..128] run scoreboard players add #monument1_squid distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_squid distribution 1
+await-cmd 15 #monument1_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_squid distribution
+cmd scoreboard players set #monument1_glow_squid distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:glow_squid,distance=..128] run scoreboard players add #monument1_glow_squid distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:glow_squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_glow_squid distribution 1
+await-cmd 15 #monument1_glow_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_glow_squid distribution
+cmd scoreboard players set #monument1_dolphin distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:dolphin,distance=..128] run scoreboard players add #monument1_dolphin distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:dolphin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_dolphin distribution 1
+await-cmd 15 #monument1_dolphin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_dolphin distribution
+cmd scoreboard players set #monument1_nautilus distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:nautilus,distance=..128] run scoreboard players add #monument1_nautilus distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:nautilus,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_nautilus distribution 1
+await-cmd 15 #monument1_nautilus has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_nautilus distribution
+cmd scoreboard players set #monument1_drowned distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:drowned,distance=..128] run scoreboard players add #monument1_drowned distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:drowned,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_drowned distribution 1
+await-cmd 15 #monument1_drowned has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_drowned distribution
+cmd scoreboard players set #monument1_zombie distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #monument1_zombie distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_zombie distribution 1
+await-cmd 15 #monument1_zombie has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_zombie distribution
+cmd scoreboard players set #monument1_skeleton distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #monument1_skeleton distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_skeleton distribution 1
+await-cmd 15 #monument1_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_skeleton distribution
+cmd scoreboard players set #monument1_creeper distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #monument1_creeper distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_creeper distribution 1
+await-cmd 15 #monument1_creeper has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_creeper distribution
+cmd scoreboard players set #monument1_pillager distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:pillager,distance=..128] run scoreboard players add #monument1_pillager distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:pillager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_pillager distribution 1
+await-cmd 15 #monument1_pillager has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_pillager distribution
+cmd scoreboard players set #monument1_cow distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #monument1_cow distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_cow distribution 1
+await-cmd 15 #monument1_cow has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_cow distribution
+cmd scoreboard players set #monument1_bat distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #monument1_bat distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument1_bat distribution 1
+await-cmd 15 #monument1_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_bat distribution
+cmd scoreboard players set #monument1_custom distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #monument1_custom distribution 1
+await-cmd 15 #monument1_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument1_custom distribution
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #guardian_total distribution += #monument1_guardian distribution
+
+# Population snapshot 2
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=minecraft:guardian]
+cmd execute as @e[type=!minecraft:player] if data entity @s data.moddedmc.mob run kill @s
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #monument2_guardian distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:guardian,distance=..128] run scoreboard players add #monument2_guardian distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_guardian distribution 1
+await-cmd 15 #monument2_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_guardian distribution
+cmd scoreboard players set #monument2_elder_guardian distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:elder_guardian,distance=..128] run scoreboard players add #monument2_elder_guardian distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:elder_guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_elder_guardian distribution 1
+await-cmd 15 #monument2_elder_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_elder_guardian distribution
+cmd scoreboard players set #monument2_cod distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cod,distance=..128] run scoreboard players add #monument2_cod distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cod,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_cod distribution 1
+await-cmd 15 #monument2_cod has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_cod distribution
+cmd scoreboard players set #monument2_salmon distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:salmon,distance=..128] run scoreboard players add #monument2_salmon distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:salmon,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_salmon distribution 1
+await-cmd 15 #monument2_salmon has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_salmon distribution
+cmd scoreboard players set #monument2_squid distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:squid,distance=..128] run scoreboard players add #monument2_squid distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_squid distribution 1
+await-cmd 15 #monument2_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_squid distribution
+cmd scoreboard players set #monument2_glow_squid distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:glow_squid,distance=..128] run scoreboard players add #monument2_glow_squid distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:glow_squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_glow_squid distribution 1
+await-cmd 15 #monument2_glow_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_glow_squid distribution
+cmd scoreboard players set #monument2_dolphin distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:dolphin,distance=..128] run scoreboard players add #monument2_dolphin distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:dolphin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_dolphin distribution 1
+await-cmd 15 #monument2_dolphin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_dolphin distribution
+cmd scoreboard players set #monument2_nautilus distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:nautilus,distance=..128] run scoreboard players add #monument2_nautilus distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:nautilus,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_nautilus distribution 1
+await-cmd 15 #monument2_nautilus has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_nautilus distribution
+cmd scoreboard players set #monument2_drowned distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:drowned,distance=..128] run scoreboard players add #monument2_drowned distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:drowned,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_drowned distribution 1
+await-cmd 15 #monument2_drowned has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_drowned distribution
+cmd scoreboard players set #monument2_zombie distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #monument2_zombie distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_zombie distribution 1
+await-cmd 15 #monument2_zombie has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_zombie distribution
+cmd scoreboard players set #monument2_skeleton distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #monument2_skeleton distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_skeleton distribution 1
+await-cmd 15 #monument2_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_skeleton distribution
+cmd scoreboard players set #monument2_creeper distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #monument2_creeper distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_creeper distribution 1
+await-cmd 15 #monument2_creeper has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_creeper distribution
+cmd scoreboard players set #monument2_pillager distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:pillager,distance=..128] run scoreboard players add #monument2_pillager distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:pillager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_pillager distribution 1
+await-cmd 15 #monument2_pillager has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_pillager distribution
+cmd scoreboard players set #monument2_cow distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #monument2_cow distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_cow distribution 1
+await-cmd 15 #monument2_cow has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_cow distribution
+cmd scoreboard players set #monument2_bat distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #monument2_bat distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument2_bat distribution 1
+await-cmd 15 #monument2_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_bat distribution
+cmd scoreboard players set #monument2_custom distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #monument2_custom distribution 1
+await-cmd 15 #monument2_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument2_custom distribution
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #guardian_total distribution += #monument2_guardian distribution
+
+# Population snapshot 3
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=minecraft:guardian]
+cmd execute as @e[type=!minecraft:player] if data entity @s data.moddedmc.mob run kill @s
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #monument3_guardian distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:guardian,distance=..128] run scoreboard players add #monument3_guardian distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_guardian distribution 1
+await-cmd 15 #monument3_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_guardian distribution
+cmd scoreboard players set #monument3_elder_guardian distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:elder_guardian,distance=..128] run scoreboard players add #monument3_elder_guardian distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:elder_guardian,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_elder_guardian distribution 1
+await-cmd 15 #monument3_elder_guardian has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_elder_guardian distribution
+cmd scoreboard players set #monument3_cod distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cod,distance=..128] run scoreboard players add #monument3_cod distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cod,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_cod distribution 1
+await-cmd 15 #monument3_cod has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_cod distribution
+cmd scoreboard players set #monument3_salmon distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:salmon,distance=..128] run scoreboard players add #monument3_salmon distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:salmon,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_salmon distribution 1
+await-cmd 15 #monument3_salmon has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_salmon distribution
+cmd scoreboard players set #monument3_squid distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:squid,distance=..128] run scoreboard players add #monument3_squid distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_squid distribution 1
+await-cmd 15 #monument3_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_squid distribution
+cmd scoreboard players set #monument3_glow_squid distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:glow_squid,distance=..128] run scoreboard players add #monument3_glow_squid distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:glow_squid,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_glow_squid distribution 1
+await-cmd 15 #monument3_glow_squid has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_glow_squid distribution
+cmd scoreboard players set #monument3_dolphin distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:dolphin,distance=..128] run scoreboard players add #monument3_dolphin distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:dolphin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_dolphin distribution 1
+await-cmd 15 #monument3_dolphin has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_dolphin distribution
+cmd scoreboard players set #monument3_nautilus distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:nautilus,distance=..128] run scoreboard players add #monument3_nautilus distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:nautilus,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_nautilus distribution 1
+await-cmd 15 #monument3_nautilus has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_nautilus distribution
+cmd scoreboard players set #monument3_drowned distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:drowned,distance=..128] run scoreboard players add #monument3_drowned distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:drowned,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_drowned distribution 1
+await-cmd 15 #monument3_drowned has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_drowned distribution
+cmd scoreboard players set #monument3_zombie distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #monument3_zombie distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_zombie distribution 1
+await-cmd 15 #monument3_zombie has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_zombie distribution
+cmd scoreboard players set #monument3_skeleton distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #monument3_skeleton distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_skeleton distribution 1
+await-cmd 15 #monument3_skeleton has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_skeleton distribution
+cmd scoreboard players set #monument3_creeper distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #monument3_creeper distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_creeper distribution 1
+await-cmd 15 #monument3_creeper has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_creeper distribution
+cmd scoreboard players set #monument3_pillager distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:pillager,distance=..128] run scoreboard players add #monument3_pillager distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:pillager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_pillager distribution 1
+await-cmd 15 #monument3_pillager has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_pillager distribution
+cmd scoreboard players set #monument3_cow distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #monument3_cow distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_cow distribution 1
+await-cmd 15 #monument3_cow has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_cow distribution
+cmd scoreboard players set #monument3_bat distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #monument3_bat distribution 1
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #monument3_bat distribution 1
+await-cmd 15 #monument3_bat has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_bat distribution
+cmd scoreboard players set #monument3_custom distribution 0
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #monument3_custom distribution 1
+await-cmd 15 #monument3_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #monument3_custom distribution
+cmd execute positioned 1760.5 70 -1359.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #guardian_total distribution += #monument3_guardian distribution
+await-cmd 15 #guardian_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #guardian_total distribution
+cmd gamerule minecraft:spawn_mobs false
+cmd tick unfreeze
+bot quit
+stop

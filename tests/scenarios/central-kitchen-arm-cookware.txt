@@ -71,6 +71,12 @@ cmd item replace entity tester hotbar.0 with farmersdelight:rice 2
 wait 0.5
 bot use 2052 100 2014 up
 wait 0.5
+# A sent interaction is not proof the managed pot menu has reached the client.
+# Require the marker and the deposited bowls before addressing its hotbar slot.
+bot expect inventory-within 10 slot 9 minecraft:paper 1
+await 12 \[bot\] did: expect inventory-within 10 slot 9 minecraft:paper 1
+bot expect inventory-within 5 slot 7 minecraft:bowl 3
+await 7 \[bot\] did: expect inventory-within 5 slot 7 minecraft:bowl 3
 bot inventory-click 45 shift-left
 await-cmd 8 block data: 2$ && data get block 2052 100 2014 Inventory.Items[{Slot:0L}].count
 bot inventory-close

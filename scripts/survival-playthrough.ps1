@@ -5,12 +5,12 @@ param(
     [Parameter(Mandatory)] [string]$Subject,
     [Parameter(Mandatory)] [string]$Bot,
     [string]$Mods,
-    [ValidateSet('fresh-spawn', 'spawn-radius', 'natural-crafting', 'nether-advancement', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light', 'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-hard-bonus', 'raid-victory',
+    [ValidateSet('fresh-spawn', 'spawn-radius', 'natural-crafting', 'nether-advancement', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'skeleton-ranged', 'creeper-explosion', 'passive-follow', 'spawn-light', 'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-hard-bonus', 'raid-victory',
         'redstone', 'observer-piston', 'respawn',
         'pack-smoke', 'nether-entry', 'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
         'smithing', 'grindstone', 'anvil', 'enchanting',
         'stronghold-eye', 'generated-stronghold', 'end-arena', 'end-restart', 'dragon-parts', 'dragon-victory', 'end-gateway', 'shulker-combat', 'end-city', 'journey')]
-    [string[]]$Stage = @('pack-smoke', 'fresh-spawn', 'spawn-radius', 'natural-crafting', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'passive-follow', 'spawn-light',
+    [string[]]$Stage = @('pack-smoke', 'fresh-spawn', 'spawn-radius', 'natural-crafting', 'spawn-protection', 'mining', 'first-night', 'supplies', 'zombie-combat', 'skeleton-ranged', 'creeper-explosion', 'passive-follow', 'spawn-light',
         'generated-village', 'villager-job', 'villager-trade', 'villager-breeding', 'raid', 'raid-active-wave', 'raid-hard-bonus', 'raid-victory',
         'redstone', 'observer-piston', 'respawn', 'smithing', 'grindstone', 'anvil', 'enchanting', 'nether-entry', 'nether-advancement',
         'structures', 'bastion-treasure', 'nether-barter', 'fortress-spawner', 'nether-eyes', 'brewing',
@@ -64,6 +64,8 @@ $scenarios = @{
     'first-night' = 'survival-first-night.txt'
     'supplies' = 'survival-supplies.txt'
     'zombie-combat' = 'survival-zombie-combat.txt'
+    'skeleton-ranged' = 'survival-skeleton-ranged.txt'
+    'creeper-explosion' = 'survival-creeper-explosion.txt'
     'passive-follow' = 'survival-passive-follow.txt'
     'spawn-light' = 'survival-spawn-light.txt'
     'villager-job' = 'survival-villager-job.txt'
@@ -92,6 +94,8 @@ $clientScenarios = @{
     'dragon-victory' = 'survival-dragon-victory.txt'
     'enchanting' = 'survival-enchanting.txt'
 }
+# The native combat client fixture deliberately requires the full resource pack.
+if ($packages.Count) { $clientScenarios['skeleton-ranged'] = 'survival-native-combat.txt' }
 $restartScenarios = @{
     'natural-crafting' = 'survival-natural-crafting.txt'
     'nether-advancement' = 'survival-nether-travel-advancement.txt'
