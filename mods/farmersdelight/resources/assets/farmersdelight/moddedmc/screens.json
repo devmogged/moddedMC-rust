@@ -9,6 +9,24 @@
     "textureHeight": 256,
     "containerSlots": 18,
     "stateSlot": 9,
+    "recipeBook": {
+      "enabledWhen": "recipe_book",
+      "buttonX": 5,
+      "buttonY": 34,
+      "filterOn": "farmersdelight:recipe_book/cooking_pot_enabled",
+      "filterOff": "farmersdelight:recipe_book/cooking_pot_disabled",
+      "filterOnHover": "farmersdelight:recipe_book/cooking_pot_enabled_highlighted",
+      "filterOffHover": "farmersdelight:recipe_book/cooking_pot_disabled_highlighted",
+      "filterLabel": "container.farmersdelight.recipe_book.cookable",
+      "tabs": [
+        {"category": "search", "icons": ["minecraft:compass"]},
+        {"category": "meals", "icons": ["farmersdelight:vegetable_noodles"]},
+        {"category": "drinks", "icons": ["farmersdelight:apple_cider"]},
+        {"category": "misc", "icons": ["farmersdelight:dumplings", "farmersdelight:tomato_sauce"]}
+      ],
+      "heat": {"x": 47, "y": 55, "width": 17, "height": 15, "flag": "heated", "heated": "container.farmersdelight.cooking_pot.heated", "cold": "container.farmersdelight.cooking_pot.not_heated"},
+      "meal": {"slot": 6, "stateKey": "serving", "label": "container.farmersdelight.cooking_pot.served_on"}
+    },
     "slots": [
       {
         "index": 0,
