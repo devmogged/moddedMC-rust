@@ -255,16 +255,24 @@ cmd execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=mine
 expect ^Test passed
 # Dismount and remove the job; prove that the signal no longer drives.
 cmd ride @e[tag=wireless_driver,limit=1] dismount
-cmd tp @e[tag=wireless_driver,limit=1] 1.5 151 5.5
+tick 5
+# Pin the standing actor for the camera ray; dismount can leave residual motion.
+cmd data merge entity @e[tag=wireless_driver,limit=1] {NoAI:1b,Motion:[0.0d,0.0d,0.0d]}
+cmd tp @e[tag=wireless_driver,limit=1] 11.5 151 -0.5
 tick 10
-client camera {"pos":[1.5,151,7.5],"yaw":180,"pitch":15}
-client look_at {"pos":[1.5,151.8,5.5]}
-client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd execute if entity @e[tag=wireless_driver,x=11.5,y=151,z=-0.5,distance=..0.5]
+expect ^Test passed
+client camera {"pos":[11.5,151,-2.5],"yaw":0,"pitch":15}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a22","expected":{"custom":true,"visible":true,"attachment_models":["railways:moddedmc/parts/conductor/remote_antenna"]}}
+client look_at {"pos":[11.5,151.8,-0.5]}
+client-step 8 assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-000000000a22"}}
 cmd item replace entity TestClient hotbar.2 with minecraft:air
 client hotbar_select {"slot":2}
 client-step 8 use {"ticks":1,"sneaking":true}
 cmd clear TestClient create:redstone_link 0
 expect Found 1 matching item
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a22","expected":{"custom":true,"visible":true,"attachment_models":[]}}
+cmd data merge entity @e[tag=wireless_driver,limit=1] {NoAI:0b}
 cmd setblock 10 151 6 minecraft:redstone_block
 tick 60
 cmd station 0 151 2
