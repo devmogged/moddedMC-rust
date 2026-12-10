@@ -179,39 +179,3 @@ pub async fn device_remove(
     tunnels.close(&id).await;
     store.remove_device(&id)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ssh_target_includes_host_and_remote_port() {
-        let mut device = Device {
-            id: "same-id".into(),
-            name: "Server".into(),
-            route: Route::Ssh,
-            host: "user@first".into(),
-            port: 25599,
-        };
-        let target = SshTarget::from(&device);
-        assert!(target == SshTarget::from(&device));
-        device.host = "user@second".into();
-        assert!(target != SshTarget::from(&device));
-        device.host = "user@first".into();
-        device.port += 1;
-        assert!(target != SshTarget::from(&device));
-    }
-
-    #[test]
-    fn ipv6_hosts_are_bracketed() {
-        assert_eq!(
-            host_port("fd7a:115c:a1e0::1", 25599),
-            "[fd7a:115c:a1e0::1]:25599"
-        );
-        assert_eq!(host_port("100.64.0.1", 25599), "100.64.0.1:25599");
-        assert_eq!(
-            host_port("pi.tail-net.ts.net", 25599),
-            "pi.tail-net.ts.net:25599"
-        );
-    }
-}

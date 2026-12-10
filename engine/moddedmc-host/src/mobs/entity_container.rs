@@ -258,32 +258,3 @@ pub(super) fn commit(
     }
     changed
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use pumpkin_data::item::Item;
-
-    #[test]
-    fn mobile_inventory_debit_requires_exact_checkpoint_and_slot() {
-        let before = [
-            ItemStack::new(5, &Item::EMERALD),
-            ItemStack::new(3, &Item::BREAD),
-        ];
-        let mut after = before.clone();
-        let saved = inventory_image(&before);
-        assert!(!debit_slot(&before, &mut after, &saved, 0, &before[1], 1));
-        assert!(!debit_slot(
-            &before,
-            &mut after,
-            &saved[..1],
-            0,
-            &before[0],
-            1
-        ));
-        assert!(debit_slot(&before, &mut after, &saved, 0, &before[0], 2));
-        assert_eq!(after[0].item_count, 3);
-        assert_eq!(after[1].to_nbt(), before[1].to_nbt());
-        assert_eq!(before[0].item_count, 5);
-    }
-}

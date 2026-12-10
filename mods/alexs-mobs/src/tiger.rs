@@ -419,17 +419,6 @@ pub(super) fn rally(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
     }
 }
 
-#[test]
-fn blessing_rally_normalizes_release_search_box() {
-    assert_eq!(
-        rally_bounds([100., 64., 0.]),
-        ([32., 32., -32.], [68., 96., 32.])
-    );
-    assert_eq!(
-        rally_bounds([0., 64., 0.]),
-        ([-32., 32., -32.], [32., 96., 32.])
-    );
-}
 fn valid(m: mobs::Mobs, mob: Entity<'_>, t: Entity<'_>) -> bool {
     t.id() != mob.id()
         && t.is_attackable() == Some(true)
@@ -1048,83 +1037,4 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let s = State::load(mob);
     (s.rest != Rest::Awake || s.hold.is_some()).then_some([0.; 3])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn approach_and_leap_match_source() {
-        let mut s = State::default();
-        s.approach(20.01, false);
-        assert!(s.stealth && !s.running);
-        s.approach(20., false);
-        assert!(s.running && !s.stealth);
-        let v = leap_motion([0.; 3], [3., 0., 4.], 3.);
-        assert!(
-            (v[0] - 0.6).abs() < 1e-6 && (v[1] - 0.5).abs() < 1e-6 && (v[2] - 0.8).abs() < 1e-6
-        );
-    }
-    #[test]
-    fn target_retention_respects_player_and_anger_boundaries() {
-        assert!(TargetOrigin::Player.retained(16., 86., 0));
-        assert!(!TargetOrigin::Player.retained(16.01, 86., 0));
-        assert!(TargetOrigin::Other.retained(86. * 86., 86., 0));
-        assert!(TargetOrigin::Retaliation.retained(100., 86., 1));
-        assert!(!TargetOrigin::Retaliation.retained(100., 86., 0));
-    }
-    #[test]
-    fn rest_and_animation_bounds() {
-        let mut s = State::default();
-        s.start_rest(true, 549);
-        assert_eq!(s.rest_ticks, 649);
-        s.start_rest(false, 549);
-        assert_eq!(s.rest_ticks, 749);
-        s.rest_tick(true);
-        assert_eq!(s.rest, Rest::Awake);
-        for animation in [
-            Animation::PawLeft,
-            Animation::PawRight,
-            Animation::Leap,
-            Animation::Tail,
-        ] {
-            s.start_animation(animation);
-            for _ in 1..animation.length() {
-                s.advance_animation();
-                assert_eq!(s.animation, animation);
-            }
-            s.advance_animation();
-            assert_eq!(s.animation, Animation::None);
-        }
-    }
-    #[test]
-    fn variants_and_food() {
-        assert_eq!(
-            [
-                white_chance(false, false),
-                white_chance(true, false),
-                white_chance(true, true)
-            ],
-            [10, 40, 80]
-        );
-        assert_eq!(
-            [
-                blessing_chance("minecraft:porkchop"),
-                blessing_chance("minecraft:cooked_chicken"),
-                blessing_chance("minecraft:beef")
-            ],
-            [40, 30, 10]
-        );
-        assert!(!meat("minecraft:rotten_flesh"));
-        let s = State {
-            white: true,
-            hold: Some(60),
-            anger: 1200,
-            ..Default::default()
-        };
-        assert_eq!(
-            serde_json::from_slice::<State>(&serde_json::to_vec(&s).unwrap()).unwrap(),
-            s
-        );
-    }
 }

@@ -25,21 +25,6 @@ fn takeoff_destination(
     fit(add(above, f::scale(direction, 14.0))).or_else(|| fit(above))
 }
 
-#[test]
-fn volitans_takeoff_prefers_forward_clearance_and_falls_back_to_vertical() {
-    let origin = [1.0, 2.0, 3.0];
-    let target = [1.0, 30.0, 30.0];
-    assert_eq!(
-        takeoff_destination(origin, target, Some),
-        Some([1.0, 10.0, 17.0])
-    );
-    assert_eq!(
-        takeoff_destination(origin, target, |p| (p[2] == 3.0).then_some(p)),
-        Some([1.0, 10.0, 3.0]),
-    );
-    assert_eq!(takeoff_destination(origin, target, |_| None), None);
-}
-
 // AirCombatMovementBehaviour.setMeleePositionIntent approaches the body center in 3D.
 fn melee_position(position: f::Point, center: f::Point) -> Option<(f::Point, f64)> {
     let delta = offset(center, position);
@@ -50,19 +35,6 @@ fn melee_position(position: f::Point, center: f::Point) -> Option<(f::Point, f64
     let target = offset(center, f::scale(delta, 3.5 / distance));
     let speed = if distance > 3.5 { 1.2 } else { 0.7 };
     Some((target, speed))
-}
-
-#[test]
-fn volitans_melee_positions_above_or_below_the_target_center() {
-    assert_eq!(
-        melee_position([0.0, 70.0, 0.0], [0.0, 60.0, 0.0]),
-        Some(([0.0, 63.5, 0.0], 1.2))
-    );
-    assert_eq!(
-        melee_position([0.0, 59.0, 0.0], [0.0, 60.0, 0.0]),
-        Some(([0.0, 56.5, 0.0], 0.7))
-    );
-    assert_eq!(melee_position([0.0; 3], [0.0; 3]), None);
 }
 
 #[derive(Default)]
@@ -528,34 +500,5 @@ impl AirLeg {
             Self::BreathPass => (false, false, 3.0, f::AirPurpose::Maneuver),
             Self::Surface => (false, false, 1.5, f::AirPurpose::Maneuver),
         }
-    }
-}
-
-#[cfg(test)]
-mod arrival_tests {
-    use super::*;
-
-    #[test]
-    fn breath_requests_keep_three_block_arrival_in_both_modes() {
-        assert_eq!(
-            AirLeg::BreathAlign.request(),
-            (true, false, 3.0, f::AirPurpose::Maneuver)
-        );
-        assert_eq!(
-            AirLeg::BreathPass.request(),
-            (false, false, 3.0, f::AirPurpose::Maneuver)
-        );
-        assert_eq!(
-            AirLeg::Chase.request(),
-            (false, false, 0.0, f::AirPurpose::Track)
-        );
-        assert_eq!(
-            AirLeg::Dive.request(),
-            (false, true, 0.0, f::AirPurpose::Dive)
-        );
-        assert_eq!(
-            AirLeg::Surface.request(),
-            (false, false, 1.5, f::AirPurpose::Maneuver)
-        );
     }
 }

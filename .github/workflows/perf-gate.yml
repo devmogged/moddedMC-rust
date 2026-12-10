@@ -32,6 +32,8 @@ jobs:
     name: Cache Main Baseline
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write # publishes the binaries to the linux-binaries release for cloud agents
     timeout-minutes: 15
     env:
       MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
@@ -75,6 +77,20 @@ jobs:
         with:
           path: ${{ runner.temp }}/perf-gate-base
           key: perf-gate-base-ubuntu-24.04-${{ github.sha }}
+      # Cloud agents (scripts/vm-binaries.sh) download these instead of building the engine.
+      - name: Publish Linux binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          asset="$RUNNER_TEMP/linux-x86_64-$GITHUB_SHA.tar.gz"
+          tar -czf "$asset" -C "$RUNNER_TEMP/perf-gate-base" pack-dev moddedmc-bot commit.txt
+          gh release view linux-binaries >/dev/null 2>&1 ||
+            gh release create linux-binaries --prerelease --title 'Linux binaries' \
+              --notes 'pack-dev and moddedmc-bot (--profile pack) for main commits that change engine or api inputs.'
+          gh release upload linux-binaries "$asset" --clobber
+          gh release view linux-binaries --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[40:][] | .name' |
+            xargs -r -n1 gh release delete-asset linux-binaries --yes
 
   perf-gate:
     name: Perf Regression Gate

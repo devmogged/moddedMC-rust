@@ -6,7 +6,7 @@ license.workspace = true
 description = "Partial independent Sophisticated Backpacks 26.3-3.26.23.2266 item and inventory port"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 moddedmc-api.workspace = true

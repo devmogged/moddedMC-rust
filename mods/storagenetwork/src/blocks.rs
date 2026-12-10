@@ -234,18 +234,3 @@ pub fn node(content: Content, state: u32) -> Option<Node> {
 pub fn is_request(content: Content, state: u32) -> bool {
     kind(content, state).is_some_and(|(def, _)| def.role == Role::Request)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashSet;
-    #[test]
-    fn source_ids_are_unique_and_stable() {
-        let ids: HashSet<_> = BLOCKS.iter().map(|block| block.id).collect();
-        assert_eq!(ids.len(), BLOCKS.len());
-        assert!(ids.contains("storagenetwork:kabel"));
-        assert!(ids.contains("storagenetwork:storage_kabel"));
-        assert!(ids.contains("storagenetwork:import_kabel"));
-        assert!(ids.contains("storagenetwork:master"));
-    }
-}

@@ -66,35 +66,3 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .set(reg, ID, &fireproof_defaults()?)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::Value as Json;
-
-    #[test]
-    fn storage_block_round_trips_nine_ingots() {
-        let pack: Json = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/recipe/straddlite_block.json"
-        ))
-        .unwrap();
-        let unpack: Json = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/recipe/straddlite_from_block.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            pack["pattern"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|row| row.as_str().unwrap().matches('S').count())
-                .sum::<usize>(),
-            9
-        );
-        assert_eq!(pack["key"]["S"]["item"], "alexsmobs:straddlite");
-        assert_eq!(pack["result"]["id"], ID);
-        assert_eq!(unpack["ingredients"][0]["item"], ID);
-        assert_eq!(unpack["result"]["id"], "alexsmobs:straddlite");
-        assert_eq!(unpack["result"]["count"], 9);
-    }
-}

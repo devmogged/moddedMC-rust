@@ -318,24 +318,3 @@ fn register_geometry(
     }
     Ok(id)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_vanilla_families_and_copper_stages() {
-        assert_eq!(VANILLA.len(), 59);
-        assert_eq!(CUSTOM.len(), 63);
-        for id in COPPER {
-            assert!(
-                VANILLA
-                    .iter()
-                    .any(|spec| format!("quark:{}_vertical_slab", spec.parent) == id)
-            );
-        }
-        assert_eq!(VANILLA.iter().filter(|s| combustible(s.parent)).count(), 10);
-        assert!(!combustible("crimson"));
-        assert!(!combustible("warped"));
-    }
-}

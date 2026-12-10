@@ -36,6 +36,7 @@ pub mod carried_item_ticks;
 pub mod chunks;
 pub mod client_presentation;
 pub mod commands;
+pub mod connectionless_player;
 pub mod container_conversion;
 pub mod container_loot;
 pub mod containers;

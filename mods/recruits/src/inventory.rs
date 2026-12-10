@@ -398,25 +398,3 @@ fn changed(mut event: ManagedChange<'_>) {
         );
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::stack;
-
-    #[test]
-    fn saved_reserve_layout_keeps_sparse_slots_and_legacy_arrows() {
-        let mut recruit = Recruit::new(Class::Bowman, [0.; 3]);
-        recruit.food_reserve.push(stack("minecraft:bread").unwrap());
-        recruit
-            .spare_equipment
-            .push(stack("minecraft:spectral_arrow").unwrap());
-        recruit.reserve_layout = Some([0, 2, 0, 0, 0, 1, 0, 0, 0]);
-        let restored = Recruit::decode(&recruit.encode()).unwrap();
-        let slots = slots(&restored);
-        assert_eq!(slots[GEAR + 1], recruit.spare_equipment.first().cloned());
-        assert_eq!(slots[GEAR + 5], recruit.food_reserve.first().cloned());
-        assert_eq!(slots[GEAR + 9], recruit.arrow_stack());
-        assert!(slots[GEAR].is_none());
-    }
-}

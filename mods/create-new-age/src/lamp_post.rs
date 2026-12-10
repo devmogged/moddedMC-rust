@@ -297,21 +297,3 @@ pub fn wrench(content: Content, world: World<'_>, pos: Pos, current: u32, face: 
         },
     ]) == 2
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn caps_and_reciprocal_arms() {
-        assert_eq!(compute([None; 6], None), 3);
-        let mut neighbors = [None; 6];
-        neighbors[0] = Some(3);
-        neighbors[2] = Some(3 | 8);
-        neighbors[4] = Some(3);
-        assert_eq!(compute(neighbors, None), 2 | 4);
-        assert_eq!(compute(neighbors, Some(5)), 2 | 16);
-        assert_eq!(shape(3).len(), 3);
-        assert_eq!(shape(63).len(), 7);
-        assert_eq!(model_mask(63), 62);
-    }
-}

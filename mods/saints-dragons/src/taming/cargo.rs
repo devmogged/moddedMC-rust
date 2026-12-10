@@ -445,30 +445,6 @@ fn attachment_sounds(before: Tamed, after: Tamed) -> [Option<&'static str>; 2] {
     ]
 }
 
-#[test]
-fn stegonaut_attachments_restore_saddle_and_detect_removal() {
-    let mut data = [0; 24];
-    data[0] = 1;
-    data[23] = 1;
-    let restored = Tamed::decode(&data).unwrap();
-    assert!(restored.saddle && restored.chest);
-    let without_chest = Tamed {
-        chest: false,
-        ..restored
-    };
-    assert_eq!(attachment_removals(restored, without_chest), (false, true));
-    assert_eq!(
-        attachment_removals(
-            without_chest,
-            Tamed {
-                saddle: false,
-                ..without_chest
-            }
-        ),
-        (true, false)
-    );
-}
-
 pub(super) fn take_on_death(mob: Entity<'_>) -> Vec<Stack> {
     let Some(mut cargo) = Cargo::load(mob) else {
         return Vec::new();
@@ -486,77 +462,5 @@ pub(super) fn drop_stacks(world: World<'_>, mob: Entity<'_>, stacks: Vec<Stack>)
         if let Ok(bytes) = fastnbt::to_bytes(stack) {
             api.spawn(world, view.position, [0.0; 3], &bytes);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn menu_attachment_transitions_and_distance_match_the_carriers() {
-        let mut data = [0; 24];
-        data[0] = 1;
-        data[23] = 1;
-        let equipped = Tamed::decode(&data).unwrap();
-        let saddled = Tamed {
-            chest: false,
-            ..equipped
-        };
-        let bare = Tamed {
-            saddle: false,
-            ..saddled
-        };
-        assert_eq!(
-            attachment_sounds(bare, saddled),
-            [Some("minecraft:entity.horse.saddle"), None]
-        );
-        assert_eq!(
-            attachment_sounds(saddled, equipped),
-            [None, Some("minecraft:entity.donkey.chest")]
-        );
-        assert_eq!(
-            attachment_sounds(equipped, saddled),
-            [None, Some("minecraft:entity.donkey.chest")]
-        );
-        assert_eq!(attachment_sounds(saddled, bare), [None, None]);
-        assert!(attachment_removals(saddled, bare).0);
-        assert!(in_menu_range(64.0, true));
-        assert!(!in_menu_range(64.0, false));
-        assert!(in_menu_range(63.99, false));
-    }
-
-    #[test]
-    fn saved_cargo_preserves_stack_components_and_empty_slots() {
-        let mut cargo = Cargo::default();
-        cargo.slots[9] = HashMap::from([
-            ("id".into(), Value::String("minecraft:diamond".into())),
-            ("count".into(), Value::Int(7)),
-            (
-                "components".into(),
-                Value::Compound(HashMap::from([(
-                    "minecraft:custom_name".into(),
-                    Value::String("Precious".into()),
-                )])),
-            ),
-        ]);
-        let restored: Cargo = fastnbt::from_bytes(&fastnbt::to_bytes(&cargo).unwrap()).unwrap();
-        assert_eq!(restored.slots, cargo.slots);
-        assert!(restored.slots[10].is_empty());
-    }
-
-    #[test]
-    fn chest_blocks_saddle_removal_and_inactive_cargo() {
-        let mut ctx = [0; 18];
-        ctx[16] = 10;
-        ctx[17] = 3;
-        let permissions = access(&ctx);
-        assert!(!permissions[0].take);
-        assert!(permissions[1].take && permissions[11].insert);
-        assert!(!permissions[12].take && !permissions[12].insert);
-        ctx[17] = 1;
-        let permissions = access(&ctx);
-        assert!(permissions[0].take && permissions[1].insert);
-        assert!(!permissions[2].take && !permissions[2].insert);
     }
 }

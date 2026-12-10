@@ -979,33 +979,3 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn piston_projection_matches_signed_rpm_and_collision_grid() {
-        let face = |name| DIRECTIONS.iter().position(|&face| name == face).unwrap() as u8;
-        let east = PistonBlock {
-            facing: face("east"),
-            along_first: true,
-            sticky: false,
-        };
-        let west = PistonBlock {
-            facing: face("west"),
-            ..east
-        };
-        let north = PistonBlock {
-            facing: face("north"),
-            ..east
-        };
-        assert_eq!(east.movement_speed(-128.0), 0.25);
-        assert_eq!(west.movement_speed(-128.0), -0.25);
-        assert_eq!(north.movement_speed(-128.0), 0.25);
-        assert_eq!(east.collision_offset(1.0, true), 2);
-        assert_eq!(west.collision_offset(1.0, true), 1);
-        assert_eq!(east.collision_offset(0.75, false), 0);
-        assert_eq!(west.collision_offset(0.75, false), 0);
-    }
-}

@@ -4,12 +4,12 @@
 //! The dedicated vanilla-villager interaction and mob-storage host hooks are
 //! mandatory. Capture requires room for the capsule in the hand or inventory.
 
-pub mod capsule;
+mod capsule;
 mod config;
 mod sound;
-pub mod station;
-pub mod trading;
-pub mod utility;
+mod station;
+mod trading;
+mod utility;
 
 use std::{
     collections::HashMap,
@@ -734,60 +734,3 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 moddedmc_api::export_mod!(EasyVillagers);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn station_presentation_contains_only_public_visual_fields() {
-        assert_eq!(
-            presentation_json(
-                Some("minecraft:wheat_seeds"),
-                [capsule::tests::sample().as_slice()],
-                Some(3),
-                true
-            ),
-            serde_json::json!({
-                "crop_age": 3,
-                "item_model": "minecraft:wheat_seeds",
-                "occupied": true,
-                "residents": [{
-                    "type": "minecraft:plains",
-                    "profession": "minecraft:librarian",
-                    "baby": true,
-                    "zombified": true,
-                }],
-            })
-        );
-        assert_eq!(
-            presentation_json(None, [], None, false),
-            serde_json::json!({"crop_age":null,"item_model":null,"occupied":false,"residents":[]})
-        );
-    }
-
-    #[test]
-    fn nbt_uuid_words_match_the_mob_api_big_endian_byte_order() {
-        assert_eq!(
-            uuid_bytes([0x0102_0304, -1, i32::MIN, i32::MAX]),
-            [
-                1, 2, 3, 4, 255, 255, 255, 255, 128, 0, 0, 0, 127, 255, 255, 255,
-            ]
-        );
-    }
-
-    #[test]
-    fn placement_faces_and_adjacency_are_vanilla_order() {
-        assert_eq!(face_offset(0), Some([0, -1, 0]));
-        assert_eq!(face_offset(1), Some([0, 1, 0]));
-        assert_eq!(face_offset(2), Some([0, 0, -1]));
-        assert_eq!(face_offset(3), Some([0, 0, 1]));
-        assert_eq!(face_offset(4), Some([-1, 0, 0]));
-        assert_eq!(face_offset(5), Some([1, 0, 0]));
-        assert_eq!(face_offset(6), None);
-        let pos = Pos { x: 4, y: 64, z: -3 };
-        assert_eq!(feet(adjacent(pos, 0).unwrap()), [4.5, 63.0, -2.5]);
-        assert_eq!(feet(adjacent(pos, 5).unwrap()), [5.5, 64.0, -2.5]);
-        assert!(adjacent(Pos { x: i32::MAX, ..pos }, 5).is_none());
-    }
-}

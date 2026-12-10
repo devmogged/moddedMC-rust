@@ -110,6 +110,6 @@ cargo fmt --check @selected
 if ($LASTEXITCODE) { 'check: rustfmt failed (run with -Fix)'; exit 1 }
 cargo clippy --all-targets @selected -- -D warnings
 if ($LASTEXITCODE) { 'check: clippy failed'; exit 1 }
-cargo test @selected
+cargo test --tests @selected  # --tests covers lib and bin unit tests and accepts bin-only crates
 if ($LASTEXITCODE) { 'check: tests failed'; exit 1 }
 'check: passed'

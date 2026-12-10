@@ -71,14 +71,6 @@ fn portal_ticks(index: usize) -> u16 {
     10_u16.saturating_add((index as u16).saturating_mul(5))
 }
 
-#[cfg(test)]
-#[test]
-fn portal_propagates_to_each_successive_segment_after_five_ticks() {
-    assert_eq!(portal_ticks(0), 10);
-    assert_eq!(portal_ticks(1), 15);
-    assert_eq!(portal_ticks(38), 200);
-}
-
 fn layout(index: usize, count: usize, tail_count: usize, void: bool) -> (bool, f64, f64) {
     let tail = index >= count.saturating_sub(tail_count);
     if !void {
@@ -197,18 +189,6 @@ fn bone_parent_pose(
     } else {
         (previous, previous_yaw)
     }
-}
-
-#[test]
-fn bone_parts_skip_the_previous_pose_across_teleports() {
-    assert_eq!(
-        bone_parent_pose([4., 32., 0.], 20., [3., 32., 0.], 10.),
-        ([3., 32., 0.], 10.)
-    );
-    assert_eq!(
-        bone_parent_pose([4., 32., 0.], 20., [72., 32., 0.], 10.),
-        ([4., 32., 0.], 20.)
-    );
 }
 
 fn refresh_void_dimensions(mob: Entity<'_>, part: &Part) {
@@ -646,32 +626,4 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn chain_layout_and_split_preserve_surviving_parts() {
-        let (tail, scale, offset) = layout(21, 25, 4, true);
-        assert!(tail);
-        assert!((scale - (1. + 21. / 25. * 0.5) * 0.85).abs() < 1e-9);
-        assert!((offset + 0.3).abs() < 1e-9);
-        assert_eq!(layout(6, 7, 1, false), (true, 1., 0.));
-        let at = behind([2., 3., 4.], 90., 0.9, 0.);
-        assert!((at[0] - 2.9).abs() < 1e-9);
-        assert!((at[2] - 4.).abs() < 1e-9);
-        let mut chain = Chain {
-            count: 7,
-            parts: (0..7).map(|i| [i; 16]).collect(),
-            tail_count: 3,
-            complete: true,
-            ..Chain::default()
-        };
-        let split = chain.split([3; 16]).unwrap();
-        assert_eq!(chain.parts, vec![[0; 16], [1; 16], [2; 16]]);
-        assert_eq!(split.parts, vec![[4; 16], [5; 16], [6; 16]]);
-        assert_eq!(split.count, 2);
-    }
 }

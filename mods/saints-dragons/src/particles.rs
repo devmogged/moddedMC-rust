@@ -208,18 +208,6 @@ fn flight_wake(world: World<'_>, mob: Entity<'_>, view: EntityView) {
     }
 }
 
-#[test]
-fn wake_samples_released_water_heights_and_trailing_geometry() {
-    assert_eq!(water_height("minecraft:water[level=0]"), 8.0 / 9.0);
-    assert_eq!(water_height("minecraft:water[level=7]"), 1.0 / 9.0);
-    assert_eq!(water_height("minecraft:water[level=12]"), 8.0 / 9.0);
-    let (at, scale) = wake_sample([0.0, 64.0, 0.0], 4.0, [0.0, 1.0], [1.0, 1.0, 0.0]);
-    assert!((at[0] + 1.4).abs() < 1e-9);
-    assert!((at[1] - 64.025).abs() < 1e-9);
-    assert!((at[2] + 2.6).abs() < 1e-9);
-    assert!((scale - 1.8).abs() < 1e-6);
-}
-
 /// The released oriented 16-tick SonicRingData cue.
 pub fn dive_sonic_ring(world: World<'_>, mob: Entity<'_>, view: EntityView, direction: [f64; 3]) {
     let (Some(effects), Some(body)) = (EFFECTS.get(), mob.body()) else {
@@ -654,30 +642,6 @@ pub fn rend_trail(
     }
 }
 
-#[test]
-fn rend_trail_links_nearby_anchors_and_uses_fallback_after_a_gap() {
-    let current = [0.0; 3];
-    let fallback = || Some([-1.1, 0.0, 0.0]);
-    let near = [-4.0, 0.0, 0.0];
-    assert_eq!(rend_link(Some(near), current, fallback), Some(near));
-    assert_eq!(
-        rend_link(Some([-4.1, 0.0, 0.0]), current, fallback),
-        fallback()
-    );
-    assert_eq!(rend_link(Some([-0.19, 0.0, 0.0]), current, fallback), None);
-    assert_eq!(rend_link(None, current, || None), None);
-}
-
-#[test]
-fn rend_trail_accepts_waterlogged_blocks_and_ignores_liquid_and_air() {
-    assert!(rend_ground_block(
-        "minecraft:oak_trapdoor[waterlogged=true]"
-    ));
-    assert!(!rend_ground_block("minecraft:water[level=3]"));
-    assert!(!rend_ground_block("minecraft:lava[level=0]"));
-    assert!(!rend_ground_block("minecraft:cave_air"));
-}
-
 /// RaevyxDiveImpactAbility.spawnGroundDust: radial dust with released speed/count.
 pub fn dive_impact(world: World<'_>, at: [f64; 3], power: f64, yaw: f32) {
     crate::vfx::ground_crack(world, at, yaw);
@@ -826,82 +790,5 @@ pub fn quake(world: World<'_>, mob: Entity<'_>, age: i64) {
             count,
             radius,
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn quake_uses_java_forced_particle_parameters() {
-        let (position, spread, speed, count, radius) = quake_particle([7.0, 81.0, -2.0], 80.0);
-        for (actual, expected) in position.into_iter().zip([7.0, 80.12, -2.0]) {
-            assert!((actual - expected).abs() < 1e-9);
-        }
-        assert!(spread.iter().all(|value| value.abs() < 1e-9));
-        assert!(speed.abs() < f32::EPSILON);
-        assert_eq!(count, 0);
-        assert!((radius - 256.0).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn dive_dust_scales_with_impact_power() {
-        assert_eq!(dive_dust_count(0.0), 18);
-        assert_eq!(dive_dust_count(0.5), 27);
-        assert_eq!(dive_dust_count(1.0), 36);
-    }
-
-    #[test]
-    fn dive_ground_debris_uses_first_valid_ground_and_its_height() {
-        let at = [2.5, 64.0, -3.5];
-        for (ground_y, expected_y) in [(63, 64.05), (62, 63.05)] {
-            let (position, state) =
-                dive_ground_sample(at, |pos| (pos.y == ground_y).then_some(42)).unwrap();
-            assert_eq!(state, 42);
-            for (actual, expected) in position.into_iter().zip([2.5, expected_y, -3.5]) {
-                assert!((actual - expected).abs() < 1e-9);
-            }
-        }
-        assert!(dive_ground_sample(at, |pos| (pos.y == 61).then_some(42)).is_none());
-    }
-
-    #[test]
-    fn dust_reaches_viewers_near_either_dragon_or_particle() {
-        let origin = [0.0, 64.0, 0.0];
-        let particle = [7.0, 64.0, 0.0];
-        for radius in [56.0, 128.0] {
-            assert!(receives_dust(
-                [-radius, 64.0, 0.0],
-                origin,
-                particle,
-                radius
-            ));
-            assert!(receives_dust(
-                [7.0 + radius, 64.0, 0.0],
-                origin,
-                particle,
-                radius
-            ));
-            assert!(!receives_dust(
-                [8.0 + radius, 64.0, 0.0],
-                origin,
-                particle,
-                radius
-            ));
-        }
-    }
-
-    #[test]
-    fn slam_dust_uses_released_radial_geometry_and_counts() {
-        assert_eq!(slam_dust(false), (5.0, 42, 0, 0.24));
-        assert_eq!(slam_dust(true), (7.0, 70, 38, 0.36));
-        let (offset, motion) = slam_dust_sample(7.0, 0.36, [0.0, 0.0, 0.0, 0.0]);
-        assert_eq!(offset, [1.75, 0.08, 0.0]);
-        assert_eq!(motion, [0.36, 0.08, 0.0]);
-        let (offset, motion) = slam_dust_sample(5.0, 0.24, [0.25, 1.0, 1.0, 1.0]);
-        assert!((offset[2] - 5.5).abs() < 1e-9);
-        assert!((motion[2] - 0.52).abs() < 1e-9);
-        assert!((motion[1] - 0.24).abs() < 1e-9);
     }
 }

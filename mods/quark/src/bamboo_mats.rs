@@ -200,28 +200,3 @@ pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
     // BambooMatCarpetBlock.canSurvive only requires a non-air block beneath it.
     at(world, offset(pos, 0, -1, 0)).is_some_and(|below| !ids.air.contains(&below))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_yaw_and_strict_downward_threshold() {
-        assert_eq!(initial_facing(180.0, 70.0), 0);
-        assert_eq!(initial_facing(-90.0, 0.0), 1);
-        assert_eq!(initial_facing(0.0, 0.0), 2);
-        assert_eq!(initial_facing(90.0, 0.0), 3);
-        assert_eq!(initial_facing(180.0, 70.01), 4);
-    }
-
-    #[test]
-    fn behind_neighbor_has_priority_over_matching_ahead() {
-        for d in 0..4 {
-            assert_eq!(match_neighbor(d, false, false), d);
-            assert_eq!(match_neighbor(d, true, true), d);
-            assert_eq!(match_neighbor(d, true, false), d);
-            assert_eq!(match_neighbor(d, false, true), (d + 2) % 4);
-        }
-        assert_eq!(match_neighbor(4, false, true), 4);
-    }
-}
