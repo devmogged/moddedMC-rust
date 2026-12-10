@@ -351,39 +351,6 @@ impl PlayerExperience {
     }
 }
 
-/// Durable player experience and saved-data exchange.
-#[derive(Clone, Copy)]
-pub struct PlayerExperienceArchive(&'static abi::PlayerExperienceV3);
-
-pub fn require_player_experience_archive() -> Result<PlayerExperienceArchive, InterfaceUnavailable>
-{
-    // SAFETY: require the complete appended table before accessing its new field.
-    unsafe { crate::require_interface(abi::PLAYER_EXPERIENCE, 1) }.map(PlayerExperienceArchive)
-}
-
-impl PlayerExperienceArchive {
-    /// Replace the exact spendable point balance and archive together.
-    pub fn compare(
-        self,
-        player: &crate::Player<'_>,
-        expected: i32,
-        replacement: i32,
-        archive: crate::block_output::ArchiveEdit<'_>,
-    ) -> bool {
-        if expected < 0 || replacement < 0 || expected == replacement {
-            return false;
-        }
-        let edit = abi::OutputArchiveEdit {
-            key: archive.key.0,
-            expected_present: archive.expected.is_some(),
-            expected: archive.expected.map_or(abi::Str::EMPTY, abi::Str::new),
-            replacement: abi::Str::new(archive.replacement),
-        };
-        // SAFETY: the player and archive bytes are borrowed for the synchronous call.
-        unsafe { (self.0.compare_archive)(player.raw, expected, replacement, &raw const edit) }
-    }
-}
-
 /// A synchronous award with repeated equipped-item Mending before point credit.
 #[derive(Clone, Copy)]
 pub struct PlayerExperienceAward(&'static abi::PlayerExperienceV4);
@@ -3396,47 +3363,6 @@ impl UseOnBlock<'_> {
 }
 
 impl Stack<'_> {
-    /// Replace this physical hand and a registered saved-data owner in one
-    /// durable decision. Supported during content block use with a hand and
-    /// immediate or phased content item use. Both full images must change.
-    /// Plan from the original stack without mutating it first; empty stack
-    /// bytes clear the hand. The host mirrors the committed hand and consumes
-    /// the callback. Do not write either participant separately.
-    pub fn write_journaled(
-        &mut self,
-        world: World<'_>,
-        player: Entity<'_>,
-        stack: crate::player_transactions::StackEdit<'_>,
-        key: crate::saved_data::Key,
-        expected_archive: Option<&[u8]>,
-        replacement_archive: &[u8],
-    ) -> bool {
-        if Interaction(self.api)
-            .require_extension(InteractionExtension::HandArchiveTransaction)
-            .is_err()
-        {
-            return false;
-        }
-        let archive = abi::OutputArchiveEdit {
-            key: key.0,
-            expected_present: expected_archive.is_some(),
-            expected: abi::Str::new(expected_archive.unwrap_or_default()),
-            replacement: abi::Str::new(replacement_archive),
-        };
-        // SAFETY: the appended field is size checked; the handles and images
-        // are borrowed for this synchronous call.
-        unsafe {
-            ((&raw const (*self.api.ptr).stack_write_journaled).read())(
-                world.raw(),
-                player.raw(),
-                self.raw,
-                abi::Str::new(stack.expected),
-                abi::Str::new(stack.replacement),
-                &raw const archive,
-            )
-        }
-    }
-
     pub(crate) const fn raw(&mut self) -> abi::StackRef {
         self.raw
     }

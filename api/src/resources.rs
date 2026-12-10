@@ -179,17 +179,6 @@ impl Resources {
         unsafe { ((*self.0.ptr).generation)() }
     }
 
-    /// Require the appended ordered resource stack operation at mod startup.
-    pub fn require_resource_stack(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(abi::ResourcesV1, read_stack))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: abi::RESOURCES,
-                version: 1,
-            })
-    }
-
     /// All contributing files, lowest priority first, for a generation
     /// obtained from `generation()`. Returns None for missing/invalid IDs,
     /// stale generations, unsupported hosts or exceeded bounds. Cache parsed

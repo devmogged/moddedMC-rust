@@ -107,15 +107,6 @@ impl Features {
         })
     }
 
-    /// Require template placement callbacks in addition to the original pool operations.
-    pub fn require_pool_placement(self) -> Result<(), InterfaceUnavailable> {
-        // SAFETY: this is a size-gated extension of the published version-one table.
-        unsafe {
-            require_interface::<abi::WorldgenFeaturesV1FilteredPools>(abi::WORLDGEN_FEATURES, 1)
-        }
-        .map(|_| ())
-    }
-
     /// Append a template whose placement may be rejected by a generation-thread callback.
     /// Use one callback per mod and a tag to distinguish registrations.
     pub fn add_filtered_pool_template(

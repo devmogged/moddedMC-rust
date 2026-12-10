@@ -12,23 +12,6 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct Actors(&'static abi::NativeEntitiesV1);
 
-#[derive(Clone, Copy)]
-pub struct ActorIdentity(&'static abi::NativeActorIdentityV1);
-
-pub fn require_identity() -> Result<ActorIdentity, InterfaceUnavailable> {
-    // SAFETY: this is the published v1 native actor identity table.
-    unsafe { require_interface(abi::NATIVE_ACTOR_IDENTITY, 1) }.map(ActorIdentity)
-}
-
-impl ActorIdentity {
-    /// Attach a registered ID owned by this actor's mod and persist its collision mode.
-    /// Calling on Loaded also upgrades actors saved before the type was registered.
-    pub fn bind(self, actor: Actor<'_>, id: &str, physics: bool) -> bool {
-        // SAFETY: the actor and ID remain borrowed for the call.
-        unsafe { (self.0.bind)(actor.raw, id.into(), physics) }
-    }
-}
-
 /// Persistent inventory preimage and replacement for a journaled actor spawn.
 pub enum SpawnSource<'a> {
     /// Debit one or more main inventory or offhand slots.
@@ -421,9 +404,6 @@ unsafe extern "C" fn dispatch_leash_shear(
 pub struct ActorKind(u64);
 
 #[derive(Clone, Copy)]
-pub struct StagedActorSpawn(&'static abi::StagedActorSpawnV1);
-
-#[derive(Clone, Copy)]
 pub struct StagedActorDebit(&'static abi::StagedActorSpawnV1Debit);
 
 pub fn require_staged_actor_debit() -> Result<StagedActorDebit, InterfaceUnavailable> {
@@ -453,38 +433,6 @@ impl StagedActorDebit {
                 player.raw(),
                 stack.raw(),
                 abi::Str::new(&expected),
-            )
-        }
-    }
-}
-
-pub fn require_staged_actor_spawn() -> Result<StagedActorSpawn, InterfaceUnavailable> {
-    // SAFETY: this is the published table for moddedmc:staged_actor_spawn v1.
-    unsafe { require_interface(abi::STAGED_ACTOR_SPAWN, 1) }.map(StagedActorSpawn)
-}
-
-impl StagedActorSpawn {
-    /// Replace the borrowed item-use stack and queue the actor in one decision.
-    /// Preserve item ID and count. In creative mode the replacement may be
-    /// identical. Use a fresh UUID per actor and emit effects after success.
-    pub fn compare_spawn(
-        self,
-        world: World<'_>,
-        player: Entity<'_>,
-        stack: &mut crate::interaction::Stack<'_>,
-        kind: ActorKind,
-        settings: &Spawn<'_>,
-        edit: crate::player_transactions::StackEdit<'_>,
-    ) -> bool {
-        let spawn = settings.raw(world, kind);
-        // SAFETY: the descriptors, stack, entity and world are borrowed until return.
-        unsafe {
-            (self.0.compare_spawn)(
-                &raw const spawn,
-                player.raw(),
-                stack.raw(),
-                abi::Str::new(edit.expected),
-                abi::Str::new(edit.replacement),
             )
         }
     }
@@ -1035,14 +983,6 @@ impl Actors {
         // SAFETY: require_interface checks the complete appended table size.
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = EMPTY_HAND_PREDICTION.set(table);
-        Ok(())
-    }
-
-    /// Require conversion of newly spawned drops belonging to this mod.
-    pub fn require_item_spawn(self) -> Result<(), InterfaceUnavailable> {
-        // SAFETY: the published extension appends item spawn conversion.
-        let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
-        let _ = ITEM_SPAWN.set(table);
         Ok(())
     }
 

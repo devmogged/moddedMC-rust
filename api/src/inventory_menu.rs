@@ -338,12 +338,6 @@ pub fn require_validity() -> Result<Validated, InterfaceUnavailable> {
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Validated)
 }
 
-/// Require private held-item ghost editing with immutable owner validation.
-pub fn require_ghost() -> Result<Ghost, InterfaceUnavailable> {
-    // SAFETY: this is the C layout for the size-gated inventory-menu suffix.
-    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Ghost)
-}
-
 /// Require stock menu opener tracking for a live block entity.
 pub fn require_openers() -> Result<Openers, InterfaceUnavailable> {
     content::require()?;
@@ -645,10 +639,6 @@ impl Managed {
             },
         )
     }
-    /// Require the opt-in u32 logical storage extension.
-    pub fn require_wide(self) -> Result<(), InterfaceUnavailable> {
-        self.wide_api().map(|_| ())
-    }
 
     /// Require the separate opt-in saved over-limit recovery interface.
     pub fn require_recovery(self) -> Result<(), InterfaceUnavailable> {
@@ -819,11 +809,6 @@ impl Managed {
                     .map_or(std::ptr::null(), |before| before.as_ptr()),
             )
         }
-    }
-
-    /// Require the append-only durable archive/cell replacement extension.
-    pub fn require_journal_replacement(self) -> Result<(), InterfaceUnavailable> {
-        self.journal_replacement_api().map(|_| ())
     }
 
     fn journal_replacement_api(
@@ -1231,29 +1216,6 @@ impl Managed {
         persist: F,
     ) -> bool {
         let access: Vec<_> = access.iter().map(encode_access).collect();
-        self.mutate_encoded(world, kind, inventory, &access, stacks, persist)
-    }
-
-    /// Change saved seeds and shared extraction policies in the same guarded write.
-    #[allow(clippy::too_many_arguments)]
-    pub fn mutate_infinite<F: FnOnce() -> bool>(
-        self,
-        world: World<'_>,
-        kind: MenuKind,
-        inventory: u64,
-        access: &[Access],
-        policies: &[Infinity],
-        stacks: &[Option<Vec<u8>>],
-        persist: F,
-    ) -> bool {
-        if self.require_infinity().is_err() || access.len() != policies.len() {
-            return false;
-        }
-        let access: Vec<_> = access
-            .iter()
-            .zip(policies)
-            .map(|(access, policy)| encode_access(access) | policy.bits())
-            .collect();
         self.mutate_encoded(world, kind, inventory, &access, stacks, persist)
     }
 
