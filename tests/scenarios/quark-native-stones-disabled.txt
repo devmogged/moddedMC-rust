@@ -1,0 +1,63 @@
+# New Stone Types disabled: its four complete families are absent; vanilla-derived variants survive.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-stone-variants/all-off.json quark/new-stone-types.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd give tester quark:limestone
+await 5 Unknown item
+cmd give tester quark:polished_limestone
+await 5 Unknown item
+cmd give tester quark:limestone_bricks
+await 5 Unknown item
+cmd give tester quark:jasper
+await 5 Unknown item
+cmd give tester quark:shale
+await 5 Unknown item
+cmd give tester quark:myalite
+await 5 Unknown item
+cmd give tester quark:myalite_bricks_vertical_slab
+await 5 Unknown item
+cmd give tester quark:myalite_pillar
+await 5 Unknown item
+cmd give tester quark:granite_bricks
+await 5 Gave 1
+cmd give tester quark:granite_pillar
+await 5 Gave 1
+cmd give tester quark:polished_calcite
+await 5 Gave 1
+cmd give tester quark:dripstone_bricks
+await 5 Gave 1
+cmd recipe give tester quark:world/crafting/polished_limestone
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/stonevariants/worldstones/myalite_bricks
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/stonevariants/granite_bricks
+await 5 Unlocked 1 recipe
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd setblock 132 150 132 quark:granite_bricks
+await 5 Changed the block
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 quark:granite_bricks
+cmd give tester quark:myalite
+await 5 Unknown item
+cmd give tester quark:limestone
+await 5 Unknown item
+cmd give tester quark:granite_bricks
+await 5 Gave 1
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

@@ -64,6 +64,7 @@ impl Default for Farming {
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct Crafting {
     pub enable_vanilla_crop_crates: bool,
+    pub enable_cooking_pot_recipe_book: bool,
     pub cutting_board_fortune_bonus: f64,
 }
 
@@ -71,6 +72,7 @@ impl Default for Crafting {
     fn default() -> Self {
         Self {
             enable_vanilla_crop_crates: true,
+            enable_cooking_pot_recipe_book: true,
             cutting_board_fortune_bonus: 0.1,
         }
     }
@@ -227,6 +229,7 @@ mod tests {
             "farmersdelight:rope"
         );
         assert!(default.overrides.enable_cutting_board_dispenser_behavior);
+        assert!(default.crafting.enable_cooking_pot_recipe_book);
         assert!(default.debug.enable_tomato_rope_permanence);
 
         let custom: Common = serde_json::from_str(include_str!(
@@ -273,5 +276,13 @@ mod tests {
         assert!(!config.world.generate_fd_chest_loot);
         assert!(!config.world.generate_village_compost_heaps);
         assert!(!config.world.generate_fd_crops_on_village_farms);
+    }
+
+    #[test]
+    fn cooking_pot_recipe_book_switch_is_independent() {
+        let config: Common =
+            serde_json::from_str(r#"{"crafting":{"enableCookingPotRecipeBook":false}}"#).unwrap();
+        assert!(!config.crafting.enable_cooking_pot_recipe_book);
+        assert!(config.crafting.enable_vanilla_crop_crates);
     }
 }

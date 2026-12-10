@@ -203,6 +203,13 @@ Journeyman masons can sell four raw limestone, jasper or shale for one emerald,
 or buy sixteen polished blocks for one emerald. The six offers share the normal
 career pool and allow sixteen uses each. Set `addNewStonesToMasonTrades` to false in
 `config/quark/new-stone-types.json` to disable new offers. Existing offers persist.
+The same file accepts `enabled`, `enableLimestone`, `enableJasper`, `enableShale`
+and `enableMyalite` (all default to true); disabled families and their recipes,
+tags and new mason offers are excluded. `config/quark/more-stone-variants.json`
+accepts `enabled`, `enableBricks`, `enableChiseledBricks` and `enablePillar`.
+Chiseled bricks require bricks, pillars are independent, and the module's
+calcite/dripstone expansions stay enabled unless the module itself is disabled.
+Native raw and polished stone families depend on New Stone Types instead.
 Natural generation (#302) and Myalite's position-dependent tint (#304) remain open.
 Vertical slabs depend on #293. Official-client rendering and
 stonecutter UI remain pending.

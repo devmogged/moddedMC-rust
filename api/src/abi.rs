@@ -9898,6 +9898,49 @@ fn living_knockback_v1_layout() {
     assert_eq!(size_of::<LivingKnockbackV1>(), 16);
 }
 
+pub const MANAGED_RECIPE_BOOK: &str = "moddedmc:managed_recipe_book";
+
+/// Read-only catalog provider for a borrowed managed opening context.
+/// Writes a single JSON catalog to sink key zero.
+pub type ManagedRecipeCatalogFn = unsafe extern "C" fn(Str, Sink) -> bool;
+
+/// Managed slot indices for recipe ingredients, result and optional serving container.
+#[repr(C)]
+pub struct ManagedRecipeBookLayout {
+    pub inputs: *const u8,
+    pub input_count: usize,
+    pub result: u8,
+    /// -1 for no serving container; otherwise a managed slot index.
+    pub container: i16,
+}
+
+/// Attaches a read-only recipe catalog to a specific managed menu opening.
+#[repr(C)]
+pub struct ManagedRecipeBookV1 {
+    pub size: usize,
+    pub attach: unsafe extern "C" fn(
+        PlayerRef,
+        u64,
+        u64,
+        *const ManagedRecipeBookLayout,
+        ManagedRecipeCatalogFn,
+    ) -> bool,
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[test]
+fn managed_recipe_book_v1_layout() {
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookV1, attach), 8);
+    assert_eq!(size_of::<ManagedRecipeBookV1>(), 16);
+    assert_eq!(
+        std::mem::offset_of!(ManagedRecipeBookLayout, input_count),
+        8
+    );
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookLayout, result), 16);
+    assert_eq!(std::mem::offset_of!(ManagedRecipeBookLayout, container), 18);
+    assert_eq!(size_of::<ManagedRecipeBookLayout>(), 24);
+}
+
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
 pub const NATIVE_ACTOR_IDENTITY: &str = "moddedmc:native_actor_identity";
 
@@ -11112,6 +11155,26 @@ const _: () = {
     assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, spawner_target) == 2 * word);
     assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, replace_spawner_target) == 3 * word);
     assert!(std::mem::size_of::<WorldgenBlockEntitiesV1>() == 4 * word);
+};
+
+/// Observe ordinary block spawners immediately before their native server tick.
+pub const SPAWNER_TICKS: &str = "moddedmc:spawner_ticks";
+/// A synchronous pre-tick observer of a loaded ordinary block spawner.
+pub type SpawnerTickObserver = unsafe extern "C" fn(WorldRef, Pos);
+
+/// Optional v1 table for ordinary block spawner tick observation.
+#[repr(C)]
+pub struct SpawnerTicksV1 {
+    /// Size of this interface table in bytes.
+    pub size: usize,
+    /// Subscribe once during staged registration; callbacks may run concurrently.
+    pub subscribe: unsafe extern "C" fn(Reg, SpawnerTickObserver) -> i32,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(SpawnerTicksV1, subscribe) == word);
+    assert!(std::mem::size_of::<SpawnerTicksV1>() == 2 * word);
 };
 
 /// Native procedural starts and bounded pieces in datapack structure sets.
