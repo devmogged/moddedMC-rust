@@ -3538,6 +3538,7 @@ pub const WORLD_MESH_FULLBRIGHT: u8 = 0;
 pub const WORLD_MESH_VERTEX_LIGHT: u8 = 1;
 pub const WORLD_MESH_ANCHOR_LIGHT: u8 = 2;
 pub const WORLD_MESH_BLOCK_FULLBRIGHT: u8 = 3;
+pub const WORLD_MESH_QUAD_LIGHT: u8 = 4;
 
 /// Stable public geometry delivered to players tracking either loaded anchor.
 #[repr(C)]
@@ -3558,6 +3559,27 @@ pub struct WorldMeshV1 {
         usize,
     ) -> bool,
     /// Remove a named mesh, including when its anchors are no longer loaded.
+    pub clear: unsafe extern "C" fn(WorldRef, Str) -> bool,
+}
+
+/// Tracked public geometry with one origin-relative world-light sample per quad.
+#[repr(C)]
+pub struct WorldMeshV2 {
+    pub size: usize,
+    /// Replace a mesh using the same tracking and lifetime rules as v1.
+    pub publish: unsafe extern "C" fn(
+        WorldRef,
+        Str,
+        Pos,
+        Pos,
+        u16,
+        Str,
+        Vec3,
+        u32,
+        *const PrivateMeshQuad,
+        *const [f64; 3],
+        usize,
+    ) -> bool,
     pub clear: unsafe extern "C" fn(WorldRef, Str) -> bool,
 }
 
