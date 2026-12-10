@@ -58,6 +58,12 @@ pub static PAIR_SLOTS: abi::PlayerPairSlotsV1 = abi::PlayerPairSlotsV1 {
     compare: compare_pair_slots,
 };
 
+pub static CROSS_WORLD_PAIR_SLOTS: abi::CrossWorldPlayerPairSlotsV1 =
+    abi::CrossWorldPlayerPairSlotsV1 {
+        size: size_of::<abi::CrossWorldPlayerPairSlotsV1>(),
+        compare: compare_cross_world_pair_slots,
+    };
+
 unsafe extern "C" fn compare_pair_slots(
     world: WorldRef,
     first: EntityRef,
@@ -65,16 +71,31 @@ unsafe extern "C" fn compare_pair_slots(
     second: EntityRef,
     second_slot: *const abi::PlayerSlotEdit,
 ) -> bool {
-    // SAFETY: both entity handles, the world and the slot descriptors are borrowed.
-    let (Some(world), Some(first), Some(first_slot), Some(second), Some(second_slot)) = (unsafe {
-        (
-            crate::content::world(world),
-            crate::content::entity(first).and_then(EntityBase::get_player),
-            first_slot.as_ref(),
-            crate::content::entity(second).and_then(EntityBase::get_player),
-            second_slot.as_ref(),
-        )
-    }) else {
+    // SAFETY: the v1 caller borrows both players in this one world.
+    unsafe { compare_cross_world_pair_slots(world, first, first_slot, world, second, second_slot) }
+}
+
+unsafe extern "C" fn compare_cross_world_pair_slots(
+    world: WorldRef,
+    first: EntityRef,
+    first_slot: *const abi::PlayerSlotEdit,
+    other: WorldRef,
+    second: EntityRef,
+    second_slot: *const abi::PlayerSlotEdit,
+) -> bool {
+    // SAFETY: both entity and world handles and slot descriptors are borrowed.
+    let (Some(world), Some(first), Some(first_slot), Some(other), Some(second), Some(second_slot)) =
+        (unsafe {
+            (
+                crate::content::world(world),
+                crate::content::entity(first).and_then(EntityBase::get_player),
+                first_slot.as_ref(),
+                crate::content::world(other),
+                crate::content::entity(second).and_then(EntityBase::get_player),
+                second_slot.as_ref(),
+            )
+        })
+    else {
         return false;
     };
     let (Some(first_edits), Some(second_edits)) = (
@@ -85,7 +106,7 @@ unsafe extern "C" fn compare_pair_slots(
     };
     if first.gameprofile.id == second.gameprofile.id
         || !can_compare_pair_slot(world, first)
-        || !can_compare_pair_slot(world, second)
+        || !can_compare_pair_slot(other, second)
     {
         return false;
     }
@@ -100,6 +121,15 @@ unsafe extern "C" fn compare_pair_slots(
     };
     let storage = &server.player_data_storage;
     let path = saved_data::world_save_path(world);
+    if !std::ptr::eq(world, other)
+        && (!other
+            .server
+            .upgrade()
+            .is_some_and(|peer| std::sync::Arc::ptr_eq(&server, &peer))
+            || saved_data::world_save_path(other) != path)
+    {
+        return false;
+    }
     storage
         .with_transfer_save(first, |first_save| {
             storage.with_transfer_save(second, |second_save| {

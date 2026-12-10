@@ -166,6 +166,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for`, `player_may_access` |
 | `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt`, `on_clone_item`, `set_block_entityless`, `set_potted_plant`, `set_state_map_color`, `set_axe_stripped`, `set_sign_pair`, `on_content_block_loot`, `on_active_entity_tick_end`, `set_multipart_model`, `trigger_bred_entities`, `set_collision_envelope`, `set_sign_text_color` |
 | `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe`, `finish_packaged_recipe`, `smithing_menu_ingredient`, `register_native_serializer`, `recipe_catalog`, `register_native_serializer_exact`, `menu_context`, `select_recipe_id`, `register_fallback_serializer` |
+| [moddedmc:cross_world_player_pair_slots](#cross-world-paired-player-slots-moddedmccross_world_player_pair_slots-v1) | v1 | `compare` |
 | [moddedmc:dimension_destinations](#dimension-destinations-moddedmcdimension_destinations-v1) | v1 | `destination`, `personal_respawn` |
 | `moddedmc:dimension_travel` | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 | `journaled_dimension_followers` |
 | [moddedmc:dispense_mobs](#dispenser-mob-publication-moddedmcdispense_mobs-v1) | v1 | `register` |
@@ -1458,6 +1459,17 @@ changing blocks, inventory, sounds or entities.
 ## Paired player slots (`moddedmc:player_pair_slots` v1)
 
 `compare(world, first, first_edit, second, second_edit)` compares and replaces one main-inventory or offhand slot for each of two distinct players in the same world. Each edit supplies the exact saved stack before and after the change. Both replacements share one journal decision. The SDK entry point is `player_transactions::require_player_pair_slots`.
+
+## Cross-world paired player slots (`moddedmc:cross_world_player_pair_slots` v1)
+
+`compare(first_world, first, first_edit, second_world, second, second_edit)`
+accepts two distinct live players in their respective loaded worlds. Both
+worlds must belong to the same live server and save root. It uses the same
+exact saved-slot preimage checks and single recoverable journal decision as
+the same-world interface, with empty bytes representing an empty slot. A
+stale preimage, unavailable player, incompatible save, or active staged hand
+use rejects the operation without publishing either inventory replacement.
+The SDK entry point is `player_transactions::require_cross_world_player_pair_slots`.
 
 ## Menu layout (`moddedmc:menu_layout` v1)
 

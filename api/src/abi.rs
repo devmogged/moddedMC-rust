@@ -6149,6 +6149,30 @@ pub struct PlayerPairSlotsV1 {
     ) -> bool,
 }
 
+/// Durable paired inventory edits spanning loaded dimensions of one save.
+pub const CROSS_WORLD_PLAYER_PAIR_SLOTS: &str = "moddedmc:cross_world_player_pair_slots";
+
+#[repr(C)]
+pub struct CrossWorldPlayerPairSlotsV1 {
+    pub size: usize,
+    /// Compare one exact slot per distinct live player, in their own worlds.
+    /// Both worlds must belong to the same server and save. The edits share
+    /// one journal decision even when the world handles differ.
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+        WorldRef,
+        EntityRef,
+        *const PlayerSlotEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(CrossWorldPlayerPairSlotsV1, compare) == size_of::<usize>());
+    assert!(size_of::<CrossWorldPlayerPairSlotsV1>() == 2 * size_of::<usize>());
+};
+
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;
