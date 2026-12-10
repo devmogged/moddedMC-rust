@@ -2386,12 +2386,19 @@ impl EventRwHandler<EntityRegainHealthEvent> for HealHandler {
         event: &'a mut EntityRegainHealthEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if event.cancelled() || types().values().all(|ai| ai.heal.is_none()) {
+            if event.cancelled()
+                || (!crate::custom_effects::has_heal_policies()
+                    && types().values().all(|ai| ai.heal.is_none()))
+            {
                 return;
             }
             let Some((world, entity)) = find(server, event.entity_id) else {
                 return;
             };
+            if !crate::custom_effects::allows_heal(entity.as_ref(), event.amount) {
+                event.set_cancelled(true);
+                return;
+            }
             let Some(callback) = mobs::registered_kind(entity.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.heal))
             else {

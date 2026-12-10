@@ -2479,6 +2479,8 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     entity_explosion_keep,
     play_block_hit_sound,
     held_item_animation,
+    custom_effect_policy: crate::custom_effects::policy,
+    set_living_health: crate::custom_effects::set_living_health,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
