@@ -56,6 +56,24 @@ cmd abi_world_mesh_change
 expect world mesh command 12 passed=true
 client-step 20 wait_ticks {"ticks":20}
 client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"color":4278255615}}}
+cmd abi_world_mesh_sampled
+expect world mesh command 15 passed=true
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"lighting":4,"quads":4,"light_samples":[[0,0,0],[0,0,0],[16,0,0],[16,0,0]],"packed_light":[[15728880,15728880,15728880,15728880],[15728880,15728880,15728880,15728880],[15728640,15728640,15728640,15728640],[15728640,15728640,15728640,15728640]]}}}
+cmd abi_world_mesh_sampled_invalid
+expect world mesh command 16 passed=true
+client-step 10 wait_ticks {"ticks":10}
+client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"lighting":4,"quads":4,"light_samples":[[0,0,0],[0,0,0],[16,0,0],[16,0,0]]}}}
+cmd setblock 0 150 0 minecraft:air
+cmd setblock 16 150 0 minecraft:light[level=15]
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"lighting":4,"packed_light":[[15728640,15728640,15728640,15728640],[15728640,15728640,15728640,15728640],[15728880,15728880,15728880,15728880],[15728880,15728880,15728880,15728880]]}}}
+client screenshot {"name":"tracked-mesh-sampled-light","hide_hud":true}
+cmd abi_world_mesh_change
+expect world mesh command 12 passed=true
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"abi_outline:world","count":1,"expected":{"mesh":{"lighting":2,"quads":1,"color":4278255615}}}
 cmd abi_world_mesh_clear
 expect world mesh command 13 passed=true
 client-step 20 wait_ticks {"ticks":20}

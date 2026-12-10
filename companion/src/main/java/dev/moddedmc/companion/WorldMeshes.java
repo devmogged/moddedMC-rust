@@ -33,14 +33,15 @@ import org.joml.Vector3f;
 /** Server-tracked public geometry, independent of the viewer-private lease namespace. */
 public final class WorldMeshes {
     private static final int MAX_PACKET = 14400, MAX_QUADS = 128;
-    private static final int FULLBRIGHT = 0, VERTEX_LIGHT = 1, ANCHOR_LIGHT = 2, BLOCK_FULLBRIGHT = 3;
+    private static final int FULLBRIGHT = 0, VERTEX_LIGHT = 1, ANCHOR_LIGHT = 2, BLOCK_FULLBRIGHT = 3, QUAD_LIGHT = 4;
     // The server explicitly clears tracking descriptors. Only the client thread mutates this map.
     private static final Map<Identifier, Geometry> active = new LinkedHashMap<>();
     private static List<Draw> visible = List.of();
     private static boolean dirty;
     private static ClientLevel level;
 
-    record Quad(List<PrivateMeshes.Vertex> vertices, float nx, float ny, float nz, List<Float> weights) {}
+    record Quad(List<PrivateMeshes.Vertex> vertices, float nx, float ny, float nz,
+                List<Float> weights, Vec3 lightSample) {}
     record Geometry(Identifier texture, Vec3 origin, int color, int lighting,
                     BlockPos first, BlockPos second, List<Quad> quads) {}
     record Update(Identifier key, Identifier dimension, Geometry geometry) {}
@@ -102,7 +103,8 @@ public final class WorldMeshes {
         if (packet.length > MAX_PACKET) return null;
         try {
             ByteBuffer in = ByteBuffer.wrap(packet);
-            if (Byte.toUnsignedInt(in.get()) != 1) return null;
+            int version = Byte.toUnsignedInt(in.get());
+            if (version != 1 && version != 2) return null;
             Identifier key = PrivateMeshes.identifier(in);
             Identifier dimension = PrivateMeshes.identifier(in);
             int operation = Byte.toUnsignedInt(in.get());
@@ -115,10 +117,10 @@ public final class WorldMeshes {
                     PrivateMeshes.coordinate(in.getDouble(), 30_000_000),
                     PrivateMeshes.coordinate(in.getDouble(), 30_000_000));
             int lighting = Byte.toUnsignedInt(in.get());
-            if (lighting > BLOCK_FULLBRIGHT) return null;
+            if (version == 1 ? lighting > BLOCK_FULLBRIGHT : lighting != QUAD_LIGHT) return null;
             BlockPos first = anchor(in, origin), second = anchor(in, origin);
             int count = Short.toUnsignedInt(in.getShort());
-            if (count < 1 || count > MAX_QUADS || in.remaining() != count * 96) return null;
+            if (count < 1 || count > MAX_QUADS || in.remaining() != count * (version == 1 ? 96 : 104)) return null;
             var quads = new ArrayList<Quad>(count);
             for (int q = 0; q < count; q++) {
                 var vertices = new ArrayList<PrivateMeshes.Vertex>(4);
@@ -138,12 +140,19 @@ public final class WorldMeshes {
                 if (normal.lengthSquared() < 1e-12f) return null;
                 normal.normalize();
                 var weights = new ArrayList<Float>(4);
-                for (int v = 0; v < 4; v++) {
-                    float weight = in.getFloat();
-                    if (!Float.isFinite(weight) || weight < 0 || weight > 1) return null;
-                    weights.add(weight);
+                Vec3 lightSample = null;
+                if (version == 1) {
+                    for (int v = 0; v < 4; v++) {
+                        float weight = in.getFloat();
+                        if (!Float.isFinite(weight) || weight < 0 || weight > 1) return null;
+                        weights.add(weight);
+                    }
+                } else {
+                    lightSample = new Vec3(PrivateMeshes.coordinate(in.getDouble(), 256),
+                            PrivateMeshes.coordinate(in.getDouble(), 256),
+                            PrivateMeshes.coordinate(in.getDouble(), 256));
                 }
-                quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z(), List.copyOf(weights)));
+                quads.add(new Quad(List.copyOf(vertices), normal.x(), normal.y(), normal.z(), List.copyOf(weights), lightSample));
             }
             return new Update(key, dimension, new Geometry(texture, origin, color, lighting,
                     first, second, List.copyOf(quads)));
@@ -202,6 +211,11 @@ public final class WorldMeshes {
         int[][] result = new int[mesh.quads().size()][4];
         for (int q = 0; q < result.length; q++) {
             var quad = mesh.quads().get(q);
+            if (mesh.lighting() == QUAD_LIGHT) {
+                int light = lightAt(level, BlockPos.containing(mesh.origin().add(quad.lightSample())), cache);
+                java.util.Arrays.fill(result[q], light);
+                continue;
+            }
             for (int v = 0; v < 4; v++) {
                 var vertex = quad.vertices().get(v);
                 result[q][v] = switch (mesh.lighting()) {
@@ -241,12 +255,17 @@ public final class WorldMeshes {
         public Map<String, Object> submitted() {
             var vertices = new float[mesh.quads().size()][4][5];
             var weights = new float[mesh.quads().size()][4];
+            var lightSamples = new ArrayList<List<Double>>();
             for (int q = 0; q < mesh.quads().size(); q++) {
                 var quad = mesh.quads().get(q);
+                if (quad.lightSample() != null) {
+                    var sample = quad.lightSample();
+                    lightSamples.add(List.of(sample.x, sample.y, sample.z));
+                }
                 for (int v = 0; v < 4; v++) {
                     var vertex = quad.vertices().get(v);
                     vertices[q][v] = new float[]{vertex.x(), vertex.y(), vertex.z(), vertex.u(), vertex.v()};
-                    weights[q][v] = quad.weights().get(v);
+                    if (!quad.weights().isEmpty()) weights[q][v] = quad.weights().get(v);
                 }
             }
             return Map.of("texture", mesh.texture().toString(), "quads", mesh.quads().size(),
@@ -254,7 +273,8 @@ public final class WorldMeshes {
                     "anchors", List.of(List.of(mesh.first().getX(), mesh.first().getY(), mesh.first().getZ()),
                             List.of(mesh.second().getX(), mesh.second().getY(), mesh.second().getZ())),
                     "color", Integer.toUnsignedLong(mesh.color()), "lighting", mesh.lighting(),
-                    "packed_light", packed, "vertices", vertices, "light_weights", weights);
+                    "packed_light", packed, "vertices", vertices, "light_weights", weights,
+                    "light_samples", lightSamples);
         }
 
         public void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {

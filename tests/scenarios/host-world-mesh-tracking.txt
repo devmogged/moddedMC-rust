@@ -46,6 +46,17 @@ await 15 \[bot\] world mesh observer: show abi_outline:world minecraft:textures/
 bot expect world-mesh count 1
 botselect viewer
 bot expect entity minecraft:item_display near 8.5 150.62 0.5 within 24 count 0
+cmd abi_world_mesh_sampled
+wait 2
+expect-all world mesh command 15 passed=true && \[bot\] world mesh viewer: show abi_outline:world minecraft:textures/block/white_wool.png 4 4 ffffffff && \[bot\] world mesh observer: show abi_outline:world minecraft:textures/block/white_wool.png 4 4 ffffffff
+bot expect world-mesh abi_outline:world minecraft:textures/block/white_wool.png 4 4 ffffffff
+cmd abi_world_mesh_sampled_invalid
+wait 2
+expect world mesh command 16 passed=true
+reject \[bot\] world mesh for
+botselect observer
+bot expect world-mesh abi_outline:world minecraft:textures/block/white_wool.png 4 4 ffffffff
+botselect viewer
 cmd abi_world_mesh_clear
 wait 2
 expect-all world mesh command 13 passed=true && \[bot\] world mesh viewer: clear abi_outline:world && \[bot\] world mesh observer: clear abi_outline:world
