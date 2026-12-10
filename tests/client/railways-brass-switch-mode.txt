@@ -27,7 +27,11 @@ client assert_result {"pointer":"/target/block_pos","equals":[5,150,2]}
 client-step 8 use {"ticks":1}
 cmd execute if block 5 151 2 railways:track_switch_brass[facing=south,locked=false]
 expect ^Test passed
-client-step 10 assert_item_displays {"pos":[5,151,2],"model":"railways:moddedmc/parts/switch/brass_flag","count":1,"display_radius":2,"min_sky_light":8}
+# Advance and fence simulation before inspecting asynchronously delivered displays.
+client-step 30 wait_ticks {"ticks":25}
+cmd execute positioned 5.5 152.5 2.5 if entity @e[type=minecraft:item_display,distance=..0.3,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/switch/brass_flag"}}}]
+expect ^Test passed\. Count: 1$
+client assert_item_displays {"pos":[5,151,2],"model":"railways:moddedmc/parts/switch/brass_flag","count":1,"display_radius":2,"min_sky_light":8}
 client assert_item_displays {"pos":[4,151,0],"model":"railways:moddedmc/parts/switch/none","count":1,"display_radius":2,"min_sky_light":8}
 client screenshot {"name":"brass-switch-flag"}
 cmd item replace entity TestClient hotbar.0 with create:wrench
@@ -57,6 +61,7 @@ client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."create:clipboard_content".copied_values.ScrollValue.Value
 expect following entity data: 1$
 client assert_no_render_errors
+client-step 30 wait_ticks {"ticks":25}
 client assert_item_displays {"pos":[5,151,2],"model":"railways:moddedmc/parts/switch/brass_flag","count":1,"display_radius":2,"min_sky_light":8}
 client assert_item_displays {"pos":[4,151,0],"model":"railways:moddedmc/parts/switch/none","count":1,"display_radius":2,"min_sky_light":8}
 stop
