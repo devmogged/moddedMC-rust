@@ -779,3 +779,59 @@ preserved in `cache/handoffs/cos-2683-nether-upper-west-save/`; the replay
 log is `run/cos-2683-nether-upper-west-checkpoint-replay/scenario.log`.
 This is another verified intermediate frontier, not the fortress arrival
 or a new graphical acceptance.
+
+### Natural Nether tool replenishment
+
+The survivor's retained iron pickaxe had only sixteen uses left after the
+upper-west corridor. From a verified copy of that checkpoint, two ordinary
+movement waypoints returned to (-65.49131991062804, 73, -229.55604296655508).
+The retained crafting table was placed on natural warped nylium at
+(-64,73,-230), then used to craft a new stone pickaxe. Exactly three acquired
+cobblestone and two retained sticks were consumed; the original worn stone
+and iron tools, both equipped gold armor pieces and all other inventory
+entries were preserved. No grants, teleports, world edits or difficulty
+changes were used. Health remained 20.
+
+Earlier bot and actual Java companion client probes on published manifests
+`490ea8dc4d3dceb0` and `51aee3f0db6e8165` observed air and an unchanged
+table stack after placement. The actual client showed a predicted table
+and empty hand in the framebuffer, but a cold restart confirmed air and
+the original table stack. These failed diagnostics remain in #2988.
+The successful run used the refreshed main-input manifest
+`d8932ebf049d17de` (source `2457084c95a532e6121e090549684b00f555acd1`,
+server SHA-256 `42A430A4ED054C8BE5390D794618386382F6215DF492CB7FE81AA541237FDABD`,
+bot SHA-256 `B72D433BD23B4F1A67EC3C038828940901E6260FC440FAAE82E12217DABF147D`).
+After a single placement packet, several authoritative and wire probes
+initially observed air, then both observed the table within the 15-second
+bounded window. The item was debited once. This establishes successful
+placement and crafting on the refreshed artifact, not the exact cause of
+older-manifest failures or matching vanilla acknowledgement latency.
+
+The [toolmaking checkpoint](../tests/scenarios/survival-natural-nether-toolmaking-checkpoint.txt)
+passed two cold boots from a separately hash-verified copy, with the exact
+26 inventory/equipment entries, placed table, Nether location and health.
+The live boot loaded all 33 original packages in 10.8187318 s; replay boots
+loaded them in 7.1765909 s and 715.528 ms. Fixture SHA-256
+`3173461113A4FB1D2D59C07A5DCB53CD57C84B927524511E7828BCBBC47F22C3`.
+The stopped checkpoint, 48 world-file hashes, unchanged 33 archive hashes,
+manifest, live script, result, transcript, exact scenario and replay evidence
+are in `cache/handoffs/cos-2683-nether-toolmaking-current-save/`. The original
+upper-west save remains byte-identical. This is intermediate natural
+progression; the fortress and End route remain open.
+
+An isolated Java 26.3 companion client subsequently joined a separate
+copy of the pre-placement save under the original offline survivor name
+and UUID, using the same machine-wide client slot and refreshed server.
+Resource reload, actual top-face pick at distance 2.5677457, one use tap,
+bounded authoritative placement, crafting screen, recipe result and
+server-side inventory consumption passed. The three framebuffer captures
+show the natural ledge before/after placement and the three cobblestone,
+two sticks and stone-pickaxe result in the native crafting GUI. The strict
+render assertion failed on eight missing vanilla model IDs from the
+older five archives (Alex's Mobs, Small Ships, Lootr, Recruits and Siege
+Weapons); this is not a new clean graphical acceptance. The source-fixed
+archive set documented in #2832/#2471 differs in exactly those five hashes.
+Both the failed strict report and the successful gameplay evidence are
+preserved at `cache/handoffs/cos-2683-nether-real-toolmaking-current-save/`.
+The real-client branch also incurred one damage point on each gold armor
+piece and is not substituted for the separately verified bot checkpoint.
