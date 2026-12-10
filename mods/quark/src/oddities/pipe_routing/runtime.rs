@@ -1437,17 +1437,24 @@ fn tick_one(host: &Host, world: World<'_>, pos: Pos, time: i64, visual: &mut Vis
     }
     let snapshot = world.entity_snapshot(pos)?;
     let pipe = PipeState::read(&snapshot.nbt)?;
+    let mut mutated = false;
     if pipe.overloaded(host.settings.max_items) {
         break_pipe(host, world, pos, &snapshot, &pipe, true, true);
-    } else {
+        mutated = true;
+    } else if !pipe.items.is_empty() {
         for index in (0..pipe.items.len()).rev() {
             settle_item(host, world, pos, index, time);
         }
+        mutated = true;
     }
-    if let Some(pipe) = world
-        .entity_snapshot(pos)
-        .and_then(|s| PipeState::read(&s.nbt))
-    {
+    let rendered = if mutated {
+        world
+            .entity_snapshot(pos)
+            .and_then(|s| PipeState::read(&s.nbt))
+    } else {
+        Some(pipe)
+    };
+    if let Some(pipe) = rendered {
         render(host, world, pos, &pipe, visual);
         render_flares(host, world, pos, topology, id == ENCASED, visual);
     }

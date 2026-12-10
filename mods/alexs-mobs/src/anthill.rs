@@ -512,7 +512,13 @@ fn active_workers(world: World<'_>, pos: Pos) -> usize {
     };
     let point = center(pos);
     entities
-        .entities_matching(world, point.map(|v| v - 32.), point.map(|v| v + 32.), -1, 0)
+        .entities_matching(
+            world,
+            point.map(|v| v - 32.),
+            point.map(|v| v + 32.),
+            -1,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|&id| {
             entities.with_entity(world, id, |ant| mobs.kind(ant) == Some(super::insects::ANT))
@@ -573,7 +579,7 @@ fn anger_nearby(world: World<'_>, pos: Pos, target: i32) {
         [x - 20.5, y - 6.5, z - 20.5],
         [x + 20.5, y + 6.5, z + 20.5],
         target,
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         entities.with_entity(world, id, |ant| {
             if mobs.kind(ant) == Some(super::insects::ANT) && ai.target(ant).is_none() {
@@ -664,7 +670,8 @@ fn harvest_chamber(world: World<'_>, pos: Pos, content: content::Content, empty:
                 [x - 20.5, y - 6.5, z - 20.5],
                 [x + 20.5, y + 6.5, z + 20.5],
                 -1,
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter(|&id| {

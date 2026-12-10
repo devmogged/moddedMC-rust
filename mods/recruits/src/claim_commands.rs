@@ -609,7 +609,8 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
                     [f64::from(x), -64., f64::from(z)],
                     [f64::from(x) + 16., 320., f64::from(z) + 16.],
                     -1,
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 ) {
                     if visited.contains(&id) {
                         continue;

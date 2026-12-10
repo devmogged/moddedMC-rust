@@ -1391,6 +1391,9 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                     }
                 }
                 content::STATE_CHANGED | content::MOVED_STATE_CHANGED | content::LOADED => {
+                    if !states.contains_key(&event.state) && !machines.by_pos.contains_key(&pos) {
+                        continue;
+                    }
                     let mut actual = [content::UNLOADED_STATE];
                     if !world.read(&[pos], &mut actual) {
                         continue;

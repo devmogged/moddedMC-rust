@@ -284,7 +284,14 @@ fn select_target(world: World<'_>, mob: Entity<'_>) {
         let low = from.map(|value| value - FOLLOW);
         let high = from.map(|value| value + FOLLOW);
         entities
-            .entities_matching(world, low, high, mob.id(), 0)
+            .entities_matching(
+                world,
+                low,
+                high,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            )
             .into_iter()
             .filter_map(|id| {
                 let (priority, at) = entities.with_entity(world, id, candidate)??;
@@ -342,7 +349,13 @@ fn sweep(world: World<'_>, mob: Entity<'_>) {
         body.max[2] + SWEEP_RANGE,
     ];
     let mut victims: Vec<i32> = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| {
             entities
@@ -542,7 +555,13 @@ fn entity_clear(
         position[2] + half_z,
     ];
     !entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .any(|id| {
             entities
@@ -759,7 +778,13 @@ fn watch_player(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let low = view.position.map(|value| value - 8.0);
     let high = view.position.map(|value| value + 8.0);
     entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             entities.with_entity(world, id, |entity| {

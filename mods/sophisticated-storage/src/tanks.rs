@@ -555,6 +555,8 @@ pub(crate) fn upgrade_view(world: World<'_>, pos: Pos) -> Option<(View, EntitySn
             base_limit: 0,
             upgrade_start: 0,
             upgrade_slots: tank.tier.slots(&tank.data),
+            primary_slots: 0,
+            secondary_slots: 0,
         },
         saved,
         tank.data,

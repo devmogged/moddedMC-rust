@@ -107,6 +107,9 @@ fn can_be_transported(entity: Entity<'_>) -> bool {
 /// order. It runs after the kinetic ticks rather than inside each one: moving entities doesn't
 /// touch the networks.
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics, states: &StateIds) {
+    if !kinetics.has_kind(crate::kinetics::KindBucket::Belt) {
+        return;
+    }
     let Some(&entities) = ENTITIES.get() else {
         return;
     };
@@ -118,7 +121,12 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics, states: &StateIds) {
         let (Kind::Belt(belt), speed) = (be.kind, be.get_speed()) else {
             continue;
         };
-        if speed == 0.0 {
+        if speed == 0.0
+            || be
+                .passengers
+                .as_ref()
+                .is_none_or(std::collections::HashMap::is_empty)
+        {
             continue;
         }
         let mut passengers = be.passengers.take().unwrap_or_default();

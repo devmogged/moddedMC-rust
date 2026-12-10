@@ -394,7 +394,7 @@ fn take_landed_items(
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
-    let positions = kinetics.positions(|kind| kind == Kind::Millstone);
+    let positions = kinetics.positions_of(crate::kinetics::KindBucket::Millstone);
     if positions.is_empty() {
         return;
     }

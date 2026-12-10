@@ -187,7 +187,13 @@ fn targeting(world: World<'_>, mob: Entity<'_>) {
     let min = std::array::from_fn(|axis| own.position[axis] - reach[axis]);
     let max = std::array::from_fn(|axis| own.position[axis] + 1.0 + reach[axis]);
     entities.with_entity(world, id, |target| {
-        for nearby in entities.entities_matching(world, min, max, mob.id(), 0) {
+        for nearby in entities.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        ) {
             entities.with_entity(world, nearby, |peer| {
                 if mobs.kind(peer) == Some(ID)
                     && ai.target(peer).is_none()

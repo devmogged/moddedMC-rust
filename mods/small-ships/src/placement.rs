@@ -94,10 +94,13 @@ pub(crate) fn aimed(world: World<'_>, player: Entity<'_>) -> Option<[f64; 3]> {
     let player_body = player.body()?;
     let min = std::array::from_fn(|i| player_body.min[i] + (direction[i] * 5.).min(0.) - 1.);
     let max = std::array::from_fn(|i| player_body.max[i] + (direction[i] * 5.).max(0.) + 1.);
-    for id in api
-        .entities
-        .entities_matching(world, min, max, player.id(), 0)
-    {
+    for id in api.entities.entities_matching(
+        world,
+        min,
+        max,
+        player.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         let blocks = api.entities.with_entity(world, id, |entity| {
             let pickable = entity.is_pickable()?;
             let projectile = entity.is_projectile()?;
@@ -216,7 +219,13 @@ pub(crate) fn nearby_vessels(
     let min = std::array::from_fn(|i| origin[i] + motion[i].min(0.) - padding[i]);
     let max = std::array::from_fn(|i| origin[i] + motion[i].max(0.) + padding[i]);
     let mut vessels = Vec::new();
-    for id in api.entities.entities_matching(world, min, max, except, 0) {
+    for id in api.entities.entities_matching(
+        world,
+        min,
+        max,
+        except,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         let known = LIVE.lock().unwrap().get(&id).map(|live| live.uuid);
         api.entities.with_entity(world, id, |entity| {
             if let Some(uuid) = known {

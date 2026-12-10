@@ -1,0 +1,67 @@
+# Automatic packing removes tape recipes, but existing tapes remain valid items.
+seed 2091
+area -5 145 -5 5 155 5
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd fill -5 149 -5 5 155 5 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+cmd recipe give TestClient sophisticatedstorage:packing_tape
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedstorage:super_packing_tape
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedstorage:upgrade_base
+expect Unlocked 1 recipe
+cmd item replace entity TestClient hotbar.0 with minecraft:slime_ball
+cmd item replace entity TestClient hotbar.1 with minecraft:paper
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client slot_click {"slot":36,"button":0}
+client slot_click {"slot":1,"button":0}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":2,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"tape-recipe-disabled"}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:packing_tape
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client slot_click {"slot":36,"button":0}
+client slot_click {"slot":1,"button":0}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":2,"button":0}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":3,"button":0}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":4,"button":0}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client screenshot {"name":"super-tape-recipe-disabled"}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient sophisticatedstorage:packing_tape 0
+expect Found 4 matching item\(s\)
+client assert_no_render_errors
+client disconnect
+stop

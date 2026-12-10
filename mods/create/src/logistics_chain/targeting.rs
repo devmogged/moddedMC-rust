@@ -84,7 +84,7 @@ fn pick(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<Target> {
         return None;
     }
     let mut best: Option<Target> = None;
-    for from in kinetics.positions(|k| k == Kind::ChainConveyor) {
+    for from in kinetics.iter_kind(crate::kinetics::KindBucket::ChainConveyor) {
         if [from.x, from.y, from.z]
             .into_iter()
             .zip(eye)
@@ -124,8 +124,7 @@ fn pick_loop(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<(Pos, 
         max: [1., 0.5, 1.],
     });
     kinetics
-        .positions(|k| k == Kind::ChainConveyor)
-        .into_iter()
+        .iter_kind(crate::kinetics::KindBucket::ChainConveyor)
         .filter_map(|pos| {
             let base = [
                 f64::from(pos.x) + 0.5,

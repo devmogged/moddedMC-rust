@@ -3,7 +3,7 @@
 mod tracked;
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap},
     ptr,
     sync::{LazyLock, RwLock},
 };
@@ -35,8 +35,10 @@ use std::sync::{Arc, Mutex};
 
 const PROJECTION_CHANNEL: &str = "moddedmc:custom_effects";
 const PROJECTION_VERSION: u8 = 1;
-static PROJECTION_CLIENTS: LazyLock<Mutex<HashSet<uuid::Uuid>>> =
-    LazyLock::new(|| Mutex::new(HashSet::new()));
+/// Maps subscribed players to `Some(natural_regeneration)` when their last sent projection
+/// had zero custom effects, so idle 1 Hz ticks skip redundant JSON serialization & sends.
+static PROJECTION_CLIENTS: LazyLock<Mutex<HashMap<uuid::Uuid, Option<bool>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub struct Registration {
     id: String,
@@ -372,6 +374,26 @@ pub fn attach(server: &Server) {
         );
 }
 
+#[derive(serde::Serialize)]
+struct ProjectionEntry<'a> {
+    id: &'a str,
+    duration: i32,
+    amplifier: u8,
+    ambient: bool,
+    particles: bool,
+    icon: bool,
+    #[serde(rename = "allowsFullHungerFood")]
+    allows_full_hunger_food: bool,
+}
+
+#[derive(serde::Serialize)]
+struct ProjectionPayload<'a> {
+    version: u8,
+    effects: Vec<ProjectionEntry<'a>>,
+    #[serde(rename = "naturalRegeneration")]
+    natural_regeneration: bool,
+}
+
 pub fn project(server: &Server, tick: u64) {
     if !tick.is_multiple_of(20) {
         return;
@@ -383,45 +405,53 @@ pub fn project(server: &Server, tick: u64) {
     }
     for world in server.worlds.load().iter() {
         for player in world.players.load().iter() {
-            if clients.contains(&player.gameprofile.id) {
-                send_projection(player);
+            if let Some(&last_empty_regen) = clients.get(&player.gameprofile.id) {
+                send_projection(player, last_empty_regen);
             }
         }
     }
 }
 
-fn send_projection(player: &Player) {
+fn send_projection(player: &Player, last_empty_regen: Option<bool>) {
     let Ok(effects) = player.living_entity.active_effects.try_lock() else {
         return;
     };
-    let entries: Vec<_> = effects
-        .values()
-        .filter(|effect| pumpkin_core::entity::effect::is_custom_effect(effect.effect_type))
-        .map(|effect| {
-            serde_json::json!({
-                "id": effect.effect_type.minecraft_name,
-                "duration": effect.duration,
-                "amplifier": effect.amplifier,
-                "ambient": effect.ambient,
-                "particles": effect.show_particles,
-                "icon": effect.show_icon,
-                "allowsFullHungerFood": pumpkin_core::entity::effect::allows_full_hunger_food_use(effect.effect_type),
-            })
-        })
-        .collect();
     let natural_regeneration = player
         .world()
         .level_info
         .load()
         .game_rules
         .natural_health_regeneration;
-    let bytes = serde_json::json!({
-        "version": PROJECTION_VERSION,
-        "effects": entries,
-        "naturalRegeneration": natural_regeneration,
-    })
-    .to_string()
-    .into_bytes();
+    let entries: Vec<ProjectionEntry<'_>> = effects
+        .values()
+        .filter(|effect| pumpkin_core::entity::effect::is_custom_effect(effect.effect_type))
+        .map(|effect| ProjectionEntry {
+            id: effect.effect_type.minecraft_name,
+            duration: effect.duration,
+            amplifier: effect.amplifier,
+            ambient: effect.ambient,
+            particles: effect.show_particles,
+            icon: effect.show_icon,
+            allows_full_hunger_food: pumpkin_core::entity::effect::allows_full_hunger_food_use(
+                effect.effect_type,
+            ),
+        })
+        .collect();
+    if entries.is_empty() && last_empty_regen == Some(natural_regeneration) {
+        return;
+    }
+    let next_state = entries.is_empty().then_some(natural_regeneration);
+    let Ok(bytes) = serde_json::to_vec(&ProjectionPayload {
+        version: PROJECTION_VERSION,
+        effects: entries,
+        natural_regeneration,
+    }) else {
+        return;
+    };
+    drop(effects);
+    if let Some(slot) = crate::lock(&PROJECTION_CLIENTS).get_mut(&player.gameprofile.id) {
+        *slot = next_state;
+    }
     player.try_send_client_packet(&CCustomPayload::new(PROJECTION_CHANNEL, &bytes));
 }
 
@@ -436,8 +466,8 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for ProjectionRequest {
             if event.channel == PROJECTION_CHANNEL {
                 match event.data.as_ref() {
                     [PROJECTION_VERSION, 0] => {
-                        crate::lock(&PROJECTION_CLIENTS).insert(event.player.gameprofile.id);
-                        send_projection(&event.player);
+                        crate::lock(&PROJECTION_CLIENTS).insert(event.player.gameprofile.id, None);
+                        send_projection(&event.player, None);
                     }
                     [PROJECTION_VERSION, 1] => tracked::subscribe(event.player.gameprofile.id),
                     _ => {}

@@ -413,7 +413,13 @@ pub fn hurt(world: World<'_>, e: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     let range = [15., 7.5, 15.];
     let min = std::array::from_fn(|i| v.position[i] - range[i]);
     let max = std::array::from_fn(|i| v.position[i] + range[i]);
-    for id in es.entities_matching(world, min, max, e.id(), 0) {
+    for id in es.entities_matching(
+        world,
+        min,
+        max,
+        e.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         es.with_entity(world, id, |other| {
             if m.kind(other) == Some(KIND) {
                 let mut state = State::load(other);

@@ -23,6 +23,13 @@ const SURFACE_OFFSET: f32 = 0.002;
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     for event in events {
+        if storage(event.state).is_none()
+            && storage(event.previous).is_none()
+            && !crate::tanks::is_state(event.state)
+            && !crate::tanks::is_state(event.previous)
+        {
+            continue;
+        }
         if event.reason == content::UNLOADED {
             remove(world, event.position);
         } else {
