@@ -9,6 +9,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -94,8 +95,8 @@ public final class PonderIndex {
         String suffix = item.getNamespace() + "." + item.getPath().replace('/', '.');
         String itemKey = "item." + suffix;
         String blockKey = "block." + suffix;
-        if (net.minecraft.client.resources.language.I18n.exists(itemKey)) return Component.translatable(itemKey);
-        if (net.minecraft.client.resources.language.I18n.exists(blockKey)) return Component.translatable(blockKey);
+        if (!I18n.get(itemKey).equals(itemKey)) return Component.translatable(itemKey);
+        if (!I18n.get(blockKey).equals(blockKey)) return Component.translatable(blockKey);
         return Component.literal(names.getOrDefault(item, item.toString()));
     }
 
