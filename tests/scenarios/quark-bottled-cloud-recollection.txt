@@ -59,7 +59,7 @@ await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
 await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
 await-cmd 10 Found 2240 matching item && clear tester minecraft:cobblestone 0
 await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
-await-cmd 10 ^Test passed$ && execute positioned 130 150 130 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 150 130 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
 cmd save-all flush
 bot quit
 stop
@@ -73,7 +73,7 @@ await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
 await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
 await-cmd 10 Found 2240 matching item && clear tester minecraft:cobblestone 0
 await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
-await-cmd 10 ^Test passed$ && execute positioned 130 150 130 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 150 130 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
 bot quit
 reject (?i)panicked|trapped
 stop

@@ -5,6 +5,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::CollisionBox,
+    block_entity_presentation::{self, Presentation},
     block_output::CellEdit,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Block, BlockMaterial, Content, State, World, WorldExtension},
@@ -54,10 +55,12 @@ impl Levels {
 
 static LEVELS: OnceLock<Levels> = OnceLock::new();
 static STATES: OnceLock<(u32, u32)> = OnceLock::new();
+static PRESENTATION: OnceLock<Presentation> = OnceLock::new();
 
 pub(crate) fn require(content: Content, physics: BlockPhysics) -> Result<(), InterfaceUnavailable> {
     if crate::module_enabled(CONFIG) {
         native_item_use::require()?;
+        let _ = PRESENTATION.set(block_entity_presentation::require()?);
         content.require_active_entity_tick_end()?;
         content.require_block_itemless()?;
         content.require_state_shapes()?;
@@ -114,7 +117,7 @@ pub(crate) fn register(
             states: &[State {
                 properties: "",
                 physical: "minecraft:light[level=0,waterlogged=false]",
-                model: "quark:extra/cloud",
+                model: "quark:block/cloud_carrier",
                 rotating_model: "",
                 x: 0,
                 y: 0,
@@ -173,7 +176,7 @@ pub(crate) fn is_cloud(state: u32) -> bool {
 }
 
 enum Next {
-    Update(Vec<u8>),
+    Update(Vec<u8>, i32),
     Expire,
 }
 
@@ -188,7 +191,18 @@ fn next(nbt: &[u8]) -> Option<Next> {
         return Some(Next::Expire);
     }
     fields.insert("liveTime".into(), Value::Int(remaining - 1));
-    Some(Next::Update(fastnbt::to_bytes(&fields).ok()?))
+    Some(Next::Update(fastnbt::to_bytes(&fields).ok()?, remaining - 1))
+}
+
+fn present(world: World<'_>, pos: Pos, incarnation: u64, remaining: i32) {
+    if let Some(presentation) = PRESENTATION.get() {
+        let descriptor = serde_json::json!({"timed_model": {
+            "model": "quark:moddedmc/parts/cloud", "incarnation": incarnation.to_string(),
+            "remaining": remaining.clamp(0, LIFETIME), "lifetime": LIFETIME,
+            "amplitude": 10, "frequency": 0.2, "cloud": true
+        }});
+        presentation.publish(world, pos, 64, &descriptor.to_string());
+    }
 }
 
 pub(crate) fn tick(world: World<'_>, pos: Pos, state: u32, incarnation: u64) {
@@ -205,8 +219,10 @@ pub(crate) fn tick(world: World<'_>, pos: Pos, state: u32, incarnation: u64) {
         return;
     }
     match next(&snapshot.nbt) {
-        Some(Next::Update(nbt)) => {
-            world.compare_entity(pos, &snapshot, &nbt);
+        Some(Next::Update(nbt, remaining)) => {
+            if world.compare_entity(pos, &snapshot, &nbt) {
+                present(world, pos, incarnation, remaining);
+            }
         }
         Some(Next::Expire) => {
             world.compare_replace_entity(pos, &snapshot, air, None);
@@ -451,6 +467,9 @@ fn try_place(event: &ItemUse<'_, ItemUseStagePhase>) -> Option<bool> {
         if overflow { &drops } else { &[] },
     );
     if committed {
+        if let Some(snapshot) = event.world.entity_snapshot(pos) {
+            present(event.world, pos, snapshot.incarnation, LIFETIME);
+        }
         let center = [
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 0.5,
@@ -624,9 +643,10 @@ mod tests {
     fn lifetime_counts_down_to_zero_then_expires_on_the_next_tick() {
         let mut nbt = fastnbt::to_bytes(&fastnbt::nbt!({"unrelated": 7i32})).unwrap();
         for remaining in (0..LIFETIME).rev() {
-            let Some(Next::Update(updated)) = next(&nbt) else {
+            let Some(Next::Update(updated, actual)) = next(&nbt) else {
                 panic!("cloud expired before reaching zero");
             };
+            assert_eq!(actual, remaining);
             let fields: HashMap<String, Value> = fastnbt::from_bytes(&updated).unwrap();
             assert_eq!(fields.get("liveTime"), Some(&Value::Int(remaining)));
             assert_eq!(fields.get("unrelated"), Some(&Value::Int(7)));
@@ -638,9 +658,10 @@ mod tests {
     #[test]
     fn saved_lifetime_resumes_without_resetting() {
         let nbt = fastnbt::to_bytes(&fastnbt::nbt!({"liveTime": 3i32})).unwrap();
-        let Some(Next::Update(updated)) = next(&nbt) else {
+        let Some(Next::Update(updated, remaining)) = next(&nbt) else {
             panic!("saved cloud should still be alive");
         };
+        assert_eq!(remaining, 2);
         let fields: HashMap<String, Value> = fastnbt::from_bytes(&updated).unwrap();
         assert_eq!(fields.get("liveTime"), Some(&Value::Int(2)));
         let negative = fastnbt::to_bytes(&fastnbt::nbt!({"liveTime": -1i32})).unwrap();
