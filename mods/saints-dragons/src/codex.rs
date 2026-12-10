@@ -247,7 +247,13 @@ fn refresh_owned(world: World<'_>, owner: [u8; 16]) -> Option<Vec<Record>> {
     let mut live = Vec::new();
     let mut dead = Vec::new();
     loaded_worlds(|level| {
-        for id in entities.entities_matching(level, [-30_000_000.0; 3], [30_000_000.0; 3], -1, 0) {
+        for id in entities.entities_matching(
+            level,
+            [-30_000_000.0; 3],
+            [30_000_000.0; 3],
+            -1,
+            moddedmc_api::abi::ENTITY_HANGING | moddedmc_api::abi::ENTITY_PUSH_IGNORED,
+        ) {
             let _ = entities.with_entity(level, id, |dragon| {
                 if !mobs
                     .kind(dragon)

@@ -15,7 +15,7 @@ type Vec3 = [f64; 3];
 type Key = (usize, [u8; 16]);
 #[derive(Default)]
 struct Stream {
-    sections: Vec<Section>,
+    sections: std::collections::VecDeque<Section>,
     next_hits: HashMap<[u8; 16], i64>,
     recent_impacts: HashMap<Pos, i64>,
     last_emit: Option<i64>,
@@ -110,9 +110,9 @@ pub(super) fn emit(
     let right = unit(cross(forward, reference));
     let up = unit(cross(right, forward));
     if s.sections.len() >= 40 {
-        s.sections.remove(0);
+        s.sections.pop_front();
     }
-    s.sections.push(Section {
+    s.sections.push_back(Section {
         origin,
         forward,
         right,

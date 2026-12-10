@@ -670,6 +670,9 @@ fn restock(
 pub(super) fn tick(world: World<'_>) {
     let Some(host) = HOST.get() else { return };
     let requests = if let Ok(mut pending) = REQUESTS.lock() {
+        if pending.is_empty() {
+            return;
+        }
         let keys: Vec<_> = pending
             .keys()
             .filter(|key| key.0 == world.id())

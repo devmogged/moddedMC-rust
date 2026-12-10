@@ -22,6 +22,7 @@ static ITEMS: OnceLock<Items> = OnceLock::new();
 static DEFAULTS: OnceLock<ItemDefaultsWithRemovals> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
+static EQUIPMENT: OnceLock<moddedmc_api::equipment::Equipment> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 
 struct EpicKnights;
@@ -979,8 +980,14 @@ fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
     }
     // MedievalShieldItem.java:102-108 and JoustingItem.java:29-34 also apply to mobs.
     // Their inventory ticks refresh effects and equipment on every tick.
-    if let Ok(equipment) = moddedmc_api::equipment::require() {
-        for id in entities.entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0) {
+    if let Some(&equipment) = EQUIPMENT.get() {
+        for id in entities.entities_matching(
+            world,
+            [-30_000_001.0; 3],
+            [30_000_001.0; 3],
+            -1,
+            moddedmc_api::abi::ENTITY_HANGING | moddedmc_api::abi::ENTITY_PUSH_IGNORED,
+        ) {
             entities.with_entity(world, id, |entity| {
                 if entity.view().is_some_and(|view| {
                     view.kind & moddedmc_api::abi::ENTITY_LIVING != 0
@@ -1031,6 +1038,9 @@ impl Mod for EpicKnights {
             entities.require_extension(extension)?;
         }
         let _ = ENTITIES.set(entities);
+        if let Ok(equipment) = moddedmc_api::equipment::require() {
+            let _ = EQUIPMENT.set(equipment);
+        }
         let _ = CONTENT.set(content::require()?);
         combat::start()?;
         mob_equipment::start()?;

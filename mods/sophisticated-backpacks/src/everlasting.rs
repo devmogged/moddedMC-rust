@@ -42,13 +42,19 @@ fn set_motion(entity: Entity<'_>, velocity: [f64; 3]) -> bool {
 
 pub(super) fn tick(world: World<'_>, now: u64) {
     let Some(host) = HOST.get() else { return };
+    let check_mob_music = now.is_multiple_of(10);
+    let (has_bags, _) = super::store_summary(world);
+    if !has_bags && !check_mob_music {
+        return;
+    }
+    let exclude = abi::ENTITY_HANGING | abi::ENTITY_PUSH_IGNORED;
     let mut store = None;
     let rng = RandomState::new();
     // shortcut: needs host per-item tick callback to avoid scanning loaded entities.
     // The host's wide-box query visits existing index cells, not empty chunks.
-    for id in host
-        .entities
-        .entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0)
+    for id in
+        host.entities
+            .entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, exclude)
     {
         host.entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else {
