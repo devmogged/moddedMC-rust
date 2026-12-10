@@ -4922,10 +4922,11 @@ to train routing and acknowledges requests from traversing wheels on its update
 interval. The selected mode persists with the target and exit.
 
 `create:switch_views` v1 is a read-only presentation service. Its revision
-changes with the railway graph and switch route state. `snapshot(world)`
+changes with the railway graph, switch route state and signal placement/removal. `snapshot(world)`
 copies the current dimension's switch positions, target positions, track
 axes and directions, selected exit, available exit mask (straight/left/right
-in bits 0/1/2), and graph-location validity in one visit. Add-ons cache this
+in bits 0/1/2), graph-location validity, and whether a signal point on the
+same edge is within 0.75 blocks (sideways overlay) in one visit. Add-ons cache this
 snapshot by revision and use their own loaded-block display lifecycle. The
 provider retains no visitor pointers; visitors must not reenter Create.
 
