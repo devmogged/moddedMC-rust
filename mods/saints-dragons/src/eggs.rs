@@ -762,17 +762,25 @@ pub fn trample(world: World<'_>) {
     let (Some(cindervane), Some(raevyx)) = (index("cindervane"), index("raevyx")) else {
         return;
     };
+    let players = entities.players(world);
     let mut stepped = Vec::new();
     {
         let mut moved = MOVED.lock().unwrap_or_else(PoisonError::into_inner);
-        let worlds = moved.get_or_insert_default();
-        let last = worlds.remove(&world.id()).unwrap_or_default();
-        let mut now = Positions::new();
-        for id in entities.players(world) {
+        if players.is_empty() {
+            if let Some(worlds) = moved.as_mut()
+                && let Some(positions) = worlds.get_mut(&world.id())
+            {
+                positions.clear();
+            }
+            return;
+        }
+        let positions = moved.get_or_insert_default().entry(world.id()).or_default();
+        positions.retain(|id, _| players.contains(id));
+        for id in players {
             entities.with_entity(world, id, |player| {
                 let view = player.view()?;
-                now.insert(id, view.position);
-                if last.get(&id).is_some_and(|last| *last != view.position)
+                let prev = positions.insert(id, view.position);
+                if prev.is_some_and(|last| last != view.position)
                     && view.on_ground
                     && player.flags() & ENTITY_SNEAKING == 0
                     && mobs.game_mode(player) != Some(3)
@@ -788,7 +796,6 @@ pub fn trample(world: World<'_>) {
                 Some(())
             });
         }
-        worlds.insert(world.id(), now);
     }
     for pos in stepped {
         let mut state = [UNLOADED_STATE];
@@ -943,7 +950,7 @@ fn nearby_lightning(world: World<'_>, pos: Pos) -> bool {
             corner.map(|v| v - 3.0),
             corner.map(|v| v + 4.0),
             0,
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .any(|id| {

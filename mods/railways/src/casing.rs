@@ -252,6 +252,9 @@ fn refresh_track(world: World<'_>, content: Content, position: Pos, cased: bool)
 }
 
 pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Ok(content) = content::require() else {
         return;
     };
@@ -260,20 +263,21 @@ pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
             render::remove(world, event.position);
             continue;
         }
-        if let Some(offsets) = content
-            .describe_state(event.previous)
-            .and_then(|name| offsets(&name))
-            && event.previous != event.state
-        {
+        let prev_name = if event.previous != event.state {
+            content.describe_state(event.previous)
+        } else {
+            None
+        };
+        if let Some(offsets) = prev_name.as_deref().and_then(offsets) {
             refresh(world, content, event.position, &offsets, false);
         }
         let Some(offsets) = content
             .describe_state(event.state)
             .and_then(|name| offsets(&name))
         else {
-            if content
-                .describe_state(event.previous)
-                .is_some_and(|name| track_shape(&name).is_some())
+            if prev_name
+                .as_deref()
+                .is_some_and(|name| track_shape(name).is_some())
             {
                 render::remove(world, event.position);
             }

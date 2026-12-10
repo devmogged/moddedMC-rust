@@ -37,6 +37,7 @@ mod tape_visual;
 mod tier_visual;
 mod tiers;
 mod upgrade_limits;
+mod upgrade_slots;
 mod upgrade_visual;
 mod voiding;
 mod wood;
@@ -79,7 +80,10 @@ impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         general_config::configure();
         limited_config::configure();
+        upgrade_slots::configure();
+        tanks::configure();
         upgrade_limits::configure();
+        stack_upgrades::configure();
         shulkers::configure();
         filters::configure();
         compacting::configure();
@@ -207,6 +211,7 @@ impl Mod for SophisticatedStorage {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    upgrade_slots::tick(world, events);
     if time.is_multiple_of(20) {
         filter_menu::prune(world);
     }
@@ -242,10 +247,12 @@ struct View {
     base_limit: u32,
     upgrade_start: u8,
     upgrade_slots: u8,
+    primary_slots: u8,
+    secondary_slots: u8,
 }
 
 impl View {
-    const CONTEXT_LEN: usize = 36;
+    const CONTEXT_LEN: usize = 38;
 
     fn encode(self) -> [u8; Self::CONTEXT_LEN] {
         let mut context = [0; Self::CONTEXT_LEN];
@@ -259,6 +266,8 @@ impl View {
         context[26..34].copy_from_slice(&self.partner.to_le_bytes());
         context[34] = self.upgrade_start;
         context[35] = self.upgrade_slots;
+        context[36] = self.primary_slots;
+        context[37] = self.secondary_slots;
         context
     }
 
@@ -279,6 +288,8 @@ impl View {
             partner: u64::from_le_bytes(context.get(26..34)?.try_into().ok()?),
             upgrade_start: *context.get(34)?,
             upgrade_slots: *context.get(35)?,
+            primary_slots: *context.get(36)?,
+            secondary_slots: *context.get(37)?,
         })
     }
 
@@ -428,34 +439,18 @@ fn open_view(
     let mut title = page.title(name.as_deref().unwrap_or(storage.name));
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
-    if storage.is_limited() && view.upgrade_slots != 0 {
-        api.menus.open_recovery(
-            player,
-            menu,
-            view.menu_id(),
-            &title,
-            slots,
-            &view.limits(page),
-            Some(menu_capacity),
-            Some(stack_upgrades::convert),
-            load,
-        )
-    } else if view.upgrade_slots != 0 {
-        api.menus.open_conversion(
-            player,
-            menu,
-            view.menu_id(),
-            &title,
-            slots,
-            &view.limits(page),
-            menu_capacity,
-            stack_upgrades::convert,
-            load,
-        )
-    } else {
-        api.menus
-            .open(player, menu, view.menu_id(), &title, slots, load)
-    }
+    // Even a zero-upgrade limited barrel has a wide native stack capacity.
+    api.menus.open_recovery(
+        player,
+        menu,
+        view.menu_id(),
+        &title,
+        slots,
+        &view.limits(page),
+        Some(menu_capacity),
+        Some(stack_upgrades::convert),
+        load,
+    )
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
@@ -592,16 +587,12 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
     };
     let filled = || {
         let api = API.get()?;
-        let (inventory, slots) =
-            if storage.family == Family::Chest && double_chests::is_double(state) {
-                let container = Container::load(world, pos)?;
-                (container.inventory()?, container.slots())
-            } else {
-                (
-                    Inventory::read(&world.entity(pos)?, storage.slots)?,
-                    storage.slots,
-                )
-            };
+        let inventory = if storage.family == Family::Chest && double_chests::is_double(state) {
+            let container = Container::load(world, pos)?;
+            container.inventory()?
+        } else {
+            Inventory::read_storage(&world.entity(pos)?, storage)?
+        };
         let mut fill = 0.0;
         let base_limit = stack_upgrades::base_limit(storage, inventory.entity_data());
         for (count, template) in inventory.batches() {
@@ -609,7 +600,7 @@ fn comparator(world: World<'_>, pos: Pos, state: u32) -> u8 {
             let limit = stack_limit(base_limit, &template, info.max_count);
             fill += f64::from(count as f32 / limit as f32);
         }
-        Some(inventory::signal(fill, slots))
+        Some(inventory::signal(fill, inventory.capacity()))
     };
     filled().unwrap_or_default()
 }
@@ -632,7 +623,7 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
     {
         return;
     }
-    let Some(inventory) = Inventory::read(&saved, before.slots) else {
+    let Some(inventory) = Inventory::read_storage(&saved, before) else {
         return;
     };
     // Journaled replacements publish their new entity before notifying content
@@ -647,22 +638,14 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     ];
-    // A surviving chest half or a drawer saved before a config reduction can
-    // legitimately hold more than its current insertion limit. Drop every
-    // saved item in native-sized batches rather than treating the excess as
-    // invalid inventory data.
-    let base_limit = (before.family != Family::Chest && !before.is_limited())
-        .then(|| stack_upgrades::base_limit(before, inventory.entity_data()));
-    drop_batches(world, origin, &inventory, base_limit);
+    // A saved stack can legitimately exceed today's insertion limit after
+    // changing configuration or splitting a chest. Its exact contents must
+    // still be conserved when the block is destroyed.
+    drop_batches(world, origin, &inventory);
     stack_upgrades::drop_installed(world, origin, before, &inventory);
 }
 
-fn drop_batches(
-    world: World<'_>,
-    origin: [f64; 3],
-    inventory: &Inventory,
-    base_limit: Option<u32>,
-) {
+fn drop_batches(world: World<'_>, origin: [f64; 3], inventory: &Inventory) {
     let Some(api) = API.get() else {
         return;
     };
@@ -670,9 +653,7 @@ fn drop_batches(
         let Some(info) = api.stacks.info(&template) else {
             continue;
         };
-        if info.max_count == 0
-            || base_limit.is_some_and(|limit| count > stack_limit(limit, &template, info.max_count))
-        {
+        if info.max_count == 0 {
             moddedmc_api::error("sophisticated-storage: invalid stored item count");
             continue;
         }

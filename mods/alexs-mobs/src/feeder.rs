@@ -196,6 +196,9 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::tendon_whip::tick_players(world);
     super::pack3_peel::check_support(world, events);
     super::cachalot_whale::tick_beached_spawner(world, now);
+    if events.is_empty() {
+        return;
+    }
     let (Some(dimension), Ok(content)) = (world.dimension_id(), content::require()) else {
         return;
     };

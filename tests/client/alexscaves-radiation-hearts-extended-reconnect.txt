@@ -1,0 +1,89 @@
+# Real framebuffer proof of the release heart atlas. Compare the captures with
+# tests/fixtures/alexscaves-heart-overlay/assert-report.ps1 -ExtendedReconnect
+# and the local 2.0.2 JAR. Regression for #2884; no attribute refresh after join.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+client screenshot {"name":"unirradiated-full","hide_hud":false}
+cmd effect give TestClient alexscaves:irradiated 120 0 false
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+client screenshot {"name":"radiation-full","hide_hud":false}
+cmd damage TestClient 9 minecraft:generic
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient Health
+expect following entity data: 11f$
+client screenshot {"name":"radiation-half","hide_hud":false}
+cmd effect clear TestClient alexscaves:irradiated
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if entity @a[name=TestClient,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+expect Test passed
+client screenshot {"name":"radiation-cleared","hide_hud":false}
+
+# More than ten regular hearts and two absorption hearts occupy three rows.
+cmd attribute TestClient minecraft:max_health base set 40
+cmd effect give TestClient minecraft:instant_health 1 4 true
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient Health
+expect following entity data: 40f$
+cmd damage TestClient 17 minecraft:generic
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient Health
+expect following entity data: 23f$
+cmd effect give TestClient minecraft:absorption 120 0 true
+# Hidden effect icons must not suppress the original heart overlay.
+cmd effect give TestClient alexscaves:irradiated 120 0 true
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient AbsorptionAmount
+expect following entity data: 4f$
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+client screenshot {"name":"radiation-three-rows","hide_hud":false}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+# The join chat message's translucent backdrop overlaps the second heart row.
+# Let it fade before comparing the exact release atlas pixels.
+client-step 60 wait_ticks {"ticks":260,"timeout_ms":60000}
+cmd attribute TestClient minecraft:max_health get
+expect is 40(\.0+)?$
+cmd data get entity TestClient Health
+expect following entity data: 23f$
+cmd data get entity TestClient AbsorptionAmount
+expect following entity data: 4f$
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+client screenshot {"name":"radiation-three-rows-restored","hide_hud":false}
+
+# Low health jitters native heart positions by one GUI pixel.
+cmd effect clear TestClient
+cmd attribute TestClient minecraft:max_health base set 20
+cmd effect give TestClient minecraft:instant_health 1 4 true
+client-step 40 wait_ticks {"ticks":40}
+cmd damage TestClient 17 minecraft:generic
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity TestClient Health
+expect following entity data: 3f$
+cmd effect give TestClient alexscaves:irradiated 120 0 false
+client-step 40 wait_ticks {"ticks":40}
+client screenshot {"name":"radiation-low-health","hide_hud":false}
+client assert_no_render_errors
+stop

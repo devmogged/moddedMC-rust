@@ -389,7 +389,13 @@ fn area_attack(
     let min = std::array::from_fn(|i| body.min[i] - dimensions[i]);
     let max = std::array::from_fn(|i| body.max[i] + dimensions[i]);
     let mut should_grab = false;
-    for id in entities.entities_matching(world, min, max, mob.id(), 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         entities.with_entity(world, id, |victim| {
             let (Some(view), Some(body)) = (victim.view(), victim.body()) else {
                 return;

@@ -283,6 +283,9 @@ pub(super) fn tick(world: World<'_>) {
     let contexts: Vec<_> = ACTIVE
         .lock()
         .map(|active| {
+            if active.is_empty() {
+                return Vec::new();
+            }
             active
                 .values()
                 .map(|v| v.context)

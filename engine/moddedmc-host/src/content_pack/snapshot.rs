@@ -21,8 +21,8 @@ use tracing::{
 };
 
 use super::{
-    ASSET_ROOTS, BlockAssets, FluidAssets, ItemAssets, OverlayModel, OverlaySelector, PoisonError,
-    StaticBody, archive::Archive, hex,
+    ASSET_ROOTS, BlockAssets, FluidAssets, ItemAssets, ModelId, OverlayModel, OverlaySelector,
+    PoisonError, StaticBody, archive::Archive, hex,
 };
 use crate::content_walls::WallSelector;
 
@@ -413,9 +413,9 @@ fn decode(mut input: Input<'_>) -> Option<(HashMap<u32, OverlayModel>, Vec<Strin
         .map(|_| String::from_utf8(input.bytes()?.to_vec()).ok())
         .collect::<Option<Vec<_>>>()?;
     let strings = (0..input.len(4)?)
-        .map(|_| std::str::from_utf8(input.bytes()?).ok())
+        .map(|_| std::str::from_utf8(input.bytes()?).ok().map(ModelId::from))
         .collect::<Option<Vec<_>>>()?;
-    let string = |index: u32| Some((*strings.get(usize::try_from(index).ok()?)?).to_owned());
+    let string = |index: u32| strings.get(usize::try_from(index).ok()?).cloned();
     let count = input.len(RECORD)?;
     let mut display_models = HashMap::with_capacity(count);
     for _ in 0..count {
@@ -436,11 +436,11 @@ fn decode(mut input: Input<'_>) -> Option<(HashMap<u32, OverlayModel>, Vec<Strin
             None
         };
         let body = if flags & BODY != 0 {
-            Some(StaticBody {
+            Some(Box::new(StaticBody {
                 id: string(body_id)?,
                 orientation: body_orientation,
                 rescaled: flags & BODY_RESCALED != 0,
-            })
+            }))
         } else {
             None
         };
@@ -553,11 +553,11 @@ mod tests {
                     fixed_context: true,
                     static_display: true,
                     selector: Some(OverlaySelector::Wall(wall)),
-                    body: Some(StaticBody {
+                    body: Some(Box::new(StaticBody {
                         id: "mod:body".into(),
                         orientation: [0.5; 4],
                         rescaled: true,
-                    }),
+                    })),
                     position_tint: false,
                 },
             ),

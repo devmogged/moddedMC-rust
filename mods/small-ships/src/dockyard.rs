@@ -1690,13 +1690,22 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
     let yards = {
         let mut all = YARDS.lock().unwrap();
-        let sites = all.entry(dimension.into()).or_default();
+        let sites = if let Some(existing) = all.get_mut(dimension) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            all.entry(dimension.into()).or_default()
+        };
         for event in events {
             if event.reason == moddedmc_api::content::UNLOADED || !is_yard(event.state) {
                 sites.remove(&event.position);
             } else {
                 sites.insert(event.position);
             }
+        }
+        if sites.is_empty() {
+            return;
         }
         sites.iter().copied().collect::<Vec<_>>()
     };
@@ -1986,7 +1995,7 @@ fn candidates(world: World<'_>, yard: Pos, except: i32) -> Discovery {
         center.map(|v| v - 25.),
         center.map(|v| v + 25.),
         except,
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     );
     let mut working = false;
     let mut ships: Vec<_> = candidates

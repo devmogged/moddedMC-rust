@@ -119,10 +119,10 @@ pub(crate) fn convert_vanilla(recipe: &Finish<'_>, color: &str) -> Option<Vec<u8
         return None;
     };
     let storage = STORAGE.iter().find(|storage| storage.id == id)?;
-    if contents.len() > storage.slots {
+    if contents.len() > 27 {
         return None;
     }
-    let mut slots = vec![None; storage.slots];
+    let mut slots = vec![None; 27];
     for entry in contents {
         let Value::Compound(entry) = entry else {
             return None;
@@ -141,7 +141,7 @@ pub(crate) fn convert_vanilla(recipe: &Finish<'_>, color: &str) -> Option<Vec<u8
     }
 
     let prototype = empty_color(storage, color)?;
-    let mut inventory = Inventory::read(&prototype, storage.slots)?;
+    let mut inventory = Inventory::read_storage(&prototype, storage)?;
     let stacks = API.get()?.stacks;
     for item in slots.into_iter().flatten() {
         let item = fastnbt::to_bytes(item).ok()?;
@@ -335,7 +335,7 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
 }
 
 fn has_contents(saved: &[u8], storage: &Storage) -> bool {
-    Inventory::read(saved, storage.slots)
+    Inventory::read_storage(saved, storage)
         .is_some_and(|inventory| inventory.occupied().next().is_some())
 }
 
@@ -347,6 +347,10 @@ pub(crate) fn has_portable_contents(storage: &Storage, saved: &[u8]) -> bool {
                 crate::locking::preserves_settings(&data)
                     || crate::sort_order::SortBy::preserves_settings(&data)
                     || crate::stack_upgrades::has_installed(&data)
+                    || crate::upgrade_slots::count(storage, &data)
+                        > crate::upgrade_slots::configured(storage)
+                    || crate::upgrade_slots::inventory_count(storage, &data)
+                        > crate::upgrade_slots::configured_inventory(storage)
             })
     } else {
         packing::is_packed_bytes(saved)

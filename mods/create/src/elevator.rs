@@ -273,7 +273,7 @@ fn column_exists(world: World<'_>, states: &StateIds, pos: Pos, facing: u8) -> b
     }
     crate::with_world(world, |kinetics| {
         kinetics
-            .positions(|kind| matches!(kind, Kind::Elevator(_)))
+            .positions_of(crate::kinetics::KindBucket::Elevator)
             .into_iter()
             .filter_map(|pos| kinetics.get(pos)?.pulley.as_ref())
             .any(|pulley| pulley.is_in_elevator_column(pos, facing))
@@ -397,7 +397,7 @@ pub(crate) fn sync_floors(
     if changed.is_empty() {
         return;
     }
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::Elevator(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Elevator) {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };

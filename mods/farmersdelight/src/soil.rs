@@ -289,14 +289,19 @@ pub(super) fn comparator(state: u32) -> Option<u8> {
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Some(ids) = states() else { return };
     for event in events {
-        if event.reason != NEIGHBOR_CHANGED || at(world, event.position) != Some(event.state) {
+        if event.reason != NEIGHBOR_CHANGED {
             continue;
         }
-        if moisture(event.state).is_some() && !farmland_survives(world, event.position) {
+        let is_moisture = moisture(event.state).is_some();
+        let is_colony = !is_moisture && colony(ids, event.state).is_some();
+        if (!is_moisture && !is_colony) || at(world, event.position) != Some(event.state) {
+            continue;
+        }
+        if is_moisture && !farmland_survives(world, event.position) {
             if let Some(soil) = ids.soil {
                 world.compare_transition(update(event.position, soil), event.state, None);
             }
-        } else if colony(ids, event.state).is_some() && !root_support(world, event.position) {
+        } else if is_colony && !root_support(world, event.position) {
             world.destroy(event.position, true);
         }
     }

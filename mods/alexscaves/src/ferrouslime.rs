@@ -43,7 +43,7 @@ const SPIKE_PARTS: [&str; 8] = [
     "spike_1", "spike_2", "spike_3", "spike_4", "spike_5", "spike_6", "spike_7", "spike_8",
 ];
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 struct State {
     heads: u32,
@@ -247,6 +247,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         mobs.set_no_gravity(mob, true);
     }
     let mut state = State::read(mobs, mob);
+    let original = state.clone();
     if state.merge_pending {
         advance_merge(mob, mobs, &mut state);
     }
@@ -292,9 +293,21 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     state.merge_cooldown = state.merge_cooldown.saturating_sub(1);
-    state.visual_ticks = state.visual_ticks.wrapping_add(1);
-    publish_visual(world, mob, mobs, &mut state);
-    state.write(mobs, mob);
+    let age = u32::try_from(mob.age().unwrap_or(0)).unwrap_or(0);
+    state.visual_ticks = age;
+    if age <= 1
+        || age.is_multiple_of(4)
+        || state.attack_ticks > 0
+        || state.merge_progress < MERGE_DURATION
+    {
+        publish_visual(world, mob, mobs, &mut state);
+    }
+    let saved_ticks = original.visual_ticks;
+    state.visual_ticks = saved_ticks;
+    if state != original {
+        state.visual_ticks = age;
+        state.write(mobs, mob);
+    }
 }
 
 /// The release renderer places each independently bobbing head inside a gel shell.

@@ -209,7 +209,14 @@ fn choose_target(world: World<'_>, mob: Entity<'_>) {
         let low = from.map(|value| value - FOLLOW);
         let high = from.map(|value| value + FOLLOW);
         entities
-            .entities_matching(world, low, high, mob.id(), 0)
+            .entities_matching(
+                world,
+                low,
+                high,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            )
             .into_iter()
             .filter_map(|id| {
                 let (priority, at) = entities.with_entity(world, id, candidate)??;
@@ -255,7 +262,13 @@ fn sweep(world: World<'_>, mob: Entity<'_>, height: f64) {
         from[2] + SWEEP_RANGE,
     ];
     let mut ids: Vec<_> = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| {
             entities

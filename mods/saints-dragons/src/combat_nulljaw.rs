@@ -1085,7 +1085,7 @@ fn projectile(world: World<'_>, mob: Entity<'_>, at: Point, now: u64) -> Option<
             owner_body.min.map(|v| v - 32.0),
             owner_body.max.map(|v| v + 32.0),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {

@@ -834,8 +834,11 @@ impl Layout {
 }
 
 pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics, time: u64) {
+    if !kinetics.has_kind(crate::kinetics::KindBucket::Crafter) {
+        return;
+    }
     let mut seen = HashSet::new();
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::Crafter(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Crafter) {
         let Some(Kind::Crafter(block)) = kinetics.kind(pos) else {
             continue;
         };

@@ -1,14 +1,11 @@
-use std::{
-    ptr,
-    sync::{Arc, Mutex},
-};
+use std::{ptr, sync::Arc};
 
 use moddedmc_api::abi::{self, Reg, code};
 use pumpkin_core::entity::{EntityBase, install_living_knockback_strength_hook};
 
-use crate::{lock, native};
+use crate::native::{self, HookList};
 
-static CALLBACKS: Mutex<Option<Arc<[abi::LivingKnockbackFn]>>> = Mutex::new(None);
+static CALLBACKS: HookList<abi::LivingKnockbackFn> = HookList::new();
 
 pub static TABLE: abi::LivingKnockbackV1 = abi::LivingKnockbackV1 {
     size: size_of::<abi::LivingKnockbackV1>(),
@@ -27,18 +24,15 @@ unsafe extern "C" fn on_strength(reg: Reg, callback: abi::LivingKnockbackFn) -> 
 
 pub fn register(callback: Option<abi::LivingKnockbackFn>) {
     let Some(callback) = callback else { return };
-    let mut callbacks = lock(&CALLBACKS);
-    if callbacks.is_none() && !install_living_knockback_strength_hook(dispatch) {
+    if !CALLBACKS.push_if_installed(callback, || {
+        install_living_knockback_strength_hook(dispatch)
+    }) {
         tracing::error!("moddedmc: living knockback strength hook is already installed");
-        return;
     }
-    let mut next = callbacks.as_deref().unwrap_or_default().to_vec();
-    next.push(callback);
-    *callbacks = Some(next.into());
 }
 
 fn dispatch(victim: &dyn EntityBase, original: f64) -> f64 {
-    let Some(callbacks) = lock(&CALLBACKS).clone() else {
+    let Some(callbacks) = CALLBACKS.snapshot() else {
         return original;
     };
     let Some(living) = victim.get_living_entity() else {

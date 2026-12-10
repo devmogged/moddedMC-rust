@@ -90,10 +90,18 @@ impl Part {
     }
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes fields by reference"
+)]
+const fn is_zero(value: &u8) -> bool {
+    *value == 0
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Row {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     indent: u8,
     parts: Vec<Part>,
 }
@@ -140,6 +148,14 @@ unsafe extern "C" fn collect(ctx: *mut c_void, key: u64, data: Str) {
     }
     // SAFETY: the provider lends the payload until this synchronous callback returns.
     output.bytes = Some(unsafe { data.bytes() }.to_vec());
+}
+
+#[derive(Serialize)]
+struct ClearFrame<'a> {
+    version: u8,
+    dimension: &'a str,
+    head_item: &'a str,
+    ttl: u8,
 }
 
 #[derive(Serialize)]
@@ -255,8 +271,18 @@ fn inspect(world: &World, player: &Player, head_item: &str, worn: bool) -> Optio
 }
 
 struct Sent {
-    bytes: Vec<u8>,
+    hash: u64,
+    len: usize,
     tick: u64,
+}
+
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
 }
 
 type Viewers = HashMap<i32, Sent>;
@@ -270,19 +296,14 @@ fn next_packet(
     frame: Option<Vec<u8>>,
 ) -> Option<Vec<u8>> {
     if let Some(frame) = frame {
-        if previous
-            .get(&id)
-            .is_some_and(|old| old.bytes == frame && tick.saturating_sub(old.tick) < REFRESH)
-        {
+        let len = frame.len();
+        let hash = fnv1a_64(&frame);
+        if previous.get(&id).is_some_and(|old| {
+            old.hash == hash && old.len == len && tick.saturating_sub(old.tick) < REFRESH
+        }) {
             return None;
         }
-        previous.insert(
-            id,
-            Sent {
-                bytes: frame.clone(),
-                tick,
-            },
-        );
+        previous.insert(id, Sent { hash, len, tick });
         Some(frame)
     } else {
         previous.remove(&id).map(|_| Vec::new())
@@ -327,35 +348,63 @@ unsafe fn refresh(raw: WorldRef, tick: u64, item: Str, worn: &[Uuid]) -> bool {
         return true;
     }
     let players = world.players.load();
+    if players.is_empty() {
+        let mut cache = crate::lock(&SENT);
+        if !cache.is_empty() {
+            cache.retain(|(world_id, key_item), _| *world_id != world.uuid || key_item != item);
+        }
+        return true;
+    }
+    let mut any_frame = false;
     let frames: Vec<_> = players
         .iter()
         .map(|player| {
             let elsewhere = worn.contains(&player.gameprofile.id);
-            (player, inspect(world, player, item, elsewhere))
+            let frame = inspect(world, player, item, elsewhere);
+            any_frame |= frame.is_some();
+            (player, frame)
         })
         .collect();
+    let mut cache = crate::lock(&SENT);
+    if !any_frame
+        && !cache
+            .iter()
+            .any(|((w, k), _)| *w == world.uuid && k == item)
+    {
+        return true;
+    }
     let active: HashSet<_> = players.iter().map(|player| player.entity_id()).collect();
     let key = (world.uuid, item.to_owned());
-    let mut cache = crate::lock(&SENT);
-    let previous = cache.entry(key.clone()).or_default();
-    previous.retain(|id, _| active.contains(id));
-    for (player, frame) in frames {
-        if let Some(bytes) = next_packet(previous, player.entity_id(), tick, frame) {
-            let payload = if bytes.is_empty() {
-                serde_json::to_vec(&serde_json::json!({
-                    "version": 1, "dimension": world.dimension.minecraft_name,
-                    "head_item": item, "ttl": 0
-                }))
-                .unwrap_or_default()
-            } else {
-                bytes
-            };
-            // This packet goes to the inspecting viewer only, never tracking players.
-            player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &payload));
+    let empty = {
+        let previous = cache.entry(key.clone()).or_default();
+        previous.retain(|id, _| active.contains(id));
+        let mut clear_payload: Option<Vec<u8>> = None;
+        for (player, frame) in frames {
+            if let Some(bytes) = next_packet(previous, player.entity_id(), tick, frame) {
+                if bytes.is_empty() {
+                    let payload = clear_payload.get_or_insert_with(|| {
+                        serde_json::to_vec(&ClearFrame {
+                            version: 1,
+                            dimension: world.dimension.minecraft_name,
+                            head_item: item,
+                            ttl: 0,
+                        })
+                        .unwrap_or_default()
+                    });
+                    // This packet goes to the inspecting viewer only, never tracking players.
+                    player.try_send_client_packet(&CCustomPayload::new(CHANNEL, payload));
+                } else {
+                    player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
+                }
+            }
         }
-    }
-    if previous.is_empty() {
+        previous.is_empty()
+    };
+    if empty {
         cache.remove(&key);
+        if cache.capacity() > 64 && cache.len().saturating_mul(4) < cache.capacity() {
+            cache.shrink_to_fit();
+        }
     }
     true
 }

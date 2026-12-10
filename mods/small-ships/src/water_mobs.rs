@@ -51,7 +51,7 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) {
         center.map(|v| v - radius),
         center.map(|v| v + radius),
         ship.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         let _ = api.entities.with_entity(world, id, |mob| {
             if water_animal(api.mobs.kind(mob).unwrap_or(mob.type_id()))

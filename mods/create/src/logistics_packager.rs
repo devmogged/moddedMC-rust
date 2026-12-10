@@ -1,7 +1,7 @@
 //! Create's Packager and Re-Packager. The block entity owns its held package.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
@@ -220,8 +220,8 @@ struct Data {
     // Incoming package ownership until all its contents are delivered.
     #[serde(skip_serializing_if = "Option::is_none")]
     pending_box: Option<Value>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    queued_exiting_packages: Vec<QueuedPackage>,
+    #[serde(skip_serializing_if = "VecDeque::is_empty")]
+    queued_exiting_packages: VecDeque<QueuedPackage>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -969,7 +969,7 @@ fn plan_stock(
                 plan.after.animation_inward = false;
                 plan.after.animation_ticks = CYCLE;
             } else {
-                plan.after.queued_exiting_packages.push(QueuedPackage {
+                plan.after.queued_exiting_packages.push_back(QueuedPackage {
                     item_stack: item,
                     count: 1,
                 });
@@ -1369,9 +1369,10 @@ fn send(world: World<'_>, pos: Pos, state: PackagerState, data: &mut Data) -> bo
         return false;
     }
     let mut next = data.clone();
-    next.held_box = Some(boxes.remove(0));
+    let mut boxes = boxes.into_iter();
+    next.held_box = boxes.next();
     next.queued_exiting_packages
-        .extend(boxes.into_iter().map(|item_stack| QueuedPackage {
+        .extend(boxes.map(|item_stack| QueuedPackage {
             item_stack,
             count: 1,
         }));
@@ -1414,7 +1415,13 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let worlds = loaded.get_or_insert_with(HashMap::new);
-        let positions = worlds.entry(world.id()).or_default();
+        let positions = if let Some(existing) = worlds.get_mut(&world.id()) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            worlds.entry(world.id()).or_default()
+        };
         for event in events {
             if event.reason == content::UNLOADED || state(event.state).is_none() {
                 if positions.remove(&event.position) {
@@ -1423,6 +1430,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             } else {
                 positions.insert(event.position);
             }
+        }
+        if positions.is_empty() {
+            return;
         }
         positions.iter().copied().collect::<Vec<_>>()
     };
@@ -1473,13 +1483,12 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         if data.animation_ticks == 0
             && data.held_box.is_none()
             && data.pending_box.is_none()
-            && !data.queued_exiting_packages.is_empty()
+            && let Some(first) = data.queued_exiting_packages.front_mut()
         {
-            let first = &mut data.queued_exiting_packages[0];
             data.held_box = Some(first.item_stack.clone());
             first.count -= 1;
             if first.count <= 0 {
-                data.queued_exiting_packages.remove(0);
+                data.queued_exiting_packages.pop_front();
             }
             data.animation_inward = false;
             data.animation_ticks = CYCLE;

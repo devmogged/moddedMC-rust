@@ -1,0 +1,27 @@
+# Vanilla FarmlandBlock.turnToDirt pushes entities onto the full dirt block (issue #2866).
+# A pig dropped onto farmland tramples it and must end on top of the dirt, not inside it.
+start
+cmd difficulty easy
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd tp tester 3021.5 101 3026.5 180 0
+wait 2
+cmd gamemode creative tester
+cmd fill 3017 99 3017 3026 99 3026 minecraft:stone
+cmd fill 3017 100 3017 3026 106 3026 minecraft:air
+cmd setblock 3021 99 3021 minecraft:farmland
+cmd fill 3020 100 3020 3022 102 3022 minecraft:glass
+cmd setblock 3021 100 3021 minecraft:air
+cmd setblock 3021 101 3021 minecraft:air
+cmd setblock 3021 102 3021 minecraft:air
+cmd summon minecraft:pig 3021.5 104 3021.5
+wait 3
+bot expect block 3021 99 3021 minecraft:dirt
+wait 0.5
+expect ^\[bot\] expect block ok
+bot expect entity minecraft:pig near 3021.5 100 3021.5 within 0.02 count 1
+wait 0.5
+expect ^\[bot\] expect entity ok
+reject (?i)panicked|\[bot\] error
+stop

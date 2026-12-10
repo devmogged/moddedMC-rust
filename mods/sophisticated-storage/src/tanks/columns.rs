@@ -13,8 +13,9 @@ use moddedmc_api::{
 };
 
 use super::{
-    BUCKET, EMPTY_BUCKET, MB_PER_POINT, Tank, XP, bucket_effects, bucket_fluid, filled_bucket,
-    matching_bucket, refresh_contents, stack, tier_at, upgraded_state,
+    BUCKET, EMPTY_BUCKET, MAX_AMOUNT, MB_PER_POINT, Tank, UPGRADE_SLOTS, XP, bucket_effects,
+    bucket_fluid, filled_bucket, matching_bucket, partitions, refresh_contents, stack, tier_at,
+    upgraded_state,
 };
 use crate::{
     API, filters,
@@ -137,7 +138,7 @@ impl Column {
 
     pub(super) fn total(&self) -> Option<(&str, u32, u32)> {
         let mut fluid = "";
-        let mut amount = 0;
+        let mut amount = 0u32;
         for (_, _, tank) in &self.0 {
             if tank.amount == 0 {
                 continue;
@@ -146,13 +147,17 @@ impl Column {
                 return None;
             }
             fluid = &tank.fluid;
-            amount += tank.amount;
+            amount = amount
+                .checked_add(tank.amount)
+                .filter(|&sum| sum <= MAX_AMOUNT)?;
         }
-        Some((
-            fluid,
-            amount,
-            self.root().2.tier.capacity * self.len() as u32,
-        ))
+        Some((fluid, amount, self.root().2.tier.capacity(self.len())))
+    }
+
+    pub(super) fn render_cell(&self, pos: Pos) -> Option<(&str, u32, u32, usize, usize)> {
+        let (fluid, amount, capacity) = self.total()?;
+        let index = self.0.iter().position(|(site, ..)| *site == pos)?;
+        Some((fluid, amount, capacity, self.len(), index))
     }
 
     pub(super) fn exchange(
@@ -164,13 +169,16 @@ impl Column {
         let (contents, amount, capacity) = self.total()?;
         let contents = contents.to_owned();
         let root = &mut self.0[0].2;
+        let original = root.amount;
         root.fluid = contents;
         root.amount = amount;
         let moved = root.exchange_with_capacity(fluid, request, insert, capacity);
         if moved == 0 {
             return Some((0, Vec::new()));
         }
-        let edits = self.distribute()?;
+        let (fluid, amount) = (root.fluid.clone(), root.amount);
+        root.amount = original;
+        let edits = self.distribute(&fluid, amount)?;
         Some((moved, edits))
     }
 
@@ -184,7 +192,7 @@ impl Column {
             return None;
         }
         if super::voids(&root.data, XP, "always")
-            || stored == capacity
+            || stored >= capacity
                 && ["storage_overflow", "slot_overflow"]
                     .iter()
                     .any(|mode| super::voids(&root.data, XP, mode))
@@ -197,12 +205,20 @@ impl Column {
 
         // The ground journal debits an orb with one cell at a time. Leave a
         // sub-point gap for repartitioning instead of charging for it twice.
+        let available = capacity.saturating_sub(stored);
+        if available == 0 {
+            return None;
+        }
         if rises(XP) {
             self.0.reverse();
         }
         for (pos, saved, mut tank) in self.0 {
-            let room = tank.tier.capacity - tank.amount;
-            let budget = if room == capacity - stored {
+            let room = tank
+                .tier
+                .capacity(1)
+                .saturating_sub(tank.amount)
+                .min(available);
+            let budget = if room == available {
                 room.div_ceil(MB_PER_POINT)
             } else {
                 room / MB_PER_POINT
@@ -216,16 +232,24 @@ impl Column {
         None
     }
 
-    pub(super) fn settle_magnet(mut self, world: World<'_>) -> Option<()> {
-        let (fluid, amount, _) = self.total()?;
+    pub(super) fn settle_magnet(self, world: World<'_>) -> Option<()> {
+        let (fluid, amount, capacity) = self.total()?;
         let fluid = fluid.to_owned();
+        if amount > capacity {
+            // A voided pickup can still refresh an oversized save. Never repartition
+            // it merely to update the displays.
+            for (pos, ..) in self.0 {
+                refresh_contents(world, pos);
+            }
+            return Some(());
+        }
         let mut remaining = amount;
         let mut partitions: Vec<_> = self.0.iter().collect();
         if rises(&fluid) {
             partitions.reverse();
         }
         let balanced = partitions.into_iter().all(|(_, _, tank)| {
-            let fill = remaining.min(tank.tier.capacity);
+            let fill = remaining.min(tank.tier.capacity(1));
             remaining -= fill;
             tank.amount == fill
         });
@@ -234,10 +258,7 @@ impl Column {
                 refresh_contents(world, pos);
             }
         } else {
-            let tank = &mut self.0[0].2;
-            tank.fluid = fluid;
-            tank.amount = amount;
-            let edits = self.distribute()?;
+            let edits = self.distribute(&fluid, amount)?;
             commit(world, &edits);
             for (pos, ..) in edits {
                 refresh_contents(world, pos);
@@ -246,19 +267,20 @@ impl Column {
         Some(())
     }
 
-    fn distribute(self) -> Option<Vec<Change>> {
-        let (_, _, root) = self.root();
-        let (fluid, mut amount) = (root.fluid.clone(), root.amount);
+    fn distribute(self, fluid: &str, amount: u32) -> Option<Vec<Change>> {
+        let capacity = self.root().2.tier.capacity(1);
         let mut cells = self.0;
-        if rises(&fluid) {
+        if rises(fluid) {
             cells.reverse();
         }
+        let previous: Vec<_> = cells.iter().map(|(_, _, tank)| tank.amount).collect();
+        let portions = partitions(amount, capacity, &previous)?;
         cells
             .into_iter()
-            .map(|(pos, saved, mut tank)| {
-                tank.amount = amount.min(tank.tier.capacity);
-                amount -= tank.amount;
-                tank.fluid.clone_from(&fluid);
+            .zip(portions)
+            .map(|((pos, saved, mut tank), portion)| {
+                tank.amount = portion;
+                tank.fluid = fluid.to_owned();
                 Some((pos, saved, tank.encode()?))
             })
             .collect()
@@ -318,6 +340,10 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
     }
     let (lower_fluid, lower_amount, _) = lower.total()?;
     let (upper_fluid, upper_amount, _) = upper.total()?;
+    let amount = lower_amount.checked_add(upper_amount)?;
+    if amount > lower.root().2.tier.capacity(height) {
+        return None;
+    }
     if lower_amount != 0 && upper_amount != 0 && lower_fluid != upper_fluid {
         return None;
     }
@@ -335,13 +361,11 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
         }
         let slots = stack_upgrades::read_slots(
             &upper_root.data,
-            usize::from(upper_root.tier.upgrade_slots),
+            usize::from(upper_root.tier.slots(&upper_root.data)),
         )?;
         stack_upgrades::write_slots(&mut upper_root.data, Vec::new());
         stack_upgrades::write_slots(&mut lower_root.data, slots);
     }
-    lower_root.fluid = fluid;
-    lower_root.amount = lower_amount + upper_amount;
     let show_tier = crate::locking::shows_tier(&lower_root.data);
     lower.0.extend(upper.0);
     for (index, (_, _, tank)) in lower.0.iter_mut().enumerate() {
@@ -349,7 +373,7 @@ fn join(world: World<'_>, mut lower: Column, mut upper: Column) -> Option<()> {
         tank.data.insert(JOINTS.into(), Value::Byte(joints));
         crate::locking::set_tier(&mut tank.data, show_tier);
     }
-    let edits = lower.distribute()?;
+    let edits = lower.distribute(&fluid, amount)?;
     if commit(world, &edits) {
         for (pos, ..) in edits {
             refresh_form(world, pos);
@@ -490,7 +514,8 @@ pub(super) fn upgrade(
         return None;
     }
     let root = column.root();
-    upgraded_state(id, root.2.tier, root.1.state)?;
+    let target_state = upgraded_state(id, root.2.tier, root.1.state)?;
+    let target_tier = tier_at(target_state)?;
     let Value::Int(held_count) = held.get("count")? else {
         return None;
     };
@@ -509,6 +534,14 @@ pub(super) fn upgrade(
         limited::remainder(before, held_count - count)?
     };
     let (fluid, mut amount, _) = column.total()?;
+    if amount > target_tier.capacity(column.len())
+        || column
+            .0
+            .iter()
+            .any(|(_, _, tank)| !super::fits_upgrade_slots(&tank.data, tank.tier, target_tier))
+    {
+        return Some(BlockUseResult::Fail);
+    }
     let fluid = fluid.to_owned();
     let mut column_cells = column.0;
     if rises(&fluid) {
@@ -520,8 +553,13 @@ pub(super) fn upgrade(
             let state = upgraded_state(id, tank.tier, saved.state)?;
             let tier = tier_at(state)?;
             tank.data.insert("id".into(), Value::String(tier.id.into()));
+            tank.data.insert(
+                UPGRADE_SLOTS.into(),
+                Value::Byte(tier.config().upgrade_slots as i8),
+            );
+            tank.tier = tier;
             tank.fluid.clone_from(&fluid);
-            tank.amount = amount.min(tier.capacity);
+            tank.amount = amount.min(tier.capacity(1));
             amount -= tank.amount;
             Some((pos, saved, state, tank.encode()?))
         })

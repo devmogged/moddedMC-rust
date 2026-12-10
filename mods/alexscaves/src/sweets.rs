@@ -217,6 +217,11 @@ fn sugar_rush_chance(path: &str) -> Option<f32> {
 fn use_stage(context: &mut ItemUse<'_, ItemUseStagePhase>, _: u16) -> ItemUseResult {
     if context.phase == ItemUseStagePhase::Finish
         && let Some(player) = context.player
+    {
+        crate::radiation::finish_food(player, context.item);
+    }
+    if context.phase == ItemUseStagePhase::Finish
+        && let Some(player) = context.player
         && let Some(chance) = context
             .item
             .strip_prefix("alexscaves:")

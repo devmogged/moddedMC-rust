@@ -331,7 +331,7 @@ pub fn dragons_near(world: World<'_>, pos: Pos, radius: f64) -> Vec<(&'static st
             center.map(|c| c - radius),
             center.map(|c| c + radius),
             -1,
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {

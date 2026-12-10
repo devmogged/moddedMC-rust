@@ -1323,6 +1323,10 @@ fn refill(
 }
 
 pub(super) fn tick(world: World<'_>, host: &Host) {
+    let (has_bags, has_placed) = super::store_summary(world);
+    if !has_bags && !has_placed {
+        return;
+    }
     let (Some(&key), Some(dimension)) = (KEY.get(), world.dimension_id()) else {
         return;
     };

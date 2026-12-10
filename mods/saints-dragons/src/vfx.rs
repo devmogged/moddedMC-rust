@@ -1209,18 +1209,22 @@ pub fn tick(world: World<'_>) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
-    let now = display_tick(world);
     let mut arcs = ARCS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(active) = arcs.get_mut(dimension) {
-        active.retain(|&(id, expires)| {
-            if now >= expires {
-                remove(world, id);
-                false
-            } else {
-                true
-            }
-        });
+    let Some(active) = arcs.get_mut(dimension) else {
+        return;
+    };
+    if active.is_empty() {
+        return;
     }
+    let now = display_tick(world);
+    active.retain(|&(id, expires)| {
+        if now >= expires {
+            remove(world, id);
+            false
+        } else {
+            true
+        }
+    });
 }
 
 #[cfg(test)]

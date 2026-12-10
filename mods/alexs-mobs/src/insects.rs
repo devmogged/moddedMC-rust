@@ -932,7 +932,8 @@ pub fn roach_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                 view.position.map(|n| n - 10.),
                 view.position.map(|n| n + 10.),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 entities.with_entity(world, id, |other| {
                     if mobs.kind(other) == Some(ROACH)

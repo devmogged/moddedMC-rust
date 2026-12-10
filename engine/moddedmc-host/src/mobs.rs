@@ -7,7 +7,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
     ptr,
-    sync::{Arc, Mutex, OnceLock, PoisonError, atomic::Ordering},
+    sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, atomic::Ordering},
 };
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Sink, Str, Vec3, WorldRef, code};
@@ -1595,6 +1595,12 @@ pub fn stat_id(category: pumpkin_data::statistic::StatisticCategory, stat: &str)
 
 unsafe extern "C" fn boolean_gamerule(raw: WorldRef, rule: Str) -> i32 {
     use pumpkin_data::game_rules::{GameRule, GameRuleValue};
+    static RULES: LazyLock<HashMap<String, GameRule>> = LazyLock::new(|| {
+        GameRule::all()
+            .iter()
+            .map(|rule| (rule.to_string(), rule.clone()))
+            .collect()
+    });
     // SAFETY: both inputs are borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
         return -1;
@@ -1602,7 +1608,7 @@ unsafe extern "C" fn boolean_gamerule(raw: WorldRef, rule: Str) -> i32 {
     // SAFETY: the string is borrowed for this call.
     let name = unsafe { rule.str() };
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
-    let Some(rule) = GameRule::all().iter().find(|rule| rule.to_string() == name) else {
+    let Some(rule) = RULES.get(name) else {
         return -1;
     };
     match world.get_game_rule(rule) {

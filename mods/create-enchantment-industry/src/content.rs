@@ -119,6 +119,7 @@ impl Mod for EnchantmentIndustry {
         let content = content::require()?;
         crate::ink::require(content)?;
         crate::experience_fluid::require(content)?;
+        crate::crusher_experience::require();
         content.require_block_material()?;
         crate::grindstone_machine::require(content)?;
         crate::experience_hatch::require(content)?;

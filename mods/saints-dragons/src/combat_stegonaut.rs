@@ -1355,7 +1355,13 @@ fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
     let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
     let damage = damage * hunger::melee_multiplier(mob);
     let facing = look(v.yaw, v.pitch);
-    for id in entities.entities_matching(world, min, max, mob.id(), 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         entities.with_entity(world, id, |target| {
             if slam_target(world, mob, rider, target)
                 && let Some(t) = target.view()
@@ -1570,6 +1576,7 @@ const BUFF_DURATION: i32 = 40;
 
 // Java's aura queries visit every entity in the inflated source box.
 fn aura_nearby(world: World<'_>, source: Entity<'_>, radius: f64) -> Vec<i32> {
+    use moddedmc_api::entities::{ENTITY_HANGING, ENTITY_PUSH_IGNORED};
     let (Some(entities), Some(body)) = (ENTITIES.get(), source.body()) else {
         return Vec::new();
     };
@@ -1578,7 +1585,7 @@ fn aura_nearby(world: World<'_>, source: Entity<'_>, radius: f64) -> Vec<i32> {
         body.min.map(|v| v - radius),
         body.max.map(|v| v + radius),
         source.id(),
-        0,
+        ENTITY_HANGING | ENTITY_PUSH_IGNORED,
     )
 }
 
@@ -1782,8 +1789,19 @@ pub fn portable_aura(world: World<'_>, time: u64) {
         remove_buffs(world, previous);
         return;
     }
+    let players = entities.players(world);
+    if players.is_empty() {
+        let previous = PORTABLE_TARGETS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(dimension);
+        if let Some(previous) = previous {
+            remove_buffs(world, previous);
+        }
+        return;
+    }
     let mut current = HashSet::new();
-    for id in entities.players(world) {
+    for id in players {
         entities.with_entity(world, id, |player| {
             let Some(owner) = mobs.uuid(player) else {
                 return;

@@ -222,7 +222,7 @@ struct Learner {
     samples: u32,
     motion_confidence: f64,
     trial: Option<Trial>,
-    pending: Vec<(Trial, Outcome, u64, Option<i32>)>,
+    pending: std::collections::VecDeque<(Trial, Outcome, u64, Option<i32>)>,
     seen: u64,
 }
 
@@ -415,12 +415,13 @@ impl Learner {
 
     fn defer(&mut self, now: u64, outcome: Outcome, lifetime: u64, projectile: Option<i32>) {
         if let Some(t) = self.trial.take() {
-            if self.pending.len() >= 8 {
-                let (old, _, _, _) = self.pending.remove(0);
+            if self.pending.len() >= 8
+                && let Some((old, _, _, _)) = self.pending.pop_front()
+            {
                 self.finish_trial(now, old, Outcome::Cancelled);
             }
             self.pending
-                .push((t, outcome, now.saturating_add(lifetime), projectile));
+                .push_back((t, outcome, now.saturating_add(lifetime), projectile));
         }
     }
 
@@ -428,7 +429,9 @@ impl Learner {
         let mut i = 0;
         while i < self.pending.len() {
             if self.pending[i].2 <= now {
-                let (trial, outcome, _, _) = self.pending.swap_remove(i);
+                let Some((trial, outcome, _, _)) = self.pending.swap_remove_back(i) else {
+                    break;
+                };
                 self.finish_trial(now, trial, outcome);
             } else {
                 i += 1;
@@ -540,7 +543,9 @@ pub(crate) fn settle(mob: Entity<'_>, token: u64, outcome: Outcome) {
     }
     with(mob, |l, now| {
         if let Some(index) = l.pending.iter().position(|(t, _, _, _)| t.token == token) {
-            let (trial, _, _, _) = l.pending.swap_remove(index);
+            let Some((trial, _, _, _)) = l.pending.swap_remove_back(index) else {
+                return;
+            };
             l.finish_trial(now, trial, outcome);
         }
     });

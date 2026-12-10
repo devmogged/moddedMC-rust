@@ -47,7 +47,14 @@ impl MountedFluidActor for Lantern {
         if world.game_time().is_some_and(|time| time % 10 == 0) {
             let min = center.map(|v| v - 1.);
             let max = center.map(|v| v + 1.);
-            let ids = entities.entities_matching(world, min, max, 0, 0);
+            let ids = entities.entities_matching(
+                world,
+                min,
+                max,
+                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            );
             for &id in &ids {
                 entities.with_entity(world, id, |entity| {
                     if entity.flags() & abi::ENTITY_ALIVE == 0

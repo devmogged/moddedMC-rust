@@ -961,7 +961,7 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             }
         }
     }
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::Piston(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Piston) {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };

@@ -96,7 +96,7 @@ fn occupied(world: World<'_>, pos: Pos) -> bool {
             [x + 1.0 / 16.0, y, z + 1.0 / 16.0],
             [x + 15.0 / 16.0, y + 0.25, z + 15.0 / 16.0],
             -1,
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .any(|id| entities.with_entity(world, id, eligible) == Some(true))

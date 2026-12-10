@@ -423,7 +423,13 @@ fn nearby_players(world: World<'_>, pos: Pos) -> Vec<i32> {
     };
     let (min, max) = nucleus_bounds(pos, 64.0);
     entities
-        .entities_matching(world, min, max, -1, 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            -1,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|&id| {
             entities.with_entity(world, id, |e| {

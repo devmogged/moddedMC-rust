@@ -343,12 +343,15 @@ fn schedule(world: World<'_>, pos: Pos) {
     }
 }
 pub(super) fn tick(world: World<'_>) {
-    let Some(now) = world.game_time() else { return };
     let due = {
         let mut queue = DECAY.lock().unwrap_or_else(|e| e.into_inner());
         let Some(positions) = queue.get_mut(&world.id()) else {
             return;
         };
+        if positions.is_empty() {
+            return;
+        }
+        let Some(now) = world.game_time() else { return };
         let due: Vec<_> = positions
             .iter()
             .filter_map(|(&pos, &at)| (at <= now).then_some(pos))

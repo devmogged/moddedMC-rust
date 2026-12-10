@@ -534,7 +534,13 @@ fn hawk_flee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ];
         let mut nearest = None;
         let mut distance = f64::INFINITY;
-        for id in es.entities_matching(world, min, max, mob.id(), 0) {
+        for id in es.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        ) {
             es.with_entity(world, id, |other| {
                 if mobs.kind(other) == Some(super::desert::ROADRUNNER)
                     && other.flags() & entities::ENTITY_ALIVE != 0
@@ -1453,7 +1459,7 @@ pub(super) fn breed(phase: u32, world: World<'_>, mob: Entity<'_>, kind: &str) -
             view.position.map(|x| x - 8.),
             view.position.map(|x| x + 8.),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             entities.with_entity(world, id, |other| {
                 if mobs.kind(other) != Some(kind)
@@ -1883,7 +1889,8 @@ fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool 
                 view.position.map(|v| v - range),
                 view.position.map(|v| v + range),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 entities.with_entity(world, id, |target| {
                     let kind = mobs.kind(target).unwrap_or_else(|| target.registry_id());

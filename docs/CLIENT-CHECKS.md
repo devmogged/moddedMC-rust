@@ -1378,8 +1378,19 @@ All four render-diagnostic assertions passed; the seven completed Ponder wire
 and 14 placed mesh observations reproduce the earlier reports exactly. Both
 native wire scenarios passed. Long waits in the remaining Ponder fixtures
 now use explicit deadlines, without changing their tick counts or assertions.
-The animation PR is pending coordinator review; these results do not yet
-establish final-main acceptance.
+The animation PR #2934 is merged (`37dd4341a1`). On frozen merged main
+`fdd0328d4c`, engine `003d4c3d8f`, the complete suite passed **1,467/1,467**
+steps: all seven placed-wire fixtures (699), Ponder animations (220),
+connector phases (86), and full playback (462). All ten render diagnostics
+passed; all 53 complete world-mesh observations and seven completed Ponder
+wire frame observations exactly reproduce the source-verified reports.
+The independent pose checker passes 14 frames and 63 parts. Both native
+wire fixtures passed uncached. Inspected copper, gold, electrum, festive,
+shearing, relay, vertical/diagonal, and Ponder frames confirm their
+respective visible results. Exact merged-main artifact/report hashes are
+recorded in the [release ledger](ws/createaddition-1.7.2.md#merged-main-acceptance--2026-12-10).
+This completes the placed-wire and Ponder acceptance in #67; moving
+contraption geometry (#1575) and optional integrations (#2751) are separate.
 
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
 copper wire to a separate Additions graph feeding a Tesla. Compare connector

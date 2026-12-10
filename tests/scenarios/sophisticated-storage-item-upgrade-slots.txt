@@ -1,0 +1,85 @@
+# Configured item-storage upgrade counts, saved high slots, paired capacity and recovery.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-item-upgrade-slots/storage-slots.json sophisticated-storage/storage-slots.json
+config-file ../fixtures/sophisticated-storage-item-upgrade-slots/limited-barrels.json sophisticated-storage/limited-barrels.json
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1039 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1035 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1039 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1039 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1029 100 1025 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd setblock 1035 100 1025 sophisticatedstorage:shulker_box[facing=north]
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {storageUpgradeSlots:0b} if data block 1029 100 1025 {storageUpgradeSlots:0b} if data block 1035 100 1025 {storageUpgradeSlots:2b}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:magnet_upgrade
+bot hotbar 0
+bot use 1025 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]
+await-cmd 5 ^Found no elements matching && data get block 1025 100 1025 UpgradeItems[0]
+# A previous higher saved count remains active under a smaller config.
+cmd data merge block 1027 100 1025 {storageUpgradeSlots:3b,UpgradeItems:[{Slot:2b,id:"sophisticatedstorage:filter_upgrade",count:1}],Items:[{Slot:26b,id:"minecraft:diamond",count:7}]}
+cmd tp tester 1027.5 100 1023.5
+await Teleported tester
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade"}] if data block 1027 100 1025 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:filter_upgrade"}]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:basic_to_copper_tier_upgrade
+bot use 1027 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 sophisticatedstorage:barrel if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:basic_to_copper_tier_upgrade",count:1}]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:basic_to_iron_tier_upgrade
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 sophisticatedstorage:iron_barrel if data block 1027 100 1025 {storageUpgradeSlots:4b,Items:[{Slot:26b,id:"minecraft:diamond",count:7}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade"},{Slot:2b,id:"sophisticatedstorage:filter_upgrade"}]}
+# A zero-upgrade drawer must still allow recovery of an oversized saved stack.
+cmd data merge block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:96}]}
+cmd setblock 1030 99 1025 minecraft:redstone_block
+cmd setblock 1029 99 1025 minecraft:hopper[facing=down,enabled=false]
+cmd data merge block 1029 99 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:63},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 1030 99 1025 minecraft:stone
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:95}]} if data block 1029 99 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:64}]}
+# Ten upgrade slots are shared by a paired netherite chest.
+cmd tp tester 1031.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:netherite_chest 2
+bot look 0 25
+bot place 1031 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1031 100 1025 sophisticatedstorage:netherite_chest[type=single]
+bot place 1032 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1031 100 1025 sophisticatedstorage:netherite_chest[type=left] if block 1032 100 1025 sophisticatedstorage:netherite_chest[type=right]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:filter_upgrade 10
+bot input sneak
+wait 1
+bot use 1031 100 1025 north
+bot input none
+await-cmd 10 ^Test passed$ && execute if data block 1032 100 1025 {storageUpgradeSlots:10b,UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade"},{Slot:9b,id:"sophisticatedstorage:filter_upgrade"}]}
+await-cmd 5 ^Found no elements matching && data get entity tester Inventory[{Slot:0b}]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:filter_upgrade
+bot use 1031 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1}]
+# Shulker count is independent and saves a second upgrade.
+cmd tp tester 1035.5 100 1023.5
+await Teleported tester
+bot use 1035 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1035 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:filter_upgrade"}]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:magnet_upgrade
+bot use 1035 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1035 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:magnet_upgrade"}]
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1035 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {storageUpgradeSlots:0b} if data block 1027 100 1025 {storageUpgradeSlots:4b,Items:[{Slot:26b,id:"minecraft:diamond",count:7}],UpgradeItems:[{Slot:2b,id:"sophisticatedstorage:filter_upgrade"}]} if data block 1029 100 1025 {storageUpgradeSlots:0b,Items:[{Slot:0b,id:"minecraft:emerald",count:95}]}
+await-cmd 10 ^Test passed$ && execute if data block 1032 100 1025 {storageUpgradeSlots:10b,UpgradeItems:[{Slot:9b,id:"sophisticatedstorage:filter_upgrade"}]} if data block 1035 100 1025 {storageUpgradeSlots:2b,UpgradeItems:[{Slot:1b,id:"sophisticatedstorage:magnet_upgrade"}]}
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
