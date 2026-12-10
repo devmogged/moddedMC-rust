@@ -23,7 +23,10 @@ covers collision, hidden static geometry, pick-block and survival breaking.
 Its block
 entity decrements the saved `liveTime` field from 200 to zero on active
 simulation ticks, then removes itself without drops on the next tick. The
-lifetime scenario checks freezing, expiry and restart. Glass-bottle recollection scans from the selected hotbar slot through
+lifetime scenario checks freezing, expiry and restart. The unload scenario
+checks that a distant cloud retains its remaining lifetime while its chunk is
+unloaded, then resumes and expires without a drop when loaded again.
+Glass-bottle recollection scans from the selected hotbar slot through
 the inventory, including the offhand, even in creative. The native callback
 journals the exact cell and inventory edits together, with a durable output
 drop when the inventory is full. The recollection scenario covers both hands,
@@ -56,10 +59,10 @@ in rain; the carrier remains selectable without collision or a second static mod
 Integration evidence on engine `04da0e1ad` (combining mmc-engine #179 and #180),
 server SHA-256 `1AA558450B25E1A4BB8DD77D6E5205C27DC178888F0087FD6E025CF12C26747C`,
 Quark archive SHA-256 `E8B8A12A31E0AF0B44566EC20BEDF807D862BD2284D445E7D0506D993BA44412`:
-66 Quark unit tests passed and strict Clippy passed. All fifteen headless
+66 Quark unit tests passed and strict Clippy passed. All sixteen headless
 scenarios (acquisition, custom band, disabled, lifetime, placement, recollection,
 replacement, physical, placement crash, replacement crash, contended recollection,
-modded replacement, acquisition crash, use rules, recollection crash)
+modded replacement, acquisition crash, use rules, recollection crash, unload)
 passed. The four crash scenarios terminate the process before and after the
 durable transfer commit and twice before journal retirement. Recovered placement
 keeps the marked offhand stack with one debit, the complete cloud lifetime,
@@ -89,6 +92,9 @@ The use-rules scenario verifies ordinary water-bottle collection outside the
 altitude band, cloud collection instead of water within the band, and rejection
 of a second placement at a different cell during the ten-tick cooldown. After
 eleven ticks the same second placement succeeds and both glass bottles remain.
+The unload scenario verifies 200 initial saved ticks, 180 after twenty active
+ticks, and 180 after a nearby control expires through 201 ticks while the
+distant chunk is unloaded. The original cloud then expires without drops.
 The three real Java 26.3
 client scenarios passed using the existing verified ZIP transport: interaction
 76/76, weather/lifetime 31/31 and acquisition 36/36. Screenshots and client
