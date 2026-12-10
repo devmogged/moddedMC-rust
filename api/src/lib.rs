@@ -53,6 +53,7 @@ pub mod item_input;
 pub mod items;
 pub mod lifecycle;
 pub mod lightning;
+pub mod living_death;
 pub mod living_knockback;
 pub mod loaded_volume;
 pub mod managed_recipe_book;

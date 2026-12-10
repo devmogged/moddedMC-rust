@@ -1147,6 +1147,7 @@ mod registration_tests {
             trade_compost: crate::trade_compost::Registration::default(),
             anvil: crate::anvil::Registration::default(),
             native_block_rules: crate::native_block_rules::Registration::default(),
+            living_death: None,
             spawner_tick: None,
             enchantment_support: Vec::new(),
         };

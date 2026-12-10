@@ -2265,6 +2265,7 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if crate::lock(&PLAYER_DEATH).is_empty()
+                && !crate::living_death::active()
                 && types()
                     .values()
                     .all(|ai| ai.death.is_none() && ai.kill.is_none())
@@ -2274,6 +2275,19 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
             let Some((world, entity)) = find(server, event.entity_id) else {
                 return;
             };
+            if crate::living_death::active() {
+                let damage = event
+                    .damage_type
+                    .as_ref()
+                    .map(|damage| damage_type_name(server, damage));
+                crate::living_death::dispatch(
+                    &world,
+                    entity.as_ref(),
+                    event.direct_entity_id,
+                    event.causing_entity_id,
+                    damage.as_deref(),
+                );
+            }
             let player_handlers = if entity.get_player().is_some() {
                 crate::lock(&PLAYER_DEATH).clone()
             } else {
