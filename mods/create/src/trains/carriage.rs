@@ -816,7 +816,12 @@ impl Carriage {
         if self.portable.is_some() {
             let [x, y, z] = self.center();
             let (sin, cos) = f64::from(transform.angle).to_radians().sin_cos();
-            return [x - 0.5 * cos, y - 0.25, z + 0.5 * sin];
+            let offset = self
+                .portable
+                .as_deref()
+                .and_then(super::portable::definition)
+                .map_or(-0.5, super::portable::Definition::rider_offset);
+            return [x + offset * cos, y - 0.25, z - offset * sin];
         }
         let local = self
             .blocks
@@ -888,7 +893,17 @@ impl CarriageDisplays {
             .animate_docked_doors(world, &carriage.blocks, frame, translation);
     }
 
-    pub(super) fn show(&mut self, world: World<'_>, carriage: &Carriage, moving: bool) {
+    pub(super) fn mount_changed(&self, mount: Option<i32>) -> bool {
+        self.portable.mount_changed(mount)
+    }
+
+    pub(super) fn show(
+        &mut self,
+        world: World<'_>,
+        carriage: &Carriage,
+        moving: bool,
+        mount: Option<i32>,
+    ) {
         let (frame, translation) = carriage.transform();
         if let Some(id) = &carriage.portable {
             if let Some(definition) = super::portable::definition(id) {
@@ -898,6 +913,7 @@ impl CarriageDisplays {
                     frame,
                     translation,
                     carriage.flywheel_angle,
+                    mount,
                 );
                 if moving {
                     self.portable.play_rumble(world, definition);

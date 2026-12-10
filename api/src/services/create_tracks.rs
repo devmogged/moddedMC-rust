@@ -65,6 +65,9 @@ pub struct Table {
     /// Emits the train name at each occupied target to sink key 0 or 1.
     pub inspect_coupler:
         unsafe extern "C" fn(abi::WorldRef, crate::Pos, abi::Sink) -> CouplerStatus,
+    /// Enable the articulated pump renderer for a registered portable train.
+    pub declare_portable_pump:
+        unsafe extern "C" fn(abi::Str, abi::Str, abi::Str, abi::Str, abi::Str) -> bool,
 }
 
 #[repr(C)]
@@ -307,6 +310,27 @@ impl Tracks {
         // SAFETY: the provider copies both borrowed identifiers during registration.
         unsafe {
             ((&raw const (*table).declare_portable_train_sound).read())(item.into(), sound.into())
+        }
+    }
+
+    /// Select the pump linkage profile, with additional first-person handle,
+    /// coupling rod, large cog and small cog models in that order.
+    pub fn declare_portable_pump(self, item: &str, models: [&str; 4]) -> bool {
+        let Some(table) = self
+            .0
+            .upto(std::mem::offset_of!(Table, declare_portable_pump))
+        else {
+            return false;
+        };
+        // SAFETY: the provider copies all borrowed model identifiers during registration.
+        unsafe {
+            ((&raw const (*table).declare_portable_pump).read())(
+                item.into(),
+                models[0].into(),
+                models[1].into(),
+                models[2].into(),
+                models[3].into(),
+            )
         }
     }
 
