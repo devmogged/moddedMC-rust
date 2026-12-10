@@ -234,6 +234,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
+| [moddedmc:native_pair_placement](#journaled-native-pairs-moddedmcnative_pair_placement) | v1 | `register` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
@@ -1290,6 +1291,27 @@ for the same block. No result rejects the placement. Native Java placement
 authorizes both cells, checks their loaded preimages and the original placing
 hand, then commits the pair and its one-item debit. Other placement paths
 decline a registered pair until they can provide the same participants.
+
+### Journaled native pairs (`moddedmc:native_pair_placement`)
+
+Require `native_pair_placement::require()` (v1) in `Mod::start` and register
+one optional planner per owning mod. The planner receives the already admitted
+native lower and upper cell images, the borrowed player/world, creative flag,
+and exact serialized physical hand. It must only read state and submit at most
+one proposal. `Pass` without a proposal preserves ordinary placement;
+`Denied`, invalid proposals, duplicate submission or a stale preimage reject
+placement. `Planned` requires one valid submission. Submission only copies
+the two replacement entity NBT images and optional registered archive edit;
+it does not commit. Empty entity images select the registered default entity.
+Provided images must match the selected entity type and coordinates, and must
+not include host-owned metadata. The planner cannot change the admitted cells,
+item debit, or collision rules. The host checks both exact cell preimages and
+physical hand, pins collision entities, and journals both cells, the survival
+one-item debit (creative retains the stack), and the archive together. Normal
+mutable placement callbacks are skipped on a journaled success; the optional
+committed callback runs after publication and may notify the player. A failed
+commit has no committed notification. This interface does not add journaled
+non-player placements. See `tests/scenarios/host-native-pair-placement.txt`.
 
 The Rust SDK exposes them through `moddedmc_api::content`, `moddedmc_api::items`, `moddedmc_api::stacks`, `moddedmc_api::interaction`, `moddedmc_api::effects`, `moddedmc_api::mobs` and `moddedmc_api::mob_ai`. See `mods/create` for registration, placement, loading saved NBT and processing batches, and `mods/saints-dragons` for mob types.
 

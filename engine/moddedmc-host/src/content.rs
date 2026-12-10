@@ -2534,6 +2534,7 @@ struct Runtime {
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
     non_player_break_outputs: BTreeMap<usize, abi::NonPlayerBreakOutputFn>,
+    native_pair_placements: BTreeMap<usize, crate::native_pair_placement::Hooks>,
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
@@ -2588,6 +2589,7 @@ pub struct Hooks {
     piston_connection_policy: Option<abi::PistonConnectionPolicyFn>,
     pub player_break_output: Option<abi::PlayerBreakOutputFn>,
     pub non_player_break_output: Option<abi::NonPlayerBreakOutputFn>,
+    pub native_pair_placement: Option<crate::native_pair_placement::Hooks>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub content_block_loot: Option<abi::ContentBlockLootFn>,
@@ -2619,6 +2621,7 @@ struct Pending {
     blocks: Vec<(usize, Registration)>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
     non_player_break_outputs: BTreeMap<usize, abi::NonPlayerBreakOutputFn>,
+    native_pair_placements: BTreeMap<usize, crate::native_pair_placement::Hooks>,
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
@@ -2654,6 +2657,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
     player_break_outputs: BTreeMap::new(),
     non_player_break_outputs: BTreeMap::new(),
+    native_pair_placements: BTreeMap::new(),
     protected_breaks: BTreeMap::new(),
     piston_block_entity_policies: Vec::new(),
     piston_connection_policies: Vec::new(),
@@ -6593,6 +6597,9 @@ pub fn register(
     if let Some(callback) = hooks.non_player_break_output {
         pending.non_player_break_outputs.insert(owner, callback);
     }
+    if let Some(hooks) = hooks.native_pair_placement {
+        pending.native_pair_placements.insert(owner, hooks);
+    }
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
@@ -7426,6 +7433,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         mut blocks,
         player_break_outputs,
         non_player_break_outputs,
+        native_pair_placements,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -7588,6 +7596,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         collision_callbacks: HashMap::new(),
         player_break_outputs,
         non_player_break_outputs,
+        native_pair_placements,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -7768,6 +7777,7 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_native_block_loot =
         !runtime.native_block_loot.is_empty() || !runtime.content_block_loot.is_empty();
     let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
+    let has_native_pair_placements = !runtime.native_pair_placements.is_empty();
     if RUNTIME.set(runtime).is_err()
         || (has_piston_block_entity_policies
             && !pumpkin_core::block::blocks::piston::piston::install_piston_block_entity_policy(
@@ -7779,6 +7789,8 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
             ))
         || !install_content_behaviour(Arc::new(Behaviour))
         || !install_native_upper_placement(select_upper_placement)
+        || (has_native_pair_placements
+            && !pumpkin_core::block::registry::install_native_pair_placement(native_pair_placement))
         || !pumpkin_core::item::items::bucket::install_native_fluid_placement_hook(
             native_fluid_placement,
         )
@@ -9619,6 +9631,40 @@ pub unsafe extern "C" fn on_player_break_output(
     }
     *slot = Some(callback);
     code::OK
+}
+
+pub unsafe extern "C" fn on_native_pair_placement(
+    reg: Reg,
+    plan: abi::NativePairPlacementFn,
+    committed: Option<abi::PlayerPlacedFn>,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration staging is borrowed for this call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .native_pair_placement;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(crate::native_pair_placement::Hooks { plan, committed });
+    code::OK
+}
+
+fn native_pair_placement(
+    world: &World,
+    player: &Player,
+    cells: [(BlockPos, BlockStateId, BlockStateId); 2],
+    slot: usize,
+    expected: &ItemStack,
+) -> pumpkin_core::block::registry::NativePairPlacementResult {
+    let Some(hooks) =
+        owner(cells[0].2).and_then(|owner| RUNTIME.get()?.native_pair_placements.get(&owner))
+    else {
+        return pumpkin_core::block::registry::NativePairPlacementResult::Pass;
+    };
+    crate::native_pair_placement::place(world, player, cells, slot, expected, *hooks)
 }
 
 pub fn has_player_break_output(state: BlockStateId) -> bool {

@@ -998,6 +998,36 @@ pub fn settle_placement_with_player(
     )
 }
 
+/// Settle a native-admitted pair while holding collision-entity checkpoints.
+pub fn settle_admitted_pair_with_player(
+    world: &World,
+    plan: &[pumpkin_core::block::registry::JournaledPlacementCell; 2],
+    archive: Option<Edit>,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = archive.into_iter().collect::<Vec<_>>();
+    let mut cells = Vec::with_capacity(2);
+    append_placement(&dimension, &mut cells, &mut edits, plan)?;
+    let collision = [
+        (plan[0].position, plan[0].after),
+        (plan[1].position, plan[1].after),
+    ];
+    settle_cells_with_placement_guard(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        false,
+        Some((player, checkpoint)),
+        false,
+        Some(&collision),
+        publish,
+    )
+}
+
 pub static ARCHIVED_CELL_TRANSITION: abi::ArchivedCellTransitionV1 =
     abi::ArchivedCellTransitionV1 {
         size: size_of::<abi::ArchivedCellTransitionV1>(),
@@ -1136,10 +1166,35 @@ fn settle_cells(
     world: &World,
     dimension: &str,
     cells: &[CellSettlement],
+    edits: Vec<Edit>,
+    allow_menu: bool,
+    direct: Option<(&Player, crate::saved_data::ExternalCheckpoint)>,
+    block_output: bool,
+    publish: impl FnOnce(),
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    settle_cells_with_placement_guard(
+        world,
+        dimension,
+        cells,
+        edits,
+        allow_menu,
+        direct,
+        block_output,
+        None,
+        publish,
+    )
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn settle_cells_with_placement_guard(
+    world: &World,
+    dimension: &str,
+    cells: &[CellSettlement],
     mut edits: Vec<Edit>,
     allow_menu: bool,
     direct: Option<(&Player, crate::saved_data::ExternalCheckpoint)>,
     block_output: bool,
+    placement: Option<&[(BlockPos, BlockStateId)]>,
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     use crate::saved_data::{self, TransferOutcome};
@@ -1180,8 +1235,8 @@ fn settle_cells(
     }) {
         return Err(ReplayError::Stale);
     }
-    let (result, changes) = world
-        .with_block_checkpoints(&gate, &positions, |checkpoints| {
+    let settle = || {
+        world.with_block_checkpoints(&gate, &positions, |checkpoints| {
             for (checkpoint, cell) in checkpoints.iter().zip(cells) {
                 let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;
                 if snapshot != cell.expected {
@@ -1271,7 +1326,15 @@ fn settle_cells(
                 }
             }
         })
-        .ok_or(ReplayError::Unavailable)?;
+    };
+    let (result, changes) = if let Some(cells) = placement {
+        pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placements(
+            world, &gate, cells, settle,
+        )
+    } else {
+        settle()
+    }
+    .ok_or(ReplayError::Unavailable)?;
     drop(gate);
     if managed && result.is_ok() {
         saved_data::acknowledge_external_checkpoint();

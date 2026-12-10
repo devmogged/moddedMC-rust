@@ -1,0 +1,91 @@
+# Build tests/fixtures/host-native-pair-placement and stage its DLL in target/fixtures.
+mods target/fixtures/host_native_pair_placement_fixture.dll
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd tp tester 1027.5 105 1032.5
+wait 2
+cmd fill 1023 105 1028 1035 109 1034 minecraft:air
+cmd fill 1023 104 1028 1035 104 1034 minecraft:stone
+bot cmd abi_native_pair_seed
+bot cmd abi_native_pair_read
+await 5 native pair archive=0
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with abi_native_pair:pair 10
+wait 0.5
+# Unregistered decision path still places an ordinary native pair once.
+bot place 1024 104 1030 up main 0.5 1.0 0.5
+await-cmd 5 ^Test passed$ && execute if block 1024 105 1030 abi_native_pair:pair[half=lower] if block 1024 106 1030 abi_native_pair:pair[half=upper]
+# Explicit veto, duplicate sink, invalid entity and stale archive all reject.
+bot place 1025 104 1030 up main 0.5 1.0 0.5
+bot place 1026 104 1030 up main 0.5 1.0 0.5
+bot place 1027 104 1030 up main 0.5 1.0 0.5
+bot place 1028 104 1030 up main 0.5 1.0 0.5
+wait 0.5
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1030 minecraft:air if block 1025 106 1030 minecraft:air if block 1026 105 1030 minecraft:air if block 1026 106 1030 minecraft:air if block 1027 105 1030 minecraft:air if block 1027 106 1030 minecraft:air if block 1028 105 1030 minecraft:air if block 1028 106 1030 minecraft:air
+cmd clear tester abi_native_pair:pair 0
+await 5 Found 9 matching item
+cmd setblock 1029 106 1030 minecraft:stone
+bot place 1029 104 1030 up main 0.5 1.0 0.5
+await-cmd 5 ^Test passed$ && execute if block 1029 105 1030 minecraft:air if block 1029 106 1030 minecraft:stone
+cmd clear tester abi_native_pair:pair 0
+await 5 Found 9 matching item
+bot cmd abi_native_pair_read
+await 5 native pair archive=0
+cmd setblock 1029 106 1030 minecraft:air
+bot place 1029 104 1030 up main 0.5 1.0 0.5
+await 5 native pair committed x=1029
+await-cmd 5 ^Test passed$ && execute if block 1029 105 1030 abi_native_pair:pair[half=lower] if block 1029 106 1030 abi_native_pair:pair[half=upper]
+await-cmd 5 1$ && data get block 1029 105 1030 PairRevision
+cmd clear tester abi_native_pair:pair 0
+await 5 Found 8 matching item
+cmd gamemode creative tester
+bot place 1030 104 1030 up main 0.5 1.0 0.5
+await 5 native pair committed x=1030
+cmd clear tester abi_native_pair:pair 0
+await 5 Found 8 matching item
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with abi_native_pair:pair 3
+cmd tp tester 1031.5 105 1032.5
+wait 0.5
+bot place 1031 104 1030 up off 0.5 1.0 0.5
+await 5 native pair committed x=1031
+await-cmd 5 tester has the following entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+bot cmd abi_native_pair_read
+await 5 native pair archive=3
+cmd save-all flush
+await 20 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+botstart tester
+await 30 \[bot\] joined as tester
+bot place 1032 104 1030 up main 0.5 1.0 0.5
+await-crash 30
+expect injected process termination at host_before_transfer_commit
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed$ && execute if block 1032 105 1030 minecraft:air if block 1032 106 1030 minecraft:air
+await-cmd 5 tester has the following entity data: 8$ && data get entity tester Inventory[{Slot:0b}].count
+bot cmd abi_native_pair_read
+await 5 native pair archive=3
+stop
+
+start-crash host_after_transfer_commit
+botstart tester
+await 30 \[bot\] joined as tester
+bot place 1032 104 1030 up main 0.5 1.0 0.5
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed$ && execute if block 1032 105 1030 abi_native_pair:pair[half=lower] if block 1032 106 1030 abi_native_pair:pair[half=upper]
+await-cmd 5 tester has the following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 4$ && data get block 1032 105 1030 PairRevision
+bot cmd abi_native_pair_read
+await 5 native pair archive=4
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
