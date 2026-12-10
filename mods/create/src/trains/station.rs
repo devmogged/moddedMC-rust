@@ -913,6 +913,9 @@ fn use_assembly(
             }
             return Err("Clear the space around the train before disassembling");
         }
+        // The physical seats have returned to the world; normal seat removal
+        // must once again be allowed to discard their carriers.
+        train.mark_train_seats(world, false);
     } else if row >= 2 {
         let track = assembly_track(world, content, station)
             .ok_or("The station needs straight, level track")?;
@@ -959,11 +962,20 @@ fn use_assembly(
         if !write(world, &data) {
             return Err("Could not save the train");
         }
-        if world.write(&removals) != removals.len() {
+        let seats_marked = data
+            .trains
+            .last()
+            .is_some_and(|train| train.mark_train_seats(world, true));
+        if !seats_marked || world.write(&removals) != removals.len() {
             data.stations[station_index].last_disassembled_train_name = previous_name;
-            data.trains.pop();
+            if let Some(train) = data.trains.pop() {
+                train.mark_train_seats(world, false);
+            }
             if !write(world, &data) {
                 moddedmc_api::warn("Could not restore train save after assembly failed");
+            }
+            if !seats_marked {
+                return Err("Could not secure the carriage's occupied seats");
             }
             return Err("The train's blocks must all be loaded");
         }

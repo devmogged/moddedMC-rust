@@ -68,6 +68,9 @@ pub struct Table {
     /// Enable the articulated pump renderer for a registered portable train.
     pub declare_portable_pump:
         unsafe extern "C" fn(abi::Str, abi::Str, abi::Str, abi::Str, abi::Str) -> bool,
+    /// Refresh (or release with zero inputs) a non-player carriage-seat control lease.
+    pub submit_seated_controls:
+        unsafe extern "C" fn(abi::WorldRef, *const [u8; 16], *const [u8; 6]) -> bool,
 }
 
 #[repr(C)]
@@ -450,6 +453,36 @@ impl Tracks {
         };
         // SAFETY: the world and request are borrowed synchronously.
         unsafe { ((*api).dispatch_train)(world.raw(), request) }
+    }
+
+    pub fn require_seated_controls(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(Table, submit_seated_controls))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "create:tracks.submit_seated_controls",
+                version: VERSION,
+            })
+    }
+
+    /// Forward, backward, left, right, brake, horn strengths (each 0–15).
+    /// The provider checks the live UUID, carriage seat and driver/schedule ownership.
+    pub fn submit_seated_controls(
+        self,
+        world: World<'_>,
+        rider: [u8; 16],
+        strengths: [u8; 6],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(Table, submit_seated_controls))
+        else {
+            return false;
+        };
+        // SAFETY: checked service member and synchronous borrows of the world and inputs.
+        unsafe {
+            ((*api).submit_seated_controls)(world.raw(), &raw const rider, &raw const strengths)
+        }
     }
 
     pub fn require_signal_aspect(self) -> Result<(), InterfaceUnavailable> {

@@ -4913,6 +4913,16 @@ and returns Create's last graph aspect (invalid or absent = 0, red = 1,
 yellow = 2, green = 3). Call Tracks::require_signal_aspect to require it.
 It does not rebuild the graph or depend on the signal light display.
 
+`Tracks::require_seated_controls` requires the appended `submit_seated_controls`
+entry. Call it from a loaded world's tick with the non-player rider's UUID and
+six wireless strengths in forward, backward, left, right, jump/brake, horn
+order (0–15). Create resolves the actual rider and captured carriage seat,
+checks adjacent facing controls, rejects a controlling player or active
+schedule, and translates inputs to its own manual train driver. The lease
+expires after six ticks without renewal; a neutral input releases it without
+ejecting the passenger. The host borrows both arrays only for the call. No
+input lease is persisted across a restart.
+
 The appended declare_liquid_fuel entry lets one add-on identify its mounted
 fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
 callback returning running ticks for one measure of a fluid. Create consumes
