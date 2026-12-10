@@ -1,0 +1,63 @@
+# Fabric CEI 2.5.4 CrushingWheelExperience: crushed mobs drop experience nuggets (30% per kill).
+# Endermites drop no loot, so every item at the output is a nugget. 15 kills miss with p < 0.5%.
+mods target\mods\create.mmc target\mods\create-enchantment-industry.mmc
+start
+cmd difficulty easy
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd tp tester 2221.5 100 2234.5 180 0
+wait 2
+cmd gamemode creative tester
+cmd fill 2217 98 2222 2226 98 2235 minecraft:stone
+cmd fill 2217 99 2222 2226 104 2235 minecraft:air
+cmd setblock 2220 101 2228 create:crushing_wheel[axis=z]
+cmd setblock 2222 101 2228 create:crushing_wheel[axis=z]
+cmd setblock 2220 101 2227 create:creative_motor[facing=south]
+cmd setblock 2222 101 2227 create:creative_motor[facing=south]
+wait 0.5
+cmd kinetics 2220 101 2227 -128
+cmd kinetics 2222 101 2227 128
+wait 1
+bot expect entity minecraft:item near 2221.5 99.2 2228.5 within 2 count 0
+wait 0.5
+expect ^\[bot\] expect entity ok
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+cmd summon minecraft:endermite 2221.5 102.5 2228.5 {Health:1f,PersistenceRequired:1b}
+wait 1
+wait 1
+bot expect entity minecraft:endermite near 2221.5 101 2228.5 within 4 count 0
+wait 0.5
+expect ^\[bot\] expect entity ok
+bot expect entity minecraft:item near 2221.5 99.2 2228.5 within 2
+wait 0.5
+expect ^\[bot\] expect entity ok
+reject (?i)panicked|trapped|\[bot\] error
+stop

@@ -1,19 +1,23 @@
 //! Create 6.0.10's CrushingWheelBlock and CrushingWheelControllerBlockEntity.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{
         self, Block, BlockUpdate, Content, ContentEvent, Difficulty, ShapeBox, State, World,
     },
     entities::{
-        self, ENTITY_ALIVE, ENTITY_ITEM, ENTITY_PLAYER, ENTITY_SNEAKING, Entity, EntityChange,
-        SET_MOTION, StuckMovement,
+        self, ENTITY_ALIVE, ENTITY_ITEM, ENTITY_LIVING, ENTITY_PLAYER, ENTITY_SNEAKING, Entity,
+        EntityChange, SET_MOTION, StuckMovement,
     },
     items::Item,
     mobs::{self, Mobs},
+    services::{
+        self,
+        create_crusher_kills::{Killed, NAME, Table, VERSION},
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -327,7 +331,7 @@ impl Controller {
         midpoint: [f64; 3],
         axis: usize,
         sign: f64,
-    ) {
+    ) -> Option<u32> {
         let offset = sign as f32;
         let sneaking = entity.flags() & ENTITY_SNEAKING != 0;
         let pull = |i: usize| {
@@ -359,9 +363,19 @@ impl Controller {
         let hurt = entity.hurt(CRUSH, CRUSHING_DAMAGE);
         if entity.flags() & ENTITY_ALIVE == 0 {
             entity.set_position(out);
-        } else if lethal && !hurt {
+            let living = entity
+                .view()
+                .is_some_and(|view| view.kind & ENTITY_LIVING != 0);
+            return living.then(|| {
+                crate::EFFECTS
+                    .get()
+                    .map_or(0, |effects| effects.mob_experience_reward(entity))
+            });
+        }
+        if lethal && !hurt {
             entity.set_position(position);
         }
+        None
     }
 
     fn tick_entity(&mut self, world: World<'_>, pos: Pos, id: i32, recipes: &RecipeBook) {
@@ -371,6 +385,7 @@ impl Controller {
         let midpoint = center(pos);
         let axis = usize::from(face_axis(self.facing));
         let sign = f64::from(FACES[usize::from(self.facing)][axis]);
+        let mut killed = None;
         let active = entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else {
                 return false;
@@ -381,7 +396,7 @@ impl Controller {
                 return false;
             }
             if view.kind & ENTITY_ITEM == 0 {
-                self.crush_entity(entity, view.position, midpoint, axis, sign);
+                killed = self.crush_entity(entity, view.position, midpoint, axis, sign);
                 return true;
             }
             if (view.position[axis] - (midpoint[axis] - 0.25)) * sign <= 0.0 {
@@ -413,7 +428,60 @@ impl Controller {
         if active != Some(true) {
             self.processing_entity = None;
         }
+        if let Some(experience) = killed {
+            // Observers may eject stacks, so they run after the entity borrow ends.
+            for observer in kill_observers() {
+                // SAFETY: the world is borrowed for this synchronous call.
+                unsafe { observer(world.as_raw(), pos, self.facing, experience) };
+            }
+        }
     }
+}
+
+static KILL_OBSERVERS: Mutex<Vec<Killed>> = Mutex::new(Vec::new());
+static KILL_TABLE: Table = Table {
+    size: size_of::<Table>(),
+    observe,
+    eject: eject_from,
+};
+
+pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: the service table has process lifetime.
+    unsafe { host.publish(registry, NAME, VERSION, (&raw const KILL_TABLE).cast()) }
+}
+
+fn kill_observers() -> Vec<Killed> {
+    KILL_OBSERVERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+unsafe extern "C" fn observe(killed: Killed) -> bool {
+    std::panic::catch_unwind(|| {
+        KILL_OBSERVERS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(killed);
+        true
+    })
+    .unwrap_or(false)
+}
+
+unsafe extern "C" fn eject_from(
+    raw: abi::WorldRef,
+    pos: Pos,
+    facing: u8,
+    stack: abi::Str,
+) -> bool {
+    crate::addon_kinetics::guarded(raw, |world| {
+        // SAFETY: the caller lends the stack for this call.
+        let Ok(item) = fastnbt::from_bytes::<Value>(unsafe { stack.bytes() }) else {
+            return false;
+        };
+        usize::from(facing) < FACES.len() && eject(world, pos, facing, &item, true)
+    })
 }
 
 fn find_recipe<'a>(recipes: &'a RecipeBook, item: &Value) -> Option<&'a Recipe> {

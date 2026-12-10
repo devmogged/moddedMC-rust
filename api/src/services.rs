@@ -28,6 +28,7 @@ pub mod create_mounted_energy;
 pub mod create_mounted_fluid_actors;
 pub mod create_open_pipe_effects;
 pub mod create_package_unpack;
+pub mod create_crusher_kills;
 pub mod create_polishing;
 pub mod create_potato_cannon;
 pub mod create_recipe_conversion;
