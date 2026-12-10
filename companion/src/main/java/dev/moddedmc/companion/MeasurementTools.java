@@ -26,7 +26,8 @@ import org.slf4j.LoggerFactory;
 public final class MeasurementTools {
     private static final String DIRECTORY = "/moddedmc/measurement_tools/";
     private static final int MAX_DESCRIPTOR_BYTES = 4096;
-    record Tool(Identifier item, String anchorKey, int unsetY, int maxDistance) {
+    private static final int DEFAULT_COLOR = 0x66000000;
+    record Tool(Identifier item, String anchorKey, int unsetY, int maxDistance, int highlightColor) {
         Identifier variant(int distance) {
             return Identifier.fromNamespaceAndPath(item.getNamespace(),
                     "moddedmc/measurement/" + item.getPath() + "/" + distance);
@@ -40,6 +41,7 @@ public final class MeasurementTools {
     private record Drawn(Measurement measurement, String label, Identifier model) {}
     private static Drawn drawn;
     private static Measurement outlined;
+    private static Integer submittedColor;
 
     private MeasurementTools() {}
 
@@ -70,7 +72,11 @@ public final class MeasurementTools {
                             break;
                         }
                     }
-                    if (complete) tools.put(item, tool);
+                    if (complete) {
+                        int color = rgba(ClientVisualPreferences.value(item.getNamespace(),
+                                item.getPath() + ".highlightColor"), DEFAULT_COLOR);
+                        tools.put(item, new Tool(item, tool.anchorKey(), tool.unsetY(), tool.maxDistance(), color));
+                    }
                 }
             }
         } catch (IOException | RuntimeException error) {
@@ -89,7 +95,7 @@ public final class MeasurementTools {
             var anchor = Identifier.tryParse(key);
             if (root.get("version").getAsBigDecimal().intValueExact() != 1 || max < 1 || max > 128
                     || anchor == null || !anchor.getNamespace().equals(item.getNamespace())) return null;
-            return new Tool(item, key, unset, max);
+            return new Tool(item, key, unset, max, DEFAULT_COLOR);
         } catch (RuntimeException invalid) {
             return null;
         }
@@ -176,6 +182,7 @@ public final class MeasurementTools {
 
     public static BlockOutlineRenderState outline(BlockOutlineRenderState original) {
         outlined = null;
+        submittedColor = null;
         if (original == null) return null;
         var measurement = active(Minecraft.getInstance());
         if (measurement == null || !measurement.target().equals(original.pos())) return original;
@@ -184,17 +191,43 @@ public final class MeasurementTools {
                 false, path(measurement.anchor(), measurement.target()));
     }
 
+    /** Override only the measurement outline's actual submitted vertex color. */
+    public static int outlineColor(int vanilla) {
+        if (outlined == null) return vanilla;
+        submittedColor = outlined.tool().highlightColor();
+        return submittedColor;
+    }
+
+    static int rgba(String value, int fallback) {
+        if (value == null) return fallback;
+        String[] parts = value.split(",", -1);
+        if (parts.length != 4) return fallback;
+        int[] channels = new int[4];
+        try {
+            for (int i = 0; i < channels.length; i++) {
+                double component = Double.parseDouble(parts[i].trim());
+                if (!Double.isFinite(component) || component < 0 || component > 1) return fallback;
+                channels[i] = (int)Math.round(component * 255);
+            }
+        } catch (NumberFormatException invalid) {
+            return fallback;
+        }
+        return channels[3] << 24 | channels[0] << 16 | channels[1] << 8 | channels[2];
+    }
+
     /** Observations of the actual HUD and outline extraction for the real-client harness. */
     public static Map<String, Object> observation() {
         var current = active(Minecraft.getInstance());
         if (current == null) return Map.of("label", "", "model", "", "outline", false);
         boolean hud = drawn != null && drawn.measurement().equals(current);
+        boolean outline = current.equals(outlined) && submittedColor != null;
         return Map.of("label", hud ? drawn.label() : "", "model", hud ? drawn.model().toString() : "",
-                "outline", current.equals(outlined));
+                "outline", outline, "outline_argb", outline ? Integer.toUnsignedLong(submittedColor) : 0L);
     }
 
     static void clear() {
         drawn = null;
         outlined = null;
+        submittedColor = null;
     }
 }
