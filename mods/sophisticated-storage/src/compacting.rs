@@ -1,6 +1,6 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, OnceLock},
 };
 
 use fastnbt::Value;
@@ -27,6 +27,150 @@ const MAX_FOLLOW_UP_COMPACTING_RECIPES: usize = 30;
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 static PENDING: LazyLock<Mutex<HashMap<usize, HashSet<Retry>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Shape {
+    width: u8,
+    height: u8,
+    filled: u16,
+}
+
+impl Shape {
+    const fn full(size: u8) -> Self {
+        Self {
+            width: size,
+            height: size,
+            filled: (1 << (size * size)) - 1,
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        let mut rows = text.split('/');
+        let first = rows.next()?;
+        let width = u8::try_from(first.len()).ok()?;
+        if !(1..=3).contains(&width) {
+            return None;
+        }
+        let mut height = 0;
+        let mut filled = 0u16;
+        for row in std::iter::once(first).chain(rows) {
+            if height == 3 || row.len() != usize::from(width) {
+                return None;
+            }
+            for (column, cell) in row.bytes().enumerate() {
+                match cell {
+                    b'1' => filled |= 1 << (usize::from(height * width) + column),
+                    b'0' => {}
+                    _ => return None,
+                }
+            }
+            height += 1;
+        }
+        (filled.count_ones() > 1).then_some(Self {
+            width,
+            height,
+            filled,
+        })
+    }
+
+    fn fits(self, maximum: u8) -> bool {
+        self.width <= maximum && self.height <= maximum
+    }
+
+    fn grid(self, item: &[u8]) -> Vec<Vec<u8>> {
+        (0..self.width * self.height)
+            .map(|slot| {
+                if self.filled & (1 << slot) == 0 {
+                    Vec::new()
+                } else {
+                    item.to_vec()
+                }
+            })
+            .collect()
+    }
+}
+
+struct ShapeConfig {
+    additional: Vec<Shape>,
+    overrides: HashMap<String, Vec<Shape>>,
+}
+
+impl Default for ShapeConfig {
+    fn default() -> Self {
+        Self {
+            additional: vec![Shape {
+                width: 3,
+                height: 3,
+                filled: 0b111_101_111,
+            }],
+            overrides: HashMap::new(),
+        }
+    }
+}
+
+impl ShapeConfig {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let object = json.as_object()?;
+        let mut result = Self::default();
+        if let Some(shapes) = object.get("additionalCompactingShapes") {
+            result.additional = shapes
+                .as_array()?
+                .iter()
+                .map(|shape| Shape::parse(shape.as_str()?))
+                .collect::<Option<_>>()?;
+        }
+        if let Some(overrides) = object.get("additionalCompactingShapeOverrides") {
+            for entry in overrides.as_array()? {
+                let (id, shape) = entry.as_str()?.split_once('=')?;
+                let (namespace, path) = id.split_once(':')?;
+                let allowed =
+                    |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
+                if namespace.is_empty()
+                    || path.is_empty()
+                    || !namespace.bytes().all(allowed)
+                    || !path.bytes().all(|c| allowed(c) || c == b'/')
+                {
+                    return None;
+                }
+                result
+                    .overrides
+                    .entry(id.to_owned())
+                    .or_default()
+                    .push(Shape::parse(shape)?);
+            }
+        }
+        Some(result)
+    }
+
+    fn shapes<'a>(&'a self, id: &str, maximum: u8) -> impl Iterator<Item = Shape> + 'a {
+        self.overrides
+            .get(id)
+            .into_iter()
+            .flatten()
+            .chain(&self.additional)
+            .copied()
+            .filter(move |shape| shape.fits(maximum))
+    }
+}
+
+static SHAPES: OnceLock<ShapeConfig> = OnceLock::new();
+
+pub(crate) fn configure() {
+    SHAPES.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("compacting.json")) {
+            Ok(bytes) => ShapeConfig::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid compacting shapes; using release defaults");
+                ShapeConfig::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => ShapeConfig::default(),
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read compacting.json; using release shapes");
+                ShapeConfig::default()
+            }
+        },
+    );
+}
 
 #[derive(Eq, Hash, PartialEq)]
 pub(crate) struct Retry {
@@ -258,23 +402,29 @@ fn definition(
     settings: &Compound,
 ) -> Option<Definition> {
     let bytes = fastnbt::to_bytes(input).ok()?;
-    let sizes: &[(u8, bool)] = if advanced {
-        &[(3, false), (2, false), (3, true)]
+    let standard: &[Shape] = if advanced {
+        &[Shape::full(3), Shape::full(2)]
     } else {
-        &[(2, false)]
+        &[Shape::full(2)]
     };
-    sizes.iter().find_map(|&(size, hollow)| {
-        let input_count = u32::from(size).pow(2) - u32::from(hollow);
-        let mut grid = vec![bytes.clone(); usize::from(size).pow(2)];
-        if hollow {
-            grid[4].clear();
-        }
-        let recipe = crafting.match_placement(world, size, size, &grid)?;
+    let maximum = if advanced { 3 } else { 2 };
+    let config = SHAPES.get_or_init(ShapeConfig::default);
+    let id = filters::item_id(input)?;
+    let allow_irreversible = filters::flag(settings, COMPACT_NON_UNCRAFTABLE);
+    let mut candidates = standard
+        .iter()
+        .copied()
+        .map(|shape| (shape, !allow_irreversible))
+        .chain(config.shapes(id, maximum).map(|shape| (shape, true)));
+    candidates.find_map(|(shape, require_reverse)| {
+        let input_count = shape.filled.count_ones();
+        let grid = shape.grid(&bytes);
+        let recipe = crafting.match_placement(world, shape.width, shape.height, &grid)?;
         let product = decode_stack(&recipe.recipe.result).map(one)?;
         if product == *input || has_loop(crafting, world, input, product.clone()) {
             return None;
         }
-        if hollow || !filters::flag(settings, COMPACT_NON_UNCRAFTABLE) {
+        if require_reverse {
             let serialized = fastnbt::to_bytes(&product).ok()?;
             let reverse = crafting.match_recipe(world, 1, 1, &[serialized])?;
             let reverse = decode_stack(&reverse.result)?;
@@ -378,4 +528,69 @@ fn apply(
         crafts -= u64::from(batch);
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configured_shapes_keep_row_positions_and_reject_invalid_patterns() {
+        let shape = Shape::parse("10/11").unwrap();
+        assert_eq!(
+            (shape.width, shape.height, shape.filled.count_ones()),
+            (2, 2, 3)
+        );
+        assert_eq!(
+            shape.grid(b"x"),
+            vec![b"x".to_vec(), vec![], b"x".to_vec(), b"x".to_vec()]
+        );
+        for text in [
+            "",
+            "0",
+            "1",
+            "000/010",
+            "1111",
+            "11/1",
+            "11/11/11/11",
+            "1x",
+            "11//11",
+        ] {
+            assert!(Shape::parse(text).is_none(), "{text}");
+        }
+    }
+
+    #[test]
+    fn item_overrides_precede_global_shapes_with_tier_bounds() {
+        let config = ShapeConfig::parse(br#"{"filterSlots":9,"additionalCompactingShapes":["11","111/101/111"],"additionalCompactingShapeOverrides":["minecraft:diamond=1/1","minecraft:diamond=111"]}"#).unwrap();
+        let parsed = |s| Shape::parse(s).unwrap();
+        assert_eq!(
+            config.shapes("minecraft:diamond", 2).collect::<Vec<_>>(),
+            vec![parsed("1/1"), parsed("11")]
+        );
+        assert_eq!(
+            config.shapes("minecraft:diamond", 3).collect::<Vec<_>>(),
+            vec![
+                parsed("1/1"),
+                parsed("111"),
+                parsed("11"),
+                parsed("111/101/111")
+            ]
+        );
+        assert_eq!(
+            config.shapes("minecraft:iron_ingot", 2).collect::<Vec<_>>(),
+            vec![parsed("11")]
+        );
+        assert!(
+            ShapeConfig::parse(br#"{"additionalCompactingShapeOverrides":["minecraft:Bad=11"]}"#)
+                .is_none()
+        );
+        assert!(ShapeConfig::parse(br#"{"additionalCompactingShapes":["0"]}"#).is_none());
+        assert_eq!(
+            ShapeConfig::default()
+                .shapes("minecraft:diamond", 3)
+                .collect::<Vec<_>>(),
+            vec![parsed("111/101/111")]
+        );
+    }
 }

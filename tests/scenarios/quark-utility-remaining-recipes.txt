@@ -1,0 +1,381 @@
+# Remaining utility recipe patterns from Quark 4.1-489: exact survival craft and input consumption.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 2710 105 2707
+cmd fill 2706 104 2701 2715 104 2711 minecraft:stone
+cmd fill 2706 105 2701 2715 110 2711 minecraft:air
+cmd setblock 2710 105 2707 minecraft:crafting_table
+cmd gamemode survival tester
+
+# dispenser without bow
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:stick 3
+cmd item replace entity tester hotbar.1 with minecraft:dropper 1
+cmd item replace entity tester hotbar.2 with minecraft:string 3
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 39 left
+wait 0.25
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:dispenser 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:dispenser 0
+await-cmd 10 No items were found && clear tester minecraft:stick 0
+await-cmd 10 No items were found && clear tester minecraft:dropper 0
+await-cmd 10 No items were found && clear tester minecraft:string 0
+
+# repeater
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:redstone 3
+cmd item replace entity tester hotbar.1 with minecraft:stick 2
+cmd item replace entity tester hotbar.2 with minecraft:stone 3
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 39 left
+wait 0.25
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:repeater 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:repeater 0
+await-cmd 10 No items were found && clear tester minecraft:redstone 0
+await-cmd 10 No items were found && clear tester minecraft:stick 0
+await-cmd 10 No items were found && clear tester minecraft:stone 0
+
+# hopper from two logs
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+cmd item replace entity tester hotbar.1 with minecraft:oak_log 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:hopper 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:hopper 0
+await-cmd 10 No items were found && clear tester minecraft:iron_ingot 0
+await-cmd 10 No items were found && clear tester minecraft:oak_log 0
+
+# charcoal to dye
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:charcoal 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:black_dye 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:black_dye 0
+await-cmd 10 No items were found && clear tester minecraft:charcoal 0
+
+# bamboo sticks
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:bamboo_block 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:stick 8
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 8 matching item && clear tester minecraft:stick 0
+await-cmd 10 No items were found && clear tester minecraft:bamboo_block 0
+
+# bent cookies
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:cocoa_beans 1
+cmd item replace entity tester hotbar.1 with minecraft:wheat 2
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:cookie 8
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 8 matching item && clear tester minecraft:cookie 0
+await-cmd 10 No items were found && clear tester minecraft:cocoa_beans 0
+await-cmd 10 No items were found && clear tester minecraft:wheat 0
+
+# bent paper
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:sugar_cane 3
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:paper 3
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 3 matching item && clear tester minecraft:paper 0
+await-cmd 10 No items were found && clear tester minecraft:sugar_cane 0
+
+# chest minecart
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:chest_minecart 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:chest_minecart 0
+await-cmd 10 No items were found && clear tester minecraft:iron_ingot 0
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+
+# furnace minecart
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+cmd item replace entity tester hotbar.1 with minecraft:furnace 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:furnace_minecart 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:furnace_minecart 0
+await-cmd 10 No items were found && clear tester minecraft:iron_ingot 0
+await-cmd 10 No items were found && clear tester minecraft:furnace 0
+
+# hopper minecart
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+cmd item replace entity tester hotbar.1 with minecraft:hopper 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:hopper_minecart 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:hopper_minecart 0
+await-cmd 10 No items were found && clear tester minecraft:iron_ingot 0
+await-cmd 10 No items were found && clear tester minecraft:hopper 0
+
+# TNT minecart
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+cmd item replace entity tester hotbar.1 with minecraft:tnt 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 5 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.15
+bot expect inventory-within 5 slot 0 minecraft:tnt_minecart 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 1 matching item && clear tester minecraft:tnt_minecart 0
+await-cmd 10 No items were found && clear tester minecraft:iron_ingot 0
+await-cmd 10 No items were found && clear tester minecraft:tnt 0
+
+# bamboo chest
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:bamboo_block 8
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.15
+bot inventory-click 2 right
+wait 0.15
+bot inventory-click 3 right
+wait 0.15
+bot inventory-click 4 right
+wait 0.15
+bot inventory-click 6 right
+wait 0.15
+bot inventory-click 7 right
+wait 0.15
+bot inventory-click 8 right
+wait 0.15
+bot inventory-click 9 right
+wait 0.15
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+await-cmd 10 Found 2 matching item && clear tester quark:bamboo_chest 0
+await-cmd 10 No items were found && clear tester minecraft:bamboo_block 0
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Found 2 matching item && clear tester quark:bamboo_chest 0
+await-cmd 10 No items were found && clear tester minecraft:bamboo_block 0
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

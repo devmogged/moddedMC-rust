@@ -240,3 +240,39 @@ logs, scripts and replay log are preserved under `cache/handoffs/cos-2683-lava-s
 The earlier second-bucket checkpoint was reverified unchanged. This is headless gameplay and
 persistence evidence; casting the missing frame blocks, lighting the portal and Nether entry
 remain open.
+
+## First natural portal frame cast
+
+The same survivor's ruin has a usable obsidian pillar at x=-5, z=-286 and two intact bottom
+blocks at y=71, z=-285/-284. A minimal two-by-three interior at x=-5, y=72..74,
+z=-285..-284 needs five additional obsidian blocks; this checkpoint supplies the first at
+(-5, 72, -283). It does not require mining the original crying obsidian.
+
+On a disposable first attempt the bucket ray hit a mold wall, placed lava outside the cavity,
+and killed the survivor. That attempt is not part of the continuous route. The unchanged
+hash-verified lava checkpoint was copied again for a revised approach. The survivor excavated
+nine stone blocks, retained a stone ledge one block above the casting cavity, and placed a
+cobblestone retaining wall at (-5, 72, -284). From the elevated ledge, the normal bucket ray
+reached the contained cavity. The survivor placed the collected source lava, placed water
+above it, verified obsidian formation and collected the water again. Health stayed at 14.333332,
+with the original tools, fire charge, one water bucket and one empty bucket retained. No grants,
+teleportation, world edits or difficulty changes were used on the successful continuation.
+
+The live trip used the same d0e55b1f37aea68a server/bot manifest as the lava checkpoint and
+loaded all 33 original packages in 419.9844 ms. The stopped save at
+(-3.5009099242588486, 73, -282.6645168910919) is preserved in
+`cache/handoffs/cos-2683-cast-first-save/` with 36 world-file hashes, all 33 original archive
+hashes, and both probe scripts/logs. The original lava checkpoint was reverified unchanged.
+
+The [first-cast checkpoint scenario](../tests/scenarios/survival-natural-first-cast-checkpoint.txt)
+passed two cold boots of an independent copy on shared manifest `2f170a892718afdd`, built from
+`39a8ad71d164e9d34090b7b9bd86d22ee4fb2c40` (server SHA-256
+`F6334EC00D9A3DB12008F7D5E1F5EB90BD106C07585313C88ABEAE665908DDF0`, bot
+`ED2E3A5717EA2E454637854972E136F4E182D6A70EB36D3DB10DCC8EDA8CF6D2`). The four build input
+identities matched main and both binary hashes were verified. The two boots loaded 33 packages
+in 4.6619641 s and 315.0611 ms. Exact 21-stack inventory, tool damage, both bucket slots,
+health, position, cast block, dry cavity, original ruin and placed furnace/table passed.
+Log: `run/cos-2683-cast-first-replay/scenario.log`. Use the earlier replay flags.
+Four frame casts, removal of temporary mold blocks and buried interior obstructions, ignition,
+Nether entry and real-client acceptance remain open. This is server-side gameplay and persistence
+evidence, not acceptance of the complete portal or broader E8 journey.

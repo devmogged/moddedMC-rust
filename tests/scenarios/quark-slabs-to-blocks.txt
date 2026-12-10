@@ -1,4 +1,5 @@
-# Supply quark.mmc with -ModsDirectory and stage config.json as config/quark/slabs-to-blocks.json.
+# Supply quark.mmc with -ModsDirectory; the fixture bans birch slabs.
+config-file ../fixtures/quark-slabs-to-blocks/config.json quark/slabs-to-blocks.json
 datapack tests/fixtures/quark-slabs-to-blocks/datapack slab-test
 start
 cmd datapack disable "file/slab-test"

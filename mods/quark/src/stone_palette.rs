@@ -894,8 +894,39 @@ pub(crate) fn register(
         register_slab(content, physics, registry, &shape)?;
         register_stairs(content, physics, registry, &shape)?;
     }
+    let raw_metal_bricks = crate::module_enabled("raw-metal-bricks.json");
+    if !raw_metal_bricks {
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for spec in &RAW_METAL_BRICKS {
+            disable_items(
+                registry,
+                spec.path,
+                &["", "_slab", "_stairs", "_wall", "_vertical_slab"],
+            )?;
+            // Item exclusions filter recipes and tags. The released recipe
+            // advancements have the same module condition, so filter them too.
+            for (folder, suffix) in [
+                ("", ""),
+                ("", "_revert"),
+                ("slabs/", "_slab"),
+                ("stairs/", "_stairs"),
+                ("walls/", "_wall"),
+                ("vertslabs/", "_vertical_slab"),
+                ("vertslabs/", "_vertical_slab_revert"),
+            ] {
+                resources.disable_pack_resource(
+                    registry,
+                    &format!(
+                        "quark:advancement/recipes/building_blocks/building/crafting/{folder}{}{suffix}.json",
+                        spec.path
+                    ),
+                )?;
+            }
+        }
+    }
     for spec in RAW_METAL_BRICKS
         .iter()
+        .filter(|_| raw_metal_bricks)
         .chain(&MORE_BRICKS)
         .chain(&PERMAFROST)
     {
