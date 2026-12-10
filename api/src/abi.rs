@@ -10762,6 +10762,29 @@ pub struct InventoryMenuV1ResultActions {
     pub action_quick_move: unsafe extern "C" fn(*const InventoryMenuAction) -> bool,
 }
 
+pub const INVENTORY_MENU_RECOVERY: &str = "moddedmc:inventory_menu_recovery";
+
+/// Opt-in recovery of saved counts after a logical slot capacity reduction.
+#[repr(C)]
+pub struct InventoryMenuRecoveryV1 {
+    pub size: usize,
+    /// Open saved wide stacks, allowing over-limit counts only in takeable slots.
+    pub open: unsafe extern "C" fn(
+        *const InventoryMenuManagedOpen,
+        *const u32,
+        Option<InventoryMenuCapacity>,
+        Option<InventoryMenuConversion>,
+    ) -> bool,
+    /// `before` is one exact saved descriptor per slot. The caller's guarded
+    /// persist callback must compare that backing preimage before committing.
+    /// A replacement above capacity must retain the same item/components and
+    /// may not increase its count. Any live view must match `before` exactly.
+    /// Null `before` selects a read-only refresh: the callback must only
+    /// verify the backing snapshot. A live view supplies the over-limit
+    /// preimage; with no view the guarded snapshot is merely validated.
+    pub mutate: unsafe extern "C" fn(*const InventoryMenuMutation, *const u32, *const Str) -> bool,
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[test]
 fn inventory_menu_v1_managed_layout() {
@@ -10833,6 +10856,9 @@ fn inventory_menu_v1_managed_layout() {
         232
     );
     assert_eq!(size_of::<InventoryMenuV1ResultActions>(), 240);
+    assert_eq!(offset_of!(InventoryMenuRecoveryV1, open), 8);
+    assert_eq!(offset_of!(InventoryMenuRecoveryV1, mutate), 16);
+    assert_eq!(size_of::<InventoryMenuRecoveryV1>(), 24);
     assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
     assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
     assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);
