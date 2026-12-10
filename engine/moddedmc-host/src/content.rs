@@ -11821,41 +11821,75 @@ unsafe extern "C" fn can_support_center(raw: WorldRef, pos: Pos, face: u8) -> i3
 
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla
 /// ones in the block's definition order.
+static DESCRIBE_VANILLA_CACHE: LazyLock<std::sync::RwLock<HashMap<u32, Box<str>>>> =
+    LazyLock::new(|| std::sync::RwLock::new(HashMap::new()));
+
+fn format_selector<'a>(
+    name: &str,
+    properties: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> String {
+    let mut selector = String::with_capacity(name.len() + 32);
+    if !name.contains(':') {
+        selector.push_str("minecraft:");
+    }
+    selector.push_str(name);
+    let mut iter = properties.into_iter();
+    if let Some((first_k, first_v)) = iter.next() {
+        selector.push('[');
+        selector.push_str(first_k);
+        selector.push('=');
+        selector.push_str(first_v);
+        for (k, v) in iter {
+            selector.push(',');
+            selector.push_str(k);
+            selector.push('=');
+            selector.push_str(v);
+        }
+        selector.push(']');
+    }
+    selector
+}
+
 unsafe extern "C" fn describe_state(state: u32, out: Sink) -> bool {
+    if let Ok(cache) = DESCRIBE_VANILLA_CACHE.read()
+        && let Some(cached) = cache.get(&state)
+    {
+        // SAFETY: the cached selector is live until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(cached.as_bytes())) };
+        return true;
+    }
     let Some(id) = BlockStateId::from_runtime_id(state) else {
         return false;
     };
-    let (name, properties): (&str, Vec<(&str, &str)>) = content::state(id.as_u32()).map_or_else(
-        || {
-            let block = Block::from_state_id(id);
-            let properties = block.properties(id).map_or_else(Vec::new, |props| {
-                props
-                    .to_props()
-                    .into_iter()
-                    .map(|p| (p.key().to_str(), p.value_str()))
-                    .collect()
-            });
-            (block.name, properties)
-        },
-        |entry| {
-            let properties = entry.properties.iter();
-            (
-                entry.block.name,
-                properties.map(|(k, v)| (k.as_str(), v.as_str())).collect(),
-            )
-        },
-    );
-    let mut selector = if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("minecraft:{name}")
-    };
-    if !properties.is_empty() {
-        let pairs: Vec<String> = properties.iter().map(|(k, v)| format!("{k}={v}")).collect();
-        selector = format!("{selector}[{}]", pairs.join(","));
+    if let Some(entry) = content::state(id.as_u32()) {
+        let selector = format_selector(
+            entry.block.name,
+            entry
+                .properties
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str())),
+        );
+        // SAFETY: the selector is live until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(selector.as_bytes())) };
+        return true;
     }
+    let block = Block::from_state_id(id);
+    let selector = if let Some(props) = block.properties(id) {
+        format_selector(
+            block.name,
+            props
+                .to_props()
+                .into_iter()
+                .map(|p| (p.key().to_str(), p.value_str())),
+        )
+    } else {
+        format_selector(block.name, std::iter::empty())
+    };
     // SAFETY: the selector is live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(selector.as_bytes())) };
+    if let Ok(mut cache) = DESCRIBE_VANILLA_CACHE.write() {
+        cache.insert(state, selector.into_boxed_str());
+    }
     true
 }
 
