@@ -97,6 +97,15 @@ final class ModelTints {
 
     static Map<Identifier, Map<Integer, Tint>> loadItems(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return loadItems(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read item model tints", error);
+            return Map.of();
+        }
+    }
+
+    static Map<Identifier, Map<Integer, Tint>> loadItems(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ITEM_ENTRY);
             if (entry == null) return Map.of();
             try (var input = zip.getInputStream(entry)) {
@@ -135,6 +144,15 @@ final class ModelTints {
 
     static Map<BlockState, List<BlockTintSource>> load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read model tints", error);
+            return Map.of();
+        }
+    }
+
+    static Map<BlockState, List<BlockTintSource>> load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null) return Map.of();
             try (var input = zip.getInputStream(entry)) {

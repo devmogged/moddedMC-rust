@@ -30,6 +30,15 @@ record GlassRendering(Map<BlockState, GlassRendering.Entry> entries, Map<BlockSt
 
     static GlassRendering load(Path pack) {
         try (var zip = new ZipFile(pack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read glass render catalog", error);
+            return EMPTY;
+        }
+    }
+
+    static GlassRendering load(ZipFile zip) {
+        try {
             var states = new HashMap<BlockState, Entry>();
             for (var indexed : read(zip, LAYERS).entrySet()) {
                 var state = stateById(Integer.parseInt(indexed.getKey()));

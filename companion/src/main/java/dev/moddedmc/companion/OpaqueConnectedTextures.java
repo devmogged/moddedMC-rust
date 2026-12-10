@@ -25,6 +25,15 @@ public final class OpaqueConnectedTextures {
 
     static Map<BlockState, Identifier> load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read opaque connected textures", error);
+            return Map.of();
+        }
+    }
+
+    static Map<BlockState, Identifier> load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null) return Map.of();
             try (var input = zip.getInputStream(entry)) {

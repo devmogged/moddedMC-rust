@@ -27,6 +27,15 @@ public final class ChestMaterials {
 
     static Map<Integer, MultiblockChestResources<SpriteId>> load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read chest materials", error);
+            return Map.of();
+        }
+    }
+
+    static Map<Integer, MultiblockChestResources<SpriteId>> load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null) return Map.of();
             try (var input = zip.getInputStream(entry)) {

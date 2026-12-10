@@ -71,6 +71,15 @@ record NativeFluidRendering(Map<BlockState, NativeFluidRendering.Cell> cells) {
 
     static NativeFluidRendering load(Path pack) {
         try (var zip = new ZipFile(pack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read native fluid catalog", error);
+            return EMPTY;
+        }
+    }
+
+    static NativeFluidRendering load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(CATALOG);
             if (entry == null) return EMPTY;
             byte[] bytes;

@@ -51,6 +51,15 @@ public final class ScaffoldingCatalog {
 
     static Map<BlockState, Entry> load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read scaffolding shapes", error);
+            return Map.of();
+        }
+    }
+
+    static Map<BlockState, Entry> load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null) return Map.of();
             try (var input = zip.getInputStream(entry)) {

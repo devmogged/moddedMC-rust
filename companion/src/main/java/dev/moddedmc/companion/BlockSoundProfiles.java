@@ -27,6 +27,15 @@ record BlockSoundProfiles(Map<BlockState, SoundType> states,
 
     static BlockSoundProfiles load(Path pack) {
         try (var zip = new ZipFile(pack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read block sound profiles", error);
+            return EMPTY;
+        }
+    }
+
+    static BlockSoundProfiles load(ZipFile zip) {
+        try {
             var entry = zip.getEntry("assets/moddedmc/moddedmc/block_sound_profiles.json");
             if (entry == null) return EMPTY;
             try (var stream = zip.getInputStream(entry)) {

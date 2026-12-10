@@ -46,6 +46,31 @@ public final class MeasurementTools {
     static Map<Identifier, Tool> load(Path pack) {
         var tools = new HashMap<Identifier, Tool>();
         try (var zip = new ZipFile(pack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read measurement tools", error);
+            return Map.of();
+        }
+        return Map.copyOf(tools);
+    }
+
+    static Tool parse(Identifier item, String json) {
+        try {
+            var root = JsonParser.parseString(json).getAsJsonObject();
+            int max = root.get("max_distance").getAsBigDecimal().intValueExact();
+            int unset = root.get("unset_y").getAsBigDecimal().intValueExact();
+            String key = root.get("anchor_key").getAsString();
+            var anchor = Identifier.tryParse(key);
+            if (root.get("version").getAsBigDecimal().intValueExact() != 1 || max < 1 || max > 128
+                    || anchor == null || !anchor.getNamespace().equals(item.getNamespace())) return null;
+            return new Tool(item, key, unset, max);
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+    }
+
+    static Map<Identifier, Tool> load(ZipFile zip) {
+        try {
             var entries = zip.entries();
             while (entries.hasMoreElements()) {
                 var entry = entries.nextElement();

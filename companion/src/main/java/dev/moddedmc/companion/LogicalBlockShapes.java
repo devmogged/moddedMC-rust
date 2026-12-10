@@ -208,6 +208,15 @@ public final class LogicalBlockShapes {
 
     static Catalog load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read logical block shapes", error);
+            return Catalog.EMPTY;
+        }
+    }
+
+    static Catalog load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null) return Catalog.EMPTY;
             byte[] bytes;

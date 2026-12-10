@@ -41,6 +41,15 @@ public final class CreativeCatalog {
 
     static byte[] load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException error) {
+            LOGGER.warn("Could not read the server's Creative catalog", error);
+            return null;
+        }
+    }
+
+    static byte[] load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null || entry.getSize() > MAX_BYTES) return null;
             try (var input = zip.getInputStream(entry)) {

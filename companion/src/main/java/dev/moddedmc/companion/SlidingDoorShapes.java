@@ -33,6 +33,15 @@ public record SlidingDoorShapes(Set<BlockState> states, Map<BlockState, VoxelSha
 
     static SlidingDoorShapes load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read sliding door shapes", error);
+            return EMPTY;
+        }
+    }
+
+    static SlidingDoorShapes load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null) return EMPTY;
             try (var input = zip.getInputStream(entry)) {

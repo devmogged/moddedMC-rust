@@ -35,6 +35,15 @@ public record DisplayVisibility(Map<Identifier, Set<Identifier>> revealItems,
 
     static DisplayVisibility load(Path pack) {
         try (var zip = new ZipFile(pack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read display visibility catalog", error);
+            return EMPTY;
+        }
+    }
+
+    static DisplayVisibility load(ZipFile zip) {
+        try {
             return new DisplayVisibility(readCatalog(zip, "display_visibility.json"),
                     readCatalog(zip, "display_visibility_tags.json"));
         } catch (IOException | RuntimeException error) {

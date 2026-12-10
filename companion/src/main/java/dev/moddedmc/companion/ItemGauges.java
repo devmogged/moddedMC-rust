@@ -67,6 +67,15 @@ public final class ItemGauges {
 
     static Map<Identifier, Gauge> load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException invalid) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read item gauges", invalid);
+            return Map.of();
+        }
+    }
+
+    static Map<Identifier, Gauge> load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null) return Map.of();
             try (var input = zip.getInputStream(entry)) {

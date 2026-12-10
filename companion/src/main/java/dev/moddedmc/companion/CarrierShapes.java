@@ -33,6 +33,15 @@ record CarrierShapes(Map<BlockState, VoxelShape> shapes, Map<BlockState, VoxelSh
 
     static CarrierShapes load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read carrier shapes", error);
+            return EMPTY;
+        }
+    }
+
+    static CarrierShapes load(ZipFile zip) {
+        try {
             var shapes = new HashMap<BlockState, VoxelShape>();
             readShapes(zip, shapes);
             var liquids = readCatalog(zip, LIQUIDS);

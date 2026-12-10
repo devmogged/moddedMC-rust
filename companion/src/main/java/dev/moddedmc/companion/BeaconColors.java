@@ -17,6 +17,15 @@ final class BeaconColors {
 
     static Map<BlockState, Integer> load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read beacon colors", error);
+            return Map.of();
+        }
+    }
+
+    static Map<BlockState, Integer> load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null) return Map.of();
             try (var input = zip.getInputStream(entry)) {

@@ -21,6 +21,15 @@ record TrapdoorCatalog(Set<BlockState> states, Set<Identifier> textures) {
 
     static TrapdoorCatalog load(Path verifiedPack) {
         try (var zip = new ZipFile(verifiedPack.toFile())) {
+            return load(zip);
+        } catch (IOException | RuntimeException error) {
+            LoggerFactory.getLogger("moddedmc-companion").warn("Could not read server trapdoors", error);
+            return EMPTY;
+        }
+    }
+
+    static TrapdoorCatalog load(ZipFile zip) {
+        try {
             var entry = zip.getEntry(ENTRY);
             if (entry == null) return EMPTY;
             try (var input = zip.getInputStream(entry)) {

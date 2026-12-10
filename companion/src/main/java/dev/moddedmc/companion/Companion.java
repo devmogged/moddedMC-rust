@@ -8,6 +8,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.zip.ZipFile;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -372,27 +373,31 @@ public final class Companion implements ClientModInitializer {
     }
 
     private static void loadCatalogs(Session current, Path local) {
-        current.creativeCatalog = CreativeCatalog.load(local);
-        current.scaffolding = ScaffoldingCatalog.load(local);
-        current.trapdoors = TrapdoorCatalog.load(local);
-        current.opaqueConnectedTextures = OpaqueConnectedTextures.load(local);
-        current.slidingDoors = SlidingDoorShapes.load(local);
-        current.carrierShapes = CarrierShapes.load(local);
-        current.blockSounds = BlockSoundProfiles.load(local);
-        current.displayVisibility = DisplayVisibility.load(local);
-        var logical = LogicalBlockShapes.load(local);
-        current.logicalShapes = logical.shapes();
-        current.hiddenCarriers = logical.hiddenCarriers();
-        current.chestMaterials = ChestMaterials.load(local);
-        current.furnaceAnimations = FurnaceAnimations.load(local);
-        current.largeLogicalCollisionCarriers = LogicalBlockShapes.largeCollisionCarriers(current.logicalShapes);
-        current.glassRendering = GlassRendering.load(local);
-        current.nativeFluids = NativeFluidRendering.load(local);
-        current.beaconColors = BeaconColors.load(local);
-        current.modelTints = ModelTints.load(local);
-        current.itemModelTints = ModelTints.loadItems(local);
-        current.itemGauges = ItemGauges.load(local);
-        current.measurementTools = MeasurementTools.load(local);
+        try (var zip = new ZipFile(local.toFile())) {
+            current.creativeCatalog = CreativeCatalog.load(zip);
+            current.scaffolding = ScaffoldingCatalog.load(zip);
+            current.trapdoors = TrapdoorCatalog.load(zip);
+            current.opaqueConnectedTextures = OpaqueConnectedTextures.load(zip);
+            current.slidingDoors = SlidingDoorShapes.load(zip);
+            current.carrierShapes = CarrierShapes.load(zip);
+            current.blockSounds = BlockSoundProfiles.load(zip);
+            current.displayVisibility = DisplayVisibility.load(zip);
+            var logical = LogicalBlockShapes.load(zip);
+            current.logicalShapes = logical.shapes();
+            current.hiddenCarriers = logical.hiddenCarriers();
+            current.chestMaterials = ChestMaterials.load(zip);
+            current.furnaceAnimations = FurnaceAnimations.load(zip);
+            current.largeLogicalCollisionCarriers = LogicalBlockShapes.largeCollisionCarriers(current.logicalShapes);
+            current.glassRendering = GlassRendering.load(zip);
+            current.nativeFluids = NativeFluidRendering.load(zip);
+            current.beaconColors = BeaconColors.load(zip);
+            current.modelTints = ModelTints.load(zip);
+            current.itemModelTints = ModelTints.loadItems(zip);
+            current.itemGauges = ItemGauges.load(zip);
+            current.measurementTools = MeasurementTools.load(zip);
+        } catch (IOException error) {
+            LOGGER.warn("Could not open verified moddedMC pack {}", local, error);
+        }
     }
 
     public static net.minecraft.world.level.block.SoundType blockSound(BlockState state) {
