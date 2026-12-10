@@ -11090,11 +11090,15 @@ const _: () = {
 
 /// Observe ordinary block spawners immediately before their native server tick.
 pub const SPAWNER_TICKS: &str = "moddedmc:spawner_ticks";
+/// A synchronous pre-tick observer of a loaded ordinary block spawner.
 pub type SpawnerTickObserver = unsafe extern "C" fn(WorldRef, Pos);
 
+/// Optional v1 table for ordinary block spawner tick observation.
 #[repr(C)]
 pub struct SpawnerTicksV1 {
+    /// Size of this interface table in bytes.
     pub size: usize,
+    /// Subscribe once during staged registration; callbacks may run concurrently.
     pub subscribe: unsafe extern "C" fn(Reg, SpawnerTickObserver) -> i32,
 }
 
