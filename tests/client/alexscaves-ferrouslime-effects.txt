@@ -1,14 +1,14 @@
 # Pinned 2.0.2 local ambient particles and fixed ground shadow on one isolated colony.
-seed 2598
-area -12 145 -12 12 158 12
+seed 1518
+area -8 145 -8 8 158 8
 properties gamemode=creative
 start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 cmd weather clear
-cmd fill -10 150 -10 10 157 10 minecraft:air
-cmd fill -10 149 -10 10 149 10 minecraft:stone
+cmd fill -8 150 -8 8 158 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd summon minecraft:slime 0.5 151 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,2598],data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}
