@@ -279,6 +279,15 @@ impl Snapshot {
     }
 
     fn packet(&self, pos: BlockPos, show: bool, selected: bool) -> Vec<u8> {
+        #[derive(serde::Serialize)]
+        struct Packet<'a> {
+            version: u8,
+            x: i32,
+            y: i32,
+            z: i32,
+            kind: &'a str,
+            snapshot: Option<&'a Value>,
+        }
         let data = show
             .then(|| {
                 if selected {
@@ -288,16 +297,15 @@ impl Snapshot {
                 }
             })
             .flatten();
-        json!({
-            "version": 1,
-            "x": pos.0.x,
-            "y": pos.0.y,
-            "z": pos.0.z,
-            "kind": self.kind,
-            "snapshot": data,
+        serde_json::to_vec(&Packet {
+            version: 1,
+            x: pos.0.x,
+            y: pos.0.y,
+            z: pos.0.z,
+            kind: &self.kind,
+            snapshot: data,
         })
-        .to_string()
-        .into_bytes()
+        .unwrap_or_default()
     }
 }
 

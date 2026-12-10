@@ -50,8 +50,8 @@ enum BlockPickHook {
     Journaled(abi::JournaledBlockPickFn),
 }
 
-static PICKUP: Mutex<Vec<PickupHook>> = Mutex::new(Vec::new());
-static BLOCK_PICK: Mutex<Vec<BlockPickHook>> = Mutex::new(Vec::new());
+static PICKUP: crate::native::HookList<PickupHook> = crate::native::HookList::new();
+static BLOCK_PICK: crate::native::HookList<BlockPickHook> = crate::native::HookList::new();
 
 pub static PAIR_SLOTS: abi::PlayerPairSlotsV1 = abi::PlayerPairSlotsV1 {
     size: size_of::<abi::PlayerPairSlotsV1>(),
@@ -1647,24 +1647,15 @@ pub fn register_transfer_hooks(
     journaled_pick: Option<abi::JournaledBlockPickFn>,
 ) {
     if let Some(callback) = pickup {
-        PICKUP
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(callback);
+        PICKUP.push(callback);
         let _ = pumpkin_core::entity::item::install_item_pickup_hook(dispatch_pickup);
     }
     if let Some(callback) = pick {
-        BLOCK_PICK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(BlockPickHook::Legacy(callback));
+        BLOCK_PICK.push(BlockPickHook::Legacy(callback));
         let _ = pumpkin_core::net::java::play::pick_item::install_block_pick_hook(dispatch_pick);
     }
     if let Some(callback) = journaled_pick {
-        BLOCK_PICK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(BlockPickHook::Journaled(callback));
+        BLOCK_PICK.push(BlockPickHook::Journaled(callback));
         let _ = pumpkin_core::net::java::play::pick_item::install_block_pick_hook(dispatch_pick);
     }
 }
@@ -1816,15 +1807,14 @@ fn dispatch_pickup(
     item: &pumpkin_core::entity::item::ItemEntity,
     player: &std::sync::Arc<pumpkin_core::entity::player::Player>,
 ) -> bool {
-    let callbacks = PICKUP
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
+    let Some(callbacks) = PICKUP.snapshot() else {
+        return false;
+    };
     let world = player.world();
     let live_player = player.as_ref();
     let player: &dyn EntityBase = live_player;
     let entity: &dyn EntityBase = item;
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         let Some(nbt) = item
             .get_item_stack()
             .lock()
@@ -1869,10 +1859,7 @@ fn dispatch_pickup(
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .to_nbt()
-                .as_ref()
-                .is_none_or(|current| {
-                    pumpkin_nbt::Nbt::from(current.clone()).write_canonical() != bytes
-                })
+                .is_none_or(|current| pumpkin_nbt::Nbt::from(current).write_canonical() != bytes)
         {
             return true;
         }
@@ -1884,10 +1871,9 @@ fn dispatch_pick(
     player: &std::sync::Arc<pumpkin_core::entity::player::Player>,
     stack: &ItemStack,
 ) -> bool {
-    let callbacks = BLOCK_PICK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
+    let Some(callbacks) = BLOCK_PICK.snapshot() else {
+        return false;
+    };
     let Some(nbt) = stack.to_nbt() else {
         return false;
     };
@@ -1896,7 +1882,7 @@ fn dispatch_pick(
     let player: &dyn EntityBase = player.as_ref();
     let raw_world = std::sync::Arc::as_ptr(&world).cast();
     let raw_player = (&raw const player).cast();
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         match callback {
             BlockPickHook::Legacy(callback) => {
                 // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
