@@ -1,0 +1,51 @@
+# Ordinary ticking primed TNT must pack the entire automatically packed tank
+# group. Keep the synchronous ABI explosion regression separate (#3032).
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd scoreboard objectives add w7_tnt dummy
+cmd forceload add 0 0 31 15
+cmd scoreboard players set #w7-tnt-loaded w7_tnt 1
+await-cmd 30 ^#w7-tnt-loaded has 1 w7_tnt$ && execute if loaded 24 151 8 run scoreboard players get #w7-tnt-loaded w7_tnt
+cmd difficulty peaceful
+cmd fill 10 150 4 30 150 12 minecraft:stone
+cmd fill 10 151 4 30 155 12 minecraft:air
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 24.5 151 6.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:tank 3
+bot hotbar 0
+bot look 0 25
+bot place 24 150 8 up
+bot place 24 151 8 up
+bot place 24 152 8 up
+cmd scoreboard players set #w7-tnt-placed w7_tnt 1
+await-cmd 10 ^#w7-tnt-placed has 1 w7_tnt$ && execute if block 24 151 8 sophisticatedstorage:tank[form=bottom] if block 24 152 8 sophisticatedstorage:tank[form=middle] if block 24 153 8 sophisticatedstorage:tank[form=top] run scoreboard players get #w7-tnt-placed w7_tnt
+cmd data merge block 24 151 8 {tankFluid:{id:"minecraft:water",amount:8000}}
+cmd data merge block 24 152 8 {tankFluid:{id:"minecraft:water",amount:1250}}
+cmd tp alice 10.5 151 5.5
+await Teleported alice
+cmd setblock 25 151 8 minecraft:glass
+cmd scoreboard players set #w7-tnt-before w7_tnt 1
+await-cmd 10 ^#w7-tnt-before has 1 w7_tnt$ && execute if data block 24 151 8 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 24 152 8 {tankFluid:{id:"minecraft:water",amount:1250}} if block 25 151 8 minecraft:glass run scoreboard players get #w7-tnt-before w7_tnt
+cmd gamerule minecraft:tnt_explosion_drop_decay false
+cmd summon minecraft:tnt 24.5 151.1 8.5 {fuse:1s,explosion_power:4.0f}
+await 10 Summoned new Primed TNT
+cmd scoreboard players set #w7-tnt-removed w7_tnt 1
+await-cmd 10 ^#w7-tnt-removed has 1 w7_tnt$ && execute if block 24 151 8 minecraft:air if block 24 152 8 minecraft:air if block 24 153 8 minecraft:air if block 25 151 8 minecraft:air run scoreboard players get #w7-tnt-removed w7_tnt
+cmd scoreboard players set #w7-tnt-packed w7_tnt 1
+await-cmd 10 ^#w7-tnt-packed has 1 w7_tnt$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{tankFluid:{id:"minecraft:water",amount:8000}},{tankFluid:{id:"minecraft:water",amount:1250}}]}}}}}] run scoreboard players get #w7-tnt-packed w7_tnt
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+bot quit
+stop
+
+start
+cmd scoreboard players set #w7-tnt-reloaded w7_tnt 1
+await-cmd 30 ^#w7-tnt-reloaded has 1 w7_tnt$ && execute if loaded 24 151 8 run scoreboard players get #w7-tnt-reloaded w7_tnt
+cmd scoreboard players set #w7-tnt-recovered w7_tnt 1
+await-cmd 10 ^#w7-tnt-recovered has 1 w7_tnt$ && execute if block 24 151 8 minecraft:air if block 24 152 8 minecraft:air if block 24 153 8 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{tankFluid:{id:"minecraft:water",amount:8000}},{tankFluid:{id:"minecraft:water",amount:1250}}]}}}}}] run scoreboard players get #w7-tnt-recovered w7_tnt
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank"}}]
+stop
