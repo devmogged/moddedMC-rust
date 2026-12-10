@@ -756,12 +756,25 @@ impl Crafting {
         serializer: &str,
         on_match: OnMatch,
     ) -> Result<(), RegistrationError> {
+        self.register_fallback_serializers(registry, &[(serializer, None)], on_match)
+    }
+
+    /// Register several fallback serializers with one dispatcher. Dispatch on
+    /// `NativeRecipe::serializer` (and, if needed, `recipe`). An optional
+    /// required item skips matching when that item is absent from the grid.
+    /// Each result is available only when no regular recipe matches.
+    pub fn register_fallback_serializers(
+        self,
+        registry: &mut Registry<'_>,
+        serializers: &[(&str, Option<&str>)],
+        on_match: OnMatch,
+    ) -> Result<(), RegistrationError> {
         let table = self
             .fallback_serializer()
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         // SAFETY: the field is covered by the table size check.
         let register = unsafe { (&raw const (*table).register_fallback_serializer).read() };
-        register_matchers(registry, &[(serializer, None)], on_match, register)
+        register_matchers(registry, serializers, on_match, register)
     }
 
     /// Enable right-clicking the visible result to rotate among genuinely
@@ -1286,6 +1299,115 @@ impl Crafting {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plural_fallback_registration_dispatches_each_serializer() {
+        type Registration = (String, String, abi::CraftingMatchFn);
+        unsafe extern "C" fn record(
+            reg: abi::Reg,
+            serializer: abi::Str,
+            anchor: abi::Str,
+            callback: abi::CraftingMatchFn,
+        ) -> i32 {
+            // SAFETY: the test supplies a live vector and borrowed registration strings.
+            unsafe {
+                (&mut *reg.cast::<Vec<Registration>>()).push((
+                    serializer.str().to_owned(),
+                    anchor.str().to_owned(),
+                    callback,
+                ));
+            }
+            abi::code::OK
+        }
+        fn assemble(recipe: &NativeRecipe<'_>) -> Option<Finished> {
+            if recipe.width != 1 || recipe.height != 1 || recipe.grid != [b"input".as_slice()] {
+                return None;
+            }
+            let result = match recipe.serializer {
+                "test:first" => b"first".to_vec(),
+                "test:second" => b"second".to_vec(),
+                _ => return None,
+            };
+            Some(Finished {
+                result,
+                remainders: vec![(0, recipe.recipe.as_bytes().to_vec())],
+            })
+        }
+        unsafe extern "C" fn capture(ctx: *mut std::ffi::c_void, key: u64, value: abi::Str) {
+            // SAFETY: the test's output vector and the borrowed result are live for this call.
+            unsafe {
+                (&mut *ctx.cast::<Vec<(u64, Vec<u8>)>>()).push((key, value.bytes().to_vec()));
+            }
+        }
+
+        let serializers = [
+            ("test:first", None),
+            ("test:second", Some("minecraft:stick")),
+        ];
+        let mut registrations = Vec::<Registration>::new();
+        let mut registry = Registry {
+            reg: (&raw mut registrations).cast(),
+            _call: std::marker::PhantomData,
+        };
+        let older = Crafting(InterfacePrefix {
+            ptr: std::ptr::null(),
+            size: offset_of!(abi::CraftingV1, register_fallback_serializer),
+        });
+        assert_eq!(
+            older.register_fallback_serializers(&mut registry, &serializers, assemble),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert!(registrations.is_empty());
+
+        // Only the size-checked registration field is read by the SDK wrapper.
+        // Leave all unrelated mock table fields uninitialized and never form a table reference.
+        let mut table = std::mem::MaybeUninit::<abi::CraftingV1>::uninit();
+        // SAFETY: the allocated table has the required alignment and field storage.
+        unsafe {
+            (&raw mut (*table.as_mut_ptr()).register_fallback_serializer).write(record);
+        }
+        let crafting = Crafting(InterfacePrefix {
+            ptr: table.as_ptr(),
+            size: size_of::<abi::CraftingV1>(),
+        });
+        crafting
+            .register_fallback_serializers(&mut registry, &serializers, assemble)
+            .unwrap();
+        assert_eq!(registrations.len(), 2);
+        assert_eq!(
+            (&*registrations[0].0, &*registrations[0].1),
+            ("test:first", "")
+        );
+        assert_eq!(
+            (&*registrations[1].0, &*registrations[1].1),
+            ("test:second", "minecraft:stick")
+        );
+        let grid = [abi::Str::new(b"input")];
+        for (serializer, _, callback) in registrations {
+            let mut output = Vec::<(u64, Vec<u8>)>::new();
+            let sink = abi::Sink {
+                ctx: (&raw mut output).cast(),
+                put: capture,
+            };
+            // SAFETY: the grid, IDs and sink remain live throughout the synchronous callback.
+            assert!(unsafe {
+                callback(
+                    abi::Str::from(serializer.as_str()),
+                    abi::Str::from("test:recipe"),
+                    1,
+                    1,
+                    grid.as_ptr(),
+                    sink,
+                )
+            });
+            let expected = serializer
+                .strip_prefix("test:")
+                .unwrap()
+                .as_bytes()
+                .to_vec();
+            assert_eq!(output, [(0, expected), (1, b"test:recipe".to_vec())]);
+        }
+    }
 
     #[test]
     fn cooking_decoder_preserves_native_duration_and_experience() {
