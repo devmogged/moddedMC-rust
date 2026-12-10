@@ -292,7 +292,7 @@ pub(crate) fn seal(
         if event.creative {
             return Some(event.world.compare_entity(event.position, snapshot, &saved));
         }
-        let next = wear_tape(stack, durability)?;
+        let next = wear_tape(stack, durability, false)?;
         Some(event.compare_hand_block(&hand, &next, snapshot, &saved))
     };
     Some(if success() == Some(true) {
@@ -302,16 +302,16 @@ pub(crate) fn seal(
     })
 }
 
-pub(crate) fn tape_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn tape_remainder(bytes: &[u8], double_chest: bool) -> Option<Vec<u8>> {
     let stack: Compound = fastnbt::from_bytes(bytes).ok()?;
     let Value::String(id) = stack.get("id")? else {
         return None;
     };
     let &(_, _, durability) = TAPE.iter().find(|(item, _, _)| id == item)?;
-    wear_tape(stack, durability)
+    wear_tape(stack, durability, double_chest)
 }
 
-fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
+fn wear_tape(mut stack: Compound, durability: i32, double_chest: bool) -> Option<Vec<u8>> {
     let Value::Compound(components) = stack
         .entry("components".into())
         .or_insert_with(|| Value::Compound(Compound::new()))
@@ -329,6 +329,15 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
     if damage >= limit {
         return Some(Vec::new());
     }
+    // ChestBlock.packStorage invokes the wooden packing routine twice on
+    // the same held stack, but returns the first half's transformation.
+    // A second-half exhaustion therefore leaves a fully worn tape until
+    // its next successful use. A tank column invokes its packing routine once.
+    let damage = if double_chest {
+        damage.saturating_add(1).min(limit)
+    } else {
+        damage
+    };
     components.insert("minecraft:damage".into(), Value::Int(damage));
     fastnbt::to_bytes(&stack).ok()
 }
@@ -420,4 +429,52 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
         result,
         remainders: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tape_tests {
+    use super::*;
+
+    #[test]
+    fn double_chests_wear_both_halves_and_keep_the_first_exhaustion_decision() {
+        for &(id, _, max) in TAPE {
+            let remainder = |damage, paired| {
+                let stack = Compound::from([
+                    ("id".into(), Value::String(id.into())),
+                    ("count".into(), Value::Int(1)),
+                    (
+                        "components".into(),
+                        Value::Compound(Compound::from([
+                            ("minecraft:damage".into(), Value::Int(damage)),
+                            ("minecraft:max_damage".into(), Value::Int(max)),
+                            (
+                                "minecraft:custom_data".into(),
+                                Value::Compound(Compound::from([("probe".into(), Value::Int(7))])),
+                            ),
+                        ])),
+                    ),
+                ]);
+                let bytes = fastnbt::to_bytes(&stack).unwrap();
+                let result = tape_remainder(&bytes, paired).unwrap();
+                if result.is_empty() {
+                    return None;
+                }
+                let result: Compound = fastnbt::from_bytes(&result).unwrap();
+                let components = crate::filters::compound(&result, "components").unwrap();
+                assert_eq!(
+                    crate::filters::compound(components, "minecraft:custom_data")
+                        .unwrap()
+                        .get("probe"),
+                    Some(&Value::Int(7))
+                );
+                components.get("minecraft:damage").cloned()
+            };
+            assert_eq!(remainder(0, false), Some(Value::Int(1)));
+            assert_eq!(remainder(0, true), Some(Value::Int(2)));
+            assert_eq!(remainder(max - 2, true), Some(Value::Int(max)));
+            assert_eq!(remainder(max - 1, true), None);
+            assert_eq!(remainder(max, false), None);
+            assert_eq!(remainder(max - 1, false), None);
+        }
+    }
 }

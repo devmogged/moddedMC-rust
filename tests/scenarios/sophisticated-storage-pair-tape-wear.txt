@@ -1,0 +1,56 @@
+# The pinned ChestBlock calls WoodStorageBlockBase.packStorage on both halves.
+# It returns the first call's hand transformation even if the second exhausts it.
+mods target/mods/sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1039 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1030 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1039 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1039 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:chest[facing=north,type=left]
+cmd setblock 1026 100 1025 sophisticatedstorage:chest[facing=north,type=right]
+cmd setblock 1029 100 1025 sophisticatedstorage:chest[facing=north,type=left]
+cmd setblock 1030 100 1025 sophisticatedstorage:chest[facing=north,type=right]
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:5}]}
+cmd data merge block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:7}]}
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:packing_tape[minecraft:damage=6,minecraft:custom_data={wear_probe:1}]
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {packed:1b,Items:[{id:"minecraft:diamond",count:5}]} if data block 1026 100 1025 {packed:1b,Items:[{id:"minecraft:emerald",count:7}]} if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":8,"minecraft:custom_data":{wear_probe:1}}}]
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+botstart alice
+await 20 \[bot\] joined as alice
+await-cmd 10 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":8,"minecraft:custom_data":{wear_probe:1}}}] if data block 1025 100 1025 {packed:1b} if data block 1026 100 1025 {packed:1b}
+cmd tp alice 1030.5 100 1023.5
+await Teleported alice
+bot hotbar 0
+bot use 1030 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1025 {packed:1b} if data block 1030 100 1025 {packed:1b}
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{Slot:0b}]
+cmd setblock 1033 100 1025 sophisticatedstorage:chest[facing=north,type=left]
+cmd setblock 1034 100 1025 sophisticatedstorage:chest[facing=north,type=right]
+cmd tp alice 1033.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:super_packing_tape[minecraft:damage=12]
+bot use 1033 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1033 100 1025 {packed:1b} if data block 1034 100 1025 {packed:1b} if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:super_packing_tape",components:{"minecraft:damage":14}}]
+cmd setblock 1036 100 1025 sophisticatedstorage:chest[facing=north,type=left]
+cmd setblock 1037 100 1025 sophisticatedstorage:chest[facing=north,type=right]
+cmd tp alice 1037.5 100 1023.5
+await Teleported alice
+cmd gamemode creative alice
+bot use 1037 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1036 100 1025 {packed:1b} if data block 1037 100 1025 {packed:1b} if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:super_packing_tape",components:{"minecraft:damage":14}}]
+bot quit
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
