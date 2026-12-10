@@ -22,12 +22,6 @@ pub struct ActorHopperEvent<'a> {
 pub type ActorHopperAction = fn(ActorHopperEvent<'_>) -> Option<bool>;
 static ACTOR_HOPPER_ACTION: std::sync::OnceLock<ActorHopperAction> = std::sync::OnceLock::new();
 
-pub fn require_actor_hopper() -> Result<ActorHopper, InterfaceUnavailable> {
-    crate::entities::require()?;
-    // SAFETY: this is the published actor hopper v1 table.
-    unsafe { crate::require_interface(abi::ACTOR_HOPPER, 1) }.map(|table| ActorHopper(table, None))
-}
-
 pub fn require_actor_hopper_automation() -> Result<ActorHopper, InterfaceUnavailable> {
     crate::entities::require()?;
     // SAFETY: this requests the complete published v2 table.
@@ -180,31 +174,6 @@ impl NativeContainerWithdraw {
                 into_inventory,
             )
         }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct NativeContainerInventoryWithdraw(&'static abi::NativeContainerWithdrawV2);
-
-pub fn require_native_container_inventory_withdraw()
--> Result<NativeContainerInventoryWithdraw, InterfaceUnavailable> {
-    // SAFETY: this is the published complete v2 table.
-    unsafe { crate::require_interface(abi::NATIVE_CONTAINER_WITHDRAW, 2) }
-        .map(NativeContainerInventoryWithdraw)
-}
-
-impl NativeContainerInventoryWithdraw {
-    /// Journal the exact loaded native-slot debit and the player's inventory credit
-    /// or overflow drop. This path preserves the player's cursor and needs no menu.
-    pub fn to_inventory(
-        self,
-        world: World<'_>,
-        player: &crate::Player<'_>,
-        debit: NativeSlotDebit<'_>,
-    ) -> bool {
-        let debit = debit.raw();
-        // SAFETY: the world, player, descriptor and stack bytes are borrowed for this call.
-        unsafe { (self.0.withdraw_to_inventory)(world.raw(), player.raw, &raw const debit) }
     }
 }
 
@@ -994,16 +963,6 @@ impl Containers {
         unsafe { ((*api).open_chest_for)(world.raw(), position, ticks) }
     }
 
-    pub fn require_pages(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(abi::ContainersV1, page))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: abi::CONTAINERS,
-                version: 1,
-            })
-    }
-
     pub fn require_furnace_heat(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::ContainersV1, furnace_heat))
@@ -1179,53 +1138,9 @@ impl Transfers {
     }
 }
 
-/// Opt-in crash-durable native slot transfers.
-#[derive(Clone, Copy)]
-pub struct JournaledTransfers(&'static abi::ContainerTransferV2);
-
-pub fn require_journaled_transfers() -> Result<JournaledTransfers, InterfaceUnavailable> {
-    // SAFETY: this is the complete published v2 table.
-    unsafe { crate::require_interface(abi::CONTAINER_TRANSFER, 2) }.map(JournaledTransfers)
-}
-
-impl JournaledTransfers {
-    /// Move exactly amount between loaded native inventories. Empty destination
-    /// bytes mean an empty slot. False means neither owner was changed.
-    pub fn transfer(
-        self,
-        world: World<'_>,
-        source: (Pos, u8, u32),
-        expected: &[u8],
-        destination: (Pos, u8, u32),
-        destination_expected: &[u8],
-        amount: u32,
-    ) -> bool {
-        // SAFETY: the world and byte slices are borrowed for this call.
-        unsafe {
-            (self.0.transfer)(
-                world.raw(),
-                source.0,
-                source.1,
-                source.2,
-                abi::Str::new(expected),
-                destination.0,
-                destination.1,
-                destination.2,
-                abi::Str::new(destination_expected),
-                amount,
-            )
-        }
-    }
-}
-
 /// Opt-in durable insertion from a registered saved-data owner.
 #[derive(Clone, Copy)]
 pub struct ArchiveInsert(&'static abi::ContainerArchiveInsertV1);
-
-pub fn require_archive_insert() -> Result<ArchiveInsert, InterfaceUnavailable> {
-    // SAFETY: this is the published complete V1 table.
-    unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_INSERT, 1) }.map(ArchiveInsert)
-}
 
 #[derive(Clone, Copy)]
 pub struct ArchiveSlotTransfer(&'static abi::ContainerArchiveInsertV2);
@@ -1333,47 +1248,6 @@ impl ArchiveInsert {
                 destination.1,
                 destination.2,
                 abi::Str::new(expected),
-                abi::Str::new(offered),
-                &raw const archive,
-            )
-        }
-    }
-}
-
-/// Opt-in durable stacked insertion from a registered saved-data owner.
-#[derive(Clone, Copy)]
-pub struct ArchiveStackedInsert(&'static abi::ContainerArchiveStackedInsertV1);
-
-pub fn require_archive_stacked_insert() -> Result<ArchiveStackedInsert, InterfaceUnavailable> {
-    // SAFETY: this is the published complete V1 table.
-    unsafe { crate::require_interface(abi::CONTAINER_ARCHIVE_STACKED_INSERT, 1) }
-        .map(ArchiveStackedInsert)
-}
-
-impl ArchiveStackedInsert {
-    /// Insert the entire offered stack, matching existing stacks before empty slots.
-    /// The archive replacement must debit the offered stack; do not save it separately.
-    pub fn insert_stacked(
-        self,
-        world: World<'_>,
-        destination: (Pos, u8),
-        offered: &[u8],
-        key: crate::saved_data::Key,
-        archive_before: Option<&[u8]>,
-        archive_after: &[u8],
-    ) -> bool {
-        let archive = abi::OutputArchiveEdit {
-            key: key.0,
-            expected_present: archive_before.is_some(),
-            expected: abi::Str::new(archive_before.unwrap_or_default()),
-            replacement: abi::Str::new(archive_after),
-        };
-        // SAFETY: the world, stack bytes and archive descriptor live through the call.
-        unsafe {
-            (self.0.insert_stacked)(
-                world.raw(),
-                destination.0,
-                destination.1,
                 abi::Str::new(offered),
                 &raw const archive,
             )

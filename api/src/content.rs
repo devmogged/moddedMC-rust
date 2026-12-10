@@ -58,23 +58,6 @@ pub struct LecternBookSnapshot {
     pub stack: Vec<u8>,
 }
 
-/// Exact value and live identity of a namespaced block entity metadata key.
-#[derive(Clone, Debug)]
-pub struct BlockEntityMetadataSnapshot {
-    pub state: u32,
-    pub incarnation: u64,
-    pub value: Option<Vec<u8>>,
-}
-
-/// Raw and filtered component strings for one row on a live sign face.
-#[derive(Clone, Debug)]
-pub struct SignLineSnapshot {
-    pub state: u32,
-    pub incarnation: u64,
-    pub raw: String,
-    pub filtered: String,
-}
-
 pub struct Placement<'a> {
     pub world: World<'a>,
     pub state: u32,
@@ -1269,17 +1252,6 @@ impl Content {
     }
 
     /// Evaluate the player's breeding criteria for the supplied parent and child types.
-    pub fn require_bred_animals(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(abi::ContentV1, trigger_bred_animals))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:content.trigger_bred_animals",
-                version: 1,
-            })
-    }
-
-    /// Evaluate the player's breeding criteria for the supplied parent and child types.
     pub fn trigger_bred_animals(
         self,
         player: crate::entities::Entity<'_>,
@@ -2328,34 +2300,6 @@ impl World<'_> {
         }
     }
 
-    /// Write custom NBT and replace a registered saved-data archive in one durable decision.
-    /// Like set_entity, this replaces the custom fields without comparing an earlier cell read.
-    /// Use from a serial world tick; the caller owns item accounting and must not write the
-    /// archive separately. Its expected image must already be durable.
-    pub fn set_entity_archive(
-        self,
-        pos: Pos,
-        nbt: &[u8],
-        archive: crate::block_output::ArchiveEdit<'_>,
-    ) -> bool {
-        let archive = abi::OutputArchiveEdit {
-            key: archive.key.0,
-            expected_present: archive.expected.is_some(),
-            expected: abi::Str::new(archive.expected.unwrap_or_default()),
-            replacement: abi::Str::new(archive.replacement),
-        };
-        // SAFETY: the checked callback borrows the world, NBT and archive descriptor.
-        WorldExtension::ContentEntityArchiveWrite.available(self.api)
-            && unsafe {
-                ((&raw const (*self.api.ptr).write_entity_archive).read())(
-                    self.raw,
-                    pos,
-                    abi::Str::new(nbt),
-                    &archive,
-                )
-            }
-    }
-
     pub fn rotate(self, pos: Pos, axis: u8, rpm: f32) -> bool {
         // SAFETY: world is borrowed for this call.
         unsafe { ((&raw const (*self.api.ptr).rotate).read())(self.raw, pos, axis, rpm) }
@@ -2549,127 +2493,6 @@ impl World<'_> {
                     abi::Str::new(&expected.stack),
                     abi::Str::new(replacement),
                     page,
-                )
-            }
-    }
-
-    /// Read one persistent metadata value without loading a chunk. A snapshot
-    /// with no value still identifies the live entity.
-    pub fn native_block_metadata(
-        self,
-        pos: Pos,
-        namespace: &str,
-        key: &str,
-    ) -> Option<BlockEntityMetadataSnapshot> {
-        if !WorldExtension::NativeBlockEntityMetadata.available(self.api) {
-            return None;
-        }
-        let (mut state, mut incarnation, mut value) = (0, 0, Vec::new());
-        // SAFETY: the size check covers the callback; the outputs and strings live for this call.
-        unsafe {
-            ((&raw const (*self.api.ptr).native_block_metadata_snapshot).read())(
-                self.raw,
-                pos,
-                namespace.into(),
-                key.into(),
-                &mut state,
-                &mut incarnation,
-                sink(&mut value),
-            )
-        }
-        .then_some(BlockEntityMetadataSnapshot {
-            state,
-            incarnation,
-            value: (!value.is_empty()).then_some(value),
-        })
-    }
-
-    /// Write nonempty bytes, or remove the key with `None`, against its exact snapshot.
-    pub fn compare_native_block_metadata(
-        self,
-        pos: Pos,
-        namespace: &str,
-        key: &str,
-        expected: &BlockEntityMetadataSnapshot,
-        replacement: Option<&[u8]>,
-    ) -> bool {
-        if replacement.is_some_and(<[u8]>::is_empty)
-            || expected.value.as_deref().is_some_and(<[u8]>::is_empty)
-        {
-            return false;
-        }
-        WorldExtension::NativeBlockEntityMetadata.available(self.api)
-            && unsafe {
-                // SAFETY: the size check covers the callback; all inputs are borrowed.
-                ((&raw const (*self.api.ptr).compare_native_block_metadata).read())(
-                    self.raw,
-                    pos,
-                    expected.state,
-                    expected.incarnation,
-                    namespace.into(),
-                    key.into(),
-                    abi::Str::new(expected.value.as_deref().unwrap_or_default()),
-                    abi::Str::new(replacement.unwrap_or_default()),
-                )
-            }
-    }
-
-    /// Read an ordinary or hanging sign's row, including filtered text.
-    pub fn native_sign_line(self, pos: Pos, front: bool, line: u8) -> Option<SignLineSnapshot> {
-        if !WorldExtension::NativeSignLines.available(self.api) {
-            return None;
-        }
-        let (mut state, mut incarnation, mut values) = (0, 0, Vec::<Vec<u8>>::new());
-        // SAFETY: the size check covers the callback; the sink collects both borrowed strings.
-        let found = unsafe {
-            ((&raw const (*self.api.ptr).native_sign_line_snapshot).read())(
-                self.raw,
-                pos,
-                front,
-                line,
-                &mut state,
-                &mut incarnation,
-                abi::Sink {
-                    ctx: (&raw mut values).cast(),
-                    put: each,
-                },
-            )
-        };
-        if !found {
-            return None;
-        }
-        let [raw, filtered] = <[Vec<u8>; 2]>::try_from(values).ok()?;
-        Some(SignLineSnapshot {
-            state,
-            incarnation,
-            raw: String::from_utf8(raw).ok()?,
-            filtered: String::from_utf8(filtered).ok()?,
-        })
-    }
-
-    /// Replace only this row with literal text if its exact preimage still matches.
-    /// The live sign, active editor, wax, color, glow and other rows are unchanged.
-    pub fn compare_native_sign_line(
-        self,
-        pos: Pos,
-        front: bool,
-        line: u8,
-        expected: &SignLineSnapshot,
-        replacement: &str,
-    ) -> bool {
-        WorldExtension::NativeSignLines.available(self.api)
-            && unsafe {
-                // SAFETY: the size check covers the callback; all strings are borrowed.
-                ((&raw const (*self.api.ptr).compare_native_sign_line).read())(
-                    self.raw,
-                    pos,
-                    expected.state,
-                    expected.incarnation,
-                    front,
-                    line,
-                    expected.raw.as_str().into(),
-                    expected.filtered.as_str().into(),
-                    replacement.into(),
                 )
             }
     }
