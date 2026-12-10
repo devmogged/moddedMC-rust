@@ -13,21 +13,23 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd summon minecraft:slime 0.5 151 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,2598],data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}
 # 1 heads: settle a full particle lifetime, capture at rest, then attack.
+# Positive particle checks advance the frozen server after screenshots so that
+# a new local entity tick is available in the observation window.
 cmd tp 00000000-0000-0000-0000-000000000a26 0.5 151 0.5
 cmd attribute 00000000-0000-0000-0000-000000000a26 minecraft:scale base set 1.2
 client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":0}
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":2,"model_pass.base.part_count":1,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-1-heads-rest","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,116b,105b,99b,107b,115b,34b,58b,52b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,125b]
 client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":2,"model_pass.base.part_count":1,"model_pass.spikes.part_count":8}}
 client screenshot {"name":"ferrouslime-1-heads-attack","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":2,"model_pass.base.part_count":1,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-1-heads-return","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 # 3 heads: settle a full particle lifetime, capture at rest, then attack.
 cmd tp 00000000-0000-0000-0000-000000000a26 3.5 151 0.5
 cmd attribute 00000000-0000-0000-0000-000000000a26 minecraft:scale base set 2.5183347
@@ -35,15 +37,15 @@ client camera {"pos":[3.5,150,-5.5],"yaw":0,"pitch":0}
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,51b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,51b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":3,"model_pass.base.part_count":3,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-3-heads-rest","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,51b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,51b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,116b,105b,99b,107b,115b,34b,58b,52b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,125b]
 client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":3,"model_pass.base.part_count":3,"model_pass.spikes.part_count":8}}
 client screenshot {"name":"ferrouslime-3-heads-attack","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,51b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,51b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":3,"model_pass.base.part_count":3,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-3-heads-return","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 # 100 heads: settle a full particle lifetime, capture at rest, then attack.
 cmd tp 00000000-0000-0000-0000-000000000a26 0.5 151 0.5
 cmd attribute 00000000-0000-0000-0000-000000000a26 minecraft:scale base set 3.2
@@ -51,19 +53,19 @@ client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":0}
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,48b,48b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,48b,48b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":4,"model_pass.base.part_count":100,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-100-heads-rest","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,48b,48b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,48b,48b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,116b,105b,99b,107b,115b,34b,58b,52b,48b,44b,34b,97b,116b,116b,97b,99b,107b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,125b]
 client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":4,"model_pass.base.part_count":100,"model_pass.spikes.part_count":8}}
 client screenshot {"name":"ferrouslime-100-heads-attack","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,48b,48b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,48b,48b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":4,"model_pass.base.part_count":100,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-100-heads-return","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 client reload_resources {"timeout_ms":90000}
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":4,"model_pass.base.part_count":100,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-100-heads-reload","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 client disconnect
 restart
 client reconnect
@@ -71,7 +73,7 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-6.5],"yaw":0,"pitch":0}
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":4,"model_pass.base.part_count":100,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-100-heads-restart","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 # A second live colony has an independent size and target. Removing it must
 # not disable the first colony's emitter or transfer its state to that actor.
 cmd summon minecraft:slime 5.5 151 0.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,UUID:[I;0,0,0,2599],data:{moddedmc:{mob:"alexscaves:ferrouslime"}}}
@@ -85,13 +87,13 @@ client-step 5 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a2
 cmd kill 00000000-0000-0000-0000-000000000a27
 client-step 80 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":4,"model_pass.base.part_count":100,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-100-heads-after-neighbor-death","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 # Reduce to one head before the terminal death check.
 cmd attribute 00000000-0000-0000-0000-000000000a26 minecraft:scale base set 1.2
 cmd data modify entity 00000000-0000-0000-0000-000000000a26 data.moddedmc.state set value [B;123b,34b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,112b,114b,101b,118b,105b,111b,117b,115b,95b,104b,101b,97b,100b,115b,34b,58b,49b,44b,34b,109b,101b,114b,103b,101b,95b,112b,114b,111b,103b,114b,101b,115b,115b,34b,58b,53b,44b,34b,109b,101b,114b,103b,101b,95b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,49b,50b,48b,48b,125b]
 client-step 75 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a26","expected":{"custom":true,"renderer":"alexscaves:ferrouslime","shadow_radius":0.5,"shadow_piece_count":4,"ambient_particle_count":2,"model_pass.base.part_count":1,"model_pass.spikes.part_count":0}}
 client screenshot {"name":"ferrouslime-1-heads-before-death","hide_hud":true}
-client assert_particle {"id":"alexscaves:ferrouslime"}
+client-step 20 assert_particle {"id":"alexscaves:ferrouslime"}
 cmd kill 00000000-0000-0000-0000-000000000a26
 client-step 80 wait_ticks {"ticks":80}
 # assert_particle defaults to the previous command's START tick. Observe a
