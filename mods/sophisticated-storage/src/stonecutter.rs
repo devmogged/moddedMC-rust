@@ -614,7 +614,7 @@ fn secondary_unchanged(container: &Container, before: &Inventory, after: &Invent
     if container.other.is_none() {
         return true;
     }
-    let range = container.storage.slots..container.slots();
+    let range = container.primary_slots()..container.slots();
     before
         .page_stacks(range.clone())
         .zip(after.page_stacks(range))

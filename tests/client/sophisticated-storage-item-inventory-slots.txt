@@ -1,0 +1,114 @@
+# Real client: the ninth page, asymmetric saved pairs, and saved-size recovery.
+seed 2091
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-item-inventory-slots/storage-slots.json sophisticated-storage/storage-slots.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:netherite_chest[facing=north,type=left,waterlogged=false]
+cmd setblock 1 149 0 sophisticatedstorage:netherite_chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 0 149 0 {Items:[{Slot:-77b,id:"minecraft:diamond",count:7}]}
+cmd data merge block 1 149 0 {UpgradeItems:[{Slot:9b,id:"sophisticatedstorage:filter_upgrade",count:1}]}
+cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock -3 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block -3 149 0 {storageInventorySlots:27,Items:[{Slot:26b,id:"minecraft:emerald",count:5}]}
+cmd setblock 0 149 4 sophisticatedstorage:chest[facing=north,type=left,waterlogged=false]
+cmd setblock 1 149 4 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 0 149 4 {storageInventorySlots:7,Items:[{Slot:6b,id:"minecraft:gold_ingot",count:11}]}
+cmd data merge block 1 149 4 {storageInventorySlots:4,Items:[{Slot:3b,id:"minecraft:iron_ingot",count:3}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+client look_at {"pos":[0.5,149.45,0.063]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Netherite Chest (1/9)"}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client read_screen {"tooltip_slot":49}
+client assert_result {"pointer":"/title","equals":"Netherite Chest (9/9)"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/39/count","equals":7}
+client assert_result {"pointer":"/slots/49/tooltip/0","equals":"Filter Upgrade"}
+client screenshot {"name":"configured-360-slot-pair-last-page"}
+client-step 14 slot_click {"slot":39,"button":0,"mode":"quick_move"}
+client close_screen
+cmd data get block 0 149 0 Items[0]
+expect Found no elements matching Items
+cmd execute if data block 0 149 0 {storageInventorySlots:180} if data block 1 149 0 {storageInventorySlots:180}
+expect Test passed
+cmd clear TestClient minecraft:diamond 0
+expect Found 7 matching item
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.5,0.01]}
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond 64
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald 1
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 14 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client-step 14 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client screenshot {"name":"configured-one-slot-barrel"}
+client close_screen
+cmd execute if data block 4 149 0 {storageInventorySlots:1,Items:[{Slot:0b,id:"minecraft:diamond",count:64}]}
+expect Test passed
+client camera {"pos":[-2.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[-2.5,149.5,0.01]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/26/count","equals":5}
+client-step 14 slot_click {"slot":26,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data block -3 149 0 {storageInventorySlots:27}
+expect Test passed
+client camera {"pos":[0.5,149,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.45,4.063]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:gold_ingot"}
+client screenshot {"name":"asymmetric-eleven-slot-chest-pair"}
+client-step 14 slot_click {"slot":10,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data block 0 149 4 {storageInventorySlots:7} if data block 1 149 4 {storageInventorySlots:4,Items:[{Slot:3b,id:"minecraft:iron_ingot",count:3}]}
+expect Test passed
+cmd data get block 0 149 4 Items[0]
+expect Found no elements matching Items
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[-2.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[-2.5,149.5,0.01]}
+client wait_chunks
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/26/count","equals":0}
+client screenshot {"name":"saved-27-slots-after-restart"}
+client close_screen
+cmd execute if data block -3 149 0 {storageInventorySlots:27} if data block 0 149 4 {storageInventorySlots:7} if data block 1 149 4 {storageInventorySlots:4}
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop

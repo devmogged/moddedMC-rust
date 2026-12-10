@@ -490,7 +490,7 @@ fn collect_item(
             .iter()
             .map(|(position, saved)| (*position, saved)),
     ) {
-        let mut destination = Inventory::read(&saved.nbt, current.storage.slots)?;
+        let mut destination = Inventory::read_storage(&saved.nbt, current.storage)?;
         let mut stored = false;
         let accepted = (0..count)
             .take_while(
