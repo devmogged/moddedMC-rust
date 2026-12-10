@@ -51,7 +51,7 @@ use uuid::Uuid;
 struct CustomParticlePacket<'a> {
     particle: &'a str,
     position: [f64; 3],
-    spread: [f64; 3],
+    spread: [f32; 3],
     speed: f32,
     count: u32,
 }
