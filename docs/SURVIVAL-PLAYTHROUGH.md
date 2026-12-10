@@ -198,6 +198,20 @@ All three executions passed on 2026-12-10. Population snapshots:
 
 All wither-skeleton aggregate presence and incompatible native species exclusion gates passed; no sampled native zombies, creepers, cows or bats appeared. The full-pack custom observations included ten bone serpent heads, 83 segments, eleven crimson mosquitoes, four warped toads, one dropbear and one laviathan. The full pack loaded all 33 verified archives in 4.7205893 s; archive and binary hashes remained unchanged. Tick windows advanced 2,400 on the subject and 2,401 on Java. Runtime manifest `51aee3f0db6e8165` matches the preceding End comparison. Scenario SHA-256: `1C0BBA3E738A8A90A60FAAF9F17ECFFB191DD85938585E64B9FF85B78BF3D352`. Raw logs and the scenario copy are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/` (`fortress-*`). These samples establish eligible native structure spawns, not exact spawn rates or structure layout parity; neighboring biome populations also contribute to the radius.
 
+### Generated ocean monument and pillager outpost populations
+
+The [monument population scenario](../tests/scenarios/survival-monument-spawn-distribution.txt) uses normal Overworld generation, seed 12345, the located monument at (1760, -1360), and a creative observer at (1760.5, 70, -1359.5). Both reference and subject found three generated Elder Guardians initially. Three 2,400-tick windows clear regular Guardians and positively identified custom entities while retaining Elder Guardians; surrounding populations are observations. Native Guardian aggregate presence is the required gate. All three runs passed on 2026-12-10:
+
+| Runtime | Native Guardians | Elder Guardians | Salmon | Drowned | Custom entities |
+| --- | --- | --- | --- | --- | --- |
+| Java 26.3 | 26, 24, 35 | 3, 3, 3 | 24, 22, 20 | 4, 4, 4 | 0, 0, 0 |
+| Native subject | 65, 57, 57 | 2, 2, 2 | 21, 20, 21 | 4, 4, 4 | 0, 0, 0 |
+| Full pack | 5, 15, 9 | 2, 2, 2 | 19, 20, 18 | 5, 5, 5 | 10, 17, 17 |
+
+The subject's Elder Guardian count drops from three to two despite no explicit Elder Guardian removal. This is tracked in [#3063](https://github.com/devmogged/moddedMC-rust/issues/3063), separately from the passing natural Guardian gate. The full pack loaded 33 packages in 5.4559677 s. Scenario SHA-256 `5AFD4C4679C80838C766C630621F0415F5377CFA7F8F45616675E33131146E4A`; exact scenario and logs retained as `monument-*` in the evidence directory.
+
+The outpost diagnostic located the same structure at (272, -960) on Java and native Rust. The native counting control passed, followed by three population windows at (272.5, 90, -959.5). With ordinary advancing time, Java native Pillagers were 3/2/3, native subject 1/4/0, full pack 0/0/0. At fixed noon they were 4/3/1, 2/4/4, and 0/0/0. Both full-pack runs failed the strict positive aggregate gate, despite other hostile and custom mobs spawning. The reproducible discrepancy is [#3064](https://github.com/devmogged/moddedMC-rust/issues/3064); the failing scenarios and logs are retained as `outpost-*` and `outpost-noon-*` in `cache/handoffs/cos-2722-e5-distribution-evidence/`. The outpost fixture is diagnostic, not accepted full-pack coverage. The separate generated-structure location and roof probes are retained as `structure-locate-*` and `structure-probe-*`. All archive and runtime hashes were unchanged on manifest `51aee3f0db6e8165`. No exact spawn-rate or graphical parity is implied.
+
 The `redstone` differential compared ten snapshots as both repeaters switched on and off and the lamp turned off after its delay. The 32-package candidate matched Java 26.3 at every checkpoint.
 
 The `observer-piston` stage compares the idle circuit, leading edge, moving piston and stone, retraction when the observer pulse ends, and settled circuit. The 33-package candidate matched the Java 26.3 blocks and live movement progress after [mmc-engine #143](https://github.com/devmogged/mmc-engine/pull/143). [mmc-engine #146](https://github.com/devmogged/mmc-engine/pull/146) matched the Java saved block state and facing fields and kept saves from older engine builds readable. One save-based retraction progress sample still differs.
