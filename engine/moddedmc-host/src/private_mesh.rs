@@ -1,5 +1,10 @@
 //! Viewer-only leased presentation; no tracked or saved world entity.
 
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
 use moddedmc_api::abi::{self, PrivateMeshQuad, Str, WorldRef};
 use pumpkin_protocol::java::client::play::CCustomPayload;
 
@@ -307,7 +312,67 @@ unsafe fn send(
     }) else {
         return false;
     };
-    player.try_send_client_packet(&CCustomPayload::new("moddedmc:private_mesh", &payload));
+    let tick = world.get_world_age();
+    if should_send(player.entity_id(), key, ttl, tick, &payload) {
+        player.try_send_client_packet(&CCustomPayload::new("moddedmc:private_mesh", &payload));
+    }
+    true
+}
+
+struct SentMesh {
+    hash: u64,
+    len: usize,
+    tick: i64,
+}
+
+static SENT: LazyLock<Mutex<HashMap<(i32, Box<str>), SentMesh>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+fn should_send(player_id: i32, key: &str, ttl: u8, tick: i64, payload: &[u8]) -> bool {
+    let mut sent = crate::lock(&SENT);
+    if ttl == 0 {
+        sent.retain(|(pid, k), _| !(*pid == player_id && &**k == key));
+        if sent.capacity() > 64 && sent.len().saturating_mul(4) < sent.capacity() {
+            sent.shrink_to_fit();
+        }
+        return true;
+    }
+    if ttl < 4 {
+        return true;
+    }
+    let len = payload.len();
+    let hash = fnv1a_64(payload);
+    let refresh = i64::from(ttl / 2);
+    if let Some(entry) = sent
+        .iter_mut()
+        .find(|((pid, k), _)| *pid == player_id && &**k == key)
+        .map(|(_, v)| v)
+    {
+        if entry.hash == hash
+            && entry.len == len
+            && tick >= entry.tick
+            && tick - entry.tick < refresh
+        {
+            return false;
+        }
+        entry.hash = hash;
+        entry.len = len;
+        entry.tick = tick;
+        return true;
+    }
+    if sent.len() >= 1024 {
+        sent.retain(|_, v| tick >= v.tick && tick - v.tick <= i64::from(MAX_TTL));
+    }
+    sent.insert((player_id, key.into()), SentMesh { hash, len, tick });
     true
 }
 

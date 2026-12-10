@@ -1,5 +1,6 @@
 //! Transient public snapshots for registered block entities.
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     sync::{Arc, LazyLock, Mutex, Weak},
 };
@@ -19,11 +20,11 @@ const MAX_DISTANCE: u16 = 128;
 
 struct Snapshot {
     entity: Weak<dyn BlockEntity>,
-    kind: String,
+    kind: Cow<'static, str>,
     data: Option<Box<str>>,
     distance: u16,
     dirty: bool,
-    viewers: HashMap<Uuid, bool>,
+    viewers: Vec<(Uuid, bool)>,
     alternate: Option<Alternate>,
 }
 
@@ -69,10 +70,10 @@ fn live_entity(world: &World, pos: BlockPos) -> Option<Arc<dyn BlockEntity>> {
         .cloned()
 }
 
-fn kind(world: &World, pos: BlockPos) -> Option<String> {
+fn kind(world: &World, pos: BlockPos) -> Option<Cow<'static, str>> {
     let state = world.get_block_state_id_if_loaded(&pos)?;
     if let Some(entry) = pumpkin_data::content::state(state.as_u32()) {
-        return Some(entry.block.name.to_owned());
+        return Some(Cow::Borrowed(entry.block.name));
     }
     let id = crate::read_block_id(world, &pos)?;
     crate::HOST
@@ -80,7 +81,7 @@ fn kind(world: &World, pos: BlockPos) -> Option<String> {
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .block(&id)?;
-    Some(id)
+    Some(Cow::Owned(id))
 }
 
 unsafe extern "C" fn publish(raw: WorldRef, pos: Pos, max_distance: u16, snapshot: Str) -> bool {
@@ -235,7 +236,7 @@ fn store(
         data: None,
         distance: max_distance,
         dirty: false,
-        viewers: HashMap::new(),
+        viewers: Vec::new(),
         alternate: None,
     });
     entry.update(entity, kind, data, max_distance);
@@ -260,7 +261,7 @@ impl Snapshot {
     fn update(
         &mut self,
         entity: Weak<dyn BlockEntity>,
-        kind: String,
+        kind: Cow<'static, str>,
         data: Option<Box<str>>,
         distance: u16,
     ) {
@@ -293,7 +294,7 @@ impl Snapshot {
         if !tracked {
             return None;
         }
-        let previous = self.viewers.get(&id).copied();
+        let previous = self.viewers.iter().find(|(v, _)| *v == id).map(|(_, s)| *s);
         if live && self.in_range(distance_sq) {
             return (previous != Some(selected) || self.dirty).then_some(true);
         }
@@ -320,7 +321,7 @@ pub fn tick(server: &Server) {
         return;
     }
     let worlds = server.worlds.load();
-    let mut current = HashMap::new();
+    let mut current = Vec::new();
     active.retain(|(world_id, pos), entry| {
         let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
             return false;
@@ -342,7 +343,7 @@ pub fn tick(server: &Server) {
             let dz = at.z - (f64::from(pos.0.z) + 0.5);
             let distance_sq = dx.mul_add(dx, dy.mul_add(dy, dz * dz));
             let in_range = live && entry.in_range(distance_sq);
-            if !in_range && !entry.viewers.contains_key(&id) {
+            if !in_range && !entry.viewers.iter().any(|(v, _)| *v == id) {
                 continue;
             }
             let tracked = player.as_java().is_some()
@@ -358,7 +359,7 @@ pub fn tick(server: &Server) {
                     .as_ref()
                     .is_some_and(|alternate| alternate.applies(player.as_ref()));
             if visible {
-                current.insert(id, selected);
+                current.push((id, selected));
             }
             if let Some(show) = entry.delivery(id, tracked, distance_sq, live, selected) {
                 let bytes = (if !show {
@@ -399,13 +400,13 @@ mod tests {
             data: Some(r#"{"crop":1}"#.into()),
             distance: 16,
             dirty: true,
-            viewers: HashMap::new(),
+            viewers: Vec::new(),
             alternate: None,
         };
         assert_eq!(entry.delivery(near, true, 25.0, true, false), Some(true));
         assert_eq!(entry.delivery(far, true, 289.0, true, false), None);
         assert_eq!(entry.delivery(loading, false, 25.0, true, false), None);
-        entry.viewers.insert(near, false);
+        entry.viewers.push((near, false));
         entry.dirty = false;
         assert_eq!(entry.delivery(near, true, 25.0, true, true), Some(true));
         assert_eq!(entry.delivery(near, true, 25.0, true, false), None);
