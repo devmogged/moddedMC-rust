@@ -65,6 +65,9 @@ client look_at {"pos":[1.5,99.99,0.5]}
 client-step 10 use {"ticks":1}
 cmd execute if block 0 100 0 quark:azalea_hedge[east=true] if block 1 100 0 quark:flowering_azalea_hedge[west=true]
 expect ^Test passed
+client camera {"pos":[1,100,-3.5],"yaw":0,"pitch":20}
+client wait_chunks {"timeout_ms":60000}
+tick 5
 client assert_item_displays {"pos":[0,100,0],"model":"quark:moddedmc/multipart/azalea_hedge","count":1}
 client assert_item_displays {"pos":[1,100,0],"model":"quark:moddedmc/multipart/flowering_azalea_hedge","count":1}
 client screenshot {"name":"azalea-hedge-oak-recipes"}
@@ -76,5 +79,8 @@ client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
 client wait_chunks {"timeout_ms":60000}
 cmd execute if block 0 100 0 quark:azalea_hedge[east=true] if block 1 100 0 quark:flowering_azalea_hedge[west=true]
 expect ^Test passed
+tick 5
+client assert_item_displays {"pos":[0,100,0],"model":"quark:moddedmc/multipart/azalea_hedge","count":1}
+client assert_item_displays {"pos":[1,100,0],"model":"quark:moddedmc/multipart/flowering_azalea_hedge","count":1}
 client assert_no_render_errors
 stop
