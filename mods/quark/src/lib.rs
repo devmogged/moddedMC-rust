@@ -55,6 +55,7 @@ mod redstone_randomizer;
 mod renewable_spore_blossoms;
 mod simple_harvest;
 mod slabs_to_blocks;
+mod spawner_replacer;
 mod stone_palette;
 mod thatch_landing;
 mod trowel;
@@ -407,6 +408,7 @@ impl Mod for Quark {
         trowel::require()?;
         environmental_rules::require()?;
         slabs_to_blocks::require()?;
+        spawner_replacer::require()?;
         villagers_follow_emeralds::require()?;
         moddedmc_api::block_fire::require()?;
         moddedmc_api::items::require_compostability()?;
@@ -522,6 +524,7 @@ impl Mod for Quark {
         anvil_tweaks::register(registry)?;
         environmental_rules::register(registry)?;
         slabs_to_blocks::register(registry)?;
+        spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
         ancient_fruit::register(registry)?;

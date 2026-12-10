@@ -1622,3 +1622,16 @@ errors were reported. Report SHA-256:
 
 External Curios accessory recovery remains tracked in #2092; the pack has
 no native Curios inventory provider yet.
+
+## Spawner Replacer
+
+The experimental module is disabled by default, matching `SpawnerReplacerModule`
+in Quark 4.1-489. Set `config/quark/spawner-replacer.json` to
+`{"enabled":true,"replaceMobs":["minecraft:spider,minecraft:skeleton"]}`
+to enable it. Entries use registry IDs; unqualified names use the vanilla
+namespace. Malformed or unknown pairs are ignored, and the last valid pair
+for each original entity wins. `moddedmc reload` reloads the configuration;
+malformed JSON retains the previous valid settings. The change runs before
+ordinary block spawner ticks, preserving their other parameters and publishing
+the target through the normal block-entity update and save path. Trial and
+minecart spawners are unaffected.
