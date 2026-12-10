@@ -1,0 +1,37 @@
+# Released timed model, rain drips, saved countdown and expiry on the actual client.
+seed 42
+area -8 145 -8 8 160 8
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 150 -8 8 159 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd weather rain 1000
+tick 100
+cmd setblock 0 151 3 quark:cloud{liveTime:120}
+client-step 1 assert_timed_block_model {"pos":[0,151,3],"count":1,"min_scale":0.54,"max_scale":0.65,"expected":{"model":{"model":"quark:moddedmc/parts/cloud","quads":6,"sprites":["quark:block/cloud"],"cloud_tint":true}}}
+client-step 60 assert_particle {"id":"minecraft:falling_water"}
+client assert_timed_block_model {"pos":[0,151,3],"count":1,"min_scale":0.24,"max_scale":0.35}
+client screenshot {"name":"bottled-cloud-rain"}
+cmd data get block 0 151 3 liveTime
+expect following block data: 59$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 1 assert_timed_block_model {"pos":[0,151,3],"count":1,"min_scale":0.23,"max_scale":0.35}
+client screenshot {"name":"bottled-cloud-saved"}
+tick 60
+cmd execute if block 0 151 3 minecraft:air
+expect ^Test passed
+client assert_timed_block_model {"pos":[0,151,3],"count":0}
+client assert_no_render_errors
+stop

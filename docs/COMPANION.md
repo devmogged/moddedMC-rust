@@ -238,7 +238,7 @@ The ping orders the exchange before the pack offer or known packs. When any mod 
 
 ## Asset delivery
 
-The host uses the generated stock pack's file list. A manifest contains `pack_version` (the stock ZIP's SHA-256) and `assets` (objects with `path`, `sha256` and `size` in bytes). Hashes in JSON and URLs are lowercase hex. Only referenced files from the generated pack are served. Create textures are read from the owner's local JAR at startup.
+The host uses the generated stock pack's file list. A manifest contains `pack_version` (the stock ZIP's SHA-256) and `assets` (objects with `path`, `sha256` and `size` in bytes). Hashes in JSON and URLs are lowercase hex. Only referenced files from the generated pack are served. The hashed asset route keeps one buffered reader and parsed central directory for that immutable ZIP; it decodes each requested entry on demand and does not retain a second in-memory copy of the pack. Create textures are read from the owner's local JAR at startup.
 
 The game status JSON advertises `moddedmc: {"protocol": 1, "pack_url": "...", "manifest_sha256": "..."}` when a catalog exists. Replace `{host}` in the URL with the game handshake host, bracketed for IPv6. Fetch `manifest-<sha256>.json` and `assets/<sha256>` relative to the ZIP URL. All three routes use the same pack listener. When `MODDEDMC_PACK_URL` points to a proxy, forward the manifest and blob routes alongside the ZIP. The status request and pack routes need no device-agent access.
 
@@ -1015,6 +1015,18 @@ villager appearances. Each entry has namespaced `type` and `profession` IDs
 and boolean `baby` and `zombified` fields. The companion positions
 non-interactive vanilla villager models above the block and discards them
 with the rest of the projection on chunk unload, dimension change or clear.
+
+A `timed_model` snapshot can project a bounded pack-baked model at the cell
+center. It contains the item-model ID `model`, a string `incarnation` for the
+live block entity, integer `remaining` and `lifetime` ticks (lifetime 1–12000),
+and bounded `amplitude` and `frequency` for the scale oscillation. The scale is
+`(remaining - partialTick - amplitude * sin((gameTime + partialTick) * frequency)) / lifetime`.
+The renderer uses at most 64 quads from one baked item layer and skips
+nonpositive scales. `cloud: true` selects environment cloud color, full-bright
+cloud face shading, cloud particles and rain drips. The projection is discarded
+when the cell changes, the chunk unloads or the snapshot is cleared. The host
+owns the countdown and the underlying block collision and selection shape.
+
 Managed stock menus may publish a pack screen with a plain title through
 `inventory_menu::layout_title`. A missing layout falls back to the stock
 screen. A layout without a hidden state slot uses `stateSlot: -1`.

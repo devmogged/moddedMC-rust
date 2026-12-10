@@ -1,0 +1,63 @@
+# Quark 4.1-489: ordinary bottle use at strict cloud-band boundaries.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 112 112 143 143
+await-cmd 30 ^Test passed && execute if loaded 128 193 128
+cmd fill 125 191 125 135 202 127 minecraft:air
+cmd fill 125 190 125 127 190 127 minecraft:stone
+cmd fill 129 192 125 131 192 127 minecraft:stone
+cmd fill 133 195 125 135 195 127 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+# Disable the legacy bot heartbeat (which subtracts 0.1 from teleport Y).
+# With no manual physics steps, the frozen test keeps the exact boundaries.
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tick freeze
+cmd tp tester 126.5 191 126.5 0 -45
+await 10 \[bot\] teleported to
+await-cmd 10 following entity data: 191(?:\.0)?d$ && data get entity tester Pos[1]
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+bot hotbar 0
+bot look 0 -45
+bot use-item main
+bot cmd say CLOUD_LOWER_BOUND_ACK
+await 15 executed command /say CLOUD_LOWER_BOUND_ACK
+await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+cmd tp tester 134.5 196 126.5 0 -45
+await 10 \[bot\] teleported to
+await-cmd 10 following entity data: 196(?:\.0)?d$ && data get entity tester Pos[1]
+bot look 0 -45
+bot use-item main
+bot cmd say CLOUD_UPPER_BOUND_ACK
+await 15 executed command /say CLOUD_UPPER_BOUND_ACK
+await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+cmd tp tester 130.5 193 126.5 0 -45
+await 10 \[bot\] teleported to
+bot look 0 -45
+bot use-item main
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/get_bottled_cloud=true}]
+# The same release rule applies to creative and to the physical offhand.
+cmd gamemode creative tester
+cmd item replace entity tester weapon.offhand with minecraft:glass_bottle 2
+bot use-item off
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 10 Found 2 matching item && clear tester quark:bottled_cloud 0
+cmd gamemode survival tester
+cmd tick unfreeze
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Found 2 matching item && clear tester quark:bottled_cloud 0
+await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/get_bottled_cloud=true}]
+reject (?i)panicked|failed to register
+stop

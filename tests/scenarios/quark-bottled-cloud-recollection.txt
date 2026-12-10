@@ -1,0 +1,79 @@
+# Release CloudBlock.fillBottle: exact inventory scan, survival/creative and overflow.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 138 minecraft:stone
+cmd fill 128 150 128 137 154 138 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 130.5 150 130.5
+await 10 \[bot\] teleported to
+cmd tick freeze
+cmd clear tester
+# Offhand click with bottles on both sides of the selected slot.
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 8
+cmd item replace entity tester hotbar.5 with minecraft:glass_bottle 2
+cmd item replace entity tester weapon.offhand with minecraft:glass_bottle 3
+bot hotbar 4
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 up off 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 10 following entity data: 8$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:5b}].count
+await-cmd 10 following entity data: 3$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+# A second click on the removed cell cannot create another cloud.
+bot use 132 150 132 up off 0.5 1.0 0.5
+await-cmd 5 Found 1 matching item && clear tester quark:bottled_cloud 0
+# Selected slot is after slot five: only the offhand bottle is eligible.
+bot hotbar 6
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 up off 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:5b}].count
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 10 Found 2 matching item && clear tester quark:bottled_cloud 0
+# Creative still spends a bottle. An unrelated held item cannot recollect.
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.6 with minecraft:stick
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 up main 0.5 1.0 0.5
+await-cmd 5 ^Test passed$ && execute if block 132 150 132 quark:cloud
+cmd item replace entity tester hotbar.6 with minecraft:glass_bottle
+bot use 132 150 132 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 10 Found 3 matching item && clear tester quark:bottled_cloud 0
+await-cmd 10 Found 11 matching item && clear tester minecraft:glass_bottle 0
+# Full main inventory, stack of two bottles leaves no space for the output.
+cmd gamemode survival tester
+cmd clear tester
+cmd give tester minecraft:cobblestone 2304
+cmd item replace entity tester hotbar.8 with minecraft:glass_bottle 2
+bot hotbar 8
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 2240 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 150 130 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
+cmd save-all flush
+bot quit
+stop
+start
+cmd tick freeze
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 2240 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 150 130 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
+bot quit
+reject (?i)panicked|trapped
+stop
