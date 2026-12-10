@@ -3,7 +3,8 @@
 # Sized for small VMs (2 cores, 8 GB RAM, ~8 GB free disk): one target dir under cache/, no
 # incremental cache, two build jobs. A pack build of pack-dev and the bot fits in that budget.
 #   scripts/vm-setup.sh            # tools, submodules, the 26.3 server jar
-#   scripts/vm-setup.sh --build    # also builds pack-dev and moddedmc-bot (--profile pack)
+#   scripts/vm-setup.sh --build    # also puts pack-dev and moddedmc-bot in cache/bin: CI's prebuilt
+#                                  # binaries when they match HEAD (seconds), else a local build
 # Then: source cache/vm-env.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -40,7 +41,7 @@ if ! need pwsh; then
   export PATH="$HOME/.local/bin:$PATH"
 fi
 
-git submodule update --init --recursive
+git submodule update --init --recursive --depth 1
 
 jar="$root/cache/mc-$MC_VERSION/server.jar"
 if [[ ! -f "$jar" ]]; then
@@ -64,7 +65,10 @@ EOF
 source cache/vm-env.sh
 
 if [[ ${1:-} == --build ]]; then
-  cargo build --manifest-path engine/Cargo.toml --profile pack -p pack-dev -p moddedmc-bot
-  du -sh "$CARGO_TARGET_DIR"; df -h "$root" | tail -n1
+  if ! scripts/vm-binaries.sh HEAD cache/bin; then
+    cargo build --manifest-path engine/Cargo.toml --profile pack -p pack-dev -p moddedmc-bot
+    mkdir -p cache/bin
+    cp "$CARGO_TARGET_DIR/pack/pack-dev" "$CARGO_TARGET_DIR/pack/moddedmc-bot" cache/bin/
+  fi
 fi
 echo "ready: source cache/vm-env.sh"
