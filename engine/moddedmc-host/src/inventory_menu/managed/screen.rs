@@ -31,6 +31,7 @@ use pumpkin_protocol::java::server::play::SlotActionType;
 use crate::inventory_menu::presentation::{Layout, Presentation, Status};
 use crate::lock;
 
+mod recipe_book;
 mod wide;
 
 #[derive(Clone)]
@@ -314,6 +315,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     pending_action: Option<MenuAction>,
     results: Arc<AtomicU64>,
     pub(in crate::inventory_menu) presentation: Option<Presentation>,
+    pub(in crate::inventory_menu) recipe_book: Option<crate::inventory_menu::recipe_book::Book>,
     pub(in crate::inventory_menu) context: Arc<[u8]>,
     persist: Arc<PersistManaged>,
     seen_wide: Mutex<Option<WideState>>,
@@ -472,6 +474,7 @@ impl ManagedScreen {
             pending_action: None,
             results,
             presentation: None,
+            recipe_book: None,
             context: Arc::from([]),
             persist,
             seen_wide: Mutex::new(None),

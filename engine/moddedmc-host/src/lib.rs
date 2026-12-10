@@ -408,6 +408,7 @@ pub fn attach(server: &Arc<Server>) {
     custom_effects::attach(server);
     visibility_tags::attach(server);
     inventory_menu::presentation::attach(server);
+    inventory_menu::recipe_book::attach_events(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
