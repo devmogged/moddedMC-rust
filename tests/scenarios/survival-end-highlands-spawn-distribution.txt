@@ -1,0 +1,292 @@
+# E5: native End Highlands populations in naturally generated outer-island terrain.
+# Seed 12345, view/simulation distance 8; the only constructed geometry is the observer chamber.
+datapack tests/fixtures/survival-end-highlands-distribution-world e5-end-highlands-noise
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_end run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_end run forceload add 1904 -400 2159 -145
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+cmd op survivor
+await 15 Made survivor a server operator
+cmd gamemode creative survivor
+await-cmd 120 ^\[bot\] chat: .*End biome ready && execute in minecraft:the_end if biome 1952 64 -272 minecraft:end_highlands if biome 2112 64 -272 minecraft:end_highlands if biome 2032 64 -352 minecraft:end_highlands if biome 2032 64 -192 minecraft:end_highlands run tellraw survivor {"text":"End biome ready"}
+cmd execute in minecraft:the_end positioned 1952 80 -272 positioned over motion_blocking if block ~ ~-1 ~ minecraft:end_stone run tellraw survivor {"text":"Generated End Stone surface"}
+cmd execute in minecraft:the_end positioned 2112 80 -272 positioned over motion_blocking if block ~ ~-1 ~ minecraft:end_stone run tellraw survivor {"text":"Generated End Stone surface"}
+cmd execute in minecraft:the_end positioned 2032 80 -352 positioned over motion_blocking if block ~ ~-1 ~ minecraft:end_stone run tellraw survivor {"text":"Generated End Stone surface"}
+cmd execute in minecraft:the_end positioned 2032 80 -192 positioned over motion_blocking if block ~ ~-1 ~ minecraft:end_stone run tellraw survivor {"text":"Generated End Stone surface"}
+cmd execute in minecraft:the_end positioned 2032 80 -272 positioned over motion_blocking if block ~ ~-1 ~ minecraft:end_stone run tellraw survivor {"text":"Generated End Stone surface"}
+await 30 ^\[bot\] chat: .*Generated End Stone surface
+cmd execute in minecraft:the_end run fill 2031 79 -273 2033 82 -271 minecraft:glass hollow
+cmd execute in minecraft:the_end run tp survivor 2032.5 80 -271.5
+await 45 \[bot\] teleported to .*2032\.5.*80\.0.*-271\.5
+await-cmd 30 ^\[bot\] chat: .*End observer ready && execute as survivor at @s if dimension minecraft:the_end if block 2032 79 -272 minecraft:glass if entity @s[gamemode=creative] run tellraw survivor {"text":"End observer ready"}
+cmd scoreboard objectives add distribution dummy
+cmd tick freeze
+cmd execute in minecraft:the_end run summon minecraft:enderman 2032.5 80 -271.5 {Tags:["e5_count_control"],NoAI:1b}
+await-cmd 15 Test passed && execute in minecraft:the_end if entity @e[type=minecraft:enderman,tag=e5_count_control]
+cmd scoreboard players set #native_control distribution 0
+cmd execute in minecraft:the_end as @e[type=minecraft:enderman,tag=e5_count_control] run scoreboard players add #native_control distribution 1
+cmd execute in minecraft:the_end as @e[type=minecraft:enderman,tag=e5_count_control] if data entity @s data.moddedmc.mob run scoreboard players remove #native_control distribution 1
+await-cmd 15 #native_control has 1 (?:\[distribution\]|distribution)$ && scoreboard players get #native_control distribution
+cmd scoreboard players set #enderman_total distribution 0
+
+# Independent natural-spawn sample 1; retain existing native shulkers and item frames.
+cmd execute in minecraft:the_end run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run kill @s
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 run kill @e[type=minecraft:enderman,distance=..128]
+cmd execute in minecraft:the_end run gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #end1_enderman distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #end1_enderman distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_enderman distribution 1
+await-cmd 15 #end1_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end1_enderman distribution
+cmd scoreboard players set #end1_shulker distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:shulker,distance=..128] run scoreboard players add #end1_shulker distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:shulker,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_shulker distribution 1
+await-cmd 15 #end1_shulker has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end1_shulker distribution
+cmd scoreboard players set #end1_endermite distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:endermite,distance=..128] run scoreboard players add #end1_endermite distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:endermite,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_endermite distribution 1
+await-cmd 15 #end1_endermite has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end1_endermite distribution
+cmd scoreboard players set #end1_ender_dragon distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ender_dragon,distance=..128] run scoreboard players add #end1_ender_dragon distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ender_dragon,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_ender_dragon distribution 1
+await-cmd 15 #end1_ender_dragon has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_ender_dragon distribution
+cmd scoreboard players set #end1_zombie distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #end1_zombie distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_zombie distribution 1
+await-cmd 15 #end1_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_zombie distribution
+cmd scoreboard players set #end1_skeleton distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #end1_skeleton distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_skeleton distribution 1
+await-cmd 15 #end1_skeleton has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_skeleton distribution
+cmd scoreboard players set #end1_wither_skeleton distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:wither_skeleton,distance=..128] run scoreboard players add #end1_wither_skeleton distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:wither_skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_wither_skeleton distribution 1
+await-cmd 15 #end1_wither_skeleton has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_wither_skeleton distribution
+cmd scoreboard players set #end1_creeper distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #end1_creeper distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_creeper distribution 1
+await-cmd 15 #end1_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_creeper distribution
+cmd scoreboard players set #end1_spider distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #end1_spider distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_spider distribution 1
+await-cmd 15 #end1_spider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_spider distribution
+cmd scoreboard players set #end1_piglin distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:piglin,distance=..128] run scoreboard players add #end1_piglin distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_piglin distribution 1
+await-cmd 15 #end1_piglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_piglin distribution
+cmd scoreboard players set #end1_zombified_piglin distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombified_piglin,distance=..128] run scoreboard players add #end1_zombified_piglin distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombified_piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_zombified_piglin distribution 1
+await-cmd 15 #end1_zombified_piglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_zombified_piglin distribution
+cmd scoreboard players set #end1_hoglin distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:hoglin,distance=..128] run scoreboard players add #end1_hoglin distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:hoglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_hoglin distribution 1
+await-cmd 15 #end1_hoglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_hoglin distribution
+cmd scoreboard players set #end1_ghast distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ghast,distance=..128] run scoreboard players add #end1_ghast distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ghast,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_ghast distribution 1
+await-cmd 15 #end1_ghast has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_ghast distribution
+cmd scoreboard players set #end1_magma_cube distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:magma_cube,distance=..128] run scoreboard players add #end1_magma_cube distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:magma_cube,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_magma_cube distribution 1
+await-cmd 15 #end1_magma_cube has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_magma_cube distribution
+cmd scoreboard players set #end1_strider distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:strider,distance=..128] run scoreboard players add #end1_strider distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:strider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_strider distribution 1
+await-cmd 15 #end1_strider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_strider distribution
+cmd scoreboard players set #end1_cow distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #end1_cow distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_cow distribution 1
+await-cmd 15 #end1_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_cow distribution
+cmd scoreboard players set #end1_bat distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #end1_bat distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end1_bat distribution 1
+await-cmd 15 #end1_bat has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end1_bat distribution
+cmd scoreboard players set #end1_custom distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #end1_custom distribution 1
+await-cmd 15 #end1_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end1_custom distribution
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #enderman_total distribution += #end1_enderman distribution
+
+# Independent natural-spawn sample 2; retain existing native shulkers and item frames.
+cmd execute in minecraft:the_end run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run kill @s
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 run kill @e[type=minecraft:enderman,distance=..128]
+cmd execute in minecraft:the_end run gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #end2_enderman distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #end2_enderman distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_enderman distribution 1
+await-cmd 15 #end2_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end2_enderman distribution
+cmd scoreboard players set #end2_shulker distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:shulker,distance=..128] run scoreboard players add #end2_shulker distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:shulker,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_shulker distribution 1
+await-cmd 15 #end2_shulker has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end2_shulker distribution
+cmd scoreboard players set #end2_endermite distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:endermite,distance=..128] run scoreboard players add #end2_endermite distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:endermite,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_endermite distribution 1
+await-cmd 15 #end2_endermite has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end2_endermite distribution
+cmd scoreboard players set #end2_ender_dragon distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ender_dragon,distance=..128] run scoreboard players add #end2_ender_dragon distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ender_dragon,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_ender_dragon distribution 1
+await-cmd 15 #end2_ender_dragon has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_ender_dragon distribution
+cmd scoreboard players set #end2_zombie distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #end2_zombie distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_zombie distribution 1
+await-cmd 15 #end2_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_zombie distribution
+cmd scoreboard players set #end2_skeleton distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #end2_skeleton distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_skeleton distribution 1
+await-cmd 15 #end2_skeleton has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_skeleton distribution
+cmd scoreboard players set #end2_wither_skeleton distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:wither_skeleton,distance=..128] run scoreboard players add #end2_wither_skeleton distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:wither_skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_wither_skeleton distribution 1
+await-cmd 15 #end2_wither_skeleton has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_wither_skeleton distribution
+cmd scoreboard players set #end2_creeper distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #end2_creeper distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_creeper distribution 1
+await-cmd 15 #end2_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_creeper distribution
+cmd scoreboard players set #end2_spider distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #end2_spider distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_spider distribution 1
+await-cmd 15 #end2_spider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_spider distribution
+cmd scoreboard players set #end2_piglin distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:piglin,distance=..128] run scoreboard players add #end2_piglin distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_piglin distribution 1
+await-cmd 15 #end2_piglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_piglin distribution
+cmd scoreboard players set #end2_zombified_piglin distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombified_piglin,distance=..128] run scoreboard players add #end2_zombified_piglin distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombified_piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_zombified_piglin distribution 1
+await-cmd 15 #end2_zombified_piglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_zombified_piglin distribution
+cmd scoreboard players set #end2_hoglin distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:hoglin,distance=..128] run scoreboard players add #end2_hoglin distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:hoglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_hoglin distribution 1
+await-cmd 15 #end2_hoglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_hoglin distribution
+cmd scoreboard players set #end2_ghast distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ghast,distance=..128] run scoreboard players add #end2_ghast distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ghast,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_ghast distribution 1
+await-cmd 15 #end2_ghast has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_ghast distribution
+cmd scoreboard players set #end2_magma_cube distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:magma_cube,distance=..128] run scoreboard players add #end2_magma_cube distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:magma_cube,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_magma_cube distribution 1
+await-cmd 15 #end2_magma_cube has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_magma_cube distribution
+cmd scoreboard players set #end2_strider distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:strider,distance=..128] run scoreboard players add #end2_strider distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:strider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_strider distribution 1
+await-cmd 15 #end2_strider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_strider distribution
+cmd scoreboard players set #end2_cow distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #end2_cow distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_cow distribution 1
+await-cmd 15 #end2_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_cow distribution
+cmd scoreboard players set #end2_bat distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #end2_bat distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end2_bat distribution 1
+await-cmd 15 #end2_bat has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end2_bat distribution
+cmd scoreboard players set #end2_custom distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #end2_custom distribution 1
+await-cmd 15 #end2_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end2_custom distribution
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #enderman_total distribution += #end2_enderman distribution
+
+# Independent natural-spawn sample 3; retain existing native shulkers and item frames.
+cmd execute in minecraft:the_end run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run kill @s
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 run kill @e[type=minecraft:enderman,distance=..128]
+cmd execute in minecraft:the_end run gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #end3_enderman distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:enderman,distance=..128] run scoreboard players add #end3_enderman distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:enderman,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_enderman distribution 1
+await-cmd 15 #end3_enderman has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end3_enderman distribution
+cmd scoreboard players set #end3_shulker distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:shulker,distance=..128] run scoreboard players add #end3_shulker distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:shulker,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_shulker distribution 1
+await-cmd 15 #end3_shulker has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end3_shulker distribution
+cmd scoreboard players set #end3_endermite distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:endermite,distance=..128] run scoreboard players add #end3_endermite distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:endermite,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_endermite distribution 1
+await-cmd 15 #end3_endermite has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end3_endermite distribution
+cmd scoreboard players set #end3_ender_dragon distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ender_dragon,distance=..128] run scoreboard players add #end3_ender_dragon distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ender_dragon,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_ender_dragon distribution 1
+await-cmd 15 #end3_ender_dragon has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_ender_dragon distribution
+cmd scoreboard players set #end3_zombie distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombie,distance=..128] run scoreboard players add #end3_zombie distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombie,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_zombie distribution 1
+await-cmd 15 #end3_zombie has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_zombie distribution
+cmd scoreboard players set #end3_skeleton distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:skeleton,distance=..128] run scoreboard players add #end3_skeleton distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_skeleton distribution 1
+await-cmd 15 #end3_skeleton has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_skeleton distribution
+cmd scoreboard players set #end3_wither_skeleton distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:wither_skeleton,distance=..128] run scoreboard players add #end3_wither_skeleton distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:wither_skeleton,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_wither_skeleton distribution 1
+await-cmd 15 #end3_wither_skeleton has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_wither_skeleton distribution
+cmd scoreboard players set #end3_creeper distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:creeper,distance=..128] run scoreboard players add #end3_creeper distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:creeper,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_creeper distribution 1
+await-cmd 15 #end3_creeper has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_creeper distribution
+cmd scoreboard players set #end3_spider distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:spider,distance=..128] run scoreboard players add #end3_spider distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:spider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_spider distribution 1
+await-cmd 15 #end3_spider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_spider distribution
+cmd scoreboard players set #end3_piglin distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:piglin,distance=..128] run scoreboard players add #end3_piglin distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_piglin distribution 1
+await-cmd 15 #end3_piglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_piglin distribution
+cmd scoreboard players set #end3_zombified_piglin distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombified_piglin,distance=..128] run scoreboard players add #end3_zombified_piglin distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:zombified_piglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_zombified_piglin distribution 1
+await-cmd 15 #end3_zombified_piglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_zombified_piglin distribution
+cmd scoreboard players set #end3_hoglin distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:hoglin,distance=..128] run scoreboard players add #end3_hoglin distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:hoglin,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_hoglin distribution 1
+await-cmd 15 #end3_hoglin has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_hoglin distribution
+cmd scoreboard players set #end3_ghast distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ghast,distance=..128] run scoreboard players add #end3_ghast distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:ghast,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_ghast distribution 1
+await-cmd 15 #end3_ghast has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_ghast distribution
+cmd scoreboard players set #end3_magma_cube distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:magma_cube,distance=..128] run scoreboard players add #end3_magma_cube distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:magma_cube,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_magma_cube distribution 1
+await-cmd 15 #end3_magma_cube has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_magma_cube distribution
+cmd scoreboard players set #end3_strider distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:strider,distance=..128] run scoreboard players add #end3_strider distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:strider,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_strider distribution 1
+await-cmd 15 #end3_strider has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_strider distribution
+cmd scoreboard players set #end3_cow distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:cow,distance=..128] run scoreboard players add #end3_cow distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:cow,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_cow distribution 1
+await-cmd 15 #end3_cow has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_cow distribution
+cmd scoreboard players set #end3_bat distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:bat,distance=..128] run scoreboard players add #end3_bat distribution 1
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=minecraft:bat,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #end3_bat distribution 1
+await-cmd 15 #end3_bat has 0 (?:\[distribution\]|distribution)$ && scoreboard players get #end3_bat distribution
+cmd scoreboard players set #end3_custom distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #end3_custom distribution 1
+await-cmd 15 #end3_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #end3_custom distribution
+cmd execute in minecraft:the_end positioned 2032.5 80 -271.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run data get entity @s data.moddedmc.mob
+cmd scoreboard players operation #enderman_total distribution += #end3_enderman distribution
+await-cmd 15 #enderman_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #enderman_total distribution
+cmd execute in minecraft:the_end run gamerule minecraft:spawn_mobs false
+cmd tick unfreeze
+stop
