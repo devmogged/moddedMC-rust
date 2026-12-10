@@ -11,7 +11,7 @@ use moddedmc_api::{
     entities::{self, Entities, Entity},
     player_transactions::BlockEntityEdit,
     saved_data::{self, Key, SavedData},
-    stacks::{self, GroundEntities, JournaledGroundPlaced},
+    stacks::{self, GroundEntities, JournaledGroundContact, JournaledGroundPlaced},
 };
 
 use crate::{
@@ -38,6 +38,7 @@ const CONTACT_EPSILON: f64 = 1.0e-4;
 struct Interfaces {
     ground: GroundEntities,
     ground_transfer: JournaledGroundPlaced,
+    contact_transfer: JournaledGroundContact,
     saved_data: SavedData,
     entities: Entities,
     effects: Effects,
@@ -125,6 +126,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = INTERFACES.set(Interfaces {
         ground: stacks::require_ground_entities()?,
         ground_transfer: stacks::require_journaled_ground_placed()?,
+        contact_transfer: stacks::require_journaled_ground_contact()?,
         saved_data,
         entities,
         effects,
@@ -191,8 +193,8 @@ fn contact_upgrades(inventory: &Inventory) -> impl Iterator<Item = (usize, &Comp
             let settings = filters::settings(upgrade).unwrap_or(&DEFAULTS);
             // Magnet upgrades also respond to physical item contact. The
             // remote-movement restriction applies to the periodic scan,
-            // not this pickup response. The host still rejects infinite
-            // pickup delay in its journaled debit (platform request #2770).
+            // not this pickup response. Contact also admits the never-pickup
+            // delay through the explicit placed-contact debit policy.
             let accepts_contact = pickup_label(id).is_some()
                 || (label(id).is_some() && settings.get(PICKUP_ITEMS) != Some(&Value::Byte(0)));
             (accepts_contact && settings.get("enabled") != Some(&Value::Byte(0))).then_some((
@@ -441,14 +443,22 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
                 {
                     return false;
                 }
-                collect_item(world, position, item, |inventory, stack, stack_id| {
-                    item_magnets(inventory).any(|(range, slots, settings)| {
-                        (range == radius
-                            || (range == near_radius
-                                && near.as_ref().is_some_and(|near| near.contains(&id))))
-                            && filters::matches_filter(slots, settings, inventory, stack, stack_id)
-                    })
-                }) == Some(true)
+                collect_item(
+                    world,
+                    position,
+                    item,
+                    CollectionMode::Remote,
+                    |inventory, stack, stack_id| {
+                        item_magnets(inventory).any(|(range, slots, settings)| {
+                            (range == radius
+                                || (range == near_radius
+                                    && near.as_ref().is_some_and(|near| near.contains(&id))))
+                                && filters::matches_filter(
+                                    slots, settings, inventory, stack, stack_id,
+                                )
+                        })
+                    },
+                ) == Some(true)
             })
             .unwrap_or(false);
     }
@@ -463,19 +473,32 @@ fn collect_contacts(world: World<'_>, position: Pos) {
     max[1] += CONTACT_EPSILON;
     for id in api.ground.query(world, min, max, false) {
         api.entities.with_entity(world, id, |item| {
-            collect_item(world, position, item, |inventory, stack, stack_id| {
-                contact_upgrades(inventory).any(|(slots, settings)| {
-                    filters::matches_filter(slots, settings, inventory, stack, stack_id)
-                })
-            })
+            collect_item(
+                world,
+                position,
+                item,
+                CollectionMode::Contact,
+                |inventory, stack, stack_id| {
+                    contact_upgrades(inventory).any(|(slots, settings)| {
+                        filters::matches_filter(slots, settings, inventory, stack, stack_id)
+                    })
+                },
+            )
         });
     }
+}
+
+#[derive(Clone, Copy)]
+enum CollectionMode {
+    Remote,
+    Contact,
 }
 
 fn collect_item(
     world: World<'_>,
     position: Pos,
     item: Entity<'_>,
+    mode: CollectionMode,
     admits: impl FnOnce(&Inventory, &Compound, &str) -> bool,
 ) -> Option<bool> {
     let api = INTERFACES.get()?;
@@ -519,20 +542,22 @@ fn collect_item(
         let key = *JOURNAL.get()?;
         let journal = journal(world, api, key)?;
         let next = journal.checked_add(u64::from(accepted))?;
-        if api.ground_transfer.compare_item(
-            world,
-            item,
-            BlockEntityEdit {
-                position: target,
-                expected: saved,
-                replacement: &replacement,
-            },
-            key,
-            &raw,
-            accepted,
-            &journal.to_le_bytes(),
-            &next.to_le_bytes(),
-        ) {
+        let cell = BlockEntityEdit {
+            position: target,
+            expected: saved,
+            replacement: &replacement,
+        };
+        let before = journal.to_le_bytes();
+        let after = next.to_le_bytes();
+        let committed = match mode {
+            CollectionMode::Remote => api
+                .ground_transfer
+                .compare_item(world, item, cell, key, &raw, accepted, &before, &after),
+            CollectionMode::Contact => api
+                .contact_transfer
+                .compare_item(world, item, cell, key, &raw, accepted, &before, &after),
+        };
+        if committed {
             current.update_comparators(world);
             pages::schedule_refresh(world, current.position);
             if current.storage.is_limited() {

@@ -1,0 +1,60 @@
+# Never-pickup entities are accepted by contact only; partial transfer retains their exact record.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-limited-base-multiplier/limited-barrels.json sophisticated-storage/limited-barrels.json
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1016 1016 1080 1035
+await-cmd 30 ^Test passed$ && execute if loaded 1065 100 1025
+cmd difficulty peaceful
+cmd fill 1016 99 1016 1080 99 1035 minecraft:stone
+cmd fill 1016 100 1016 1080 104 1035 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd setblock 1038 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1051 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1065 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:62,components:{"minecraft:custom_data":{contact_probe:1}}}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:pickup_upgrade",count:1}]}
+cmd data merge block 1038 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_pickup_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:emerald",count:1}}}}}}]}
+cmd data merge block 1051 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1}]}
+cmd data merge block 1065 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_magnet_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}}}]}
+cmd summon minecraft:item 1025.5 101.2 1025.5 {Item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{contact_probe:1}}},PickupDelay:32767s,Tags:["partial_contact","PreventRemoteMovement"]}
+cmd summon minecraft:item 1038.5 101.2 1025.5 {Item:{id:"minecraft:emerald",count:3},PickupDelay:32767s,Tags:["advanced_pickup"]}
+cmd summon minecraft:item 1038.5 101.2 1025.5 {Item:{id:"minecraft:gold_ingot",count:2},PickupDelay:32767s,Tags:["filtered_pickup"]}
+cmd summon minecraft:item 1051.5 101.2 1025.5 {Item:{id:"minecraft:lapis_lazuli",count:4},PickupDelay:32767s,Tags:["contact_magnet","PreventRemoteMovement"]}
+cmd summon minecraft:item 1053.5 100.25 1025.5 {Item:{id:"minecraft:amethyst_shard",count:7},PickupDelay:32767s,NoGravity:1b,Tags:["remote_never"]}
+cmd summon minecraft:item 1053.5 100.25 1026.5 {Item:{id:"minecraft:coal",count:2},PickupDelay:2000s,NoGravity:1b,Tags:["remote_finite"]}
+cmd summon minecraft:item 1065.5 101.2 1025.5 {Item:{id:"minecraft:iron_ingot",count:6},PickupDelay:32767s,Tags:["advanced_magnet","PreventRemoteMovement"]}
+cmd summon minecraft:item 1065.5 101.2 1025.5 {Item:{id:"minecraft:gold_nugget",count:2},PickupDelay:32767s,Tags:["filtered_magnet"]}
+await-cmd 15 block data: 64$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{contact_probe:1}}}] if entity @e[type=minecraft:item,tag=partial_contact,nbt={PickupDelay:32767s,Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{contact_probe:1}}}}] run data get block 1025 100 1025 Items[0].count
+await-cmd 15 block data: 6$ && execute if data block 1038 100 1025 Items[{id:"minecraft:emerald",count:3}] if data block 1051 100 1025 Items[{id:"minecraft:lapis_lazuli",count:4}] if data block 1051 100 1025 Items[{id:"minecraft:coal",count:2}] if data block 1065 100 1025 Items[{id:"minecraft:iron_ingot",count:6}] unless entity @e[type=minecraft:item,tag=advanced_pickup] unless entity @e[type=minecraft:item,tag=contact_magnet] unless entity @e[type=minecraft:item,tag=advanced_magnet] unless entity @e[type=minecraft:item,tag=remote_finite] run data get block 1065 100 1025 Items[0].count
+await-cmd 10 entity data: 32767s$ && execute if entity @e[type=minecraft:item,tag=filtered_pickup,nbt={Item:{id:"minecraft:gold_ingot",count:2}}] if entity @e[type=minecraft:item,tag=filtered_magnet,nbt={Item:{id:"minecraft:gold_nugget",count:2}}] if entity @e[type=minecraft:item,tag=remote_never,nbt={PickupDelay:32767s,Item:{id:"minecraft:amethyst_shard",count:7}}] run data get entity @e[type=minecraft:item,tag=remote_never,limit=1] PickupDelay
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1065 100 1025
+await-cmd 10 block data: 64$ && execute if data block 1025 100 1025 Items[{id:"minecraft:diamond",count:64}] if entity @e[type=minecraft:item,tag=partial_contact,nbt={PickupDelay:32767s,Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{contact_probe:1}}}}] run data get block 1025 100 1025 Items[0].count
+# Simulate extracting four items; the three remaining items must now be collected once.
+cmd data modify block 1025 100 1025 Items[0].count set value 60
+await-cmd 15 block data: 63$ && execute if data block 1025 100 1025 Items[{id:"minecraft:diamond",count:63,components:{"minecraft:custom_data":{contact_probe:1}}}] unless entity @e[type=minecraft:item,tag=partial_contact] if entity @e[type=minecraft:item,tag=remote_never,nbt={PickupDelay:32767s,Item:{id:"minecraft:amethyst_shard",count:7}}] if entity @e[type=minecraft:item,tag=filtered_pickup] if entity @e[type=minecraft:item,tag=filtered_magnet] run data get block 1025 100 1025 Items[0].count
+# Prepare another partial debit with the collector disabled and its archive initialized.
+cmd data merge block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:pickup_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
+cmd data modify block 1025 100 1025 Items[0].count set value 62
+cmd summon minecraft:item 1025.5 101.2 1025.5 {Item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{contact_probe:1}}},PickupDelay:32767s,Tags:["crash_contact","PreventRemoteMovement"]}
+wait 2
+await-cmd 10 block data: 62$ && execute if data block 1025 100 1025 {Items:[{id:"minecraft:diamond",count:62}],UpgradeItems:[{id:"sophisticatedstorage:pickup_upgrade",components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]} if entity @e[type=minecraft:item,tag=crash_contact,nbt={PickupDelay:32767s,Item:{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{contact_probe:1}}}}] run data get block 1025 100 1025 Items[0].count
+cmd save-all flush
+await 20 Saved the game
+stop
+
+start-crash host_after_transfer_commit
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd data merge block 1025 100 1025 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:pickup_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:1b}}}}]}
+await-crash 40
+expect injected process termination at host_after_transfer_commit
+start
+await-cmd 30 block data: 64$ && execute if loaded 1025 100 1025 if data block 1025 100 1025 Items[{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{contact_probe:1}}}] if entity @e[type=minecraft:item,tag=crash_contact,nbt={PickupDelay:32767s,Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{contact_probe:1}}}}] run data get block 1025 100 1025 Items[0].count
+stop
+start
+await-cmd 30 block data: 64$ && execute if loaded 1025 100 1025 if data block 1025 100 1025 Items[{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{contact_probe:1}}}] if entity @e[type=minecraft:item,tag=crash_contact,nbt={PickupDelay:32767s,Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{contact_probe:1}}}}] run data get block 1025 100 1025 Items[0].count
+reject (?i)panicked|trapped|failed to register
+stop
