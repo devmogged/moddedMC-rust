@@ -1777,12 +1777,14 @@ public final class Testkit implements FabricClientGameTest {
                     if (screen == null) throw blocked("PREREQUISITE", "No open screen");
                     int x = screen.width / 2 + integer(a, "dx", -screen.width / 2, (screen.width - 1) / 2, 0);
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
-                    // Match the actual position the renderer reads, while retaining
-                    // the non-activating isolated test window and its GUI event.
-                    var window = mc.getWindow();
-                    var mouse = (MousePositionAccess) mc.mouseHandler;
-                    mouse.testkitXpos((double)x * window.getScreenWidth() / window.getGuiScaledWidth());
-                    mouse.testkitYpos((double)y * window.getScreenHeight() / window.getGuiScaledHeight());
+                    // Explicitly opt into the pointer the renderer reads for hover
+                    // captures; legacy moves still dispatch only the screen event.
+                    if (bool(a, "rendered", false)) {
+                        var window = mc.getWindow();
+                        var mouse = (MousePositionAccess) mc.mouseHandler;
+                        mouse.testkitXpos((double)x * window.getScreenWidth() / window.getGuiScaledWidth());
+                        mouse.testkitYpos((double)y * window.getScreenHeight() / window.getGuiScaledHeight());
+                    }
                     screen.mouseMoved(x, y);
                 });
                 waitTicks(r, 1);
