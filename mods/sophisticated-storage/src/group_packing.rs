@@ -535,7 +535,11 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
         if !ctx.may_build {
             return None;
         }
-        let payload = Payload::decode(&decode_stack(ctx.stack_nbt)?)?;
+        let stack = decode_stack(ctx.stack_nbt)?;
+        let mut payload = Payload::decode(&stack)?;
+        // As in ordinary placement, the current item name wins over the
+        // stored one. Restore it on the primary cell in the same transaction.
+        crate::names::restore_item_name(&stack, payload.data.first_mut()?);
         let (clicked, face) = ctx.block?;
         let fluids = fluid_world::require().ok()?;
         let origin = if fluids.inspect(ctx.world, clicked)?.replaceable {
