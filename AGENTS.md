@@ -35,6 +35,7 @@ Read the matching skill in `.agents/skills/` before you start:
 
 - [work-loop](.agents/skills/work-loop/SKILL.md): at the start of every session, between jobs and before a session ends.
 - [port-mod](.agents/skills/port-mod/SKILL.md): porting a mod, or adding the host and engine support a port needs.
+- [optimise](.agents/skills/optimise/SKILL.md): any performance, RAM, network, storage, boot or capacity work, and every PR labelled perf.
 
 ## Verifying
 
