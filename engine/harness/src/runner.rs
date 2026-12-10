@@ -346,8 +346,21 @@ impl Pair {
     }
 
     fn join(&mut self, name: &str) -> Result<(), String> {
-        let a = Bot::join(&self.bot_exe, &self.reference, name, self.capture_packets)?;
-        let b = Bot::join(&self.bot_exe, &self.subject, name, self.capture_packets)?;
+        let log = format!("bot-{name}");
+        let a = Bot::join(
+            &self.bot_exe,
+            &self.reference,
+            name,
+            self.capture_packets,
+            &log,
+        )?;
+        let b = Bot::join(
+            &self.bot_exe,
+            &self.subject,
+            name,
+            self.capture_packets,
+            &log,
+        )?;
         self.bots
             .insert(name.to_ascii_lowercase(), ([a, b], name.into()));
         self.check_clock()
@@ -446,7 +459,7 @@ pub fn rejection(lines: &[String]) -> bool {
     })
 }
 
-struct Bot {
+pub struct Bot {
     process: Process,
     sequence: usize,
     packets: packets::Decoder,
@@ -455,7 +468,13 @@ struct Bot {
 }
 
 impl Bot {
-    fn join(exe: &Path, server: &Server, name: &str, capture: bool) -> Result<Self, String> {
+    pub fn join(
+        exe: &Path,
+        server: &Server,
+        name: &str,
+        capture: bool,
+        log: &str,
+    ) -> Result<Self, String> {
         let mut command = Command::new(exe);
         command
             .arg(format!("127.0.0.1:{}", server.port))
@@ -467,7 +486,7 @@ impl Bot {
         if capture {
             command.env("MODDEDMC_BOT_CAPTURE", "1");
         }
-        let process = Process::spawn(command, &server.dir, &format!("bot-{name}"))?;
+        let process = Process::spawn(command, &server.dir, log)?;
         process.until("bot join", BOT_TIMEOUT, |line| {
             line.starts_with(&format!("[bot] joined as {name} at "))
         })?;
@@ -511,7 +530,12 @@ impl Bot {
             .map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    fn action(&mut self, input: &str) -> Result<(), String> {
+    pub fn stop(mut self) -> Result<(), String> {
+        self.process.send("quit")?;
+        self.process.finish_with_timeout(Duration::from_secs(10))
+    }
+
+    pub fn action(&mut self, input: &str) -> Result<(), String> {
         if input == "await-teleport" {
             if self.teleports > 0 {
                 self.teleports -= 1;
