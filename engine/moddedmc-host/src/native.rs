@@ -96,6 +96,7 @@ fn register_resources(id: &str, resources: PathBuf) {
 
 /// Loads mods in dependency order. Providers register before their dependents
 /// run `Mod::start`, while standalone mods retain their old startup timing.
+#[allow(clippy::too_many_lines)]
 pub fn load_all(
     dir: &Path,
     mut on_loaded: impl FnMut(Native, bool, Option<&Path>) -> bool,

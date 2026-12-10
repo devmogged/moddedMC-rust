@@ -126,25 +126,24 @@ fn apply_delta(entity: &BlockDisplayEntity, prev: &abi::BlockDisplay, display: &
     if display.transform_interpolation != prev.transform_interpolation {
         shown.set_interpolation_duration(display.transform_interpolation);
     }
-    let mut transform_changed = false;
-    if !f32_arr_eq(display.translation, prev.translation) {
+    let translation_changed = !f32_arr_eq(display.translation, prev.translation);
+    if translation_changed {
         let [x, y, z] = display.translation;
         shown.set_translation(Vector3::new(x, y, z));
-        transform_changed = true;
     }
-    if !f32_arr_eq(display.rotation, prev.rotation) {
+    let rotation_changed = !f32_arr_eq(display.rotation, prev.rotation);
+    if rotation_changed {
         shown.set_left_rotation(display.rotation);
-        transform_changed = true;
     }
-    if !f32_arr_eq(display.scale, prev.scale) {
+    let scale_changed = !f32_arr_eq(display.scale, prev.scale);
+    if scale_changed {
         let [sx, sy, sz] = display.scale;
         shown.set_scale(Vector3::new(sx, sy, sz));
-        transform_changed = true;
     }
     if display.brightness != prev.brightness {
         shown.set_brightness(display.brightness);
     }
-    if transform_changed {
+    if translation_changed || rotation_changed || scale_changed {
         shown.set_interpolation_start_delta_ticks(0);
     }
 }

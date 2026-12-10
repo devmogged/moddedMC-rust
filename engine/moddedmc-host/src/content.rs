@@ -10278,11 +10278,10 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
     }
     if count == 1 {
         // SAFETY: index 0 is in bounds of both caller-provided arrays.
-        unsafe {
-            *out = world
-                .get_block_state_id_if_loaded(&block_pos(*pos))
-                .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
-        }
+        let state_id = world
+            .get_block_state_id_if_loaded(&block_pos(*pos))
+            .map_or(abi::UNLOADED_STATE, BlockStateId::as_u32);
+        unsafe { *out = state_id };
         return true;
     }
     // Batch contiguous same-chunk reads under one chunk lookup and one section read lock.
@@ -10292,18 +10291,14 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
         let p = block_pos(unsafe { *pos.add(i) });
         if !world.is_in_build_limit(p) {
             // SAFETY: i is in bounds of out.
-            unsafe {
-                *out.add(i) = abi::UNLOADED_STATE;
-            }
+            unsafe { *out.add(i) = abi::UNLOADED_STATE };
             i += 1;
             continue;
         }
         let (chunk_coord, _) = p.chunk_and_chunk_relative_position();
         let Some(chunk) = world.level.read_chunk_sync(&chunk_coord, Arc::clone) else {
             // SAFETY: i is in bounds of out.
-            unsafe {
-                *out.add(i) = abi::UNLOADED_STATE;
-            }
+            unsafe { *out.add(i) = abi::UNLOADED_STATE };
             i += 1;
             while i < count {
                 // SAFETY: i is in bounds of pos.
@@ -10313,9 +10308,7 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
                     break;
                 }
                 // SAFETY: i is in bounds of out.
-                unsafe {
-                    *out.add(i) = abi::UNLOADED_STATE;
-                }
+                unsafe { *out.add(i) = abi::UNLOADED_STATE };
                 i += 1;
             }
             continue;
@@ -10346,9 +10339,7 @@ unsafe extern "C" fn read(raw: WorldRef, pos: *const Pos, out: *mut u32, count: 
                 abi::UNLOADED_STATE
             };
             // SAFETY: i is in bounds of out.
-            unsafe {
-                *out.add(i) = state_id;
-            }
+            unsafe { *out.add(i) = state_id };
             i += 1;
         }
     }
@@ -11874,17 +11865,18 @@ unsafe extern "C" fn describe_state(state: u32, out: Sink) -> bool {
         return true;
     }
     let block = Block::from_state_id(id);
-    let selector = if let Some(props) = block.properties(id) {
-        format_selector(
-            block.name,
-            props
-                .to_props()
-                .into_iter()
-                .map(|p| (p.key().to_str(), p.value_str())),
-        )
-    } else {
-        format_selector(block.name, std::iter::empty())
-    };
+    let selector = block.properties(id).map_or_else(
+        || format_selector(block.name, std::iter::empty()),
+        |props| {
+            format_selector(
+                block.name,
+                props
+                    .to_props()
+                    .into_iter()
+                    .map(|p| (p.key().to_str(), p.value_str())),
+            )
+        },
+    );
     // SAFETY: the selector is live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(selector.as_bytes())) };
     if let Ok(mut cache) = DESCRIBE_VANILLA_CACHE.write() {
