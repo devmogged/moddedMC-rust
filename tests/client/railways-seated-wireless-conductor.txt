@@ -1,0 +1,270 @@
+# #2594: bind the real conductor, carry its actual seat, and drive with wireless links.
+seed 20261210
+area -6 150 -3 19 159 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 151 -3 19 159 8 minecraft:air
+cmd fill -6 150 -3 19 150 8 minecraft:smooth_stone
+cmd fill -4 151 1 16 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd railway 6 151 1
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_station 3
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-0.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 8 use {"ticks":1}
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[9.5,151.1,1.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[11.5,150.99,2.5]}
+client-step 8 use {"ticks":1}
+# The return station faces east; the assembly and first destination face west.
+client camera {"pos":[11.5,151,-0.5],"yaw":-90,"pitch":35}
+client look_at {"pos":[12.5,151.1,1.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[13.5,150.99,2.5]}
+client-step 8 use {"ticks":1}
+cmd station 13 151 2
+expect Track Station targets 12 151 1 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[10.5,151.1,1.5]}
+client-step 8 use {"ticks":1}
+cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 11 153 1 create:red_seat
+cmd setblock 12 153 1 create:controls[facing=west,open=false,waterlogged=false]
+cmd setblock 10 154 1 create:fluid_tank
+cmd setblock 10 155 1 create:steam_whistle[facing=east,powered=false,size=medium,wall=false]
+tick 20
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[11.5,151,3.5],"yaw":180,"pitch":10}
+client look_at {"pos":[10.5,152.5,1.95]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[12.5,153.5,1.95]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[10.5,153.5,1.95]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[10.5,154.5,1.95]}
+client-step 8 use {"ticks":1}
+# Four separate frequencies, with the same controller used to configure all four keys.
+cmd item replace entity TestClient hotbar.1 with create:linked_controller
+cmd setblock 8 151 5 create:redstone_link[receiver=false,powered=false,facing=up]
+tick 5
+client camera {"pos":[8.5,151,7.5],"yaw":180,"pitch":40}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[8.5,151.1875,5.65625]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,151,5]}
+client-step 8 use {"ticks":1}
+cmd data get block 8 151 5 FrequencyFirst.id
+expect block data: "minecraft:iron_ingot"
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Forward"}
+client-step 8 wait_ticks {"ticks":5}
+cmd setblock 10 151 5 create:redstone_link[receiver=false,powered=false,facing=up]
+tick 5
+client camera {"pos":[10.5,151,7.5],"yaw":180,"pitch":40}
+cmd item replace entity TestClient hotbar.0 with minecraft:gold_ingot
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[10.5,151.1875,5.65625]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,151,5]}
+client-step 8 use {"ticks":1}
+cmd data get block 10 151 5 FrequencyFirst.id
+expect block data: "minecraft:gold_ingot"
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Back"}
+client-step 8 wait_ticks {"ticks":5}
+cmd setblock 12 151 5 create:redstone_link[receiver=false,powered=false,facing=up]
+tick 5
+client camera {"pos":[12.5,151,7.5],"yaw":180,"pitch":40}
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[12.5,151.1875,5.65625]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,151,5]}
+client-step 8 use {"ticks":1}
+cmd data get block 12 151 5 FrequencyFirst.id
+expect block data: "minecraft:emerald"
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Jump"}
+client-step 8 wait_ticks {"ticks":5}
+cmd setblock 14 151 5 create:redstone_link[receiver=false,powered=false,facing=up]
+tick 5
+client camera {"pos":[14.5,151,7.5],"yaw":180,"pitch":40}
+cmd item replace entity TestClient hotbar.0 with minecraft:copper_ingot
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":5}
+client look_at {"pos":[14.5,151.1875,5.65625]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,5]}
+client-step 8 use {"ticks":1}
+cmd data get block 14 151 5 FrequencyFirst.id
+expect block data: "minecraft:copper_ingot"
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Sneak"}
+client-step 8 wait_ticks {"ticks":5}
+# Assign the job and copy the controller before seating (#3079).
+cmd summon minecraft:iron_golem 11.5 151 -0.5 {PersistenceRequired:1b,Tags:["wireless_driver"],UUID:[I;0,0,0,2594],data:{moddedmc:{mob:"railways:conductor"}}}
+tick 10
+client camera {"pos":[11.5,151,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[11.5,151.8,-0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd item replace entity TestClient hotbar.2 with create:redstone_link
+client hotbar_select {"slot":2}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:redstone_link 0
+expect No items were found
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 15 entity_presentation {"entity":"00000000-0000-0000-0000-000000000a22","expected":{"custom":true,"visible":true,"attachment_models":["railways:moddedmc/parts/conductor/remote_antenna"]}}
+cmd tp @e[tag=wireless_driver,limit=1] 11.5 155.5 1.5
+tick 40
+cmd execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed
+client hotbar_select {"slot":2}
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd execute if block 11 153 1 minecraft:air if block 10 155 1 minecraft:air
+expect ^Test passed
+cmd execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed
+client screenshot {"name":"wireless-conductor-assembled","hide_hud":true}
+# Equal nonzero forward/back signals must cancel.
+cmd fill 8 151 6 10 151 6 minecraft:redstone_block
+tick 40
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd fill 8 151 6 10 151 6 minecraft:air
+tick 10
+# Sixth input is a horn independently of the movement keys.
+cmd setblock 14 151 6 minecraft:redstone_block
+tick 20
+client-step 15 assert_sound {"id":"create:whistle_train_manual","since_tick":0}
+cmd setblock 14 151 6 minecraft:air
+tick 20
+client-step 15 assert_sound {"id":"create:whistle_train_manual_end","since_tick":0}
+# A mounted player keeps exclusive control even if the wireless conductor requests throttle.
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed
+cmd setblock 8 151 6 minecraft:redstone_block
+tick 40
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd setblock 8 151 6 minecraft:air
+client-step 8 key_press {"mapping":"key.sneak","ticks":2}
+tick 10
+# Drive forwards, then use the fifth input to brake at the destination.
+cmd setblock 8 151 6 minecraft:redstone_block
+tick 35
+cmd execute if entity @e[tag=wireless_driver,x=2,y=151,z=0,dx=7,dy=5,dz=3]
+expect ^Test passed
+cmd setblock 8 151 6 minecraft:air
+cmd setblock 12 151 6 minecraft:redstone_block
+tick 240
+cmd setblock 12 151 6 minecraft:air
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed
+client camera {"pos":[1.5,151,4.5],"yaw":180,"pitch":-10}
+client screenshot {"name":"wireless-conductor-west-station","hide_hud":true}
+# Back selects the opposite cab; it should travel east and dock again.
+cmd setblock 10 151 6 minecraft:redstone_block
+tick 35
+cmd execute if entity @e[tag=wireless_driver,x=3,y=151,z=0,dx=6,dy=5,dz=3]
+expect ^Test passed
+cmd setblock 12 151 6 minecraft:redstone_block
+tick 240
+cmd setblock 10 151 6 minecraft:air
+cmd setblock 12 151 6 minecraft:air
+cmd station 13 151 2
+expect Track Station targets 12 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+# The actual passenger and bindings survive a save, without persisting an input lease.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[13.5,151,4.5],"yaw":180,"pitch":-10}
+tick 20
+cmd execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed
+cmd station 13 151 2
+expect Track Station targets 12 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd setblock 14 151 6 minecraft:redstone_block
+tick 20
+client-step 15 assert_sound {"id":"create:whistle_train_manual","since_tick":0}
+cmd setblock 14 151 6 minecraft:air
+tick 20
+# An active schedule must beat a conflicting reverse signal.
+cmd item replace entity TestClient hotbar.0 with create:schedule
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[13.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[13.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:schedule 0
+expect No items were found
+cmd setblock 10 151 6 minecraft:redstone_block
+tick 40
+cmd station 13 151 2
+expect Track Station targets 12 151 1 Connected .* Docked Carriages=1 WheelPoints=2 .*Schedule
+cmd setblock 10 151 6 minecraft:air
+tick 300
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd execute as @e[tag=wireless_driver,limit=1] on vehicle if entity @s[type=minecraft:item_display]
+expect ^Test passed
+# Dismount and remove the job; prove that the signal no longer drives.
+cmd ride @e[tag=wireless_driver,limit=1] dismount
+cmd tp @e[tag=wireless_driver,limit=1] 1.5 151 5.5
+tick 10
+client camera {"pos":[1.5,151,7.5],"yaw":180,"pitch":15}
+client look_at {"pos":[1.5,151.8,5.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+client hotbar_select {"slot":2}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd clear TestClient create:redstone_link 0
+expect Found 1 matching item
+cmd setblock 10 151 6 minecraft:redstone_block
+tick 60
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$
+cmd setblock 10 151 6 minecraft:air
+client screenshot {"name":"wireless-conductor-released","hide_hud":true}
+client assert_no_render_errors
+stop

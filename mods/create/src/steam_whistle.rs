@@ -24,7 +24,7 @@ use crate::{
 };
 
 pub(crate) const ID: &str = "create:steam_whistle";
-const EXTENSION: &str = "create:steam_whistle_extension";
+pub(crate) const EXTENSION: &str = "create:steam_whistle_extension";
 const MAX_EXTENSIONS: i32 = 6;
 const OCTAVE: f32 = 12.0;
 const SIZES: [&str; 3] = ["small", "medium", "large"];
