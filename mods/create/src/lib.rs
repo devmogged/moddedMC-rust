@@ -326,6 +326,7 @@ impl Mod for Create {
         let _ = COMMANDS.set(commands::require()?);
         let _ = ITEMS.set(items::require()?);
         experience_materials::require()?;
+        crusher::require()?;
         large_bells::require()?;
         linked_controller::require()?;
         toolbox::require()?;
@@ -3645,7 +3646,7 @@ fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
         .is_some_and(|(_, valid)| *valid)
     {
         with_world(world, |kinetics| {
-            crusher::entity_inside(kinetics, pos, entity)
+            crusher::entity_inside(world, kinetics, pos, state, entity)
         });
         return;
     }
