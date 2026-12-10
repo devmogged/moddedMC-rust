@@ -427,6 +427,7 @@ impl Mod for Quark {
         map_washing::require()?;
         renewable_spore_blossoms::require()?;
         endermosh::require()?;
+        ambient_discs::require()?;
         abacus::require()?;
         auto_walk::require()?;
         double_doors::require(content)?;

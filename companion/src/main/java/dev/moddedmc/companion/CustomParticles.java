@@ -92,7 +92,7 @@ final class CustomParticles {
 
     private record Profile(Identifier id, List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
                            boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke,
-                           Burst burst, Trail trail, boolean alignMotion, Spin spin, int verticalFrames) {}
+                           Burst burst, Trail trail, boolean alignMotion, Spin spin, int verticalFrames, DriftingPuff puff) {}
 
     private record Spin(int lifetimeChoices, float rollSpeed, float drag) {
         boolean valid(int lifetime) {
@@ -283,6 +283,12 @@ final class CustomParticles {
                 return null;
             }
         }
+        DriftingPuff puff = null;
+        if (entry.has("drifting_puff")) {
+            if (flat || radialQuads != 0 || smoke != null || burst != null || trail != null || spin != null
+                    || endSize < startSize || entry.has("vertical_strip")) return null;
+            puff = DriftingPuff.read(entry.getAsJsonObject("drifting_puff"), lifetime);
+        }
         var textures = JsonParser.parseString(definition.get().readAllAsString()).getAsJsonObject().getAsJsonArray("textures");
         if (textures.isEmpty() || textures.size() > 256) return null;
         var atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES);
@@ -302,7 +308,7 @@ final class CustomParticles {
             if (verticalFrames < 2 || verticalFrames > 256) return null;
         }
         var profile = new Profile(id, List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn,
-                fadeOut, radialQuads, smoke, burst, trail, alignMotion, spin, verticalFrames);
+                fadeOut, radialQuads, smoke, burst, trail, alignMotion, spin, verticalFrames, puff);
         PROFILES.put(id, profile);
         return profile;
     }
@@ -314,6 +320,7 @@ final class CustomParticles {
         private final BlockPos lightOrigin;
         private final int baseLifetime;
         private final float randomizedSize;
+        private final double puffRise;
 
         public Identifier effectId() {
             return profile.id();
@@ -329,7 +336,8 @@ final class CustomParticles {
             int lifetimeVariation = profile.smoke != null ? profile.smoke.lifetimeVariation
                     : profile.burst != null ? profile.burst.lifetimeVariation
                     : profile.spin != null ? profile.spin.lifetimeChoices : 1;
-            baseLifetime = profile.lifetime + (lifetimeVariation == 1 ? 0 : random.nextInt(lifetimeVariation));
+            baseLifetime = profile.puff != null ? profile.puff.lifetime(profile.lifetime, level.getRandom().nextFloat())
+                    : profile.lifetime + (lifetimeVariation == 1 ? 0 : random.nextInt(lifetimeVariation));
             lifetime = profile.smoke == null ? baseLifetime : profile.smoke.totalLifetime(baseLifetime);
             hasPhysics = false;
             angle = profile.alignMotion ? (float) Math.atan2(-velocity.z, velocity.x)
@@ -345,7 +353,8 @@ final class CustomParticles {
             } else {
                 radialRotation = null;
                 lightOrigin = null;
-                setParticleSpeed(velocity.x, velocity.y, velocity.z);
+                var launch = profile.puff == null ? velocity : profile.puff.velocity(velocity, random);
+                setParticleSpeed(launch.x, launch.y, launch.z);
             }
             if (profile.smoke != null) {
                 quadSize = size * (profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize));
@@ -354,8 +363,15 @@ final class CustomParticles {
                 yd += profile.smoke.verticalBoost;
                 if (profile.smoke.randomSprite) setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
             }
-            randomizedSize = profile.burst == null && profile.trail == null ? 0
+            randomizedSize = profile.puff != null ? size * profile.puff.size(profile.startSize, profile.endSize, random)
+                    : profile.burst == null && profile.trail == null ? 0
                     : size * (profile.startSize + random.nextFloat() * (profile.endSize - profile.startSize));
+            puffRise = profile.puff == null ? 0 : profile.puff.rise(level.getRandom().nextFloat());
+            if (profile.puff != null) {
+                var color = profile.puff.color(level.getRandom());
+                setColor((float) color.x, (float) color.y, (float) color.z);
+                setAlpha(1);
+            }
             if (profile.trail != null) {
                 var color = profile.trail.color;
                 setColor((float) color.x, (float) color.y, (float) color.z);
@@ -372,6 +388,15 @@ final class CustomParticles {
 
         @Override public void tick() {
             xo = x; yo = y; zo = z;
+            if (profile.puff != null) {
+                if (age++ >= lifetime) { remove(); return; }
+                yd += puffRise;
+                x += xd; y += yd; z += zd;
+                setBoundingBox(getBoundingBox().move(xd, yd, zd));
+                if (y == yo) { xd *= 1.1; zd *= 1.1; }
+                xd *= profile.puff.drag(); yd *= profile.puff.drag(); zd *= profile.puff.drag();
+                return;
+            }
             if (profile.smoke != null) {
                 oRoll = roll;
                 if (age++ >= lifetime) {
@@ -421,6 +446,11 @@ final class CustomParticles {
         }
 
         @Override public void extract(QuadParticleRenderState state, Camera camera, float partial) {
+            if (profile.puff != null) {
+                quadSize = randomizedSize * profile.puff.scale(age + partial, lifetime);
+                super.extract(state, camera, partial);
+                return;
+            }
             if (profile.smoke != null) {
                 if (!profile.smoke.randomSprite) setSprite(profile.frames.get(Math.min(profile.frames.size() - 1,
                         age * (profile.frames.size() - 1) / lifetime)));
@@ -481,6 +511,7 @@ final class CustomParticles {
         @Override protected Layer getLayer() { return radialRotation == null ? Layer.TRANSLUCENT : Layer.OPAQUE; }
 
         @Override protected int getLightCoords(float partial) {
+            if (profile.puff != null) return profile.puff.blockLight() << 4;
             if (profile.smoke != null) return super.getLightCoords(partial);
             if (profile.spin != null) return (super.getLightCoords(partial) & 0xFF0000) | 0xF0;
             if (lightOrigin == null) return 0xF000F0;

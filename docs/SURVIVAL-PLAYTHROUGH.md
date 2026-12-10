@@ -276,3 +276,142 @@ Log: `run/cos-2683-cast-first-replay/scenario.log`. Use the earlier replay flags
 Four frame casts, removal of temporary mold blocks and buried interior obstructions, ignition,
 Nether entry and real-client acceptance remain open. This is server-side gameplay and persistence
 evidence, not acceptance of the complete portal or broader E8 journey.
+
+## Natural portal completion and Nether arrival
+
+The original survivor made four more trips to the generated lava pool using the existing
+staircase. After removing the temporary first-cast wall, the survivor cast the other side
+pillar at (-5, 73, -283) and (-5, 74, -283), then the two top blocks at (-5, 75, -284)
+and (-5, 75, -285). Each successful cast used collected source lava and falling water from
+an excavated ledge, with the water recovered using the original bucket. The additional lava
+sources were (-9, 52, -272), (-10, 52, -272), (-11, 52, -272) and (-10, 52, -271).
+The survivor repaired the excavated stair landing with acquired cobblestone before climbing
+back. Earlier approach/placement probes and ray misses are preserved in the handoff logs;
+the successful route used no item grants, teleport commands, world-edit commands or difficulty changes.
+
+The four stopped cast checkpoints (`cache/handoffs/cos-2683-cast-{second,third,fourth,fifth}-save/`)
+retain all 33 original archives and 36 world-file hashes each. Successful finishing boots loaded
+the 33 packages in 5.1633354 s, 4.4743965 s, 4.5398796 s and 4.2660776 s, respectively.
+All four casts and the completed ten-block minimum frame were verified with the original
+survivor at 14.333332 health.
+
+The survivor then mined two stone blocks obstructing the portal interior, verified all ten
+required obsidian blocks, selected the fire charge looted from the generated ruined-portal chest,
+and used it on the original bottom obsidian. All six z-axis Nether portal blocks formed at
+x=-5, y=72..74, z=-285/-284. The original Lootr chest remained intact. The lit checkpoint
+(`cache/handoffs/cos-2683-portal-lit-save/`, 42 world files) retains exactly 20 inventory stacks,
+including water and empty buckets, 104 cobblestone, both golden apples and iron pickaxe damage 128.
+The fire charge was consumed by the ignition. Its boot loaded all 33 original packages in
+4.9271974 s. Health remained 14.333332.
+
+From the lit checkpoint the bot walked into the portal using movement and collision physics;
+the server transferred the same survivor to (-0.47791050048613215, 63, -35.27648988331307) in
+the Nether and awarded `minecraft:story/enter_the_nether`. All 20 authoritative inventory stacks
+were unchanged, including the three tool damage values. No direct teleport or inventory grant was
+used. The arrival boot loaded all 33 packages in 4.1377101 s. The stopped arrival is preserved in
+`cache/handoffs/cos-2683-nether-arrival-save/` with 46 world-file hashes, 33 original archive hashes,
+the server manifest and live logs. The lit and prior cast checkpoints were reverified unchanged.
+
+The [Nether entry checkpoint scenario](../tests/scenarios/survival-natural-nether-entry-checkpoint.txt)
+repeated the movement and natural dimension transfer on an independent copy of the lit save,
+then cold-restarted in the Nether. It passed every assertion, including all ten frame blocks,
+all six portal blocks, original chest, pre-entry health and inventory, exact post-entry/restart
+inventory, both buckets and Nether position. The two boots loaded all 33 packages in 3.0916467 s
+and 348.3742 ms. The same shared binary manifest `2f170a892718afdd` was used; its build inputs
+matched current main. Run with the earlier replay flags, port 28388, and the independent copy
+of the lit save. Log: `run/cos-2683-natural-nether-replay/scenario.log`.
+
+Health unexpectedly rose to 20 during both independent transfers. Saved player NBT confirmed
+14 food and zero saturation before and after travel, and the live save retained the same food
+exhaustion and tick timer. This is tracked separately in [#2968](https://github.com/devmogged/moddedMC-rust/issues/2968);
+the replay does not make that refill an acceptance requirement. The evidence establishes natural
+portal construction, ignition, transfer, advancement and inventory persistence, not full health
+parity or new real-client visual acceptance. Continue from a copy of the preserved arrival save
+for natural Nether exploration and the remaining #2683 route.
+
+### Real-client portal casting and travel
+
+The separate [portal interaction scenario](../tests/client/survival-natural-portal-interaction.txt)
+reconstructs the successful nine-block frame and final casting cavity at the same coordinates
+in an isolated client fixture. It gives the fixture player the two filled buckets, fire charge
+and iron pickaxe; the acquisition and five casts on the continuous survivor are proven by
+the live saves above, not by these setup commands. The fixture clears its volume before
+building the frame, so it makes no fresh generated-structure parity claim.
+
+Real 26.3 client use input places the water source, casts the final obsidian block with the
+lava bucket and recovers the water. The source disappeared immediately, but flowing water
+remained in the lower approach; the first otherwise successful cast run failed to settle
+the lower camera while the fluid was still draining. The fixture now advances 200 ticks and
+asserts the dry approach before the lower camera move. The player mines the last stone
+obstruction, consumes the fire charge, verifies all six portal blocks, walks through the
+portal, earns the Nether advancement and reconnects in the Nether. The water bucket, empty
+bucket and iron pickaxe remain in their original hotbar slots across travel and reconnect.
+
+Both the revised fixture on manifest `2f170a892718afdd` and the refreshed run on current-main
+manifest `46f225197900ae81` passed **103/103**. The refreshed server was built from
+`dda1f06b733ebd87d610a43029029098da6decdd`, SHA-256
+`ADFD9D0EE8CB4DD87D2B6C776DBC2EF2C20D20D4FF1E6E0A73DE8E6F989D467E`, with all four
+build-input identities matching main. Harness SHA-256
+`53FB1C6C42AAA1EB16BC6D340CBF71C133397EE39217D842B9EBED83A3932FFA`. The same verified
+33 original archives loaded on both refreshed boots in 7.8717528 s and 455.1611 ms; both
+resource-pack reloads completed and the final strict renderer/reload diagnostic was empty
+since tick zero. Run ID `run-000001a25e7869cf-b14ea82b27ef449782162172d9f9b033`.
+
+All three refreshed 1280x720 screenshots were inspected: the dry completed obsidian frame
+and recovered water bucket; the purple lit portal with portal particles and consumed charge
+slot; the Nether portal view and green We Need to Go Deeper advancement with retained
+buckets and pickaxe. Complete report, both console logs, three screenshots, scenario and
+input manifests are preserved at `cache/handoffs/cos-2683-client-current-main-pass/`.
+The earlier cast-only run and its flooded screenshot are retained at
+`cache/handoffs/cos-2683-client-attempt4/`. This accepts the controlled real-client casting,
+ignition and dimension interaction slice. The natural fortress, stronghold, dragon and
+End-ship journey and the separate health-transfer discrepancy #2968 remain open.
+
+### Natural gold armor and first Nether exploration
+
+An unarmored continuation of the saved Nether arrival traversed 73 surveyed waypoints to
+(-55.543968, 51, -53.500001). Health fell from 20 to 10 during the last segment; piglin anger
+and hurt sounds were present in the transcript. A disposable copy of that injured checkpoint
+was killed by a piglin before the golden apple finished. Neither death nor the injured branch
+is used as the accepted continuation. Both runs and the intact earlier checkpoint are retained.
+
+The alternate continuation of the same original survivor starts at the preserved lit portal
+before entering the Nether. The survivor excavated the naturally generated gold block at
+(-4, 69, -285), picked up the block, and climbed back via a revised staircase after the first
+excavation removed its return support. It crafted nine gold ingots and a spare crafting table
+from retained materials. After rejected placements, it used the original table at (-7, 72, -285)
+to craft golden boots and a helmet. A premature menu close left the first helmet's five ingots
+unspent; explicit slot acknowledgments and pickup completed the helmet on reconnect. The
+authoritative inventory contains both equipped armor pieces (slots 100 and 103) and no gold
+block or ingots. The survivor remained at 14.333332 health, retained two golden apples and
+the original tools, and had iron pickaxe damage 141. No grants, teleport commands, world edits
+or difficulty changes were used on this successful lineage.
+
+The armored survivor walked into the original lit frame from the west side and arrived in
+the Nether at (0.500068502412887, 63, -35.58606454935258), retaining all 23 exact inventory and
+equipment stacks. Health again rose to 20 on transfer (#2968); this is not treated as accepted
+health parity. The survivor then followed 90 live-surveyed waypoints using ordinary movement,
+including the earlier injured waypoint and 16 additional cells. It arrived at
+(-59.32940696857618, 49, -61.49864369397699) with unchanged inventory, armor and 20 health.
+The path planner found no further open, solid-floor route making progress toward the fortress
+at (-832, -608) within its local search radius; mining or a bridge is needed for the next leg.
+
+The live equip, entry and walk boots used manifest `46f225197900ae81`, all 33 original archives
+in 8.2708806 s, 7.4701499 s and 6.0715741 s. Preserved saves with world and archive SHA-256
+manifests and live logs are `cache/handoffs/cos-2683-portal-gold-armor-save/` (42 world files),
+`cos-2683-armored-nether-arrival-save/` and `cos-2683-armored-nether-walk-save/` (46 each).
+The previous lit, arrival and armed arrival checkpoint bytes were verified unchanged.
+
+The [armored entry scenario](../tests/scenarios/survival-natural-armored-nether-entry.txt)
+walked through the lit portal and restarted on a verified copy of the armored Overworld save.
+The [walk checkpoint scenario](../tests/scenarios/survival-natural-armored-nether-walk-checkpoint.txt)
+verified the 90-waypoint endpoint across two independent cold boots. Both passed on refreshed
+shared manifest `29e25968635ad221` (build `abf9da2692bd3bf27dc75316032f841cffbe1e4f`, server
+SHA-256 `936A30F0706CC6E885AD9B77B8C05B1FE1CC58CFCEF822427231EA04AD40AB72`), with all four
+build-input identities matching main. The entry boots loaded 33 archives in 3.6523415 s and
+347.592 ms; the walk checkpoint boots in 4.0465468 s and 400.44 ms. Exact slots, item IDs,
+counts, components including tool damage and both armor slots passed, as did the consumed
+gold checks, position and dimension predicates. Logs: `run/cos-2683-armored-{entry,walk}-replay/scenario.log`.
+Use the earlier replay flags and separate copies of the preserved saves. This is server-side
+natural exploration evidence; the controlled graphical portal check has separately landed in
+#2975. No new graphical armor or fortress acceptance is claimed.

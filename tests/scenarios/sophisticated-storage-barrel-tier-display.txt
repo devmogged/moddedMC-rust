@@ -1,0 +1,49 @@
+# Hiding tier trim must preserve normal and limited barrel contents and tier across restart.
+mods target/mods/sophisticated-storage.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:copper_barrel[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}]
+bot hotbar 0
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:copper_barrel[wood=spruce]
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:limited_diamond_barrel_4[minecraft:custom_data={"sophisticatedstorage:wood":"birch","sophisticatedstorage:flat_top":1b}]
+bot place 1026 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1026 100 1025 sophisticatedstorage:limited_diamond_barrel_4[facing=north,vertical_facing=no,flat_top=true,wood=birch]
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:13}]}
+cmd data merge block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7}]}
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"TIER_DISPLAY"}]
+bot hotbar 0
+bot use 1025 100 1025 north
+bot use 1026 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {showTier:0b,Items:[{Slot:0b,id:"minecraft:diamond",count:13}]} if data block 1026 100 1025 {showTier:0b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7}]}
+bot quit
+stop
+
+start
+await 20 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:copper_barrel[wood=spruce] if block 1026 100 1025 sophisticatedstorage:limited_diamond_barrel_4[facing=north,vertical_facing=no,flat_top=true,wood=birch] if data block 1025 100 1025 {showTier:0b,Items:[{Slot:0b,id:"minecraft:diamond",count:13}]} if data block 1026 100 1025 {showTier:0b,Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7}]}
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+bot hotbar 0
+bot use 1025 100 1025 north
+bot use 1026 100 1025 north
+await-cmd 10 ^Found no elements matching showTier$ && data get block 1025 100 1025 showTier
+await-cmd 10 ^Found no elements matching showTier$ && data get block 1026 100 1025 showTier
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count:13}]} if data block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7}]}
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

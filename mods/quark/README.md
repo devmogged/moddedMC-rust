@@ -713,11 +713,11 @@ log `B25C89E49E1F09D1F1265FF76C26DFA8A714ECD1E0A3065BDB191FE28757EB66`.
 filled-map use on a water cauldron. It replaces the entire held stack with
 fresh blank maps of the same count, removing all old components, and lowers
 the water one level. Sneak-use and non-water cauldrons pass through. The
-implementation uses compare-state for levels 3 and 2; for level 1, whose
-replacement is a different block type, the current ABI permits a preimage
-reread followed by an ordinary notify-all write. It restores the held stack
-if a transition fails. A successful wash emits the native block-change game
-event. Set `{"enabled": false}` in `config/quark/map-washing.json` to disable
+implementation uses a native conditional transition at every water level,
+including the final layer changing into an empty cauldron. The staged held
+stack is restored if its expected block state loses the comparison. The
+transition emits one native block-change game event only on success.
+Set `{"enabled": false}` in `config/quark/map-washing.json` to disable
 washing at startup. The module also disables itself when Supplementaries is
 in the pack, unless `"ignoreAntiOverlap": true` is set in the same file.
 
@@ -730,6 +730,16 @@ map-washing regression and all 52 Quark unit tests passed. The full checklist
 row remains open: the real Java client sends a follow-up item-use packet that
 activates a newly washed blank map, and the nearby native sculk sensor did
 not receive the block-change vibration.
+
+The conditional-transition update passed the default survival/restart
+scenario on the shared server and all four map-washing scenarios on the
+candidate engine `42223d708` (mmc-engine #169). Quark unit tests: 56/56.
+The candidate's real Java 26.3 client regression passed 51/51, including
+four blank maps, restart, two blank maps from the final layer, and normal
+activation on a subsequent physical click. The client regression remains
+pending the shared gesture fix reaching main. Native sculk vibration delivery
+is a separate unresolved capability, so this update does not close the
+remaining map-washing checklist row.
 
 `quark-map-washing.txt` passed on base `da04d96774f01bd0966b256743109a4ee90076e9`,
 engine `ef6410af9d14ec0cbf1998b1d612147a59abdef0`: actual survival and creative
@@ -1254,6 +1264,35 @@ SHA-256: DLL `1AF5A94C30F7DE545009307B63FA33C1DEFE8623CB6EF99FA6861BA1397B860D`,
 MMC `34B89F19FF17EC8DC7AD11829C1003CAF813951444FA852FBA39E4C95C7E3424`,
 scenario `CCAED6F811DDB4E8AF9130AA62B98B17369AF30A7BB02BD51E533F9C6E2125CF`,
 log `03AA6EDBF9D702EC0353F10B5E47AC9015B45300285876A2FFAA3813E4DD2EC1`.
+
+## Ambient discs
+
+Quark 4.1-489 adds eight rare, nonstacking ambient records. With the module
+enabled, a native skeleton-caused spider or cave-spider death drops one of
+these eight records uniformly at random, even with ordinary mob drops off.
+The direct projectile alone does not qualify; other skeleton variants,
+players, and other victims do not qualify. Set `dropOnSpiderKill: false` in
+`config/quark/ambient-discs.json` to disable acquisition without disabling
+the items. The independent `enabled: false` switch disables the entire
+module.
+
+The native living-death observer dependency is #2973. All 58 Quark unit
+tests and strict Clippy passed. The three survival scenarios
+`quark-ambient-disc-acquisition.txt`, `quark-ambient-disc-drop-disabled.txt`
+and `quark-ambient-disc-module-disabled.txt` passed, covering attributed
+deaths, negative controls, exact persisted drops, pickup, jukebox insertion,
+ejection and restart. The actual Java 26.3 client passed 116/116 steps in
+`quark-ambient-discs.txt`: distinct models, correct initial sounds,
+consumption, ejection and saved record identity for all eight records.
+MMC SHA-256 `02B9BA352234B9EE9296A50397A909ABCFCD3B1D52681E553C5648525D789AE2`;
+client report `6B3CAB280359D6839F829CDCB4255876433D5433D5F616782644F5817FE8E43D`.
+The acquisition, drop-disabled and module-disabled logs are respectively
+`066EEBD47430B32FE91BD6DA56B51BDF188BD52242D3EA867C1F068B340B65CF`,
+`0C51E237C63FC9181BC2A55816A0BED95F91A08DB391249F6A21DEF9E499F59D` and
+`0DBFC9DBEA1732AAECC0587BD8B733B0A8125CD7AD48151CF8FBF4C9073A26DA`.
+Source-specific looping, configured volume (default 3) and resuming the
+loop on a fresh chunk load remain a companion presentation dependency on
+#2770; the full Ambient Discs checklist row remains open.
 
 ## Abacus
 

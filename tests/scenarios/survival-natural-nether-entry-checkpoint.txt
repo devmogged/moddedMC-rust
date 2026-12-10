@@ -1,0 +1,47 @@
+# Use a hash-verified copy of the original survivor lit-portal save. No grants, world edits, or teleport commands.
+# Run with -Keep -NoCache -Compression, without -Fresh. The live casting log is separate evidence.
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+await-cmd 30 ^Test passed && execute positioned -3.51 72 -284.40 if entity @a[name=survivor,distance=..0.7]
+await-cmd 15 following entity data: 14\.333332f$ && data get entity survivor Health
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{}, count: 1, id: "minecraft:water_bucket"}, \{Slot: 1b, components: \{}, count: 3, id: "minecraft:dark_oak_log"}, \{Slot: 3b, components: \{}, count: 64, id: "minecraft:cobblestone"}, \{Slot: 4b, components: \{}, count: 1, id: "minecraft:lodestone"}, \{Slot: 5b, components: \{}, count: 2, id: "minecraft:golden_apple"}, \{Slot: 6b, components: \{minecraft:damage: 128}, count: 1, id: "minecraft:iron_pickaxe"}, \{Slot: 7b, components: \{minecraft:damage: 6}, count: 1, id: "minecraft:wooden_pickaxe"}, \{Slot: 8b, components: \{minecraft:damage: 49}, count: 1, id: "minecraft:stone_pickaxe"}, \{Slot: 9b, components: \{}, count: 3, id: "minecraft:netherrack"}, \{Slot: 10b, components: \{}, count: 2, id: "minecraft:dark_oak_planks"}, \{Slot: 11b, components: \{}, count: 1, id: "minecraft:coal"}, \{Slot: 12b, components: \{}, count: 9, id: "minecraft:andesite"}, \{Slot: 13b, components: \{}, count: 1, id: "minecraft:oak_planks"}, \{Slot: 14b, components: \{}, count: 40, id: "minecraft:cobblestone"}, \{Slot: 17b, components: \{}, count: 2, id: "minecraft:stick"}, \{Slot: 30b, components: \{}, count: 13, id: "minecraft:dirt"}, \{Slot: 32b, components: \{}, count: 25, id: "minecraft:leaf_litter"}, \{Slot: 33b, components: \{}, count: 1, id: "minecraft:bucket"}, \{Slot: 34b, components: \{}, count: 1, id: "minecraft:clock"}, \{Slot: 35b, components: \{}, count: 7, id: "minecraft:iron_nugget"}\]$ && data get entity survivor Inventory
+await-cmd 20 ^Test passed && execute if block -5 71 -285 minecraft:obsidian if block -5 71 -284 minecraft:obsidian if block -5 72 -286 minecraft:obsidian if block -5 72 -283 minecraft:obsidian if block -5 73 -286 minecraft:obsidian if block -5 73 -283 minecraft:obsidian if block -5 74 -286 minecraft:obsidian if block -5 74 -283 minecraft:obsidian if block -5 75 -285 minecraft:obsidian if block -5 75 -284 minecraft:obsidian
+await-cmd 20 ^Test passed && execute if block -5 72 -285 minecraft:nether_portal[axis=z] if block -5 72 -284 minecraft:nether_portal[axis=z] if block -5 73 -285 minecraft:nether_portal[axis=z] if block -5 73 -284 minecraft:nether_portal[axis=z] if block -5 74 -285 minecraft:nether_portal[axis=z] if block -5 74 -284 minecraft:nether_portal[axis=z]
+await-cmd 20 ^Test passed && execute if block -4 72 -286 lootr:chest
+bot input none
+bot physics-tick 3
+bot look 95.630 0
+bot input forward
+bot physics-tick 3
+bot look 95.634 0
+bot input forward sneak
+bot physics-tick 2
+bot input none
+bot physics-tick 8
+await-cmd 100 ^Test passed && execute in minecraft:the_nether positioned -0.48 63 -35.28 if entity @a[name=survivor,distance=..2]
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{}, count: 1, id: "minecraft:water_bucket"}, \{Slot: 1b, components: \{}, count: 3, id: "minecraft:dark_oak_log"}, \{Slot: 3b, components: \{}, count: 64, id: "minecraft:cobblestone"}, \{Slot: 4b, components: \{}, count: 1, id: "minecraft:lodestone"}, \{Slot: 5b, components: \{}, count: 2, id: "minecraft:golden_apple"}, \{Slot: 6b, components: \{minecraft:damage: 128}, count: 1, id: "minecraft:iron_pickaxe"}, \{Slot: 7b, components: \{minecraft:damage: 6}, count: 1, id: "minecraft:wooden_pickaxe"}, \{Slot: 8b, components: \{minecraft:damage: 49}, count: 1, id: "minecraft:stone_pickaxe"}, \{Slot: 9b, components: \{}, count: 3, id: "minecraft:netherrack"}, \{Slot: 10b, components: \{}, count: 2, id: "minecraft:dark_oak_planks"}, \{Slot: 11b, components: \{}, count: 1, id: "minecraft:coal"}, \{Slot: 12b, components: \{}, count: 9, id: "minecraft:andesite"}, \{Slot: 13b, components: \{}, count: 1, id: "minecraft:oak_planks"}, \{Slot: 14b, components: \{}, count: 40, id: "minecraft:cobblestone"}, \{Slot: 17b, components: \{}, count: 2, id: "minecraft:stick"}, \{Slot: 30b, components: \{}, count: 13, id: "minecraft:dirt"}, \{Slot: 32b, components: \{}, count: 25, id: "minecraft:leaf_litter"}, \{Slot: 33b, components: \{}, count: 1, id: "minecraft:bucket"}, \{Slot: 34b, components: \{}, count: 1, id: "minecraft:clock"}, \{Slot: 35b, components: \{}, count: 7, id: "minecraft:iron_nugget"}\]$ && data get entity survivor Inventory
+await-cmd 15 No items were found && clear survivor minecraft:fire_charge 0
+bot expect inventory-within 30 slot 36 minecraft:water_bucket 1
+bot expect inventory-within 30 slot 33 minecraft:bucket 1
+cmd save-all flush
+await 60 Saved the game
+reject \[bot\] error:|panicked
+bot quit
+stop
+
+start
+expect moddedmc: loaded 33 mods in
+botstart survivor
+await 60 \[bot\] joined as survivor
+bot physics manual
+await-cmd 100 ^Test passed && execute in minecraft:the_nether positioned -0.48 63 -35.28 if entity @a[name=survivor,distance=..2]
+await-cmd 15 following entity data: \[\{Slot: 0b, components: \{}, count: 1, id: "minecraft:water_bucket"}, \{Slot: 1b, components: \{}, count: 3, id: "minecraft:dark_oak_log"}, \{Slot: 3b, components: \{}, count: 64, id: "minecraft:cobblestone"}, \{Slot: 4b, components: \{}, count: 1, id: "minecraft:lodestone"}, \{Slot: 5b, components: \{}, count: 2, id: "minecraft:golden_apple"}, \{Slot: 6b, components: \{minecraft:damage: 128}, count: 1, id: "minecraft:iron_pickaxe"}, \{Slot: 7b, components: \{minecraft:damage: 6}, count: 1, id: "minecraft:wooden_pickaxe"}, \{Slot: 8b, components: \{minecraft:damage: 49}, count: 1, id: "minecraft:stone_pickaxe"}, \{Slot: 9b, components: \{}, count: 3, id: "minecraft:netherrack"}, \{Slot: 10b, components: \{}, count: 2, id: "minecraft:dark_oak_planks"}, \{Slot: 11b, components: \{}, count: 1, id: "minecraft:coal"}, \{Slot: 12b, components: \{}, count: 9, id: "minecraft:andesite"}, \{Slot: 13b, components: \{}, count: 1, id: "minecraft:oak_planks"}, \{Slot: 14b, components: \{}, count: 40, id: "minecraft:cobblestone"}, \{Slot: 17b, components: \{}, count: 2, id: "minecraft:stick"}, \{Slot: 30b, components: \{}, count: 13, id: "minecraft:dirt"}, \{Slot: 32b, components: \{}, count: 25, id: "minecraft:leaf_litter"}, \{Slot: 33b, components: \{}, count: 1, id: "minecraft:bucket"}, \{Slot: 34b, components: \{}, count: 1, id: "minecraft:clock"}, \{Slot: 35b, components: \{}, count: 7, id: "minecraft:iron_nugget"}\]$ && data get entity survivor Inventory
+await-cmd 15 No items were found && clear survivor minecraft:fire_charge 0
+bot expect inventory-within 30 slot 36 minecraft:water_bucket 1
+bot expect inventory-within 30 slot 33 minecraft:bucket 1
+reject \[bot\] error:|panicked
+bot quit
+stop

@@ -49,6 +49,33 @@ declared `textures/<path>.png`. The host adds sources for available PNGs
 and merges them with other registered sources in the same atlas. Shipped
 resources take precedence over the matching local release JAR.
 
+A negotiated custom effect can opt into a heart overlay by supplying
+`assets/<namespace>/textures/mob_effect/heart_overlay/<effect-path>.png`.
+The 32×32 texture uses 9×9 tiles: full at (0, 0), half at (9, 0), and
+container at (0, 18); hardcore uses a vertical offset of 9 pixels. The
+companion draws the container and current health or absorption over the
+native HUD at its actual row, shake and regeneration positions. If multiple
+active effects provide an overlay, the first namespaced effect ID in sorted
+order wins. Missing overlays leave the native HUD unchanged. A manifest
+`texture_aliases` entry can expose an existing local release texture under
+this path without copying its bytes into the source tree.
+
+A registered custom status effect can also supply a shipped JSON object at
+`assets/<namespace>/moddedmc/effect_glows/<effect-path>.json` (up to 4096
+bytes). The companion selects the first matching active effect in sorted ID
+order. Required fields are `base`, `pulse`, `high_base`, and `high_pulse`
+(three-component nonnegative RGB vectors, with base plus twice pulse at most
+2 per component), `high_amplifier` (0–255), `opacity_per_level` and
+`high_opacity` (0–1), and `frequency` (0–10000 radians per 24000 game ticks).
+The mask color is `base + pulse * (1 + sin(frequency * day_fraction))`,
+using the high vectors at or above `high_amplifier`. Opacity is
+`min(1, (amplifier + 1) * opacity_per_level)` below that threshold, and
+`high_opacity` otherwise. The renderer uses the tracked living entity's
+actual submitted model and texture alpha, a separate mask with copied scene
+depth, two 32-pixel-radius separable blur passes, a local gradient brightness
+adjustment, and an additive composite. Color and alpha are quantized in the
+vertex color. It does not change vanilla outline rendering or gameplay.
+
 Cache discovery accepts both underscore and hyphen spellings of the asset
 namespace. Set `MODDEDMC_ASSET_JARS` to a platform path-list of authorized local
 release JARs when the server's ancestors do not contain the repository cache
@@ -67,6 +94,36 @@ textures in the same manifest. The companion uses the equipped stack's item
 model to select worn geometry. A catalog can also read saved attachments from
 its named custom-data compound and use the native base color and banner
 pattern components to draw heraldry in layer order.
+
+Worn armor meshes can declare up to 32 `armor_motion` entries. Each names a
+nested `part` path (for example `head/filter`) and may set `head_yaw_factor`
+to rotate that child by a fraction of the wrapped head-minus-body yaw.
+An optional `scale_wave` gives `frequency` in radians per wearer tick and
+three-axis `base`, `amplitude`, and `phase` (radians) vectors. Each axis uses
+`base + amplitude * sin(age * frequency + phase)` on its authored scale.
+`static_on_armor_stand: true` leaves the authored scale on armor stands.
+Motion is applied after the wearer pose each frame and starts from the
+authored child pose; it cannot accumulate between renders or modify gameplay.
+
+An equipment catalog may also map head item model IDs to `head_particles`
+profiles. Each profile has a pack particle ID, up to eight eye-relative
+`offsets` (blocks), a `frequency` in radians per wearer tick, a
+`minimum_cosine` phase gate, per-offset `chance` and uniform per-axis
+`velocity_spread`. The companion emits locally for nearby living players,
+rotating offsets by negative wearer pitch and head yaw. Removing the model
+stops new emissions; armor stands and non-player mobs do not emit them.
+
+The particle catalog's `drifting_puff` mode is a translucent billboard with
+an inverse-uniform lifetime (`lifetime / (floor + (1-floor)*random)`),
+normalized jittered launch, uniform vertical acceleration, drag, and early
+linear growth. Fields are `lifetime_floor`, `velocity_jitter`, `launch_speed`
+(base of a triangular speed distribution), `launch_rise`, `velocity_scale`,
+`rise_min`, `rise_max`, `drag`, `size_jitter`, `grow_rate`, three-axis
+`color_min`/`color_max`, `blue_from` (`red`, `green`, or `independent`), and
+`block_light` (0–15). Size starts between the profile's `start_size` and
+`end_size`, multiplied by a uniformly sampled size factor. The billboard
+grows to that size over the first `1/grow_rate` of its lifetime and keeps
+its opacity until expiry. It cannot combine with the other motion modes.
 
 Standalone item definitions may use `minecraft:special` with a
 `moddedmc:layered_shield` renderer. Its base is an ordinary item model that
@@ -89,6 +146,16 @@ the current synchronized stack, so a charge update needs no presentation
 component or additional packet. Unregistered items retain their normal bars;
 existing armor air bars retain precedence. The gauge is visual only and
 does not authorize any item transfer or change server-side storage.
+
+## Alternate item-display poses
+
+Fixed transient item displays may also carry `moddedmc:item_display_alternative`
+in their custom data (see the [ABI contract](MOD-ABI.md#item-display-alternatives-moddedmcitem_display_alternatives-v1)).
+The namespaced preference `example:custom_pose` uses the same client settings
+file `config/example-client.properties`, with `custom_pose=false` selecting
+the alternate pose. Missing settings use the server's default presentation.
+The selection replaces only the extracted render transform and model context;
+the entity and its item stack remain unchanged.
 
 ## Conditional item tooltips
 
@@ -165,7 +232,7 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00000004` | Moving block use. No extra configuration bytes. The companion uses the verified trapdoor catalog and the player-action session in play. |
 | `0x00000008` | ZIP assets. Follow the header with 20 raw SHA-1 bytes tying the companion catalogs to the vanilla ZIP offer. Mutually exclusive with hashed assets. |
 | `0x00000010` | Global pre-use ray. No extra configuration bytes. Advertised when a native mod subscribes or registers an equippable block item. The companion wraps a physical right-click in `moddedmc:player_actions` payloads `01 0b 01` (begin) and `01 0b 00` (end), and sends a native main-hand use packet on an empty-hand air miss. The server still validates every native ray; gesture boundaries prevent duplicate dispatch and native fallback after a handler or a successful equippable block placement consumes the click. |
-| `0x00000020` | Registered custom status-effect projection. The companion requests a snapshot on play join with `moddedmc:custom_effects` payload `01 00`; the host sends versioned JSON snapshots to that player at one-second intervals. Each effect includes its namespaced ID, duration ticks, amplifier, ambient, particle and icon visibility flags. The client uses `effect.<namespace>.<path>` localization and `assets/<namespace>/textures/mob_effect/<path>.png` from the accepted server pack, expires entries locally and replaces the complete list on each snapshot. |
+| `0x00000040` | Registered custom status-effect projection. The companion requests a snapshot on play join with `moddedmc:custom_effects` payload `01 00`; the host sends versioned JSON snapshots to that player at one-second intervals. Each effect includes its namespaced ID, duration ticks, amplifier, ambient, particle and icon visibility flags. The client uses `effect.<namespace>.<path>` localization and `assets/<namespace>/textures/mob_effect/<path>.png` from the accepted server pack, expires entries locally and replaces the complete list on each snapshot. An independent `01 01` request opts in to tracked-entity snapshots on `moddedmc:entity_effects`; old servers ignore it and old clients never receive this channel. Each version-1 JSON message contains `entity` (runtime ID), `uuid`, and a complete `effects` list (`id`, `duration`, `amplifier`) for that tracked living entity. Empty lists clear previous state. The host refreshes affected entities and sends only to actual subscribed tracking players; the client requires the current entity instance and UUID, expires finite effects and a 45-tick refresh lease, and clears on world changes and disconnect. Messages are bounded to 65,536 bytes and 128 effects. |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 

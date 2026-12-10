@@ -1,11 +1,19 @@
 //! Create 6.0.10's CrushingWheelBlock and CrushingWheelControllerBlockEntity.
 
+use std::sync::OnceLock;
+
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
-    entities::{ENTITY_ALIVE, ENTITY_ITEM, Entity, EntityChange, SET_MOTION},
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    content::{
+        self, Block, BlockUpdate, Content, ContentEvent, Difficulty, ShapeBox, State, World,
+    },
+    entities::{
+        self, ENTITY_ALIVE, ENTITY_ITEM, ENTITY_PLAYER, ENTITY_SNEAKING, Entity, EntityChange,
+        SET_MOTION, StuckMovement,
+    },
     items::Item,
+    mobs::{self, Mobs},
 };
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +31,19 @@ const DOWN: u8 = 0;
 const UP: u8 = 1;
 const SLOTS: usize = 32;
 const NO_RECIPE_TIME: f32 = 100.0;
+/// CKinetics `crushingDamage` default.
+const CRUSHING_DAMAGE: f32 = 4.0;
+const CRUSH: &str = "create:crush";
+const CREATIVE: i32 = 1;
+
+static MOBS: OnceLock<Mobs> = OnceLock::new();
+static STUCK: OnceLock<StuckMovement> = OnceLock::new();
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let _ = MOBS.set(mobs::require()?);
+    let _ = STUCK.set(entities::require_stuck_movement()?);
+    Ok(())
+}
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let props = AXES.map(|axis| format!("axis={axis}"));
@@ -298,6 +319,51 @@ impl Controller {
         }
     }
 
+    /// The non-item branch of `CrushingWheelControllerBlockEntity.tick`.
+    fn crush_entity(
+        &self,
+        entity: Entity<'_>,
+        position: [f64; 3],
+        midpoint: [f64; 3],
+        axis: usize,
+        sign: f64,
+    ) {
+        let offset = sign as f32;
+        let sneaking = entity.flags() & ENTITY_SNEAKING != 0;
+        let pull = |i: usize| {
+            if sneaking {
+                0.0
+            } else {
+                (midpoint[i] - position[i]) / 2.0
+            }
+        };
+        let movement = f64::from((-self.speed).max(-0.5) * -offset);
+        let mut motion = [pull(0), 0.0, pull(2)];
+        motion[axis] = movement;
+        entity.change(&EntityChange {
+            mask: SET_MOTION,
+            motion,
+            ..EntityChange::default()
+        });
+        let mut out = midpoint;
+        out[axis] += f64::from(0.55f32 * offset) + f64::from(0.5f32 * offset);
+        // Create moves a living entity out before a hit that would kill it, so its drops land
+        // at the output. `hurtTime` isn't exposed; a hit it would block reports false instead.
+        let lethal = MOBS
+            .get()
+            .and_then(|mobs| mobs.health(entity))
+            .is_some_and(|(health, _)| health - CRUSHING_DAMAGE <= 0.0);
+        if lethal {
+            entity.set_position(out);
+        }
+        let hurt = entity.hurt(CRUSH, CRUSHING_DAMAGE);
+        if entity.flags() & ENTITY_ALIVE == 0 {
+            entity.set_position(out);
+        } else if lethal && !hurt {
+            entity.set_position(position);
+        }
+    }
+
     fn tick_entity(&mut self, world: World<'_>, pos: Pos, id: i32, recipes: &RecipeBook) {
         let (Some(&entities), Some(&stacks)) = (ENTITIES.get(), STACKS.get()) else {
             return;
@@ -313,6 +379,10 @@ impl Controller {
                 || (0..3).any(|i| (view.position[i] - midpoint[i]).abs() > 1.0)
             {
                 return false;
+            }
+            if view.kind & ENTITY_ITEM == 0 {
+                self.crush_entity(entity, view.position, midpoint, axis, sign);
+                return true;
             }
             if (view.position[axis] - (midpoint[axis] - 0.25)) * sign <= 0.0 {
                 let Some(item) = stacks
@@ -396,23 +466,50 @@ impl BypassCrushingWheel {
     }
 }
 
-pub fn entity_inside(kinetics: &mut Kinetics, pos: Pos, entity: Entity<'_>) {
+pub fn entity_inside(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    state: u32,
+    entity: Entity<'_>,
+) {
     let Some(controller) = kinetics.crushers.get_mut(&pos) else {
         return;
     };
-    if controller.speed == 0.0
-        || controller.occupied()
-        || entity
-            .view()
-            .is_none_or(|view| view.kind & ENTITY_ITEM == 0)
-        || entity.flags() & ENTITY_ALIVE == 0
+    check_entity_for_processing(world, controller, pos, entity);
+    if controller.processing_entity == Some(entity.id())
+        && let Some(stuck) = STUCK.get()
     {
+        let axis = usize::from(face_axis(controller.facing));
+        let multiplier = std::array::from_fn(|i| if i == axis { f64::from(0.05f32) } else { 0.25 });
+        stuck.apply(entity, state, multiplier);
+    }
+}
+
+fn check_entity_for_processing(
+    world: World<'_>,
+    controller: &mut Controller,
+    pos: Pos,
+    entity: Entity<'_>,
+) {
+    if controller.speed == 0.0 || entity.flags() & ENTITY_ALIVE == 0 {
         return;
     }
     if entity
         .data("create_crushing_wheel")
         .and_then(|bytes| fastnbt::from_bytes::<BypassCrushingWheel>(&bytes).ok())
         .is_some_and(|data| data == BypassCrushingWheel::new(pos))
+    {
+        return;
+    }
+    if controller.occupied() {
+        return;
+    }
+    if entity
+        .view()
+        .is_some_and(|view| view.kind & ENTITY_PLAYER != 0)
+        && (MOBS.get().and_then(|mobs| mobs.game_mode(entity)) == Some(CREATIVE)
+            || world.difficulty() == Some(Difficulty::Peaceful))
     {
         return;
     }

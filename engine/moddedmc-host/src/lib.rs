@@ -52,6 +52,7 @@ mod inventory_menu;
 mod item_custody;
 mod journaled_projectiles;
 mod live_stats;
+mod living_death;
 mod living_knockback;
 mod load_order;
 mod loaded_volume;
@@ -274,6 +275,7 @@ pub struct Staging<'a> {
     trade_compost: trade_compost::Registration,
     anvil: anvil::Registration,
     native_block_rules: native_block_rules::Registration,
+    living_death: Option<abi::LivingDeathObserver>,
     spawner_tick: Option<abi::SpawnerTickObserver>,
     enchantment_support: Vec<enchantments::Support>,
 }
@@ -854,6 +856,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         trade_compost,
         anvil,
         native_block_rules,
+        living_death,
         spawner_tick,
         enchantment_support,
     ) = {
@@ -928,6 +931,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             trade_compost: trade_compost::Registration::default(),
             anvil: anvil::Registration::default(),
             native_block_rules: native_block_rules::Registration::default(),
+            living_death: None,
             spawner_tick: None,
             enchantment_support: Vec::new(),
         };
@@ -999,6 +1003,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.trade_compost,
             staging.anvil,
             staging.native_block_rules,
+            staging.living_death,
             staging.spawner_tick,
             staging.enchantment_support,
         )
@@ -1098,6 +1103,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     trade_compost::commit(trade_compost);
     anvil::commit(anvil);
     native_block_rules::commit(native_block_rules);
+    living_death::commit(living_death);
     spawner_ticks::commit(spawner_tick);
     enchantments::commit(enchantment_support);
     lock(&HOST.commands).push(PendingCommands {

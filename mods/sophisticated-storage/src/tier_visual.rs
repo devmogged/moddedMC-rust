@@ -1,4 +1,4 @@
-//! The tier is a separate render layer, just as in the released chest renderer.
+//! The tier is a separate render layer, as in the released storage models.
 //! Do not allocate a new physical carrier for every tier/wood/facing combination:
 //! the saved setting is authoritative and the trim has no collision.
 use std::{
@@ -32,7 +32,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn supports(storage: &Storage) -> bool {
-    storage.family == Family::Chest
+    matches!(storage.family, Family::Chest | Family::Barrel)
 }
 
 fn model(storage: &Storage, description: &str) -> Option<String> {
@@ -43,21 +43,27 @@ fn model(storage: &Storage, description: &str) -> Option<String> {
             (name == key).then_some(value)
         })
     };
-    let shape = match property("type")? {
-        "single" => "chest",
-        "left" => "chest_left",
-        "right" => "chest_right",
-        _ => return None,
+    let shape = match storage.family {
+        Family::Barrel => "barrel",
+        Family::Chest => match property("type")? {
+            "single" => "chest",
+            "left" => "chest_left",
+            "right" => "chest_right",
+            _ => return None,
+        },
+        Family::Shulker => return None,
     };
-    let tier = match storage.slots {
-        45 => "copper",
-        54 => "iron",
-        81 => "gold",
-        108 => "diamond",
-        132 => "netherite",
-        _ => "wood",
-    };
-    let name = if tier == "wood" {
+    // Limited barrels have one to four slots regardless of their tier.
+    let id = storage.id.strip_prefix("sophisticatedstorage:")?;
+    let id = id.strip_prefix("limited_").unwrap_or(id);
+    let tier = ["copper", "iron", "gold", "diamond", "netherite"]
+        .into_iter()
+        .find(|tier| {
+            id.strip_prefix(tier)
+                .is_some_and(|rest| rest.starts_with('_'))
+        })
+        .unwrap_or("wood");
+    let name = if tier == "wood" && storage.family == Family::Chest {
         property("wood").map_or_else(|| shape.to_owned(), |wood| format!("{wood}_{shape}"))
     } else {
         shape.to_owned()

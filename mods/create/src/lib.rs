@@ -326,6 +326,7 @@ impl Mod for Create {
         let _ = COMMANDS.set(commands::require()?);
         let _ = ITEMS.set(items::require()?);
         experience_materials::require()?;
+        crusher::require()?;
         large_bells::require()?;
         linked_controller::require()?;
         toolbox::require()?;
@@ -382,6 +383,7 @@ impl Mod for Create {
         let _ = ITEM_INPUT.set(item_input);
         let _ = DISPLAYS.set(stacks::require_displays()?);
         display_model::start()?;
+        deployer::start_display_alternatives();
         belt_inventory::start()?;
         let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
         let _ = CONTAINERS.set(containers::require()?);
@@ -3645,7 +3647,7 @@ fn entity_inside(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
         .is_some_and(|(_, valid)| *valid)
     {
         with_world(world, |kinetics| {
-            crusher::entity_inside(kinetics, pos, entity)
+            crusher::entity_inside(world, kinetics, pos, state, entity)
         });
         return;
     }

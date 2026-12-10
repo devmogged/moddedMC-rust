@@ -210,6 +210,37 @@ final class RenderProbes {
         return lights;
     }
 
+    /** The actual extracted transform and model context used by the vanilla display renderer. */
+    static List<JsonObject> displayPoses(Minecraft mc, BlockPos pos, int radius, String expected)
+            throws ReflectiveOperationException {
+        List<JsonObject> poses = new ArrayList<>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Display.ItemDisplay display) || !matchesDisplayPosition(entity, pos, radius)) continue;
+            var item = display.itemRenderState();
+            if (item == null) continue;
+            var id = item.itemStack().get(DataComponents.ITEM_MODEL);
+            if (id == null || !id.toString().equals(expected)) continue;
+            var extracted = mc.getEntityRenderDispatcher().extractEntity(entity, 1f);
+            if (!(extracted instanceof ItemDisplayEntityRenderState state) || state.renderState == null
+                    || state.item.isEmpty() || hiddenDisplay(state)) continue;
+            var transform = state.renderState.transformation().get(state.interpolationProgress);
+            var q = transform.leftRotation();
+            var t = transform.translation();
+            var s = transform.scale();
+            var context = (net.minecraft.world.item.ItemDisplayContext) field(ItemStackRenderState.class,
+                    state.item, "displayContext");
+            poses.add(Wire.object("context", context.getSerializedName(),
+                    "translation", List.of(roundPose(t.x()), roundPose(t.y()), roundPose(t.z())),
+                    "rotation", List.of(roundPose(q.x()), roundPose(q.y()), roundPose(q.z()), roundPose(q.w())),
+                    "scale", List.of(roundPose(s.x()), roundPose(s.y()), roundPose(s.z()))));
+        }
+        return poses;
+    }
+
+    private static double roundPose(float value) {
+        return Math.round(value * 1_000_000d) / 1_000_000d;
+    }
+
     private static boolean hiddenDisplay(ItemDisplayEntityRenderState state) {
         try {
             var holder = Class.forName("dev.moddedmc.companion.rig.RigFrame$Holder");

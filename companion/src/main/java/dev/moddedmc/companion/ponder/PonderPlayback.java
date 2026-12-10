@@ -9,6 +9,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -30,7 +31,41 @@ final class PonderPlayback {
     /** Super Glue's outline color in Create's glue scenes. */
     private static final int GLUE = 0xB9E07F;
 
-    record Transform(int start, int ticks, Vector3f offset, Vector3f pivot, Vector3f degrees) {}
+    record Transform(int start, int ticks, Vector3f offset, Vector3f pivot, Vector3f degrees) {
+        float progress(float time) {
+            return Mth.clamp((time - start) / ticks, 0, 1);
+        }
+    }
+
+    /** Section instructions add their delta per tick. Repeated turns about the
+     * same pivot accumulate the Euler angles rather than replacing them. */
+    static PonderWire.Placement sectionPlacement(Vector3f original, Vector3f revealed,
+                                                  List<Transform> transforms, float time) {
+        if (transforms.isEmpty()) return new PonderWire.Placement(original, revealed, null, null);
+        var position = new Vector3f(revealed);
+        Map<Vector3f, Vector3f> rotations = new LinkedHashMap<>();
+        for (var transform : transforms) {
+            if (time < transform.start()) continue;
+            float progress = transform.progress(time);
+            position.fma(progress, transform.offset());
+            if (transform.degrees().lengthSquared() > 0) {
+                rotations.computeIfAbsent(transform.pivot(), p -> new Vector3f())
+                        .fma(progress, transform.degrees());
+            }
+        }
+        Quaternionf orientation = null;
+        for (var entry : rotations.entrySet()) {
+            var d = new Vector3f(entry.getValue()).mul(Mth.DEG_TO_RAD);
+            var rotation = new Quaternionf().rotateXYZ(d.x, d.y, d.z);
+            var pivot = entry.getKey();
+            position.sub(pivot).rotate(rotation).add(pivot);
+            orientation = orientation == null ? rotation : rotation.mul(orientation);
+        }
+        // The position already includes the section's orbit. Rotate local
+        // model coordinates (including wire sockets) around that position.
+        return new PonderWire.Placement(original, position, orientation,
+                orientation == null ? null : position);
+    }
 
     static final class Live {
         final int x, y, z;
@@ -43,6 +78,7 @@ final class PonderPlayback {
         final List<Transform> transforms = new ArrayList<>();
         /** `rotate_bearing` turns: start, ticks and degrees added on top of the kinetic spin. */
         final List<Transform> turns = new ArrayList<>();
+        PonderPartAnimation animation;
 
         Live(int x, int y, int z, int palette, float speed) {
             this.x = x;
@@ -116,6 +152,7 @@ final class PonderPlayback {
             live.previousAngle = live.angle;
             // Create's kinetic visuals turn 0.3 degrees per tick per RPM.
             live.angle = (live.angle + live.speed * Mth.TWO_PI / 1200f) % Mth.TWO_PI;
+            if (live.animation != null) live.animation.tick();
         }
         if (cameraStart != Integer.MIN_VALUE) {
             float progress = Math.min(1, (tick + 1 - cameraStart) / (float) CAMERA_TICKS);
@@ -168,10 +205,21 @@ final class PonderPlayback {
                 }
             }
             case "block_entity_data" -> {
-                // Only the kinetic speed is visible in playback; other data is told through text.
                 JsonObject data = json.getAsJsonObject("data");
-                if (data != null && data.has("Speed")) {
-                    for (Live live : select(json)) live.speed = data.get("Speed").getAsFloat();
+                if (data != null) {
+                    for (Live live : select(json)) {
+                        if (data.has("Speed")) live.speed = data.get("Speed").getAsFloat();
+                        if (live.animation != null) live.animation.update(data);
+                    }
+                }
+            }
+            case "animate_parts", "orient_parts", "clear_parts" -> {
+                int[] pos = PonderScene.ints(json.getAsJsonArray("pos"));
+                Live live = blocks.get(key(pos[0], pos[1], pos[2]));
+                if (live != null) {
+                    if (op.equals("animate_parts")) live.animation = PonderPartAnimation.parse(json);
+                    else if (op.equals("clear_parts")) live.animation = null;
+                    else if (live.animation != null) live.animation.orient(json);
                 }
             }
             case "rotate_bearing" -> {

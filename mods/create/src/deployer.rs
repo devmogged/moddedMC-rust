@@ -6,9 +6,10 @@ use moddedmc_api::{
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, UseBlock},
     items::Item,
-    stacks::ItemDisplay,
+    stacks::{self, ItemDisplay, ItemDisplayAlternative, ItemDisplayAlternatives},
 };
 use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 
 use crate::{
     DIRECTIONS, ITEMS, Kinetics, STACKS, StateIds, TAGS, WRENCH,
@@ -30,6 +31,15 @@ const POINTING_MODEL: &str = "create:moddedmc/parts/deployer/pointing";
 const THIRD_PERSON_RIGHT_HAND: u8 = 2;
 const FIXED_ITEM: u8 = 8;
 const HOLDING_MODEL: &str = "create:moddedmc/parts/deployer/holding";
+const CUSTOM_TOOL_POSE: &str =
+    "create_central_kitchen:render_deployer_using_item_with_custom_transform";
+static ITEM_DISPLAY_ALTERNATIVES: OnceLock<ItemDisplayAlternatives> = OnceLock::new();
+
+pub(crate) fn start_display_alternatives() {
+    if let Ok(api) = stacks::require_item_display_alternatives() {
+        let _ = ITEM_DISPLAY_ALTERNATIVES.set(api);
+    }
+}
 
 fn variants() -> impl Iterator<Item = (u8, bool, String)> {
     [true, false].into_iter().flat_map(|along_first| {
@@ -264,6 +274,7 @@ pub(crate) struct HandDisplays {
     pole: ModelDisplay,
     item: ModelDisplay,
     held: Option<Value>,
+    alternate_item: Option<(u8, bool, Vec<u8>)>,
     pose: Option<HandPose>,
 }
 
@@ -272,6 +283,7 @@ impl HandDisplays {
         if self.held != held {
             self.item.clear(world);
             self.held = held;
+            self.alternate_item = None;
         }
         let facing = usize::from(pose.facing);
         let [x, y] = [
@@ -327,12 +339,37 @@ impl HandDisplays {
             .get()
             .and_then(|stacks| stacks.info(&stack))
             .is_some_and(|info| info.block);
-        self.item.show_stack(
-            world,
-            id,
-            &stack,
-            &held_item_pose(center, pose, handheld, block),
-        );
+        let display = held_item_pose(center, pose, handheld, block);
+        if let Some(api) = ITEM_DISPLAY_ALTERNATIVES.get().filter(|_| handheld) {
+            if self
+                .alternate_item
+                .as_ref()
+                .is_none_or(|(facing, was_block, _)| *facing != pose.facing || *was_block != block)
+            {
+                let ordinary = held_item_pose(center, pose, false, block);
+                let alternative = ItemDisplayAlternative {
+                    translation: std::array::from_fn(|i| {
+                        (ordinary.position[i] - display.position[i]) as f32
+                    }),
+                    rotation: ordinary.rotation,
+                    scale: ordinary.scale,
+                    context: ordinary.context,
+                };
+                let decorated = api
+                    .decorate(&stack, CUSTOM_TOOL_POSE, &alternative)
+                    .unwrap_or_else(|| stack.clone());
+                // ModelDisplay caches the stack by item id.
+                self.item.clear(world);
+                self.alternate_item = Some((pose.facing, block, decorated));
+            }
+        } else if self.alternate_item.take().is_some() {
+            self.item.clear(world);
+        }
+        let visual_stack = self
+            .alternate_item
+            .as_ref()
+            .map_or(&stack, |(_, _, bytes)| bytes);
+        self.item.show_stack(world, id, visual_stack, &display);
     }
 
     pub(crate) fn clear(&mut self, world: World<'_>) {
