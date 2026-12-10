@@ -92,3 +92,27 @@ jobs:
             cargo test @scope
           }
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+      # Validation-only W7 branch: host and API trees must match the already
+      # built server. Package just Storage; do not merge this workflow change.
+      - name: Package Storage and record exact artifact identities
+        if: inputs.crate == 'sophisticated-storage' && !inputs.engine
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'storage-preview'
+          & ./scripts/pack-mod.ps1 -Crate sophisticated-storage -OutDir "$out/mods"
+          $source = git rev-parse HEAD
+          $tree = git rev-parse 'HEAD^{tree}'
+          $engine = git rev-parse HEAD:engine/pumpkin
+          $engineTree = git rev-parse HEAD:engine
+          $apiTree = git rev-parse HEAD:api
+          $files = @('mods/sophisticated-storage.mmc') | ForEach-Object {
+            $file = Get-Item -LiteralPath (Join-Path $out $_)
+            @{ path = $_; bytes = $file.Length; sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash }
+          }
+          @{ source = $source; tree = $tree; engine = $engine; engine_tree = $engineTree; api_tree = $apiTree; files = @($files) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$out/manifest.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.crate == 'sophisticated-storage' && !inputs.engine
+        with:
+          name: w7-storage-preview-${{ github.sha }}
+          path: ${{ runner.temp }}/storage-preview
+          retention-days: 5
+          if-no-files-found: error
