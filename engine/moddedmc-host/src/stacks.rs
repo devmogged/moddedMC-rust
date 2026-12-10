@@ -817,7 +817,7 @@ enum PlacedGround<'a> {
 }
 
 impl PlacedGround<'_> {
-    fn world(&self) -> &World {
+    const fn world(&self) -> &World {
         match self {
             Self::Single { world, .. } | Self::Multi { world, .. } => world,
         }
