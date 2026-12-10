@@ -1,0 +1,58 @@
+# The configured horizontal and vertical shapes must use exact placement, tier bounds and reverse recipes.
+mods target\mods\sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-compacting-shapes/compacting.json sophisticated-storage/compacting.json
+datapack tests/fixtures/sophisticated-storage-compacting-shapes/datapack storage-shapes
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 100 1025 sophisticatedstorage:barrel[facing=north]
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:compacting_upgrade
+bot hotbar 0
+bot use 1025 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compacting_upgrade"}]
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+wait 1
+bot inventory-click 40 left
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b}}}}]}
+bot inventory-close
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:advanced_compacting_upgrade
+wait 1
+bot use 1027 100 1025 north
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_compacting_upgrade"}]
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd setblock 1027 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:flint 5
+cmd item replace block 1025 101 1025 container.1 with minecraft:feather 5
+cmd item replace block 1025 101 1025 container.2 with minecraft:blaze_powder 3
+cmd item replace block 1025 101 1025 container.3 with minecraft:rotten_flesh 4
+cmd item replace block 1027 101 1025 container.0 with minecraft:blaze_powder 7
+await-cmd 20 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{id:"minecraft:nautilus_shell",count:2},{id:"minecraft:flint",count:1},{id:"minecraft:prismarine_crystals",count:2},{id:"minecraft:feather",count:1},{id:"minecraft:blaze_powder",count:3},{id:"minecraft:rotten_flesh",count:4}]}
+await-cmd 5 ^Found no elements matching Items && data get block 1025 100 1025 Items[{id:"minecraft:heart_of_the_sea"}]
+await-cmd 5 ^Found no elements matching Items && data get block 1025 100 1025 Items[{id:"minecraft:spider_eye"}]
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 {Items:[{id:"minecraft:phantom_membrane",count:2},{id:"minecraft:blaze_powder",count:1}]}
+reject panicked
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{id:"minecraft:nautilus_shell",count:2},{id:"minecraft:flint",count:1},{id:"minecraft:prismarine_crystals",count:2},{id:"minecraft:feather",count:1},{id:"minecraft:blaze_powder",count:3},{id:"minecraft:rotten_flesh",count:4}]}
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {Items:[{id:"minecraft:phantom_membrane",count:2},{id:"minecraft:blaze_powder",count:1}]}
+cmd item replace block 1025 101 1025 container.0 with minecraft:flint 1
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 Items[{id:"minecraft:nautilus_shell",count:3}]
+await-cmd 5 ^Found no elements matching Items && data get block 1025 100 1025 Items[{id:"minecraft:flint"}]
+reject panicked
+stop

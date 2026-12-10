@@ -1,0 +1,76 @@
+# UtilityRecipesModule master toggle: leave variant blocks available while disabling recipes and rules.
+config-file ../fixtures/quark-utility-gates/module-off.json quark/utility-recipes.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+wait 1
+cmd recipe give tester quark:tweaks/crafting/utility/bent/bread
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/axe
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/bone_meal_utility
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/charcoal_to_black_dye
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/brain_to_pink
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_hopper
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_sticks
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_acacia_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/dispenser_bow
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_minecarft_tweaked
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/repeater
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/acacia_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/blasting/raw_copper_block_blast
+await 5 Unknown recipe
+cmd give tester quark:oak_chest
+await 5 Gave 1
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+wait 1
+cmd recipe give tester quark:tweaks/crafting/utility/bent/bread
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/axe
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/bone_meal_utility
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/charcoal_to_black_dye
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/brain_to_pink
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_hopper
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_sticks
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_acacia_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/dispenser_bow
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_minecarft_tweaked
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/repeater
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/acacia_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/blasting/raw_copper_block_blast
+await 5 Unknown recipe
+cmd give tester quark:oak_chest
+await 5 Gave 1
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop

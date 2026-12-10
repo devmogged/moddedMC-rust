@@ -1,0 +1,342 @@
+# Quark 4.1-489: RawMetalBricksModule off removes every affected item, recipe and advancement, including utility cooking, without disabling vanilla raw-block cooking.
+config-file ../fixtures/quark-utility-gates/module-off.json quark/raw-metal-bricks.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+wait 1
+cmd give tester quark:raw_copper_bricks
+await 5 Unknown item
+cmd give tester quark:raw_copper_bricks_slab
+await 5 Unknown item
+cmd give tester quark:raw_copper_bricks_stairs
+await 5 Unknown item
+cmd give tester quark:raw_copper_bricks_wall
+await 5 Unknown item
+cmd give tester quark:raw_copper_bricks_vertical_slab
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/raw_copper_bricks
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_copper_bricks
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/raw_copper_bricks_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_copper_bricks_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/slabs/raw_copper_bricks_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/slabs/raw_copper_bricks_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/stairs/raw_copper_bricks_stairs
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/stairs/raw_copper_bricks_stairs
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/walls/raw_copper_bricks_wall
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/walls/raw_copper_bricks_wall
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_copper_bricks_vertical_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_copper_bricks_vertical_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_copper_bricks_vertical_slab_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_copper_bricks_vertical_slab_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/stonecutting/slabs/raw_copper_bricks_slab_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/stairs/raw_copper_bricks_stairs_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/walls/raw_copper_bricks_wall_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_copper_bricks_smelt
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_copper_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_copper_bricks_blast
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/blasting/raw_copper_block_blast
+await 5 Unlocked 1 recipe
+cmd give tester quark:raw_gold_bricks
+await 5 Unknown item
+cmd give tester quark:raw_gold_bricks_slab
+await 5 Unknown item
+cmd give tester quark:raw_gold_bricks_stairs
+await 5 Unknown item
+cmd give tester quark:raw_gold_bricks_wall
+await 5 Unknown item
+cmd give tester quark:raw_gold_bricks_vertical_slab
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/raw_gold_bricks
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_gold_bricks
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/raw_gold_bricks_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_gold_bricks_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/slabs/raw_gold_bricks_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/slabs/raw_gold_bricks_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/stairs/raw_gold_bricks_stairs
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/stairs/raw_gold_bricks_stairs
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/walls/raw_gold_bricks_wall
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/walls/raw_gold_bricks_wall
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_gold_bricks_vertical_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_gold_bricks_vertical_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_gold_bricks_vertical_slab_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_gold_bricks_vertical_slab_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/stonecutting/slabs/raw_gold_bricks_slab_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/stairs/raw_gold_bricks_stairs_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/walls/raw_gold_bricks_wall_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_gold_bricks_smelt
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_gold_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_gold_bricks_blast
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/blasting/raw_gold_block_blast
+await 5 Unlocked 1 recipe
+cmd give tester quark:raw_iron_bricks
+await 5 Unknown item
+cmd give tester quark:raw_iron_bricks_slab
+await 5 Unknown item
+cmd give tester quark:raw_iron_bricks_stairs
+await 5 Unknown item
+cmd give tester quark:raw_iron_bricks_wall
+await 5 Unknown item
+cmd give tester quark:raw_iron_bricks_vertical_slab
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/raw_iron_bricks
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_iron_bricks
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/raw_iron_bricks_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_iron_bricks_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/slabs/raw_iron_bricks_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/slabs/raw_iron_bricks_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/stairs/raw_iron_bricks_stairs
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/stairs/raw_iron_bricks_stairs
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/walls/raw_iron_bricks_wall
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/walls/raw_iron_bricks_wall
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_iron_bricks_vertical_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_iron_bricks_vertical_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_iron_bricks_vertical_slab_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_iron_bricks_vertical_slab_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/stonecutting/slabs/raw_iron_bricks_slab_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/stairs/raw_iron_bricks_stairs_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/walls/raw_iron_bricks_wall_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_iron_bricks_smelt
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_iron_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_iron_bricks_blast
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/blasting/raw_iron_block_blast
+await 5 Unlocked 1 recipe
+cmd give tester quark:granite_bricks
+await 5 Gave 1
+cmd give tester quark:granite_bricks_vertical_slab
+await 5 Gave 1
+cmd save-all flush
+await 10 Saved the game
+reject (?i)panicked|failed to register|carrier slots exhausted
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+wait 1
+cmd give tester quark:raw_copper_bricks
+await 5 Unknown item
+cmd give tester quark:raw_copper_bricks_slab
+await 5 Unknown item
+cmd give tester quark:raw_copper_bricks_stairs
+await 5 Unknown item
+cmd give tester quark:raw_copper_bricks_wall
+await 5 Unknown item
+cmd give tester quark:raw_copper_bricks_vertical_slab
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/raw_copper_bricks
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_copper_bricks
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/raw_copper_bricks_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_copper_bricks_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/slabs/raw_copper_bricks_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/slabs/raw_copper_bricks_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/stairs/raw_copper_bricks_stairs
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/stairs/raw_copper_bricks_stairs
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/walls/raw_copper_bricks_wall
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/walls/raw_copper_bricks_wall
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_copper_bricks_vertical_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_copper_bricks_vertical_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_copper_bricks_vertical_slab_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_copper_bricks_vertical_slab_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/stonecutting/slabs/raw_copper_bricks_slab_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/stairs/raw_copper_bricks_stairs_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/walls/raw_copper_bricks_wall_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_copper_bricks_smelt
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_copper_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_copper_bricks_blast
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/blasting/raw_copper_block_blast
+await 5 Unlocked 1 recipe
+cmd give tester quark:raw_gold_bricks
+await 5 Unknown item
+cmd give tester quark:raw_gold_bricks_slab
+await 5 Unknown item
+cmd give tester quark:raw_gold_bricks_stairs
+await 5 Unknown item
+cmd give tester quark:raw_gold_bricks_wall
+await 5 Unknown item
+cmd give tester quark:raw_gold_bricks_vertical_slab
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/raw_gold_bricks
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_gold_bricks
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/raw_gold_bricks_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_gold_bricks_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/slabs/raw_gold_bricks_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/slabs/raw_gold_bricks_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/stairs/raw_gold_bricks_stairs
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/stairs/raw_gold_bricks_stairs
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/walls/raw_gold_bricks_wall
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/walls/raw_gold_bricks_wall
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_gold_bricks_vertical_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_gold_bricks_vertical_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_gold_bricks_vertical_slab_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_gold_bricks_vertical_slab_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/stonecutting/slabs/raw_gold_bricks_slab_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/stairs/raw_gold_bricks_stairs_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/walls/raw_gold_bricks_wall_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_gold_bricks_smelt
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_gold_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_gold_bricks_blast
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/blasting/raw_gold_block_blast
+await 5 Unlocked 1 recipe
+cmd give tester quark:raw_iron_bricks
+await 5 Unknown item
+cmd give tester quark:raw_iron_bricks_slab
+await 5 Unknown item
+cmd give tester quark:raw_iron_bricks_stairs
+await 5 Unknown item
+cmd give tester quark:raw_iron_bricks_wall
+await 5 Unknown item
+cmd give tester quark:raw_iron_bricks_vertical_slab
+await 5 Unknown item
+cmd recipe give tester quark:building/crafting/raw_iron_bricks
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_iron_bricks
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/raw_iron_bricks_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/raw_iron_bricks_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/slabs/raw_iron_bricks_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/slabs/raw_iron_bricks_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/stairs/raw_iron_bricks_stairs
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/stairs/raw_iron_bricks_stairs
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/walls/raw_iron_bricks_wall
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/walls/raw_iron_bricks_wall
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_iron_bricks_vertical_slab
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_iron_bricks_vertical_slab
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/vertslabs/raw_iron_bricks_vertical_slab_revert
+await 5 Unknown recipe
+cmd advancement grant tester only quark:recipes/building_blocks/building/crafting/vertslabs/raw_iron_bricks_vertical_slab_revert
+await 5 Unknown advancement
+cmd recipe give tester quark:building/stonecutting/slabs/raw_iron_bricks_slab_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/stairs/raw_iron_bricks_stairs_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:building/stonecutting/walls/raw_iron_bricks_wall_stonecutter
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_iron_bricks_smelt
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/smelting/raw_iron_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_iron_bricks_blast
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/blasting/raw_iron_block_blast
+await 5 Unlocked 1 recipe
+cmd give tester quark:granite_bricks
+await 5 Gave 1
+cmd give tester quark:granite_bricks_vertical_slab
+await 5 Gave 1
+cmd save-all flush
+await 10 Saved the game
+reject (?i)panicked|failed to register|carrier slots exhausted
+bot quit
+stop
