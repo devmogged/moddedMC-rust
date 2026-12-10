@@ -56,11 +56,11 @@ in rain; the carrier remains selectable without collision or a second static mod
 Integration evidence on engine `04da0e1ad` (combining mmc-engine #179 and #180),
 server SHA-256 `1AA558450B25E1A4BB8DD77D6E5205C27DC178888F0087FD6E025CF12C26747C`,
 Quark archive SHA-256 `E8B8A12A31E0AF0B44566EC20BEDF807D862BD2284D445E7D0506D993BA44412`:
-66 Quark unit tests passed and strict Clippy passed. All twelve headless
+66 Quark unit tests passed and strict Clippy passed. All thirteen headless
 scenarios (acquisition, custom band, disabled, lifetime, placement, recollection,
 replacement, physical, placement crash, replacement crash, contended recollection,
-modded replacement)
-passed. The two crash scenarios terminate the process before and after the
+modded replacement, acquisition crash)
+passed. The three crash scenarios terminate the process before and after the
 durable transfer commit and twice before journal retirement. Recovered placement
 keeps the marked offhand stack with one debit, the complete cloud lifetime,
 and exactly one overflow glass bottle; expiry creates no second drop. Recovered
@@ -74,6 +74,11 @@ face; both replace the original cloud, leave the neighboring cell empty, debit
 exactly one block and bottle per interaction, and persist the log's X axis.
 The acquisition fixture verifies exact server-side boundary
 heights with manual bot physics and fences each rejected use on the same connection.
+The acquisition crash scenario recovers a full-inventory offhand exchange:
+before commit both marked bottles remain and no cloud drops; after commit and
+two interrupted recoveries, one marked bottle and all 2304 cobblestone remain,
+with exactly one dropped bottled cloud. Another restart preserves the same
+inventory and single output entity.
 The three real Java 26.3
 client scenarios passed using the existing verified ZIP transport: interaction
 76/76, weather/lifetime 31/31 and acquisition 36/36. Screenshots and client

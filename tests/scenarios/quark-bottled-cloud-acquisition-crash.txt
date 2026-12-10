@@ -1,0 +1,95 @@
+# Ordinary native bottle use must retain the exact surviving stack and
+# publish one cloud when the player has no room, even through process loss.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 112
+await-cmd 30 ^Test passed$ && execute if loaded 130 193 126
+cmd fill 129 192 125 131 192 127 minecraft:stone
+cmd fill 129 193 125 131 199 127 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd tp tester 130.5 193 126.5 0 -45
+await 10 \[bot\] teleported to
+cmd tick freeze
+cmd clear tester
+cmd give tester minecraft:cobblestone 2304
+cmd item replace entity tester weapon.offhand with minecraft:glass_bottle[minecraft:custom_data={BottleMarker:42}] 2
+await-cmd 10 following entity data: 42$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".BottleMarker
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+
+start-crash host_before_transfer_commit
+cmd tick freeze
+cmd forceload add 128 112
+await-cmd 30 ^Test passed$ && execute if loaded 130 193 126
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+bot look 0 -45
+bot use-item off
+await-crash 60
+expect injected process termination at host_before_transfer_commit
+
+start-crash host_after_transfer_commit
+cmd tick freeze
+cmd forceload add 128 112
+await-cmd 30 ^Test passed$ && execute if loaded 130 193 126
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 10 following entity data: 42$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".BottleMarker
+await-cmd 10 Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+await-cmd 10 ^Test passed$ && execute positioned 130 193 126 unless entity @e[type=minecraft:item,distance=..8]
+bot physics manual
+bot look 0 -45
+bot use-item off
+await-crash 60
+expect injected process termination at host_after_transfer_commit
+
+recover-crash host_before_transfer_retirement
+await-crash 60
+expect injected process termination at host_before_transfer_retirement
+recover-crash host_before_transfer_retirement
+await-crash 60
+expect injected process termination at host_before_transfer_retirement
+
+start
+cmd tick freeze
+cmd forceload add 128 112
+await-cmd 30 ^Test passed$ && execute if loaded 130 193 126
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 following entity data: "minecraft:glass_bottle"$ && data get entity tester Inventory[{Slot:-106b}].id
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 10 following entity data: 42$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".BottleMarker
+await-cmd 10 Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 193 126 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 193 126 if entity @e[type=minecraft:item,distance=..8]
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd tick freeze
+cmd forceload add 128 112
+await-cmd 30 ^Test passed$ && execute if loaded 130 193 126
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 10 following entity data: 42$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".BottleMarker
+await-cmd 10 Found 2304 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 193 126 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 193 126 if entity @e[type=minecraft:item,distance=..8]
+bot quit
+reject (?i)panicked|trapped
+stop
