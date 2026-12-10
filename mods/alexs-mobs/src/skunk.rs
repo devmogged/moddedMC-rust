@@ -211,7 +211,13 @@ fn spray(world: World<'_>, mob: Entity<'_>, v: abi::EntityView) {
     });
     let (min, max) = spray_bounds(eye, end);
     let active = fx.active_effects(mob).unwrap_or_default();
-    for id in es.entities_matching(world, min, max, mob.id(), 0) {
+    for id in es.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         es.with_entity(world, id, |target| {
             if m.kind(target) == Some(KIND)
                 || target.flags() & entities::ENTITY_ALIVE == 0

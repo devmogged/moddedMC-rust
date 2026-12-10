@@ -511,7 +511,13 @@ fn find_target(world: World<'_>, mob: Entity<'_>, chorusling: bool) -> Option<(i
     let min = origin.map(|axis| axis - follow_range);
     let max = origin.map(|axis| axis + follow_range);
     let nearby = entities
-        .entities_matching(world, min, max, mob.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| is_target(world, id, chorusling));
     let selected = preferred_target(
@@ -669,7 +675,13 @@ fn watch_player(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let min = origin.map(|axis| axis - WATCH_RANGE);
     let max = origin.map(|axis| axis + WATCH_RANGE);
     let players = entities
-        .entities_matching(world, min, max, mob.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             entities.with_entity(world, id, |entity| {

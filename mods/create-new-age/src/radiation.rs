@@ -59,7 +59,13 @@ pub(crate) fn pulse(content: Content, world: World<'_>, pos: Pos, range: i32) {
     let block = [pos.x, pos.y, pos.z];
     let min = block.map(|v| f64::from(v) - f64::from(range));
     let max = block.map(|v| f64::from(v) + 1.0 + f64::from(range));
-    for id in entities.entities_matching(world, min, max, -1, 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        -1,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         entities.with_entity(world, id, |entity| {
             if entity.flags() & ENTITY_ALIVE == 0 {
                 return;

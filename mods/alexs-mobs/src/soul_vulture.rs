@@ -388,7 +388,8 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
                 [x - range, y - range, z - range],
                 [x + range, y + range, z + range],
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 let Some(Some((p, d, uuid))) = e.with_entity(world, id, |target| {
                     let p = priority(target.registry_id())?;
@@ -615,7 +616,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             [x - 20., y - 20., z - 20.],
             [x + 20., y + 20., z + 20.],
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             if let Some(Some(p)) = e.with_entity(world, id, |t| {
                 (t.registry_id() == "minecraft:player")

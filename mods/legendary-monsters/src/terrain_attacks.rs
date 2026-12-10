@@ -352,7 +352,13 @@ fn tick_shockwave(event: &Event<'_>, fire: Fire) {
             _ if skeloraptor => 4.0,
             _ => 17.0,
         };
-        for id in entities.entities_matching(world, min, max, owner, 0) {
+        for id in entities.entities_matching(
+            world,
+            min,
+            max,
+            owner,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        ) {
             entities.with_entity(world, id, |victim| {
                 if living(victim)
                     && !mobs.allied(source, victim)
@@ -431,7 +437,13 @@ fn tick_ground_attack(event: &Event<'_>, fire: Fire) {
     let owner = mobs.by_uuid(world, &fire.owner);
     let min = [body.min[0] - 0.2, body.min[1], body.min[2] - 0.2];
     let max = [body.max[0] + 0.2, body.max[1], body.max[2] + 0.2];
-    for id in entities.entities_matching(world, min, max, actor.id(), 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        actor.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         if owner == Some(id) {
             continue;
         }
@@ -515,7 +527,13 @@ fn breathe(world: World<'_>, source: Entity<'_>, view: EntityView, age: u8) {
     }
     let min = from.map(|axis| axis - BREATH_RANGE);
     let max = from.map(|axis| axis + BREATH_RANGE);
-    for id in entities.entities_matching(world, min, max, source.id(), 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        source.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         entities.with_entity(world, id, |victim| {
             let Some(body) = victim.body() else { return };
             let Some(view) = victim.view() else { return };

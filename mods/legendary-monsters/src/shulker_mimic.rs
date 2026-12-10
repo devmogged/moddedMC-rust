@@ -706,7 +706,13 @@ fn front_targets(
         body.max[1] + height,
         body.max[2] + padding + z.max(0.0),
     ];
-    entities.entities_matching(world, min, max, mob.id(), 0)
+    entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    )
 }
 
 fn front_hit(
@@ -794,7 +800,13 @@ fn repel_wave(world: World<'_>, mob: Entity<'_>, own: EntityView, radius: f64) {
         );
         let min = [px - 0.5, y - 1.0, pz - 0.5];
         let max = [px + 0.5, y + 4.0, pz + 0.5];
-        for id in entities.entities_matching(world, min, max, mob.id(), 0) {
+        for id in entities.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        ) {
             entities.with_entity(world, id, |actor| {
                 let Some(view) = actor.view() else { return };
                 if view.kind & ENTITY_LIVING == 0 || mobs.allied(mob, actor) {

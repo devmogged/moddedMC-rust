@@ -243,7 +243,7 @@ fn choose_target(world: World<'_>, e: Entity<'_>, s: &mut State) {
             v.position.map(|x| x - range),
             v.position.map(|x| x + range),
             e.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -345,7 +345,7 @@ fn attack_hit(world: World<'_>, e: Entity<'_>, animation: Animation, target: i32
             body.min.map(|x| x - 2.),
             body.max.map(|x| x + 2.),
             e.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             if es.with_entity(world, id, |other| {
                 other

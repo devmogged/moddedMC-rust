@@ -719,11 +719,16 @@ fn reload_ray(world: World<'_>, player: Entity<'_>, req: &Request) {
 }
 
 pub(super) fn tick(world: World<'_>) {
-    let requests = PENDING
+    let Some(requests) = PENDING
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&world.id())
-        .unwrap_or_default();
+    else {
+        return;
+    };
+    if requests.is_empty() {
+        return;
+    }
     let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
         return;
     };
