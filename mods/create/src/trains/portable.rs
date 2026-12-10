@@ -15,7 +15,7 @@ use moddedmc_api::{
 use super::{
     carriage::{Carriage, Train},
     curve_target, driving, graph, railway, runtime, station,
-    targeting::{Selection, coords, directed_edge, front_from_yaw, locate, pos, sound, state_at},
+    targeting::{Selection, coords, directed_edge, front_from_yaw, pos, sound, state_at},
     travelling_point::{TravellingPoint, select_edge},
 };
 use crate::{collider::Collider, contraption::StructureTransform, display_model::ModelDisplay};
@@ -143,19 +143,30 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> Op
     let player = context.player.filter(|player| player.may_build())?;
     let position = context.position;
     let (shape, _) = runtime::track_state(content, state_at(world, position)?)?;
+    // HandcarItem.withGraphLocation rejects direct placement on a junction.
+    // Explicit curve targets still resolve their own edge below.
+    let [axis] = shape.axes() else {
+        context.action_bar("Targeted track cannot be an intersection");
+        if let Some(effects) = crate::EFFECTS.get() {
+            effects.play_sound(
+                world,
+                coords(position).map(|axis| f64::from(axis) + 0.5),
+                "create:deny",
+                SOUND_BLOCKS,
+                0.5,
+                1.0,
+            );
+        }
+        return Some(UseResult::Fail);
+    };
     let yaw = player.view()?.yaw;
-    let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
-    let axis = shape.axes().iter().max_by(|a, b| {
-        let alignment = |axis: &super::math::Vec3| (-sin * axis.x + cos * axis.z).abs();
-        alignment(a).total_cmp(&alignment(b))
-    })?;
     let selection = Selection {
         dimension: world.dimension_id()?.to_owned(),
         target: coords(position),
         front: front_from_yaw(*axis, yaw),
         curve: None,
     };
-    if place(world, content, player, definition, selection, Some(*axis)).is_none() {
+    if place(world, content, player, definition, selection).is_none() {
         return Some(UseResult::Fail);
     }
     if !context.creative {
@@ -171,9 +182,7 @@ pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> Option<It
         return None;
     }
     let selection = curve_target::pick(context.world, player, context.creative)?;
-    if place(context.world, content, player, definition, selection, None).is_some()
-        && !context.creative
-    {
+    if place(context.world, content, player, definition, selection).is_some() && !context.creative {
         context.stack.shrink(1);
     }
     Some(ItemUseResult::Handled)
@@ -185,15 +194,10 @@ fn place(
     player: Entity<'_>,
     definition: &Definition,
     selection: Selection,
-    axis: Option<super::math::Vec3>,
 ) -> Option<()> {
     crate::with_world(world, |kinetics| {
         let network = railway::read(&world).ok()?;
-        let (edge, offset) = if let Some(axis) = axis {
-            locate(&network, &selection, axis)?
-        } else {
-            directed_edge(&network, world, content, &selection)?
-        };
+        let (edge, offset) = directed_edge(&network, world, content, &selection)?;
         if !definition.can_use(content, edge) {
             return None;
         }
