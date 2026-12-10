@@ -103,8 +103,8 @@ pub fn dispatch(
                     ctx: ptr::from_mut(&mut drops).cast(),
                     put: put_drop,
                 },
-            );
-        }
+            )
+        };
         if drops.invalid {
             tracing::warn!("moddedmc: rejected invalid living-death drop batch");
             continue;

@@ -11204,6 +11204,7 @@ pub const LIVING_DEATH: &str = "moddedmc:living_death";
 pub type LivingDeathObserver =
     unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, EntityRef, Str, Sink);
 
+/// Optional v1 table for native living-death observers.
 #[repr(C)]
 pub struct LivingDeathV1 {
     pub size: usize,
