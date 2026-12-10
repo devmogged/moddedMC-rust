@@ -424,22 +424,25 @@ public final class ManagedRecipeBook {
         void clearGhost(int slot) {
             if (data != null && Arrays.stream(data.inputs).anyMatch(i -> i == slot)) ghost = null;
         }
-        void ghostAndTooltips(GuiGraphicsExtractor graphics, int mx, int my, CompoundTag state) {
-            if (hideMenu()) return;
+        boolean ghostAndTooltips(GuiGraphicsExtractor graphics, int mx, int my, CompoundTag state) {
+            if (hideMenu()) return false;
+            boolean tooltip = false;
             var recipe=entry(ghost);
             if (visible() && recipe!=null) {
                 for (int i=0;i<recipe.ingredients.size();i++) {
                     var alternatives=recipe.ingredients.get(i);
-                    if(!alternatives.isEmpty()) drawGhost(graphics,menu.getSlot(data.inputs[i]),
+                    if(!alternatives.isEmpty()) tooltip |= drawGhost(graphics,menu.getSlot(data.inputs[i]),
                             alternatives.get((ticks/30)%alternatives.size()),mx,my);
                 }
-                if (!recipe.result.isEmpty()) drawGhost(graphics,menu.getSlot(data.resultSlot),recipe.result,mx,my);
+                if (!recipe.result.isEmpty()) tooltip |= drawGhost(graphics,menu.getSlot(data.resultSlot),recipe.result,mx,my);
                 if(data.containerSlot!=null && !recipe.container.isEmpty())
-                    drawGhost(graphics,menu.getSlot(data.containerSlot),recipe.container,mx,my);
+                    tooltip |= drawGhost(graphics,menu.getSlot(data.containerSlot),recipe.container,mx,my);
             }
-            if(layout.heat!=null && hit(mx,my,left+layout.heat.x,top+layout.heat.y,layout.heat.width,layout.heat.height))
+            if(layout.heat!=null && hit(mx,my,left+layout.heat.x,top+layout.heat.y,layout.heat.width,layout.heat.height)) {
                 graphics.setTooltipForNextFrame(Component.translatable(state.getIntOr(layout.heat.flag,0)!=0
                         ? layout.heat.heated : layout.heat.cold),mx,my);
+                return true;
+            }
             if(layout.meal!=null && menu.getCarried().isEmpty()) {
                 var slot=menu.getSlot(layout.meal.slot);
                 if(slot.hasItem() && hit(mx,my,left+slot.x,top+slot.y,16,16)) {
@@ -454,16 +457,20 @@ public final class ManagedRecipeBook {
                         lines.add(Component.translatable(layout.meal.label,name).withStyle(ChatFormatting.GRAY));
                     }
                     graphics.setComponentTooltipForNextFrame(font,lines,mx,my);
+                    return true;
                 }
             }
+            return tooltip;
         }
-        private void drawGhost(GuiGraphicsExtractor graphics, Slot slot, ItemStack stack, int mx, int my) {
-            if(slot.hasItem()) return;
+        private boolean drawGhost(GuiGraphicsExtractor graphics, Slot slot, ItemStack stack, int mx, int my) {
+            if(slot.hasItem()) return false;
             int sx=left+slot.x, sy=top+slot.y;
             graphics.fill(sx,sy,sx+16,sy+16,0x30ff0000);
             graphics.fakeItem(stack,sx,sy);
             graphics.fill(sx,sy,sx+16,sy+16,0x30ffffff);
-            if(hit(mx,my,sx,sy,16,16)) graphics.setTooltipForNextFrame(font,stack,mx,my);
+            if(!hit(mx,my,sx,sy,16,16)) return false;
+            graphics.setTooltipForNextFrame(font,stack,mx,my);
+            return true;
         }
         private static void sprite(GuiGraphicsExtractor graphics, String path, int x,int y,int w,int h) {
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, Identifier.withDefaultNamespace(path),x,y,w,h);

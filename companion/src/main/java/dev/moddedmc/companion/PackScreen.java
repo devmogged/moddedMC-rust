@@ -161,8 +161,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     @Override protected void extractTooltip(GuiGraphicsExtractor graphics, int mx, int my) {
+        if (recipeBook != null && recipeBook.ghostAndTooltips(graphics, mx, my, state())) return;
         if (recipeBook == null || !recipeBook.hideMenu()) super.extractTooltip(graphics, mx, my);
-        if (recipeBook != null) recipeBook.ghostAndTooltips(graphics, mx, my, state());
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
