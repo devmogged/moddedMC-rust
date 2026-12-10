@@ -80,6 +80,7 @@ impl Mod for SophisticatedStorage {
         upgrade_limits::configure();
         shulkers::configure();
         filters::configure();
+        compacting::configure();
         voiding::configure();
         let content = content::require()?;
         moddedmc_api::block_physics::require()?.require_state_predicates()?;
