@@ -1,0 +1,82 @@
+# Open either half of the shared storage and observe pickup into both slots.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-paired-ground/storage-slots.json sophisticated-storage/storage-slots.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:iron_chest[facing=north,type=left,waterlogged=false]
+cmd setblock 1 149 0 sophisticatedstorage:iron_chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:63},{Slot:1b,id:"minecraft:stone",count:64}]}
+cmd data merge block 1 149 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:63},{Slot:1b,id:"minecraft:stone",count:64}]}
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,149.5,0.1]}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:magnet_upgrade
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade"}]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:filter_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b,direction:"input",filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}]
+client-step 16 use {"ticks":1}
+cmd execute if data block 1 149 0 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:filter_upgrade"}]
+expect Test passed
+cmd summon minecraft:item 2.5 149.25 0.5 {Item:{id:"minecraft:iron_ingot",count:2},PickupDelay:2000s,NoGravity:1b,Tags:["pair_client_accepted"]}
+cmd summon minecraft:item 2.5 149.25 1.5 {Item:{id:"minecraft:diamond",count:3},PickupDelay:2000s,NoGravity:1b,Tags:["pair_client_rejected"]}
+client-step 60 wait_ticks {"ticks":50}
+cmd execute if data block 1 149 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] if data block 0 149 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] unless entity @e[type=minecraft:item,tag=pair_client_accepted] if entity @e[type=minecraft:item,tag=pair_client_rejected,nbt={Item:{id:"minecraft:diamond",count:3}}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Iron Chest"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":64}
+client screenshot {"name":"paired-ground-shared-inventory"}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/53/count","equals":64}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:64}]
+expect Test passed
+cmd data get block 0 149 0 Items[{Slot:0b}]
+expect Found no elements matching Items
+client close_screen
+cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:iron_ingot",count:4},PickupDelay:32767s,Tags:["pair_client_contact","PreventRemoteMovement"]}
+client-step 60 wait_ticks {"ticks":50}
+cmd execute if data block 1 149 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] if data block 0 149 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:4}] unless entity @e[type=minecraft:item,tag=pair_client_contact] if entity @e[type=minecraft:item,tag=pair_client_rejected]
+expect Test passed
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[1.5,149.5,0.1]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/2/count","equals":4}
+client screenshot {"name":"paired-ground-secondary-contact"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+client look_at {"pos":[0.5,149.5,0.1]}
+cmd execute if data block 1 149 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] if data block 0 149 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:4}] if entity @e[type=minecraft:item,tag=pair_client_rejected,nbt={Item:{id:"minecraft:diamond",count:3}}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":4}
+client screenshot {"name":"paired-ground-reloaded"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

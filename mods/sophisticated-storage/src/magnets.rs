@@ -11,7 +11,10 @@ use moddedmc_api::{
     entities::{self, Entities, Entity},
     player_transactions::BlockEntityEdit,
     saved_data::{self, Key, SavedData},
-    stacks::{self, GroundEntities, JournaledGroundContact, JournaledGroundPlaced},
+    stacks::{
+        self, GroundEntities, JournaledGroundContact, JournaledGroundMultiCell,
+        JournaledGroundPlaced,
+    },
 };
 
 use crate::{
@@ -39,6 +42,7 @@ struct Interfaces {
     ground: GroundEntities,
     ground_transfer: JournaledGroundPlaced,
     contact_transfer: JournaledGroundContact,
+    multi_transfer: JournaledGroundMultiCell,
     saved_data: SavedData,
     entities: Entities,
     effects: Effects,
@@ -127,6 +131,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
         ground: stacks::require_ground_entities()?,
         ground_transfer: stacks::require_journaled_ground_placed()?,
         contact_transfer: stacks::require_journaled_ground_contact()?,
+        multi_transfer: stacks::require_journaled_ground_multi_cell()?,
         saved_data,
         entities,
         effects,
@@ -230,15 +235,20 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
     let schedule = all.entry(world.id()).or_default();
     schedule.contacts.remove(&position);
     if let Some(container) = container {
-        if container.position != position {
-            schedule.magnets.remove(&position);
+        schedule.contacts.remove(&container.position);
+        if let Some((partner, _)) = &container.other {
+            schedule.contacts.remove(partner);
+            schedule.magnets.remove(partner);
         }
         let inventory = container.inventory();
         if inventory
             .as_ref()
             .is_some_and(|inventory| contact_upgrades(inventory).next().is_some())
         {
-            schedule.contacts.insert(position);
+            schedule.contacts.insert(container.position);
+            if let Some((partner, _)) = &container.other {
+                schedule.contacts.insert(*partner);
+            }
         }
         if inventory
             .as_ref()
@@ -505,68 +515,77 @@ fn collect_item(
     let stacks = API.get()?.stacks;
     let raw = stacks.entity_stack(item)?;
     let current = Container::load(world, position)?;
-    let inventory = current.inventory()?;
+    let mut inventory = current.inventory()?;
     let stack = decode_stack(&raw)?;
     if !admits(&inventory, &stack, filters::item_id(&stack)?) {
         return Some(false);
     }
     let template = crate::limited::remainder(&raw, 1)?;
     let count = stacks.info(&raw)?.count;
-    for (target, saved) in std::iter::once((current.position, &current.snapshot)).chain(
-        current
-            .other
-            .iter()
-            .map(|(position, saved)| (*position, saved)),
-    ) {
-        let mut destination = Inventory::read_storage(&saved.nbt, current.storage)?;
-        let mut stored = false;
-        let accepted = (0..count)
-            .take_while(
-                |_| match insert(current.storage, &mut destination, &template) {
-                    Some(voiding::Insertion::Stored(_)) => {
-                        stored = true;
-                        true
-                    }
-                    Some(voiding::Insertion::Voided) => true,
-                    None => false,
-                },
-            )
-            .count() as u32;
-        if accepted == 0 {
-            continue;
-        }
-        if stored {
-            compacting::on_insert(world, current.storage, &mut destination, &template, false);
-        }
-        let replacement = destination.encode()?;
-        let key = *JOURNAL.get()?;
-        let journal = journal(world, api, key)?;
-        let next = journal.checked_add(u64::from(accepted))?;
-        let cell = BlockEntityEdit {
-            position: target,
-            expected: saved,
-            replacement: &replacement,
-        };
-        let before = journal.to_le_bytes();
-        let after = next.to_le_bytes();
-        let committed = match mode {
-            CollectionMode::Remote => api
-                .ground_transfer
-                .compare_item(world, item, cell, key, &raw, accepted, &before, &after),
-            CollectionMode::Contact => api
-                .contact_transfer
-                .compare_item(world, item, cell, key, &raw, accepted, &before, &after),
-        };
-        if committed {
-            current.update_comparators(world);
-            pages::schedule_refresh(world, current.position);
-            if current.storage.is_limited() {
-                crate::limited_visual::changed(world, current.position);
+    // The primary owns the shared upgrade rules and the combined slot order.
+    // Plan against that inventory once, then guard both cell images in the
+    // same journal decision as the ground debit (even if one is unchanged).
+    let mut stored = false;
+    let accepted = (0..count)
+        .take_while(
+            |_| match insert(current.storage, &mut inventory, &template) {
+                Some(voiding::Insertion::Stored(_)) => {
+                    stored = true;
+                    true
+                }
+                Some(voiding::Insertion::Voided) => true,
+                None => false,
+            },
+        )
+        .count() as u32;
+    if accepted == 0 {
+        return Some(false);
+    }
+    if stored {
+        compacting::on_insert(world, current.storage, &mut inventory, &template, false);
+    }
+    let key = *JOURNAL.get()?;
+    let journal = journal(world, api, key)?;
+    let next = journal.checked_add(u64::from(accepted))?;
+    let before = journal.to_le_bytes();
+    let after = next.to_le_bytes();
+    let committed = current.commit_with(inventory, |cells| {
+        if let [single] = cells {
+            let cell = BlockEntityEdit {
+                position: single.position,
+                expected: single.expected,
+                replacement: single.replacement,
+            };
+            match mode {
+                CollectionMode::Remote => api
+                    .ground_transfer
+                    .compare_item(world, item, cell, key, &raw, accepted, &before, &after),
+                CollectionMode::Contact => api
+                    .contact_transfer
+                    .compare_item(world, item, cell, key, &raw, accepted, &before, &after),
             }
-            return Some(true);
+        } else {
+            api.multi_transfer.compare_item(
+                world,
+                item,
+                cells,
+                key,
+                &raw,
+                accepted,
+                &before,
+                &after,
+                matches!(mode, CollectionMode::Contact),
+            )
+        }
+    });
+    if committed {
+        current.update_comparators(world);
+        pages::schedule_refresh(world, current.position);
+        if current.storage.is_limited() {
+            crate::limited_visual::changed(world, current.position);
         }
     }
-    Some(false)
+    Some(committed)
 }
 
 fn insert(
