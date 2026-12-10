@@ -1,0 +1,67 @@
+# Released tagged knife: local custom pose defaults to on. Ordinary bow is unchanged.
+seed 20261126
+area 1 147 1 14 157 14
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 14 157 14 minecraft:air
+cmd fill 1 149 1 14 149 14 minecraft:smooth_stone
+cmd setblock 9 152 5 create:deployer[axis_along_first=true,facing=down]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient weapon.mainhand with farmersdelight:flint_knife[minecraft:custom_data={Marker:42}]
+client camera {"pos":[9.5,150,5.5],"yaw":0,"pitch":-90}
+client look_at {"pos":[9.5,152.25,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,152,5]}
+client-step 8 use {"ticks":1}
+tick 10
+cmd data get block 9 152 5 Deployer.HeldItem.id
+expect data: "farmersdelight:flint_knife"$
+cmd execute if entity @e[type=minecraft:item_display,x=9.5,y=152,z=5.5,distance=..1,nbt={item_display:"thirdperson_righthand",item:{id:"farmersdelight:flint_knife",components:{"minecraft:custom_data":{Marker:42,"moddedmc:item_display_alternative":{preference:"create_central_kitchen:render_deployer_using_item_with_custom_transform",translation:[0f,0f,-0.125f],scale:0.5f,context:8b}}}}}]
+expect ^Test passed\. Count: 1
+cmd data get block 9 152 5 Deployer.HeldItem.components."minecraft:custom_data"."moddedmc:item_display_alternative"
+expect Found no elements matching
+client camera {"pos":[11.5,150,4.5],"yaw":65,"pitch":0}
+client look_at {"pos":[9.5,151.75,5.65]}
+client assert_item_displays {"pos":[9,151,5],"model":"farmersdelight:flint_knife","count":1,"display_radius":1,"pose":true}
+client assert_result {"pointer":"/poses/0/context","equals":"thirdperson_righthand"}
+client assert_result {"pointer":"/poses/0/scale","equals":[0.75,0.75,0.75]}
+client assert_result {"pointer":"/poses/0/translation","equals":[0.0,0.0,0.0]}
+client assert_result {"pointer":"/poses/0/rotation","equals":[-0.83147,0.0,0.0,0.55557]}
+client screenshot {"name":"deployer-preference-enabled","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[11.5,150,4.5],"yaw":65,"pitch":0}
+client look_at {"pos":[9.5,151.75,5.65]}
+tick 10
+cmd data get block 9 152 5 Deployer.HeldItem.id
+expect data: "farmersdelight:flint_knife"$
+cmd execute if entity @e[type=minecraft:item_display,x=9.5,y=152,z=5.5,distance=..1,nbt={item_display:"thirdperson_righthand",item:{id:"farmersdelight:flint_knife"}}]
+expect ^Test passed\. Count: 1
+client assert_item_displays {"pos":[9,151,5],"model":"farmersdelight:flint_knife","count":1,"display_radius":1,"pose":true}
+client assert_result {"pointer":"/poses/0/context","equals":"thirdperson_righthand"}
+client assert_result {"pointer":"/poses/0/scale","equals":[0.75,0.75,0.75]}
+cmd item replace entity TestClient weapon.mainhand with minecraft:bow
+client camera {"pos":[9.5,150,5.5],"yaw":0,"pitch":-90}
+client look_at {"pos":[9.5,152.25,5.5]}
+client-step 8 use {"ticks":1}
+tick 10
+cmd data get block 9 152 5 Deployer.HeldItem.id
+expect data: "minecraft:bow"$
+cmd data get entity TestClient Inventory[{id:"farmersdelight:flint_knife"}].components."minecraft:custom_data".Marker
+expect data: 42$
+cmd data get entity TestClient Inventory[{id:"farmersdelight:flint_knife"}].components."minecraft:custom_data"."moddedmc:item_display_alternative"
+expect Found no elements matching
+client assert_item_displays {"pos":[9,151,5],"model":"minecraft:bow","count":1,"display_radius":1,"pose":true}
+client assert_result {"pointer":"/poses/0/context","equals":"fixed"}
+client assert_result {"pointer":"/poses/0/scale","equals":[0.5,0.5,0.5]}
+client assert_result {"pointer":"/poses/0/translation","equals":[0.0,0.0,0.0]}
+client assert_no_render_errors
+stop

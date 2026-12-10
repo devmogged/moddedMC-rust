@@ -40,3 +40,17 @@ The server reads these Farmer's Delight integration options from
 
 Set `addTreeBarkToSawingRecipes` to `false` to keep stripping wood and bamboo
 without returning bark or straw.
+
+## Client presentation
+
+The released `renderDeployerUsingItemWithCustomTransform` option defaults to
+enabled. To use Create's ordinary held-item pose, put the following in the
+companion client's `config/create_central_kitchen-client.properties` before
+starting Minecraft:
+
+```properties
+render_deployer_using_item_with_custom_transform=false
+```
+
+This preference changes only the local rendering of eligible deployer tools.
+It does not change the server inventory, item components or processing.
