@@ -168,6 +168,22 @@ All nine runs passed on 2026-12-10. Sums of three population snapshots:
 
 All native presence/absence gates passed. Rare ghasts and zombified piglins are sampled observations, not guaranteed rates. The Crimson custom observations include 76 crimson mosquitoes, three bone serpent heads, 29 segments and one laviathan; Soul Sand includes 98 soul vultures, six heads and 71 segments; Basalt includes 69 straddlers, three laviathans and one stradpole. These totals separate custom identities from native counts and include body segments where applicable. The three full-pack boots loaded all 33 mods in 3.3878903 s, 3.4275456 s and 3.3743969 s respectively. All archive and binary hashes remained unchanged; subject tick windows advanced 2,400 and Java 2,401. The published runtime manifest `51aee3f0db6e8165` matches the preceding Nether comparison. Scenario SHA-256: Crimson `28E210F5DF6A4F63C10E786E7372E5050402969C6A608E55710ABF109D780472`, Soul Sand `16A5C5F43B99A3E6D2EB19174F87B1146667104E67F9F3065B85D37C79688DDB`, Basalt `11FD1B70045F9FEFA38AF48CC0FCA6153FAF5BDAE78E8F6C6F464CEAE9618240`. The survival worktree retains the nine raw scenario and console logs, fixture copies, Java pool summary, exact custom identities and results at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`crimson-forest-*`, `soul-sand-valley-*`, `basalt-deltas-*`, `nether-variant-results.jsonl`, `nether-variant-java-pools.txt`, `nether-variant-logical-identities.txt`). All five Nether biomes now have sampled server-side distribution evidence; exact Java-mod rates, End and structure pools, wider behavior, fresh current-main runtime and graphical parity are not established by these runs.
 
+### End Highlands spawn pool
+
+The [End Highlands scenario](../tests/scenarios/survival-end-highlands-spawn-distribution.txt) uses vanilla End noise settings, a fixed highlands biome source, and seed 12345. It observes generated outer-island terrain at (2032.5, 80, -271.5), with four biome checks, a generated End Stone surface check, a native counter control and a small glass observer chamber. Three 2,400-tick windows clear custom entities and endermen but retain native shulkers and other generated structure entities. Run the same three comparison commands above with this scenario and fresh distinct run directories.
+
+All three runs passed on 2026-12-10. Population snapshots within 128 blocks:
+
+| Runtime | Native endermen | Native shulkers | Custom entities |
+| --- | --- | --- | --- |
+| Java 26.3 | 37, 38, 37 | 35, 35, 35 | 0, 0, 0 |
+| Native subject | 60, 63, 63 | 12, 8, 8 | 0, 0, 0 |
+| Full pack | 51, 52, 61 | 9, 8, 8 | 41, 42, 26 |
+
+Every native enderman presence and incompatible native species exclusion gate passed. No native endermites were observed. The custom observations comprised 48 cosmic cod, 23 mimicubes, 33 choruslings, four endergrades and one cosmaw. The full pack loaded all 33 verified archives in 3.0192834 s. Subject tick windows advanced 2,400; Java advanced 2,401. Archive, server, bot and Java jar hashes were unchanged, matching runtime manifest `51aee3f0db6e8165`. Scenario SHA-256: `A1A32B6D6163482738768118F8E9B02F104153A543C88DC2E8B72CF842009513`. Raw logs and fixture copies are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/` (`end-highlands-*`).
+
+The shulker count difference is tracked separately in [#3058](https://github.com/devmogged/moddedMC-rust/issues/3058). These samples do not establish identical city generation, shulker placement or lifecycle, exact natural spawn rates, current-main runtime validation or graphical parity. Other End biome pools, structure-specific populations and broader mob behavior remain open.
+
 The `redstone` differential compared ten snapshots as both repeaters switched on and off and the lamp turned off after its delay. The 32-package candidate matched Java 26.3 at every checkpoint.
 
 The `observer-piston` stage compares the idle circuit, leading edge, moving piston and stone, retraction when the observer pulse ends, and settled circuit. The 33-package candidate matched the Java 26.3 blocks and live movement progress after [mmc-engine #143](https://github.com/devmogged/mmc-engine/pull/143). [mmc-engine #146](https://github.com/devmogged/mmc-engine/pull/146) matched the Java saved block state and facing fields and kept saves from older engine builds readable. One save-based retraction progress sample still differs.
