@@ -281,6 +281,7 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
 }
 
 fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u8>, Vec<u8>)> {
+    let storage = storage(right.state)?;
     let mut left: Compound = fastnbt::from_bytes(&left.nbt).ok()?;
     let mut right: Compound = fastnbt::from_bytes(&right.nbt).ok()?;
     let moved = stack_upgrades::has_installed(&left);
@@ -288,12 +289,14 @@ fn join_upgrades(left: &EntitySnapshot, right: &EntitySnapshot) -> Option<(Vec<u
         return None;
     }
     let synchronized = locking::sync_upgrade_visibility(&mut left, &right);
+    let left_size_changed = crate::upgrade_slots::remember(storage, &mut left);
+    let size_changed = crate::upgrade_slots::join(storage, &left, &mut right);
     let tier = locking::shows_tier(&right);
     let tier_changed = locking::shows_tier(&left) != tier;
     if tier_changed {
         locking::set_tier(&mut left, tier);
     }
-    if !moved && !synchronized && !tier_changed {
+    if !moved && !synchronized && !tier_changed && !size_changed && !left_size_changed {
         return Some((Vec::new(), Vec::new()));
     }
     if moved {
@@ -444,9 +447,10 @@ impl Container {
     }
 
     pub(crate) fn page(&self, index: u8) -> Option<crate::pages::Page> {
+        let data = fastnbt::from_bytes(&self.snapshot.nbt).ok()?;
         crate::pages::Page::new(
             self.slots(),
-            self.storage.upgrade_slots,
+            crate::upgrade_slots::count(self.storage, &data),
             !self.storage.is_limited(),
             index,
         )
@@ -478,7 +482,7 @@ impl Container {
             page: page.index,
             reject_shulkers: self.storage.family == Family::Shulker,
             upgrade_start: page.item_count() as u8,
-            upgrade_slots: self.storage.upgrade_slots as u8,
+            upgrade_slots: page.upgrade_slots() as u8,
             base_limit: fastnbt::from_bytes(&self.snapshot.nbt).ok().map_or_else(
                 || crate::limited_config::multiplier(self.storage) * 64,
                 |data| crate::stack_upgrades::base_limit(self.storage, &data),

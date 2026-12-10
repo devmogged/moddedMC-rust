@@ -1,0 +1,128 @@
+# Real client: zero-upgrade storage, saved larger counts, and all ten shared upgrade slots.
+seed 2091
+area -8 145 -6 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-item-upgrade-slots/storage-slots.json sophisticated-storage/storage-slots.json
+config-file ../fixtures/sophisticated-storage-item-upgrade-slots/limited-barrels.json sophisticated-storage/limited-barrels.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -6 8 156 8 minecraft:air
+cmd fill -8 148 -6 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:netherite_chest[facing=north,type=left,waterlogged=false]
+cmd setblock 1 149 0 sophisticatedstorage:netherite_chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 0 149 0 {Items:[{Slot:-125b,id:"minecraft:diamond",count:7}]}
+cmd data merge block 1 149 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1},{Slot:1b,id:"sophisticatedstorage:filter_upgrade",count:1},{Slot:2b,id:"sophisticatedstorage:filter_upgrade",count:1},{Slot:3b,id:"sophisticatedstorage:filter_upgrade",count:1},{Slot:4b,id:"sophisticatedstorage:filter_upgrade",count:1},{Slot:5b,id:"sophisticatedstorage:filter_upgrade",count:1},{Slot:6b,id:"sophisticatedstorage:filter_upgrade",count:1},{Slot:7b,id:"sophisticatedstorage:filter_upgrade",count:1},{Slot:8b,id:"sophisticatedstorage:filter_upgrade",count:1},{Slot:9b,id:"sophisticatedstorage:filter_upgrade",count:1}]}
+cmd setblock 4 149 0 sophisticatedstorage:barrel[facing=north]
+cmd setblock -3 149 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block -3 149 0 {storageUpgradeSlots:3b,UpgradeItems:[{Slot:2b,id:"sophisticatedstorage:filter_upgrade",count:1}]}
+cmd setblock 4 149 4 sophisticatedstorage:limited_barrel_1[facing=north,vertical_facing=no]
+cmd data merge block 4 149 4 {Items:[{Slot:0b,id:"minecraft:emerald",count:96}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+client look_at {"pos":[0.5,149.45,0.063]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"UPGRADES_DISPLAY"}]
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:filter_upgrade","count":10}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:filter_upgrade","count":0}
+client look_at {"pos":[1.25,149.4,0.063]}
+client screenshot {"name":"ten-chest-upgrade-displays"}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,149.45,0.063]}
+client-step 16 use {"ticks":1}
+client read_screen {"tooltip_slot":49}
+client assert_result {"pointer":"/title","equals":"Netherite Chest (1/7)"}
+client assert_result {"pointer":"/slots/49/tooltip/0","equals":"Filter Upgrade"}
+client screenshot {"name":"ten-upgrade-page"}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client-step 14 slot_click {"slot":53,"button":0}
+client read_screen {"tooltip_slot":33}
+client assert_result {"pointer":"/title","equals":"Netherite Chest (7/7)"}
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/23/count","equals":7}
+client assert_result {"pointer":"/slots/33/tooltip/0","equals":"Filter Upgrade"}
+client screenshot {"name":"ten-upgrade-last-page"}
+client-step 14 slot_click {"slot":23,"button":0,"mode":"quick_move"}
+client-step 14 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/23/count","equals":0}
+client assert_result {"pointer":"/slots/33/count","equals":0}
+client close_screen
+cmd data get block 0 149 0 Items[0]
+expect Found no elements matching Items
+cmd data get block 1 149 0 UpgradeItems[{Slot:9b}]
+expect Found no elements matching UpgradeItems
+cmd execute if data block 1 149 0 {storageUpgradeSlots:10b,UpgradeItems:[{Slot:8b,id:"sophisticatedstorage:filter_upgrade"}]}
+expect Test passed
+cmd clear TestClient minecraft:diamond 0
+expect Found 7 matching item
+cmd clear TestClient
+# Configured zero-slot barrel refuses an upgrade and still opens its inventory.
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.5,0.01]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:filter_upgrade
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:filter_upgrade",count:1}] if data block 4 149 0 {storageUpgradeSlots:0b}
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client assert_result {"pointer":"/slots/33/count","equals":0}
+client screenshot {"name":"zero-upgrade-barrel"}
+client close_screen
+# A wide saved stack is still recoverable in a zero-upgrade Limited Barrel.
+client camera {"pos":[1.5,149,4.5],"yaw":-90,"pitch":28}
+client look_at {"pos":[4.01,149.5,4.5]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Limited Barrel I"}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client assert_result {"pointer":"/slots/0/count","equals":32}
+client screenshot {"name":"zero-upgrade-drawer-recovery"}
+client-step 16 slot_click {"slot":37,"button":0}
+client close_screen
+cmd execute if data block 4 149 4 {storageUpgradeSlots:0b,Items:[{Slot:0b,id:"minecraft:emerald",count:32}]} if data entity TestClient Inventory[{id:"minecraft:emerald",count:64}]
+expect Test passed
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[-2.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[-2.5,149.5,0.01]}
+client wait_chunks
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+client read_screen {"tooltip_slot":29}
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/29/tooltip/0","equals":"Filter Upgrade"}
+client-step 16 slot_click {"slot":29,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data block -3 149 0 {storageUpgradeSlots:3b} if data entity TestClient Inventory[{id:"sophisticatedstorage:filter_upgrade"}]
+expect Test passed
+cmd data get block -3 149 0 UpgradeItems[{Slot:2b}]
+expect Found no elements matching UpgradeItems
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/29/count","equals":0}
+client screenshot {"name":"saved-three-slots-after-withdrawal"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

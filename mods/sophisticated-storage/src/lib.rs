@@ -37,6 +37,7 @@ mod tape_visual;
 mod tier_visual;
 mod tiers;
 mod upgrade_limits;
+mod upgrade_slots;
 mod upgrade_visual;
 mod voiding;
 mod wood;
@@ -79,6 +80,7 @@ impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         general_config::configure();
         limited_config::configure();
+        upgrade_slots::configure();
         tanks::configure();
         upgrade_limits::configure();
         stack_upgrades::configure();
@@ -209,6 +211,7 @@ impl Mod for SophisticatedStorage {
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    upgrade_slots::tick(world, events);
     if time.is_multiple_of(20) {
         filter_menu::prune(world);
     }
@@ -430,22 +433,18 @@ fn open_view(
     let mut title = page.title(name.as_deref().unwrap_or(storage.name));
     title.truncate(title.floor_char_boundary(256));
     let load = || view.menu_stacks(page, &container.inventory()?);
-    if view.upgrade_slots != 0 {
-        api.menus.open_recovery(
-            player,
-            menu,
-            view.menu_id(),
-            &title,
-            slots,
-            &view.limits(page),
-            Some(menu_capacity),
-            Some(stack_upgrades::convert),
-            load,
-        )
-    } else {
-        api.menus
-            .open(player, menu, view.menu_id(), &title, slots, load)
-    }
+    // Even a zero-upgrade limited barrel has a wide native stack capacity.
+    api.menus.open_recovery(
+        player,
+        menu,
+        view.menu_id(),
+        &title,
+        slots,
+        &view.limits(page),
+        Some(menu_capacity),
+        Some(stack_upgrades::convert),
+        load,
+    )
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {
