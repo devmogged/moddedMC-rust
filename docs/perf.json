@@ -542,6 +542,108 @@
         ["Base main (2503834a7)", 10.15, 14.14, 17.66, 336.8, 336.8, 9343.5, 8136.4],
         ["PR #3062 (engine 4b2df04)", 9.78, 13.89, 17.2, 321.4, 321.5, 9354.3, 8215.0]
       ]
+    },
+    {
+      "id": "hashed-resource-pack-asset-requests",
+      "title": "Hashed resource-pack asset requests",
+      "date": "2026-12-10",
+      "commit": "6d75f354f9",
+      "setup": "Pre-fix combined candidate; Windows 11 shared i9-13900HX machine, loopback HTTP, identical 8,224-path / 6,925-unique-blob Quark archive and 64-hash seed-42 sample, 832 size/SHA-256-verified requests per run. Different server builds and shared-machine load; not an isolated A/B microbenchmark or production acceptance. Server SHA-256 1AA558450B25E1A4BB8DD77D6E5205C27DC178888F0087FD6E025CF12C26747C.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/3067#issuecomment-7593826876",
+      "columns": [
+        "Concurrent streams",
+        "Mean request (ms)",
+        "p95 request (ms)",
+        "Requests/s"
+      ],
+      "rows": [
+        [
+          1,
+          20.234,
+          23.391,
+          47.41
+        ],
+        [
+          4,
+          41.02,
+          45.251,
+          97.33
+        ],
+        [
+          8,
+          74.636,
+          84.853,
+          106.62
+        ]
+      ]
+    },
+    {
+      "id": "hashed-resource-pack-asset-requests",
+      "title": "Hashed resource-pack asset requests",
+      "date": "2026-12-10",
+      "commit": "11f1cddb82",
+      "setup": "Combined hosted reader candidate; Windows 11 shared i9-13900HX machine, loopback HTTP, identical 8,224-path / 6,925-unique-blob Quark archive and 64-hash seed-42 sample, 832 size/SHA-256-verified requests per run. Different server builds and shared-machine load; not an isolated A/B microbenchmark or production acceptance. Server SHA-256 6AB3949BE53E0889C5F13A858F3D35919D4E18390AF5BDE9EBDE52EB3A26BD88.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/3067#issuecomment-7594478452",
+      "columns": [
+        "Concurrent streams",
+        "Mean request (ms)",
+        "p95 request (ms)",
+        "Requests/s"
+      ],
+      "rows": [
+        [
+          1,
+          0.324,
+          0.574,
+          895.32
+        ],
+        [
+          4,
+          0.399,
+          0.7,
+          5171.11
+        ],
+        [
+          8,
+          0.965,
+          2.015,
+          6121.36
+        ]
+      ]
+    },
+    {
+      "id": "hashed-resource-pack-asset-requests",
+      "title": "Hashed resource-pack asset requests",
+      "date": "2026-12-10",
+      "commit": "c7658fe815",
+      "setup": "Standalone public-pin PR #3123; Windows 11 shared i9-13900HX machine, loopback HTTP, identical 8,224-path / 6,925-unique-blob Quark archive and 64-hash seed-42 sample, 832 size/SHA-256-verified requests per run. Different server builds and shared-machine load; not an isolated A/B microbenchmark or production acceptance. Server SHA-256 2D1784FF5C9F990BB665B0E74F4D92161B468D726A5F3F430140FF6C2F2E00FE.",
+      "source": "https://github.com/devmogged/moddedMC-rust/pull/3123",
+      "columns": [
+        "Concurrent streams",
+        "Mean request (ms)",
+        "p95 request (ms)",
+        "Requests/s"
+      ],
+      "rows": [
+        [
+          1,
+          0.258,
+          0.421,
+          2550.38
+        ],
+        [
+          4,
+          0.563,
+          1.028,
+          3933.08
+        ],
+        [
+          8,
+          1.106,
+          2.176,
+          6645.4
+        ]
+      ]
     }
   ]
 }
