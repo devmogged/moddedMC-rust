@@ -1,8 +1,9 @@
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS,
+    containers::{self, MixedItemTransfer},
     content::{EntitySnapshot, World},
-    item_input::{self, Offer, OutputQuery, Take},
+    item_input::{self, HopperTransfer, Offer, OutputQuery, Take},
 };
 
 use crate::{
@@ -17,10 +18,14 @@ use crate::{
     voiding::{self, Insertion},
 };
 
+static NATIVE_TRANSFER: std::sync::OnceLock<MixedItemTransfer> = std::sync::OnceLock::new();
+
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let input = item_input::require()?;
     input.require_output()?;
     input.require_output_candidates()?;
+    input.require_hopper_transfer()?;
+    let _ = NATIVE_TRANSFER.set(containers::require_ticking_mixed_item_transfer()?);
     input.require_output_view()
 }
 
@@ -67,6 +72,9 @@ pub(crate) fn register(
     // Pure single-cell plans let an external portable inventory journal its
     // own archive and this storage's exact postimage together.
     let storage_blocks: Vec<_> = STORAGE.iter().map(|storage| storage.id).collect();
+    // Native ticking hoppers must settle their own slot and every participating
+    // storage half together, outside the parallel block mutation batch.
+    input.register_hopper_transfer(registry, &storage_blocks, transfer_hopper)?;
     if let Ok(insert) = moddedmc_api::containers::require_journaled_insert() {
         insert.register(registry, &storage_blocks, plan_insert)?;
     }
@@ -140,6 +148,79 @@ fn is_routed(state: u32) -> bool {
 fn container(world: World<'_>, pos: Pos, state: u32) -> Option<Container> {
     let container = Container::load(world, pos)?;
     (container.state_at(pos) == Some(state)).then_some(container)
+}
+
+fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
+    let settle = || {
+        let api = NATIVE_TRANSFER.get()?;
+        let container = container(transfer.world, transfer.position, transfer.state)?;
+        let mut inventory = container.inventory()?;
+        let info = API.get()?.stacks.info(transfer.item)?;
+        if info.count != 1 {
+            return None;
+        }
+        let (slot, refresh, retries) = if let Some(slot) = transfer.output_slot {
+            let slot = usize::try_from(slot).ok()?;
+            let (_, resource) = inventory.preview(slot)?;
+            if !filters::allows(&inventory, &resource, Transfer::Output) {
+                return None;
+            }
+            let retries = crate::compacting::retries(
+                transfer.world,
+                &container,
+                &inventory,
+                crate::compacting::extracted_id(&resource, None),
+            );
+            inventory.take_one(slot, Some(transfer.item))?;
+            (slot, false, retries)
+        } else {
+            if !shulkers::accepts(container.storage, transfer.item)
+                || !filters::allows(&inventory, transfer.item, Transfer::Input)
+            {
+                return None;
+            }
+            let base =
+                crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+            let limit = stack_limit(base, transfer.item, info.max_count);
+            let insertion =
+                voiding::insert(&mut inventory, container.storage, transfer.item, limit)?;
+            let refresh = match insertion {
+                Insertion::Stored(_) => crate::compacting::on_insert(
+                    transfer.world,
+                    container.storage,
+                    &mut inventory,
+                    transfer.item,
+                    false,
+                ),
+                Insertion::Voided => true,
+            };
+            (insertion.slot(), refresh, Vec::new())
+        };
+        let committed =
+            persist_inventory(transfer.world, &container, inventory, slot, |inventory| {
+                container.commit_with(inventory, |participants| {
+                    api.compare_at(
+                        transfer.world,
+                        transfer.hopper,
+                        containers::NO_FACE,
+                        transfer.hopper_slot,
+                        transfer.hopper_state,
+                        transfer.expected,
+                        transfer.item,
+                        transfer.output_slot.is_some(),
+                        participants,
+                    )
+                })
+            })?;
+        if committed {
+            if refresh {
+                crate::pages::schedule_refresh(transfer.world, container.position);
+            }
+            crate::compacting::schedule(transfer.world, retries);
+        }
+        Some(committed)
+    };
+    settle().unwrap_or(false)
 }
 
 fn receive(offer: Offer<'_>) -> u32 {
