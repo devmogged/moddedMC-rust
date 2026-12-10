@@ -1,0 +1,56 @@
+{
+  "items": [
+    "farmersdelight:stove",
+    "farmersdelight:skillet"
+  ],
+  "title": "create_central_kitchen.ponder.skillet_and_stove.header",
+  "schematic": "create_central_kitchen:farmersdelight/stove_and_skillet",
+  "base_plate": {
+    "x": 0,
+    "z": 0,
+    "size": 5
+  },
+  "order": 0,
+  "tags": [
+    "create:arm_targets"
+  ],
+  "steps": [
+    {"op":"show_base_plate"},
+    {"op":"bind_arm","pos":[3,1,1],"inputs":[{"point":[2.5,1.875,1.5],"direction":"down"}],"outputs":[{"point":[1.5,2.0625,3.5],"direction":"down"},{"point":[3.5,2,3.5],"direction":"down"}]},
+    {"op":"idle","ticks":10},
+    {"op":"show_section","from":[3,1,3],"to":[3,1,3],"dir":"down"},
+    {"op":"show_section","from":[1,1,3],"to":[1,2,3],"dir":"down"},
+    {"op":"show_section","from":[3,1,1],"to":[3,1,1],"dir":"down"},
+    {"op":"text","ticks":60,"key":"create_central_kitchen.ponder.skillet_and_stove.text_1","point":[3.5,1.5,1.5],"place_near":true},
+    {"op":"idle","ticks":10},
+    {"op":"show_section","from":[2,1,1],"to":[2,1,1],"dir":"down"},
+    {"op":"kinetic_speed","from":[3,1,1],"to":[3,1,1],"rpm":64},
+    {"op":"outline","from":[2,1,1],"to":[2,1,1],"color":"input","ticks":40},
+    {"op":"outline","from":[3,1,3],"to":[3,1,3],"color":"output","ticks":40},
+    {"op":"outline","from":[1,2,3],"to":[1,2,3],"color":"output","ticks":40},
+    {"op":"idle","ticks":40},
+    {"op":"slot_item","pos":[2,1,1],"slot":0,"item":"minecraft:beef","offset":[0,0.34375,0],"angles":[90,0,0],"scale":0.5},
+    {"op":"instruct_arm","pos":[3,1,1],"phase":"MOVE_TO_INPUT","index":0},
+    {"op":"idle","ticks":20},
+    {"op":"slot_item","pos":[2,1,1],"slot":0},
+    {"op":"instruct_arm","pos":[3,1,1],"phase":"SEARCH_OUTPUTS","index":-1,"item":"minecraft:beef"},
+    {"op":"idle","ticks":20},
+    {"op":"instruct_arm","pos":[3,1,1],"phase":"MOVE_TO_OUTPUT","index":0,"item":"minecraft:beef"},
+    {"op":"idle","ticks":20},
+    {"op":"slot_item","pos":[1,2,3],"slot":0,"item":"minecraft:beef","offset":[0,-0.37,0],"angles":[90,0,0],"scale":0.5},
+    {"op":"instruct_arm","pos":[3,1,1],"phase":"MOVE_TO_INPUT","index":-1},
+    {"op":"idle","ticks":10},
+    {"op":"slot_item","pos":[2,1,1],"slot":0,"item":"minecraft:beef","offset":[0,0.34375,0],"angles":[90,0,0],"scale":0.5},
+    {"op":"idle","ticks":10},
+    {"op":"instruct_arm","pos":[3,1,1],"phase":"MOVE_TO_INPUT","index":0},
+    {"op":"idle","ticks":20},
+    {"op":"slot_item","pos":[2,1,1],"slot":0},
+    {"op":"instruct_arm","pos":[3,1,1],"phase":"SEARCH_OUTPUTS","index":-1,"item":"minecraft:beef"},
+    {"op":"idle","ticks":20},
+    {"op":"instruct_arm","pos":[3,1,1],"phase":"MOVE_TO_OUTPUT","index":1,"item":"minecraft:beef"},
+    {"op":"idle","ticks":20},
+    {"op":"slot_item","pos":[3,1,3],"slot":0,"item":"minecraft:beef","offset":[0.3,0.02,0.2],"angles":[90,0,0],"scale":0.375},
+    {"op":"instruct_arm","pos":[3,1,1],"phase":"MOVE_TO_INPUT","index":-1},
+    {"op":"idle","ticks":10}
+  ]
+}
