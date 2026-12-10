@@ -61,11 +61,14 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                 return;
             };
             if view.kind & abi::ENTITY_ITEM == 0 {
-                if now.is_multiple_of(10)
+                if check_mob_music
                     && (view.kind & (abi::ENTITY_PLAYER | abi::ENTITY_LIVING)) == abi::ENTITY_LIVING
                 {
                     super::mob_backpacks::music_tick(world, entity, now);
                 }
+                return;
+            }
+            if !has_bags {
                 return;
             }
             let Some(raw) = host.stacks.entity_stack(entity) else {
