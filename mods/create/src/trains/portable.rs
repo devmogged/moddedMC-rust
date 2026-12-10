@@ -4,8 +4,10 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     abi,
     content::{CollisionBox, Content, World},
+    effects::SOUND_BLOCKS,
     entities::Entity,
     interaction::{ItemUse, ItemUsePhase, ItemUseResult, PreUseRay, UseOnBlock, UseResult},
+    player_transactions,
     services::create_tracks::{Gauge, PortableTrain},
     stacks::ItemDisplay,
 };
@@ -280,14 +282,12 @@ pub(crate) fn pre_use_ray(ctx: &PreUseRay<'_>) -> bool {
         let Some(index) = data.trains.iter().position(|train| train.id == id) else {
             return false;
         };
-        let train = &data.trains[index];
         if wrench && ctx.may_build {
-            if !runtime.has_driver(ctx.world, train.id) {
-                reclaim(ctx, &mut data, index);
-                runtime.refresh(ctx.world);
+            if reclaim(ctx, &mut data, index).is_some() {
+                runtime.recovered_portable(ctx.world, id);
             }
         } else if !wrench {
-            runtime.operate_portable(ctx.world, train, ctx.player);
+            runtime.operate_portable(ctx.world, &data.trains[index], ctx.player);
         }
         true
     })
@@ -308,27 +308,38 @@ fn hit_carriage(carriage: &Carriage, ctx: &PreUseRay<'_>) -> Option<f64> {
     Collider::from_shape(shape).clip(local(ctx.eye), local(ctx.end))
 }
 
-fn reclaim(ctx: &PreUseRay<'_>, data: &mut station::Stations, index: usize) {
-    let Some(spec) = data.trains[index].portable_definition() else {
-        return;
+fn reclaim(ctx: &PreUseRay<'_>, data: &mut station::Stations, index: usize) -> Option<()> {
+    let train = &data.trains[index];
+    let spec = train.portable_definition()?;
+    let center = train.carriages.first()?.center();
+    let stack = fastnbt::to_bytes(&fastnbt::nbt!({"id": &spec.item, "count": 1i32})).ok()?;
+    let (saved, key) = station::schedule_save()?;
+    let before = saved.read(&ctx.world, key)?;
+    data.trains.remove(index);
+    let after = fastnbt::to_bytes(data).ok()?;
+    let recovered = match driving::game_mode(ctx.player)? {
+        1 => saved.commit(&ctx.world, key, &after) == Some(true),
+        0 => {
+            // Train ticks update this archive in memory. Persist the exact
+            // preimage before exchanging the cart for one item in the host journal.
+            let give = player_transactions::require_durable_overflow_give().ok()?;
+            saved.commit(&ctx.world, key, &before) == Some(true)
+                && give.give_archive(ctx.world, ctx.player, &stack, key, &before, &after)
+        }
+        _ => false,
     };
-    let Ok(stack) = fastnbt::to_bytes(&fastnbt::nbt!({"id": &spec.item, "count": 1i32})) else {
-        return;
-    };
-    let train = data.trains.remove(index);
-    if !station::write(ctx.world, data) {
-        return;
-    }
-    let creative = driving::game_mode(ctx.player) == Some(1);
-    let given = creative
-        || moddedmc_api::interaction::require()
-            .is_ok_and(|interaction| interaction.give(ctx.player, &stack));
-    if !given {
-        data.trains.insert(index, train);
-        if !station::write(ctx.world, data) {
-            moddedmc_api::warn("Could not restore portable train after item recovery failed");
+    recovered.then_some(())?;
+    if let Some(effects) = crate::EFFECTS.get() {
+        // The released WRENCH_REMOVE event combines these two vanilla sounds.
+        let pitch = 0.5 + 0.5 * ctx.world.random_float().unwrap_or(0.5);
+        for id in [
+            "minecraft:entity.item.pickup",
+            "minecraft:block.netherite_block.hit",
+        ] {
+            effects.play_sound(ctx.world, center, id, SOUND_BLOCKS, 1.0, pitch);
         }
     }
+    Some(())
 }
 
 #[derive(Default)]

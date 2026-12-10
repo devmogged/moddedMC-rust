@@ -290,6 +290,24 @@ impl TrainRuntime {
             .is_some_and(|driver| driver.keys(world).is_some())
     }
 
+    /// The persisted cart has been exchanged for an item (or discarded in
+    /// Creative). Release its controller before removing the visible parts.
+    pub(super) fn recovered_portable(&mut self, world: World<'_>, id: i32) {
+        if let Some(mut driver) = self.drivers.remove(&id) {
+            driver.stop_driving(world);
+        }
+        if let Some(carriages) = self.shown.remove(&id) {
+            for mut carriage in carriages {
+                carriage.clear(world);
+            }
+        }
+        self.schedules.remove(&id);
+        if let Some(trains) = &mut self.trains {
+            trains.retain(|train| train.id != id);
+        }
+        self.refresh(world);
+    }
+
     pub(super) fn coupler_split(&mut self, world: World<'_>, front: i32, back: i32, split: usize) {
         if let Some(displays) = self
             .shown
