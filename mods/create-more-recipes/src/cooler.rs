@@ -22,14 +22,6 @@ pub enum Heat {
     Freezing,
 }
 
-impl Heat {
-    /// `BasinRecipeMixin.cmr$checkForCooler`: the cooler immediately below the basin
-    /// must be at least this hot (cold), independent of Blaze Burner's heat enum.
-    pub const fn allows(self, required: Self) -> bool {
-        self as u8 >= required as u8
-    }
-}
-
 /// The server-owned fields of `SnowmanCoolerBlockEntity`. Client-only animation,
 /// particles, hats and goggles do not affect the fuel/heat transition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -978,3 +978,109 @@ replay are preserved in
 late-pickup diagnostics remain in their separately preserved source saves.
 This is headless intermediate progression, with fortress arrival and
 the End still outstanding.
+
+### Upper Nether layer
+
+The same retooled survivor climbed through covered rock from Y87 to Y111,
+then proceeded west and north on that level. Ten bounded terrain plans
+produced 238 ordinary waypoints and 500 excavations. Four stone picks
+were consumed at their normal durability limits, leaving 422 mining
+uses from the original 922. The endpoint (-553.41292, 111, -328.49242)
+is 171.72 horizontal blocks closer to the located fortress. Health
+remained 16.64 and food 16; the sword, portable table, fifteen sticks,
+remaining apple and both gold armor pieces were preserved.
+
+The [upper layer checkpoint](../tests/scenarios/survival-natural-nether-upper-layer-checkpoint.txt)
+passed two cold boots with the exact 38 inventory/equipment entries,
+position, health, Nether dimension and all 500 excavated cells. The
+corrected 33 archives loaded in 3.4448507 s and 439.6948 ms on manifest
+`d8932ebf049d17de`. Fixture SHA-256
+`84867E419EB147059656EB9C32E2158B337A32AA11E9E119EA91AF80C5477637`.
+The stopped checkpoint, 52 verified world hashes, unchanged 33 archive
+hashes, route, surveys, tool transitions, and replay log are in
+`cache/handoffs/cos-2683-nether-upper-layer-save/`. No grants, teleports,
+world edits or difficulty changes were used. Fortress arrival and End
+progression still require natural-route and real-client evidence.
+
+### Continued upper Nether corridor
+
+The same survivor resumed the immutable upper-layer save and advanced
+through three bounded, roofed corridor plans at Y111. Ordinary movement
+and excavation produced 74 waypoints and 148 mined blocks; the worn
+stone pick broke at its 131-use durability limit, and one acquired
+replacement was selected through the inventory. The remaining mining
+budget is 274 stone-pick uses (422 minus 148). Health and food remained
+16.64 and 16. The endpoint (-590.41288, 111, -365.49244) is another
+52.33 horizontal blocks closer to the located fortress.
+
+The [upper corridor checkpoint](../tests/scenarios/survival-natural-nether-upper-corridor-checkpoint.txt)
+passed two cold boots, checking all 38 inventory/equipment entries,
+the Nether position, health and all 148 excavated cells. The 33 corrected
+archives loaded in 5.4322106 s and 525.3469 ms using published manifest
+`d8932ebf049d17de` (source `2457084c95a532e6121e090549684b00f555acd1`,
+not a fresh build of the later main). Fixture SHA-256
+`C5792AC491CA9514A50CF79278087D13E0F0100CC58AFE2E6CAD8DD2AA982F4E`.
+The stopped save, 52 world hashes, 33 unchanged archive hashes, exact
+route, surveys, tool transitions and replay log are preserved at
+`cache/handoffs/cos-2683-nether-upper-corridor-save/`. The source save
+rehashes unchanged. This remains headless intermediate progression;
+no fortress arrival, new graphical acceptance or End completion is claimed.
+
+### Retool away from loose Nether drops
+
+Two earlier retool attempts hit an unexpected netherrack cursor stack while
+the crafting menu was open beside loose drops ([#3111](https://github.com/devmogged/moddedMC-rust/issues/3111)).
+Read-only inspection of the stopped player NBT showed both had actually
+crafted two valid picks, with six cobblestone and four sticks consumed;
+the cursor error alone does not establish an item loss or duplication.
+These failed attempts were not adopted as the continuation.
+
+The survivor resumed the immutable corridor save, remained in shelter until
+the 22 nearby item entities expired naturally, discarded seven full
+netherrack stacks using ordinary inventory actions, and walked 12 previous
+corridor waypoints to a clean crafting site. Seven stone picks were crafted
+from 21 acquired cobblestone and 14 sticks. The portable crafting table was
+placed, reclaimed and returned to its original inventory slot. The survivor
+walked back to (-590.41292, 111, -365.49244), with exactly 1,191 stone-pick
+uses remaining (274 + 7 × 131), unchanged health 16.64 and food 16. All
+unrelated inventory and equipment remained intact.
+
+The [retool checkpoint](../tests/scenarios/survival-natural-nether-retool-after-expiry-checkpoint.txt)
+passed two cold boots with all 38 exact inventory/equipment entries, the
+Nether position, health and the air cell left by the reclaimed crafting
+table. The 33 corrected archives loaded in 3.8278303 s and 379.8211 ms on
+published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a new build of main).
+Fixture SHA-256:
+`3BEEF00AC70E041BAA3F31D9D4AC75C8D1C04031FB6C39B5F6C023FCD98ED9F2`.
+The stopped save, 52 world hashes, 33 archive hashes, action logs and
+replay log are preserved at
+`cache/handoffs/cos-2683-nether-retool-after-expiry-save/`. The expiry-only
+intermediate save and original corridor save are preserved separately;
+both position and exact inventory were unchanged during the natural expiry.
+No grants, teleports, world edits, tick-rate changes or difficulty changes
+were used. This is headless intermediate progression, not a claim of
+fortress arrival or new graphical acceptance.
+
+### Covered approach to the located fortress
+
+The same survivor continued from the preserved retool save through ten
+roofed corridor segments, with 260 waypoints and 520 ordinary excavations.
+Four stone pickaxes broke naturally at cumulative excavations 12, 143,
+274 and 405. The survivor selected acquired replacements through the
+inventory and retained 671 stone-pick uses (1,191 minus 520). Health and
+food remained 16.64 and 16. The endpoint (-719.41291, 112, -494.49242)
+is another 182.43 horizontal blocks closer to the located fortress.
+
+The [fortress approach checkpoint](../tests/scenarios/survival-natural-nether-fortress-approach-checkpoint.txt)
+passed two cold boots with all 38 exact inventory/equipment entries,
+position, health and all 520 excavated cells. The 33 corrected archives
+loaded in 31.8089109 s and 431.9938 ms using published manifest
+`d8932ebf049d17de` (source `2457084c95a532e6121e090549684b00f555acd1`,
+not a new build of main). Fixture SHA-256
+`6D2D1A1973F4F3AD572F68C9A884D646EA2EDB9A150CCF242DDF0393D7517BFA`.
+The stopped save, 55 world hashes, 33 archive hashes, route, surveys,
+tool transitions and replay log are preserved at
+`cache/handoffs/cos-2683-nether-fortress-approach-save/`. The source save
+rehashes unchanged. No grants, teleports, world edits or difficulty
+changes were used. Fortress arrival and End progression remain open.

@@ -114,10 +114,6 @@ struct Probe {
 }
 
 impl Search {
-    pub fn new(origin: Pos, previous: Vec<Pos>, plan: Vec<Placement>) -> Self {
-        Self::with_limits(origin, previous, plan, 10_000, 100_000)
-    }
-
     pub fn with_limits(
         origin: Pos,
         previous: Vec<Pos>,

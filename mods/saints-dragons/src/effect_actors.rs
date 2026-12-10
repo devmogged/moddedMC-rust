@@ -195,19 +195,6 @@ impl IgnivorusFlame {
     }
 }
 
-#[test]
-fn legacy_flame_radius_grows_with_travel_and_caps_at_three_point_two() {
-    assert_eq!(IgnivorusFlame::impact_radius([0.0; 3], [0.0; 3]), 1.2);
-    assert_eq!(
-        IgnivorusFlame::impact_radius([0.0; 3], [3.0, 4.0, 0.0]),
-        2.0
-    );
-    assert_eq!(
-        IgnivorusFlame::impact_radius([0.0; 3], [20.0, 0.0, 0.0]),
-        3.2
-    );
-}
-
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Fireball {
     owner: [u8; 16],

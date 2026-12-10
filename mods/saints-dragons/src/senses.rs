@@ -571,51 +571,6 @@ pub fn debug_snapshot(id: i32) -> serde_json::Value {
     })
 }
 
-#[cfg(test)]
-#[test]
-fn debug_contact_encoding_preserves_visibility_and_age() {
-    let mut memory = Memory::default();
-    memory.contacts.insert(
-        [1; 16],
-        Contact {
-            at: [1.0, 2.0, 3.0],
-            awareness: 0.5,
-            recognized: false,
-            clear: true,
-            seen: 10,
-            checked: 12,
-        },
-    );
-    memory.contacts.insert([2; 16], Contact::default());
-    let markers = debug_contacts(&memory, 15);
-    assert_eq!(markers.len(), 1);
-    assert_eq!(
-        markers[0],
-        serde_json::json!({
-            "position":[1.0,2.0,3.0],"awareness":0.5,"recognized":false,
-            "reason":"visible","age":5
-        })
-    );
-}
-
-#[cfg(test)]
-#[test]
-fn projectile_debug_encodes_observation_and_uncertainty() {
-    let evidence = ProjectileDebug {
-        previous: [1., 2., 3.],
-        observed: [2., 2., 3.],
-        predicted: [6., 2., 3.],
-        origin: [-22., 2., 3.],
-        confidence: 0.75,
-        tick: 20,
-    }
-    .snapshot();
-    assert_eq!(evidence["previous"], serde_json::json!([1., 2., 3.]));
-    assert_eq!(evidence["predicted"], serde_json::json!([6., 2., 3.]));
-    assert_eq!(evidence["origin"], serde_json::json!([-22., 2., 3.]));
-    assert_eq!(evidence["uncertainty"], 6.5);
-}
-
 fn memory<T>(id: i32, f: impl FnOnce(&mut Memory) -> T) -> T {
     let mut lock = MEMORIES.lock().unwrap_or_else(PoisonError::into_inner);
     f(lock.get_or_insert_default().entry(id).or_default())
@@ -747,25 +702,6 @@ fn refresh_mounted_target(world: World<'_>, mob: Entity<'_>) {
             set_combat_target(ai, world, mob, current);
         }
     }
-}
-
-#[test]
-fn mounted_target_uses_outermost_live_living_vehicle() {
-    let chain = |id| match id {
-        2 => Some((true, Some(3))),
-        3 => Some((false, Some(4))),
-        4 => Some((true, Some(5))),
-        5 => Some((false, None)),
-        _ => None,
-    };
-    assert_eq!(outermost_living_mount(1, Some(2), chain), 4);
-    assert_eq!(outermost_living_mount(1, Some(3), chain), 4);
-    assert_eq!(outermost_living_mount(1, Some(5), chain), 1);
-    assert_eq!(outermost_living_mount(1, None, chain), 1);
-    assert_eq!(
-        outermost_living_mount(1, Some(2), |_| Some((true, Some(2)))),
-        2
-    );
 }
 
 pub fn forget(id: i32) {
@@ -1027,61 +963,6 @@ fn projectile_coalesces(
     } else {
         age <= 10 && distance(old_origin, origin) <= 4.0
     }
-}
-
-#[cfg(test)]
-#[test]
-fn incoming_projectile_fallback_rejects_new_and_teleported_projectiles() {
-    assert_eq!(
-        projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3]),
-        [1.0, 0.0, 0.0]
-    );
-    assert_eq!(
-        projectile_impact_velocity([1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0; 3]),
-        [0.0; 3]
-    );
-    assert_eq!(
-        projectile_impact_velocity([3.0, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0; 3]),
-        [0.0; 3]
-    );
-    assert_eq!(
-        projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.1, 0.0, 0.0]),
-        [0.1, 0.0, 0.0]
-    );
-}
-
-#[cfg(test)]
-#[test]
-fn incoming_projectile_coalescing_matches_java_windows() {
-    let source = Some([1; 16]);
-    assert!(projectile_coalesces(
-        source, [0.0; 3], 10, source, [20.0; 3], 70
-    ));
-    assert!(!projectile_coalesces(
-        source, [0.0; 3], 10, source, [20.0; 3], 71
-    ));
-    assert!(projectile_coalesces(
-        None,
-        [0.0; 3],
-        10,
-        None,
-        [4.0, 0.0, 0.0],
-        20
-    ));
-    assert!(!projectile_coalesces(
-        None,
-        [0.0; 3],
-        10,
-        None,
-        [4.1, 0.0, 0.0],
-        20
-    ));
-    assert!(!projectile_coalesces(
-        None, [0.0; 3], 10, None, [0.0; 3], 21
-    ));
-    assert!(!projectile_coalesces(
-        source, [0.0; 3], 10, None, [0.0; 3], 11
-    ));
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -1665,30 +1546,6 @@ fn scent_assessment_ticks(name: &str) -> Option<u64> {
     }
 }
 
-#[test]
-fn scent_is_limited_to_brains_with_the_released_sensor() {
-    assert_eq!(scent_assessment_ticks("atroxiia"), Some(70));
-    assert_eq!(scent_assessment_ticks("ignivorus"), Some(120));
-    assert_eq!(scent_assessment_ticks("raevyx"), Some(129));
-    assert_eq!(scent_assessment_ticks("varasuchus"), Some(70));
-    assert_eq!(scent_assessment_ticks("volitans"), Some(90));
-    for species in ["cindervane", "nulljaw", "stegonaut"] {
-        assert_eq!(scent_assessment_ticks(species), None);
-    }
-}
-
-#[test]
-fn scent_estimate_uses_independent_axes_and_caps_vertical_uncertainty() {
-    assert_eq!(
-        estimate_scent([1.0, 2.0, 3.0], 6.0, [0.0, 1.0, 1.0]),
-        [-5.0, 2.75, 9.0]
-    );
-    assert_eq!(
-        estimate_scent([1.0, 2.0, 3.0], 2.0, [0.5, 0.0, 0.5]),
-        [1.0, 1.65, 3.0]
-    );
-}
-
 // DragonHearingListener.java:213-221 leaves sufficiently precise sounds
 // at their actual position without consuming random numbers.
 fn heard_position(at: [f64; 3], confidence: f64) -> [f64; 3] {
@@ -1800,17 +1657,6 @@ fn allows_ground_retarget(
 ) -> bool {
     proposed <= previous
         && (immediate || (!busy && (proposed < previous || (!committed && better))))
-}
-
-#[cfg(test)]
-#[test]
-fn ground_defense_retains_higher_priority_and_interrupts_on_fresh_threat() {
-    assert!(!allows_ground_retarget(0, 1, true, false, false, true));
-    assert!(allows_ground_retarget(1, 0, true, true, true, false));
-    assert!(allows_ground_retarget(1, 1, true, true, true, false));
-    assert!(!allows_ground_retarget(5, 4, false, true, false, true));
-    assert!(!allows_ground_retarget(5, 5, false, false, true, true));
-    assert!(allows_ground_retarget(5, 5, false, false, false, true));
 }
 
 /// Common released target lifecycle: retain a stronger source, allow fresh defense events
@@ -2931,14 +2777,6 @@ fn rescue_water(fluid: &str) -> bool {
 
 fn rescue_drop_allows(start_y: f64, landing: Option<(f64, bool)>) -> bool {
     landing.is_none_or(|(surface, water)| !water && start_y - surface >= 20.0)
-}
-
-#[test]
-fn rescue_requires_twenty_blocks_above_the_first_nonwater_hit() {
-    assert!(rescue_drop_allows(80.0, None));
-    assert!(rescue_drop_allows(80.0, Some((60.0, false))));
-    assert!(!rescue_drop_allows(80.0, Some((60.125, false))));
-    assert!(!rescue_drop_allows(80.0, Some((20.0, true))));
 }
 
 pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {

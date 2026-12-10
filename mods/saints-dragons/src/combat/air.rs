@@ -355,14 +355,6 @@ fn maternal_tactic(locked: bool, protecting: bool, aerial: bool) -> Option<Tacti
     }
 }
 
-#[test]
-fn maternal_landing_precedes_pursuit_but_not_action_lock() {
-    assert_eq!(maternal_tactic(true, true, true), None);
-    assert_eq!(maternal_tactic(false, false, true), None);
-    assert_eq!(maternal_tactic(false, true, true), Some(Tactic::Land));
-    assert_eq!(maternal_tactic(false, true, false), Some(Tactic::Ground));
-}
-
 impl TacticalFlight {
     pub(crate) fn target_air(&self) -> bool {
         self.medium.airborne

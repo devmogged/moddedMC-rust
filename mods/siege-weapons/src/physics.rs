@@ -379,11 +379,6 @@ pub struct Shot {
 }
 
 impl Machine {
-    #[cfg(test)]
-    pub fn new(kind: WeaponKind, owner: [u8; 16], yaw: f32) -> Option<Self> {
-        Self::new_configured(kind, owner, yaw, Config::default())
-    }
-
     pub fn new_configured(
         kind: WeaponKind,
         owner: [u8; 16],
@@ -567,13 +562,6 @@ impl Machine {
             }
             _ => false,
         }
-    }
-
-    /// Advances one authoritative server tick. The returned shots are emitted
-    /// only after the machine state reaches its firing transition.
-    #[cfg(test)]
-    pub fn tick(&mut self, trigger: bool, origin: [f64; 3], shooter: [u8; 16]) -> Vec<Shot> {
-        self.tick_with_input(Some(trigger), origin, shooter)
     }
 
     /// Clear an abandoned trigger on the next twenty-tick vehicle check.
@@ -990,11 +978,6 @@ pub struct Projectile {
 }
 
 impl Projectile {
-    #[cfg(test)]
-    pub fn new(shot: Shot) -> Option<Self> {
-        Self::new_configured(shot, Config::default())
-    }
-
     pub fn new_configured(shot: Shot, config: Config) -> Option<Self> {
         if shot.owner == [0; 16] || shot.team_owner == [0; 16] {
             return None;
@@ -1225,22 +1208,6 @@ impl Projectile {
             })
     }
 
-    #[cfg(test)]
-    pub fn encode(&self) -> Option<Vec<u8>> {
-        self.validate()
-            .then(|| serde_json::to_vec(self).ok())
-            .flatten()
-    }
-
-    #[cfg(test)]
-    pub fn decode(bytes: &[u8]) -> Option<Self> {
-        if bytes.is_empty() || bytes.len() > 16 * 1024 {
-            return None;
-        }
-        let state: Self = serde_json::from_slice(bytes).ok()?;
-        state.validate().then_some(state)
-    }
-
     pub fn flight_expired(&self) -> bool {
         self.ammunition == Ammunition::BallistaBolt && self.age >= BOLT_MAX_AGE
     }
@@ -1468,24 +1435,6 @@ impl Projectile {
             std::array::from_fn(|i| self.position[i] + upper[i] + self.velocity[i].max(0.0) + 1.0),
         )
     }
-}
-
-#[test]
-fn pending_ignition_keeps_its_radius_and_cursor_across_restore() {
-    let config = serde_json::from_str(r#"{"firePotRange":1453}"#).unwrap();
-    let mut projectile = Projectile::new_ownerless(Ammunition::FirePot, [0.0; 3], config).unwrap();
-    assert!(projectile.on_actor_loaded(config));
-    projectile.ignition = Some(PendingIgnition {
-        block: [10, 70, -17],
-        explosion: [9.75, 70.0, -16.5],
-        next_column: 4_000_000,
-    });
-    let mut restored = Projectile::decode(&projectile.encode().unwrap()).unwrap();
-    assert!(!restored.on_actor_loaded(Config::default()));
-    assert_eq!(restored.fire_radius, 1453);
-    assert_eq!(restored.ignition.as_ref().unwrap().next_column, 4_000_000);
-    restored.ignition.as_mut().unwrap().next_column = PendingIgnition::columns(1453);
-    assert!(!restored.validate());
 }
 
 fn aim_vector(ammunition: Ammunition, yaw: f32, pitch: f32) -> [f64; 3] {

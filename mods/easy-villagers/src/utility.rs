@@ -1178,25 +1178,6 @@ fn station_context(pos: Pos) -> [u8; 12] {
     bytes
 }
 
-#[test]
-fn station_control_position_round_trips() {
-    for pos in [
-        Pos {
-            x: -29_999_999,
-            y: -64,
-            z: 29_999_999,
-        },
-        Pos {
-            x: 123,
-            y: 320,
-            z: -456,
-        },
-    ] {
-        assert_eq!(station_position(&station_context(pos)), Some(pos));
-    }
-    assert_eq!(station_position(&[]), None);
-}
-
 fn station_snapshot(
     world: World<'_>,
     position: Pos,

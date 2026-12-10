@@ -2,19 +2,12 @@
 //! Its NBT field is exactly `energy`; NeoForge transfer limits still apply.
 //! No server energy capability is registered until the host service exists.
 
-use serde::{Deserialize, Serialize};
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EnergyStore {
     pub capacity: i32,
     pub max_receive: i32,
     pub max_extract: i32,
     pub energy: i32,
-}
-
-#[derive(Serialize, Deserialize)]
-struct SavedEnergy {
-    energy: i32,
 }
 
 impl EnergyStore {
@@ -78,22 +71,5 @@ impl EnergyStore {
         let before = self.energy;
         self.energy = self.energy.saturating_add(amount.max(0)).min(self.capacity);
         self.energy.saturating_sub(before)
-    }
-
-    /// `InternalEnergyStorage.write` adds `energy` to the block's NBT.
-    /// Caller merges this field with the other Java block-entity tags.
-    pub fn energy_nbt(self) -> Vec<u8> {
-        fastnbt::to_bytes(&SavedEnergy {
-            energy: self.energy,
-        })
-        .unwrap_or_default()
-    }
-
-    /// Read `energy` from the Java named-root compound.
-    pub fn read_energy_nbt(&mut self, bytes: &[u8]) -> Result<(), fastnbt::error::Error> {
-        let saved: SavedEnergy = fastnbt::from_bytes(bytes)?;
-        // Java setEnergy does not clamp to capacity when restoring NBT; negative energy is invalid.
-        self.energy = saved.energy.max(0);
-        Ok(())
     }
 }

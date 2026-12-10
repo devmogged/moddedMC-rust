@@ -78,9 +78,3 @@ impl Motor {
         self.active != old
     }
 }
-
-/// The alternator stores its energy before trying transfers to adjacent
-/// energy handlers. Sided transfer ownership is outside this pure function.
-pub fn alternator_generate(energy: i32, capacity: i32, production: i32) -> i32 {
-    energy.saturating_add(production).min(capacity)
-}

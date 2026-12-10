@@ -132,3 +132,23 @@ test('CLI exits 0 on pass, writes summary markdown, and exits 1 on regression', 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('--partial compares what a boot-only scenario measured', () => {
+  const bootOnly = (cold, warm) => ({
+    inputs: { mods: ['create'] }, loaded_mod_counts: [1, 1], peak_rss_bytes: 300 * 1024 * 1024,
+    boots: [{ event: 'ready', seconds: cold }, { event: 'ready', seconds: warm }],
+  });
+  const strict = evaluateGate([bootOnly(10, 6)], [bootOnly(10, 3)]);
+  assert.equal(strict.ok, false);
+
+  const report = evaluateGate([bootOnly(10, 6), bootOnly(11, 6)], [bootOnly(10, 3), bootOnly(10, 3)], { partial: true });
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.rows.map((r) => r.key), ['peak_rss_mb', 'boot_s', 'warm_boot_s']);
+  assert.equal(report.rows.find((r) => r.key === 'warm_boot_s').deltaPct, -50);
+
+  const unloaded = evaluateGate([bootOnly(10, 6)], [{ ...bootOnly(10, 3), loaded_mod_counts: [0] }], { partial: true });
+  assert.match(unloaded.errors[0], /loaded_mod_counts/);
+
+  const full = evaluateGate([makeSummary()], [makeSummary()]);
+  assert.equal(full.rows.some((r) => r.key === 'boot_s'), false);
+});

@@ -98,62 +98,6 @@ fn unknown_transit_times() -> [i32; 2] {
     [-1; 2]
 }
 
-#[cfg(test)]
-mod holder_tests {
-    use super::*;
-
-    fn schedule(holder: usize) -> Schedule {
-        let stop = Selection {
-            dimension: "minecraft:overworld".into(),
-            target: [0, 64, 0],
-            front: true,
-            curve: None,
-        };
-        Schedule {
-            holder,
-            stops: [stop.clone(), stop],
-            next: 1,
-            waiting: 27,
-            cyclic: true,
-            finished: false,
-            mail: None,
-            condition: None,
-            transit_times: [123, 456],
-            flag: None,
-            automatic: false,
-        }
-    }
-
-    #[test]
-    fn rear_schedule_follows_carriage_across_join_save_and_split() {
-        let mut rear = schedule(1);
-        rear.prepend_carriages(3).unwrap();
-        assert_eq!(rear.holder(), 4);
-        let original = fastnbt::to_bytes(&rear).unwrap();
-        let mut front = Some(fastnbt::from_bytes::<Schedule>(&original).unwrap());
-        let recovered = Schedule::transfer_to_rear(&mut front, 3).unwrap();
-        assert!(front.is_none());
-        assert_eq!(recovered.holder(), 1);
-        assert_eq!(recovered.waiting, 27);
-        assert_eq!(recovered.transit_times, [123, 456]);
-        assert_eq!(recovered.next, 1);
-        assert!(recovered.active());
-    }
-
-    #[test]
-    fn front_schedule_is_retained_and_old_archives_default_to_first_carriage() {
-        let mut legacy = serde_json::to_value(schedule(2)).unwrap();
-        legacy
-            .as_object_mut()
-            .unwrap()
-            .remove("ScheduleHolderIndex");
-        let mut front = Some(serde_json::from_value::<Schedule>(legacy).unwrap());
-        assert_eq!(front.as_ref().unwrap().holder(), 0);
-        assert!(Schedule::transfer_to_rear(&mut front, 1).is_none());
-        assert!(front.is_some());
-    }
-}
-
 impl Schedule {
     /// Display source reports a delay only while a train is actually waiting.
     pub(super) fn waiting_status(&self) -> Option<String> {

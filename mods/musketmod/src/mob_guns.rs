@@ -126,13 +126,6 @@ impl Goal {
         }
     }
 
-    pub fn stop(&mut self) {
-        self.see_time = 0;
-        if self.mob == GunMob::Skeleton {
-            self.attack_delay = 0;
-        }
-    }
-
     pub fn on_ready(&mut self, hard: bool, bounded: impl FnOnce(i32) -> i32) {
         match self.mob {
             GunMob::Pillager => self.attack_delay = 20 + bounded(20) as u16,

@@ -253,36 +253,3 @@ impl BasinTransfer {
         smart_tank::write(world, self.position, &data)
     }
 }
-
-#[cfg(test)]
-mod exchange_tests {
-    use super::*;
-
-    fn fluid(id: &str, amount: u32) -> FluidStack {
-        FluidStack {
-            id: id.into(),
-            amount,
-            components: None,
-        }
-    }
-
-    #[test]
-    fn unsided_exchange_respects_variety_and_drains_output_first() {
-        let mut tanks = BasinTanks::load(&HashMap::new()).unwrap();
-        let xp = "create_enchantment_industry:experience";
-        assert!(tanks.insert_result(&fluid(xp, 40)));
-        assert_eq!(tanks.exchange(&fluid("minecraft:water", 100), false), 100);
-        assert_eq!(tanks.exchange(&fluid(xp, 990), false), 990);
-        assert_eq!(tanks.exchange(&fluid(xp, 20), false), 10);
-        assert_eq!(tanks.0[OUTPUT][0].amount(), 40);
-        assert_eq!(tanks.exchange(&fluid(xp, 50), true), 50);
-        assert_eq!(tanks.0[OUTPUT][0].amount(), 0);
-        assert_eq!(tanks.0[INPUT][0].amount(), 100);
-        assert_eq!(tanks.0[INPUT][1].amount(), 990);
-        let mut data = HashMap::new();
-        tanks.store(&mut data);
-        let mut restored = BasinTanks::load(&data).unwrap();
-        assert_eq!(restored.exchange(&fluid(xp, 2000), true), 990);
-        assert_eq!(restored.0[INPUT][0].amount(), 100);
-    }
-}

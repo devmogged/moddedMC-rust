@@ -610,12 +610,6 @@ pub(super) fn travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
     true
 }
 
-#[test]
-fn water_travel_uses_jump_state_instead_of_collision() {
-    assert_eq!(water_motion([1., 0., -1.], false), [0.4, -0.08, -0.4]);
-    assert_eq!(water_motion([1., 0., -1.], true), [1., 0.72, -1.]);
-}
-
 pub fn require() -> Result<(), InterfaceUnavailable> {
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;

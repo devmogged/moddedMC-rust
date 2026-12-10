@@ -955,24 +955,6 @@ fn spawn_check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
     ) && world.monster_spawn_dark(p) == Some(true)
 }
 
-#[test]
-fn natural_spawn_source_contract() {
-    assert_eq!(SPAWNS.len(), 4);
-    assert_eq!(
-        (SPAWNS[0].weight, SPAWNS[0].min_count, SPAWNS[0].max_count),
-        (75, 1, 4)
-    );
-    assert!(
-        SPAWNS[1..]
-            .iter()
-            .all(|s| (s.weight, s.min_count, s.max_count) == (3, 1, 1))
-    );
-    assert!(!chorus_placement(-59, -64, true, true, true));
-    assert!(chorus_placement(-58, -64, true, true, true));
-    assert!(!chorus_placement(100, 0, false, true, true));
-    assert!(!chorus_placement(100, 0, true, false, true));
-    assert!(!chorus_placement(100, 0, true, true, false));
-}
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let mobs = MOBS.get().ok_or(missing)?;

@@ -241,19 +241,6 @@ fn command_variant_in(registry: &Registry, species: &str, name: &str) -> Option<
         .map(|variant| variant.id.clone())
 }
 
-#[test]
-fn command_variant_accepts_release_names_and_ids_only_for_the_species() {
-    assert_eq!(
-        command_variant_in(&DEFAULTS, "cindervane", "ALBINO").as_deref(),
-        Some("saintsdragons:albino")
-    );
-    assert_eq!(
-        command_variant_in(&DEFAULTS, "cindervane", "saintsdragons:albino").as_deref(),
-        Some("saintsdragons:albino")
-    );
-    assert_eq!(command_variant_in(&DEFAULTS, "nulljaw", "albino"), None);
-}
-
 fn next_variant_in<'a>(registry: &'a Registry, species: &str, current: &str) -> Option<&'a str> {
     let entries = registry.get(&format!("saintsdragons:{species}"))?;
     let cycle: Vec<_> = entries

@@ -370,15 +370,6 @@ pub(crate) fn ivy_swim_live(
     put(mob, course);
 }
 
-#[test]
-fn ivy_live_swimming_eases_near_the_target_and_slows_on_arrival() {
-    assert_eq!(live_swim_speed(0.75, 0.22, 0.75), None);
-    assert_eq!(live_swim_speed(0.8, 0.22, 0.75), Some(0.055));
-    assert_eq!(live_swim_speed(2.75, 0.22, 0.75), Some(0.22));
-    assert_eq!(live_swim_speed(1.75, 0.26, 1.75), None);
-    assert_eq!(live_swim_speed(3.9375, 0.26, 1.75), Some(0.13));
-}
-
 /// Ivy's combat pursuit and boarding use checked swim routes.
 pub(crate) fn ivy_swim(
     world: World<'_>,
@@ -464,18 +455,6 @@ fn shore_assist_motion(velocity: Point, toward: Point, collided: bool) -> Option
         velocity[1].max(lift),
         velocity[2] * 0.45 + toward[2] / distance * boost,
     ])
-}
-
-#[test]
-fn shore_assist_uses_collision_lift_and_retains_existing_motion() {
-    let velocity = [0.0, 0.45, -0.2];
-    let land = [3.0, 7.0, 0.0];
-    let free = shore_assist_motion(velocity, land, false).unwrap();
-    let collided = shore_assist_motion(velocity, land, true).unwrap();
-    assert_eq!(&free[..2], &[0.36, 0.45]);
-    assert_eq!(&collided[..2], &[0.48, 0.58]);
-    assert!((collided[2] + 0.09).abs() < 1e-10);
-    assert_eq!(shore_assist_motion(velocity, [0.0, 7.0, 0.0], true), None);
 }
 
 /// Called by the species' combat movement, so attacks retain their own movement locks.

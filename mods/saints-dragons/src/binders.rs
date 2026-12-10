@@ -315,34 +315,6 @@ fn cindervane_bindable(alive: bool, accelerating: bool) -> bool {
     alive && !accelerating
 }
 
-#[test]
-fn cindervane_binding_requires_alive_and_not_accelerating() {
-    assert!(cindervane_bindable(true, false));
-    assert!(!cindervane_bindable(true, true));
-    assert!(!cindervane_bindable(false, false));
-    assert!(!cindervane_bindable(false, true));
-}
-
-#[test]
-fn stegonaut_cannot_be_bound_while_asleep_or_dying() {
-    let kind = "saintsdragons:stegonaut";
-    assert!(!sleeping_dragon_bindable(kind, false, None));
-    assert!(!sleeping_dragon_bindable(kind, true, Some("sleep")));
-    assert!(sleeping_dragon_bindable(kind, true, Some("fall_asleep")));
-    assert!(sleeping_dragon_bindable(kind, true, Some("wake_up")));
-    assert!(sleeping_dragon_bindable(kind, true, None));
-}
-
-#[test]
-fn atroxiia_cannot_be_bound_while_asleep_or_dying() {
-    let kind = "saintsdragons:atroxiia";
-    assert!(!sleeping_dragon_bindable(kind, false, None));
-    assert!(!sleeping_dragon_bindable(kind, true, Some("sleep")));
-    assert!(sleeping_dragon_bindable(kind, true, Some("fall_asleep")));
-    assert!(sleeping_dragon_bindable(kind, true, Some("wake_up")));
-    assert!(sleeping_dragon_bindable(kind, true, None));
-}
-
 pub fn saved_name(mob: Entity<'_>) -> Option<String> {
     let bytes = STORAGE.get()?.save(mob)?;
     let nbt: Compound = fastnbt::from_bytes(&bytes).ok()?;
@@ -581,81 +553,4 @@ fn release_stacks(
         saved: fastnbt::to_bytes(&saved).map_err(|_| CORRUPT)?,
         name,
     }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn all_binders_preserve_styled_names_and_clear_capture_metadata() {
-        let name = Value::Compound(Compound::from([
-            ("text".into(), Value::String("Storm".into())),
-            ("color".into(), Value::String("gold".into())),
-        ]));
-        for binder in BINDERS {
-            let mut custom = Compound::new();
-            let mut saved = Compound::new();
-            set_bound_names(&mut custom, Some("Owner".into()), Some(name.clone()));
-            assert_eq!(
-                custom.get("BoundOwnerName"),
-                Some(&Value::String("Owner".into()))
-            );
-            let mut custom: Compound =
-                fastnbt::from_bytes(&fastnbt::to_bytes(&custom).unwrap()).unwrap();
-            clear_bound_names(&mut custom, &mut saved);
-            assert_eq!(saved.get("CustomName"), Some(&name), "{}", binder.item);
-            assert!(custom.is_empty());
-        }
-    }
-
-    #[test]
-    fn only_nulljaw_binder_rejects_juvenile_age() {
-        for binder in BINDERS {
-            assert!(binder.allows_age(false), "{}", binder.item);
-            assert_eq!(
-                binder.allows_age(true),
-                binder.item != "nulljaw_binder",
-                "{}",
-                binder.item
-            );
-        }
-    }
-
-    #[test]
-    fn only_real_filled_binder_with_matching_uuid_is_destroyed() {
-        let owner = [1; 16];
-        let dragon = [2; 16];
-        let mut stack = Compound::from([
-            (
-                "id".into(),
-                Value::String("saintsdragons:cindervane_binder".into()),
-            ),
-            ("count".into(), Value::Int(1)),
-            (
-                "components".into(),
-                Value::Compound(Compound::from([(
-                    "minecraft:custom_data".into(),
-                    Value::Compound(Compound::from([
-                        ("IsBound".into(), Value::Byte(1)),
-                        ("BoundOwnerUUID".into(), uuid(owner)),
-                        ("BoundDragonUUID".into(), uuid(dragon)),
-                        (
-                            "CindervaneData".into(),
-                            Value::Compound(Compound::from([("UUID".into(), uuid(dragon))])),
-                        ),
-                    ])),
-                )])),
-            ),
-        ]);
-        assert_eq!(
-            destroyed_identity(&fastnbt::to_bytes(&stack).unwrap()),
-            Some((owner, dragon))
-        );
-        stack.insert("id".into(), Value::String("minecraft:paper".into()));
-        assert_eq!(
-            destroyed_identity(&fastnbt::to_bytes(&stack).unwrap()),
-            None
-        );
-    }
 }

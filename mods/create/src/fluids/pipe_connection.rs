@@ -74,11 +74,6 @@ impl PipeConnection {
         self.pressure[0] != 0.0 || self.pressure[1] != 0.0
     }
 
-    pub fn add_pressure(&mut self, inbound: bool, pressure: f32) {
-        let index = usize::from(!inbound);
-        self.pressure[index] += pressure;
-    }
-
     /// FluidTransportBehaviour.wipePressure resets the connection's pressures,
     /// but does not discard its existing flow.
     pub fn wipe_pressure(&mut self) {

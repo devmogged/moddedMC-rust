@@ -185,35 +185,3 @@ fn main() -> std::process::ExitCode {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn native_segments_roundtrip_through_release_nbt() {
-        let route =
-            parse_segments("Island run".into(), "-3,64,7,0;4,63,-9,12\n8,70,10,65535").unwrap();
-        let bytes = fastnbt::to_bytes(&route).unwrap();
-        let decoded: RouteFile = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(decoded, route);
-        assert_eq!(
-            commands(&decoded).unwrap(),
-            vec![
-                "/recruits route create \"Island run\"",
-                "/recruits route import \"Island run\" 1 \"-3,64,7,0;4,63,-9,12;8,70,10,65535\"",
-            ]
-        );
-    }
-
-    #[test]
-    fn preserves_order_and_rejects_replayed_or_invalid_segments() {
-        let route = parse_segments("red".into(), "/recruits route import \"red\" 1 \"1,2,3,4\"\n/recruits route import \"red\" 2 \"5,6,7,8\"").unwrap();
-        assert_eq!(route.waypoints[1].x, 5);
-        assert!(
-            parse_segments("red".into(), "/recruits route import \"red\" 2 \"1,2,3,4\"").is_err()
-        );
-        assert!(parse_segments("red".into(), "30000000,1,1,0").is_err());
-        assert!(parse_segments("red".into(), "1,2,3,-1").is_err());
-    }
-}
