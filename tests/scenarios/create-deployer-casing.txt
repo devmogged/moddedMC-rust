@@ -12,6 +12,7 @@ cmd fill 2596 100 2596 2606 108 2607 minecraft:air
 cmd setblock 2599 102 2600 create:creative_motor[facing=east]
 cmd setblock 2600 102 2600 create:deployer
 cmd setblock 2600 100 2600 create:brass_casing
+cmd setblock 2600 103 2600 minecraft:redstone_block
 wait 1.5
 bot expect entity minecraft:item_display near 2600.5 102.5 2600.5 within 0.04 count 3
 wait 0.5
@@ -20,6 +21,7 @@ cmd kinetics 2599 102 2600 8
 cmd item replace entity tester weapon.mainhand with create:sturdy_sheet 2
 wait 0.5
 bot use 2600 102 2600 down
+cmd setblock 2600 103 2600 minecraft:air
 wait 0.7
 cmd kinetics 2599 102 2600 0
 wait 0.5
@@ -59,7 +61,10 @@ expect ^\[bot\] expect entity ok minecraft:item_display near 2600.5 102.32 2600.
 cmd data get block 2600 102 2600 Deployer.HeldItem.count
 wait 0.5
 expect block data: 2$
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:deployer=false}]
 cmd setblock 2600 100 2600 minecraft:granite
+# A released Deployer completes its current stroke when redstone locks it.
+cmd setblock 2600 103 2600 minecraft:redstone_block
 cmd kinetics 2599 102 2600 128
 wait 1.5
 cmd data get block 2600 102 2600 Deployer.State
@@ -71,9 +76,10 @@ expect block data: 2$
 cmd execute if block 2600 100 2600 minecraft:granite
 wait 0.5
 expect Test passed
-await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:deployer=false}]
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={create:deployer=true}]
 
 cmd setblock 2600 100 2600 create:brass_casing
+cmd setblock 2600 103 2600 minecraft:air
 wait 1.5
 cmd execute if block 2600 100 2600 create:railway_casing
 wait 0.5
@@ -90,6 +96,8 @@ expect Test passed
 cmd data get block 2600 102 2600 Deployer.HeldItem
 wait 0.5
 expect Found no elements matching Deployer
+cmd setblock 2600 103 2600 minecraft:redstone_block
+wait 1
 bot expect entity minecraft:item_display near 2600.5 102.5 2600.5 within 0.04 count 3
 wait 0.5
 expect ^\[bot\] expect entity ok minecraft:item_display near 2600.5 102.5 2600.5
