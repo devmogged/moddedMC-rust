@@ -25,22 +25,47 @@ cmd summon minecraft:armor_stand 2309.5 101.5 2316.5 {Tags:["monorail_collision"
 cmd summon minecraft:armor_stand 2310.5 101.5 2317.5 {Tags:["phantom_collision"]}
 await-cmd 8 entity data: 100\.9375d$ && data get entity @e[type=minecraft:armor_stand,tag=monorail_collision,limit=1] Pos[1]
 await-cmd 8 entity data: 100d$ && data get entity @e[type=minecraft:armor_stand,tag=phantom_collision,limit=1] Pos[1]
-cmd item replace entity tester weapon.mainhand with railways:track_coupler
-await 8 Replaced a slot on tester
-bot place 2308 99 2317 up
-await-cmd 8 ^Test passed && execute if block 2308 100 2317 railways:track_coupler[mode=both,powered=false]
-cmd item replace entity tester weapon.mainhand with create:wrench
-await 8 Replaced a slot on tester
-bot use 2308 100 2317 up
-await-cmd 8 ^Test passed && execute if block 2308 100 2317 railways:track_coupler[mode=coupling]
-cmd item replace entity tester weapon.mainhand with railways:track_switch_andesite
-await 8 Replaced a slot on tester
-bot place 2308 99 2318 up
-await-cmd 8 ^Test passed && execute if block 2308 100 2318 railways:track_switch_andesite[facing=north,locked=false]
-cmd item replace entity tester weapon.mainhand with railways:track_switch_brass
-await 8 Replaced a slot on tester
-bot place 2310 99 2318 up
-await-cmd 8 ^Test passed && execute if block 2310 100 2318 railways:track_switch_brass[facing=north,locked=false]
+# The special tracks above are isolated collision fixtures. Bind hardware to a
+# separate connected standard-gauge graph; each item must have its own target.
+cmd fill 2301 100 2309 2321 100 2309 create:track[shape=xo,turn=false,waterlogged=false]
+await-cmd 12 Create railway: Graphs=[1-9] && railway 2307 100 2309
+cmd tp tester 2309.5 101 2308.5 90 35
+await 8 \[bot\] teleported to .*2309\.5.*2308\.5
+cmd item replace entity tester hotbar.0 with railways:track_coupler
+bot hotbar 0
+wait 0.5
+bot use 2307 99 2306 up
+await-cmd 8 ^Test passed && execute if block 2307 100 2306 minecraft:air
+bot use 2307 100 2309 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2307 99 2306 up
+await-cmd 8 ^Test passed && execute if block 2307 100 2306 railways:track_coupler[mode=both,powered=false]
+await-cmd 8 block data: \[I; 0, 0, 3\] && data get block 2307 100 2306 TargetTrack
+await-cmd 8 No items were found && clear tester railways:track_coupler 0
+cmd item replace entity tester hotbar.0 with create:wrench
+wait 0.5
+bot use 2307 100 2306 south main 0.88 0.5 1
+await-cmd 8 ^Test passed && execute if block 2307 100 2306 railways:track_coupler[mode=coupling,powered=false]
+cmd tp tester 2316.5 101 2311.5 90 35
+await 8 \[bot\] teleported to .*2316\.5.*2311\.5
+cmd item replace entity tester hotbar.0 with railways:track_switch_andesite
+wait 0.5
+bot use 2314 100 2309 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2316 99 2310 up
+await-cmd 8 ^Test passed && execute if block 2316 100 2310 railways:track_switch_andesite[facing=west,locked=false]
+await-cmd 8 block data: \[I; -2, 0, -1\] && data get block 2316 100 2310 TargetTrack
+await-cmd 8 No items were found && clear tester railways:track_switch_andesite 0
+cmd tp tester 2320.5 101 2311.5 90 35
+await 8 \[bot\] teleported to .*2320\.5.*2311\.5
+cmd item replace entity tester hotbar.0 with railways:track_switch_brass
+wait 0.5
+bot use 2318 100 2309 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2320 99 2310 up
+await-cmd 8 ^Test passed && execute if block 2320 100 2310 railways:track_switch_brass[facing=west,locked=false]
+await-cmd 8 block data: \[I; -2, 0, -1\] && data get block 2320 100 2310 TargetTrack
+await-cmd 8 No items were found && clear tester railways:track_switch_brass 0
 cmd save-all flush
 await 15 Saved the game
 bot quit
@@ -52,7 +77,11 @@ await 20 \[bot\] joined as tester
 cmd tp tester 2309.5 100 2319.5 180 25
 await 10 \[bot\] teleported to .*2309\.5.*2319\.5
 await-cmd 12 ^Test passed && execute if block 2309 100 2316 railways:track_monorail[shape=zo] if block 2310 100 2317 railways:track_phantom[shape=zo]
-await-cmd 12 ^Test passed && execute if block 2308 100 2317 railways:track_coupler[mode=coupling] if block 2308 100 2318 railways:track_switch_andesite[facing=north] if block 2310 100 2318 railways:track_switch_brass[facing=north]
+await-cmd 12 ^Test passed && execute if block 2307 100 2306 railways:track_coupler[mode=coupling,powered=false] if block 2316 100 2310 railways:track_switch_andesite[facing=west,locked=false] if block 2320 100 2310 railways:track_switch_brass[facing=west,locked=false]
+await-cmd 12 block data: \[I; 0, 0, 3\] && data get block 2307 100 2306 TargetTrack
+await-cmd 12 block data: \[I; -2, 0, -1\] && data get block 2316 100 2310 TargetTrack
+await-cmd 12 block data: \[I; -2, 0, -1\] && data get block 2320 100 2310 TargetTrack
+await-cmd 12 Create railway: Graphs=[1-9] && railway 2307 100 2309
 await-cmd 12 Create railway: Graphs=[1-9] && railway 2309 100 2316
 cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe
 await 8 Replaced a slot on tester
