@@ -1,0 +1,285 @@
+# #576: all released motor, extension and energiser tiers, both motor body
+# models and every Stirling axis. Test actual baked/visible parts in world light
+# and after a dark enclosure, reopening, and a fresh server. Supply release jars.
+seed 576
+area -14 145 -14 14 158 16
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -14 149 -14 14 157 16 minecraft:air
+cmd fill -14 148 -14 14 148 16 minecraft:smooth_stone
+cmd setblock -8 150 2 create_new_age:basic_motor[facing=north]
+cmd setblock -8 150 7 create_new_age:basic_motor[facing=up]
+cmd setblock -4 150 2 create_new_age:advanced_motor[facing=north]
+cmd setblock -4 150 7 create_new_age:advanced_motor[facing=up]
+cmd setblock 0 150 2 create_new_age:reinforced_motor[facing=north]
+cmd setblock 0 150 7 create_new_age:reinforced_motor[facing=up]
+cmd setblock 4 150 2 create_new_age:basic_motor_extension[facing=north]
+cmd setblock 4 150 7 create_new_age:basic_motor_extension[facing=up]
+cmd setblock 8 150 2 create_new_age:advanced_motor_extension[facing=north]
+cmd setblock 8 150 7 create_new_age:advanced_motor_extension[facing=up]
+cmd setblock -8 150 -3 create_new_age:basic_energiser[facing=east]
+cmd setblock -9 150 -3 create:creative_motor[facing=east]
+cmd setblock -4 150 -3 create_new_age:advanced_energiser[facing=north]
+cmd setblock -4 150 -2 create:creative_motor[facing=north]
+cmd setblock 0 150 -3 create_new_age:reinforced_energiser[facing=west]
+cmd setblock 1 150 -3 create:creative_motor[facing=west]
+cmd setblock -8 150 12 create_new_age:stirling_engine[axis=x]
+cmd data merge block -8 150 12 {heat:9000.0f}
+cmd setblock -4 150 12 create_new_age:stirling_engine[axis=y]
+cmd data merge block -4 150 12 {heat:9000.0f}
+cmd setblock 0 150 12 create_new_age:stirling_engine[axis=z]
+cmd data merge block 0 150 12 {heat:9000.0f}
+cmd data merge block -8 150 2 {energy:16000L,ScrollValue:16,needsPower:0b}
+cmd data merge block -8 150 7 {energy:16000L,ScrollValue:-16,needsPower:0b}
+cmd data merge block -4 150 2 {energy:64000L,ScrollValue:16,needsPower:0b}
+cmd data merge block -4 150 7 {energy:64000L,ScrollValue:-16,needsPower:0b}
+cmd data merge block 0 150 2 {energy:128000L,ScrollValue:16,needsPower:0b}
+cmd data merge block 0 150 7 {energy:128000L,ScrollValue:-16,needsPower:0b}
+tick 40
+cmd new_age_state -8 150 2
+expect new_age_kinetics -8 150 2 rpm=16(?:\.0)? .*overstressed=false
+cmd new_age_state -8 150 7
+expect new_age_kinetics -8 150 7 rpm=-16(?:\.0)? .*overstressed=false
+cmd new_age_state -4 150 2
+expect new_age_kinetics -4 150 2 rpm=16(?:\.0)? .*overstressed=false
+cmd new_age_state -4 150 7
+expect new_age_kinetics -4 150 7 rpm=-16(?:\.0)? .*overstressed=false
+cmd new_age_state 0 150 2
+expect new_age_kinetics 0 150 2 rpm=16(?:\.0)? .*overstressed=false
+cmd new_age_state 0 150 7
+expect new_age_kinetics 0 150 7 rpm=-16(?:\.0)? .*overstressed=false
+cmd new_age_state -8 150 -3
+expect new_age_kinetics -8 150 -3 rpm=-?16(?:\.0)? .*overstressed=false
+cmd new_age_state -4 150 -3
+expect new_age_kinetics -4 150 -3 rpm=-?16(?:\.0)? .*overstressed=false
+cmd new_age_state 0 150 -3
+expect new_age_kinetics 0 150 -3 rpm=-?16(?:\.0)? .*overstressed=false
+client join
+client wait_resource_pack
+client wait_chunks
+# Temporary transparent camera stands prevent gravity from moving the test client.
+cmd setblock -4 151 -11 minecraft:glass
+cmd setblock 0 154 -9 minecraft:glass
+cmd setblock 0 154 -4 minecraft:glass
+cmd setblock -4 152 5 minecraft:glass
+cmd tp TestClient -3.5 152 -10.5
+client camera {"pos":[-3.5,152,-10.5],"yaw":0,"pitch":20}
+client-step 40 wait_ticks {"ticks":40}
+live 60000
+client assert_item_displays {"pos":[-8,150,2],"model":"create_new_age:moddedmc/display/basic_motor/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,2],"model":"create_new_age:moddedmc/display/basic_motor/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,7],"model":"create_new_age:moddedmc/display/basic_motor/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,7],"model":"create_new_age:moddedmc/display/basic_motor/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,2],"model":"create_new_age:moddedmc/display/advanced_motor/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,2],"model":"create_new_age:moddedmc/display/advanced_motor/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,7],"model":"create_new_age:moddedmc/display/advanced_motor/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,7],"model":"create_new_age:moddedmc/display/advanced_motor/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,2],"model":"create_new_age:moddedmc/display/reinforced_motor/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,2],"model":"create_new_age:moddedmc/display/reinforced_motor/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,7],"model":"create_new_age:moddedmc/display/reinforced_motor/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,7],"model":"create_new_age:moddedmc/display/reinforced_motor/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,150,2],"model":"create_new_age:moddedmc/display/basic_motor_extension/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,150,7],"model":"create_new_age:moddedmc/display/basic_motor_extension/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[8,150,2],"model":"create_new_age:moddedmc/display/advanced_motor_extension/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[8,150,7],"model":"create_new_age:moddedmc/display/advanced_motor_extension/4","count":1,"min_sky_light":12}
+client assert_model {"pos":[-8,150,-3],"expected":"create_new_age:block/basic_energiser","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":10}
+client assert_model {"pos":[-8,150,-3],"expected":"create_new_age:block/basic_energiser","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_item_displays {"pos":[-8,150,-3],"model":"create_new_age:moddedmc/display/basic_energiser/3","count":1,"min_sky_light":12}
+client assert_model {"pos":[-4,150,-3],"expected":"create_new_age:block/advanced_energiser","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":10}
+client assert_model {"pos":[-4,150,-3],"expected":"create_new_age:block/advanced_energiser","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_item_displays {"pos":[-4,150,-3],"model":"create_new_age:moddedmc/display/advanced_energiser/0","count":1,"min_sky_light":12}
+client assert_model {"pos":[0,150,-3],"expected":"create_new_age:block/reinforced_energiser","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":10}
+client assert_model {"pos":[0,150,-3],"expected":"create_new_age:block/reinforced_energiser","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_item_displays {"pos":[0,150,-3],"model":"create_new_age:moddedmc/display/reinforced_energiser/2","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client assert_display_mesh {"pos":[-8,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"layers":[{"texture":"create:textures/block/flywheel.png","quads":164,"full_bright":false,"packed_light":15728640}]}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/1/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/1","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client assert_display_mesh {"pos":[-4,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"layers":[{"texture":"create:textures/block/flywheel.png","quads":164,"full_bright":false,"packed_light":15728640}]}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/2/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/2","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client assert_display_mesh {"pos":[0,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"layers":[{"texture":"create:textures/block/flywheel.png","quads":164,"full_bright":false,"packed_light":15728640}]}
+client screenshot {"name":"energiser-tiers-daylight","hide_hud":true}
+freeze
+cmd tp TestClient 0.5 155 -8.5
+client camera {"pos":[0.5,155,-8.5],"yaw":0,"pitch":30}
+live 60000
+client screenshot {"name":"motor-tiers-horizontal-daylight","hide_hud":true}
+freeze
+cmd tp TestClient 0.5 155 -3.5
+client camera {"pos":[0.5,155,-3.5],"yaw":0,"pitch":30}
+live 60000
+client screenshot {"name":"motor-tiers-vertical-daylight","hide_hud":true}
+freeze
+cmd tp TestClient -3.5 153 5.5
+client camera {"pos":[-3.5,153,5.5],"yaw":0,"pitch":30}
+live 60000
+client screenshot {"name":"stirling-axes-daylight","hide_hud":true}
+freeze
+cmd tp TestClient -3.5 149 5.5
+cmd setblock -4 151 -11 minecraft:air
+cmd setblock 0 154 -9 minecraft:air
+cmd setblock 0 154 -4 minecraft:air
+cmd setblock -4 152 5 minecraft:air
+cmd fill -14 155 -14 14 155 16 minecraft:stone
+cmd fill -14 149 -14 -14 154 16 minecraft:stone
+cmd fill 14 149 -14 14 154 16 minecraft:stone
+cmd fill -13 149 -14 13 154 -14 minecraft:stone
+cmd fill -13 149 16 13 154 16 minecraft:stone
+client-step 100 wait_ticks {"ticks":100}
+client assert_model {"pos":[-8,150,-3],"expected":"create_new_age:block/basic_energiser","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":0}
+client assert_model {"pos":[-4,150,-3],"expected":"create_new_age:block/advanced_energiser","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":0}
+client assert_model {"pos":[0,150,-3],"expected":"create_new_age:block/reinforced_energiser","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":0}
+client assert_item_displays {"pos":[-8,150,2],"model":"create_new_age:moddedmc/display/basic_motor/0/body","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-8,150,2],"model":"create_new_age:moddedmc/display/basic_motor/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-8,150,7],"model":"create_new_age:moddedmc/display/basic_motor/4/body","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-8,150,7],"model":"create_new_age:moddedmc/display/basic_motor/4","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-4,150,2],"model":"create_new_age:moddedmc/display/advanced_motor/0/body","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-4,150,2],"model":"create_new_age:moddedmc/display/advanced_motor/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-4,150,7],"model":"create_new_age:moddedmc/display/advanced_motor/4/body","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-4,150,7],"model":"create_new_age:moddedmc/display/advanced_motor/4","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,2],"model":"create_new_age:moddedmc/display/reinforced_motor/0/body","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,2],"model":"create_new_age:moddedmc/display/reinforced_motor/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,7],"model":"create_new_age:moddedmc/display/reinforced_motor/4/body","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,7],"model":"create_new_age:moddedmc/display/reinforced_motor/4","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[4,150,2],"model":"create_new_age:moddedmc/display/basic_motor_extension/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[4,150,7],"model":"create_new_age:moddedmc/display/basic_motor_extension/4","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[8,150,2],"model":"create_new_age:moddedmc/display/advanced_motor_extension/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[8,150,7],"model":"create_new_age:moddedmc/display/advanced_motor_extension/4","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-8,150,-3],"model":"create_new_age:moddedmc/display/basic_energiser/3","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-4,150,-3],"model":"create_new_age:moddedmc/display/advanced_energiser/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,-3],"model":"create_new_age:moddedmc/display/reinforced_energiser/2","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/0/body","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/0","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/1/body","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/1","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/2/body","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/2","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+cmd fill -14 155 -14 14 155 16 minecraft:air
+client-step 100 wait_ticks {"ticks":100}
+client assert_model {"pos":[-8,150,-3],"expected":"create_new_age:block/basic_energiser","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":10}
+client assert_model {"pos":[-4,150,-3],"expected":"create_new_age:block/advanced_energiser","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":10}
+client assert_model {"pos":[0,150,-3],"expected":"create_new_age:block/reinforced_energiser","lighting":true}
+client assert_result {"pointer":"/particle_min_sky_light","equals":10}
+client assert_item_displays {"pos":[-8,150,2],"model":"create_new_age:moddedmc/display/basic_motor/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,2],"model":"create_new_age:moddedmc/display/basic_motor/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,7],"model":"create_new_age:moddedmc/display/basic_motor/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,7],"model":"create_new_age:moddedmc/display/basic_motor/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,2],"model":"create_new_age:moddedmc/display/advanced_motor/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,2],"model":"create_new_age:moddedmc/display/advanced_motor/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,7],"model":"create_new_age:moddedmc/display/advanced_motor/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,7],"model":"create_new_age:moddedmc/display/advanced_motor/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,2],"model":"create_new_age:moddedmc/display/reinforced_motor/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,2],"model":"create_new_age:moddedmc/display/reinforced_motor/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,7],"model":"create_new_age:moddedmc/display/reinforced_motor/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,7],"model":"create_new_age:moddedmc/display/reinforced_motor/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,150,2],"model":"create_new_age:moddedmc/display/basic_motor_extension/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,150,7],"model":"create_new_age:moddedmc/display/basic_motor_extension/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[8,150,2],"model":"create_new_age:moddedmc/display/advanced_motor_extension/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[8,150,7],"model":"create_new_age:moddedmc/display/advanced_motor_extension/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,-3],"model":"create_new_age:moddedmc/display/basic_energiser/3","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,-3],"model":"create_new_age:moddedmc/display/advanced_energiser/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,-3],"model":"create_new_age:moddedmc/display/reinforced_energiser/2","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/1/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/1","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/2/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/2","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd time set noon
+client camera {"pos":[0.5,149,-10.5],"yaw":0,"pitch":0}
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+live 60000
+client assert_item_displays {"pos":[-8,150,2],"model":"create_new_age:moddedmc/display/basic_motor/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,2],"model":"create_new_age:moddedmc/display/basic_motor/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,7],"model":"create_new_age:moddedmc/display/basic_motor/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,7],"model":"create_new_age:moddedmc/display/basic_motor/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,2],"model":"create_new_age:moddedmc/display/advanced_motor/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,2],"model":"create_new_age:moddedmc/display/advanced_motor/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,7],"model":"create_new_age:moddedmc/display/advanced_motor/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,7],"model":"create_new_age:moddedmc/display/advanced_motor/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,2],"model":"create_new_age:moddedmc/display/reinforced_motor/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,2],"model":"create_new_age:moddedmc/display/reinforced_motor/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,7],"model":"create_new_age:moddedmc/display/reinforced_motor/4/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,7],"model":"create_new_age:moddedmc/display/reinforced_motor/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,150,2],"model":"create_new_age:moddedmc/display/basic_motor_extension/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[4,150,7],"model":"create_new_age:moddedmc/display/basic_motor_extension/4","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[8,150,2],"model":"create_new_age:moddedmc/display/advanced_motor_extension/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[8,150,7],"model":"create_new_age:moddedmc/display/advanced_motor_extension/4","count":1,"min_sky_light":12}
+client assert_model {"pos":[-8,150,-3],"expected":"create_new_age:block/basic_energiser","lighting":true}
+client assert_item_displays {"pos":[-8,150,-3],"model":"create_new_age:moddedmc/display/basic_energiser/3","count":1,"min_sky_light":12}
+client assert_model {"pos":[-4,150,-3],"expected":"create_new_age:block/advanced_energiser","lighting":true}
+client assert_item_displays {"pos":[-4,150,-3],"model":"create_new_age:moddedmc/display/advanced_energiser/0","count":1,"min_sky_light":12}
+client assert_model {"pos":[0,150,-3],"expected":"create_new_age:block/reinforced_energiser","lighting":true}
+client assert_item_displays {"pos":[0,150,-3],"model":"create_new_age:moddedmc/display/reinforced_energiser/2","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/0/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/0","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-8,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/1/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/1","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[-4,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/2/body","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/display/stirling_engine/2","count":1,"min_sky_light":12}
+client assert_item_displays {"pos":[0,150,12],"model":"create_new_age:moddedmc/parts/stirling/flywheel","count":1,"min_sky_light":12}
+client assert_no_render_errors
+freeze
+client disconnect
+stop
