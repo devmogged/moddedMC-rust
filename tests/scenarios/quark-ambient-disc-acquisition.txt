@@ -1,0 +1,106 @@
+# Quark 4.1-489: native Spider/CaveSpider deaths caused by Skeletons.
+# Supply the verified Quark archive with -ModsDirectory.
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops false
+cmd gamemode creative tester
+cmd tp tester 1026.5 151 1026.5
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed && execute if loaded 1038 150 1038
+cmd fill 1024 150 1024 1047 150 1047 minecraft:stone
+cmd fill 1024 151 1024 1047 157 1047 minecraft:air
+cmd setblock 1030 151 1028 minecraft:jukebox
+cmd setblock 1030 151 1029 minecraft:comparator[facing=south]
+cmd tick freeze
+cmd summon minecraft:skeleton 1044.5 151 1044.5 {Tags:["killer"],NoAI:1b,Silent:1b}
+cmd summon minecraft:arrow 1044.5 154 1044.5 {Tags:["direct"],NoGravity:1b}
+cmd summon minecraft:stray 1042.5 151 1044.5 {Tags:["stray"],NoAI:1b}
+
+# minor
+cmd summon minecraft:spider 1034.5 151 1030.5 {Tags:["minor"],NoAI:1b}
+cmd damage @e[tag=minor,limit=1] 1 minecraft:arrow by @e[tag=direct,limit=1] from @e[tag=killer,limit=1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1034.5,y=151,z=1030.5,distance=..1]
+
+# spider
+cmd summon minecraft:spider 1034.5 151 1034.5 {Tags:["spider"],NoAI:1b}
+cmd damage @e[tag=spider,limit=1] 100 minecraft:arrow by @e[tag=direct,limit=1] from @e[tag=killer,limit=1]
+cmd tag @e[type=minecraft:item,x=1034.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_drips",count:1}}] add ambient_spider
+cmd tag @e[type=minecraft:item,x=1034.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_ocean",count:1}}] add ambient_spider
+cmd tag @e[type=minecraft:item,x=1034.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_rain",count:1}}] add ambient_spider
+cmd tag @e[type=minecraft:item,x=1034.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_wind",count:1}}] add ambient_spider
+cmd tag @e[type=minecraft:item,x=1034.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_fire",count:1}}] add ambient_spider
+cmd tag @e[type=minecraft:item,x=1034.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_clock",count:1}}] add ambient_spider
+cmd tag @e[type=minecraft:item,x=1034.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_crickets",count:1}}] add ambient_spider
+cmd tag @e[type=minecraft:item,x=1034.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_chatter",count:1}}] add ambient_spider
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[tag=ambient_spider]
+
+# cave
+cmd summon minecraft:cave_spider 1038.5 151 1034.5 {Tags:["cave"],NoAI:1b}
+cmd damage @e[tag=cave,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+cmd tag @e[type=minecraft:item,x=1038.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_drips",count:1}}] add ambient_cave
+cmd tag @e[type=minecraft:item,x=1038.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_ocean",count:1}}] add ambient_cave
+cmd tag @e[type=minecraft:item,x=1038.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_rain",count:1}}] add ambient_cave
+cmd tag @e[type=minecraft:item,x=1038.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_wind",count:1}}] add ambient_cave
+cmd tag @e[type=minecraft:item,x=1038.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_fire",count:1}}] add ambient_cave
+cmd tag @e[type=minecraft:item,x=1038.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_clock",count:1}}] add ambient_cave
+cmd tag @e[type=minecraft:item,x=1038.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_crickets",count:1}}] add ambient_cave
+cmd tag @e[type=minecraft:item,x=1038.5,y=151,z=1034.5,distance=..1,nbt={Item:{id:"quark:music_disc_chatter",count:1}}] add ambient_cave
+await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[tag=ambient_cave]
+
+# stray_control
+cmd summon minecraft:spider 1038.5 151 1038.5 {Tags:["stray_control"],NoAI:1b}
+cmd damage @e[tag=stray_control,limit=1] 100 minecraft:arrow by @e[tag=direct,limit=1] from @e[tag=stray,limit=1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1038.5,y=151,z=1038.5,distance=..1]
+
+# player_control
+cmd summon minecraft:spider 1034.5 151 1038.5 {Tags:["player_control"],NoAI:1b}
+cmd damage @e[tag=player_control,limit=1] 100 minecraft:player_attack by tester
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1034.5,y=151,z=1038.5,distance=..1]
+
+# generic_control
+cmd summon minecraft:spider 1034.5 151 1042.5 {Tags:["generic_control"],NoAI:1b}
+cmd damage @e[tag=generic_control,limit=1] 100 minecraft:generic
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1034.5,y=151,z=1042.5,distance=..1]
+
+# victim_control
+cmd summon minecraft:zombie 1038.5 151 1042.5 {Tags:["victim_control"],NoAI:1b}
+cmd damage @e[tag=victim_control,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,x=1038.5,y=151,z=1042.5,distance=..1]
+cmd tick unfreeze
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 30 ^Test passed && execute if entity @e[tag=ambient_spider] if entity @e[tag=ambient_cave]
+cmd gamemode survival tester
+cmd clear tester
+cmd tp tester @e[tag=ambient_spider,limit=1]
+await-cmd 10 following entity data: "quark:music_disc_(drips|ocean|rain|wind|fire|clock|crickets|chatter)"$ && data get entity tester Inventory[{Slot:0b}].id
+cmd tp tester 1030.5 151 1026.5 0 0
+bot hotbar 0
+wait 0.5
+bot use 1030 151 1028 north
+await-cmd 10 following block data: "quark:music_disc_(drips|ocean|rain|wind|fire|clock|crickets|chatter)"$ && data get block 1030 151 1028 RecordItem.id
+await-cmd 10 ^Test passed && execute if block 1030 151 1028 minecraft:jukebox[has_record=true]
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 following block data: "quark:music_disc_(drips|ocean|rain|wind|fire|clock|crickets|chatter)"$ && data get block 1030 151 1028 RecordItem.id
+bot use 1030 151 1028 north
+await-cmd 10 ^Test passed && execute if block 1030 151 1028 minecraft:jukebox[has_record=false]
+await-cmd 10 following entity data: "quark:music_disc_(drips|ocean|rain|wind|fire|clock|crickets|chatter)"$ && data get entity @e[type=minecraft:item,x=1030.5,y=152,z=1028.5,distance=..3,sort=nearest,limit=1] Item.id
+cmd tp tester @e[type=minecraft:item,x=1030.5,y=152,z=1028.5,distance=..3,sort=nearest,limit=1]
+await-cmd 10 following entity data: "quark:music_disc_(drips|ocean|rain|wind|fire|clock|crickets|chatter)"$ && data get entity tester Inventory[{Slot:0b}].id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
