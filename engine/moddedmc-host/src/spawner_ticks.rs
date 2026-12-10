@@ -9,7 +9,7 @@ use pumpkin_util::math::position::BlockPos;
 
 use crate::{native, read, write};
 
-static OBSERVERS: RwLock<Option<Arc<Vec<SpawnerTickObserver>>>> = RwLock::new(None);
+static OBSERVERS: RwLock<Option<Arc<[SpawnerTickObserver]>>> = RwLock::new(None);
 
 pub static TABLE: abi::SpawnerTicksV1 = abi::SpawnerTicksV1 {
     size: size_of::<abi::SpawnerTicksV1>(),
@@ -30,7 +30,9 @@ pub fn commit(observer: Option<SpawnerTickObserver>) {
     let Some(observer) = observer else { return };
     let mut observers = write(&OBSERVERS);
     let first = observers.is_none();
-    Arc::make_mut(observers.get_or_insert_with(|| Arc::new(Vec::new()))).push(observer);
+    let mut next = observers.as_deref().unwrap_or_default().to_vec();
+    next.push(observer);
+    *observers = Some(Arc::from(next));
     drop(observers);
     if first {
         install_spawner_tick_observer(tick);
