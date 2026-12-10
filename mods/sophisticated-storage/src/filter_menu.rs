@@ -274,7 +274,7 @@ fn capacity(stack: Option<&Compound>) -> Option<usize> {
         .or_else(|| {
             let stack = stack?;
             let id = filters::item_id(stack)?;
-            if id == xp_pump::ID {
+            if id == xp_pump::ID || crate::cooking::kind(id).is_some() {
                 Some(0)
             } else {
                 let count = filters::slot_count(id)?;
@@ -288,6 +288,36 @@ fn capacity(stack: Option<&Compound>) -> Option<usize> {
 
 fn hopper(stack: Option<&Compound>) -> Option<hopper_upgrades::Hopper> {
     hopper_upgrades::kind(filters::item_id(stack?)?)
+}
+
+pub(crate) fn editable(stack: Option<&Compound>) -> bool {
+    capacity(stack).is_some()
+}
+
+pub(crate) fn open_adjacent(
+    world: World<'_>,
+    player: &Player<'_>,
+    view: View,
+    current: u8,
+    forward: bool,
+    upgrades: &[Option<Compound>],
+) -> Option<()> {
+    let start = usize::from(current);
+    let step = if forward {
+        1
+    } else {
+        upgrades.len().checked_sub(1)?
+    };
+    let next = (1..upgrades.len())
+        .map(|offset| (start + offset * step) % upgrades.len())
+        .find(|&index| capacity(upgrades[index].as_ref()).is_some())?;
+    let editor = Editor {
+        view,
+        upgrade: next as u8,
+        kind: kind(upgrades[next].as_ref()),
+        id: 0,
+    };
+    open(world, player, editor, upgrades).then_some(())
 }
 
 fn direction(world: World<'_>, position: Pos) -> Option<Direction> {
@@ -343,6 +373,13 @@ fn open(
     mut editor: Editor,
     upgrades: &[Option<Compound>],
 ) -> bool {
+    if let Some(kind) = upgrades
+        .get(usize::from(editor.upgrade))
+        .and_then(Option::as_ref)
+        .and_then(crate::cooking::kind_for_upgrade)
+    {
+        return crate::cooking_menu::open(world, player, editor.view, editor.upgrade, kind);
+    }
     let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return false;
     };
@@ -876,7 +913,7 @@ pub(crate) fn action(
     inventory: u64,
 ) -> Option<()> {
     let mut session = SESSIONS.lock().ok()?.get(&inventory)?.clone();
-    let mut editor = session.editor;
+    let editor = session.editor;
     let view = editor.view;
     let position = view.position;
     let slot = usize::try_from(tag).ok()?;
@@ -901,19 +938,14 @@ pub(crate) fn action(
             return Some(());
         }
         PREVIOUS_FILTER | NEXT_FILTER => {
-            let start = usize::from(editor.upgrade);
-            let step = if slot == NEXT_FILTER {
-                1
-            } else {
-                upgrades.len() - 1
-            };
-            let next = (1..upgrades.len())
-                .map(|offset| (start + offset * step) % upgrades.len())
-                .find(|&index| capacity(upgrades[index].as_ref()).is_some())?;
-            editor.upgrade = next as u8;
-            editor.kind = kind(upgrades[next].as_ref());
-            open(world, player, editor, &upgrades);
-            return Some(());
+            return open_adjacent(
+                world,
+                player,
+                view,
+                editor.upgrade,
+                slot == NEXT_FILTER,
+                &upgrades,
+            );
         }
         _ => {}
     }

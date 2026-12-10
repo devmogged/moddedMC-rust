@@ -3,6 +3,8 @@ mod blocks;
 mod compacting;
 mod connectors;
 mod controller;
+mod cooking;
+mod cooking_menu;
 mod double_chests;
 mod feeding;
 mod filter_menu;
@@ -113,6 +115,7 @@ impl Mod for SophisticatedStorage {
         hopper_upgrades::require(content)?;
         magnets::require()?;
         feeding::require()?;
+        cooking::require()?;
         limited_visual::require()?;
         tier_visual::require()?;
         pages::require()?;
@@ -180,8 +183,13 @@ impl Mod for SophisticatedStorage {
             change_inventory,
             pages::action,
             valid_menu,
-            shulkers::allows_menu,
-            |_, _| (1 << pages::MAX_MENU_SLOTS) - 1,
+            |context, slot, stack| {
+                cooking_menu::accepts(context, slot, stack)
+                    .unwrap_or_else(|| shulkers::allows_menu(context, slot, stack))
+            },
+            |context, stack| {
+                cooking_menu::route(context, stack).unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
+            },
         )?;
         MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)
     }
@@ -194,6 +202,8 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     hopper_upgrades::tick(world, time, events);
     magnets::tick(world, time, events);
     feeding::tick(world, time, events);
+    cooking::tick(world, time, events);
+    cooking_menu::tick(world, time);
     pages::tick(world, time, events);
     tape_visual::tick(world, events);
     limited_visual::tick(world, events);
@@ -433,6 +443,9 @@ fn open_view(
 }
 
 fn valid_menu(event: Validity<'_>) -> bool {
+    if cooking_menu::is_editor(event.inventory) {
+        return cooking_menu::valid(&event);
+    }
     if filter_menu::is_editor(event.inventory) {
         return filter_menu::valid_menu(&event);
     }
@@ -448,6 +461,10 @@ fn valid_menu(event: Validity<'_>) -> bool {
 }
 
 fn change_inventory(mut event: ManagedChange<'_>) {
+    if cooking_menu::is_editor(event.change.inventory) {
+        cooking_menu::change(event);
+        return;
+    }
     let Some(view) = View::decode(event.context) else {
         return;
     };
@@ -524,6 +541,7 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         upgrade_visual::refresh(world, container.position);
         magnets::changed(world, container.position);
         feeding::changed(world, container.position);
+        cooking::changed(world, container.position);
         container.update_comparators(world);
         if container.storage.is_limited() {
             limited_visual::changed(world, view.position);
