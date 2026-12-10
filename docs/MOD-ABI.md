@@ -8260,6 +8260,27 @@ Call outside native mutation locks, such as the protected-break or completed
 player-break hook, and honor the supplied drop policy. Invalid, stale or
 duplicate cells, invalid stacks or a stale archive reject the entire call.
 
+`BlockOutputV1NonPlayerBreak::on_non_player_break` is an optional scoped
+interception for explicit non-player destruction of registered custom cells
+(native break, command destroy, and explosion). Use
+`BlockOutputs::require_non_player_break` to require it. It does not reserve
+ordinary state writes or placement as `protect_with_context` does. Existing
+protected callbacks and player mining callbacks retain precedence. The
+callback receives the original state and position, native drop policy,
+whether the destruction is explosive, and an optional decay radius. Return
+`Pass` without changing the world to let native destruction continue;
+`Denied` leaves the cell intact, including for explicit destroy commands;
+`Committed` means the mod has durably settled the removal and all drops.
+The host suppresses ordinary destruction and loot after a committed decision.
+`NonPlayerBreak::drops_at` rolls native loot for an exact loaded cell owned
+by the same mod, using the original tool, explosion and loot context.
+Call it once for the selected output member; it does not spawn stacks and
+returns an empty list when drops are disabled. The context and its loot
+function are borrowed for the callback only. Commit through `break_cells`
+or another exact output operation, outside native mutation guards. As with
+other journaled operations, unavailable checkpoints fail closed; this is
+not a hook for arbitrary ordinary block replacement.
+
 ## Small Ships helm services
 
 Small Ships publishes `smallships:operator` v1 for hull identity, heading,

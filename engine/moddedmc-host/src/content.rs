@@ -2533,6 +2533,7 @@ struct Runtime {
     active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
+    non_player_break_outputs: BTreeMap<usize, abi::NonPlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
@@ -2586,6 +2587,7 @@ pub struct Hooks {
     piston_block_entity_policy: Option<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policy: Option<abi::PistonConnectionPolicyFn>,
     pub player_break_output: Option<abi::PlayerBreakOutputFn>,
+    pub non_player_break_output: Option<abi::NonPlayerBreakOutputFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub content_block_loot: Option<abi::ContentBlockLootFn>,
@@ -2616,6 +2618,7 @@ pub struct Hooks {
 struct Pending {
     blocks: Vec<(usize, Registration)>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
+    non_player_break_outputs: BTreeMap<usize, abi::NonPlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
@@ -2650,6 +2653,7 @@ struct Pending {
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
     player_break_outputs: BTreeMap::new(),
+    non_player_break_outputs: BTreeMap::new(),
     protected_breaks: BTreeMap::new(),
     piston_block_entity_policies: Vec::new(),
     piston_connection_policies: Vec::new(),
@@ -6586,6 +6590,9 @@ pub fn register(
     if let Some(callback) = hooks.player_break_output {
         pending.player_break_outputs.insert(owner, callback);
     }
+    if let Some(callback) = hooks.non_player_break_output {
+        pending.non_player_break_outputs.insert(owner, callback);
+    }
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
@@ -7418,6 +7425,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let Pending {
         mut blocks,
         player_break_outputs,
+        non_player_break_outputs,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -7579,6 +7587,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         active_entity_tick_types: HashSet::new(),
         collision_callbacks: HashMap::new(),
         player_break_outputs,
+        non_player_break_outputs,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -9645,6 +9654,89 @@ pub fn player_break_output(
         abi::PLAYER_BREAK_COMMITTED if args.allowed => PlayerBreakOutcome::Broken,
         abi::PLAYER_BREAK_PASS => PlayerBreakOutcome::Pass,
         _ => PlayerBreakOutcome::Denied,
+    }
+}
+
+pub unsafe extern "C" fn on_non_player_break_output(
+    reg: Reg,
+    callback: abi::NonPlayerBreakOutputFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration staging is borrowed for this call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .non_player_break_output;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn has_non_player_break_output(state: BlockStateId) -> bool {
+    owner(state).is_some_and(|owner| {
+        RUNTIME
+            .get()
+            .is_some_and(|runtime| runtime.non_player_break_outputs.contains_key(&owner))
+    })
+}
+
+unsafe extern "C" fn non_player_break_loot_at(
+    context: *const c_void,
+    pos: Pos,
+    state: u32,
+    out: Sink,
+) -> bool {
+    use pumpkin_core::world::NonPlayerBreakRequest;
+    // SAFETY: SDK borrows the original request only for its active callback.
+    let (Some(request), Some(state)) = (
+        unsafe { context.cast::<NonPlayerBreakRequest<'_>>().as_ref() },
+        BlockStateId::from_runtime_id(state),
+    ) else {
+        return false;
+    };
+    if owner(state).is_none() || owner(state) != owner(request.state) {
+        return false;
+    }
+    let Some(drops) = request.collect_drops_at(block_pos(pos), state) else {
+        return false;
+    };
+    for (index, stack) in (0u64..).zip(drops) {
+        if let Some(saved) = stack.to_nbt() {
+            let bytes = Nbt::from(saved).write_canonical();
+            // SAFETY: sink and serialized stack remain borrowed for the call.
+            unsafe { (out.put)(out.ctx, index, Str::new(&bytes)) };
+        }
+    }
+    true
+}
+
+pub fn non_player_break_output(
+    request: &pumpkin_core::world::NonPlayerBreakRequest<'_>,
+) -> pumpkin_core::world::NonPlayerBreakOutcome {
+    use pumpkin_core::world::NonPlayerBreakOutcome;
+    let Some(callback) =
+        owner(request.state).and_then(|owner| RUNTIME.get()?.non_player_break_outputs.get(&owner))
+    else {
+        return NonPlayerBreakOutcome::Pass;
+    };
+    let context = abi::NonPlayerBreakContext {
+        world: ptr::from_ref(request.world.as_ref()).cast(),
+        position: abi_pos(request.position),
+        state: request.state.as_u32(),
+        drop_items: request.drop_items,
+        explosion: request.explosion,
+        explosion_radius: request.loot.explosion_radius.unwrap_or(0.0),
+        loot_context: ptr::from_ref(request).cast(),
+        loot_at: non_player_break_loot_at,
+    };
+    // SAFETY: request, world and context live for the synchronous callback.
+    match unsafe { callback(&raw const context) } {
+        abi::PLAYER_BREAK_COMMITTED => NonPlayerBreakOutcome::Broken,
+        abi::PLAYER_BREAK_PASS => NonPlayerBreakOutcome::Pass,
+        _ => NonPlayerBreakOutcome::Denied,
     }
 }
 
