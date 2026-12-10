@@ -325,8 +325,8 @@ struct SentMesh {
     tick: i64,
 }
 
-static SENT: LazyLock<Mutex<HashMap<(i32, Box<str>), SentMesh>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+type SentMeshes = HashMap<(i32, Box<str>), SentMesh>;
+static SENT: LazyLock<Mutex<SentMeshes>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn fnv1a_64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
