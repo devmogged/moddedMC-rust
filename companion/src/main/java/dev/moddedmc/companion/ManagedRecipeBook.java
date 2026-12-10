@@ -1,5 +1,6 @@
 package dev.moddedmc.companion;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
 import io.netty.buffer.Unpooled;
@@ -385,7 +386,7 @@ public final class ManagedRecipeBook {
             double mx=event.x(), my=event.y();
             if (search != null && hit(mx,my,search.getX(),search.getY(),search.getWidth(),search.getHeight())) return false;
             if (!contains(mx,my)) return hideMenu();
-            if (event.button()!=0 && event.button()!=1) return true;
+            if (event.button()!=InputConstants.MOUSE_BUTTON_LEFT && event.button()!=InputConstants.MOUSE_BUTTON_RIGHT) return true;
             if (expandedAt >= 0) {
                 int cellX=(int)(mx-(x+9)), cellY=(int)(my-(y+33));
                 if (cellX >= 0 && cellX < 130 && cellY >= 0 && cellX%26<25 && cellY%27<25) {
@@ -409,7 +410,7 @@ public final class ManagedRecipeBook {
                 int index=page*PAGE_SIZE+dx/25+5*(dy/25);
                 if(index<groups.size()) {
                     var group=groups.get(index);
-                    if(event.button()==1 && group.size()>1) {
+                    if(event.button()==InputConstants.MOUSE_BUTTON_RIGHT && group.size()>1) {
                         expanded=group.stream().map(List::of).toList(); expandedAt=index;
                     } else place(group.get((ticks/30)%group.size()),event.hasShiftDown());
                 }
