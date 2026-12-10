@@ -347,8 +347,45 @@ pub enum GlassRender {
     Fluid,
 }
 
+/// Shared interned resource identifier used by overlay records to avoid duplicating
+/// identical model ID strings across block states.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ModelId(Arc<str>);
+
+impl std::ops::Deref for ModelId {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl AsRef<str> for ModelId {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for ModelId {
+    fn from(value: &str) -> Self {
+        Self(Arc::from(value))
+    }
+}
+
+impl From<String> for ModelId {
+    fn from(value: String) -> Self {
+        Self(Arc::from(value))
+    }
+}
+
+impl serde::Serialize for ModelId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
 pub struct OverlayModel {
-    pub id: String,
+    pub id: ModelId,
     pub orientation: [f32; 4],
     pub bounded: bool,
     pub rescaled: bool,
@@ -357,7 +394,7 @@ pub struct OverlayModel {
     /// A complete static block model whose visible carrier is empty.
     pub static_display: bool,
     pub selector: Option<OverlaySelector>,
-    pub body: Option<StaticBody>,
+    pub body: Option<Box<StaticBody>>,
     pub position_tint: bool,
 }
 
@@ -368,7 +405,7 @@ pub enum OverlaySelector {
 }
 
 pub struct StaticBody {
-    pub id: String,
+    pub id: ModelId,
     pub orientation: [f32; 4],
     pub rescaled: bool,
 }
@@ -1078,6 +1115,7 @@ fn build_pack(
             if position_tint {
                 item_tints.insert(id.clone(), &block.model_tints);
             }
+            let id = ModelId::from(id);
             for state in registered.states {
                 let flags = multipart.as_ref().and_then(|parts| {
                     let entry = pumpkin_data::content::state(state.id.as_u32())?;
@@ -1106,7 +1144,7 @@ fn build_pack(
             .is_some_and(|assets| assets.wall.is_some())
         {
             let position_tint = !block.model_tints.is_empty();
-            let mut items = HashMap::<&str, String>::new();
+            let mut items = HashMap::<&str, ModelId>::new();
             for (state, assets) in registered.states.iter().zip(&block.states) {
                 let slot = items.len();
                 let id = match items.entry(&assets.model) {
@@ -1126,7 +1164,7 @@ fn build_pack(
                         if position_tint {
                             item_tints.insert(id.clone(), &block.model_tints);
                         }
-                        entry.insert(id)
+                        entry.insert(ModelId::from(id))
                     }
                 };
                 display_models.insert(
@@ -1256,16 +1294,16 @@ fn build_pack(
                         "assets/{namespace}/items/moddedmc/display/{path}/{index}/body.json"
                     );
                     pack.item(&item_path, body_model)?;
-                    Some(StaticBody {
-                        id,
+                    Some(Box::new(StaticBody {
+                        id: ModelId::from(id),
                         orientation: blockstate_orientation(assets.x, assets.y),
                         rescaled: pack.half_size_models.contains(body_model),
-                    })
+                    }))
                 };
                 display_models.insert(
                     state.id.as_u32(),
                     OverlayModel {
-                        id: model_id,
+                        id: ModelId::from(model_id),
                         orientation,
                         bounded: static_display || assets.bounded,
                         rescaled: pack.half_size_models.contains(display_model),
@@ -1353,6 +1391,11 @@ fn build_pack(
         .collect();
     ponder::compile(&mut pack, &namespaces, &display_models)?;
     pack.prefetched = HashMap::new();
+    pack.jars = HashMap::new();
+    pack.jar_namespaces = HashMap::new();
+    pack.visited = HashSet::new();
+    pack.model_scale_prefixes = HashMap::new();
+    pack.half_size_models = HashSet::new();
     if pack.missing {
         tracing::warn!("moddedmc: some content pack assets are missing; using a placeholder");
     }
@@ -1437,6 +1480,7 @@ fn extend_pane_overlays(
     block: &Block,
     ids: &[String; 16],
 ) {
+    let ids: [ModelId; 16] = std::array::from_fn(|i| ModelId::from(ids[i].as_str()));
     display_models.extend(block.states.iter().map(|state| {
         let mask = usize::from(content_panes::side_mask(state.id.vanilla_view()));
         (
@@ -4474,10 +4518,9 @@ impl Pack {
                 let options = SimpleFileOptions::default()
                     .compression_method(zip::CompressionMethod::Deflated);
                 for (name, bytes) in files {
-                    let options = if std::path::Path::new(name)
-                        .extension()
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case("ogg"))
-                    {
+                    let options = if std::path::Path::new(name).extension().is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("ogg") || ext.eq_ignore_ascii_case("png")
+                    }) {
                         options.compression_method(zip::CompressionMethod::Stored)
                     } else {
                         options
