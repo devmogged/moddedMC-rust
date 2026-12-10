@@ -1,0 +1,27 @@
+# A tagged tool publishes both render poses. A bow keeps its ordinary pose.
+mods target\mods\create.mmc target\mods\farmersdelight.mmc target\mods\create-central-kitchen.mmc
+start
+expect loaded create-central-kitchen
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2600.5 101 2598.5 0 0
+await-cmd 30 Test passed && execute if loaded 2596 100 2596 if loaded 2605 105 2605
+cmd fill 2596 101 2596 2605 105 2605 minecraft:air
+cmd fill 2596 100 2596 2605 100 2605 minecraft:stone
+cmd setblock 2600 102 2600 create:deployer[axis_along_first=true,facing=down]
+cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe[minecraft:custom_data={Marker:42}]
+await-cmd 8 Found 1 matching item && clear tester minecraft:iron_pickaxe 0
+bot use 2600 102 2600 down
+await-cmd 8 following block data: "minecraft:iron_pickaxe"$ && data get block 2600 102 2600 Deployer.HeldItem.id
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:iron_pickaxe",components:{"minecraft:custom_data":{Marker:42,"moddedmc:item_display_alternative":{preference:"create_central_kitchen:render_deployer_using_item_with_custom_transform",translation:[0f,0f,-0.125f],scale:0.5f,context:8b}}}}}]
+await-cmd 8 Found no elements matching && data get block 2600 102 2600 Deployer.HeldItem.components."minecraft:custom_data"."moddedmc:item_display_alternative"
+
+cmd item replace entity tester weapon.mainhand with minecraft:bow
+await-cmd 8 Found 1 matching item && clear tester minecraft:bow 0
+bot use 2600 102 2600 down
+await-cmd 8 following block data: "minecraft:bow"$ && data get block 2600 102 2600 Deployer.HeldItem.id
+await-cmd 8 Found no elements matching && data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{id:"minecraft:bow"}}] item.components."minecraft:custom_data"."moddedmc:item_display_alternative"
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
