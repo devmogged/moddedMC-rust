@@ -6152,6 +6152,7 @@ pub struct PlayerPairSlotsV1 {
 /// Durable paired inventory edits spanning loaded dimensions of one save.
 pub const CROSS_WORLD_PLAYER_PAIR_SLOTS: &str = "moddedmc:cross_world_player_pair_slots";
 
+/// Version 1 table for atomic inventory edits across two loaded worlds.
 #[repr(C)]
 pub struct CrossWorldPlayerPairSlotsV1 {
     pub size: usize,
