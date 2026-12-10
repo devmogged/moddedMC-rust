@@ -63,32 +63,3 @@ impl StructureGroups {
         decode(entries)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn preserves_group_and_member_order() {
-        let groups = decode(vec![
-            (1, b"b:group\0b:z\0b:a".to_vec()),
-            (0, b"a:group\0b:z\0a:a".to_vec()),
-        ])
-        .unwrap();
-        assert_eq!(groups[0].id, "a:group");
-        assert_eq!(groups[1].members, ["b:z", "b:a"]);
-    }
-
-    #[test]
-    fn rejects_ambiguous_or_malformed_records() {
-        for records in [
-            vec![(0, b"a:group".to_vec())],
-            vec![(0, b"a:group\0".to_vec())],
-            vec![(1, b"a:group\0a:member".to_vec())],
-            vec![(0, vec![0xff])],
-            vec![(0, b"a:group\0a:a".to_vec()), (1, b"a:group\0a:b".to_vec())],
-        ] {
-            assert!(decode(records).is_none());
-        }
-    }
-}

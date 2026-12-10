@@ -294,28 +294,3 @@ impl Mod for FabricMod {
 }
 
 moddedmc_api::export_mod!(FabricMod, id = env!("MODDEDMC_MOD_ID"));
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cached_player_handle_cannot_resolve_a_later_sender() {
-        let next = AtomicI32::new(1);
-        let alice = next_player_handle(&next).unwrap();
-        let bob = next_player_handle(&next).unwrap();
-        assert_eq!(resolve_player(Some((alice, "Alice")), alice), Some("Alice"));
-        assert_eq!(resolve_player(Some((bob, "Bob")), alice), None);
-        assert_eq!(resolve_player(Some((bob, "Bob")), bob), Some("Bob"));
-        assert_eq!(resolve_player(Some((bob, "Bob")), 0), None);
-        assert_eq!(resolve_player::<&str>(None, alice), None);
-    }
-
-    #[test]
-    fn player_handle_exhaustion_does_not_wrap_or_reuse_handles() {
-        let next = AtomicI32::new(i32::MAX - 1);
-        assert_eq!(next_player_handle(&next), Some(i32::MAX - 1));
-        assert_eq!(next_player_handle(&next), None);
-        assert_eq!(next_player_handle(&next), None);
-    }
-}

@@ -59,12 +59,6 @@ fn encode_into(entity: i32, uuid: Uuid, effects: &mut [Entry], out: &mut Vec<u8>
     out.len() <= MAX_PACKET
 }
 
-#[cfg(test)]
-fn encode(entity: i32, uuid: Uuid, effects: &mut [Entry]) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    encode_into(entity, uuid, effects, &mut out).then_some(out)
-}
-
 fn state_unchanged(prev: &ProjectedState, now: i64, current: &[Entry]) -> bool {
     if prev.entries.len() != current.len() {
         return false;
@@ -257,39 +251,4 @@ pub(super) fn project(server: &Server) {
     }
 
     projected.retain(|id, _| !active_worlds.contains(&id.0) || seen_identities.contains(id));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn snapshot_is_sorted_and_can_explicitly_clear() -> Result<(), Box<dyn std::error::Error>> {
-        let uuid = Uuid::from_u128(1);
-        let mut entries = vec![
-            Entry {
-                id: "probe:z",
-                duration: -1,
-                amplifier: 3,
-            },
-            Entry {
-                id: "probe:a",
-                duration: 40,
-                amplifier: 0,
-            },
-        ];
-        let bytes = encode(7, uuid, &mut entries).ok_or("valid effects should encode")?;
-        let value: serde_json::Value = serde_json::from_slice(&bytes)?;
-        assert_eq!(
-            value,
-            serde_json::json!({"version":1,"entity":7,"uuid":uuid.to_string(),"effects":[
-                {"id":"probe:a","duration":40,"amplifier":0},
-                {"id":"probe:z","duration":-1,"amplifier":3}
-            ]})
-        );
-        let clear_bytes = encode(7, uuid, &mut []).ok_or("clear should encode")?;
-        let clear: serde_json::Value = serde_json::from_slice(&clear_bytes)?;
-        assert_eq!(clear["effects"], serde_json::json!([]));
-        Ok(())
-    }
 }

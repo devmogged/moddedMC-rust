@@ -3,7 +3,9 @@ name: Merge Lane
 # Routes every PR by its changed paths (.github/scripts/merge-lane.mjs) and always reports, so it
 # can be a required check. Caution-lane PRs (engine, ABI, host, companion protocol, packs, gates,
 # CI, agent instructions) need the coordinator's `reviewed` label on their current head; any push
-# removes the label. PRs by authors without write access need it in every lane, always enforced. The classifier runs from the base commit, so a PR cannot loosen its own lane.
+# removes the label. PRs by authors without write access need it in every lane, always enforced. A
+# dev's standing change request blocks every lane until a dev approves (merge-lane-review.yml re-runs
+# this on each review). The classifier runs from the base commit, so a PR cannot loosen its own lane.
 # It never runs PR code. Enforcement starts when the repository variable MERGE_LANE_ENFORCE is true.
 # pull_request_target so outside contributors' PRs get this without waiting for approval. It runs
 # this file from main with a write token; the repo's Actions policy allows the event for this file.
@@ -39,7 +41,7 @@ jobs:
         with:
           script: |
             const { pathToFileURL } = require("node:url");
-            const { classify, decide } = await import(
+            const { changesRequested, classify, decide } = await import(
               pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/merge-lane.mjs`).href);
             const repo = { owner: context.repo.owner, repo: context.repo.repo };
             const number = context.payload.pull_request.number;
@@ -68,7 +70,16 @@ jobs:
             if (outside && !labels.includes("outside-contributor")) {
               await github.rest.issues.addLabels({ ...repo, issue_number: number, labels: ["outside-contributor"] });
             }
-            const verdict = decide(lane, labels, process.env.ENFORCE === "true", outside);
+            const reviews = await github.paginate(github.rest.pulls.listReviews,
+              { ...repo, pull_number: number, per_page: 100 });
+            const devs = new Map();
+            for (const login of new Set(reviews.map((r) => r.user?.login).filter(Boolean))) {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ ...repo, username: login })
+                .catch(() => ({ data: { permission: "none" } }));
+              devs.set(login, ["admin", "maintain", "write"].includes(data.permission));
+            }
+            const requested = changesRequested(reviews, pr.user.login, (login) => devs.get(login) === true);
+            const verdict = decide(lane, labels, process.env.ENFORCE === "true", outside, requested);
             await core.summary
               .addHeading(`Merge lane: ${lane}`, 2)
               .addList(why.length ? why : ["port content, scenarios or docs: required checks decide"])
