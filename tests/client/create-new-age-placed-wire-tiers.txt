@@ -1,0 +1,232 @@
+# Released placed Wire.render: all four material strips, real survival input,
+# sampled light at exact section boundaries, multi-part max length, restart and cleanup.
+seed 576
+area -6 96 -6 24 112 25
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 99 -6 24 99 25 minecraft:smooth_stone
+cmd fill -6 100 -6 24 112 25 minecraft:air
+cmd setblock 0 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 4 100 4 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 0 100 8 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 4 100 8 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 0 100 12 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 4 100 12 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 0 100 16 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 4 100 16 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 0 100 20 create_new_age:electrical_connector[facing=up,mode=inert]
+cmd setblock 16 100 20 create_new_age:electrical_connector[facing=up,mode=inert]
+client join
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd tp TestClient 2.5 100 1.5
+client camera {"pos":[2.5,100,1.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with create_new_age:copper_wire 2
+client look_at {"pos":[0.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,4]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd data get block 0 100 4 connections
+expect Found no elements matching connections
+client look_at {"pos":[4.5,100.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,4]}
+client-step 20 wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","quads":80},"paired_strip_light":true}}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd data get block 0 100 4 connections[0].wire
+expect block data: "COPPER"$
+cmd data get block 4 100 4 connections[0].wire
+expect block data: "COPPER"$
+cmd clear TestClient create_new_age:copper_wire 0
+expect Found 1 matching
+client-step 40 wait_ticks {"ticks":40}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_4/4_100_4/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","quads":80,"lighting":4,"anchors":[[0,100,4],[4,100,4]],"origin":[0.5,100.5,4.5],"color":4294967295},"max_sky_light":15,"max_block_light":0}}
+client camera {"pos":[2.5,100,1.5],"yaw":0,"pitch":18}
+client screenshot {"name":"new-age-placed-copper","hide_hud":true}
+cmd tp TestClient 2.5 100 5.5
+client camera {"pos":[2.5,100,5.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with create_new_age:overcharged_iron_wire 2
+client look_at {"pos":[0.5,100.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,8]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd data get block 0 100 8 connections
+expect Found no elements matching connections
+client look_at {"pos":[4.5,100.5,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,8]}
+client-step 20 wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_iron.png","quads":80},"paired_strip_light":true}}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd data get block 0 100 8 connections[0].wire
+expect block data: "OVERCHARGED_IRON"$
+cmd data get block 4 100 8 connections[0].wire
+expect block data: "OVERCHARGED_IRON"$
+cmd clear TestClient create_new_age:overcharged_iron_wire 0
+expect Found 1 matching
+client-step 40 wait_ticks {"ticks":40}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_8/4_100_8/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_iron.png","quads":80,"lighting":4,"anchors":[[0,100,8],[4,100,8]],"origin":[0.5,100.5,8.5],"color":4294967295},"max_sky_light":15,"max_block_light":0}}
+client camera {"pos":[2.5,100,5.5],"yaw":0,"pitch":18}
+client screenshot {"name":"new-age-placed-overcharged_iron","hide_hud":true}
+cmd tp TestClient 2.5 100 9.5
+client camera {"pos":[2.5,100,9.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with create_new_age:overcharged_golden_wire 2
+client look_at {"pos":[0.5,100.5,12.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,12]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd data get block 0 100 12 connections
+expect Found no elements matching connections
+client look_at {"pos":[4.5,100.5,12.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,12]}
+client-step 20 wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_gold.png","quads":80},"paired_strip_light":true}}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd data get block 0 100 12 connections[0].wire
+expect block data: "OVERCHARGED_GOLD"$
+cmd data get block 4 100 12 connections[0].wire
+expect block data: "OVERCHARGED_GOLD"$
+cmd clear TestClient create_new_age:overcharged_golden_wire 0
+expect Found 1 matching
+client-step 40 wait_ticks {"ticks":40}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_12/4_100_12/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_gold.png","quads":80,"lighting":4,"anchors":[[0,100,12],[4,100,12]],"origin":[0.5,100.5,12.5],"color":4294967295},"max_sky_light":15,"max_block_light":0}}
+client camera {"pos":[2.5,100,9.5],"yaw":0,"pitch":18}
+client screenshot {"name":"new-age-placed-overcharged_gold","hide_hud":true}
+cmd tp TestClient 2.5 100 13.5
+client camera {"pos":[2.5,100,13.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with create_new_age:overcharged_diamond_wire 2
+client look_at {"pos":[0.5,100.5,16.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,16]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd data get block 0 100 16 connections
+expect Found no elements matching connections
+client look_at {"pos":[4.5,100.5,16.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,100,16]}
+client-step 20 wait_ticks {"ticks":20}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","quads":80},"paired_strip_light":true}}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd data get block 0 100 16 connections[0].wire
+expect block data: "OVERCHARGED_DIAMOND"$
+cmd data get block 4 100 16 connections[0].wire
+expect block data: "OVERCHARGED_DIAMOND"$
+cmd clear TestClient create_new_age:overcharged_diamond_wire 0
+expect Found 1 matching
+client-step 40 wait_ticks {"ticks":40}
+client assert_private_mesh {"key":"create_new_age:held_wire_0","count":0}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_16/4_100_16/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","quads":80,"lighting":4,"anchors":[[0,100,16],[4,100,16]],"origin":[0.5,100.5,16.5],"color":4294967295},"max_sky_light":15,"max_block_light":0}}
+client camera {"pos":[2.5,100,13.5],"yaw":0,"pitch":18}
+client screenshot {"name":"new-age-placed-overcharged_diamond","hide_hud":true}
+# A committed wire at exactly max length stays material-coloured, not red.
+cmd tp TestClient 1.5 100 17.5
+client camera {"pos":[1.5,100,17.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with create_new_age:copper_wire 2
+client look_at {"pos":[0.5,100.5,20.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,20]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd tp TestClient 15.5 100 17.5
+client camera {"pos":[15.5,100,17.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[16.5,100.5,20.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,100,20]}
+client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.lead.tied"}
+cmd data get block 0 100 20 connections[0].wire
+expect block data: "COPPER"$
+cmd clear TestClient create_new_age:copper_wire 0
+expect Found 1 matching
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","quads":128,"lighting":4,"anchors":[[0,100,20],[16,100,20]],"origin":[0.5,100.5,20.5],"color":4294967295}}}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/1","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","quads":128,"lighting":4,"anchors":[[0,100,20],[16,100,20]],"origin":[0.5,100.5,20.5],"color":4294967295}}}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/2","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","quads":64,"lighting":4,"anchors":[[0,100,20],[16,100,20]],"origin":[0.5,100.5,20.5],"color":4294967295}}}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/3","count":0}
+# Inspect the same copper geometry in complete darkness and a torch gradient.
+cmd fill -6 106 -6 24 106 25 minecraft:stone
+cmd fill -6 100 -6 -6 105 25 minecraft:stone
+cmd fill 24 100 -6 24 105 25 minecraft:stone
+cmd fill -5 100 -6 23 105 -6 minecraft:stone
+cmd fill -5 100 25 23 105 25 minecraft:stone
+cmd tp TestClient 2.5 100 1.5
+client camera {"pos":[2.5,100,1.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+client-step 60 wait_ticks {"ticks":60}
+client wait_chunks
+client assert_world_mesh {"key":"create_new_age:wire/0_100_4/4_100_4/0","count":1,"expected":{"max_sky_light":0,"max_block_light":0}}
+cmd setblock 2 100 5 minecraft:torch
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_4/4_100_4/0","count":1,"expected":{"max_sky_light":0,"varying_light":true,"mesh":{"lighting":4}}}
+client assert_result {"pointer":"/mesh/packed_light/28","equals":[208,208,208,208]}
+client assert_result {"pointer":"/mesh/packed_light/29","equals":[208,208,208,208]}
+client assert_result {"pointer":"/mesh/packed_light/48","equals":[192,192,192,192]}
+client assert_result {"pointer":"/mesh/packed_light/49","equals":[192,192,192,192]}
+client screenshot {"name":"new-age-placed-wire-torch","hide_hud":true}
+client key_press {"mapping":"key.togglePerspective"}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_4/4_100_4/0","count":1,"expected":{}}
+client key_press {"mapping":"key.togglePerspective"}
+client key_press {"mapping":"key.togglePerspective"}
+cmd fill -6 106 -6 24 106 25 minecraft:air
+cmd setblock 2 100 5 minecraft:air
+client-step 60 wait_ticks {"ticks":60}
+client wait_chunks
+client assert_world_mesh {"key":"create_new_age:wire/0_100_4/4_100_4/0","count":1,"expected":{"max_sky_light":15,"max_block_light":0}}
+cmd save-all flush
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client-step 60 wait_ticks {"ticks":60}
+cmd tp TestClient 2.5 100 1.5
+client camera {"pos":[2.5,100,1.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_4/4_100_4/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","quads":80,"lighting":4,"anchors":[[0,100,4],[4,100,4]],"origin":[0.5,100.5,4.5],"color":4294967295}}}
+cmd tp TestClient 2.5 100 5.5
+client camera {"pos":[2.5,100,5.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_8/4_100_8/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_iron.png","quads":80,"lighting":4,"anchors":[[0,100,8],[4,100,8]],"origin":[0.5,100.5,8.5],"color":4294967295}}}
+cmd tp TestClient 2.5 100 9.5
+client camera {"pos":[2.5,100,9.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_12/4_100_12/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_gold.png","quads":80,"lighting":4,"anchors":[[0,100,12],[4,100,12]],"origin":[0.5,100.5,12.5],"color":4294967295}}}
+cmd tp TestClient 2.5 100 13.5
+client camera {"pos":[2.5,100,13.5],"yaw":0,"pitch":18}
+client-step 20 wait_ticks {"ticks":20}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_16/4_100_16/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","quads":80,"lighting":4,"anchors":[[0,100,16],[4,100,16]],"origin":[0.5,100.5,16.5],"color":4294967295}}}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","quads":128,"lighting":4,"anchors":[[0,100,20],[16,100,20]],"origin":[0.5,100.5,20.5],"color":4294967295}}}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/1","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","quads":128,"lighting":4,"anchors":[[0,100,20],[16,100,20]],"origin":[0.5,100.5,20.5],"color":4294967295}}}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/2","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/copper.png","quads":64,"lighting":4,"anchors":[[0,100,20],[16,100,20]],"origin":[0.5,100.5,20.5],"color":4294967295}}}
+cmd execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+expect Test passed
+cmd setblock 4 100 4 minecraft:air
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_4/4_100_4/0","count":0}
+cmd data get block 0 100 4 connections
+expect Found no elements matching connections
+client assert_world_mesh {"key":"create_new_age:wire/0_100_8/4_100_8/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_iron.png","quads":80,"lighting":4,"anchors":[[0,100,8],[4,100,8]],"origin":[0.5,100.5,8.5],"color":4294967295}}}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_12/4_100_12/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_gold.png","quads":80,"lighting":4,"anchors":[[0,100,12],[4,100,12]],"origin":[0.5,100.5,12.5],"color":4294967295}}}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_16/4_100_16/0","count":1,"expected":{"mesh":{"texture":"create_new_age:textures/wire/overcharged_diamond.png","quads":80,"lighting":4,"anchors":[[0,100,16],[4,100,16]],"origin":[0.5,100.5,16.5],"color":4294967295}}}
+cmd setblock 16 100 20 minecraft:air
+client-step 40 wait_ticks {"ticks":40}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/0","count":0}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/1","count":0}
+client assert_world_mesh {"key":"create_new_age:wire/0_100_20/16_100_20/2","count":0}
+client assert_no_render_errors
+client disconnect
+stop

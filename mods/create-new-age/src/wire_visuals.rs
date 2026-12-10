@@ -1,5 +1,5 @@
-//! Stock-client projection of the released catenary wire. A bounded number
-//! of transient, textured item displays replace the original client mesh.
+//! Released catenary strips for both placed and held wires. Placed geometry
+//! is tracked by the companion without entities or viewer-local leases.
 use std::{
     collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -11,6 +11,7 @@ use moddedmc_api::{
     entities::{self, Entities, EntitiesExtension},
     private_mesh::Quad,
     stacks::{self, Displays, ItemDisplay},
+    world_mesh::{self, WorldMeshesV2},
 };
 
 use crate::wiring::{WireType, connector_kind};
@@ -19,6 +20,7 @@ type Edge = (Pos, Pos);
 type Point = [f64; 3];
 static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
+static MESHES: OnceLock<WorldMeshesV2> = OnceLock::new();
 type WorldVisuals = HashMap<Edge, Visual>;
 static VISUALS: LazyLock<Mutex<HashMap<usize, WorldVisuals>>> = LazyLock::new(Mutex::default);
 
@@ -27,6 +29,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::Movement)?;
     let _ = ENTITIES.set(entities);
     let _ = DISPLAYS.set(stacks::require_displays()?);
+    let _ = MESHES.set(world_mesh::require_v2()?);
     Ok(())
 }
 
@@ -56,9 +59,8 @@ fn length(p: Point) -> f64 {
     p.into_iter().map(|v| v * v).sum::<f64>().sqrt()
 }
 
-/// Native Wire.catenary sag projected onto the local up vector. Use two
-/// sections per metre (rather than ten client mesh sections) to avoid
-/// creating hundreds of networked entities per ordinary connection.
+/// Retain the former bounded projection for custom wire lengths outside
+/// the public mesh ABI's origin-relative coordinate range.
 fn curve(start: Point, end: Point, max_length: i32) -> Vec<Point> {
     sample_curve(start, end, max_length, 2.0, 128)
 }
@@ -111,6 +113,15 @@ pub(crate) struct PreviewMesh {
     pub light_samples: Vec<Point>,
 }
 
+fn texture(wire: WireType) -> &'static str {
+    match wire {
+        WireType::Copper => "create_new_age:textures/wire/copper.png",
+        WireType::Iron => "create_new_age:textures/wire/overcharged_iron.png",
+        WireType::Gold => "create_new_age:textures/wire/overcharged_gold.png",
+        WireType::Diamond => "create_new_age:textures/wire/overcharged_diamond.png",
+    }
+}
+
 /// Released Wire.render crossed strips, using the default 10 sections/metre
 /// and 0.03 block thickness. At most five private leases (128 quads each)
 /// cover the complete default twice-length preview range.
@@ -134,13 +145,50 @@ pub(crate) fn preview_mesh(
     let texture = if distance >= max_distance {
         "create_new_age:textures/wire/red.png"
     } else {
-        match wire {
-            WireType::Copper => "create_new_age:textures/wire/copper.png",
-            WireType::Iron => "create_new_age:textures/wire/overcharged_iron.png",
-            WireType::Gold => "create_new_age:textures/wire/overcharged_gold.png",
-            WireType::Diamond => "create_new_age:textures/wire/overcharged_diamond.png",
-        }
+        texture(wire)
     };
+    let sections = ((distance * 10.).ceil() as usize).clamp(1, 320);
+    let step = 0.1_f64.max(distance / sections as f64);
+    Some(strip_mesh(
+        delta,
+        distance,
+        max_distance,
+        texture,
+        sections,
+        step,
+    ))
+}
+
+/// The released placed-wire renderer always uses the material texture,
+/// including a wire linked exactly at the configured length limit.
+fn placed_mesh(start: Point, end: Point, max: i32, wire: WireType) -> Option<PreviewMesh> {
+    let delta: Point = std::array::from_fn(|i| end[i] - start[i]);
+    let distance = length(delta);
+    if !distance.is_finite() || !(1e-6..=255.).contains(&distance) || max <= 0 {
+        return None;
+    }
+    // Wire.render bounds the number of sections by the configured maximum
+    // times sqrt(3), and advances a fixed tenth of a block each section.
+    let limit = ((max as f32 * 3.0_f32.sqrt()) * 10.).ceil() as usize;
+    let sections = ((distance * 10.).ceil() as usize).clamp(1, limit);
+    Some(strip_mesh(
+        delta,
+        distance,
+        f64::from(max),
+        texture(wire),
+        sections,
+        0.1,
+    ))
+}
+
+fn strip_mesh(
+    delta: Point,
+    distance: f64,
+    max_distance: f64,
+    texture: &'static str,
+    sections: usize,
+    step: f64,
+) -> PreviewMesh {
     let dir = delta.map(|v| v / distance);
     let horizontal = dir[0].hypot(dir[2]);
     let up = if dir[0].abs() <= 0.01 && dir[2].abs() <= 0.01 {
@@ -157,8 +205,6 @@ pub(crate) fn preview_mesh(
         up[2] * dir[0] - up[0] * dir[2],
         up[0] * dir[1] - up[1] * dir[0],
     ];
-    let sections = ((distance * 10.).ceil() as usize).clamp(1, 320);
-    let step = 0.1_f64.max(distance / sections as f64);
     let sag = |section: usize| {
         let t = section as f64 / sections as f64;
         ((2. * t - 1.).cosh() - 1.0_f64.cosh()) * distance / max_distance
@@ -198,11 +244,11 @@ pub(crate) fn preview_mesh(
             });
         }
     }
-    Some(PreviewMesh {
+    PreviewMesh {
         texture,
         quads,
         light_samples,
-    })
+    }
 }
 
 pub(crate) fn view_direction(yaw: f32, pitch: f32) -> Point {
@@ -257,16 +303,14 @@ fn model(wire: WireType) -> &'static str {
     }
 }
 
-struct Visual {
-    wire: WireType,
-    endpoints: [Point; 2],
+struct LegacyVisual {
     segments: Vec<(ItemDisplay, Option<i32>)>,
     stack: Vec<u8>,
 }
 
-impl Visual {
-    fn new(wire: WireType, endpoints: [Point; 2]) -> Option<Self> {
-        let points = curve(endpoints[0], endpoints[1], crate::config::get().wire_length);
+impl LegacyVisual {
+    fn new(wire: WireType, endpoints: [Point; 2], max: i32) -> Option<Self> {
+        let points = curve(endpoints[0], endpoints[1], max);
         let segments = points
             .windows(2)
             .map(|p| (segment(p[0], p[1]), None))
@@ -276,12 +320,7 @@ impl Visual {
             "components": {"minecraft:item_model": model(wire)}
         }))
         .ok()?;
-        Some(Self {
-            wire,
-            endpoints,
-            segments,
-            stack,
-        })
+        Some(Self { segments, stack })
     }
 
     fn clear(&mut self, world: World<'_>, displays: Displays) {
@@ -317,13 +356,105 @@ impl Visual {
     }
 }
 
+enum Geometry {
+    Sampled {
+        mesh: PreviewMesh,
+        keys: Vec<String>,
+    },
+    Legacy(LegacyVisual),
+}
+
+struct Visual {
+    wire: WireType,
+    endpoints: [Point; 2],
+    anchors: [Pos; 2],
+    max: i32,
+    geometry: Geometry,
+}
+
+fn mesh_key((a, b): Edge, part: usize) -> String {
+    format!(
+        "create_new_age:wire/{}_{}_{}/{}_{}_{}/{part}",
+        a.x, a.y, a.z, b.x, b.y, b.z
+    )
+}
+
+impl Visual {
+    fn new(edge: Edge, wire: WireType, endpoints: [Point; 2], max: i32) -> Option<Self> {
+        let geometry = if let Some(mesh) = placed_mesh(endpoints[0], endpoints[1], max, wire) {
+            let keys = (0..mesh.quads.len().div_ceil(128))
+                .map(|part| mesh_key(edge, part))
+                .collect();
+            Geometry::Sampled { mesh, keys }
+        } else {
+            Geometry::Legacy(LegacyVisual::new(wire, endpoints, max)?)
+        };
+        Some(Self {
+            wire,
+            endpoints,
+            anchors: [edge.0, edge.1],
+            max,
+            geometry,
+        })
+    }
+
+    fn clear(&mut self, world: World<'_>, meshes: WorldMeshesV2, displays: Displays) {
+        match &mut self.geometry {
+            Geometry::Sampled { keys, .. } => {
+                for key in keys {
+                    meshes.clear(world, key);
+                }
+            }
+            Geometry::Legacy(visual) => visual.clear(world, displays),
+        }
+    }
+
+    fn refresh(
+        &mut self,
+        world: World<'_>,
+        meshes: WorldMeshesV2,
+        displays: Displays,
+        entities: Entities,
+    ) {
+        match &mut self.geometry {
+            Geometry::Sampled { mesh, keys } => {
+                // Each part contains whole pairs (128 is even). Refresh
+                // cached geometry once per reconciliation to cover an
+                // unload/reload between graph ticks; the host deduplicates.
+                for (key, (quads, light_samples)) in keys
+                    .iter()
+                    .zip(mesh.quads.chunks(128).zip(mesh.light_samples.chunks(128)))
+                {
+                    meshes.publish(
+                        world,
+                        key,
+                        &world_mesh::SampledMesh {
+                            anchors: self.anchors,
+                            distance: 64,
+                            texture: mesh.texture,
+                            origin: self.endpoints[0],
+                            color: 0xffffffff,
+                            quads,
+                            light_samples,
+                        },
+                    );
+                }
+            }
+            Geometry::Legacy(visual) => visual.refresh(world, displays, entities),
+        }
+    }
+}
+
 pub(crate) fn tick(world: World<'_>, edges: Vec<(Pos, Pos, WireType)>) {
-    let (Some(&displays), Some(&entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
+    let (Some(&meshes), Some(&displays), Some(&entities)) =
+        (MESHES.get(), DISPLAYS.get(), ENTITIES.get())
+    else {
         return;
     };
     let mut worlds = VISUALS.lock().unwrap_or_else(PoisonError::into_inner);
     let visuals = worlds.entry(world.id()).or_default();
     let mut seen = HashSet::with_capacity(edges.len());
+    let max = crate::config::get().wire_length;
     for (a, b, wire) in edges {
         let edge = canonical(a, b);
         let mut states = [UNLOADED_STATE; 2];
@@ -338,23 +469,82 @@ pub(crate) fn tick(world: World<'_>, edges: Vec<(Pos, Pos, WireType)>) {
         seen.insert(edge);
         if visuals
             .get(&edge)
-            .is_some_and(|v| v.wire != wire || v.endpoints != endpoints)
+            .is_some_and(|v| v.wire != wire || v.endpoints != endpoints || v.max != max)
             && let Some(mut visual) = visuals.remove(&edge)
         {
-            visual.clear(world, displays);
+            visual.clear(world, meshes, displays);
         }
         if let Some(visual) = visuals.get_mut(&edge) {
-            visual.refresh(world, displays, entities);
-        } else if let Some(mut visual) = Visual::new(wire, endpoints) {
-            visual.refresh(world, displays, entities);
+            visual.refresh(world, meshes, displays, entities);
+        } else if let Some(mut visual) = Visual::new(edge, wire, endpoints, max) {
+            visual.refresh(world, meshes, displays, entities);
             visuals.insert(edge, visual);
         }
     }
     visuals.retain(|edge, visual| {
         let keep = seen.contains(edge);
         if !keep {
-            visual.clear(world, displays);
+            visual.clear(world, meshes, displays);
         }
         keep
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placed_wire_uses_material_at_max_length_and_preserves_section_pairs() {
+        let start = [0.5, 100.5, 4.5];
+        let end = [16.5, 100.5, 4.5];
+        for wire in WireType::ALL {
+            let Some(mesh) = placed_mesh(start, end, 16, wire) else {
+                panic!("valid maximum-length connection");
+            };
+            assert_eq!(mesh.texture, texture(wire));
+            assert_eq!(mesh.quads.len(), 320);
+            assert_eq!(mesh.light_samples.len(), 320);
+            assert!(
+                mesh.light_samples
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|pair| pair[0] == pair[1])
+            );
+            assert_eq!(
+                mesh.quads.chunks(128).map(<[_]>::len).collect::<Vec<_>>(),
+                [128, 128, 64],
+            );
+            assert_eq!(mesh.light_samples[0], [0.1, 0., 0.]);
+            assert!((mesh.light_samples[28][0] - 1.5).abs() < 1e-10);
+            assert!(mesh.light_samples[28][1] < 0.);
+            assert_eq!(mesh.quads[0].vertices[0][4], 0.5);
+            assert_eq!(mesh.quads[2].vertices[0][4], 1.);
+        }
+    }
+
+    #[test]
+    fn street_light_anchor_and_vertical_wire_keep_released_geometry() {
+        let connector = Pos { x: 0, y: 100, z: 0 };
+        let lamp = Pos { x: 2, y: 100, z: 2 };
+        let start = endpoint(connector, "create_new_age:electrical_connector");
+        let end = endpoint(lamp, "create_new_age:street_light");
+        assert_eq!(end, [2.5, 100.0625, 2.5]);
+        let Some(diagonal) = placed_mesh(start, end, 16, WireType::Diamond) else {
+            panic!("valid connector-to-lamp connection");
+        };
+        assert_eq!(diagonal.quads.len(), 58);
+        let Some(vertical) = placed_mesh(start, [0.5, 103.5, 0.5], 16, WireType::Copper) else {
+            panic!("valid vertical connection");
+        };
+        assert_eq!(vertical.quads.len(), 60);
+        assert!(
+            vertical
+                .light_samples
+                .iter()
+                .all(|p| p[0] == 0. && p[2] == 0.)
+        );
+        assert!(placed_mesh(start, start, 16, WireType::Copper).is_none());
+    }
 }

@@ -71,6 +71,7 @@ await-cmd 5 following entity data: \[B; && data get entity tester Inventory[{Slo
 bot use 3144 301 3142 up
 await-cmd 8 block data: "COPPER"$ && data get block 3140 301 3142 connections[0].wire
 await-cmd 8 Found 1 matching && clear tester create_new_age:copper_wire 0
-await-cmd 8 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create_new_age:moddedmc/parts/wire/copper"}}}]
+await 15 \[bot\] world mesh tester: show create_new_age:wire/3140_301_3142/3144_301_3142/0 create_new_age:textures/wire/copper.png 80 4 ffffffff
+bot expect world-mesh create_new_age:wire/3140_301_3142/3144_301_3142/0 create_new_age:textures/wire/copper.png 80 4 ffffffff
 reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
 stop
