@@ -1,0 +1,48 @@
+# Pinned ChestBlock uses native admission for its clicked half, then checks the other cell's replaceability and border.
+mods target/mods/sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd scoreboard objectives add w7_probe dummy
+cmd scoreboard players set #w7-chest-blocked w7_probe 1
+cmd scoreboard players set #w7-chest-restored w7_probe 1
+cmd scoreboard players set #w7-chest-persistent w7_probe 1
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:chest[minecraft:max_stack_size=1,minecraft:custom_data={"sophisticatedstorage:packed_group":{wood:"spruce",cells:[{id:"sophisticatedstorage:chest",Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]},{id:"sophisticatedstorage:chest",Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]}]}}]
+# Pig overlaps the clicked chest shape but is deliberately off the placement ray.
+cmd summon minecraft:pig 1027.1 100.2 1025.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["w7_chest_obstacle"]}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:pig,tag=w7_chest_obstacle,x=1027.1,y=100.2,z=1025.5,distance=..0.2]
+bot hotbar 0
+bot look 0 25
+bot place 1026 99 1025 up
+wait 2
+await-cmd 10 ^#w7-chest-blocked has 1 w7_probe$ && execute if block 1025 100 1025 minecraft:air if block 1026 100 1025 minecraft:air if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:chest",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{wood:"spruce",cells:[{id:"sophisticatedstorage:chest",Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]},{id:"sophisticatedstorage:chest",Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]}]}}}}] run scoreboard players get #w7-chest-blocked w7_probe
+# The Java chest's secondary half does not have its own entity collision check.
+cmd tp @e[type=minecraft:pig,tag=w7_chest_obstacle] 1025.5 100.2 1025.5
+cmd summon minecraft:item 1026.5 100.2 1025.5 {NoGravity:1b,PickupDelay:32767s,Tags:["w7_chest_loose"],Item:{id:"minecraft:iron_ingot",count:3}}
+wait 1
+bot place 1026 99 1025 up
+await-cmd 10 ^#w7-chest-restored has 1 w7_probe$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left,wood=spruce] if block 1026 100 1025 sophisticatedstorage:chest[type=right,wood=spruce] if data block 1025 100 1025 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if entity @e[type=minecraft:pig,tag=w7_chest_obstacle,x=1025.5,y=100.2,z=1025.5,distance=..0.2] if entity @e[type=minecraft:item,tag=w7_chest_loose,nbt={Item:{id:"minecraft:iron_ingot",count:3}}] run scoreboard players get #w7-chest-restored w7_probe
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"sophisticatedstorage:chest"}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1025
+await-cmd 10 ^#w7-chest-persistent has 1 w7_probe$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left,wood=spruce] if block 1026 100 1025 sophisticatedstorage:chest[type=right,wood=spruce] if data block 1025 100 1025 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} run scoreboard players get #w7-chest-persistent w7_probe
+botstart alice
+await 20 \[bot\] joined as alice
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"sophisticatedstorage:chest"}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
