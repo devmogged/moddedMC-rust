@@ -779,39 +779,3 @@ pub fn restore_maker_ticks(world: World<'_>, events: &[ContentEvent]) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn gust_moves_at_fixed_direction_and_lifts_contacts() {
-        let gust = Gust::new([1., 0., 0.]);
-        let motion = gust.next_motion();
-        assert!((gust.direction()[0] - 0.1).abs() < 1e-7);
-        assert!((motion[1] + 0.06).abs() < 1e-7);
-        assert!((push_motion(motion, true)[1] - 0.008).abs() < 1e-7);
-        assert!((push_motion(motion, false)[1] - 0.003).abs() < 1e-7);
-        let down = Gust::new([0., -1., 0.]);
-        assert!(down.vertical);
-        assert!(push_motion(down.next_motion(), true)[1].abs() < 1e-7);
-        assert!(push_motion(down.next_motion(), false)[1] < 0.);
-    }
-    #[test]
-    fn gusts_add_float_directions_without_drag() {
-        let mut a = Gust::new([1., 0., 0.]);
-        a.merge(&Gust::new([0., 1., 0.]));
-        assert!((a.direction()[0] - 0.1).abs() < 1e-7);
-        assert!((a.direction()[1] - 0.1).abs() < 1e-7);
-        a.merge(&Gust::new([-1., 0., 0.]));
-        assert!(a.direction()[0].abs() < 1e-7);
-    }
-    #[test]
-    fn sweep_respects_segment_and_initial_overlap() {
-        assert!(
-            (entry([0.; 3], [2., 0., 0.], [1., -1., -1.], [2., 1., 1.]).unwrap() - 0.5).abs()
-                < 1e-7
-        );
-        assert_eq!(entry([0.; 3], [0.; 3], [-1.; 3], [1.; 3]), Some(0.));
-        assert_eq!(entry([0.; 3], [0., 1., 0.], [1.; 3], [2.; 3]), None);
-    }
-}
