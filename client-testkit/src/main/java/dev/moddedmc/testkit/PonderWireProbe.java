@@ -49,18 +49,23 @@ public final class PonderWireProbe {
         float tick = frame.get("tick").getAsFloat();
         if (expected.has("min_tick") && tick < expected.get("min_tick").getAsFloat()) return false;
         if (expected.has("max_tick") && tick > expected.get("max_tick").getAsFloat()) return false;
-        boolean parts = expected.has("parts");
-        String key = parts ? "parts" : "links";
-        JsonArray actual = frame.getAsJsonArray(key), links = expected.getAsJsonArray(key);
-        if (actual.size() != links.size()) return false;
+        if (expected.has("links") && !matchesList(frame.getAsJsonArray("links"), expected.getAsJsonArray("links"), true, PonderWireProbe::matchesLink)) return false;
+        if (expected.has("parts") && !matchesList(frame.getAsJsonArray("parts"), expected.getAsJsonArray("parts"), true, PonderWireProbe::matchesPart)) return false;
+        if (expected.has("contains_parts") && !matchesList(frame.getAsJsonArray("parts"), expected.getAsJsonArray("contains_parts"), false, PonderWireProbe::matchesPart)) return false;
+        if (expected.has("effects") && !matchesList(frame.getAsJsonArray("effects"), expected.getAsJsonArray("effects"), true, PonderWireProbe::matchesFields)) return false;
+        return expected.has("links") || expected.has("parts") || expected.has("contains_parts") || expected.has("effects");
+    }
+
+    private static boolean matchesList(JsonArray actual, JsonArray targets, boolean exact,
+                                       java.util.function.BiPredicate<JsonObject, JsonObject> match) {
+        if (actual == null || actual.size() < targets.size() || exact && actual.size() != targets.size()) return false;
         boolean[] used = new boolean[actual.size()];
-        for (var link : links) {
+        for (var link : targets) {
             var target = link.getAsJsonObject();
             boolean found = false;
             for (int i = 0; i < actual.size(); i++) {
                 if (used[i]) continue;
-                if (parts ? matchesPart(actual.get(i).getAsJsonObject(), target)
-                          : matchesLink(actual.get(i).getAsJsonObject(), target)) {
+                if (match.test(actual.get(i).getAsJsonObject(), target)) {
                     used[i] = found = true;
                     break;
                 }
@@ -74,6 +79,10 @@ public final class PonderWireProbe {
         if (actual.get("empty").getAsBoolean()) return false;
         String sprite = actual.get("sprite").getAsString();
         if (sprite.isEmpty() || sprite.equals("minecraft:missingno")) return false;
+        return matchesFields(actual, target);
+    }
+
+    private static boolean matchesFields(JsonObject actual, JsonObject target) {
         for (var field : target.entrySet()) {
             if (field.getKey().equals("ranges")) {
                 for (var range : field.getValue().getAsJsonObject().entrySet()) {

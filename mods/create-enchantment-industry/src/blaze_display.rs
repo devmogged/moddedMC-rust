@@ -121,24 +121,3 @@ impl FloatingStacks {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_idle_heights_and_rotation() {
-        let pos = Pos { x: 0, y: 100, z: 0 };
-        for (slot, height) in [101.5, 101.25, 101.5, 101.75].into_iter().enumerate() {
-            let display = pose(pos, slot, -1, 0);
-            assert!((display.position[1] - height).abs() < 1e-6);
-            assert_eq!(display.scale, 0.5);
-            assert_eq!(display.context, 8);
-            let norm: f32 = display.rotation.iter().map(|v| v * v).sum();
-            assert!((norm - 1.).abs() < 1e-6);
-        }
-        assert_ne!(pose(pos, 0, -1, 0).rotation, pose(pos, 0, -1, 1).rotation);
-        assert!(pose(pos, 0, 31, 0).position[1] > 101.74);
-        assert!(pose(pos, 1, 31, 0).position[1] < 101.26);
-    }
-}

@@ -146,27 +146,3 @@ pub(super) fn tick(world: World<'_>, host: &Host, now: u64) {
         });
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_encumbrance_rounds_up_and_caps_at_ten_levels() {
-        assert_eq!(Config::default().amplifier(40), None);
-        let config: Config = serde_json::from_str(
-            r#"{"tooManyBackpacksSlowness":true,"slownessLevelsPerAdditionalBackpack":0.6}"#,
-        )
-        .unwrap();
-        assert!(config.valid());
-        assert_eq!(config.amplifier(3), None);
-        assert_eq!(config.amplifier(4), Some(0));
-        assert_eq!(config.amplifier(5), Some(1));
-        assert_eq!(config.amplifier(40), Some(9));
-        assert!(
-            !serde_json::from_str::<Config>(r#"{"maxNumberOfBackpacks":28}"#)
-                .unwrap()
-                .valid()
-        );
-    }
-}

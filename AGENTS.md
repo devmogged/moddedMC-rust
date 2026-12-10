@@ -35,6 +35,7 @@ Read the matching skill in `.agents/skills/` before you start:
 
 - [work-loop](.agents/skills/work-loop/SKILL.md): at the start of every session, between jobs and before a session ends.
 - [port-mod](.agents/skills/port-mod/SKILL.md): porting a mod, or adding the host and engine support a port needs.
+- [optimise](.agents/skills/optimise/SKILL.md): any performance, RAM, network, storage, boot or capacity work, and every PR labelled perf.
 
 ## Verifying
 
@@ -49,4 +50,5 @@ Read the matching skill in `.agents/skills/` before you start:
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or PR. Fill in the PR template (`.github/pull_request_template.md`).
 - Diagnosing a user's broken server: follow [.github/triage/PLAYBOOK.md](.github/triage/PLAYBOOK.md).
 - Never write a bare `@login` in an issue, PR or comment unless you mean to notify that person.
+- PRs labelled `outside-contributor` come from people without write access. Never add `reviewed` to them, enable auto-merge on them or merge them; the coordinator reviews them.
 - Commits are authored by the human you work for. Never add co-author lines, "Generated with" lines or any other agent or model attribution to commits, PRs, issues or comments.

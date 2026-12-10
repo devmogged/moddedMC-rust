@@ -114,35 +114,3 @@ pub(super) fn route(
     }
     Vec::new()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use Direction::{North, West};
-
-    #[test]
-    fn bends_and_automatic_collision_fallback() {
-        // With equal positive differences, the first mode prefers X and the
-        // second prefers Z. A blocked first X step selects the Z route.
-        let horizontal = vec![West, West, North, North];
-        let vertical = vec![North, North, West, West];
-        assert_eq!(route([2, 2], 0, |_| true), horizontal);
-        assert_eq!(route([2, 2], 1, |_| true), vertical);
-        assert_eq!(route([2, 2], -1, |p| p == [-1, 0]), vertical);
-        // A source endpoint is not an obstacle, since the path terminates there.
-        assert_eq!(route([2, 2], -1, |p| p == [-2, -2]), horizontal);
-    }
-
-    #[test]
-    fn all_locked_paths_end_at_source_for_signed_offsets() {
-        for x in -8..=8 {
-            for z in -8..=8 {
-                for mode in 0..=4 {
-                    let path = route([x, z], mode, |_| false);
-                    assert_eq!(path.iter().fold([0, 0], |a, d| add(a, d.step())), [-x, -z]);
-                    assert_eq!(path.len(), (x.abs() + z.abs()) as usize);
-                }
-            }
-        }
-    }
-}

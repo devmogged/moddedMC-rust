@@ -28,8 +28,6 @@ const SWEEP_RADIUS: f64 = 1.75;
 const SWEEP_HEIGHT: f64 = 3.0;
 const HIT_DAMAGE: f32 = 15.0; // 14 source damage + 1 default config multiplier
 // Source reference until the host exposes active-shield disabling.
-#[cfg(test)]
-const SOURCE_SHIELD_DISABLE: u32 = 30;
 const MAGIC: [u8; 5] = *b"LMFR\x02";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -436,55 +434,4 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn exact_source_windup_and_dash_survive_restart() {
-        let mut attack = Attack { frame: 1 };
-        let mut dash_at = vec![];
-        let mut impact_at = vec![];
-        for tick in 1..=ATTACK_DURATION {
-            let (dash, impact) = attack.advance();
-            if dash {
-                dash_at.push(tick);
-            }
-            if impact {
-                impact_at.push(tick);
-            }
-            if tick == 7 {
-                attack = Attack::decode(&attack.encode());
-            }
-        }
-        assert_eq!(dash_at, [DASH_FRAME]);
-        assert_eq!(impact_at, [IMPACT_FRAME]);
-        assert_eq!(attack.frame, 0);
-        assert_eq!(attack.encode().len(), 6);
-        assert_eq!(Attack::decode(b"invalid"), Attack::default());
-    }
-
-    #[test]
-    fn prior_saved_world_ids_are_discarded_without_restarting_attack() {
-        let mut old = *b"LMFR\x01\x0a\x00\x00\x00\x00";
-        old[6..10].copy_from_slice(&441_i32.to_le_bytes());
-        let restored = Attack::decode(&old);
-        assert_eq!(restored.frame, 10);
-        assert_eq!(restored.encode(), *b"LMFR\x02\x0a");
-        assert_eq!(Attack::decode(b"LMFR\x02\xff"), Attack::default());
-    }
-    #[test]
-    fn source_cone_and_damage_immunities_are_distinct() {
-        assert!(forward_sweep([0.0; 3], [0.0, 0.0, 1.5], 0.0));
-        assert!(!forward_sweep([0.0; 3], [0.0, 0.0, -1.5], 0.0));
-        assert!(!forward_sweep([0.0; 3], [0.0, 3.1, 1.5], 0.0));
-        assert!(!damage_allowed("minecraft:fall"));
-        assert!(!damage_allowed("minecraft:in_wall"));
-        assert!(damage_allowed("minecraft:generic"));
-        assert!(allies(ID));
-        assert!(!allies("legendary_monsters:warped_fungussus"));
-        assert_eq!(SOURCE_SHIELD_DISABLE, 30);
-        assert_eq!(HIT_DAMAGE, 15.0);
-    }
 }

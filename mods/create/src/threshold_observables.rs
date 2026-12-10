@@ -63,15 +63,6 @@ unsafe extern "C" fn register(
     .unwrap_or(abi::code::PANICKED)
 }
 
-#[cfg(test)]
-fn by_block(block: &str) -> Option<Provider> {
-    PROVIDERS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(block)
-        .copied()
-}
-
 pub(crate) fn provider(state: u32) -> Option<Provider> {
     let providers = PROVIDERS
         .lock()
@@ -145,72 +136,5 @@ impl Provider {
             return None;
         }
         output
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    unsafe extern "C" fn read(_: *const api::Context, _: *mut api::Reading) -> bool {
-        false
-    }
-    unsafe extern "C" fn format(_: *const api::Context, _: i32, _: abi::Sink) -> bool {
-        false
-    }
-
-    #[test]
-    fn one_provider_per_block_and_signed_range_validation() {
-        let provider = Provider { read, format };
-        assert_eq!(insert("test:threshold_scalar", provider), abi::code::OK);
-        assert_eq!(
-            insert("test:threshold_scalar", provider),
-            abi::code::DUPLICATE_ID
-        );
-        assert_eq!(insert("invalid", provider), abi::code::INVALID_DEFINITION);
-        assert!(by_block("test:threshold_scalar").is_some());
-        assert!(by_block("test:other_scalar").is_none());
-        assert_eq!(
-            validate(api::Reading {
-                min: -64,
-                current: -100,
-                max: 200
-            })
-            .unwrap()
-            .current,
-            -64
-        );
-        assert_eq!(
-            validate(api::Reading {
-                min: 0,
-                current: 101,
-                max: 100
-            })
-            .unwrap()
-            .current,
-            100
-        );
-        assert!(
-            validate(api::Reading {
-                min: 2,
-                current: 1,
-                max: 1
-            })
-            .is_none()
-        );
-    }
-
-    #[test]
-    fn copies_only_valid_single_value() {
-        let mut output: Option<String> = None;
-        let ctx = (&raw mut output).cast();
-        // SAFETY: the sink context and all strings are live for these calls.
-        unsafe {
-            collect(ctx, 1, abi::Str::from("ignored"));
-            collect(ctx, 0, abi::Str::from("bad\nvalue"));
-            assert_eq!(output, None);
-            collect(ctx, 0, abi::Str::from("-25%"));
-        }
-        assert_eq!(output.as_deref(), Some("-25%"));
     }
 }

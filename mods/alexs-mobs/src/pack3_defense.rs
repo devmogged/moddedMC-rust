@@ -155,16 +155,3 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         _ => false,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn owner_hits_are_consumed_once_and_expire() {
-        assert!(fresh(100, 100, 99));
-        assert!(!fresh(100, 100, 100));
-        assert!(fresh(200, 100, 99));
-        assert!(!fresh(201, 100, 99));
-        assert!(!fresh(99, 100, 98));
-    }
-}

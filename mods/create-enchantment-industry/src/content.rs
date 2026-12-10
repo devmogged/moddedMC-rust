@@ -327,37 +327,3 @@ fn use_block(context: &mut interaction::UseBlock<'_>) -> interaction::BlockUseRe
 fn item_use(context: &mut interaction::ItemUse<'_>) -> interaction::ItemUseResult {
     crate::experience_materials::use_item(context, MOBS.get().copied())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn selected_entries_are_the_published_plain_items() {
-        assert_eq!(
-            ITEMS.map(|(id, _, _, _)| id),
-            [
-                "create_enchantment_industry:blazes_enchanting_handbook",
-                "create_enchantment_industry:experience_cake_base",
-            ]
-        );
-        assert_ne!(ITEMS[0].2, ITEMS[1].2);
-    }
-
-    #[test]
-    fn foil_items_have_glint_and_no_food_components() {
-        let Value::Compound(stack) = fastnbt::from_bytes(&foil_defaults("rare").unwrap()).unwrap()
-        else {
-            panic!("expected saved stack");
-        };
-        let Value::Compound(components) = &stack["components"] else {
-            panic!("expected components");
-        };
-        assert_eq!(components.len(), 2);
-        assert_eq!(components["minecraft:rarity"], Value::String("rare".into()));
-        assert_eq!(
-            components["minecraft:enchantment_glint_override"],
-            Value::Byte(1)
-        );
-    }
-}

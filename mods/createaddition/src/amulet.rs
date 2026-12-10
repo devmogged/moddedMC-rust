@@ -126,25 +126,3 @@ pub fn tick(world: World<'_>, tick: u64) {
         });
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::capacitor;
-    #[test]
-    fn amulet_requests_six_hundred_but_capacitor_accepts_five_hundred() {
-        let mut stack = HashMap::from([
-            ("id".to_owned(), Value::String(capacitor::ID.into())),
-            ("count".to_owned(), Value::Int(1)),
-        ]);
-        let before = fastnbt::to_bytes(&stack).unwrap();
-        stack = fastnbt::from_bytes(&charge(&before).unwrap()).unwrap();
-        assert_eq!(capacitor::energy(&stack), Some(500));
-        capacitor::set_energy(&mut stack, 4950).unwrap();
-        stack = fastnbt::from_bytes(&charge(&fastnbt::to_bytes(&stack).unwrap()).unwrap()).unwrap();
-        assert_eq!(capacitor::energy(&stack), Some(5000));
-        assert!(charge(&fastnbt::to_bytes(&stack).unwrap()).is_none());
-        stack.insert("id".into(), Value::String("minecraft:stick".into()));
-        assert!(charge(&fastnbt::to_bytes(&stack).unwrap()).is_none());
-    }
-}

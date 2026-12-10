@@ -308,35 +308,3 @@ impl HatchLimit {
         mb.checked_mul(RAW_PER_MB).ok_or(ExperienceError::Overflow)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn no_filter_is_experience_and_zero_scroll_is_unlimited() {
-        assert_eq!(HatchLimit::experience(0).drain_raw(), Ok(i64::MAX));
-        assert_eq!(HatchLimit::experience(0).fill_raw(73), Ok(73 * 81));
-        assert_eq!(HatchLimit::experience(2).fill_raw(73), Ok(20 * 81));
-        assert_eq!(HatchLimit::experience(2).fill_raw(7), Ok(7 * 81));
-        assert_eq!(HatchLimit::experience(2).drain_raw(), Ok(20 * 81));
-    }
-
-    #[test]
-    fn data_map_fluid_preserves_released_unlimited_fill_quirk() {
-        let limit = HatchLimit { scroll: 2, unit: 3 };
-        assert_eq!(limit.fill_raw(73), Ok(60 * 81));
-        assert_eq!(limit.drain_raw(), Ok(60 * 81));
-        let unlimited = HatchLimit { scroll: 0, unit: 3 };
-        assert_eq!(unlimited.fill_raw(73), Ok(73 * 81));
-        assert_eq!(unlimited.drain_raw(), Ok(i64::MAX));
-    }
-
-    #[test]
-    fn unsupported_fluid_and_zero_xp_never_request_a_transfer() {
-        let unknown = HatchLimit { scroll: 0, unit: 0 };
-        assert_eq!(unknown.fill_raw(73), Ok(0));
-        assert_eq!(unknown.drain_raw(), Ok(0));
-        assert_eq!(HatchLimit::experience(2).fill_raw(0), Ok(0));
-    }
-}

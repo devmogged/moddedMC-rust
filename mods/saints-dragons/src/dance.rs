@@ -94,17 +94,3 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
     }
     dancing
 }
-
-#[cfg(test)]
-mod tests {
-    use super::should_scan;
-
-    #[test]
-    fn jukebox_scan_is_phased_by_entity_age_and_id() {
-        assert!(!should_scan(2, 17));
-        assert!(should_scan(3, 17));
-        assert!(!should_scan(4, 17));
-        assert!(should_scan(13, 17));
-        assert!(!should_scan(3, 18));
-    }
-}

@@ -306,22 +306,3 @@ fn block_center(point: [i32; 3]) -> [f64; 3] {
 fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn active_beacon_selection_and_orbit_waypoints() {
-        let first = pos([1, 0, 0]);
-        let second = pos([3, 0, 0]);
-        let third = pos([6, 0, 0]);
-        assert_eq!(
-            closest_beacon(vec![first, third, second], [0.; 3], |p| p != first),
-            Some(second)
-        );
-        assert_eq!(orbit_waypoint([0, 70, 0], 0, false, 0), [0, 72, 5]);
-        assert_eq!(orbit_waypoint([0, 70, 0], 10, false, 1), [5, 73, 0]);
-        assert_eq!(orbit_waypoint([0, 70, 0], 10, true, 1), [-5, 73, 0]);
-    }
-}

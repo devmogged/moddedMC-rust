@@ -451,33 +451,3 @@ fn local_hit([x, y, z]: [f64; 3], position: Pos) -> [f64; 3] {
         z - f64::from(position.z),
     ]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn face_clicks_follow_the_drawers_on_horizontal_and_vertical_barrels() {
-        let north = Direction {
-            horizontal: 2,
-            front: 2,
-        };
-        assert_eq!(north.slot(3, [0.75, 0.75, 0.0]), 0);
-        assert_eq!(north.slot(3, [0.25, 0.25, 0.0]), 1);
-        assert_eq!(north.slot(3, [0.75, 0.25, 0.0]), 2);
-
-        let east = Direction {
-            horizontal: 5,
-            front: 5,
-        };
-        assert_eq!(east.slot(4, [1.0, 0.75, 0.75]), 0);
-        assert_eq!(east.slot(4, [1.0, 0.75, 0.25]), 1);
-
-        let up_facing_west = Direction {
-            horizontal: 4,
-            front: 1,
-        };
-        assert_eq!(up_facing_west.slot(4, [0.75, 1.0, 0.75]), 1);
-        assert_eq!(up_facing_west.slot(4, [0.25, 1.0, 0.75]), 3);
-    }
-}

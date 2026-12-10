@@ -1134,7 +1134,7 @@ public final class Testkit implements FabricClientGameTest {
         requireConnected();
         var expected = r.args();
         ctx.runOnClient(mc -> {
-            if (!PonderWireProbe.installed(expected.has("parts"))) throw blocked("UNSUPPORTED", "Ponder submission probe unavailable");
+            if (!PonderWireProbe.installed(expected.has("parts") || expected.has("contains_parts") || expected.has("effects"))) throw blocked("UNSUPPORTED", "Ponder submission probe unavailable");
             PonderWireProbe.start();
         });
         try {

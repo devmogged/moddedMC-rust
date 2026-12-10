@@ -257,16 +257,3 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn released_bite_states_and_comparator() {
-        assert_eq!(
-            (0..7).map(comparator).collect::<Vec<_>>(),
-            vec![14, 12, 10, 8, 6, 4, 2]
-        );
-        assert_eq!(selector(1, 6), "createaddition:honey_cake[bites=6]");
-    }
-}

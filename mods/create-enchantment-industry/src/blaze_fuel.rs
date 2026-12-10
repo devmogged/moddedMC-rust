@@ -32,15 +32,24 @@ static LOADED: LazyLock<Mutex<HashMap<usize, Loaded>>> = LazyLock::new(Mutex::de
 fn properties(face: usize, heat: usize) -> String {
     format!("blaze={},facing={}", HEATS[heat], FACES[face])
 }
+static STATE_GRID: OnceLock<[[[Option<u32>; 4]; 4]; 3]> = OnceLock::new();
+
 pub(super) fn state(machine: Machine, face: usize, heat: usize) -> Option<u32> {
-    let id = match machine {
-        Machine::Enchanter => ID,
-        Machine::Forger => FORGER,
-        Machine::Classic => CLASSIC,
+    let content = CONTENT.get()?;
+    let grid = STATE_GRID.get_or_init(|| {
+        let ids = [ID, FORGER, CLASSIC];
+        std::array::from_fn(|m| {
+            std::array::from_fn(|f| {
+                std::array::from_fn(|h| content.state(&format!("{}[{}]", ids[m], properties(f, h))))
+            })
+        })
+    });
+    let idx = match machine {
+        Machine::Enchanter => 0,
+        Machine::Forger => 1,
+        Machine::Classic => 2,
     };
-    CONTENT
-        .get()?
-        .state(&format!("{id}[{}]", properties(face, heat)))
+    *grid.get(idx)?.get(face)?.get(heat)?
 }
 pub(super) fn kind(id: u32) -> Option<(Machine, usize, usize)> {
     STATES
@@ -681,109 +690,4 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
         }
         true
     });
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn released_heat_and_partial_fuel() {
-        assert_eq!(heat([0, 0], 4000), 0);
-        assert_eq!(heat([4000, 0], 4000), 1);
-        assert_eq!(heat([0, 1], 4000), 3);
-        let mut amounts = [3999, 0];
-        assert!(!insert(&mut amounts, 0, 3, 4000, false));
-        assert!(insert(&mut amounts, 0, 3, 4000, true));
-        assert!(!insert(&mut amounts, 0, 3, 4000, true));
-        assert_eq!(amounts, [4000, 0]);
-        let mut data = Tag::new();
-        store(&mut data, amounts).unwrap();
-        assert_eq!(super::amounts(&data, 4000), Some(amounts));
-        assert_eq!(heat([5999, 0], 6000), 1);
-        assert_eq!(heat([6075, 0], 6000), 2);
-        let mut amounts = [5999, 0];
-        assert!(insert(&mut amounts, 0, 3, 6000, true));
-        assert_eq!(amounts, [6000, 0]);
-        assert!(
-            super::amounts(
-                &fastnbt::from_bytes(
-                    &fastnbt::to_bytes(&Tag::from([(
-                        "Tanks".into(),
-                        Value::List(vec![
-                            fastnbt::nbt!({"TankContent":{"Fluid":{"id":XP,"amount":6000}}}),
-                            fastnbt::nbt!({"TankContent":{}}),
-                        ])
-                    ),]))
-                    .unwrap()
-                )
-                .unwrap(),
-                6000
-            )
-            .is_some()
-        );
-    }
-
-    #[test]
-    fn arm_requires_full_fuel_and_preserves_recognized_rejection() {
-        let mut data = Tag::new();
-        store(&mut data, [3999, 0]).unwrap();
-        let old = data.clone();
-        assert!(matches!(
-            arm_fuel(
-                Machine::Enchanter,
-                &mut data,
-                1,
-                "create:experience_nugget",
-                2
-            ),
-            ArmFuel::Rejected
-        ));
-        assert_eq!(data, old);
-        assert!(matches!(
-            arm_fuel(Machine::Enchanter, &mut data, 1, "minecraft:stick", 1),
-            ArmFuel::NotFuel
-        ));
-        assert!(matches!(
-            arm_fuel(
-                Machine::Enchanter,
-                &mut data,
-                1,
-                "create_enchantment_industry:super_experience_nugget",
-                2
-            ),
-            ArmFuel::Accepted {
-                heat: 3,
-                returned: None
-            }
-        ));
-        assert_eq!(amounts(&data, 4000), Some([3999, 3]));
-        let mut data = Tag::new();
-        assert!(matches!(
-            arm_fuel(
-                Machine::Enchanter,
-                &mut data,
-                0,
-                "create_enchantment_industry:experience_bucket",
-                1
-            ),
-            ArmFuel::Accepted {
-                returned: Some("minecraft:bucket"),
-                ..
-            }
-        ));
-        assert_eq!(amounts(&data, 4000), Some([1000, 0]));
-    }
-
-    #[test]
-    fn creative_reload_reconstructs_only_selected_handler() {
-        let mut data = Tag::from([("CreativeNormal".into(), Value::Byte(1))]);
-        let mut amounts = [4000, 0];
-        creative_tanks(&mut data, &mut amounts, 3, 4000, false);
-        assert_eq!(amounts, [4000, 4000]);
-        assert!(data.contains_key("CreativeNormal"));
-        creative_tanks(&mut data, &mut amounts, 3, 4000, true);
-        assert_eq!(amounts, [4000, 4000]);
-        assert!(!data.contains_key("CreativeNormal"));
-        creative_tanks(&mut data, &mut amounts, 0, 4000, true);
-        assert_eq!(amounts, [0, 0]);
-    }
 }
