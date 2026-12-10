@@ -46,6 +46,8 @@ cmd data get block 9 152 5 Deployer.HeldItem.id
 expect data: "farmersdelight:flint_knife"$
 cmd execute if entity @e[type=minecraft:item_display,x=9.5,y=152,z=5.5,distance=..1,nbt={item_display:"thirdperson_righthand",item:{id:"farmersdelight:flint_knife"}}]
 expect ^Test passed\. Count: 1
+# The server has recreated the display; allow client entity packets to settle after pack reload.
+client wait_ticks {"ticks":20}
 client assert_item_displays {"pos":[9,151,5],"model":"farmersdelight:flint_knife","count":1,"display_radius":1,"pose":true}
 client assert_result {"pointer":"/poses/0/context","equals":"fixed"}
 client assert_result {"pointer":"/poses/0/scale","equals":[0.5,0.5,0.5]}
