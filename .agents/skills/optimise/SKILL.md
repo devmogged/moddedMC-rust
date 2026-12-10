@@ -62,7 +62,9 @@ scripts/perf-ab.sh origin/main tests/bench/p1-create-factory-304.txt 3 create
 ```
 
 - **Mods only:** when the change is only in `mods/`, `perf-ab.sh` downloads CI's prebuilt server (`scripts/vm-binaries.sh`) and builds just the listed mods, about 30 s each.
-- **Engine or api:** both sides build locally, in one target dir, so only changed crates rebuild.
+- **Engine or api:** compiling `pumpkin_data` alone needs 8.4 GB of RAM, more than a small VM has. When the `moddedmc-laptop` MCP tools are connected, push your branch (and its mmc-engine branch) and use them instead:
+  - `build`, `check`, `test` and `bench` run on the owner's laptop with 32 threads;
+  - poll `job_status` until the job finishes.
 - **Profiling:** `perf record -g --call-graph dwarf -p <pid>` works for your own processes. When it doesn't, use the `timers` in perf.ps1's `summary.json`.
 - **Focused microbenchmarks are good evidence** for a single hot function. Time the exact code path on real data in a scratch binary, the way the #3026 numbers below were measured. Keep that binary out of the PR.
 - **Disk:** delete `cache/perf-ab/<run>` once its numbers are in the PR.
