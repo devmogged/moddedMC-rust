@@ -415,3 +415,45 @@ gold checks, position and dimension predicates. Logs: `run/cos-2683-armored-{ent
 Use the earlier replay flags and separate copies of the preserved saves. This is server-side
 natural exploration evidence; the controlled graphical portal check has separately landed in
 #2975. No new graphical armor or fortress acceptance is claimed.
+
+### Natural Nether ridge detour
+
+From the armored walk checkpoint, a local walk-and-mine search surveyed 6,398 cells
+without finding a supported continuation from the lower ledge. Ordinary top-face and
+side-face cobblestone placement on natural netherrack also left the target air and the
+64-item selected stack unchanged on manifest `29e25968635ad221`. Both the wire and
+server-side block queries confirmed the failure. The standing and sneaking controls
+and exact artifact are recorded separately in #2988; neither the cause nor a Java
+client comparison is established. Those disposable runs did not change the original save.
+
+The same survivor retraced 37 waypoints to the higher fork at (-36, 61, -53).
+A second search surveyed 4,960 cells and found an 18-waypoint northern ridge detour
+without excavation. Ordinary movement reached (-37.48310822118257, 56,
+-68.72441358808908) with 20 health, both equipped gold armor pieces and all 23 exact
+inventory stacks unchanged. The live boot loaded all 33 original packages in
+12.9478542 s on manifest `29e25968635ad221`. No grants, teleports, world edits or
+difficulty changes were used.
+
+The stopped continuation, 46 world-file hashes, 33 unchanged archive hashes, live
+survey and route, scripts and transcripts are preserved at
+`cache/handoffs/cos-2683-nether-high-route-save/`.
+
+The [ridge route scenario](../tests/scenarios/survival-natural-nether-ridge-route.txt)
+replays the actual 55-waypoint input sequence from a separate copy of
+`cos-2683-armored-nether-walk-save/`, then cold-restarts at the new ridge endpoint.
+The initial unpaced replay failed because it exceeded the server packet-rate limit;
+its entity-count query also matched the wrong response format. The corrected
+scenario paces the recorded input groups and requires the exact single-entity result.
+Both bots and authoritative dimension/position checks passed, with 20 health and
+exact inventory and armor at the start, fork, endpoint and restart. The endpoint
+floor and headroom also passed before and after restart.
+
+The successful paced replay used shared manifest `e4a217c2527b18c8` (build
+`4965477c46d79353fed88f64b864e6b1936ab853`, server SHA-256
+`A27B963EBCB2DA48A2214C38146489B3965ADC28D4C176B3F1C8ECE003765556`,
+bot SHA-256 `ED2E3A5717EA2E454637854972E136F4E182D6A70EB36D3DB10DCC8EDA8CF6D2`).
+Both boots loaded all 33 packages (4.6877757 s and 716.8261 ms). Use the earlier
+replay flags and port 28388. Log:
+`run/cos-2683-nether-ridge-paced-replay/scenario.log`.
+This accepts the server-side detour, not graphical armor/bridge parity or arrival
+at the fortress. Continue from a copy of the new ridge checkpoint.
