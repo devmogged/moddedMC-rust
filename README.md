@@ -135,10 +135,12 @@ Calls are the functions in the newest version's table.
 | [moddedmc:journaled_projectile_launch](docs/MOD-ABI.md#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| [moddedmc:living_knockback](docs/MOD-ABI.md#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](docs/MOD-ABI.md#moddedmcmanaged_mob_transactions) | v1 | `commit` |
+| [moddedmc:managed_recipe_book](docs/MOD-ABI.md#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
 | [moddedmc:menu_layout](docs/MOD-ABI.md#menu-layout-moddedmcmenu_layout-v1) | v1 | `show` |
 | [moddedmc:merchant_offers](docs/MOD-ABI.md#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](docs/MOD-ABI.md#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
@@ -164,6 +166,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](docs/MOD-ABI.md#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](docs/MOD-ABI.md#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](docs/MOD-ABI.md#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
+| [moddedmc:placed_consumable](docs/MOD-ABI.md#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
 | [moddedmc:placement_presentation](docs/MOD-ABI.md#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](docs/MOD-ABI.md#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](docs/MOD-ABI.md#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -187,6 +190,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:scoreboard](docs/MOD-ABI.md#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:services](docs/MOD-ABI.md#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](docs/MOD-ABI.md#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
+| [moddedmc:spawner_ticks](docs/MOD-ABI.md#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](docs/MOD-ABI.md#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](docs/MOD-ABI.md#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:structure_mobs](docs/MOD-ABI.md#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
@@ -205,6 +209,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:world_mesh](docs/MOD-ABI.md#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](docs/MOD-ABI.md#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
+| [moddedmc:worldgen_block_entities](docs/MOD-ABI.md#generation-block-entities-moddedmcworldgen_block_entities-v1) | v1 | `replace_generated`, `spawner_target`, `replace_spawner_target` |
 | [moddedmc:worldgen_configured_features](docs/MOD-ABI.md#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |

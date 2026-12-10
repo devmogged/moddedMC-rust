@@ -180,6 +180,11 @@ impl LockTarget {
         if mode == Mode::TierDisplay {
             return match self {
                 Self::Tank(_, _, data) => Some(shows_tier(data)),
+                Self::Items(container, inventory)
+                    if crate::tier_visual::supports(container.storage) =>
+                {
+                    Some(shows_tier(inventory.entity_data()))
+                }
                 Self::Items(..) => None,
             };
         }
@@ -233,6 +238,10 @@ fn value(data: &Compound, limited: bool, mode: Mode, network: bool) -> Option<bo
 }
 
 fn flag(data: &mut Compound, mode: Mode, next: bool) -> Option<()> {
+    if mode == Mode::TierDisplay {
+        set_tier(data, next);
+        return Some(());
+    }
     let key = match mode {
         Mode::Lock => LOCKED,
         Mode::CountDisplay => SHOW_COUNTS,
@@ -294,6 +303,12 @@ fn update(
         world.compare_entity(container.position, &container.snapshot, &bytes)
     };
     if success {
+        if mode == Mode::TierDisplay {
+            crate::tier_visual::refresh(world, container.position);
+            if let Some((other, _)) = &container.other {
+                crate::tier_visual::refresh(world, *other);
+            }
+        }
         crate::lock_visual::refresh(world, container.position);
         if mode == Mode::UpgradesDisplay {
             crate::upgrade_visual::refresh(world, container.position);

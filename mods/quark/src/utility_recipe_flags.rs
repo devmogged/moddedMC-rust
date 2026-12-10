@@ -1,4 +1,33 @@
 // The release flags and the packaged recipes and unlocks they control.
+// These recipes also require the module that registers their ingredients or output.
+pub(super) const DEPENDENT_RECIPES: &[(&str, &str, &str)] = &[
+    (
+        "enableMinecarts",
+        "variant-furnaces.json",
+        "building/crafting/furnaces/blackstone_minecarft_tweaked",
+    ),
+    (
+        "enableMinecarts",
+        "variant-furnaces.json",
+        "building/crafting/furnaces/deepslate_minecarft_tweaked",
+    ),
+    (
+        "enableChestBoats",
+        "ancient-wood.json",
+        "tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat",
+    ),
+    (
+        "enableChestBoats",
+        "azalea-wood.json",
+        "tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat",
+    ),
+    (
+        "enableChestBoats",
+        "blossom-trees.json",
+        "tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat",
+    ),
+];
+
 pub(super) const RECIPES: &[(&str, &[&str])] = &[
     (
         "betterStoneToolCrafting",
@@ -70,6 +99,8 @@ pub(super) const RECIPES: &[(&str, &[&str])] = &[
     (
         "logsToChests",
         &[
+            "quark:recipe/building/crafting/chests/mixed_chest_wood.json",
+            "quark:recipe/building/crafting/chests/mixed_chest_wood_but_without_exclusions.json",
             "quark:recipe/building/chests/acacia_chest_wood.json",
             "quark:advancement/recipes/misc/building/chests/acacia_chest_wood.json",
             "quark:recipe/building/chests/bamboo_chest_wood.json",

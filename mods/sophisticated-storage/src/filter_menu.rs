@@ -15,9 +15,9 @@ use moddedmc_api::{
 };
 
 use crate::{
-    API, MENU, View, compacting,
+    API, MENU, View, auto_cooking, compacting, cooking,
     double_chests::Container,
-    filters, hopper_menu, hopper_upgrades,
+    feeding, filters, hopper_menu, hopper_upgrades,
     inventory::{Compound, decode_stack},
     limited::Direction,
     magnets, open_view,
@@ -55,6 +55,9 @@ enum Kind {
     Magnet,
     Pickup,
     XpPump,
+    Feeding,
+    CookingInput,
+    CookingFuel,
 }
 
 impl Kind {
@@ -67,6 +70,9 @@ impl Kind {
             4 => Some(Self::Magnet),
             5 => Some(Self::Pickup),
             6 => Some(Self::XpPump),
+            7 => Some(Self::Feeding),
+            8 => Some(Self::CookingInput),
+            9 => Some(Self::CookingFuel),
             _ => None,
         }
     }
@@ -119,7 +125,7 @@ impl Session {
         let pages = upgrades
             .get(usize::from(self.editor.upgrade))
             .and_then(Option::as_ref)
-            .and_then(filters::settings)
+            .and_then(|upgrade| self.editor.settings(upgrade))
             .filter(|settings| filters::string(settings, "primary_match", "item") == "tags")
             .map_or(0, |settings| {
                 self.tags(settings).len().div_ceil(TAGS_PER_PAGE)
@@ -129,6 +135,30 @@ impl Session {
 }
 
 impl Editor {
+    fn cooking_filter(self) -> Option<bool> {
+        match self.kind {
+            Kind::CookingInput => Some(false),
+            Kind::CookingFuel => Some(true),
+            _ => None,
+        }
+    }
+
+    fn settings(self, upgrade: &Compound) -> Option<&Compound> {
+        if let Some(fuel) = self.cooking_filter() {
+            Some(auto_cooking::settings(upgrade, fuel))
+        } else {
+            filters::settings(upgrade)
+        }
+    }
+
+    fn settings_mut(self, upgrade: &mut Compound) -> Option<&mut Compound> {
+        if let Some(fuel) = self.cooking_filter() {
+            auto_cooking::settings_mut(upgrade, fuel)
+        } else {
+            filters::settings_mut(upgrade)
+        }
+    }
+
     fn contents_filter(self) -> bool {
         matches!(self.kind, Kind::Filter | Kind::Magnet | Kind::Pickup)
     }
@@ -138,10 +168,16 @@ impl Editor {
     }
 
     fn filter_count(self, upgrade: Option<&Compound>) -> Option<usize> {
+        if let Some(fuel) = self.cooking_filter() {
+            return auto_cooking::slots(upgrade?, fuel);
+        }
         capacity(upgrade).map(|count| if self.tank_magnet() { 0 } else { count })
     }
 
     fn advanced(self, upgrade: &Compound) -> bool {
+        if let Some(fuel) = self.cooking_filter() {
+            return !fuel;
+        }
         !self.tank_magnet() && filters::item_id(upgrade).is_some_and(filters::advanced)
     }
 
@@ -169,7 +205,10 @@ impl Editor {
 
     fn slots(self) -> usize {
         SLOTS
-            + if matches!(self.kind, Kind::Compacting | Kind::Void | Kind::Magnet) {
+            + if matches!(
+                self.kind,
+                Kind::Compacting | Kind::Void | Kind::Magnet | Kind::Feeding
+            ) {
                 9
             } else {
                 0
@@ -225,6 +264,38 @@ pub(crate) fn open_from_storage(
     }
 }
 
+pub(crate) fn open_cooking_filter(
+    world: World<'_>,
+    player: &Player<'_>,
+    view: View,
+    upgrade: u8,
+    fuel: bool,
+    upgrades: &[Option<Compound>],
+) -> bool {
+    if !upgrades
+        .get(usize::from(upgrade))
+        .and_then(Option::as_ref)
+        .is_some_and(cooking::automatic)
+    {
+        return false;
+    }
+    open(
+        world,
+        player,
+        Editor {
+            view,
+            upgrade,
+            kind: if fuel {
+                Kind::CookingFuel
+            } else {
+                Kind::CookingInput
+            },
+            id: 0,
+        },
+        upgrades,
+    )
+}
+
 pub(crate) fn open_from_tank(world: World<'_>, player: &Player<'_>, position: Pos) -> bool {
     (|| {
         let (view, _, data) = tanks::upgrade_view(world, position)?;
@@ -269,7 +340,10 @@ fn capacity(stack: Option<&Compound>) -> Option<usize> {
         .or_else(|| {
             let stack = stack?;
             let id = filters::item_id(stack)?;
-            if id == xp_pump::ID {
+            if id == xp_pump::ID
+                || crate::cooking::kind(id).is_some()
+                || id == crate::stonecutter::ID
+            {
                 Some(0)
             } else {
                 let count = filters::slot_count(id)?;
@@ -285,6 +359,36 @@ fn hopper(stack: Option<&Compound>) -> Option<hopper_upgrades::Hopper> {
     hopper_upgrades::kind(filters::item_id(stack?)?)
 }
 
+pub(crate) fn editable(stack: Option<&Compound>) -> bool {
+    capacity(stack).is_some()
+}
+
+pub(crate) fn open_adjacent(
+    world: World<'_>,
+    player: &Player<'_>,
+    view: View,
+    current: u8,
+    forward: bool,
+    upgrades: &[Option<Compound>],
+) -> Option<()> {
+    let start = usize::from(current);
+    let step = if forward {
+        1
+    } else {
+        upgrades.len().checked_sub(1)?
+    };
+    let next = (1..upgrades.len())
+        .map(|offset| (start + offset * step) % upgrades.len())
+        .find(|&index| capacity(upgrades[index].as_ref()).is_some())?;
+    let editor = Editor {
+        view,
+        upgrade: next as u8,
+        kind: kind(upgrades[next].as_ref()),
+        id: 0,
+    };
+    open(world, player, editor, upgrades).then_some(())
+}
+
 fn direction(world: World<'_>, position: Pos) -> Option<Direction> {
     let mut state = [moddedmc_api::content::UNLOADED_STATE];
     world.read(&[position], &mut state).then_some(())?;
@@ -298,6 +402,7 @@ fn kind(stack: Option<&Compound>) -> Kind {
         Some(id) if voiding::label(id).is_some() => Kind::Void,
         Some(id) if magnets::label(id).is_some() => Kind::Magnet,
         Some(id) if magnets::pickup_label(id).is_some() => Kind::Pickup,
+        Some(id) if feeding::label(id).is_some() => Kind::Feeding,
         Some(xp_pump::ID) => Kind::XpPump,
         _ => Kind::Filter,
     }
@@ -324,7 +429,11 @@ fn load(world: World<'_>, editor: Editor) -> Option<(Backing, Vec<Option<Compoun
     };
     let upgrades = stack_upgrades::read_slots(data, slots)?;
     let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref();
-    if kind(upgrade) != editor.kind {
+    if editor.cooking_filter().is_some() {
+        if !upgrade.is_some_and(cooking::automatic) {
+            return None;
+        }
+    } else if kind(upgrade) != editor.kind {
         return None;
     }
     capacity(upgrade)?;
@@ -337,6 +446,23 @@ fn open(
     mut editor: Editor,
     upgrades: &[Option<Compound>],
 ) -> bool {
+    if editor.cooking_filter().is_none()
+        && upgrades
+            .get(usize::from(editor.upgrade))
+            .and_then(Option::as_ref)
+            .and_then(filters::item_id)
+            == Some(crate::stonecutter::ID)
+    {
+        return crate::stonecutter::open(world, player, editor.view, editor.upgrade);
+    }
+    if editor.cooking_filter().is_none()
+        && let Some(kind) = upgrades
+            .get(usize::from(editor.upgrade))
+            .and_then(Option::as_ref)
+            .and_then(crate::cooking::kind_for_upgrade)
+    {
+        return crate::cooking_menu::open(world, player, editor.view, editor.upgrade, kind);
+    }
     let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return false;
     };
@@ -358,26 +484,35 @@ fn open(
     let Some(stacks) = render(world, &session, upgrades) else {
         return false;
     };
-    let title = upgrade
-        .and_then(filters::item_id)
-        .and_then(|id| {
-            compacting::label(id)
-                .or_else(|| voiding::label(id))
-                .or_else(|| magnets::label(id))
-                .or_else(|| magnets::pickup_label(id))
-                .or_else(|| (id == xp_pump::ID).then_some("XP Pump Upgrade"))
-        })
-        .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
-        .unwrap_or(
-            if upgrade
-                .and_then(filters::item_id)
-                .is_some_and(filters::advanced)
-            {
-                "Advanced Filter Upgrade"
-            } else {
-                "Filter Upgrade"
-            },
-        );
+    let title = if let Some(fuel) = editor.cooking_filter() {
+        if fuel {
+            "Fuel Filter"
+        } else {
+            "Ingredient Filter"
+        }
+    } else {
+        upgrade
+            .and_then(filters::item_id)
+            .and_then(|id| {
+                compacting::label(id)
+                    .or_else(|| voiding::label(id))
+                    .or_else(|| magnets::label(id))
+                    .or_else(|| magnets::pickup_label(id))
+                    .or_else(|| feeding::label(id))
+                    .or_else(|| (id == xp_pump::ID).then_some("XP Pump Upgrade"))
+            })
+            .or_else(|| hopper(upgrade).map(hopper_upgrades::Hopper::title))
+            .unwrap_or(
+                if upgrade
+                    .and_then(filters::item_id)
+                    .is_some_and(filters::advanced)
+                {
+                    "Advanced Filter Upgrade"
+                } else {
+                    "Filter Upgrade"
+                },
+            )
+    };
     // Keeping slot actions fixed lets the host refresh the projection in place.
     let controls = (0..editor.slots())
         .map(|slot| Control {
@@ -450,7 +585,7 @@ fn render(
     let advanced = editor.advanced(upgrade);
     let mut stacks = vec![None; editor.slots()];
     let defaults = Compound::new();
-    let mut settings = filters::settings(upgrade).cloned().unwrap_or(defaults);
+    let mut settings = editor.settings(upgrade).cloned().unwrap_or(defaults);
     let is_tank = editor.view.page == u8::MAX;
     let void_mode = if editor.kind == Kind::Void {
         let storage = if is_tank {
@@ -511,13 +646,22 @@ fn render(
     };
 
     if !is_tank {
-        button(RETURN, "minecraft:barrel", "Back to Storage")?;
+        button(
+            RETURN,
+            "minecraft:barrel",
+            if editor.cooking_filter().is_some() {
+                "Back to Furnace"
+            } else {
+                "Back to Storage"
+            },
+        )?;
     }
-    if upgrades
-        .iter()
-        .filter(|stack| capacity(stack.as_ref()).is_some())
-        .count()
-        > 1
+    if editor.cooking_filter().is_none()
+        && upgrades
+            .iter()
+            .filter(|stack| capacity(stack.as_ref()).is_some())
+            .count()
+            > 1
     {
         button(PREVIOUS_FILTER, "minecraft:arrow", "Previous Filter")?;
         button(NEXT_FILTER, "minecraft:arrow", "Next Filter")?;
@@ -631,7 +775,28 @@ fn render(
                 "Item Pickup Enabled"
             },
         )?;
-    } else if editor.kind != Kind::Pickup {
+    } else if editor.kind == Kind::Feeding {
+        if advanced {
+            button(
+                DIRECTION,
+                "minecraft:bread",
+                match feeding::level(settings) {
+                    "any" => "Feed at Any Hunger",
+                    "full" => "Feed at Full Nutrition",
+                    _ => "Feed at Half Nutrition",
+                },
+            )?;
+            button(
+                GUI,
+                "minecraft:golden_apple",
+                if feeding::immediately_when_hurt(settings) {
+                    "Feed Immediately When Hurt"
+                } else {
+                    "Ignore Health"
+                },
+            )?;
+        }
+    } else if editor.kind != Kind::Pickup && editor.cooking_filter().is_none() {
         let direction = filters::string(settings, "direction", "both");
         let direction_text = match direction {
             "input" => "Input Only",
@@ -641,11 +806,13 @@ fn render(
         button(DIRECTION, "minecraft:hopper", direction_text)?;
     }
     let enabled = settings.get("enabled") != Some(&Value::Byte(0));
-    button(
-        ENABLED,
-        "minecraft:redstone",
-        if enabled { "Enabled" } else { "Disabled" },
-    )?;
+    if editor.cooking_filter().is_none() {
+        button(
+            ENABLED,
+            "minecraft:redstone",
+            if enabled { "Enabled" } else { "Disabled" },
+        )?;
+    }
     if advanced {
         let primary = filters::string(settings, "primary_match", "item");
         button(
@@ -848,7 +1015,7 @@ pub(crate) fn action(
     inventory: u64,
 ) -> Option<()> {
     let mut session = SESSIONS.lock().ok()?.get(&inventory)?.clone();
-    let mut editor = session.editor;
+    let editor = session.editor;
     let view = editor.view;
     let position = view.position;
     let slot = usize::try_from(tag).ok()?;
@@ -866,6 +1033,17 @@ pub(crate) fn action(
     };
     match slot {
         RETURN => {
+            if editor.cooking_filter().is_some() {
+                let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
+                return crate::cooking_menu::open(
+                    world,
+                    player,
+                    view,
+                    editor.upgrade,
+                    cooking::kind_for_upgrade(upgrade)?,
+                )
+                .then_some(());
+            }
             let Backing::Inventory(container, _) = backing else {
                 return None;
             };
@@ -873,19 +1051,17 @@ pub(crate) fn action(
             return Some(());
         }
         PREVIOUS_FILTER | NEXT_FILTER => {
-            let start = usize::from(editor.upgrade);
-            let step = if slot == NEXT_FILTER {
-                1
-            } else {
-                upgrades.len() - 1
-            };
-            let next = (1..upgrades.len())
-                .map(|offset| (start + offset * step) % upgrades.len())
-                .find(|&index| capacity(upgrades[index].as_ref()).is_some())?;
-            editor.upgrade = next as u8;
-            editor.kind = kind(upgrades[next].as_ref());
-            open(world, player, editor, &upgrades);
-            return Some(());
+            if editor.cooking_filter().is_some() {
+                return None;
+            }
+            return open_adjacent(
+                world,
+                player,
+                view,
+                editor.upgrade,
+                slot == NEXT_FILTER,
+                &upgrades,
+            );
         }
         _ => {}
     }
@@ -893,13 +1069,30 @@ pub(crate) fn action(
     let count = session.count(current)?;
     let advanced = editor.advanced(current);
     let defaults = Compound::new();
-    let settings = filters::settings(current).unwrap_or(&defaults);
+    let settings = editor.settings(current).unwrap_or(&defaults);
     let tag_mode = advanced && filters::string(settings, "primary_match", "item") == "tags";
+    if let Some(fuel) = editor.cooking_filter()
+        && slot < count
+        && !cursor.is_empty()
+    {
+        let item = decode_stack(&cursor)?;
+        if !cooking::accepts_slot(
+            world,
+            cooking::kind_for_upgrade(current)?,
+            usize::from(fuel),
+            &item,
+        ) {
+            return None;
+        }
+    }
     if tag_mode && slot == TAG_SAMPLE {
         session.sample = if cursor.is_empty() {
             None
         } else {
             let mut sample = decode_stack(&cursor)?;
+            if editor.kind == Kind::Feeding && !feeding::edible(&cursor) {
+                return None;
+            }
             let id = filters::item_id(&sample)?;
             if tags::require().ok()?.memberships("item", id)?.is_empty() {
                 return None;
@@ -925,7 +1118,7 @@ pub(crate) fn action(
     let hopper = hopper(Some(upgrade));
     let hopper_counts = hopper.map_or([0; 2], |hopper| session.hopper_counts(upgrade, hopper));
     let void_always = filters::item_id(upgrade).is_none_or(voiding::always_enabled);
-    let settings = filters::settings_mut(upgrade)?;
+    let settings = editor.settings_mut(upgrade)?;
     if editor.kind == Kind::XpPump {
         if xp_pump::manual(world, position, player, settings, slot).is_some() {
             return Some(());
@@ -962,6 +1155,11 @@ pub(crate) fn action(
         backing.commit(world, position, upgrades.clone())
     })?;
     refresh_other_views(world, editor);
+    if editor.cooking_filter().is_some() {
+        cooking::changed(world, position);
+        crate::cooking_menu::refresh(world, position);
+        crate::pages::schedule_refresh(world, position);
+    }
     if storage.is_none() {
         crate::upgrade_visual::refresh(world, position);
     }
@@ -970,6 +1168,9 @@ pub(crate) fn action(
     }
     if matches!(editor.kind, Kind::Magnet | Kind::Pickup) {
         magnets::changed(world, position);
+    }
+    if editor.kind == Kind::Feeding {
+        feeding::changed(world, position);
     }
     Some(())
 }
@@ -1011,6 +1212,9 @@ fn change(
             if cursor.is_empty() {
                 entries.remove(&key);
             } else {
+                if editor.kind == Kind::Feeding && !feeding::edible(cursor) {
+                    return None;
+                }
                 let mut stack = decode_stack(cursor)?;
                 stack.insert("count".into(), Value::Int(1));
                 entries.insert(key, Value::Compound(stack));
@@ -1063,6 +1267,21 @@ fn change(
             magnets::PICKUP_ITEMS,
             value(settings.get(magnets::PICKUP_ITEMS) == Some(&Value::Byte(0))),
         ),
+        DIRECTION if editor.kind == Kind::Feeding && advanced => (
+            feeding::LEVEL,
+            Value::String(
+                match feeding::level(settings) {
+                    "any" => "half",
+                    "half" => "full",
+                    _ => "any",
+                }
+                .into(),
+            ),
+        ),
+        GUI if editor.kind == Kind::Feeding && advanced => (
+            feeding::HURT,
+            value(!feeding::immediately_when_hurt(settings)),
+        ),
         DIRECTION if editor.kind == Kind::Filter => (
             "direction",
             Value::String(
@@ -1074,7 +1293,7 @@ fn change(
                 .into(),
             ),
         ),
-        ENABLED => ("enabled", value(!enabled)),
+        ENABLED if editor.cooking_filter().is_none() => ("enabled", value(!enabled)),
         PRIMARY if advanced => (
             "primary_match",
             Value::String(

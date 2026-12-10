@@ -79,6 +79,29 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let enabled = module_enabled("hedges.json");
+    // These are mutually exclusive release recipes: azalea logs while their
+    // woodset is enabled, oak logs otherwise. Preserve their individual IDs.
+    let azalea_wood = module_enabled("azalea-wood.json");
+    for variant in ["azalea", "flowering_azalea"] {
+        for (active, path) in [
+            (
+                azalea_wood,
+                format!("world/crafting/woodsets/azalea/{variant}_hedge.json"),
+            ),
+            (
+                !azalea_wood,
+                format!("building/crafting/hedges/{variant}_hedge_oak.json"),
+            ),
+        ] {
+            if !enabled || !active {
+                resources.disable_pack_resource(reg, &format!("quark:recipe/{path}"))?;
+                resources.disable_pack_resource(
+                    reg,
+                    &format!("quark:advancement/recipes/building_blocks/{path}"),
+                )?;
+            }
+        }
+    }
     for (wood, _, _) in crate::leaf_carpets::VANILLA_CARPETS {
         if !enabled {
             resources.disable_pack_item(reg, &format!("quark:{wood}_hedge"))?;

@@ -1,0 +1,15 @@
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+botstart tester
+await 20 \[bot\] joined as tester
+cmd recipe give tester quark:building/crafting/hedges/azalea_hedge_oak
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/hedges/flowering_azalea_hedge_oak
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/azalea/azalea_hedge
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:world/crafting/woodsets/azalea/flowering_azalea_hedge
+await 5 Unlocked 1 recipe
+bot quit
+stop

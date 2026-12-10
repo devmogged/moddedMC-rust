@@ -1,0 +1,205 @@
+# Five released conditional utility recipes: exact craft and automatic unlock.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamemode creative tester
+cmd tp tester 2710.5 105 2705.5 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 2710 105 2707
+cmd fill 2706 104 2701 2715 104 2711 minecraft:stone
+cmd fill 2706 105 2701 2715 110 2711 minecraft:air
+cmd setblock 2710 105 2707 minecraft:crafting_table
+cmd gamemode survival tester
+
+# blackstone_minecart
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/blackstone_minecarft_tweaked=true}]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+cmd item replace entity tester hotbar.1 with quark:blackstone_furnace 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:furnace_minecart 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:iron_ingot 0
+await 5 No items were found
+cmd clear tester quark:blackstone_furnace 0
+await 5 No items were found
+
+# deepslate_minecart
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/deepslate_minecarft_tweaked=true}]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 5
+cmd item replace entity tester hotbar.1 with quark:deepslate_furnace 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester minecraft:furnace_minecart 0
+await 5 Found 1 matching item
+cmd clear tester minecraft:iron_ingot 0
+await 5 No items were found
+cmd clear tester quark:deepslate_furnace 0
+await 5 No items were found
+
+# ancient_boat
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat=true}]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:ancient_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:ancient_chest_boat 0
+await 5 Found 1 matching item
+cmd clear tester quark:ancient_planks 0
+await 5 No items were found
+cmd clear tester minecraft:chest 0
+await 5 No items were found
+
+# azalea_boat
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat=true}]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:azalea_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:azalea_chest_boat 0
+await 5 Found 1 matching item
+cmd clear tester quark:azalea_planks 0
+await 5 No items were found
+cmd clear tester minecraft:chest 0
+await 5 No items were found
+
+# blossom_boat
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat=true}]
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:blossom_planks 5
+cmd item replace entity tester hotbar.1 with minecraft:chest 1
+wait 0.5
+bot use 2710 105 2707 north
+wait 0.75
+bot inventory-click 37 left
+wait 0.25
+bot inventory-click 1 right
+wait 0.25
+bot inventory-click 3 right
+wait 0.25
+bot inventory-click 4 right
+wait 0.25
+bot inventory-click 5 right
+wait 0.25
+bot inventory-click 6 right
+wait 0.25
+bot inventory-click 38 left
+wait 0.25
+bot inventory-click 2 right
+wait 0.25
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+wait 0.5
+cmd clear tester quark:blossom_chest_boat 0
+await 5 Found 1 matching item
+cmd clear tester quark:blossom_planks 0
+await 5 No items were found
+cmd clear tester minecraft:chest 0
+await 5 No items were found
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 10 Found 1 matching item && clear tester quark:blossom_chest_boat 0
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/blackstone_minecarft_tweaked=true}]
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/building/crafting/furnaces/deepslate_minecarft_tweaked=true}]
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat=true}]
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat=true}]
+await-cmd 20 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat=true}]
+reject (?i)panicked|failed to register|carrier slots exhausted
+bot quit
+stop

@@ -28,14 +28,14 @@ await 6 \[bot\] teleported to .*2438\.8.*2442\.8
 bot look 0 90
 bot use-item main
 await-cmd 8 No items were found && clear tester railways:handcar 0
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2438.8,y=100.85,z=2442.8,distance=..0.5,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2438.8,y=100.3125,z=2442.8,distance=..0.5,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 bot quit
 stop
 
 start
 botstart tester
 await 20 \[bot\] joined as tester
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2438.8,y=100.85,z=2442.8,distance=..0.5,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=2438.8,y=100.3125,z=2442.8,distance=..0.5,nbt={item:{components:{"minecraft:item_model":"railways:moddedmc/parts/handcar/deck"}}}]
 reject (?i)panicked|trapped|could not save|\[bot\] error
 bot quit
 stop

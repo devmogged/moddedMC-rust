@@ -52,6 +52,7 @@ mod inventory_menu;
 mod item_custody;
 mod journaled_projectiles;
 mod live_stats;
+mod living_knockback;
 mod load_order;
 mod loaded_volume;
 mod loaded_worlds;
@@ -80,6 +81,7 @@ mod saved_chunk_snapshots;
 mod saved_data;
 mod scoreboard;
 mod services;
+mod spawner_ticks;
 mod stacks;
 mod stats;
 mod tags;
@@ -90,6 +92,7 @@ mod world_lifecycle;
 mod world_mesh;
 mod world_points;
 mod worldgen_biomes;
+mod worldgen_block_entities;
 mod worldgen_configured_features;
 mod worldgen_features;
 mod worldgen_groups;
@@ -230,6 +233,7 @@ pub struct Staging<'a> {
     player_death: Option<player_death::Callback>,
     player_death_with_kept_inventory: Option<abi::PlayerDeathWithKeptInventoryCallback>,
     player_damage: Option<player_damage::Veto>,
+    living_knockback: Option<abi::LivingKnockbackFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
@@ -270,6 +274,7 @@ pub struct Staging<'a> {
     trade_compost: trade_compost::Registration,
     anvil: anvil::Registration,
     native_block_rules: native_block_rules::Registration,
+    spawner_tick: Option<abi::SpawnerTickObserver>,
     enchantment_support: Vec<enchantments::Support>,
 }
 
@@ -403,6 +408,7 @@ pub fn attach(server: &Arc<Server>) {
     custom_effects::attach(server);
     visibility_tags::attach(server);
     inventory_menu::presentation::attach(server);
+    inventory_menu::recipe_book::attach_events(server);
     let pm = &server.plugin_manager;
     pm.register_blocking::<PlayerJoinEvent, _>(Arc::new(JoinHandler), EventPriority::Normal, None);
     pm.register_blocking::<pumpkin_core::plugin::api::events::player::player_advancement_done::PlayerAdvancementDoneEvent, _>(
@@ -694,19 +700,20 @@ impl EventRwHandler<WorldSaveEvent> for SavedDataSaveHandler {
 
 /// Registry and world loading free a few hundred MB of temporary data before the first tick,
 /// and glibc keeps that memory mapped. Hand it back to the OS once, off the tick thread.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn release_startup_heap() {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
-    {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        unsafe extern "C" {
-            fn malloc_trim(pad: usize) -> std::ffi::c_int;
-        }
-        ONCE.call_once(|| {
-            // SAFETY: malloc_trim only releases free heap pages and is thread safe.
-            std::thread::spawn(|| unsafe { malloc_trim(0) });
-        });
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> std::ffi::c_int;
     }
+    ONCE.call_once(|| {
+        // SAFETY: malloc_trim only releases free heap pages and is thread safe.
+        std::thread::spawn(|| unsafe { malloc_trim(0) });
+    });
 }
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+const fn release_startup_heap() {}
 
 struct TickHandler;
 
@@ -806,6 +813,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         player_death_callback,
         player_death_with_kept_inventory_callback,
         player_damage_callback,
+        living_knockback_callback,
         brewed_potion_callback,
         pre_actions,
         projectile_impact_callback,
@@ -846,6 +854,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         trade_compost,
         anvil,
         native_block_rules,
+        spawner_tick,
         enchantment_support,
     ) = {
         let registry = read(&HOST.registry);
@@ -878,6 +887,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             player_death: None,
             player_death_with_kept_inventory: None,
             player_damage: None,
+            living_knockback: None,
             brewed_potion: None,
             pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
@@ -918,6 +928,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             trade_compost: trade_compost::Registration::default(),
             anvil: anvil::Registration::default(),
             native_block_rules: native_block_rules::Registration::default(),
+            spawner_tick: None,
             enchantment_support: Vec::new(),
         };
         let result = module.register(&mut staging);
@@ -947,6 +958,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.player_death,
             staging.player_death_with_kept_inventory,
             staging.player_damage,
+            staging.living_knockback,
             staging.brewed_potion,
             staging.pre_actions,
             staging.projectile_impact,
@@ -987,6 +999,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.trade_compost,
             staging.anvil,
             staging.native_block_rules,
+            staging.spawner_tick,
             staging.enchantment_support,
         )
     };
@@ -1047,6 +1060,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     player_death::register(module.id, player_death_callback);
     player_death::register_kept_inventory(player_death_with_kept_inventory_callback);
     player_damage::register(player_damage_callback);
+    living_knockback::register(living_knockback_callback);
     interaction::register_brewed_potion(brewed_potion_callback);
     interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
@@ -1084,6 +1098,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     trade_compost::commit(trade_compost);
     anvil::commit(anvil);
     native_block_rules::commit(native_block_rules);
+    spawner_ticks::commit(spawner_tick);
     enchantments::commit(enchantment_support);
     lock(&HOST.commands).push(PendingCommands {
         module,

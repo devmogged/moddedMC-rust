@@ -128,15 +128,48 @@ are outside the release's handlers.
 
 ## Graphical checks
 
-`tests/client/polymorph-recipe-button.txt` passed 186/186 steps on Java 26.3
+`tests/client/polymorph-recipe-button.txt` passed 193/193 steps on Java 26.3
 across all seven supported menus. It checked the button after opening the recipe
 book, Escape without selection, distinct recipe IDs for identical outputs, and
 exact inputs and output after selecting inside the same container. Two captures
 show the result icons in the open player inventory and crafting table with the
 recipe book visible. The stock `polymorph-chooser.txt` scenario also passed.
 
-The selector appears when there is an input or output to inspect. Matching
-recipe discovery and highlighting the selected recipe by ID remain open.
+The selector now appears only when the server reports more than one matching
+recipe (#2925). `tests/client/polymorph-selector-visibility.txt` passed 111/111
+steps: empty and single-match inputs hide the button, conflicting inputs show
+it in the 2x2 and 3x3 grids and in an unfueled furnace, and input removal, menu
+changes and reconnect after restart preserve that rule. Four inspected captures
+show the hidden single-match button and all three visible conflict controls.
+The all-menu regression allows the asynchronous conflict response to arrive
+before clicking; it retains the original selection and ingredient assertions.
+No resource pack is required for this vanilla-item-only fixture.
+
+The merged #2925 regression batch used the shared server at `c32042a7d6`
+(SHA-256 `136274b2ba0dacf274dd7cba0d1d86bf29b4ed11297c820542e8d6ae4f58767c`)
+and Polymorph MMC SHA-256
+`88a4bae805127864cf7e41d725342aaf4070e81b4f54e73764ef76d35b2fbdef`.
+Report SHA-256 (captured JSON): visibility
+`6e14e6492908085a71523a01ef52569b9992631d0107039cefed2791712a833d`,
+selected identity (69/69)
+`9fdbbd0ed067e005e6da33de4d6ef4cbda96d7f5fe7c4417c37266c3d05004c`,
+all-menu regression
+`1e8755dc9066633b7892ad8f03ef02d19765d99478d28ebde0d05fee1bf8922f`.
+The actual JEI/EMI/REI catalog and transfer acceptance remains open (#2697).
+
+`tests/client/polymorph-selected-recipe.txt` passed 69/69 steps on Java 26.3
+with player-data saving enabled. The scenario selects each of two distinct
+recipe IDs producing identical emeralds, verifies the selected label and
+unchanged ingredient count, crafts once, reconnects after server restart,
+verifies the exact persisted recipe ID, and crafts a second emerald. Four
+inspected screenshots show the white outline on the default button, the
+second emerald, the first emerald, and the same first emerald after restart.
+The run used main `d8cf08d366`, server SHA-256
+`950ab044dd438b97840a55451c9f18f3921d4a93fff9f01c192f1059d73a5c13`,
+MMC SHA-256
+`3126b150afdd85e0c01c7fc9f4522456a96b2bb9aa6c96ba9e42d3981e32db0d`,
+and report SHA-256
+`96df63007bca3416179792822ab9d3edce43803e598a19aab9e0f895c4a7eddf`.
 
 `polymorph-player-choice-restart.txt` passed. It exercised a 2x2 choice
 carried into a 3x3 menu and restored after restart. After disabling the

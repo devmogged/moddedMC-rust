@@ -4,14 +4,19 @@ use moddedmc_api::{
     block_output::CellEdit,
     commands,
     containers::{self, NO_FACE, NativeSlotDebit},
-    content::{self, Block, EntitySnapshot, State, World, WorldExtension, loaded_worlds},
+    content::{
+        self, Block, ContentEvent, EntitySnapshot, State, World, WorldExtension, loaded_worlds,
+    },
     entities::{self, EntitiesExtension, Entity},
     interaction::{self, BlockUseResult, InteractionExtension, UseBlock, UseOnBlock, UseResult},
     items::{self, Item},
     multi_entity_cas,
     player_transactions::{self, BlockEntityEdit, SlotEdit},
 };
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicI32, Ordering},
+};
 
 type Compound = HashMap<String, Value>;
 const BLOCK: &str = "abi_player_tx:ledger";
@@ -27,6 +32,7 @@ const REMOTE: Pos = Pos {
     y: 111,
     z: 516,
 };
+static CONSUMER: AtomicI32 = AtomicI32::new(0);
 
 struct Fixture;
 
@@ -38,6 +44,8 @@ impl Mod for Fixture {
         entities.require_extension(EntitiesExtension::PlayerInventory)?;
         interaction::require()?.require_extension(InteractionExtension::BlockUse)?;
         interaction::require()?.require_extension(InteractionExtension::PreBlockUse)?;
+        interaction::require_placed_consumable()?;
+        interaction::require_durable_consumable()?;
         items::require()?;
         player_transactions::require()?;
         multi_entity_cas::require_player_output()?;
@@ -99,7 +107,15 @@ impl Mod for Fixture {
         reg.add_command("abi_player_pair_run", "Test paired player slots", 3)?;
         reg.add_command("abi_player_output_run", "Test durable cell output", 4)?;
         reg.add_command("abi_native_place_run", "Test native container placement", 5)?;
-        reg.add_command("abi_native_remote_run", "Test remote container delivery", 6)
+        reg.add_command("abi_native_remote_run", "Test remote container delivery", 6)?;
+        reg.add_command(
+            "abi_placed_consume_run",
+            "Test durable placed consumption",
+            7,
+        )?;
+        content::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_tick(reg, consumable_tick)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
@@ -115,6 +131,10 @@ impl Mod for Fixture {
                         .ok()?
                         .with_world("minecraft:the_nether", |source| run_remote(source, p))
                         .flatten(),
+                    7 => {
+                        CONSUMER.store(player.id(), Ordering::Release);
+                        Some(true)
+                    }
                     _ => run(tag, world, player),
                 })
             })
@@ -123,6 +143,57 @@ impl Mod for Fixture {
         moddedmc_api::info(&format!("abi player tx tag={tag} passed={passed}"));
         i32::from(passed)
     }
+}
+
+fn consumable_tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+    if world.dimension_id() != Some("minecraft:overworld") {
+        return;
+    }
+    let id = CONSUMER.swap(0, Ordering::AcqRel);
+    if id == 0 {
+        return;
+    }
+    let passed = entities::require()
+        .ok()
+        .and_then(|entities| entities.with_entity(world, id, |player| consume_once(world, player)))
+        .flatten()
+        .unwrap_or(false);
+    moddedmc_api::info(&format!("abi placed consume passed={passed}"));
+}
+
+fn consume_once(world: World<'_>, player: Entity<'_>) -> Option<bool> {
+    let source = world.entity_snapshot(POS)?;
+    let mut ledger = read(&source.nbt)?;
+    let Value::Compound(stack) = ledger.get("Meal")? else {
+        return None;
+    };
+    let stack = encode(stack)?;
+    let description = interaction::require_durable_consumable()
+        .ok()?
+        .describe(&stack)?;
+    let remainder = read(&description.remainder)?;
+    ledger.insert("Meal".into(), Value::Compound(remainder));
+    let replacement = encode(&ledger)?;
+    let consume = interaction::require_placed_consumable().ok()?;
+    let attempt = |expected| {
+        consume.finish(
+            world,
+            player,
+            &stack,
+            multi_entity_cas::Participant {
+                position: POS,
+                expected,
+                replacement: &replacement,
+            },
+        )
+    };
+    let mut stale = source.clone();
+    stale.incarnation = stale.incarnation.wrapping_add(1);
+    if attempt(&stale) || world.entity_snapshot(POS)?.nbt != source.nbt {
+        return Some(false);
+    }
+    moddedmc_api::info("abi placed consume: stale source left the ledger intact");
+    Some(attempt(&source))
 }
 
 fn run_output(world: World<'_>, player: Entity<'_>) -> Option<bool> {

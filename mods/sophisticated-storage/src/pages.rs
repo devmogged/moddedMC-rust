@@ -241,7 +241,7 @@ fn unpack_position(bits: u64) -> Pos {
     }
 }
 
-type WorldRequests = HashMap<usize, HashMap<String, (u64, u64)>>;
+type WorldRequests = HashMap<usize, HashMap<String, (u64, u64, bool)>>;
 static REQUESTS: LazyLock<Mutex<WorldRequests>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 type Refreshes = HashMap<usize, HashSet<Pos>>;
 static REFRESHES: LazyLock<Mutex<Refreshes>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -256,7 +256,7 @@ pub(crate) fn action(action: Action<'_>) {
     if let Ok(mut requests) = REQUESTS.lock() {
         requests.entry(action.world.id()).or_default().insert(
             action.player.name().to_owned(),
-            (action.tag, action.inventory),
+            (action.tag, action.inventory, action.quick_move),
         );
     }
 }
@@ -289,9 +289,20 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             let Some(player) = entity.as_player() else {
                 return;
             };
-            let Some((tag, current_id)) = pending.remove(player.name()) else {
+            let Some((tag, current_id, quick)) = pending.remove(player.name()) else {
                 return;
             };
+            if crate::stonecutter::is_editor(current_id) {
+                if entity.flags() & ENTITY_ALIVE != 0 {
+                    let _ =
+                        crate::stonecutter::action(world, &player, entity, tag, current_id, quick);
+                }
+                return;
+            }
+            if crate::cooking_menu::is_editor(current_id) {
+                let _ = crate::cooking_menu::action(world, &player, tag, current_id);
+                return;
+            }
             if filter_menu::is_editor(current_id) {
                 let _ = filter_menu::action(world, &player, tag, current_id);
                 return;

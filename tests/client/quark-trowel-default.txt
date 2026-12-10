@@ -1,0 +1,94 @@
+# Quark 4.1-489: default no-wear, single candidate, creative and offhand placement.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+# With a single candidate, an eligible vanilla block must be placed and debited once.
+cmd item replace entity TestClient hotbar.0 with quark:trowel[minecraft:damage=7]
+cmd item replace entity TestClient hotbar.1 with minecraft:bricks 2
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond 3
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 minecraft:bricks
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 7$
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect following entity data: 1$
+cmd data get entity TestClient Inventory[{Slot:2b}].count
+expect following entity data: 3$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:last_stack".id
+expect following entity data: "minecraft:bricks"$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:last_stack".count
+expect following entity data: 1$
+client assert_model {"pos":[0,100,0],"expected":"minecraft:block/bricks"}
+client screenshot {"name":"trowel-default-placed"}
+# Exhausting the candidate clears the previous usage-ticker stack.
+client camera {"pos":[1.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[1.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 1 100 0 minecraft:bricks
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:1b}]
+expect Found no elements matching
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:last_stack"
+expect Found no elements matching
+# Creative placement leaves the source and damaged tool unchanged.
+cmd gamemode creative TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:stone 2
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[2.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[2.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 2 100 0 minecraft:stone
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect following entity data: 2$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect following entity data: 7$
+# Offhand is the tool hand; only the selected candidate hotbar slot is debited.
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd item replace entity TestClient weapon.offhand with quark:trowel[minecraft:damage=9]
+client-step 10 wait_ticks {"ticks":10}
+client camera {"pos":[3.5,100,-2.5],"yaw":0,"pitch":0}
+client look_at {"pos":[3.5,99.99,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 3 100 0 minecraft:stone
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect following entity data: 1$
+client screenshot {"name":"trowel-offhand"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd execute if block 0 100 0 minecraft:bricks if block 1 100 0 minecraft:bricks if block 2 100 0 minecraft:stone if block 3 100 0 minecraft:stone
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect following entity data: 1$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/45/count","equals":1}
+cmd data get entity TestClient Inventory[{Slot:-106b}].id
+expect following entity data: "quark:trowel"$
+cmd data get entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage"
+expect following entity data: 9$
+client close_screen
+client assert_no_render_errors
+stop

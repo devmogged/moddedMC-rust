@@ -9,7 +9,7 @@ use moddedmc_api::{
     content::{self, World, WorldExtension},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension, Entity},
-    interaction::{ItemUse, ItemUsePhase, ItemUseResult},
+    interaction::{ItemUse, ItemUseResult, ItemUseStagePhase},
     mobs::{self, EffectProjectileContact, Mobs, MobsExtension},
     native_entity::{self, Event, Phase},
     projectile_world::{
@@ -182,17 +182,17 @@ fn launch(
         .is_ok_and(|data| host.projectiles.spawn(world, ID, uuid, position, &data))
 }
 
-pub(super) fn use_item(context: &mut ItemUse<'_>) -> Option<ItemUseResult> {
+pub(super) fn use_item(context: &mut ItemUse<'_, ItemUseStagePhase>) -> Option<ItemUseResult> {
     if context.item != ID {
         return None;
     }
-    if context.phase == ItemUsePhase::Start {
+    if context.phase == ItemUseStagePhase::Start {
         throw(context);
     }
     Some(ItemUseResult::Handled)
 }
 
-fn throw(context: &mut ItemUse<'_>) -> Option<()> {
+fn throw(context: &mut ItemUse<'_, ItemUseStagePhase>) -> Option<()> {
     let host = HOST.get()?;
     let player = context.player?;
     let view = player.view()?;

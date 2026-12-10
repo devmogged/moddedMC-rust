@@ -21,6 +21,7 @@ client hotbar_select {"slot":4}
 client look_at {"pos":[0.5,148.99,0.5]}
 client-step 20 use {"ticks":1}
 client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/cherry_chest"}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest","count":1}
 cmd data merge block 0 149 0 {Items:[{Slot:44b,id:"minecraft:diamond",count:5}]}
 client hotbar_select {"slot":0}
 client look_at {"pos":[0.5,149.5,0.5]}
@@ -28,7 +29,10 @@ cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_to_
 client-step 12 use {"ticks":1}
 cmd execute if block 0 149 0 sophisticatedstorage:iron_chest[facing=north,type=single,waterlogged=false,wood=cherry]
 expect Test passed
+client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/cherry_chest"}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/chest","count":0}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/iron/chest","count":1}
 client-step 12 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Miner's Chest (1/2)"}

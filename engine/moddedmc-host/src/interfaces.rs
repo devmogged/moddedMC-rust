@@ -428,12 +428,20 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::player_damage::PLAYER_DAMAGE).cast()
         }
+        (abi::LIVING_KNOCKBACK, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::living_knockback::TABLE).cast()
+        }
         (abi::INVENTORY_MENU_EXPERIENCE, 1) => {
             ptr::from_ref(&crate::saved_data::MENU_EXPERIENCE).cast()
         }
         (abi::INVENTORY_MENU, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::INVENTORY_MENU).cast()
+        }
+        (abi::MANAGED_RECIPE_BOOK, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::inventory_menu::recipe_book::TABLE).cast()
         }
         (abi::NATIVE_ENTITIES, 1) => {
             native::request_pre_world();
@@ -542,6 +550,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::PLAYER_FOOD, 4) => ptr::from_ref(&crate::interaction::PLAYER_FOOD.base).cast(),
         (abi::PLAYER_FOOD, 5) => ptr::from_ref(&crate::interaction::PLAYER_FOOD).cast(),
+        (abi::PLACED_CONSUMABLE, 1) => ptr::from_ref(&crate::interaction::PLACED_CONSUMABLE).cast(),
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
@@ -557,6 +566,14 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLDGEN_FEATURES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_features::TABLE).cast()
+        }
+        (abi::WORLDGEN_BLOCK_ENTITIES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_block_entities::TABLE).cast()
+        }
+        (abi::SPAWNER_TICKS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::spawner_ticks::TABLE).cast()
         }
         (abi::WORLDGEN_CONFIGURED_FEATURES, 1) => {
             native::request_pre_world();

@@ -1,0 +1,39 @@
+# Actual display entity on the ordinary block spawner, with an unchanged control.
+seed 12345
+area -8 96 -8 8 108 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/quark-spawner-replacer/enabled.json quark/spawner-replacer.json
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd difficulty peaceful
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 108 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd setblock 0 100 0 minecraft:spawner{SpawnData:{entity:{id:"minecraft:spider"}},RequiredPlayerRange:0s}
+cmd setblock 2 100 0 minecraft:spawner{SpawnData:{entity:{id:"minecraft:zombie"}},RequiredPlayerRange:0s}
+client-step 10 wait_ticks {"ticks":20}
+cmd data get block 0 100 0 SpawnData.entity.id
+expect minecraft:skeleton
+cmd data get block 2 100 0 SpawnData.entity.id
+expect minecraft:zombie
+client screenshot {"name":"spawner-replacement","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-3.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+client-step 10 wait_ticks {"ticks":20}
+cmd data get block 0 100 0 SpawnData.entity.id
+expect minecraft:skeleton
+cmd data get block 2 100 0 SpawnData.entity.id
+expect minecraft:zombie
+client screenshot {"name":"spawner-replacement-restart","hide_hud":true}
+client assert_no_render_errors
+stop

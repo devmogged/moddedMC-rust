@@ -76,8 +76,27 @@ The first `UtilityRecipesModule` slice copies 35 default-enabled recipes byte-fo
 4.1-489: bent bread/cookies/paper, nine vanilla chest boats and rafts, five coral dyes,
 eleven miscellaneous crafting recipes (including dispenser, hopper, sticks and minecarts),
 bone smelting and six raw-metal-block furnace/blast furnace recipes. Together the package
-contains 94 recipe files. The three Quark woodset chest boats, raw ore brick recipes and
-variant-dependent log-to-chest recipes remain open.
+initially contained 94 recipe files. Later slices add the raw ore brick recipes and
+the woodset chest boat and furnace minecart recipes. The four released
+`quark:mixed_exclusion` definitions share the fallback crafting dispatcher with
+slabs to blocks. Rings of eight tagged materials craft four chests from logs,
+one chest from planks, or one furnace from stone crafting materials. Ordinary
+recipes take precedence, including uniform variant chests. The release's
+`variant_chests` and `logsToChests` gates control the four definitions; live
+datapack reloads invalidate the cached definitions. Custom definitions with
+component-bearing output stacks are not supported by this implementation.
+
+Survival scenarios `quark-mixed-exclusion.txt`, `quark-mixed-exclusion-variants-disabled.txt`,
+`quark-mixed-exclusion-logs-disabled.txt`, `quark-mixed-exclusion-reload.txt`
+and the existing `quark-slabs-to-blocks.txt` passed with restart. They cover
+exact ingredient consumption, incorrect tags, variant recipe precedence, config
+gates, overridden output counts and both fallback serializers. The Java 26.3
+`quark-mixed-exclusion.txt` client scenario passed 201/201 steps, including
+four inspected crafting screenshots, output names/counts, taking the result,
+reconnect and no render errors. MMC SHA-256
+`212406881DFE65C5E97D702B0299134135F788F49DACCCFF860F0D37B2133C60`;
+client report SHA-256
+`3560973C963CCF87589FDC2280135B6A883199FDCAB55FE72FF12E8251E7882B`.
 
 The 28 released recipe advancements for the registered utility recipes restore
 automatic unlocks on the first player ticks. The survival scenario checks five
@@ -101,6 +120,52 @@ The recipe keys are `betterStoneToolCrafting`, `enableDispenser`,
 `easyHopper`, `easySticks` and `smeltRawOreBlocks`. Set `enabled` to
 `false` to disable the recipe groups and the utility item rules at startup.
 
+Release audit against the pinned 4.1-489 jar found 67 recipe files and 52
+recipe advancements controlled by the 13 recipe flags. All 119 files are
+present, semantically identical to the release and covered by the startup
+gates. The complementary `quark-utility-gates-a.txt` and
+`quark-utility-gates-b.txt` survival scenarios verify every ordinary recipe's
+presence or absence and every advancement's automatic unlock or absence,
+including after restart. The special mixed-log recipes have their own
+survival scenarios above. `quark-utility-gates-module-off.txt` checks the
+module-wide switch, with variant chest items still available.
+
+`quark-utility-remaining-recipes.txt` passes all twelve remaining crafting
+patterns (including the bowless dispenser, repeater, hopper, bamboo sticks,
+bent cookies and paper, minecarts, charcoal dye and bamboo chest). The real
+Java 26.3 scenario of the same name passed 455/455 steps, with all twelve
+crafting screenshots inspected, exact ingredient consumption, and a
+successful restart. The package used for these checks has SHA-256
+`212406881DFE65C5E97D702B0299134135F788F49DACCCFF860F0D37B2133C60`;
+the client report SHA-256 is
+`35766824458697954AB14B1F6BFAD9CED5D2C9E117D0353CC05500E113C3089A`.
+
+`quark-utility-all-cooking.txt` verifies all twelve raw block/brick
+smelting and blasting recipes plus bone meal, including no premature output,
+the exact result and consumption, and restart during cooking. It passed
+again with the raw-metal module opt-out below on package SHA-256
+`B4D9A47BB93545009971F4F6A57B52718C20A9D9F7701EAD064711A8ACF539A3`;
+log SHA-256
+`DDC200BDC34D56E78C733A078A8413EA3688FF2F6A8133B0B385905312D9FCC7`.
+
+`quark-utility-material-variants.txt` passes the 29 remaining material
+cases: all eight remaining vanilla chest vessels, both coral forms for
+each of the five dyes (with brain coral fan covered by the earlier
+scenario), and twelve remaining wood-specific log-to-chest recipes.
+The scenario verifies exact consumption and the final chest output
+across restart, using the same rebuilt package. Log SHA-256:
+`3759AA784142ABFD4E87CE7EC276B8EAF019F6027D4D7B74AC91056977CCCA8A`.
+
+The five dependent recipes and their five unlock advancements are copied from
+4.1-489: direct ancient, azalea and blossom chest boats, and furnace minecarts
+made with the blackstone or deepslate furnace. They require both the utility
+option and the corresponding woodset or variant furnace module. The survival
+scenarios craft all five without a recipe grant, verify ingredient consumption,
+check both configuration gates, and restart. The real Java client scenario
+passed 229 steps, including all five crafting grids, exact outputs, and retained
+items and unlocks after reconnecting. MMC SHA-256
+`FBC3A93B3040569255FF0708FC22F51C6C3BB9D9C9CF03C879B3A658750F1F49`.
+
 `quark-utility-items.txt` and `quark-utility-items-disabled.txt` passed against
 engine `d5dc22ff5f3a`: survival furnace input, both 400-tick durations, manual
 and hopper compost, the exact crafting remainder, restored behavior when
@@ -114,8 +179,8 @@ meal from a bone, delayed ore-block cooking and furnace progress across restart.
 DLL `EECA02EFCC54341786DB8A149597FC8D8F9F2B11C70B5CB0647AEF9760C3DB1B`, MMC
 `0922C9416CC7EF69A8F54B0026C774ACAEE5356E7C682676691E55C5329FD119`, scenario
 `33A1CFE62B2CF5D843598BB69E49ED7DF19B82E3FEECEC875EFC8179EE3D6773`, log
-`F39405393DB7DC982B6FDFDFB1090A4439BCCB764C7B14EEC2EBA8BEA411D4C6`. Other recipes
-in this slice have release-data coverage; they have not each been individually crafted.
+`F39405393DB7DC982B6FDFDFB1090A4439BCCB764C7B14EEC2EBA8BEA411D4C6`. Subsequent
+survival coverage for the other recipes is recorded above.
 
 Better stone tools adds the five released recipes and their five tick-triggered
 recipe advancements. The source's stone material tag includes `#c:stones`,
@@ -203,6 +268,13 @@ Journeyman masons can sell four raw limestone, jasper or shale for one emerald,
 or buy sixteen polished blocks for one emerald. The six offers share the normal
 career pool and allow sixteen uses each. Set `addNewStonesToMasonTrades` to false in
 `config/quark/new-stone-types.json` to disable new offers. Existing offers persist.
+The same file accepts `enabled`, `enableLimestone`, `enableJasper`, `enableShale`
+and `enableMyalite` (all default to true); disabled families and their recipes,
+tags and new mason offers are excluded. `config/quark/more-stone-variants.json`
+accepts `enabled`, `enableBricks`, `enableChiseledBricks` and `enablePillar`.
+Chiseled bricks require bricks, pillars are independent, and the module's
+calcite/dripstone expansions stay enabled unless the module itself is disabled.
+Native raw and polished stone families depend on New Stone Types instead.
 Natural generation (#302) and Myalite's position-dependent tint (#304) remain open.
 Vertical slabs depend on #293. Official-client rendering and
 stonecutter UI remain pending.
@@ -223,6 +295,18 @@ four raw storage blocks to four brick blocks and a single brick block back into
 nine raw ores. UtilityRecipesModule supplies the six raw brick furnace/blast
 furnace recipes (1,800/900 ticks, release XP values).
 Cumulative content is 123 block items and 346 recipe files.
+
+Set `{"enabled":false}` in `config/quark/raw-metal-bricks.json` to disable
+the three material families, including their vertical slabs. The startup
+gate excludes all fifteen items, thirty-six dependent recipes and twenty-one
+recipe advancements. The separate vanilla raw-block cooking recipes stay
+available when the utility option is enabled. The disabled scenario
+`quark-raw-metal-bricks-disabled.txt` and the original default raw-metal
+scenario both passed with restarts on package SHA-256
+`B4D9A47BB93545009971F4F6A57B52718C20A9D9F7701EAD064711A8ACF539A3`.
+Disabled/default log hashes:
+`030C50893023A988C1E36D84C78F2A2C9C4CB63D8064691E4A4F5035A5C03DBC` /
+`646BA2C9545C8638A4ABC6C82E38ED36CC6E47438E4BA61C24609E2C55294DD8`.
 
 Fresh/restart scenario `quark-raw-metal-bricks.txt` passed on base
 `9fd5f2002a4e81243f08d23e816b8d2a77d8a2a6`, engine tree
@@ -1070,10 +1154,10 @@ actual forward/reverse crafting and recipe unlocks, inventory conservation,
 12 directional placements, direct and adjacent merges, rejected consumption,
 full-face pane/wall connections, bucket fill/drain and water propagation,
 single/double loot, copper waxing/scraping/oxidation and restart. No placeholder
-asset warning with the release and 26.3 client jars. Perpendicular partial-face
-connections and the corresponding option remain #943; custom-parent slab
-families are the next slice. Real-client rendering, collision, mining, sound,
-stonecutter UI and fuel/fire checks remain pending.
+asset warning with the release and 26.3 client jars. The subsequent connection
+and module-switch acceptance below covers #943 for the Quark slab families.
+The original dedicated mining, sound, stonecutter UI and fuel checks remain
+separate acceptance work.
 
 SHA-256: DLL `3C8EA01236C97239B49E81D21E9CDBBF7DDB8B5E558BD16473B7E8CA76462F87`,
 MMC `36C223E6981D8AAFA51A66203716138CCB842C166964EEEE441A32BAC323CE31`,
@@ -1085,12 +1169,10 @@ log `0FE121E6F89CED9BEC02624B2892696127DA47DCBB9D24E0B0E0CFA06D0A943B`.
 All 57 currently registered Quark horizontal slab families now register their
 released vertical counterparts through the same directional placement path as
 the 59 vanilla families. This adds 570 states, 209 recipes, 114 advancements
-and 57 loot tables. The parent palette supplies hardness, resistance, tool,
-sound and map-color properties; thatch inherits its source burn odds (300),
-zero spread and no lava ignition. The remaining unregistered parent families,
-module switches and independent perpendicular pane/wall connections (#943)
-remain separate work. Dirt and other carrier mining-tag isolation is tracked
-in #317.
+and 57 loot tables in that earlier batch. The parent palette supplies hardness,
+resistance, tool, sound and map-color properties; thatch inherits its source
+burn odds (300), zero spread and no lava ignition. Dirt and other carrier
+mining-tag isolation is tracked in #317.
 
 Fresh `quark-custom-vertical-slabs-01` passed on engine tree
 `f146520e6eb7c041d9ba1eb0ff70d63a503c581a`: all 116 vertical slab families
@@ -1108,6 +1190,40 @@ MMC `91AEF787E04C11ED775952FE947DA94D03F5A95224CBD4E265058D388AD0132E`,
 scenario `2455F0FBBBA54EB8A279465E7B40B26804FF8ED6BE5121611E8436BA8AB1D3B1`,
 log `3DB2864A420FA77CB9C7760EE7D813DC92B062237AA14B0DE382A8DDFE58E333`,
 vanilla regression log `556BED082F5D818A9214E24181C6A641CBBA00BBBA82FE0011E03811F6973B81`.
+
+### Side connections and module switches
+
+All 122 slab IDs in the 4.1-489 release (59 vanilla and 63 Quark-parent)
+are registered. The default `allowSideConnections` option in
+`config/quark/vertical-slabs.json` adds pane and wall connections on
+the two sides perpendicular to a half slab's direction. The independent
+native connection masks preserve normal full-face support and do not
+permit attachments such as wall torches on non-sturdy faces. Set
+`{"enabled":true,"allowSideConnections":false}` to keep only the
+ordinary connections; `{"enabled":false}` suppresses all vertical slab
+items, their dependent recipes and advancement resources while leaving
+horizontal parents available.
+
+Both connection scenarios passed before and after restart, covering all
+four directions, double slabs, dry and wet halves, a Quark-parent example,
+neighbor removal and reinstallation, and torch support and debit controls.
+The full vanilla-parent and Quark-parent survival regressions also passed
+with the original release jar. The matching Java 26.3 client galleries
+each passed 100/100 steps with the option enabled and disabled; all four
+screenshots were inspected. The full-module-disabled regression reproduced
+recipe admission with absent blocks before the filter and passed after it.
+The final package passes all 53 unit tests and strict Clippy.
+
+Connection evidence: server SHA-256
+`24eed4fb30fa7ff3e4d7312d925f006599ed4049a85d9bb96da3f6b122716a44`,
+MMC `7d29c6e5aeef457539b4f2f523ffd3c7bc119eba9555c7464ce11a695c633bb`,
+client reports `4d4f237d1e9c584a91822b3511837c4f406d4a601c3117915cee380f57f071d2`
+and `39de364d9ccc76f6f66962a7dd2763c190c12fb2c64151f472f255d4e07cf49f`.
+The final MMC with the additional disabled-module recipe filter has SHA-256
+`e596afea8f2971d7a4a2a24725c77a7f44a45add5a0e4f69534fdac292176f3b`.
+The full Vertical Slabs checklist row still needs dedicated stonecutter,
+mining/sound and rotation/mirror acceptance, and the source's tag-based
+connections to non-Quark slab implementations are not covered here.
 
 ## Endermosh record
 
@@ -1583,3 +1699,16 @@ errors were reported. Report SHA-256:
 
 External Curios accessory recovery remains tracked in #2092; the pack has
 no native Curios inventory provider yet.
+
+## Spawner Replacer
+
+The experimental module is disabled by default, matching `SpawnerReplacerModule`
+in Quark 4.1-489. Set `config/quark/spawner-replacer.json` to
+`{"enabled":true,"replaceMobs":["minecraft:spider,minecraft:skeleton"]}`
+to enable it. Entries use registry IDs; unqualified names use the vanilla
+namespace. Malformed or unknown pairs are ignored, and the last valid pair
+for each original entity wins. `moddedmc reload` reloads the configuration;
+malformed JSON retains the previous valid settings. The change runs before
+ordinary block spawner ticks, preserving their other parameters and publishing
+the target through the normal block-entity update and save path. Trial and
+minecart spawners are unaffected.

@@ -202,10 +202,12 @@ Calls are the functions in the newest version's table.
 | [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
+| [moddedmc:managed_recipe_book](#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
 | [moddedmc:menu_layout](#menu-layout-moddedmcmenu_layout-v1) | v1 | `show` |
 | [moddedmc:merchant_offers](#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
@@ -231,6 +233,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
+| [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -254,6 +257,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
+| [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
@@ -272,6 +276,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
+| [moddedmc:worldgen_block_entities](#generation-block-entities-moddedmcworldgen_block_entities-v1) | v1 | `replace_generated`, `spawner_target`, `replace_spawner_target` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
@@ -647,6 +652,32 @@ jigsaw pool additions. Request it with `Features::require_pool_templates`.
 the mod datapack. The optional preference tries matching templates ahead of
 the ordinary weighted pool until one fits in a structure start.
 
+### Generation block entities (`moddedmc:worldgen_block_entities` v1)
+
+Require the interface with `worldgen_block_entities::require()` at startup.
+`replace_generated` compares the exact old runtime state within the borrowed
+generation region and installs a block entity with its initial named Java NBT
+compound (at most 64 KiB). It accepts only an unoccupied block-entity cell;
+existing block entities and pending records are protected. The new state's
+block-entity type and the actual placement coordinates supply `id`, `x`, `y`
+and `z`, overriding those fields in the payload. Invalid payloads, out-of-region
+coordinates and stale expected states return false without placing a block.
+`spawner_target` reads the current entity registry ID of a loaded ordinary
+spawner. `replace_spawner_target` compares that exact ID and changes it to a
+registered entity type, preserving other spawn parameters and publishing the
+updated block entity through the normal save and client update path. Missing
+or unloaded spawners, unknown replacement types and stale IDs return false.
+
+### Ordinary spawner ticks (`moddedmc:spawner_ticks` v1)
+
+Require `spawner_ticks::require()` before registration and subscribe once per
+mod. The host calls observers synchronously, in registration order, before
+the native tick of a loaded ordinary block spawner. Different spawners may
+tick concurrently. The borrowed world and position can be passed to
+`worldgen_block_entities::spawner_target` and `replace_spawner_target`; no
+chunk scans or loads are needed. Minecart and trial spawners do not emit this
+event. The engine does not install a hook when no mod subscribes.
+
 ### Portal travel (`moddedmc:portal_travel` v1)
 
 | Call | Contract |
@@ -1004,6 +1035,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `finish_packaged_recipe(reg, recipe, finish)` | Appended at byte 152. Uses the same finisher contract for an exact non-vanilla recipe file shipped in this mod's embedded datapack, including when its namespace differs from the mod ID. Missing files, invalid resource IDs and duplicate finishers fail registration. Use `Crafting::require_packaged_finishers` and `Crafting::finish_packaged_recipes`. |
 | | `register_native_serializer(reg, serializer, required_item, match)` | Appended at byte 168. Bind an owned, non-vanilla serializer to active datapack recipes naming it as their type. Other namespaces require an owned, staged item in that namespace as the required ingredient. A required item skips the callback for grids without it. The pure synchronous callback sees the recipe and serializer IDs, width, height and every saved input stack in row order. Return false for a non-match, or write a nonempty result at key 0 and optional nonempty replacements for native remainders at keys 1 plus the original slot. The ordinary player, crafter and SDK matching paths share the result and remainder handling. These recipes have no recipe-book display or fixed placement alternatives. Use `Crafting::require_native_serializers` and `Crafting::register_native_serializers`. |
 | | `register_native_serializer_exact(reg, serializer, required_item, match)` | Appended at byte 184, size 192 on 64-bit hosts. Uses the same registration, grid and sink contract. The callback supplies all nonempty remainders; omitted slots consume the ingredient without producing a remainder. Use `Crafting::require_native_exact_remainders` and `Crafting::register_native_serializers_exact`. |
+| | `register_fallback_serializer(reg, serializer, required_item, match)` | Appended at byte 208. Uses the native serializer contract but returns a result only when no regular crafting recipe matches. Hosts exposing this field also emit fixed crafting outputs in the recipe catalog. Require `Crafting::require_fallback_serializer()`. The Rust SDK offers `register_fallback_serializer` for one serializer or `register_fallback_serializers` for a list of serializer IDs and optional required items sharing one pure dispatcher. Dispatch on `NativeRecipe::serializer` and, if necessary, its recipe ID. The plural SDK method uses the same existing ABI field for each registration. |
 | | `stonecutting_results(world, input, limit, out)` | Appended. The stonecutter's results for one saved input stack, built-in and datapack recipes in the engine's order, as saved stacks keyed by index. Returns how many were emitted, at most `limit`. Older hosts omit the field and `Crafting::stonecutting_results` returns `None`. |
 | | `smithing_result(world, template, base, addition, out)` | Appended. The smithing table's result for three saved stacks: a transform recipe, else a trim the base does not already have. Writes the saved result at key 0; false when nothing applies. Uses the engine's own smithing table logic. |
 | `moddedmc:tags` v1 | `values(registry, tag, out)` | A tag's entry ids by string, so content blocks and items count: Pumpkin's generated vanilla entries plus every loaded pack's, nested tags flattened, sorted. A pack's `replace` drops lower packs' and the generated vanilla entries, as in vanilla. The `block_entity_type` (or `minecraft:block_entity_type`) registry resolves loaded datapack tags for vanilla and mod type ids, including reverse memberships. |
@@ -1574,6 +1606,20 @@ the local release jar. Audio and event references can use a different namespace.
   native movement multiplier and native immunity checks; true means the
   request was accepted, not that an immune entity was slowed. The native move
   consumes the multiplier, rather than installing a persistent status effect.
+
+## Placed consumables (`moddedmc:placed_consumable`)
+
+`interaction::require_placed_consumable()?.finish` consumes one detached
+stack for a live noncreative player on the serial world tick. Pass a complete
+registered content block entity preimage and its replacement, including the
+source debit and any remainder. Use `require_durable_consumable()?.describe`
+to read the native use time and remainder. The caller owns the use schedule
+and any handling of the remainder.
+
+The host compares the loaded cell state, incarnation and saved NBT and journals
+its replacement with the native player result. Queued native actions and
+projectiles are published after the source commits. This operation rejects stale
+cells, unsupported consumables and active player or menu checkpoints.
 
 ## Compostability and wandering trader pools
 
@@ -2362,6 +2408,44 @@ The callback is independent of equipped items and applies to unarmored players.
 the supplied sink, returning false if absent or expired (40 ticks).
 During a pre-damage callback this is still the previous hit, not the incoming
 key; a veto does not replace it.
+
+## Living knockback (`moddedmc:living_knockback` v1)
+
+Require `living_knockback::require()` in `Mod::start`. The independent 64-bit
+table is 16 bytes, with `size` at byte 0 and `on_strength` at byte 8. Register
+one synchronous, read-only strength policy per mod during `Mod::register`.
+Each callback borrows the world, living victim and optional native credited
+attacker (kill credit at the time of the hit), plus the original and current
+knockback strengths as `f64`. It returns the adjusted strength, or the current
+strength to leave it unchanged. Policies compose in registration order;
+non-finite results and SDK callback panics leave the current strength unchanged.
+Handles are valid only for the call. The native calculation applies ordinary
+knockback resistance, direction, velocity and player synchronization after the
+policy. Raw entity pushes, explosions and mob-specific overrides that bypass
+the ordinary living knockback calculation are unaffected.
+
+## Managed recipe book (`moddedmc:managed_recipe_book` v1)
+
+Require `managed_recipe_book::require()` during startup. The 16-byte table
+contains `size` and `attach` (byte 8). Attach to the exact currently open
+managed menu kind and inventory key after a successful open. The borrowed
+layout names one to nine distinct writable input slots, a separate result
+display slot and an optional serving-container slot. No existing menu or ABI
+table changes. Wide, infinite or control slots cannot be recipe inputs.
+
+The catalog callback is read-only and receives the original opening context.
+Emit one UTF-8 JSON array (sink key zero); each object contains `id`, `group`
+(optional string), `category`, `shaped` (optional boolean), `always` (optional
+boolean), `ingredients` (ordered arrays of canonical item IDs), `result` (saved
+ItemStack NBT byte array), and `container` (optional saved ItemStack NBT byte
+array). The host resolves alternatives and rejects malformed catalogs. Unless
+`always` is explicitly set, a recipe appears only after a completed advancement
+awards its ID. Reload invalidates cached catalog generations. The negotiated
+client receives display stacks and per-menu identities; selection is validated
+against the active view, token, sequence, generation and recipe visibility.
+Placement uses the managed menu's existing durable transaction, preserves
+components and non-input slots, and rejects insufficient inventory space
+without changing any stacks. A rejected placement may be rendered as a ghost.
 
 ## Player death drops (`moddedmc:player_death` v1)
 
@@ -4789,6 +4873,13 @@ released-style tie and individually transformed rail partials along each
 Bezier interval using the full item display transform. Registration requires
 that host extension; absent or duplicate materials are rejected. The displays
 remain anchored at the primary endpoint and are removed with the curve.
+
+`declare_portable_pump(item, models)` selects the articulated pump profile for
+a registered portable train. The four model IDs are the first-person handle,
+coupling rod, large cog and small cog. The three existing portable model IDs
+provide the frame, wheel and normal handle geometry. The provider copies the
+identifiers at registration; duplicate or invalid declarations are rejected.
+The original portable-train declaration and table prefix are unchanged.
 
 `declare_switch(block, placement_range)` registers an add-on block item for
 straight-track targeting. Its block must expose `facing` and `locked` states.

@@ -1,0 +1,120 @@
+# Real installed stonecutter: choices, cursor output, exact refill, destination, restart.
+seed 2091
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:stonecutter_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:black_concrete 3
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:stonecutter_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stonecutter Upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:black_concrete"}
+client assert_result {"pointer":"/slots/10/count","equals":3}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:black_concrete_slab"}
+client-step 16 slot_click {"slot":18,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/slots/14/count","equals":2}
+client screenshot {"name":"stonecutter-selected-result"}
+client-step 16 slot_click {"slot":14,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/10/count","equals":2}
+client-step 16 slot_click {"slot":14,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:lime_dye"}
+client screenshot {"name":"stonecutter-recent-result"}
+client close_screen
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:black_concrete",count:4},{Slot:1b,id:"minecraft:black_concrete",count:3,components:{"minecraft:custom_data":{different:1b}}}]}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client-step 24 wait_ticks {"ticks":24}
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":33,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stonecutter Upgrade"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:black_concrete_slab"}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client screenshot {"name":"stonecutter-storage-destination"}
+client close_screen
+cmd execute if data block 0 149 0 Items[{id:"minecraft:black_concrete_slab",count:10}] if data block 0 149 0 Items[{id:"minecraft:black_concrete",count:3,components:{"minecraft:custom_data":{different:1b}}}]
+expect Test passed
+cmd execute if data entity TestClient Inventory[{id:"minecraft:black_concrete_slab",count:4}]
+expect Test passed
+# Joined chest: the primary upgrade refills from the secondary half and the
+# alternate destination deposits the result directly into the player inventory.
+cmd setblock 3 149 0 sophisticatedstorage:chest[facing=north,type=left,waterlogged=false]
+cmd setblock 4 149 0 sophisticatedstorage:chest[facing=north,type=right,waterlogged=false]
+cmd data merge block 3 149 0 {Items:[{Slot:0b,id:"minecraft:black_concrete",count:3}]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:stonecutter_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:black_concrete 1
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,149.45,0.05]}
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data block 4 149 0 UpgradeItems[{id:"sophisticatedstorage:stonecutter_upgrade"}]
+expect Test passed
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest (1/2)"}
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Stonecutter Upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":18,"button":0}
+client-step 16 slot_click {"slot":5,"button":0}
+client-step 16 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client screenshot {"name":"stonecutter-paired-player-destination"}
+client close_screen
+cmd data get block 3 149 0 Items[{id:"minecraft:black_concrete"}]
+expect Found no elements matching Items
+cmd execute if data entity TestClient Inventory[{id:"minecraft:black_concrete_slab",count:12}]
+expect Test passed
+client assert_no_render_errors
+stop

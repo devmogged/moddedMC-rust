@@ -1,0 +1,44 @@
+# Disable only the recipe book. The Cooking Pot must remain usable in Survival.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/farmersdelight-pot-recipe-book/disabled.json farmersdelight/common.json
+start
+cmd time set noon
+cmd fill -8 100 -8 8 107 8 minecraft:air
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd setblock 0 100 0 minecraft:magma_block
+cmd setblock 0 101 0 farmersdelight:cooking_pot[facing=north,support=none,waterlogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":25}
+client-step 30 wait_ticks {"ticks":30}
+client wait_chunks
+client look_at {"pos":[0.5,101.4,0.5]}
+cmd item replace entity TestClient hotbar.1 with farmersdelight:rice
+cmd item replace entity TestClient hotbar.2 with minecraft:bowl
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Cooking Pot"}
+client screen_move {"dx":0,"dy":-72,"rendered":true}
+client screenshot {"name":"pot-recipe-book-disabled"}
+client assert_screenshot_pixels {"names":["pot-recipe-book-disabled"],"x":474,"y":262,"width":40,"height":36,"rgb":"2A592A","min":0,"max":0}
+client-step 10 slot_click {"slot":47,"button":0,"mode":"quick_move"}
+client-step 15 wait_ticks {"ticks":10}
+cmd data get block 0 101 0 Inventory.Items[{Slot:7L}].id
+expect has the following block data: "minecraft:bowl"$
+client-step 10 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+client-step 15 wait_ticks {"ticks":10}
+cmd data get block 0 101 0 Inventory.Items[{Slot:0L}].id
+expect has the following block data: "farmersdelight:rice"$
+client-step 140 wait_ticks {"ticks":120,"timeout_ms":45000}
+cmd data get block 0 101 0 Inventory.Items[{Slot:8L}].id
+expect has the following block data: "farmersdelight:cooked_rice"$
+client-step 4 slot_click {"slot":8,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient farmersdelight:cooked_rice 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop

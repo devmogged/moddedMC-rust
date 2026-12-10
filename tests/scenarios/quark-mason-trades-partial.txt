@@ -1,0 +1,33 @@
+# With only limestone enabled, the narrowed journeyman pool contains its two offers and vanilla bread.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-stone-variants/native-partial.json quark/new-stone-types.json
+datapack tests/client/fixtures/quark-mason-trades quark-mason-trades
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1027 1027
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1028.5 105 1028.5
+wait 2
+cmd fill 1024 105 1024 1034 109 1034 minecraft:air
+cmd fill 1024 104 1024 1034 104 1034 minecraft:smooth_stone
+cmd summon minecraft:villager 1028.5 105 1030.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:mason",level:3},Tags:["quark_mason"]}
+wait 1
+bot use-entity villager 1028.5 105 1030.5 main
+await-cmd 10 ^Test passed && execute if data entity @e[tag=quark_mason,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:1},sell:{id:"quark:limestone",count:4},maxUses:16,xp:10,priceMultiplier:0.05f}]
+await-cmd 10 ^Test passed && execute if data entity @e[tag=quark_mason,limit=1] Offers.Recipes[{buy:{id:"quark:polished_limestone",count:16},sell:{id:"minecraft:emerald",count:1},maxUses:16,xp:20,priceMultiplier:0.05f}]
+await-cmd 10 ^Test passed && execute if data entity @e[tag=quark_mason,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[3]
+await 5 ^Found no elements matching Offers\.Recipes\[3\]$
+bot inventory-close
+bot quit
+stop
+start
+cmd forceload add 1027 1027
+await-cmd 10 ^Test passed && execute if data entity @e[tag=quark_mason,limit=1] Offers.Recipes[{buy:{id:"minecraft:emerald",count:1},sell:{id:"quark:limestone",count:4},maxUses:16,xp:10,priceMultiplier:0.05f}]
+await-cmd 10 ^Test passed && execute if data entity @e[tag=quark_mason,limit=1] Offers.Recipes[{buy:{id:"quark:polished_limestone",count:16},sell:{id:"minecraft:emerald",count:1},maxUses:16,xp:20,priceMultiplier:0.05f}]
+await-cmd 10 ^Test passed && execute if data entity @e[tag=quark_mason,limit=1] Offers.Recipes[{sell:{id:"minecraft:bread"}}]
+cmd data get entity @e[tag=quark_mason,limit=1] Offers.Recipes[3]
+await 5 ^Found no elements matching Offers\.Recipes\[3\]$
+stop

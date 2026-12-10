@@ -1,6 +1,7 @@
-# Pre-create config/quark/utility-items.json in the run directory with all three options false.
+# Disable all three utility item overrides using the scenario's own fixture.
 mods target/mods/quark.mmc
 datapack tests/fixtures/quark-utility-items quark-utility-items
+config-file ../fixtures/quark-utility-dependent-recipes/items-off.json quark/utility-items.json
 start
 botstart tester
 await 15 \[bot\] joined as tester

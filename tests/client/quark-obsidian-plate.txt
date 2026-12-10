@@ -1,0 +1,70 @@
+# Released obsidian plate: crafting, player-only redstone, sound, models and persistence.
+seed 12345
+area -8 96 -8 9 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 9 99 8 minecraft:stone
+cmd fill -8 100 -8 9 110 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with minecraft:obsidian
+cmd item replace entity TestClient hotbar.1 with minecraft:crying_obsidian
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client slot_click {"slot":36,"button":0,"type":"pickup"}
+client slot_click {"slot":1,"button":0,"type":"pickup"}
+client slot_click {"slot":37,"button":0,"type":"pickup"}
+client slot_click {"slot":2,"button":0,"type":"pickup"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client slot_click {"slot":0,"button":0,"type":"pickup"}
+client slot_click {"slot":36,"button":0,"type":"pickup"}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect following entity data: "quark:obsidian_pressure_plate"$
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,99.99,0.5]}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 100 0 quark:obsidian_pressure_plate[powered=false]
+expect ^Test passed
+client assert_model {"pos":[0,100,0],"expected":"quark:block/obsidian_pressure_plate"}
+cmd setblock 1 100 0 minecraft:redstone_wire
+cmd summon minecraft:cow 0.5 100 0.5 {NoAI:1b,Tags:["plate_test"]}
+client-step 30 wait_ticks {"ticks":30}
+cmd execute if block 0 100 0 quark:obsidian_pressure_plate[powered=false] if block 1 100 0 minecraft:redstone_wire[power=0]
+expect ^Test passed
+cmd kill @e[tag=plate_test]
+client camera {"pos":[0.5,100,-1.5],"yaw":0,"pitch":0}
+client-step 12 move {"direction":"forward","ticks":12}
+client-step 5 wait_ticks {"ticks":5}
+cmd execute if block 0 100 0 quark:obsidian_pressure_plate[powered=true] if block 1 100 0 minecraft:redstone_wire[power=15]
+expect ^Test passed
+client assert_model {"pos":[0,100,0],"expected":"quark:block/obsidian_pressure_plate_down"}
+client assert_sound {"id":"minecraft:block.stone_pressure_plate.click_on","since_tick":0}
+client screenshot {"name":"obsidian-plate-powered"}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+client-step 25 wait_ticks {"ticks":25}
+cmd execute if block 0 100 0 quark:obsidian_pressure_plate[powered=false] if block 1 100 0 minecraft:redstone_wire[power=0]
+expect ^Test passed
+client assert_sound {"id":"minecraft:block.stone_pressure_plate.click_off","since_tick":0}
+client assert_model {"pos":[0,100,0],"expected":"quark:block/obsidian_pressure_plate"}
+client screenshot {"name":"obsidian-plate-unpowered"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":20}
+client wait_chunks {"timeout_ms":60000}
+cmd execute if block 0 100 0 quark:obsidian_pressure_plate[powered=false] if block 1 100 0 minecraft:redstone_wire[power=0]
+expect ^Test passed
+client assert_model {"pos":[0,100,0],"expected":"quark:block/obsidian_pressure_plate"}
+client assert_no_render_errors
+stop

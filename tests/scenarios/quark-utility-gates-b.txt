@@ -1,0 +1,514 @@
+# Complementary independent utility configuration: all 13 flags in the pinned release.
+config-file ../fixtures/quark-utility-gates/groups-b.json quark/utility-recipes.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+wait 1
+
+# bentRecipes: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/food/tweaks/crafting/utility/bent/bread=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/food/tweaks/crafting/utility/bent/cookie=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/bent/paper=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/bent/bread
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/bent/cookie
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/bent/paper
+await 5 Unlocked 1 recipe
+
+# betterStoneToolCrafting: disabled
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/axe
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/hoe
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/pickaxe
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/shovel
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/sword
+await 5 Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/axe
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/hoe
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/pickaxe
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/shovel
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/sword
+await 5 Unknown recipe
+
+# boneMealUtility: enabled
+cmd recipe give tester quark:tweaks/smelting/bone_meal_utility
+await 5 Unlocked 1 recipe
+
+# charcoalToBlackDye: disabled
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/charcoal_to_black_dye
+await 5 Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/misc/charcoal_to_black_dye
+await 5 Unknown recipe
+
+# coralToDye: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/brain_to_pink=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/bubble_to_magenta=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/fire_to_red=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/horn_to_yellow=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/tube_to_blue=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/coral/brain_to_pink
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/bubble_to_magenta
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/fire_to_red
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/horn_to_yellow
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/tube_to_blue
+await 5 Unlocked 1 recipe
+
+# easyHopper: disabled
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/easy_hopper
+await 5 Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_hopper
+await 5 Unknown recipe
+
+# easySticks: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/easy_sticks=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/easy_sticks_bamboo=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_sticks
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_sticks_bamboo
+await 5 Unlocked 1 recipe
+
+# enableChestBoats: disabled
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_acacia_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_bamboo_chest_raft
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_birch_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_cherry_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_dark_oak_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_jungle_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_mangrove_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_oak_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_spruce_chest_boat
+await 5 Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_acacia_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_bamboo_chest_raft
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_birch_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_cherry_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_dark_oak_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_jungle_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_mangrove_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_oak_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_spruce_chest_boat
+await 5 Unknown recipe
+
+# enableDispenser: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/dispenser_bow=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/dispenser_no_bow=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/misc/dispenser_bow
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/dispenser_no_bow
+await 5 Unlocked 1 recipe
+
+# enableMinecarts: disabled
+cmd advancement grant tester only quark:recipes/misc/building/crafting/furnaces/blackstone_minecarft_tweaked
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/crafting/furnaces/deepslate_minecarft_tweaked
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/chest_minecart
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/furnace_minecart
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/hopper_minecart
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/tnt_minecart
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_minecarft_tweaked
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/furnaces/deepslate_minecarft_tweaked
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/chest_minecart
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/furnace_minecart
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/hopper_minecart
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/tnt_minecart
+await 5 Unknown recipe
+
+# enableRepeater: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/repeater=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/misc/repeater
+await 5 Unlocked 1 recipe
+
+# logsToChests: disabled
+cmd advancement grant tester only quark:recipes/misc/building/chests/acacia_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/bamboo_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/birch_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/cherry_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/crimson_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/dark_oak_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/jungle_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/mangrove_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/oak_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/spruce_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/warped_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/world/crafting/woodsets/ancient/ancient_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/world/crafting/woodsets/azalea/azalea_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/world/crafting/woodsets/blossom/blossom_chest_wood
+await 5 Unknown advancement
+cmd recipe give tester quark:building/chests/acacia_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/bamboo_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/birch_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/cherry_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/crimson_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/dark_oak_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/jungle_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/mangrove_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/oak_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/spruce_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/warped_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/azalea/azalea_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blossom_chest_wood
+await 5 Unknown recipe
+
+# smeltRawOreBlocks: enabled
+cmd recipe give tester quark:tweaks/blasting/raw_copper_block_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_copper_bricks_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_gold_block_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_gold_bricks_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_iron_block_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_iron_bricks_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_copper_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_copper_bricks_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_gold_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_gold_bricks_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_iron_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_iron_bricks_smelt
+await 5 Unlocked 1 recipe
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+wait 1
+
+# bentRecipes: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/food/tweaks/crafting/utility/bent/bread=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/food/tweaks/crafting/utility/bent/cookie=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/bent/paper=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/bent/bread
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/bent/cookie
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/bent/paper
+await 5 Unlocked 1 recipe
+
+# betterStoneToolCrafting: disabled
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/axe
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/hoe
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/pickaxe
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/shovel
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/better_stone_tools/sword
+await 5 Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/axe
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/hoe
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/pickaxe
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/shovel
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/better_stone_tools/sword
+await 5 Unknown recipe
+
+# boneMealUtility: enabled
+cmd recipe give tester quark:tweaks/smelting/bone_meal_utility
+await 5 Unlocked 1 recipe
+
+# charcoalToBlackDye: disabled
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/charcoal_to_black_dye
+await 5 Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/misc/charcoal_to_black_dye
+await 5 Unknown recipe
+
+# coralToDye: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/brain_to_pink=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/bubble_to_magenta=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/fire_to_red=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/horn_to_yellow=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/coral/tube_to_blue=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/coral/brain_to_pink
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/bubble_to_magenta
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/fire_to_red
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/horn_to_yellow
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/coral/tube_to_blue
+await 5 Unlocked 1 recipe
+
+# easyHopper: disabled
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/easy_hopper
+await 5 Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_hopper
+await 5 Unknown recipe
+
+# easySticks: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/easy_sticks=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/easy_sticks_bamboo=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_sticks
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/easy_sticks_bamboo
+await 5 Unlocked 1 recipe
+
+# enableChestBoats: disabled
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_acacia_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_bamboo_chest_raft
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_birch_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_cherry_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_dark_oak_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_jungle_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_mangrove_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_oak_chest_boat
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/chest_boat/direct_spruce_chest_boat
+await 5 Unknown advancement
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_acacia_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_ancient_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_azalea_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_bamboo_chest_raft
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_birch_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_blossom_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_cherry_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_dark_oak_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_jungle_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_mangrove_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_oak_chest_boat
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/chest_boat/direct_spruce_chest_boat
+await 5 Unknown recipe
+
+# enableDispenser: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/dispenser_bow=true}]
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/dispenser_no_bow=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/misc/dispenser_bow
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/dispenser_no_bow
+await 5 Unlocked 1 recipe
+
+# enableMinecarts: disabled
+cmd advancement grant tester only quark:recipes/misc/building/crafting/furnaces/blackstone_minecarft_tweaked
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/crafting/furnaces/deepslate_minecarft_tweaked
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/chest_minecart
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/furnace_minecart
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/hopper_minecart
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/tweaks/crafting/utility/misc/tnt_minecart
+await 5 Unknown advancement
+cmd recipe give tester quark:building/crafting/furnaces/blackstone_minecarft_tweaked
+await 5 Unknown recipe
+cmd recipe give tester quark:building/crafting/furnaces/deepslate_minecarft_tweaked
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/chest_minecart
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/furnace_minecart
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/hopper_minecart
+await 5 Unknown recipe
+cmd recipe give tester quark:tweaks/crafting/utility/misc/tnt_minecart
+await 5 Unknown recipe
+
+# enableRepeater: enabled
+await-cmd 15 ^Test passed && execute if entity @a[name=tester,advancements={quark:recipes/misc/tweaks/crafting/utility/misc/repeater=true}]
+cmd recipe give tester quark:tweaks/crafting/utility/misc/repeater
+await 5 Unlocked 1 recipe
+
+# logsToChests: disabled
+cmd advancement grant tester only quark:recipes/misc/building/chests/acacia_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/bamboo_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/birch_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/cherry_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/crimson_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/dark_oak_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/jungle_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/mangrove_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/oak_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/spruce_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/building/chests/warped_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/world/crafting/woodsets/ancient/ancient_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/world/crafting/woodsets/azalea/azalea_chest_wood
+await 5 Unknown advancement
+cmd advancement grant tester only quark:recipes/misc/world/crafting/woodsets/blossom/blossom_chest_wood
+await 5 Unknown advancement
+cmd recipe give tester quark:building/chests/acacia_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/bamboo_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/birch_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/cherry_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/crimson_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/dark_oak_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/jungle_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/mangrove_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/oak_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/spruce_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:building/chests/warped_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/ancient/ancient_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/azalea/azalea_chest_wood
+await 5 Unknown recipe
+cmd recipe give tester quark:world/crafting/woodsets/blossom/blossom_chest_wood
+await 5 Unknown recipe
+
+# smeltRawOreBlocks: enabled
+cmd recipe give tester quark:tweaks/blasting/raw_copper_block_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_copper_bricks_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_gold_block_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_gold_bricks_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_iron_block_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/blasting/raw_iron_bricks_blast
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_copper_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_copper_bricks_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_gold_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_gold_bricks_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_iron_block_smelt
+await 5 Unlocked 1 recipe
+cmd recipe give tester quark:tweaks/smelting/raw_iron_bricks_smelt
+await 5 Unlocked 1 recipe
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
