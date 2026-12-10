@@ -31,10 +31,12 @@ client look_at {"pos":[4.5,151.08,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[4,151,0]}
 client-step 8 use {"ticks":1}
 client look_at {"pos":[5.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,2]}
 client-step 8 use {"ticks":1}
+# Fence the placement before reading server NBT or the extracted display.
+client-step 30 wait_ticks {"ticks":25}
 cmd data get block 5 151 2 TargetTrack
 expect block data: \[I; -1, 0, -2\]
-client-step 30 wait_ticks {"ticks":25}
 client assert_item_displays {"pos":[4,152,0],"model":"railways:moddedmc/parts/switch/phantom_none","count":1,"min_sky_light":8}
 client screenshot {"name":"phantom-switch-offhand"}
 cmd item replace entity TestClient weapon.offhand with minecraft:air
