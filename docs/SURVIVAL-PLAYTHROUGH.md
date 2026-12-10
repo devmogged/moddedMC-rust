@@ -47,8 +47,9 @@ Run this scenario on disposable worlds using the verified subject and bot from t
 
 ```powershell
 $scenario = 'tests/scenarios/survival-mushroom-spawn-distribution.txt'
-$common = @('-Scenario', $scenario, '-BotExe', "$binaries/moddedmc-bot.exe", '-Seed', 12345,
-    '-ViewDistance', 8, '-SimulationDistance', 8, '-Fresh', '-Keep', '-Compression', '-NoCache')
+$common = @{ Scenario = $scenario; BotExe = "$binaries/moddedmc-bot.exe"; Seed = 12345;
+    ViewDistance = 8; SimulationDistance = 8; Fresh = $true; Keep = $true;
+    Compression = $true; NoCache = $true }
 & scripts/scenario.ps1 @common -Exe "$binaries/pack-dev.exe" -RunDir run/e5-native -Port 28392
 & scripts/scenario.ps1 @common -Exe "$binaries/pack-dev.exe" -RunDir run/e5-full -Port 28388 -ModsDirectory $mods
 $java = (Get-Command java).Source
@@ -108,6 +109,23 @@ All four positive aggregate assertions and all strict absence assertions passed.
 Published shared manifest `51aee3f0db6e8165`, source `9cc093ee30731701c2511515d20084b6a1995058`, server SHA-256 `16103E480121285F09469FDD62D0920FB1F7CC2F771DB57BB3E6D8DDDCF4226D`, bot SHA-256 `ED2E3A5717EA2E454637854972E136F4E182D6A70EB36D3DB10DCC8EDA8CF6D2`, Java jar SHA-256 `D052F14D7A173734FBA553711E5B570162E2F2A313267EE31A21B975A679BE64`. Tracked final scenario SHA-256 `B6BF5F20717352361AE9271EBF1BF74C7889142A598B3209F51E279C3DD5272E`. Raw logs, both diagnostic versions, final scenario, dimension data and input hashes are retained in the survival worktree at `cache/handoffs/cos-2722-e5-distribution-evidence/` (`ocean-final-*.log`, `ocean-final-scenario.txt`, `ocean-server-manifest.json`, `ocean-mods.sha256`). This is server-side population evidence on the recorded published build, not a fresh build of later main or a graphical run. Warm and cold ocean species, other dimensions and structure pools, and mob behavior remain open for #2679 and #2722.
 
 The preceding flat-water diagnostic exposed a distinct generator discrepancy ([#3043](https://github.com/devmogged/moddedMC-rust/issues/3043)): with the same water layer at Y=50..62, Java produced zero aquatic mobs across all three windows, whereas the subject produced 67 cod, 17 surface water creatures and 20 drowned. Java's `FlatLevelSource.getSeaLevel()` returns -63; the subject's world initialization falls back to dimension noise settings for a flat generator. The final control uses noise terrain to avoid that mismatch. Neither the flat-world issue nor exact spawn-rate parity is claimed fixed.
+
+### Warm and cold ocean spawn pools
+
+The [warm ocean](../tests/scenarios/survival-warm-ocean-spawn-distribution.txt) and [cold ocean](../tests/scenarios/survival-cold-ocean-spawn-distribution.txt) fixtures use the same noise-generator control, native counting check and three independent 2,400-tick windows. The official Java 26.3 biome data (`minecraft:gameplay/natural_mob_spawns`) defines pufferfish and tropical fish in warm oceans and cod and salmon in cold oceans. The cold ocean surface water pool contains squid and nautilus but no dolphin. Both scenarios require their two native fish types, surface water creatures, glow squid and bats in aggregate, and zero incompatible native species in every snapshot. Run the three commands above with either scenario and fresh distinct run directories.
+
+All six executions passed on 2026-12-10. Sums of three population snapshots:
+
+| Biome / runtime | Cod | Salmon | Pufferfish | Tropical fish | Squid | Dolphin | Nautilus | Glow squid | Bat | Drowned | Custom mobs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Warm / Java | 0 | 0 | 14 | 56 | 20 | 0 | 0 | 20 | 49 | 2 | 0 |
+| Warm / native subject | 0 | 0 | 7 | 58 | 16 | 1 | 1 | 20 | 45 | 0 | 0 |
+| Warm / 33-mod subject | 0 | 0 | 6 | 57 | 9 | 0 | 1 | 22 | 45 | 0 | 7 |
+| Cold / Java | 44 | 24 | 0 | 0 | 13 | 0 | 4 | 22 | 45 | 1 | 0 |
+| Cold / native subject | 56 | 12 | 0 | 0 | 15 | 0 | 3 | 18 | 45 | 1 | 0 |
+| Cold / 33-mod subject | 38 | 26 | 0 | 0 | 6 | 0 | 1 | 19 | 45 | 1 | 11 |
+
+All five positive aggregate checks and strict absence checks passed in each run. The individual warm-ocean dolphin and nautilus counts are small, and the Java snapshots do not establish their absence as a rule. Tick endpoints advanced 2,400 per subject window and 2,401 per Java window. Both full-pack runs loaded all 33 packages (warm 4.026287 s, cold 4.2070617 s), with all archive and binary hashes unchanged. The runtime manifest, server, bot, Java jar and archive hashes match the preceding ordinary-ocean control. Tracked scenario SHA-256: warm `C154D4EDD750876C0BF7AB0D7031D8234DFD141F2BF7E4C17C46D1F71C2A30CD`, cold `9BF507B49C52C0D2A92C417838094CBFC3C2E25E2626B9058408ED2EEEAB6F88`. Raw scenario and console logs, fixture copies and the official biome pool summary are retained in `cache/handoffs/cos-2722-e5-distribution-evidence/` (`warm-ocean-*`, `cold-ocean-*`, `ocean-temperature-results.jsonl`). This extends server-side eligibility coverage on the recorded build, not exact spawn-rate or graphical parity. Frozen oceans, other biome/dimension pools, structures and mob behaviors remain open.
 
 The `redstone` differential compared ten snapshots as both repeaters switched on and off and the lamp turned off after its delay. The 32-package candidate matched Java 26.3 at every checkpoint.
 
