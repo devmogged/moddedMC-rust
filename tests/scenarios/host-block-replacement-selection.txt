@@ -1,0 +1,37 @@
+# Native selection against a face-adjacent cell; no live mutation or debit.
+mods target/fixtures/host_player_transaction_fixture.dll
+start
+cmd difficulty peaceful
+cmd forceload add 3004 3004
+await-cmd 30 ^Test passed$ && execute if loaded 3004 300 3004
+cmd fill 2998 299 2998 3010 299 3010 minecraft:stone
+cmd fill 2998 300 2998 3010 304 3010 minecraft:air
+cmd setblock 3004 300 3004 abi_player_tx:ledger
+cmd setblock 3004 302 3004 abi_player_tx:ledger
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3002.5 300 3002.5
+await 15 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:oak_log 2
+bot hotbar 0
+bot use 3004 300 3004 west main 0.0 0.5 0.5
+await 15 abi replacement selection minecraft:oak_log passed=true
+await-cmd 10 Found 2 matching item && clear tester minecraft:oak_log 0
+await-cmd 10 ^Test passed$ && execute if block 3004 300 3004 abi_player_tx:ledger
+await-cmd 10 ^Test passed$ && execute if block 3003 300 3004 minecraft:air
+cmd item replace entity tester weapon.offhand with minecraft:barrel 2
+bot use 3004 300 3004 up off 0.5 1.0 0.5
+await 15 abi replacement selection minecraft:barrel passed=true
+await-cmd 10 Found 2 matching item && clear tester minecraft:barrel 0
+await-cmd 10 ^Test passed$ && execute if block 3004 300 3004 abi_player_tx:ledger
+await-cmd 10 ^Test passed$ && execute if block 3004 301 3004 minecraft:air
+cmd item replace entity tester hotbar.0 with minecraft:torch 2
+bot use 3004 302 3004 up main 0.5 1.0 0.5
+await 15 abi replacement selection minecraft:torch passed=true
+await-cmd 10 Found 2 matching item && clear tester minecraft:torch 0
+await-cmd 10 ^Test passed$ && execute if block 3004 302 3004 abi_player_tx:ledger
+await-cmd 10 ^Test passed$ && execute if block 3004 303 3004 minecraft:air
+bot quit
+reject (?i)panicked|trapped
+stop

@@ -4136,6 +4136,24 @@ pub struct HotbarPlacementEdit {
     pub hand_replacement: Str,
 }
 
+pub const BLOCK_REPLACEMENT_SELECTION: &str = "moddedmc:block_replacement_selection";
+
+/// Select a held block's native placement state without performing placement.
+#[repr(C)]
+pub struct BlockReplacementSelectionV1 {
+    pub size: usize,
+    /// Active block-use hand, selector cell, clicked face and absolute hit.
+    /// Returns the selected state, default entity NBT (or empty) and place
+    /// sound ID. Survival is checked at the original clicked cell.
+    pub select:
+        unsafe extern "C" fn(EntityRef, StackRef, Pos, u8, Vec3, *mut u32, Sink, Sink) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(BlockReplacementSelectionV1, select) == size_of::<usize>());
+    assert!(size_of::<BlockReplacementSelectionV1>() == 2 * size_of::<usize>());
+};
+
 pub type RecipeTakenFn = unsafe extern "C" fn(WorldRef, EntityRef, Str);
 pub type RecipePermissionFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, Str) -> bool;
 /// The host initializes consumed counts to zero. Return true only after
@@ -6804,6 +6822,14 @@ pub struct MultiEntityCasV3 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerCellOutput) -> bool,
 }
 
+/// Adds cell settlement with optional output and ordinary staged item-use support.
+#[repr(C)]
+pub struct MultiEntityCasV4 {
+    pub base: MultiEntityCasV3,
+    pub compare_player_cells:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerCellOutput) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MultiEntityCasV3, base) == 0);
     assert!(
@@ -6811,6 +6837,11 @@ const _: () = {
             == size_of::<MultiEntityCasV2Removal>()
     );
     assert!(size_of::<PlayerCellOutput>() == 6 * size_of::<usize>());
+    assert!(std::mem::offset_of!(MultiEntityCasV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV4, compare_player_cells)
+            == size_of::<MultiEntityCasV3>()
+    );
 };
 
 #[repr(C)]
@@ -11193,6 +11224,38 @@ const _: () = {
     assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, spawner_target) == 2 * word);
     assert!(std::mem::offset_of!(WorldgenBlockEntitiesV1, replace_spawner_target) == 3 * word);
     assert!(std::mem::size_of::<WorldgenBlockEntitiesV1>() == 4 * word);
+};
+
+/// Intercept ordinary vanilla item use after block interaction has declined it.
+pub const NATIVE_ITEM_USE: &str = "moddedmc:native_item_use";
+
+#[repr(C)]
+pub struct NativeItemUseContext {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub stack: Str,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub main_hand: bool,
+}
+
+pub type NativeItemUseFn = unsafe extern "C" fn(*const NativeItemUseContext) -> bool;
+
+#[repr(C)]
+pub struct NativeItemUseV1 {
+    pub size: usize,
+    /// Register a callback for a vanilla item ID. True consumes the ordinary use.
+    pub on_use: unsafe extern "C" fn(Reg, Str, NativeItemUseFn) -> i32,
+    /// Compare the physical hand, debit one unit and give or drop the output.
+    /// `consume_creative` explicitly requests the same debit in creative mode.
+    pub exchange: unsafe extern "C" fn(WorldRef, EntityRef, bool, Str, Str, bool) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(NativeItemUseV1, on_use) == word);
+    assert!(std::mem::offset_of!(NativeItemUseV1, exchange) == 2 * word);
+    assert!(std::mem::size_of::<NativeItemUseV1>() == 3 * word);
 };
 
 /// Observe the native lethal damage event before ordinary death loot.

@@ -165,6 +165,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::ANVIL_RULES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RULES).cast(),
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
+        (abi::BLOCK_REPLACEMENT_SELECTION, 1) => {
+            ptr::from_ref(&crate::interaction::BLOCK_REPLACEMENT_SELECTION).cast()
+        }
         (abi::NATIVE_BLOCK_RULES, 1 | 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::native_block_rules::NATIVE_BLOCK_RULES).cast()
@@ -193,6 +196,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MULTI_ENTITY_CAS, 3) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V3).cast()
+        }
+        (abi::MULTI_ENTITY_CAS, 4) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V4).cast()
         }
         (abi::ACTOR_HOPPER, 2) => {
             native::request_pre_world();
@@ -565,6 +571,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LOADED_WORLDS, 1) => ptr::from_ref(&crate::loaded_worlds::LOADED_WORLDS).cast(),
         (abi::WORLD_LIFECYCLE, 1) => ptr::from_ref(&crate::world_lifecycle::LIFECYCLE).cast(),
         (abi::LIVING_DEATH, 1) => ptr::from_ref(&crate::living_death::TABLE).cast(),
+        (abi::NATIVE_ITEM_USE, 1) => ptr::from_ref(&crate::native_item_use::TABLE).cast(),
         (abi::WORLD_POINTS, 1) => ptr::from_ref(&crate::world_points::API).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),
         (abi::WORLDGEN_BIOMES, 1) => {

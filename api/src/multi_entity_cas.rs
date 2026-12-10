@@ -27,6 +27,14 @@ pub struct MultiCellPlayerRemoval(&'static abi::MultiEntityCasV2Removal);
 #[derive(Clone, Copy)]
 pub struct PlayerCellOutput(&'static abi::MultiEntityCasV3);
 
+#[derive(Clone, Copy)]
+pub struct PlayerCellSettlement(&'static abi::MultiEntityCasV4);
+
+pub fn require_player_cells() -> Result<PlayerCellSettlement, InterfaceUnavailable> {
+    // SAFETY: this is the complete published v4 table.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 4) }.map(PlayerCellSettlement)
+}
+
 pub fn require_player_output() -> Result<PlayerCellOutput, InterfaceUnavailable> {
     // SAFETY: this is the complete published v3 table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 3) }.map(PlayerCellOutput)
@@ -128,30 +136,75 @@ impl PlayerCellOutput {
         cells: &[crate::block_output::CellEdit<'_>],
         drops: &[&[u8]],
     ) -> bool {
-        let limit = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
-        if !(1..=41).contains(&slots.len())
-            || !(1..=limit).contains(&cells.len())
-            || !(1..=limit).contains(&drops.len())
-        {
-            return false;
-        }
-        let slots = encode_slots(slots);
-        let cells = encode_cells(cells);
-        let drops = drops
-            .iter()
-            .map(|item| abi::Str::new(item))
-            .collect::<Vec<_>>();
-        let edit = abi::PlayerCellOutput {
-            slots: slots.as_ptr(),
-            slot_count: slots.len(),
-            cells: cells.as_ptr(),
-            cell_count: cells.len(),
-            drops: drops.as_ptr(),
-            drop_count: drops.len(),
-        };
-        // SAFETY: the handles, descriptors and stack bytes are borrowed for this call.
-        unsafe { (self.0.compare_player_output)(world.raw(), player.raw(), &raw const edit) }
+        !drops.is_empty()
+            && compare_player_output(
+                self.0.compare_player_output,
+                world,
+                player,
+                slots,
+                cells,
+                drops,
+            )
     }
+}
+
+impl PlayerCellSettlement {
+    /// Journal exact loaded cells and player slots, optionally publishing drops.
+    /// In ordinary item use, include the active physical hand even if unchanged.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        cells: &[crate::block_output::CellEdit<'_>],
+        drops: &[&[u8]],
+    ) -> bool {
+        compare_player_output(
+            self.0.compare_player_cells,
+            world,
+            player,
+            slots,
+            cells,
+            drops,
+        )
+    }
+}
+
+fn compare_player_output(
+    compare: unsafe extern "C" fn(
+        abi::WorldRef,
+        abi::EntityRef,
+        *const abi::PlayerCellOutput,
+    ) -> bool,
+    world: World<'_>,
+    player: crate::entities::Entity<'_>,
+    slots: &[crate::player_transactions::SlotEdit<'_>],
+    cells: &[crate::block_output::CellEdit<'_>],
+    drops: &[&[u8]],
+) -> bool {
+    let limit = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+    if !(1..=41).contains(&slots.len())
+        || !(1..=limit).contains(&cells.len())
+        || drops.len() > limit
+    {
+        return false;
+    }
+    let slots = encode_slots(slots);
+    let cells = encode_cells(cells);
+    let drops = drops
+        .iter()
+        .map(|item| abi::Str::new(item))
+        .collect::<Vec<_>>();
+    let edit = abi::PlayerCellOutput {
+        slots: slots.as_ptr(),
+        slot_count: slots.len(),
+        cells: cells.as_ptr(),
+        cell_count: cells.len(),
+        drops: drops.as_ptr(),
+        drop_count: drops.len(),
+    };
+    // SAFETY: the handles, descriptors and stack bytes are borrowed for this call.
+    unsafe { compare(world.raw(), player.raw(), &raw const edit) }
 }
 
 fn encode_slots(slots: &[crate::player_transactions::SlotEdit<'_>]) -> Vec<abi::PlayerSlotEdit> {

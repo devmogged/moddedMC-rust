@@ -1,0 +1,42 @@
+# Released ordinary air-use capture with a real Java client; verify saved output.
+seed 42
+area -8 188 -8 8 205 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 193 -8 8 205 8 minecraft:air
+cmd fill -8 192 -8 8 192 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,193,0.5],"yaw":0,"pitch":-45}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle 2
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client-step 10 use {"ticks":1}
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+cmd clear TestClient quark:bottled_cloud 0
+expect Found 1 matching item
+cmd execute if entity @a[name=TestClient,advancements={quark:content/get_bottled_cloud=true}]
+expect ^Test passed
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"bottled-cloud-acquisition"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd clear TestClient quark:bottled_cloud 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+cmd execute if entity @a[name=TestClient,advancements={quark:content/get_bottled_cloud=true}]
+expect ^Test passed
+client assert_no_render_errors
+stop

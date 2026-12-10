@@ -6,6 +6,108 @@ newer version before implementation. Quark source: `d1ac16463f1d4fe642e42c995994
 Zeta source: `569c38ef788f27b5b26e224eb35f8e59fdc7ee13`. The release jar's SHA-1 is
 `c23224423393312f5feaa25e8cd869fbb44b2f77` (Modrinth version `PVhkl2hW`).
 
+## Bottled Cloud (validated integration candidate)
+
+`BottledCloudModule` collects a cloud on ordinary glass-bottle use when the
+player's foot Y is strictly between 191 and 196. The release debits one bottle
+in survival and creative and inserts one cloud or drops the overflow.
+`config/quark/bottled-cloud.json` accepts `enabled`, `cloudLevelBottom` and
+`cloudLevelTop`. The module gate also controls the original Cloud Storage
+advancement. Acquisition uses the ordinary native item-use platform.
+The `quark:cloud` block has no collision, a full selection
+outline, zero hardness, powder-snow sounds, and blocks pistons. Creative
+pick-block returns a bottled cloud. The physical scenario verifies piston
+immovability against a powered stone control and bare-hand breaking without
+drops or inventory changes. The corresponding real-client physical scenario
+covers collision, hidden static geometry, pick-block and survival breaking.
+Its block
+entity decrements the saved `liveTime` field from 200 to zero on active
+simulation ticks, then removes itself without drops on the next tick. The
+lifetime scenario checks freezing, expiry and restart. The unload scenario
+checks that a distant cloud retains its remaining lifetime while its chunk is
+unloaded, then resumes and expires without a drop when loaded again.
+Glass-bottle recollection scans from the selected hotbar slot through
+the inventory, including the offhand, even in creative. The native callback
+journals the exact cell and inventory edits together, with a durable output
+drop when the inventory is full. The recollection scenario covers both hands,
+inventory order, stale clicks, creative, full inventory and restart.
+Bottled-cloud placement traces block outlines and fluid shapes
+at the player's entity interaction range, uses the adjacent air cell for
+a hit or the endpoint for a miss, and journals the exact physical hand,
+returned bottle or overflow, and new cloud entity. Creative keeps the item.
+The placement scenario covers the miss, solid face, fluid, offhand,
+creative and world-height refusal. Placement and recollection
+require the staged exact-cell settlement platform candidate
+(`multi_entity_cas` v4), including the complete new cloud entity NBT.
+The staged replacement path uses the read-only native state selection
+candidate (`moddedmc:block_replacement_selection` v1): it selects using
+the real player's face-adjacent placement context, checks survival at
+the original cloud, shrinks the block item in survival, and scans bottles
+starting at slot zero. The existing engine accepts barrel/shulker entity
+images; engine candidate `e57cd2aaf` extends replay to exact default images
+for other native entities, with no arbitrary component transfer. The
+replacement scenario additionally checks new chest/furnace entities and
+normal inventory writes across a restart. It checks native facing,
+unsupported placement, a default native entity, both hands, creative,
+no bottle, overflow and restart. The real-client interaction scenario
+checks the crosshair, placement/recollection/replacement and placement sound.
+The timed block-model presentation renders the released six-quad cloud model
+with lifetime-dependent scale, oscillation, full-bright cloud tint and directional
+shading. The client emits tinted cloud particles and falling-water particles
+in rain; the carrier remains selectable without collision or a second static model.
+
+Integration evidence on engine `04da0e1ad` (combining mmc-engine #179 and #180),
+server SHA-256 `1AA558450B25E1A4BB8DD77D6E5205C27DC178888F0087FD6E025CF12C26747C`,
+Quark archive SHA-256 `E8B8A12A31E0AF0B44566EC20BEDF807D862BD2284D445E7D0506D993BA44412`:
+66 Quark unit tests passed and strict Clippy passed. All sixteen headless
+scenarios (acquisition, custom band, disabled, lifetime, placement, recollection,
+replacement, physical, placement crash, replacement crash, contended recollection,
+modded replacement, acquisition crash, use rules, recollection crash, unload)
+passed. The four crash scenarios terminate the process before and after the
+durable transfer commit and twice before journal retirement. Recovered placement
+keeps the marked offhand stack with one debit, the complete cloud lifetime,
+and exactly one overflow glass bottle; expiry creates no second drop. Recovered
+replacement preserves both input stack counts before commit and exactly one
+debit from each afterward, one chest entity and one overflow cloud. A normal
+chest inventory write persists across another restart. Two connected survival
+players clicking the same cloud leave exactly one cloud and one glass bottle in
+different inventories, with no drop or cell remaining across restart.
+Modded replacement exercises Quark thatch and an Ashen Log selected on its west
+face; both replace the original cloud, leave the neighboring cell empty, debit
+exactly one block and bottle per interaction, and persist the log's X axis.
+The acquisition fixture verifies exact server-side boundary
+heights with manual bot physics and fences each rejected use on the same connection.
+The acquisition crash scenario recovers a full-inventory offhand exchange:
+before commit both marked bottles remain and no cloud drops; after commit and
+two interrupted recoveries, one marked bottle and all 2304 cobblestone remain,
+with exactly one dropped bottled cloud. Another restart preserves the same
+inventory and single output entity.
+The recollection crash scenario verifies the distinct cell-to-air settlement:
+the offhand sends the click, but the marked slot-five bottle is the first
+eligible input. Recovery retains that stack's marker with one debit, leaves
+all three marked offhand bottles and 2240 cobblestone intact, removes the
+cloud, and produces exactly one overflow cloud. Retrying the stale click
+and restarting again cannot create another output or debit another bottle.
+The use-rules scenario verifies ordinary water-bottle collection outside the
+altitude band, cloud collection instead of water within the band, and rejection
+of a second placement at a different cell during the ten-tick cooldown. After
+eleven ticks the same second placement succeeds and both glass bottles remain.
+The unload scenario verifies 200 initial saved ticks, 180 after twenty active
+ticks, and 180 after a nearby control expires through 201 ticks while the
+distant chunk is unloaded. The original cloud then expires without drops.
+The three real Java 26.3
+client scenarios passed using the existing verified ZIP transport: interaction
+76/76, weather/lifetime 31/31 and acquisition 36/36. Screenshots and client
+observations confirm the released texture, shrink, full selection outline,
+particles, saved lifetime, placement sound and disappearance on recollection,
+replacement or expiry. The diagnostic client temporarily omitted the hashed-assets
+capability; normal negotiation was restored and the companion build and 201
+unit tests passed. Cold hashed-asset joins regress independently of Quark
+(#3067); acceptance with normal negotiation (including the new physical client
+scenario) and integration into main remain pending. The opt-in engine item-use
+hook merged in mmc-engine #179; the default-image replay admission change
+in #180 and the host platform remain pending.
+
 ## Compressed blocks
 
 The first stage follows `CompressedBlocksModule`, Zeta's `ZetaBlock`, `ZetaFlammableBlock`,

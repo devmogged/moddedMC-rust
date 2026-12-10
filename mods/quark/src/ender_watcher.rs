@@ -12,7 +12,7 @@ use rand::Rng;
 
 use crate::{CONTENT, module_enabled};
 
-const ID: &str = "quark:ender_watcher";
+pub(crate) const ID: &str = "quark:ender_watcher";
 const CRITERION: &str = "quark:watcher_center";
 const HEAD: u32 = 39;
 const PLAYER_RANGE: f64 = 80.0;
@@ -45,10 +45,13 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub(crate) fn active() -> bool {
+    HOST.get().is_some()
+}
+
+pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     if let Some((_, _, mobs)) = HOST.get().copied() {
         mobs.register_criterion_trigger(reg, CRITERION)?;
-        content.on_active_entity_tick_end(reg, &[ID], tick)?;
     }
     Ok(())
 }
@@ -65,7 +68,7 @@ pub(crate) fn output(state: u32) -> Option<u8> {
         .ok()
 }
 
-fn tick(world: World<'_>, _time: i64, pos: Pos, state: u32, _incarnation: u64) {
+pub(crate) fn tick(world: World<'_>, pos: Pos, state: u32) {
     let (Some(content), Some((entities, effects, mobs))) = (CONTENT.get(), HOST.get().copied())
     else {
         return;

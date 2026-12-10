@@ -1,0 +1,37 @@
+# Disabled module does not intercept ordinary glass-bottle use at cloud height.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-bottled-cloud/disabled.json quark/bottled-cloud.json
+start
+cmd difficulty peaceful
+cmd forceload add 112 112 143 143
+await-cmd 30 ^Test passed && execute if loaded 128 193 128
+cmd fill 125 193 125 127 202 129 minecraft:air
+cmd fill 125 192 125 127 192 129 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 126.5 193 126.5 0 -45
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+bot hotbar 0
+bot look 0 -45
+bot use-item main
+bot cmd say CLOUD_DISABLED_ACK
+await 15 executed command /say CLOUD_DISABLED_ACK
+await-cmd 10 Found 2 matching item && clear tester minecraft:glass_bottle 0
+cmd tp tester 126.5 193 126.5 0 50
+await 10 \[bot\] teleported to
+cmd setblock 126 193 127 minecraft:water
+bot look 0 50
+bot use-item main
+await-cmd 10 Found 1 matching item && clear tester minecraft:potion 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Found 1 matching item && clear tester minecraft:potion 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+reject (?i)panicked|failed to register
+stop
