@@ -396,7 +396,13 @@ pub(super) fn rally(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
         return;
     };
     let (min, max) = rally_bounds(p.position);
-    for id in e.entities_matching(world, min, max, player.id(), 0) {
+    for id in e.entities_matching(
+        world,
+        min,
+        max,
+        player.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         e.with_entity(world, id, |tiger| {
             if m.kind(tiger) == Some(KIND)
                 && tiger.flags() & entities::ENTITY_ALIVE != 0
@@ -464,7 +470,8 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                         [b.min[0] - range, b.min[1] - 10., b.min[2] - range],
                         [b.max[0] + range, b.max[1] + 10., b.max[2] + range],
                         mob.id(),
-                        0,
+                        moddedmc_api::entities::ENTITY_HANGING
+                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                     ) {
                         e.with_entity(world, other, |tiger| {
                             if m.kind(tiger) != Some(KIND)
@@ -520,7 +527,8 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                     v.position.map(|p| p - range),
                     v.position.map(|p| p + range),
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 ) {
                     if let Some(Some((d, uuid, is_player))) = e.with_entity(world, id, |t| {
                         if !valid(m, mob, t) {
@@ -774,7 +782,8 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
                 center.map(|p| p - 9.),
                 center.map(|p| p + 9.),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {

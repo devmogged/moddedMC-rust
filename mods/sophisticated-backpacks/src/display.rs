@@ -34,6 +34,10 @@ fn pose(placement: &PlacedCarrier, settings: &settings::Display) -> ItemDisplay 
     }
 }
 
+pub(super) fn has_live() -> bool {
+    LIVE.try_lock().is_ok_and(|live| !live.is_empty())
+}
+
 pub(super) fn tick(world: World<'_>) {
     let (Some(dimension), Ok(displays), Ok(mut live)) = (
         world.dimension_id(),

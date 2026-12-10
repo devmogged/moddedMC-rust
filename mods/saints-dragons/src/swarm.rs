@@ -661,7 +661,7 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             origin.map(|v| v - FOLLOW_RANGE),
             origin.map(|v| v + FOLLOW_RANGE),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ))
     });
     if let Some(id) = selected {
@@ -1109,7 +1109,13 @@ fn nearby(world: World<'_>, mob: Entity<'_>, body: EntityBody, radius: f64) -> V
     };
     let (min, max) = attack_bounds(body, radius);
     entities
-        .entities_matching(world, min, max, mob.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|&id| victim(world, mob, id).is_some())
         .collect()
@@ -1234,7 +1240,13 @@ fn orbit_slot(world: World<'_>, mob: Entity<'_>, target: i32, body: EntityBody) 
     };
     let (min, max) = attack_bounds(body, 40.0);
     let members: Vec<_> = entities
-        .entities_matching(world, min, max, -1, 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            -1,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|&id| {
             entities

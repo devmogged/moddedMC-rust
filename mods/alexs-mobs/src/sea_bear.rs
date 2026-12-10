@@ -179,7 +179,7 @@ fn choose_target(world: World<'_>, e: Entity<'_>) {
             v.position.map(|x| x - range),
             v.position.map(|x| x + range),
             e.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -455,7 +455,14 @@ pub(super) fn tick_spawner(world: World<'_>) {
             };
             let (min, max) = spawn_search_bounds(body);
             let mut found = false;
-            for other in es.entities_matching(world, min, max, id, 0) {
+            for other in es.entities_matching(
+                world,
+                min,
+                max,
+                id,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            ) {
                 es.with_entity(world, other, |bear| {
                     if m.kind(bear) == Some(KIND) && alive(bear) {
                         found = true;

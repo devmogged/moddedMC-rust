@@ -156,7 +156,7 @@ fn nearby(world: World<'_>, mob: Entity<'_>, range: f64) -> Vec<i32> {
         v.position.map(|p| p - range),
         v.position.map(|p| p + range),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     )
 }
 fn eligible(mob: Entity<'_>, state: &State) -> bool {

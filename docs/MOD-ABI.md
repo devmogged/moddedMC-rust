@@ -880,6 +880,7 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 | | `register(reg, definition)`, `definition(fluid, properties, out)` | Require the appended table with `fluid_world::require_native()`. Stage one liquid from distinct source and flowing names, a new liquid block name and a filled bucket item already staged by the same mod. All four IDs share a namespace. The host gives the bucket native interactions and a stack limit of one. Both fluid IDs become queryable before worlds open. Definition lookup takes either ID and returns the properties plus the block, still texture and flow texture at sink keys 0, 1 and 2. |
 | | `set_bucket_vaporize(reg, bucket, callback)` | Require the appended table with `fluid_world::require_bucket_vaporize()`. Set one callback on a native filled bucket staged by the same mod. Player and dispenser placement call it after checking the target, including plugin cancellation for players. True skips placing fluid and retains the ordinary empty-bucket remainder and creative rules. False continues ordinary placement. |
 | `create:open_pipe_effects` v1 | `declare(fluid, callback)` | Set a fluid's consuming effect before worlds open. The callback receives the actual millibuckets and the open pipe's world-space effect bounds after the source debit. True consumes the transfer without placing a fluid block. False restores the source amount. Callbacks must not reenter Create. |
+| `create:crusher_kills` v1 | `observe(callback)`, `eject(world, controller, facing, stack)` | Add a callback before worlds open. Create calls it after a living entity dies from crush damage between its wheels, with the controller position, output facing and the entity's experience reward, once the entity borrow has ended. `eject` spawns a saved `ItemStack` at that controller's output with the controller's speed and bypass tag. |
 | `create:transport_processing` v1 | `on_commit(selector, callback)` | Appended registration for an existing processor. After a successful machine preimage comparison, the callback receives the applied action and both machine NBT images. Create applies the validated item changes in the same synchronous tick. Callbacks must not reenter Create. |
 | `moddedmc:loaded_volume` v1 | `inspect(world, bounds, ignored_blocks, ignored_count, out)` | Inspect native block collision and water intersecting an absolute world-space box. False means invalid bounds, an unknown excluded block, or unavailable terrain, including the margin needed for overhanging collision shapes. Never loads a chunk. Use `loaded_volume::require()` and `inspect` in the SDK. |
 | `moddedmc:loaded_volume` v2 | `inspect_rotated(world, bounds, yaw_degrees, ignored_blocks, ignored_count, out)` | Same guarantees as v1, with exact horizontal footprint clipping against native collision shapes and fluid heights. Bounds describe the box before rotation about its vertical center axis; positive yaw rotates +X toward +Z. Retains the v1 query. Require with `loaded_volume::require_rotated()`. |
@@ -4919,6 +4920,15 @@ the registered block's comparator callback.
 modes to a declared switch. An unlocked automatic switch exposes inactive exits
 to train routing and acknowledges requests from traversing wheels on its update
 interval. The selected mode persists with the target and exit.
+
+`create:switch_views` v1 is a read-only presentation service. Its revision
+changes with the railway graph, switch route state and signal placement/removal. `snapshot(world)`
+copies the current dimension's switch positions, target positions, track
+axes and directions, selected exit, available exit mask (straight/left/right
+in bits 0/1/2), graph-location validity, and whether a signal point on the
+same edge is within 0.75 blocks (sideways overlay) in one visit. Add-ons cache this
+snapshot by revision and use their own loaded-block display lifecycle. The
+provider retains no visitor pointers; visitors must not reenter Create.
 
 `declare_coupler(block, strict)` registers an add-on two-target coupler. Its
 block exposes `mode` and `powered` properties, and the track provider supplies

@@ -17,7 +17,10 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, OnceLock, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{
@@ -877,6 +880,66 @@ pub const fn pos(p: BlockPos) -> Pos {
 }
 
 // The mod's functions get its own instance and arguments borrowed for the call; the SDK catches
+/// Read-mostly hook list populated during mod registration and snapshotted lock-free
+/// when empty or via a zero-allocation `Arc` clone on hot event paths.
+pub struct HookList<T> {
+    active: AtomicBool,
+    entries: RwLock<Option<Arc<[T]>>>,
+}
+
+impl<T> Default for HookList<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T> HookList<T> {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            active: AtomicBool::new(false),
+            entries: RwLock::new(None),
+        }
+    }
+
+    #[must_use]
+    pub fn has_any(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+    }
+
+    #[must_use]
+    pub fn snapshot(&self) -> Option<Arc<[T]>> {
+        if !self.has_any() {
+            return None;
+        }
+        crate::read(&self.entries).clone()
+    }
+}
+
+impl<T: Clone> HookList<T> {
+    pub fn push(&self, item: T) -> bool {
+        let mut guard = crate::write(&self.entries);
+        let first = guard.is_none();
+        let mut next = guard.as_deref().unwrap_or_default().to_vec();
+        next.push(item);
+        *guard = Some(Arc::from(next));
+        self.active.store(true, Ordering::Release);
+        first
+    }
+
+    pub fn push_if_installed(&self, item: T, install: impl FnOnce() -> bool) -> bool {
+        let mut guard = crate::write(&self.entries);
+        if guard.is_none() && !install() {
+            return false;
+        }
+        let mut next = guard.as_deref().unwrap_or_default().to_vec();
+        next.push(item);
+        *guard = Some(Arc::from(next));
+        self.active.store(true, Ordering::Release);
+        true
+    }
+}
+
 // panics on the mod's side.
 impl Native {
     pub fn register(self, staging: &mut Staging<'_>) -> i32 {

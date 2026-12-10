@@ -299,7 +299,8 @@ pub(crate) fn tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
         if !matches!(
             event.reason,
             content::NEIGHBOR_CHANGED | content::STATE_CHANGED | content::LOADED
-        ) {
+        ) || decode(event.state).is_none()
+        {
             continue;
         }
         let mut current = [UNLOADED_STATE];

@@ -693,13 +693,21 @@ fn queue_bolt_drop(world: World<'_>, uuid: [u8; 16]) {
 }
 
 fn drop_pending_bolts(world: World<'_>) {
-    let (Some(runtime), Some(dimension)) = (RUNTIME.get(), world.dimension_id()) else {
+    let queued = {
+        let Ok(mut all) = BOLT_DROPS.lock() else {
+            return;
+        };
+        if all.is_empty() {
+            return;
+        }
+        let Some(dimension) = world.dimension_id() else {
+            return;
+        };
+        all.remove(dimension)
+    };
+    let Some(runtime) = RUNTIME.get() else {
         return;
     };
-    let queued = BOLT_DROPS
-        .lock()
-        .ok()
-        .and_then(|mut queued| queued.remove(dimension));
     let Some(queued) = queued else {
         return;
     };

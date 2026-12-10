@@ -185,7 +185,14 @@ fn select_target(world: World<'_>, mob: Entity<'_>) {
         let min = from.map(|x| x - FOLLOW);
         let max = from.map(|x| x + FOLLOW);
         let ranked = entities
-            .entities_matching(world, min, max, mob.id(), 0)
+            .entities_matching(
+                world,
+                min,
+                max,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            )
             .into_iter()
             .filter_map(|id| {
                 let (priority, at) = entities.with_entity(world, id, candidate)??;
@@ -354,7 +361,13 @@ fn idle_look(world: World<'_>, mob: Entity<'_>) {
     let low = view.position.map(|x| x - 3.0);
     let high = view.position.map(|x| x + 3.0);
     let closest = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             let at = entities.with_entity(world, id, |entity| {

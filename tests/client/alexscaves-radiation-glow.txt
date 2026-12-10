@@ -1,0 +1,48 @@
+# Observe the actual separately prepared glow mask and the post-composited framebuffer.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 109 8 minecraft:air
+cmd fill -8 100 8 8 109 8 minecraft:gray_concrete
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 300 0 true
+cmd summon minecraft:zombie 0.5 100 3.5 {NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,Rotation:[180f,0f],UUID:[I;0,0,0,20933],Tags:["glow_probe"]}
+client-step 40 wait_ticks {"ticks":40}
+client look_at {"pos":[0.5,101,3.5]}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c5","effect":"alexscaves:irradiated","amplifier":-1}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000051c5","expected":{"effect_glow_mask_passes":0}}
+client screenshot {"name":"glow-baseline","hide_hud":true}
+cmd effect give @e[tag=glow_probe,limit=1] alexscaves:irradiated 120 0 true
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c5","effect":"alexscaves:irradiated","amplifier":0}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000051c5","expected":{"effect_glow_mask_passes":1,"effect_glow_mask_alpha":84,"effect_glow_mask_red":19,"effect_glow_mask_blue":0},"ranges":{"effect_glow_mask_green":[83,122]}}
+client screenshot {"name":"glow-green","hide_hud":true}
+cmd effect give @e[tag=glow_probe,limit=1] alexscaves:irradiated 120 3 true
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c5","effect":"alexscaves:irradiated","amplifier":3}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000051c5","expected":{"effect_glow_mask_passes":1,"effect_glow_mask_alpha":230,"effect_glow_mask_red":0},"ranges":{"effect_glow_mask_green":[108,147],"effect_glow_mask_blue":[108,147]}}
+client screenshot {"name":"glow-blue","hide_hud":true}
+# Scene depth must occlude the silhouette before any bloom is generated.
+cmd fill -8 100 2 8 109 2 minecraft:gray_concrete
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client screenshot {"name":"glow-occluded","hide_hud":true}
+cmd effect clear @e[tag=glow_probe,limit=1] alexscaves:irradiated
+client-step 40 wait_ticks {"ticks":40}
+client assert_entity_effect {"entity":"00000000-0000-0000-0000-0000000051c5","effect":"alexscaves:irradiated","amplifier":-1}
+client screenshot {"name":"glow-occluded-clear","hide_hud":true}
+cmd fill -8 100 2 8 109 2 minecraft:air
+client-step 40 wait_ticks {"ticks":40}
+client wait_chunks
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000051c5","expected":{"effect_glow_mask_passes":0}}
+client screenshot {"name":"glow-cleared","hide_hud":true}
+client assert_no_render_errors
+stop

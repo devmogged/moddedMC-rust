@@ -1,0 +1,93 @@
+# Verify higher-level irradiation's visible health loss and Hazmat protection
+# on the actual companion client. Verify the three HUD captures with
+# tests/fixtures/alexscaves-heart-overlay/assert-report.ps1 -Damage.
+# Player effects continue ticking when world time is frozen. Assert the
+# amplifier before each bounded dose, then let it expire and check the exact
+# cumulative damage/exhaustion. Reapply inert level I solely for stable HUD
+# captures, rather than racing a short-lived damaging effect. Advance through
+# the host's 20-tick projection interval and assert the local player's actual
+# negotiated effect before taking each screenshot.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+# Prevent damage-induced upward movement from adding the native jump cost
+# (0.05) to the radiation-specific exhaustion under test.
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd attribute TestClient minecraft:knockback_resistance get
+expect is 1(\.0+)?$
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd data get entity TestClient foodExhaustionLevel
+expect following entity data: 0f$
+cmd item replace entity TestClient armor.head with alexscaves:hazmat_mask
+cmd item replace entity TestClient armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity TestClient armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity TestClient armor.feet with alexscaves:hazmat_boots
+cmd effect give TestClient alexscaves:irradiated 7 1 false
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect amplifier: 1b.*alexscaves:irradiated
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":60000}
+cmd execute if entity @a[name=TestClient,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+expect Test passed
+cmd data get entity TestClient Health
+expect following entity data: 20f$
+cmd data get entity TestClient foodExhaustionLevel
+expect following entity data: 0f$
+cmd effect give TestClient alexscaves:irradiated 90 0 false
+client-step 40 wait_ticks {"ticks":40,"timeout_ms":60000}
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{duration: [0-9]+, id: "alexscaves:irradiated"
+client assert_entity_effect {"entity":"a8e3b8cb-f791-306a-8dca-ff3caf568ea1","effect":"alexscaves:irradiated","amplifier":0}
+client screenshot {"name":"level-two-protected","hide_hud":false}
+cmd effect clear TestClient alexscaves:irradiated
+cmd item replace entity TestClient armor.head with minecraft:air
+cmd item replace entity TestClient armor.chest with minecraft:air
+cmd item replace entity TestClient armor.legs with minecraft:air
+cmd item replace entity TestClient armor.feet with minecraft:air
+cmd effect give TestClient alexscaves:irradiated 7 1 false
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect amplifier: 1b.*alexscaves:irradiated
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":60000}
+cmd execute if entity @a[name=TestClient,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+expect Test passed
+cmd data get entity TestClient Health
+expect following entity data: 19f$
+cmd data get entity TestClient foodExhaustionLevel
+expect following entity data: 0\.5f$
+cmd effect give TestClient alexscaves:irradiated 90 0 false
+client-step 40 wait_ticks {"ticks":40,"timeout_ms":60000}
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{duration: [0-9]+, id: "alexscaves:irradiated"
+client assert_entity_effect {"entity":"a8e3b8cb-f791-306a-8dca-ff3caf568ea1","effect":"alexscaves:irradiated","amplifier":0}
+client screenshot {"name":"level-two-nine-half-hearts","hide_hud":false}
+cmd effect clear TestClient alexscaves:irradiated
+cmd effect give TestClient alexscaves:irradiated 12 2 false
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect amplifier: 2b.*alexscaves:irradiated
+client-step 260 wait_ticks {"ticks":260,"timeout_ms":60000}
+cmd execute if entity @a[name=TestClient,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+expect Test passed
+cmd data get entity TestClient Health
+expect following entity data: 17f$
+cmd data get entity TestClient foodExhaustionLevel
+expect following entity data: 1\.5f$
+cmd effect give TestClient alexscaves:irradiated 90 0 false
+client-step 40 wait_ticks {"ticks":40,"timeout_ms":60000}
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{duration: [0-9]+, id: "alexscaves:irradiated"
+client assert_entity_effect {"entity":"a8e3b8cb-f791-306a-8dca-ff3caf568ea1","effect":"alexscaves:irradiated","amplifier":0}
+client screenshot {"name":"level-three-eight-half-hearts","hide_hud":false}
+client assert_no_render_errors
+stop

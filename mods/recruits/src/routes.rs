@@ -2083,7 +2083,7 @@ fn owned_leader_group(
             body.min.map(|v| v - 100.),
             body.max.map(|v| v + 100.),
             -1,
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .contains(&id)
     {
@@ -2120,7 +2120,8 @@ fn nearby_members(
                 body.min.map(|v| v - 100.),
                 body.max.map(|v| v + 100.),
                 -1,
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {
@@ -2159,7 +2160,13 @@ fn assign(
     let min = body.min.map(|v| v - 64.0);
     let max = body.max.map(|v| v + 64.0);
     if !entities
-        .entities_matching(world, min, max, -1, 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            -1,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .contains(&id)
     {
         return Err("Patrol leader must be within 64 blocks");

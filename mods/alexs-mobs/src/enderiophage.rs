@@ -237,7 +237,13 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     }
     let p = v.position;
     let target = es
-        .entities_matching(world, p.map(|x| x - 16.), p.map(|x| x + 16.), mob.id(), 0)
+        .entities_matching(
+            world,
+            p.map(|x| x - 16.),
+            p.map(|x| x + 16.),
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {

@@ -1020,7 +1020,7 @@ fn decode_task(value: &Value) -> Option<Task<Item>> {
                             Value::Long(sink) => u64::try_from(*sink).ok(),
                             _ => None,
                         })
-                        .collect::<Option<Vec<_>>>()?,
+                        .collect::<Option<std::collections::VecDeque<_>>>()?,
                     sink_index: usize::try_from(*sink_index).ok()?,
                     simulated_inputs: if progress.contains_key("simulated") {
                         decode_list(progress, "simulated")?

@@ -11,7 +11,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     hash::{BuildHasher, RandomState},
     sync::{LazyLock, Mutex, OnceLock},
 };
@@ -222,9 +222,9 @@ pub(super) struct Jukebox {
     pub playback: Playback,
     pub active: Option<usize>,
     #[serde(default)]
-    pending: Vec<usize>,
+    pending: VecDeque<usize>,
     #[serde(default)]
-    history: Vec<usize>,
+    history: VecDeque<usize>,
 }
 
 pub(super) fn capacity(raw: &[u8]) -> Option<usize> {
@@ -309,9 +309,9 @@ impl Jukebox {
     fn select(&mut self, index: usize) -> Option<Song> {
         let song = self.at(index)?;
         if let Some(old) = self.active {
-            self.history.push(old);
+            self.history.push_back(old);
             if self.history.len() > self.discs.len() {
-                self.history.remove(0);
+                self.history.pop_front();
             }
         }
         self.active = Some(index);
@@ -349,8 +349,7 @@ impl Jukebox {
         if self.pending.is_empty() && wrap {
             self.rebuild(false, seed);
         }
-        while !self.pending.is_empty() {
-            let index = self.pending.remove(0);
+        while let Some(index) = self.pending.pop_front() {
             if let Some(song) = self.select(index) {
                 return Some(song);
             }
@@ -359,12 +358,12 @@ impl Jukebox {
     }
 
     fn previous(&mut self) -> Option<Song> {
-        while let Some(index) = self.history.pop() {
+        while let Some(index) = self.history.pop_back() {
             if let Some(song) = self.at(index) {
                 if let Some(old) = self.active {
                     // Java prepends the current track without removing any
                     // existing occurrences from a rebuilt playlist.
-                    self.pending.insert(0, old);
+                    self.pending.push_front(old);
                 }
                 self.active = Some(index);
                 return Some(song);
@@ -413,8 +412,8 @@ impl Jukebox {
                 repeat: RepeatMode::Off,
                 playback: Playback::Stopped,
                 active: None,
-                pending: Vec::new(),
-                history: Vec::new(),
+                pending: VecDeque::new(),
+                history: VecDeque::new(),
             },
             Some(Value::ByteArray(bytes)) => {
                 let bytes: Vec<_> = bytes.iter().map(|b| *b as u8).collect();
@@ -514,7 +513,7 @@ impl Jukebox {
                 self.pending.retain(|&slot| slot != i);
                 self.history.retain(|&slot| slot != i);
             } else if old.is_none() && !self.pending.contains(&i) {
-                self.pending.push(i);
+                self.pending.push_back(i);
             }
         }
         self.discs.clone_from_slice(slots);

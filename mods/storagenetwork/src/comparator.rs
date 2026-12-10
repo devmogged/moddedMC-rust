@@ -47,12 +47,12 @@ pub fn mark(world: World<'_>, pos: Pos) {
     if let Some(dimension) = world.dimension_id()
         && let Ok(mut roots) = ROOTS.lock()
     {
-        roots
-            .entry(dimension.into())
-            .or_default()
-            .entry(pos)
-            .or_default()
-            .dirty = true;
+        let current = if let Some(existing) = roots.get_mut(dimension) {
+            existing
+        } else {
+            roots.entry(dimension.into()).or_default()
+        };
+        current.entry(pos).or_default().dirty = true;
     }
 }
 
@@ -73,7 +73,13 @@ pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) 
     };
     let due = {
         let Ok(mut roots) = ROOTS.lock() else { return };
-        let current = roots.entry(dimension.into()).or_default();
+        let current = if let Some(existing) = roots.get_mut(dimension) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            roots.entry(dimension.into()).or_default()
+        };
         for event in events {
             if event.reason != content::UNLOADED
                 && event.reason != content::MOVED_STATE_CHANGED

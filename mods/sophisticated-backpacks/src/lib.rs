@@ -1515,6 +1515,9 @@ fn queue_capability_refresh(world: World<'_>, context: Context) {
 
 fn refresh_capability_views(world: World<'_>, host: &Host, now: u64) {
     let contexts = if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
+        if pending.is_empty() {
+            return;
+        }
         let keys: Vec<_> = pending
             .keys()
             .filter(|k| k.0 == world.id())
@@ -1839,13 +1842,46 @@ fn marker(id: &str) -> Stack {
     ]))
     .ok()
 }
-fn read(world: World<'_>) -> Option<Store> {
+struct CachedStore {
+    bytes: Vec<u8>,
+    store: Store,
+}
+
+static STORE_CACHE: LazyLock<Mutex<HashMap<usize, CachedStore>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn with_cached_store<R>(world: World<'_>, f: impl FnOnce(&Store) -> R) -> Option<R> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
-    match host.saved.read(&world, key) {
-        Some(bytes) => Store::decode(&bytes),
-        None => Some(Store::default()),
+    let Some(bytes) = host.saved.read(&world, key) else {
+        if let Ok(mut cache) = STORE_CACHE.lock() {
+            cache.remove(&world.id());
+        }
+        return Some(f(&Store::default()));
+    };
+    if let Ok(cache) = STORE_CACHE.lock()
+        && let Some(entry) = cache.get(&world.id())
+        && entry.bytes == bytes
+    {
+        return Some(f(&entry.store));
     }
+    let store = Store::decode(&bytes)?;
+    let result = f(&store);
+    if let Ok(mut cache) = STORE_CACHE.lock() {
+        cache.insert(world.id(), CachedStore { bytes, store });
+    }
+    Some(result)
+}
+
+fn store_summary(world: World<'_>) -> (bool, bool) {
+    with_cached_store(world, |store| {
+        (!store.bags.is_empty(), !store.placed.is_empty())
+    })
+    .unwrap_or((false, false))
+}
+
+fn read(world: World<'_>) -> Option<Store> {
+    with_cached_store(world, Clone::clone)
 }
 fn write(world: World<'_>, store: &Store) -> bool {
     let Some(host) = HOST.get() else {
@@ -1855,9 +1891,20 @@ fn write(world: World<'_>, store: &Store) -> bool {
         return false;
     };
     store.encode().is_some_and(|bytes| {
-        host.saved
+        let ok = host
+            .saved
             .commit(&world, key, &bytes)
-            .unwrap_or_else(|| host.saved.write(&world, key, &bytes))
+            .unwrap_or_else(|| host.saved.write(&world, key, &bytes));
+        if ok && let Ok(mut cache) = STORE_CACHE.lock() {
+            cache.insert(
+                world.id(),
+                CachedStore {
+                    bytes,
+                    store: store.clone(),
+                },
+            );
+        }
+        ok
     })
 }
 fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
@@ -6421,14 +6468,18 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
     battery::tick(world);
     tank::tick(world, now);
     let jobs = if let Ok(mut pending) = PENDING.lock() {
-        let keys: Vec<_> = pending
-            .keys()
-            .filter(|k| k.0 == world.id())
-            .copied()
-            .collect();
-        keys.into_iter()
-            .filter_map(|key| pending.remove(&key))
-            .collect::<Vec<_>>()
+        if pending.is_empty() {
+            Vec::new()
+        } else {
+            let keys: Vec<_> = pending
+                .keys()
+                .filter(|k| k.0 == world.id())
+                .copied()
+                .collect();
+            keys.into_iter()
+                .filter_map(|key| pending.remove(&key))
+                .collect::<Vec<_>>()
+        }
     } else {
         return;
     };
@@ -6474,22 +6525,29 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
         refresh_capability_views(world, host, now);
         alchemy::finish_due(world, now);
         nerfs::tick(world, host, now);
+        let (has_bags, has_placed) = store_summary(world);
         if now.is_multiple_of(5) {
             carried_upgrades(world, host, now.is_multiple_of(20), now);
-            feeding::tick_placed(world, now);
-            alchemy::tick_placed(world, now);
-            pump::tick_placed(world, now);
-            xp::tick_placed(world);
+            if has_placed {
+                feeding::tick_placed(world, now);
+                alchemy::tick_placed(world, now);
+                pump::tick_placed(world, now);
+                xp::tick_placed(world);
+                tick_placed_processing(world, host, now);
+            }
+            if has_bags {
+                transfers::tick(world, host);
+            }
+            if has_placed || display::has_live() {
+                display::tick(world);
+            }
         }
-        if now.is_multiple_of(5) {
-            tick_placed_processing(world, host, now);
-            transfers::tick(world, host);
-            display::tick(world);
-        }
-        if now.is_multiple_of(10) {
+        if now.is_multiple_of(10) && has_bags {
             transfers::tick_magnets(world, host, now);
         }
-        transfers::tick_placed_magnets(world, host, now);
+        if has_placed {
+            transfers::tick_placed_magnets(world, host, now);
+        }
     }
 }
 fn use_item(event: &mut UseItem<'_>) -> UseResult {

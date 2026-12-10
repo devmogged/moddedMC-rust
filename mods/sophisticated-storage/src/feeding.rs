@@ -103,7 +103,12 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
         // contains both the upgrade and its own food; do not debit its partner.
         let slots = fastnbt::from_bytes(&container.snapshot.nbt)
             .ok()
-            .and_then(|data| stack_upgrades::read_slots(&data, container.storage.upgrade_slots))
+            .and_then(|data| {
+                stack_upgrades::read_slots(
+                    &data,
+                    crate::upgrade_slots::count(container.storage, &data),
+                )
+            })
             .unwrap_or_default();
         if !slots.iter().flatten().any(is_feeding) {
             schedule.remove(&owner);
@@ -204,9 +209,11 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
     if container.position != pos {
         return Some(false);
     }
-    let inventory = Inventory::read(&container.snapshot.nbt, container.storage.slots)?;
-    let upgrades =
-        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+    let inventory = Inventory::read_storage(&container.snapshot.nbt, container.storage)?;
+    let upgrades = stack_upgrades::read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+    )?;
     let upgrade = upgrades.get(upgrade_slot)?.as_ref()?;
     if !is_feeding(upgrade) {
         return Some(false);

@@ -1093,6 +1093,7 @@ mod registration_tests {
             villager_work: None,
             world_lifecycle: None,
             content: Vec::new(),
+            content_index: std::collections::HashMap::new(),
             content_items: Vec::new(),
             content_hooks: crate::content::Hooks::default(),
             state_cache: crate::content::StateCache::default(),

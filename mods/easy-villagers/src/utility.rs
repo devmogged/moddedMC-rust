@@ -2674,7 +2674,13 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
         let Ok(mut guard) = queue().lock() else {
             return;
         };
-        let sites = guard.entry(dimension.into()).or_default();
+        let sites = if let Some(existing) = guard.get_mut(dimension) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            guard.entry(dimension.into()).or_default()
+        };
         for event in events {
             if event.reason == content::UNLOADED || event.reason == content::MOVED_STATE_CHANGED {
                 sites.remove(&event.position);
@@ -2686,7 +2692,7 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
                 sites.remove(&event.position);
             }
         }
-        if !breeding_boundary(now, INTERVAL as i64) {
+        if sites.is_empty() || !breeding_boundary(now, INTERVAL as i64) {
             return;
         }
         sites

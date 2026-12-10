@@ -1,0 +1,63 @@
+# The tier layer follows closed shulker shells, including a vertical and horizontal lid.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:copper_shulker_box[facing=up]
+cmd setblock 1 149 0 sophisticatedstorage:diamond_shulker_box[facing=north]
+cmd data merge block 1 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:13}]}
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/shulker_box"}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/shulker_box"}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/shulker_box","count":1}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/diamond/shulker_box","count":1}
+client screenshot {"name":"shulker-tiers-visible"}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"TIER_DISPLAY"}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.45,0.05]}
+client-step 16 use {"ticks":1}
+client look_at {"pos":[1.5,149.45,0.05]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 {showTier:0b} if data block 1 149 0 {showTier:0b,Items:[{Slot:0b,id:"minecraft:diamond",count:13}]}
+expect Test passed
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/shulker_box","count":0}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/diamond/shulker_box","count":0}
+client hotbar_select {"slot":8}
+client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
+client screenshot {"name":"shulker-tiers-hidden"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
+client-step 20 wait_ticks {"ticks":16}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/shulker_box","count":0}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/diamond/shulker_box","count":0}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.45,0.05]}
+client-step 16 use {"ticks":1}
+client look_at {"pos":[1.5,149.45,0.05]}
+client-step 16 use {"ticks":1}
+client assert_item_displays {"pos":[0,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/copper/shulker_box","count":1}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/tier/diamond/shulker_box","count":1}
+client hotbar_select {"slot":8}
+client camera {"pos":[0.99,149,-3.01],"yaw":0,"pitch":22}
+client screenshot {"name":"shulker-tiers-restored"}
+client look_at {"pos":[1.5,149.45,0.05]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":13}
+client close_screen
+client assert_no_render_errors
+stop

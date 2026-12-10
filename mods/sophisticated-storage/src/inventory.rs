@@ -2,7 +2,7 @@ use std::{collections::HashMap, ops::Range};
 
 use fastnbt::Value;
 
-use crate::locking;
+use crate::{blocks::Storage, locking, upgrade_slots};
 
 pub(crate) type Compound = HashMap<String, Value>;
 
@@ -14,7 +14,17 @@ pub(crate) struct Inventory {
 
 impl Inventory {
     pub(crate) fn read(bytes: &[u8], capacity: usize) -> Option<Self> {
+        Self::from_entity(fastnbt::from_bytes(bytes).ok()?, capacity)
+    }
+
+    pub(crate) fn read_storage(bytes: &[u8], storage: &Storage) -> Option<Self> {
         let mut entity: Compound = fastnbt::from_bytes(bytes).ok()?;
+        let capacity = upgrade_slots::inventory_count(storage, &entity);
+        upgrade_slots::remember(storage, &mut entity);
+        Self::from_entity(entity, capacity)
+    }
+
+    fn from_entity(mut entity: Compound, capacity: usize) -> Option<Self> {
         let stacks = match entity.remove("Items") {
             None => Vec::new(),
             Some(Value::List(items)) if items.len() <= capacity => items,
@@ -103,6 +113,18 @@ impl Inventory {
 
     pub(crate) fn grow(&mut self, capacity: usize) {
         self.slots.resize_with(capacity, || None);
+    }
+
+    pub(crate) fn resize(&mut self, capacity: usize) -> bool {
+        if self.slots.iter().skip(capacity).any(Option::is_some) {
+            return false;
+        }
+        self.grow(capacity);
+        true
+    }
+
+    pub(crate) fn capacity(&self) -> usize {
+        self.slots.len()
     }
 
     pub(crate) fn encode_at(&mut self, id: &str, position: moddedmc_api::Pos) -> Option<Vec<u8>> {
@@ -521,8 +543,7 @@ pub(crate) fn stack_limit(base_limit: u32, template: &[u8], native: u32) -> u32 
         return native;
     }
     let unstackable = fastnbt::from_bytes::<Compound>(template).ok().is_some_and(|item| {
-        matches!(item.get("id"), Some(Value::String(id))
-            if id == "minecraft:bundle" || (id.starts_with("minecraft:") && id.ends_with("shulker_box")))
+        matches!(item.get("id"), Some(Value::String(id)) if crate::stack_upgrades::excluded(id))
     });
     if unstackable {
         native

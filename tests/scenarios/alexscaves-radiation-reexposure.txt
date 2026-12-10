@@ -1,0 +1,47 @@
+# RadioactiveItem and RadioactiveBlockItem 2.0.2 only apply irradiation to
+# living entities that do not already have the effect. A carried stack must
+# allow an existing effect to expire before it can start a fresh 1800 ticks.
+# RadiationRemovingFoodItem only grants its direct heal while irradiated.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart chemist
+await 25 \[bot\] joined as chemist
+cmd gamemode creative chemist
+cmd tp chemist 1030.5 105 1030.5
+await-cmd 30 Test passed && execute if loaded 1030 105 1030
+cmd fill 1027 104 1027 1033 104 1033 minecraft:smooth_stone
+cmd fill 1027 105 1027 1033 109 1033 minecraft:air
+cmd gamemode survival chemist
+wait 4
+cmd effect give chemist alexscaves:irradiated 5 0 true
+await-cmd 5 following entity data: (?!.*amplifier:).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist weapon.offhand with alexscaves:waste_drum 64
+await-cmd 5 Found 64 matching item\(s\) && clear chemist alexscaves:waste_drum 0
+# The 64-item stack would almost certainly trigger an immediate refresh if the
+# active-effect guard were absent. The remaining duration must still be short.
+wait 1
+await-cmd 3 following entity data: (?!.*amplifier:).*duration: (?:[1-9][0-9]?|100)(?:,|\}).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+# After natural expiry, the same carried stack may apply a new level-I effect.
+await-cmd 12 following entity data: (?!.*amplifier:).*duration: 17[0-9]{2}(?:,|\}).*alexscaves:irradiated && data get entity chemist active_effects[{id:"alexscaves:irradiated"}]
+cmd item replace entity chemist weapon.offhand with minecraft:air
+await-cmd 5 No items were found && clear chemist alexscaves:waste_drum 0
+cmd effect clear chemist alexscaves:irradiated
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+# Soylent remains drinkable at full hunger, but without irradiation it does
+# not directly heal. Keep ordinary regeneration disabled for this control.
+cmd damage chemist 10 minecraft:generic
+await 5 Applied 10 damage to chemist
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+await-cmd 5 following entity data: 20$ && data get entity chemist foodLevel
+cmd item replace entity chemist hotbar.0 with alexscaves:green_soylent
+bot hotbar 0
+bot use-item main
+await-cmd 8 No items were found && clear chemist alexscaves:green_soylent 0
+await-cmd 5 following entity data: 10f$ && data get entity chemist Health
+await-cmd 5 Test passed && execute if entity @a[name=chemist,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+reject (?i)panicked|trapped|failed to register|dependencies missing|Unable to read effect from nbt|\[bot\] error
+bot quit
+stop

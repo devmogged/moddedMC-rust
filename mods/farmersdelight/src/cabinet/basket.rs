@@ -304,24 +304,35 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
         let mut active = LOADED_BASKETS
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let positions = active.entry(dimension).or_default();
-        for event in events {
-            if variant(event.state).is_none() && variant(event.previous).is_none() {
-                continue;
+        if events.is_empty() {
+            let Some(positions) = active.get(&dimension) else {
+                return;
+            };
+            if positions.is_empty() {
+                return;
             }
-            if event.reason == UNLOADED || variant(event.state).is_none() {
-                positions.remove(&event.position);
-            } else if matches!(event.reason, LOADED | STATE_CHANGED | MOVED_STATE_CHANGED) {
-                positions.insert(event.position);
+            positions.iter().copied().collect()
+        } else {
+            let positions = active.entry(dimension).or_default();
+            for event in events {
+                if variant(event.state).is_none() && variant(event.previous).is_none() {
+                    continue;
+                }
+                if event.reason == UNLOADED || variant(event.state).is_none() {
+                    positions.remove(&event.position);
+                } else if matches!(event.reason, LOADED | STATE_CHANGED | MOVED_STATE_CHANGED) {
+                    positions.insert(event.position);
+                }
             }
+            positions.iter().copied().collect()
         }
-        positions.iter().copied().collect()
     };
     for event in events {
         if !matches!(
             event.reason,
             NEIGHBOR_CHANGED | LOADED | STATE_CHANGED | MOVED_STATE_CHANGED
-        ) {
+        ) || variant(event.state).is_none()
+        {
             continue;
         }
         let Some(state) = crate::crops::at(world, event.position).filter(|&id| id == event.state)

@@ -698,7 +698,8 @@ fn endergrade_forage(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
                     center.map(|v| v - 9.),
                     center.map(|v| v + 9.),
                     grade.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 )
                 .into_iter()
                 .filter_map(|id| {
@@ -1258,7 +1259,13 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
         let min = [body.min[0] - 15.0, body.min[1] - 32.0, body.min[2] - 15.0];
         let max = [body.max[0] + 15.0, body.max[1] + 32.0, body.max[2] + 15.0];
         let mut target = false;
-        for id in entities.entities_matching(world, min, max, bird.id(), 0) {
+        for id in entities.entities_matching(
+            world,
+            min,
+            max,
+            bird.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        ) {
             entities.with_entity(world, id, |entity| {
                 let Some(view) = entity.view() else { return };
                 if scan

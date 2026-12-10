@@ -25,9 +25,11 @@ use uuid::Uuid;
 
 use crate::content::{entity, shared, world};
 
-static ITEM_DESTROYED: Mutex<Vec<abi::ItemDestroyedFn>> = Mutex::new(Vec::new());
-static ITEM_LOSS: Mutex<Vec<abi::ItemLossFn>> = Mutex::new(Vec::new());
-static ITEM_EXPLOSION_IMMUNITY: Mutex<Vec<abi::ItemExplosionImmunityFn>> = Mutex::new(Vec::new());
+static ITEM_DESTROYED: crate::native::HookList<abi::ItemDestroyedFn> =
+    crate::native::HookList::new();
+static ITEM_LOSS: crate::native::HookList<abi::ItemLossFn> = crate::native::HookList::new();
+static ITEM_EXPLOSION_IMMUNITY: crate::native::HookList<abi::ItemExplosionImmunityFn> =
+    crate::native::HookList::new();
 
 pub unsafe extern "C" fn player_permission_level(raw: abi::PlayerRef) -> i32 {
     // SAFETY: player is borrowed for this call.
@@ -229,10 +231,7 @@ pub unsafe extern "C" fn on_item_destroyed(reg: abi::Reg, callback: abi::ItemDes
 
 pub fn register_item_destroyed(callback: Option<abi::ItemDestroyedFn>) {
     if let Some(callback) = callback {
-        ITEM_DESTROYED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        ITEM_DESTROYED.push(callback);
     }
 }
 
@@ -248,10 +247,7 @@ pub unsafe extern "C" fn on_item_loss(reg: abi::Reg, callback: abi::ItemLossFn) 
 
 pub fn register_item_loss(callback: Option<abi::ItemLossFn>) {
     if let Some(callback) = callback {
-        ITEM_LOSS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        ITEM_LOSS.push(callback);
     }
 }
 
@@ -261,13 +257,9 @@ pub fn item_loss(
     cause: pumpkin_core::entity::item::ItemLossCause,
 ) -> bool {
     use pumpkin_core::entity::item::ItemLossCause;
-    let callbacks = ITEM_LOSS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if callbacks.is_empty() {
+    let Some(callbacks) = ITEM_LOSS.snapshot() else {
         return false;
-    }
+    };
     let Some(saved) = stack.to_nbt() else {
         return false;
     };
@@ -282,7 +274,7 @@ pub fn item_loss(
         ItemLossCause::Despawn => "despawn".to_owned(),
         ItemLossCause::Void => "void".to_owned(),
     };
-    callbacks.into_iter().any(|callback| {
+    callbacks.iter().copied().any(|callback| {
         // SAFETY: world and saved stack/cause bytes live through the callback.
         unsafe {
             callback(
@@ -309,10 +301,7 @@ pub unsafe extern "C" fn on_item_explosion_immunity(
 
 pub fn register_item_explosion_immunity(callback: Option<abi::ItemExplosionImmunityFn>) {
     if let Some(callback) = callback {
-        ITEM_EXPLOSION_IMMUNITY
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        ITEM_EXPLOSION_IMMUNITY.push(callback);
     }
 }
 
@@ -320,18 +309,14 @@ pub fn item_explosion_immunity(
     world: &Arc<pumpkin_core::world::World>,
     stack: &pumpkin_data::item_stack::ItemStack,
 ) -> bool {
-    let callbacks = ITEM_EXPLOSION_IMMUNITY
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if callbacks.is_empty() {
+    let Some(callbacks) = ITEM_EXPLOSION_IMMUNITY.snapshot() else {
         return false;
-    }
+    };
     let Some(saved) = stack.to_nbt() else {
         return false;
     };
     let bytes = Nbt::from(saved).write_canonical();
-    callbacks.into_iter().any(|callback| {
+    callbacks.iter().copied().any(|callback| {
         // SAFETY: world and saved stack bytes live through the callback.
         unsafe { callback(Arc::as_ptr(world).cast(), Str::new(&bytes)) }
     })
@@ -342,13 +327,9 @@ pub fn item_destroyed(
     stack: &pumpkin_data::item_stack::ItemStack,
     damage: Option<pumpkin_data::damage::DamageType>,
 ) {
-    let callbacks = ITEM_DESTROYED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if callbacks.is_empty() {
+    let Some(callbacks) = ITEM_DESTROYED.snapshot() else {
         return;
-    }
+    };
     let Some(saved) = stack.to_nbt() else { return };
     let bytes = Nbt::from(saved).write_canonical();
     let cause = match damage {
@@ -360,7 +341,7 @@ pub fn item_destroyed(
         }
         None => "despawn".to_owned(),
     };
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         // SAFETY: world and saved stack/cause bytes remain live until the callback returns.
         unsafe {
             callback(
@@ -1568,7 +1549,8 @@ unsafe extern "C" fn step_recoverable_arrow(
     }
 }
 
-static PROJECTILE_IMPACT_CALLBACKS: Mutex<Vec<abi::ProjectileImpactFn>> = Mutex::new(Vec::new());
+static PROJECTILE_IMPACT_CALLBACKS: crate::native::HookList<abi::ProjectileImpactFn> =
+    crate::native::HookList::new();
 
 pub unsafe extern "C" fn on_projectile_impact(
     reg: abi::Reg,
@@ -1585,16 +1567,11 @@ pub unsafe extern "C" fn on_projectile_impact(
 
 pub fn register_projectile_impact(callback: Option<abi::ProjectileImpactFn>) {
     let Some(callback) = callback else { return };
-    let mut callbacks = crate::lock(&PROJECTILE_IMPACT_CALLBACKS);
-    if callbacks.is_empty()
-        && !pumpkin_core::entity::projectile::install_projectile_impact_hook(
-            dispatch_projectile_impact,
-        )
-    {
+    if !PROJECTILE_IMPACT_CALLBACKS.push_if_installed(callback, || {
+        pumpkin_core::entity::projectile::install_projectile_impact_hook(dispatch_projectile_impact)
+    }) {
         tracing::error!("moddedmc: projectile impact hook already installed");
-        return;
     }
-    callbacks.push(callback);
 }
 
 fn dispatch_projectile_impact(
@@ -1602,7 +1579,9 @@ fn dispatch_projectile_impact(
     hit: &pumpkin_core::entity::projectile::ProjectileHit,
 ) -> bool {
     use pumpkin_core::entity::projectile::ProjectileHit;
-    let callbacks = crate::lock(&PROJECTILE_IMPACT_CALLBACKS).clone();
+    let Some(callbacks) = PROJECTILE_IMPACT_CALLBACKS.snapshot() else {
+        return false;
+    };
     let world = projectile.get_entity().world.load();
     let (target, block, border) = match hit {
         ProjectileHit::Entity { entity, .. } => (Some(entity.as_ref()), None, false),
@@ -1620,7 +1599,7 @@ fn dispatch_projectile_impact(
     };
     let point = hit.hit_pos();
     let mut canceled = false;
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         // SAFETY: all handles and the optional position live for the synchronous call.
         canceled |= unsafe {
             callback(

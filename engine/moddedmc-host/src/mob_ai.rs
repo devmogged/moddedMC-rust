@@ -462,7 +462,7 @@ unsafe extern "C" fn stage_active_filter(
     code::OK
 }
 
-static TARGET_VETO_CALLBACKS: Mutex<Vec<abi::TargetVetoCallback>> = Mutex::new(Vec::new());
+static TARGET_VETO_CALLBACKS: native::HookList<abi::TargetVetoCallback> = native::HookList::new();
 
 unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallback) -> i32 {
     // SAFETY: registration is borrowed during the mod's register call.
@@ -476,17 +476,16 @@ unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallba
 
 pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
     if let Some(callback) = callback {
-        TARGET_VETO_CALLBACKS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        TARGET_VETO_CALLBACKS.push(callback);
         let _ = pumpkin_core::entity::mob::install_target_veto_hook(target_veto);
     }
 }
 
 fn target_veto(mob: &dyn Mob, candidate: &dyn EntityBase, reason: TargetReason) -> bool {
-    let callbacks = crate::lock(&TARGET_VETO_CALLBACKS).clone();
-    filter_target(callbacks, mob, candidate, reason)
+    let Some(callbacks) = TARGET_VETO_CALLBACKS.snapshot() else {
+        return true;
+    };
+    filter_target(callbacks.iter().copied(), mob, candidate, reason)
 }
 
 use pumpkin_core::plugin::api::events::entity::entity_target::TargetReason;
@@ -1494,9 +1493,11 @@ pub unsafe extern "C" fn on_damage_rejected(
 }
 
 const PLAYER_KIND: &str = "minecraft:player";
-static PLAYER_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
-static ANY_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
-static PLAYER_HURT: OnceLock<Mutex<Vec<abi::HurtCallback>>> = OnceLock::new();
+static PLAYER_DAMAGE_ACCEPTED: crate::native::HookList<abi::DamageAcceptedFn> =
+    crate::native::HookList::new();
+static ANY_DAMAGE_ACCEPTED: crate::native::HookList<abi::DamageAcceptedFn> =
+    crate::native::HookList::new();
+static PLAYER_HURT: crate::native::HookList<abi::HurtCallback> = crate::native::HookList::new();
 static PLAYER_DEATH: Mutex<Vec<abi::MobDeathFn>> = Mutex::new(Vec::new());
 
 pub unsafe extern "C" fn on_damage_accepted(
@@ -2349,14 +2350,14 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
 /// Commit a mod's staged AI after its registration succeeded.
 pub fn register(mut staged: BTreeMap<String, TypeAi>) {
     if let Some(callback) = staged.remove("*").and_then(|ai| ai.damage_accepted) {
-        crate::lock(&ANY_DAMAGE_ACCEPTED).push(callback);
+        ANY_DAMAGE_ACCEPTED.push(callback);
     }
     if let Some(player) = staged.remove(PLAYER_KIND) {
         if let Some(callback) = player.damage_accepted {
-            crate::lock(&PLAYER_DAMAGE_ACCEPTED).push(callback);
+            PLAYER_DAMAGE_ACCEPTED.push(callback);
         }
         if let Some(callback) = player.hurt {
-            crate::lock(PLAYER_HURT.get_or_init(Mutex::default)).push(callback);
+            PLAYER_HURT.push(callback);
         }
         if let Some(callback) = player.death {
             crate::lock(&PLAYER_DEATH).push(callback);
@@ -2463,7 +2464,7 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
         Box::pin(async move {
             if event.cancelled()
                 || (HURT_COOLDOWN.get().is_none()
-                    && PLAYER_HURT.get().is_none()
+                    && !PLAYER_HURT.has_any()
                     && types().values().all(|ai| ai.hurt.is_none()))
             {
                 return;
@@ -2475,10 +2476,8 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
             let players;
             let mob;
             let callbacks = if base.get_player().is_some() {
-                players = PLAYER_HURT
-                    .get()
-                    .map_or_else(Vec::new, |callbacks| crate::lock(callbacks).clone());
-                players.as_slice()
+                players = PLAYER_HURT.snapshot();
+                players.as_deref().unwrap_or(&[])
             } else {
                 mob = mobs::registered_kind(base)
                     .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt));
@@ -2617,9 +2616,9 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
         event: &'a mut EntityDamageAcceptedEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            let watch_players = !crate::lock(&PLAYER_DAMAGE_ACCEPTED).is_empty();
-            let all = crate::lock(&ANY_DAMAGE_ACCEPTED).clone();
-            if all.is_empty()
+            let watch_players = PLAYER_DAMAGE_ACCEPTED.has_any();
+            let all = ANY_DAMAGE_ACCEPTED.snapshot();
+            if all.is_none()
                 && !watch_players
                 && types().values().all(|ai| ai.damage_accepted.is_none())
             {
@@ -2629,19 +2628,26 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
                 return;
             };
             let players = if entity.get_player().is_some() {
-                crate::lock(&PLAYER_DAMAGE_ACCEPTED).clone()
+                PLAYER_DAMAGE_ACCEPTED.snapshot()
             } else {
-                Vec::new()
+                None
             };
             let mob = mobs::registered_kind(entity.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_accepted));
-            if all.is_empty() && players.is_empty() && mob.is_none() {
+            if all.is_none() && players.is_none() && mob.is_none() {
                 return;
             }
             let name = damage_type_name(server, &event.hit.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
             with_damage_source(&event.hit, || {
-                for callback in players.into_iter().chain(mob).chain(all) {
+                for callback in players
+                    .as_deref()
+                    .unwrap_or(&[])
+                    .iter()
+                    .copied()
+                    .chain(mob)
+                    .chain(all.as_deref().unwrap_or(&[]).iter().copied())
+                {
                     // SAFETY: world, entity and name outlive this synchronous callback.
                     unsafe {
                         callback(

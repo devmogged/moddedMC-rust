@@ -165,7 +165,13 @@ fn closest_target(
     let mut max = own.position.map(|axis| axis + FOLLOW_RANGE);
     min[1] = own.position[1] - 4.0;
     max[1] = own.position[1] + 4.0;
-    for id in entities.entities_matching(world, min, max, mob.id(), 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         let candidate = entities
             .with_entity(world, id, |actor| {
                 let view = actor.view()?;

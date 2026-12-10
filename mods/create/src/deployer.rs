@@ -436,7 +436,7 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) {
             );
         }
     }
-    let positions = kinetics.positions(|kind| matches!(kind, Kind::Deployer { .. }));
+    let positions = kinetics.positions_of(crate::kinetics::KindBucket::Deployer);
     if positions.is_empty() {
         return;
     }

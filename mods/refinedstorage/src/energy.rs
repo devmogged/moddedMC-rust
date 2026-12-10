@@ -388,7 +388,13 @@ pub fn tick(
         let Ok(mut index) = CONTROLLERS.lock() else {
             return;
         };
-        let current = index.entry(dimension.to_owned()).or_default();
+        let current = if let Some(existing) = index.get_mut(dimension) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            index.entry(dimension.to_owned()).or_default()
+        };
         for event in events {
             current.remove(&event.position);
             if event.reason != moddedmc_api::content::UNLOADED
@@ -398,6 +404,9 @@ pub fn tick(
             {
                 current.insert(event.position);
             }
+        }
+        if current.is_empty() {
+            return;
         }
         current.iter().copied().collect::<Vec<_>>()
     };

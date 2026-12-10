@@ -534,7 +534,8 @@ pub(crate) fn write_command(command: moddedmc_api::Command<'_>, commands: Comman
                     body.min.map(|v| v - 64.0),
                     body.max.map(|v| v + 64.0),
                     -1,
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 )
                 .contains(&id)
             {

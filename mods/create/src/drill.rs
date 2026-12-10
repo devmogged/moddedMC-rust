@@ -203,7 +203,7 @@ pub(crate) fn break_and_drop(world: World<'_>, pos: Pos, motion: [f64; 3]) -> bo
 
 pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics, time: u64) {
     let lazy_tick = time.is_multiple_of(LAZY_TICK_RATE);
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::Drill(_) | Kind::Saw(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::DrillOrSaw) {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };

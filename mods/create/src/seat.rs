@@ -157,7 +157,7 @@ fn passenger(world: World<'_>, position: [f64; 3], carrier: i32) -> Option<(i32,
             position.map(|n| n - 2.0),
             position.map(|n| n + 2.0),
             carrier,
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .find_map(|id| {

@@ -1,5 +1,11 @@
 {
+  "equipment_overlays": true,
+  "texture_aliases": {
+    "textures/mob_effect/heart_overlay/irradiated.png": "textures/misc/potion_effect_hud_overlays.png"
+  },
   "textures": [
+    "textures/misc/potion_effect_hud_overlays.png",
+    "textures/entity/irradiated.png",
     "textures/misc/map/default_background.png",
     "textures/misc/map/border_background.png",
     "textures/misc/map/water_background.png",

@@ -822,7 +822,21 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
         let Ok(mut index) = active().lock() else {
             return;
         };
-        let sites = index.entry(dimension.into()).or_default();
+        let sites = if let Some(existing) = index.get_mut(dimension) {
+            existing
+        } else if events.is_empty() {
+            // Still need to run settle_closed below, so leave sites empty without allocating a key.
+            drop(index);
+            let Ok(_guard) = JOB_LOCK.try_lock() else {
+                return;
+            };
+            if let Some(runtime) = crate::RUNTIME.get() {
+                settle_closed(runtime, world, dimension);
+            }
+            return;
+        } else {
+            index.entry(dimension.into()).or_default()
+        };
         for event in events {
             if event.reason == content::UNLOADED || !is_table(event.state) {
                 sites.remove(&event.position);

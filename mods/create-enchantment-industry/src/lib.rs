@@ -6,6 +6,7 @@ mod blaze_forger;
 mod blaze_fuel;
 mod classic_enchanting;
 mod content;
+mod crusher_experience;
 mod disenchant;
 mod drain_processing;
 mod effective_enchantments;

@@ -134,11 +134,12 @@ fn with_history<R>(
 ) -> Option<R> {
     let dimension = world.dimension_id()?;
     let mut all = HISTORY.lock().ok()?;
-    let history = all
-        .entry(dimension.to_owned())
-        .or_default()
-        .entry(site)
-        .or_default();
+    let by_site = if let Some(existing) = all.get_mut(dimension) {
+        existing
+    } else {
+        all.entry(dimension.to_owned()).or_default()
+    };
+    let history = by_site.entry(site).or_default();
     history.reconcile(incarnation, filters);
     Some(visit(history))
 }

@@ -47,6 +47,7 @@ mod plants;
 mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
+mod radiation;
 mod sea_pig;
 mod spire;
 mod static_materials;
@@ -117,6 +118,7 @@ impl Mod for AlexsCaves {
         magnet::require(content)?;
         discovery::require(content)?;
         sweets::require()?;
+        radiation::require()?;
         items::require_defaults()?;
         moddedmc_api::tags::require()?;
         items::require()?.require_crafting_remainder()?;
@@ -209,6 +211,7 @@ impl Mod for AlexsCaves {
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
         vessels::register(registry)?;
+        radiation::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?

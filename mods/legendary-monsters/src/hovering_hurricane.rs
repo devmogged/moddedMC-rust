@@ -311,7 +311,14 @@ pub fn tick_tornado(event: Event<'_>, data: &[u8]) -> bool {
         let min = std::array::from_fn(|axis| body.min[axis] - range[axis]);
         let max = std::array::from_fn(|axis| body.max[axis] + range[axis]);
         entities.with_entity(world, owner, |source| {
-            for id in entities.entities_matching(world, min, max, owner, 0) {
+            for id in entities.entities_matching(
+                world,
+                min,
+                max,
+                owner,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            ) {
                 entities.with_entity(world, id, |victim| {
                     let Some(view) = victim.view() else { return };
                     let player = view.kind & ENTITY_PLAYER != 0;

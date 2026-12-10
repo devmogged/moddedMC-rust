@@ -1,0 +1,124 @@
+# Capacity and slot settings apply to standalone and joined tanks, including older oversized saves.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+expect moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1025 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:tank
+bot place 1025 100 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:tank[form=bottom] if block 1025 101 1025 sophisticatedstorage:tank[form=top]
+cmd data merge block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}}
+cmd data merge block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:2000}}
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use 1025 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 1
+bot use 1025 101 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+# A nominal tier increase may have less configured capacity.
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:basic_to_copper_tier_upgrade 2
+wait 1
+bot use 1025 101 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:tank[form=bottom] if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:basic_to_copper_tier_upgrade",count:2}]
+# Two configured upgrade slots, and a saved larger slot count survives configuration shrinkage.
+cmd setblock 1027 100 1025 sophisticatedstorage:tank[facing=north]
+cmd tp tester 1027.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:magnet_upgrade
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade"}]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:xp_pump_upgrade
+wait 1
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:xp_pump_upgrade"}]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:advanced_magnet_upgrade
+wait 1
+bot use 1027 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_magnet_upgrade",count:1}]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:basic_to_iron_tier_upgrade
+wait 1
+bot use 1027 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 sophisticatedstorage:tank if data entity tester Inventory[{Slot:0b,id:"sophisticatedstorage:basic_to_iron_tier_upgrade",count:1}]
+cmd data merge block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:5000},tankUpgradeSlots:3b}
+cmd data merge block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}}
+cmd data merge block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}}
+bot quit
+stop
+
+start
+expect moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}} if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:5000},tankUpgradeSlots:3b}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+bot use 1025 101 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}} if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+wait 1
+bot use 1025 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:5250}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+cmd tp tester 1027.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1027 100 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:5000}} if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+wait 1
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:4000}} if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:advanced_magnet_upgrade
+wait 1
+bot use 1027 100 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_magnet_upgrade"}]
+# A column of configured max-int tanks has the release's signed-int total limit.
+cmd tp tester 1029.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:gold_tank 2
+bot place 1029 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 sophisticatedstorage:gold_tank
+bot place 1029 100 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 sophisticatedstorage:gold_tank[form=bottom] if block 1029 101 1025 sophisticatedstorage:gold_tank[form=top]
+cmd data merge block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:2147482647}}
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 1
+bot use 1029 101 1025 north
+await-cmd 10 ^Test passed$ && execute if data block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:2147483647}} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+wait 1
+bot use 1029 101 1025 north
+wait 1
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:2147483647}} if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+bot quit
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
+
+start
+expect moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1027 100 1025 if loaded 1029 100 1025
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {tankFluid:{id:"minecraft:water",amount:5250}} if data block 1025 101 1025 {tankFluid:{id:"minecraft:water",amount:3000}} if data block 1027 100 1025 {tankFluid:{id:"minecraft:water",amount:4000}} if data block 1029 100 1025 {tankFluid:{id:"minecraft:water",amount:2147483647}}
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1025 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_magnet_upgrade"}]
+reject (?i)panicked|trapped|failed to register
+stop

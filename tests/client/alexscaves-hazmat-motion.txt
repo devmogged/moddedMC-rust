@@ -1,0 +1,56 @@
+# Observe actual prepared wearable model transforms on a living wearer and an
+# armor stand. The companion pose probe and assert-motion.ps1 check the released equations.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+# Keep the zombie out of sunlight without obscuring the actual helmet geometry.
+cmd effect give TestClient minecraft:night_vision 300 0 true
+cmd summon minecraft:zombie 0.5 100 2.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[180f,0f],UUID:[I;0,0,0,20930]}
+cmd item replace entity @e[type=minecraft:zombie,limit=1,sort=nearest] armor.head with alexscaves:hazmat_mask
+cmd data get entity @e[type=minecraft:zombie,limit=1,sort=nearest] equipment.head.id
+expect following entity data: "alexscaves:hazmat_mask"$
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[0.5,101.65,2.5]}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000051c2","ranges":{"worn_armor_age":[0,10000000]}}
+client screenshot {"name":"hazmat-breath-first","hide_hud":true}
+client-step 30 wait_ticks {"ticks":30}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000051c2","ranges":{"worn_armor_age":[0,10000000]}}
+client screenshot {"name":"hazmat-breath-second","hide_hud":true}
+client-step 30 wait_ticks {"ticks":30}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000051c2","ranges":{"worn_armor_age":[0,10000000]}}
+client screenshot {"name":"hazmat-breath-third","hide_hud":true}
+cmd summon minecraft:armor_stand -1.5 100 2.5 {ShowArms:1b,Rotation:[180f,0f],Pose:{Head:[0f,45f,0f],Body:[0f,-30f,0f]},UUID:[I;0,0,0,20931]}
+cmd item replace entity @e[type=minecraft:armor_stand,limit=1,sort=nearest] armor.head with alexscaves:hazmat_mask
+cmd data get entity @e[type=minecraft:armor_stand,limit=1,sort=nearest] equipment.head.id
+expect following entity data: "alexscaves:hazmat_mask"$
+cmd data get entity @e[type=minecraft:armor_stand,limit=1,sort=nearest] Pose
+client-step 20 wait_ticks {"ticks":20}
+client look_at {"pos":[-1.5,101.65,2.5]}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000051c3","ranges":{"worn_armor_age":[0,10000000]}}
+client screenshot {"name":"hazmat-stand-posed","hide_hud":true}
+client-step 35 wait_ticks {"ticks":35}
+client entity_presentation {"entity":"00000000-0000-0000-0000-0000000051c3","ranges":{"worn_armor_age":[0,10000000]}}
+client screenshot {"name":"hazmat-stand-still","hide_hud":true}
+# A real local player's head turns relative to its body while standing still.
+cmd data get entity TestClient UUID
+expect following entity data: \[I; -1461471029, -141479830, -1916076228, -1353281887\]
+cmd item replace entity TestClient armor.head with alexscaves:hazmat_mask
+client look_at {"yaw":0,"pitch":0}
+client-step 10 wait_ticks {"ticks":10}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client key_press {"mapping":"key.togglePerspective","ticks":1}
+client look_at {"yaw":120,"pitch":0}
+client entity_presentation {"entity":"a8e3b8cb-f791-306a-8dca-ff3caf568ea1","ranges":{"worn_armor_relative_yaw_abs":[0.34,3.15]}}
+client screenshot {"name":"hazmat-player-turn","hide_hud":true,"wait_chunks":false}
+client assert_no_render_errors
+stop

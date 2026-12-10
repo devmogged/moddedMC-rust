@@ -163,7 +163,13 @@ pub fn select_target_in_range(
     let min = own.position.map(|axis| axis - follow_range);
     let max = own.position.map(|axis| axis + follow_range);
     let mut closest = None;
-    for id in entities.entities_matching(world, min, max, mob.id(), 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         let candidate = entities
             .with_entity(world, id, |actor| {
                 let rank = priority(actor, mobs.kind(actor))?;
@@ -254,7 +260,13 @@ pub fn sweep(
     let extent = [radius, height, radius];
     let min = std::array::from_fn(|i| own.min[i] - extent[i]);
     let max = std::array::from_fn(|i| own.max[i] + extent[i]);
-    for id in entities.entities_matching(world, min, max, mob.id(), 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         entities.with_entity(world, id, |actor| {
             let (Some(target), Some(body)) = (actor.view(), actor.body()) else {
                 return;

@@ -324,11 +324,16 @@ fn placed_station(
     publish_station(world, pos, state);
 }
 
+fn station_state_id(runtime: &Runtime) -> Option<u32> {
+    static STATE: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    *STATE.get_or_init(|| runtime.content.state(station::BLOCK))
+}
+
 fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
-    let auto = runtime.content.state(station::BLOCK) == Some(state);
+    let auto = station_state_id(runtime) == Some(state);
     if !auto && !utility::has_presentation(state) {
         return;
     }
@@ -431,7 +436,7 @@ fn tick_active_station(
 fn replaced_station(world: content::World<'_>, event: &content::ContentEvent) {
     if event.previous != event.state
         && let Some(runtime) = RUNTIME.get()
-        && (runtime.content.state(station::BLOCK) == Some(event.previous)
+        && (station_state_id(runtime) == Some(event.previous)
             || utility::has_presentation(event.previous))
     {
         // The host also clears snapshots when the original entity disappears.
