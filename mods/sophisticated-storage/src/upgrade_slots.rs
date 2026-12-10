@@ -1,4 +1,4 @@
-//! Release upgrade-slot defaults for item storage, with per-block saved sizes.
+//! Release slot defaults for item storage, with per-block saved sizes.
 use std::{collections::HashMap, sync::OnceLock};
 
 use fastnbt::Value;
@@ -12,9 +12,17 @@ use crate::{
 
 const KEY: &str = "storageUpgradeSlots";
 const MAX: usize = 10;
+const INVENTORY_KEY: &str = "storageInventorySlots";
+pub(crate) const MAX_INVENTORY: usize = 180;
 
 #[derive(Default)]
-struct Counts(HashMap<&'static str, usize>);
+struct Variant {
+    upgrades: Option<usize>,
+    inventory: Option<usize>,
+}
+
+#[derive(Default)]
+struct Counts(HashMap<&'static str, Variant>);
 
 impl Counts {
     fn parse(bytes: &[u8]) -> Option<Self> {
@@ -22,14 +30,23 @@ impl Counts {
         let mut counts = Self::default();
         for (id, entry) in json.as_object()? {
             let storage = STORAGE.iter().find(|storage| storage.id == id)?;
-            let Some(value) = entry.as_object()?.get("upgradeSlotCount") else {
-                continue;
-            };
-            let count = usize::try_from(value.as_u64()?).ok()?;
-            if count > MAX {
-                return None;
+            let entry = entry.as_object()?;
+            let mut variant = Variant::default();
+            if let Some(value) = entry.get("upgradeSlotCount") {
+                let count = usize::try_from(value.as_u64()?).ok()?;
+                if count > MAX {
+                    return None;
+                }
+                variant.upgrades = Some(count);
             }
-            counts.0.insert(storage.id, count);
+            if let Some(value) = entry.get("inventorySlotCount") {
+                let count = usize::try_from(value.as_u64()?).ok()?;
+                if storage.is_limited() || !(1..=MAX_INVENTORY).contains(&count) {
+                    return None;
+                }
+                variant.inventory = Some(count);
+            }
+            counts.0.insert(storage.id, variant);
         }
         Some(counts)
     }
@@ -37,8 +54,15 @@ impl Counts {
     fn default_for(&self, storage: &Storage) -> usize {
         self.0
             .get(storage.id)
-            .copied()
+            .and_then(|variant| variant.upgrades)
             .unwrap_or(storage.upgrade_slots)
+    }
+
+    fn inventory_for(&self, storage: &Storage) -> usize {
+        self.0
+            .get(storage.id)
+            .and_then(|variant| variant.inventory)
+            .unwrap_or(storage.slots)
     }
 }
 
@@ -66,6 +90,70 @@ pub(crate) fn configured(storage: &Storage) -> usize {
     COUNTS
         .get()
         .map_or(storage.upgrade_slots, |counts| counts.default_for(storage))
+}
+
+pub(crate) fn configured_inventory(storage: &Storage) -> usize {
+    COUNTS
+        .get()
+        .map_or(storage.slots, |counts| counts.inventory_for(storage))
+}
+
+fn occupied_inventory(data: &Compound) -> usize {
+    let Some(Value::List(items)) = data.get("Items") else {
+        return 0;
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let Value::Compound(item) = item else {
+                return None;
+            };
+            let Value::Byte(slot) = item.get("Slot")? else {
+                return None;
+            };
+            Some(usize::from(slot.cast_unsigned()) + 1)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+fn effective_inventory(default: usize, data: &Compound) -> usize {
+    let saved = match data.get(INVENTORY_KEY) {
+        Some(Value::Int(count)) if (1..=MAX_INVENTORY as i32).contains(count) => *count as usize,
+        _ => 0,
+    };
+    default
+        .max(saved)
+        .max(occupied_inventory(data).min(MAX_INVENTORY))
+}
+
+pub(crate) fn inventory_count(storage: &Storage, data: &Compound) -> usize {
+    if storage.is_limited() {
+        storage.slots
+    } else {
+        effective_inventory(configured_inventory(storage), data)
+    }
+}
+
+pub(crate) fn save_inventory(storage: &Storage, data: &mut Compound, count: usize) -> bool {
+    if storage.is_limited() {
+        return false;
+    }
+    let value = Value::Int(count as i32);
+    if data.get(INVENTORY_KEY) == Some(&value) {
+        return false;
+    }
+    data.insert(INVENTORY_KEY.into(), value);
+    true
+}
+
+pub(crate) fn retier_inventory(target: &Storage, data: &mut Compound) -> Option<()> {
+    let count = configured_inventory(target);
+    if occupied_inventory(data) > count {
+        return None;
+    }
+    save_inventory(target, data, count);
+    Some(())
 }
 
 fn effective(default: usize, data: &Compound) -> usize {
@@ -109,7 +197,8 @@ fn save(data: &mut Compound, count: usize) -> bool {
 
 pub(crate) fn remember(storage: &Storage, data: &mut Compound) -> bool {
     let count = count(storage, data);
-    save(data, count)
+    let inventory = inventory_count(storage, data);
+    save(data, count) | save_inventory(storage, data, inventory)
 }
 
 pub(crate) fn join(storage: &Storage, left: &Compound, right: &mut Compound) -> bool {
@@ -201,5 +290,41 @@ mod tests {
         assert!(save(&mut data, 9));
         data.remove("UpgradeItems");
         assert_eq!(effective(0, &data), 9);
+    }
+
+    #[test]
+    fn inventory_counts_are_bounded_and_keep_occupied_slots() {
+        let counts = Counts::parse(br#"{"sophisticatedstorage:barrel":{"inventorySlotCount":1},"sophisticatedstorage:netherite_chest":{"inventorySlotCount":180,"upgradeSlotCount":10}}"#).unwrap();
+        let barrel = STORAGE
+            .iter()
+            .find(|s| s.id == "sophisticatedstorage:barrel")
+            .unwrap();
+        let chest = STORAGE
+            .iter()
+            .find(|s| s.id == "sophisticatedstorage:netherite_chest")
+            .unwrap();
+        assert_eq!(counts.inventory_for(barrel), 1);
+        assert_eq!(counts.inventory_for(chest), 180);
+        assert_eq!(counts.default_for(chest), 10);
+        for bad in ["0", "181", "-1", "1.5", "true", "null"] {
+            let input =
+                format!(r#"{{"sophisticatedstorage:barrel":{{"inventorySlotCount":{bad}}}}}"#);
+            assert!(Counts::parse(input.as_bytes()).is_none());
+        }
+        assert!(
+            Counts::parse(br#"{"sophisticatedstorage:limited_barrel_2":{"inventorySlotCount":2}}"#)
+                .is_none()
+        );
+        let mut data = Compound::from([(
+            "Items".into(),
+            Value::List(vec![Value::Compound(Compound::from([(
+                "Slot".into(),
+                Value::Byte(179u8.cast_signed()),
+            )]))]),
+        )]);
+        assert_eq!(effective_inventory(1, &data), 180);
+        assert!(save_inventory(barrel, &mut data, 180));
+        data.remove("Items");
+        assert_eq!(effective_inventory(1, &data), 180);
     }
 }

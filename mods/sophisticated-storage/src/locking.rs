@@ -273,7 +273,7 @@ fn update(
         }
     }
     let success = if let Some((other_pos, other)) = &container.other {
-        inventory.grow(container.storage.slots);
+        inventory.grow(container.primary_slots());
         let main = inventory.encode()?;
         let mut neighbor: Compound = fastnbt::from_bytes(&other.nbt).ok()?;
         flag(&mut neighbor, mode, next)?;

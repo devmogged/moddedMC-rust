@@ -23,7 +23,8 @@ use crate::{
 };
 
 pub(crate) const MAX_MENU_SLOTS: usize = 54;
-pub(crate) const PAIR_PAGE_OFFSET: u64 = 8;
+// Two 180-slot cells with ten upgrades require nine pages.
+pub(crate) const PAIR_PAGE_OFFSET: u64 = 16;
 pub(crate) const ID_STRIDE: u64 = PAIR_PAGE_OFFSET * 2;
 const ITEMS_PER_PAGE: usize = 45;
 const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
@@ -460,6 +461,28 @@ mod tests {
         let zero = Page::new(4, 0, false, 0).unwrap();
         assert_eq!(zero.menu_slots(), 9);
         assert!(zero.controls(Pos::default()).is_empty());
+    }
+
+    #[test]
+    fn largest_configured_pair_reaches_ninth_page_without_id_overlap() {
+        let mut reached = 0;
+        for index in 0..9 {
+            let page = Page::new(360, 10, true, index).unwrap();
+            assert_eq!(page.range().start, reached);
+            assert!(page.item_count() + 10 <= page.filter_slot().unwrap());
+            reached = page.range().end;
+            assert_eq!(
+                Page::containing(360, 10, true, reached - 1).unwrap().index,
+                index
+            );
+            assert!(u64::from(index) < PAIR_PAGE_OFFSET);
+        }
+        assert_eq!(reached, 360);
+        assert!(Page::new(360, 10, true, 9).is_none());
+        assert_eq!(
+            Page::containing(360, 10, true, 359).unwrap().range(),
+            320..360
+        );
     }
 
     #[test]
