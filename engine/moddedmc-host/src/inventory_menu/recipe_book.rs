@@ -25,7 +25,7 @@ use pumpkin_inventory::screen_handler::ScreenHandler;
 use pumpkin_protocol::{
     codec::item_stack_seralizer::ItemStackSerializer, java::client::play::CCustomPayload,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::{invoke_callback, managed, open_player};
 use crate::{lock, stacks};
@@ -86,6 +86,7 @@ pub(super) struct Book {
     provider: abi::ManagedRecipeCatalogFn,
     recipes: Vec<Recipe>,
     last_query: Option<Instant>,
+    last_sent: Option<(u64, usize)>,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -253,17 +254,40 @@ impl Book {
         true
     }
 
-    fn send(&self, player: &Player, menu: &ManagedScreen) -> Option<()> {
+    fn send(&mut self, player: &Player, menu: &ManagedScreen) -> Option<()> {
+        #[derive(Serialize)]
+        struct WireRecipe<'a> {
+            id: &'a str,
+            group: &'a str,
+            category: &'a str,
+            ingredients: Vec<Vec<String>>,
+            result: Vec<u8>,
+            container: Option<Vec<u8>>,
+            craftable: bool,
+        }
+        #[derive(Serialize)]
+        struct WireCatalog<'a> {
+            menu: u8,
+            token: u64,
+            generation: u64,
+            inputs: &'a [usize],
+            #[serde(rename = "resultSlot")]
+            result_slot: usize,
+            #[serde(rename = "containerSlot")]
+            container_slot: Option<usize>,
+            items: BTreeMap<String, Vec<u8>>,
+            recipes: Vec<WireRecipe<'a>>,
+        }
         let known = unlocked(player);
         let mut items = BTreeMap::new();
-        let mut entries = Vec::new();
+        let mut entries = Vec::with_capacity(self.recipes.len());
         for recipe in &self.recipes {
             if !recipe.always && !known.contains(recipe.id.as_str()) {
                 continue;
             }
-            let mut groups = Vec::new();
+            let mut groups = Vec::with_capacity(recipe.ingredients.len());
             for group in &recipe.ingredients {
-                let mut ids = Vec::new();
+                let mut ids = Vec::with_capacity(group.len());
                 for item in group {
                     let id = item.identifier().to_string();
                     if !items.contains_key(&id) {
@@ -277,37 +301,69 @@ impl Book {
                 Some(stack) => Some(wire(stack)?),
                 None => None,
             };
-            entries.push(serde_json::json!({
-                "id": recipe.id, "group": recipe.group, "category": recipe.category,
-                "ingredients": groups, "result": wire(&recipe.result)?,
-                "container": container, "craftable": menu.recipe_craftable(&self.layout, recipe, player),
-            }));
+            entries.push(WireRecipe {
+                id: &recipe.id,
+                group: &recipe.group,
+                category: &recipe.category,
+                ingredients: groups,
+                result: wire(&recipe.result)?,
+                container,
+                craftable: menu.recipe_craftable(&self.layout, recipe, player),
+            });
         }
-        let mut bytes = vec![VERSION, 1];
+        let mut bytes = Vec::with_capacity(256);
+        bytes.extend_from_slice(&[VERSION, 1]);
         serde_json::to_writer(
             &mut bytes,
-            &serde_json::json!({
-                "menu": menu.sync_id(), "token": self.token,
-                "generation": self.generation?, "inputs": self.layout.inputs,
-                "resultSlot": self.layout.result, "containerSlot": self.layout.container,
-                "items": items, "recipes": entries,
-            }),
+            &WireCatalog {
+                menu: menu.sync_id(),
+                token: self.token,
+                generation: self.generation?,
+                inputs: &self.layout.inputs,
+                result_slot: self.layout.result,
+                container_slot: self.layout.container,
+                items,
+                recipes: entries,
+            },
         )
         .ok()?;
         if bytes.len() > MAX_BYTES {
             return None;
         }
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for &b in &bytes {
+            hash ^= u64::from(b);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        let sig = (hash, bytes.len());
+        if self.last_sent == Some(sig) {
+            return Some(());
+        }
+        self.last_sent = Some(sig);
         player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
         Some(())
     }
 
     fn send_result(&self, player: &Player, menu: u8, sequence: u32, id: &str, placed: bool) {
-        let mut bytes = vec![VERSION, 4];
+        #[derive(Serialize)]
+        struct WireResult<'a> {
+            menu: u8,
+            token: u64,
+            sequence: u32,
+            id: &'a str,
+            placed: bool,
+        }
+        let mut bytes = Vec::with_capacity(96 + id.len());
+        bytes.extend_from_slice(&[VERSION, 4]);
         if serde_json::to_writer(
             &mut bytes,
-            &serde_json::json!({
-                "menu": menu, "token": self.token, "sequence": sequence, "id": id, "placed": placed,
-            }),
+            &WireResult {
+                menu,
+                token: self.token,
+                sequence,
+                id,
+                placed,
+            },
         )
         .is_ok()
         {
@@ -365,6 +421,7 @@ unsafe extern "C" fn attach(
         provider,
         recipes: Vec::new(),
         last_query: None,
+        last_sent: None,
     };
     let Some(server) = player.world().server.upgrade() else {
         return false;
