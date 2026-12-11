@@ -48,6 +48,21 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
 
     record Box(AABB box, int color) {}
 
+    record Cuboid(List<Integer> block, Vector3f center, Vector3f size, @Nullable Quaternionf rotation,
+                  int color, float value) {
+        Map<String, Object> observation() {
+            return Map.of("kind", "cuboid", "block", block,
+                    "center", List.of(center.x, center.y, center.z),
+                    "size", List.of(size.x, size.y, size.z),
+                    "argb", Integer.toUnsignedLong(color), "value", value);
+        }
+    }
+
+    private static final int[] CUBOID_FACES = {
+            0, 2, 3, 1, 4, 5, 7, 6, 0, 1, 5, 4,
+            2, 6, 7, 3, 0, 4, 6, 2, 1, 3, 7, 5,
+    };
+
     /** An item lying on a block, such as a depot's. */
     record Held(Vector3f position, ItemStack item) {}
 
@@ -95,7 +110,7 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
 
     record Frame(String scene, float time, float animationTime, List<Part> parts, List<Animated> animated,
                  List<Box> outlines, List<Held> items, List<PonderWire.Draw> wires, List<LinkVisual> links,
-                 float pitch, float yaw, Vector3f center) {}
+                 List<Cuboid> cuboids, float pitch, float yaw, Vector3f center) {}
 
     // Keep mutable observation data out of the render state's structural hash.
     static final class Submission {
@@ -198,6 +213,20 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
             });
         }
         state.submitted().effects.clear();
+        for (Cuboid cuboid : frame.cuboids()) {
+            pose.pushPose();
+            pose.translate(cuboid.center().x, cuboid.center().y, cuboid.center().z);
+            if (cuboid.rotation() != null) pose.rotate(cuboid.rotation());
+            pose.scale(cuboid.size().x, cuboid.size().y, cuboid.size().z);
+            collector.submitCustomGeometry(pose, RenderTypes.lightning(), (matrix, out) -> {
+                for (int corner : CUBOID_FACES) {
+                    out.addVertex(matrix, (corner & 1) - 0.5f, ((corner >> 1) & 1) - 0.5f,
+                            (corner >> 2) - 0.5f).setColor(cuboid.color());
+                }
+            });
+            pose.popPose();
+            state.submitted().effects.add(cuboid.observation());
+        }
         for (var link : frame.links()) {
             var texture=Identifier.parse("create:textures/block/link_details.png");
             var sprite=Identifier.parse("create:textures/particle/wifi_"+link.frame()+".png");

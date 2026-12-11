@@ -62,6 +62,7 @@ open it and a schematic, then lists timed steps. Transcribe each step from the r
 | `pipe_change` | `pos`, `state` | fluid pipe connection changes; same as `set_block` |
 | `block_entity_data` | `from`, `to`, `data` | `world.modifyBlockEntityNBT`; updates kinetic speed and the named inputs of bound part animations |
 | `animate_parts` | `pos`, `motion`, `parts`, optional `orientation` [x,y,z,w], `initial` data and `static_overlay` | Bind scene-local animated item models to a block's center and section pose; `static_overlay` keeps the base display from rotating |
+| `animate_cuboid` | `pos`, `center` relative to the block origin, `size` and per-unit `growth` vectors, `value_delta` data key, `decay`, `maximum`, and packed `argb` | Draw a translucent cuboid. Each visible block tick subtracts decay and clamps the value to the maximum before applying any storyboard deltas. Positive values add growth to the base dimensions. |
 | `orient_parts` / `clear_parts` | `pos`, optional `orientation` [x,y,z,w] | Change the bound parts' orientation without resetting their motion, or remove the binding |
 | `show_item` | `pos`, `item` (item model id), optional `dir`, `ticks` | `world.createItemOnBeltLike` (the item lands on the block's top) |
 | `bind_arm` / `instruct_arm` | `pos`, input/output point lists with coordinates and approach direction; instruction has `phase`, `index`, optional held `item` | Mechanical Arm selection and transfer animation |
