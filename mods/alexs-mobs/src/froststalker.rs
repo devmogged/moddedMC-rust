@@ -123,11 +123,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn point(p: Pos) -> [f64; 3] {
     [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
@@ -262,16 +258,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn stand(&mut self, ticks: i32) {
         self.biped = true;

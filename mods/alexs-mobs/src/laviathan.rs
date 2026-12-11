@@ -45,11 +45,7 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
 
     fn save(&self, mob: Entity<'_>) -> bool {
@@ -180,19 +176,11 @@ fn air(world: World<'_>, p: Pos) -> bool {
 }
 
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 
 fn rand_offset(range: i32) -> i32 {

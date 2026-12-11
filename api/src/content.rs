@@ -2434,6 +2434,20 @@ impl World<'_> {
         found.then(|| String::from_utf8(out).ok()).flatten()
     }
 
+    #[must_use]
+    pub fn is_water(self, pos: Pos) -> bool {
+        matches!(
+            self.fluid_id(pos).as_deref(),
+            Some("minecraft:water" | "minecraft:flowing_water")
+        )
+    }
+
+    #[must_use]
+    pub fn block_state(self, pos: Pos) -> Option<u32> {
+        let mut states = [UNLOADED_STATE];
+        (self.read(&[pos], &mut states) && states[0] != UNLOADED_STATE).then_some(states[0])
+    }
+
     /// Any block entity's full saved NBT, as `restore_block_entity` takes it. `None` when there is
     /// none, the position is unloaded or the server lacks `WorldExtension::BlockEntities`.
     pub fn block_entity(self, pos: Pos) -> Option<Vec<u8>> {

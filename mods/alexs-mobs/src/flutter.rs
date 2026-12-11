@@ -46,14 +46,10 @@ struct State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn eat(&mut self, flower: &str, roll: u64) -> Option<bool> {
         if self.flowers.iter().any(|f| f == flower) {
@@ -324,8 +320,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
 }
 
 fn pos(at: [f64; 3]) -> Pos {
-    let [x, y, z] = at.map(|v| v.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(at)
 }
 fn floor_tag(world: World<'_>, p: Pos) -> bool {
     let (Ok(c), Ok(t)) = (content::require(), tags::require()) else {

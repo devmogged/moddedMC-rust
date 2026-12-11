@@ -114,19 +114,11 @@ pub(crate) fn register(
 }
 
 fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 
 fn read(world: World<'_>, pos: Pos) -> Option<u32> {

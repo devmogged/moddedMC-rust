@@ -1936,11 +1936,7 @@ fn hull_distance(parts: &[[f64; 5]], ship: [f64; 3], yaw: f32, center: [f64; 3])
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 
 #[derive(Debug)]

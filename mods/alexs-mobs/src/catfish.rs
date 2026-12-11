@@ -150,18 +150,10 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     super::pack2_items::distance(a, b)
 }
 fn pos(a: [f64; 3]) -> Pos {
-    Pos {
-        x: a[0].floor() as i32,
-        y: a[1].floor() as i32,
-        z: a[2].floor() as i32,
-    }
+    Pos::from_coords(a)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn from_xyz([x, y, z]: [i32; 3]) -> Pos {
     Pos { x, y, z }

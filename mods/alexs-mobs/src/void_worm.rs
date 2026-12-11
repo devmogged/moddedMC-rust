@@ -58,16 +58,10 @@ struct PortalPlan {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn reset_circle(&mut self, roll: u64) {
         self.mode = Mode::Circle;
@@ -287,7 +281,7 @@ fn pos([x, y, z]: [f64; 3]) -> Pos {
     }
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn clear(world: World<'_>, mob: Entity<'_>, to: [f64; 3]) -> bool {
     mob.view().is_some_and(|v| {

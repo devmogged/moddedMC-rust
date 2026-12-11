@@ -269,7 +269,7 @@ fn refund(
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|value| f64::from(value) + 0.5)
+    pos.center()
 }
 
 fn rotate(context: &UseBlock<'_>, content: Content) -> Option<BlockUseResult> {

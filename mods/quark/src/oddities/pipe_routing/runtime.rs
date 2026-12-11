@@ -368,8 +368,7 @@ fn neighbor(pos: Pos, face: Face) -> Pos {
 }
 
 fn state_at(world: World<'_>, pos: Pos) -> Option<u32> {
-    let mut state = [abi::UNLOADED_STATE];
-    (world.read(&[pos], &mut state) && state[0] != abi::UNLOADED_STATE).then_some(state[0])
+    world.block_state(pos)
 }
 
 fn topology(host: &Host, world: World<'_>, pos: Pos) -> [Connection; 6] {
@@ -639,11 +638,7 @@ pub(crate) fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 
 fn capture_opening(host: &Host, world: World<'_>, pos: Pos, face: Face, time: i64) {

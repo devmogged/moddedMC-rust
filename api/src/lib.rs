@@ -109,6 +109,35 @@ use std::{
 };
 
 pub use abi::{ABI_VERSION, Pos};
+
+impl Pos {
+    #[must_use]
+    pub fn from_coords(coords: [f64; 3]) -> Self {
+        Self {
+            x: coords[0].floor() as i32,
+            y: coords[1].floor() as i32,
+            z: coords[2].floor() as i32,
+        }
+    }
+
+    #[must_use]
+    pub fn center(self) -> [f64; 3] {
+        [
+            f64::from(self.x) + 0.5,
+            f64::from(self.y) + 0.5,
+            f64::from(self.z) + 0.5,
+        ]
+    }
+
+    #[must_use]
+    pub const fn offset(self, x: i32, y: i32, z: i32) -> Self {
+        Self {
+            x: self.x + x,
+            y: self.y + y,
+            z: self.z + z,
+        }
+    }
+}
 use abi::{HostApi, ModApi, PlayerRef, Reg, Sink, Str, code};
 
 static HOST: AtomicPtr<HostApi> = AtomicPtr::new(std::ptr::null_mut());

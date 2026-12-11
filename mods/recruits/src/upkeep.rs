@@ -153,11 +153,7 @@ pub fn handles(tag: u64) -> bool {
 }
 
 fn center(position: Pos) -> [f64; 3] {
-    [
-        f64::from(position.x) + 0.5,
-        f64::from(position.y) + 0.5,
-        f64::from(position.z) + 0.5,
-    ]
+    position.center()
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {

@@ -61,9 +61,7 @@ impl State {
             })
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn frozen(&self) -> bool {
         self.burrowed || self.dance > 0
@@ -153,11 +151,7 @@ fn weather_change(old: WeatherState, roll: u64) -> (WeatherState, i32) {
     )
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn below(p: Pos) -> Pos {
     Pos { y: p.y - 1, ..p }

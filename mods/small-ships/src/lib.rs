@@ -385,11 +385,7 @@ fn stack_defaults(carrier: &str, max_count: i32) -> Result<Vec<u8>, fastnbt::err
 }
 
 fn block_pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn water(world: World<'_>, p: [f64; 3]) -> bool {
     matches!(

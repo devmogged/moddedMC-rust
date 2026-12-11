@@ -824,8 +824,7 @@ fn split(world: World<'_>, parent: Entity<'_>, state: &State) -> bool {
 }
 
 fn block_pos(position: [f64; 3]) -> Pos {
-    let [x, y, z] = position.map(|value| value.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(position)
 }
 
 fn len_squared(vector: [f64; 3]) -> f64 {

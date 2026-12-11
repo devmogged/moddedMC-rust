@@ -1414,7 +1414,7 @@ fn use_pot(
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
+    pos.center()
 }
 
 pub(super) fn comparator(world: World<'_>, pos: Pos, state: u32) -> Option<u8> {
