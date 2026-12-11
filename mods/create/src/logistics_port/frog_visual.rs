@@ -27,7 +27,7 @@ const PREFIX: &str = "create:moddedmc/parts/logistics/";
 const HINGE: [f32; 3] = [0., 2. / 16., 3. / 16.];
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 
 fn translated(origin: [f64; 3], delta: [f32; 3]) -> [f64; 3] {

@@ -31,16 +31,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn start(&mut self, ticks: u32, yaw: f32) {
         if self.cooldown == 0 && self.limit == 0 {
@@ -68,8 +62,7 @@ impl State {
     }
 }
 fn pos(p: [f64; 3]) -> Pos {
-    let [x, y, z] = p.map(|x| x.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(p)
 }
 fn block(world: World<'_>, p: Pos) -> Option<(u32, String)> {
     let mut raw = [content::UNLOADED_STATE];

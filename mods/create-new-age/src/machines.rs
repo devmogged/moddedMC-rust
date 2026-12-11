@@ -80,11 +80,7 @@ pub(crate) fn orientation(axis: u8) -> [f32; 4] {
 }
 
 fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 pub(crate) fn relative(pos: Pos, face: u8) -> Pos {

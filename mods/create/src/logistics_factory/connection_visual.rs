@@ -41,7 +41,7 @@ fn slot_offset(slot: usize) -> [f32; 3] {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 
 fn point(pos: Pos, rotation: [f32; 4], local: [f32; 3]) -> [f64; 3] {

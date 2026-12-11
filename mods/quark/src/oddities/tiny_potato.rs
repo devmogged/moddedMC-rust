@@ -973,11 +973,7 @@ fn child_relation(name: &str) -> &'static str {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.1875,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 static MODELS: LazyLock<std::collections::HashSet<Box<str>>> = LazyLock::new(|| {
     let parsed: HashMap<String, serde_json::Value> = serde_json::from_str(include_str!(

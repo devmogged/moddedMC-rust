@@ -394,7 +394,7 @@ fn squared(v: [f64; 3]) -> f64 {
 }
 
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 
 fn turn(yaw: f32, target: f32) -> f32 {

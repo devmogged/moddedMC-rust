@@ -62,12 +62,8 @@ pub const fn positive(face: u8) -> bool {
     face % 2 == 1
 }
 
-pub const fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+pub fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
+    pos.offset(x, y, z)
 }
 
 const fn diff(from: Pos, to: Pos) -> [i32; 3] {
