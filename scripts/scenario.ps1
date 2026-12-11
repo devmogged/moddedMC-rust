@@ -23,6 +23,7 @@
 #   botstart <name>          join with moddedmc-bot (its output goes into the log)
 #   botselect <name>         switch the active bot when multiple are connected
 #   measure <seconds>        log server memory and CPU use over a window
+#   probe <name> <query>     record the count an `execute if ...` query reports, so A/B runs compare game state
 #   timer-start <name>       start a named elapsed-time measurement in a benchmark
 #   timer-stop <name>        record elapsed time for the named measurement
 #   bot <step>               send a step to the bot: cmd <command> | use <x> <y> <z> | quit
@@ -564,6 +565,33 @@ try {
                 Write-Host "  $line"
             }
             'wait' { Start-Sleep -Milliseconds ([int]([double]$arg * 1000)) }
+            'probe' {
+                $name, $query = $arg -split '\s+', 2
+                if ($name -notmatch '^[\w-]+$' -or -not $query) { throw 'probe requires a name and an execute query' }
+                # Skip replies still arriving for earlier retried queries.
+                $null = Get-NewLines
+                Start-Sleep -Milliseconds 300
+                $null = Get-NewLines
+                $script:cursor = $script:all.Count
+                $script:p.StandardInput.WriteLine($query)
+                $deadline = [Diagnostics.Stopwatch]::StartNew()
+                $value = $null
+                do {
+                    $new = @(Get-NewLines)
+                    for ($i = 0; $i -lt $new.Count -and $null -eq $value; $i++) {
+                        if ($new[$i] -match 'Test passed, count: (\d+)') { $value = [long]$Matches[1] }
+                        elseif ($new[$i] -match 'Test passed') { $value = 1 }
+                        elseif ($new[$i] -match 'Test failed') { $value = 0 }
+                        if ($null -ne $value) { $script:cursor += $i + 1 }
+                    }
+                    if ($null -eq $value) { Start-Sleep -Milliseconds 25 }
+                } while ($null -eq $value -and $deadline.Elapsed.TotalSeconds -lt 10)
+                if ($null -eq $value) { Write-Host "  FAIL: probe $name got no reply" -ForegroundColor Red; $failures++ }
+                else {
+                    $script:log.Enqueue("[probe] $name=$value")
+                    Write-Host "  probe $name=$value"
+                }
+            }
             { $_ -in 'expect', 'expect-all', 'await', 'await-cmd' } {
                 if ($_ -in 'await', 'await-cmd') {
                     $seconds = 5

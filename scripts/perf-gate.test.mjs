@@ -152,3 +152,15 @@ test('--partial compares what a boot-only scenario measured', () => {
   const full = evaluateGate([makeSummary()], [makeSummary()]);
   assert.equal(full.rows.some((r) => r.key === 'boot_s'), false);
 });
+
+test('game-state probes fail the gate only outside the base runs plus slack', () => {
+  const withProbes = (items) => makeSummary({ probes: { items } });
+  const bases = [withProbes(400), withProbes(410), withProbes(405)];
+  // Slack is 2% of 410 = 8.2, so 418 stays within the base range and 419 leaves it.
+  assert.equal(evaluateGate(bases, [withProbes(418), withProbes(418), withProbes(418)]).ok, true);
+  const changed = evaluateGate(bases, [withProbes(419), withProbes(419), withProbes(419)]);
+  assert.equal(changed.ok, false);
+  assert.equal(changed.probes[0].status, 'DIFFERS');
+  assert.match(formatMarkdown({ ...changed, partial: true, pairs: 3 }), /BEHAVIOUR CHANGED\*\*: items/);
+  assert.equal(evaluateGate(bases, [makeSummary()]).probes[0].status, 'MISSING');
+});
