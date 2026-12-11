@@ -690,8 +690,7 @@ unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
     i32::from(
         world
             .level
-            .world_gen
-            .load()
+            .world_gen()
             .has_structure_piece_at(pos, &wanted),
     )
 }
@@ -711,8 +710,7 @@ unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name:
     i32::from(
         world
             .level
-            .world_gen
-            .load()
+            .world_gen()
             .has_structure_piece_at(pos, &[key]),
     )
 }
@@ -744,7 +742,7 @@ unsafe extern "C" fn structure_bounds_at(
     world
         .level
         .read_chunk_sync(&pos.chunk_position(), |chunk| {
-            match &**world.level.world_gen.load() {
+            match world.level.world_gen().as_ref() {
                 WorldGenerator::Noise(generator) if generator.enabled_structure_sets.is_empty() => {
                     return -2;
                 }
