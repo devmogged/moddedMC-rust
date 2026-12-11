@@ -145,6 +145,30 @@ export function compareProbes(baseSummaries, headSummaries) {
   });
 }
 
+// Bytes per minute each packet type (and each custom payload channel) sent the bots, summed over
+// bots, so a wire-traffic change can be traced to the packets that carry it. Not gated.
+function packetRates(summary) {
+  const rates = new Map();
+  for (const bot of Array.isArray(summary?.traffic) ? summary.traffic : []) {
+    if (!(bot?.seconds > 0)) continue;
+    const add = (name, bytes) => rates.set(name, (rates.get(name) ?? 0) + (bytes * 60) / bot.seconds);
+    for (const p of bot.frames_by_packet_id ?? []) add(p.packet ?? `0x${p.packet_id.toString(16)}`, p.wire_bytes);
+    for (const c of bot.custom_payload_channels ?? []) add(`custom_payload ${c.channel}`, c.wire_bytes);
+  }
+  return rates;
+}
+
+export function comparePackets(baseSummaries, headSummaries, limit = 10) {
+  const base = baseSummaries.map(packetRates);
+  const head = headSummaries.map(packetRates);
+  const names = new Set([...base, ...head].flatMap((r) => [...r.keys()]));
+  const kib = (side, name) => median(side.map((r) => (r.get(name) ?? 0) / 1024));
+  return [...names]
+    .map((name) => ({ name, base: kib(base, name), head: kib(head, name) }))
+    .sort((a, b) => Math.max(b.base, b.head) - Math.max(a.base, a.head) || a.name.localeCompare(b.name))
+    .slice(0, limit);
+}
+
 export function evaluateGate(baseSummaries, headSummaries, options = {}) {
   const maxRegressionPct = options.maxRegressionPct ?? DEFAULT_MAX_REGRESSION_PCT;
   const errors = [];
@@ -202,6 +226,7 @@ export function evaluateGate(baseSummaries, headSummaries, options = {}) {
   return {
     ok: regressions.length === 0 && errors.length === 0 && !behaviourChanged,
     probes,
+    packets: comparePackets(baseSummaries, headSummaries),
     maxRegressionPct,
     rows,
     regressions,
@@ -229,6 +254,14 @@ export function formatMarkdown(report) {
     );
   }
   lines.push('');
+  if (report.packets?.length) {
+    lines.push('| Top packets (KiB/min) | Base | PR | Delta |', '| :--- | ---: | ---: | ---: |');
+    for (const p of report.packets) {
+      const delta = p.base > 0 ? `${p.head >= p.base ? '+' : ''}${(((p.head - p.base) / p.base) * 100).toFixed(1)}%` : 'new';
+      lines.push(`| ${p.name} | ${p.base.toFixed(1)} | ${p.head.toFixed(1)} | ${delta} |`);
+    }
+    lines.push('');
+  }
   const changed = (report.probes ?? []).filter((p) => p.status !== 'SAME');
   if (report.probes?.length) {
     lines.push('| Game state | Base runs | PR runs | Status |', '| :--- | ---: | ---: | :---: |');
