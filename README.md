@@ -24,7 +24,7 @@ The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of
 | Memory in five 1x lag-machine benchmarks | 0.99 to 1.58 GB, vanilla | **234 to 314 MB** (best recorded results across engine revisions) |
 | 10,000 simultaneous TNT | 13,003 ms worst tick, earlier moddedMC | **248 ms** worst tick (52.4x faster) |
 | 8,192 active hoppers | Not measured | **2.44 to 3.20 ms/tick** (4.12 to 7.13 ms p99) |
-| Chunk generation, one full chunk | 9.996 ms, moddedMC before mmc-engine#205 | **8.745 ms** (-12.5%); noise -20.2%, biomes -28.1% |
+| Chunk generation, one full chunk | 9.996 ms, moddedMC before mmc-engine#205 | **7.281 ms** (-27.2%) after mmc-engine#205 and #214 |
 | World save size | 7.85 MB, Anvil | **757 KB** (9.65% of Anvil); lossless export, 1,697/1,697 records match |
 | Mod resource pack download | 56.2 MB, stock pack | **28.7 MB**, nothing on reconnect |
 
