@@ -42,25 +42,39 @@ pub async fn defaults(
 }
 
 /// A configured non-blank seed takes precedence over the seed saved by Pumpkin.
-pub async fn seed(dir: &Path, table: &Table) -> Option<String> {
-    if let Some(value) = table.get("seed").and_then(Value::as_str)
-        && !value.trim().is_empty()
-    {
-        return Some(value.to_owned());
-    }
+/// The world folder `pumpkin.toml` names, relative to the server folder.
+pub fn world(table: &Table) -> Option<&Path> {
     let world = Path::new(
         table
             .get("default_level_name")
             .and_then(Value::as_str)
             .unwrap_or("world"),
     );
-    if world.as_os_str().is_empty()
-        || !world
+    let plain = !world.as_os_str().is_empty()
+        && world
             .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-    {
-        return None;
+            .all(|part| matches!(part, Component::Normal(_)));
+    plain.then_some(world)
+}
+
+/// The `pumpkin.toml` table, read from a blocking context.
+pub fn read_blocking(dir: &Path) -> io::Result<Table> {
+    match fs::read_to_string(dir.join(FILE)) {
+        Ok(text) => text
+            .parse()
+            .map_err(|err| io::Error::other(format!("can't parse {FILE}: {err}"))),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Table::new()),
+        Err(err) => Err(err),
     }
+}
+
+pub async fn seed(dir: &Path, table: &Table) -> Option<String> {
+    if let Some(value) = table.get("seed").and_then(Value::as_str)
+        && !value.trim().is_empty()
+    {
+        return Some(value.to_owned());
+    }
+    let world = world(table)?;
     let folder = dir.to_owned();
     let world = world.to_owned();
     tokio::task::spawn_blocking(move || saved_seed(&folder, &world).map(|n| n.to_string()))

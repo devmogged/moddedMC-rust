@@ -7101,6 +7101,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     // Parsing the saved ids takes about 0.2 s with the full pack, so it overlaps mod loading.
     let saved_ids = std::thread::spawn(move || content::SavedIds::read(&ids));
     load_mods();
+    crate::world_mods::check_and_record(path, crate::LOADED_MODS.get().unwrap_or(&HashSet::new()))?;
     let Pending {
         mut blocks,
         player_break_outputs,

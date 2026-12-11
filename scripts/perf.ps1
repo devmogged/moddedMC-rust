@@ -258,6 +258,8 @@ $summary = [ordered]@{
         }
     })
     storage = $storage
+    probes = [ordered]@{}
 }
+foreach ($line in $lines) { if ($line -match '^\[probe\] ([\w-]+)=(\d+)$') { $summary.probes[$Matches[1]] = [long]$Matches[2] } }
 Save-Json (Join-Path $directory 'summary.json') $summary
 Write-Output (Join-Path $directory 'summary.json')
