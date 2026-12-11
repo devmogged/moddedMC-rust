@@ -115,8 +115,10 @@ client screenshot {"name":"ponder-cna-energiser-2","wait_chunks":false}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":180}
-client wait_ticks {"ticks":25}
+client wait_ticks {"ticks":105}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":468,"max_tick":484,"contains_parts":[{"block":[4,1,3],"name":"belt_gold_ingot_0","model":"minecraft:gold_ingot","active":false,"ranges":{"progress":[0.5,1.45]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":500,"max_tick":527,"contains_parts":[{"block":[3,1,3],"name":"belt_gold_ingot_0","model":"minecraft:gold_ingot","active":true,"ranges":{"progress":[1.99,2.01]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":550,"max_tick":575,"parts":[]}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screenshot {"name":"ponder-cna-energiser-3","wait_chunks":false}
 client screen_key {"key":"escape"}

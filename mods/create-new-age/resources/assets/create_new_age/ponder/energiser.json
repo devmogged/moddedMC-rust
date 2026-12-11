@@ -130,8 +130,9 @@
     {"op":"wire","from":[4,3,3],"to":[6,3,5],"material":"copper","connected":true,"curve":"catenary","max_length":16,"sections_per_block":10},
     {"op":"kinetic_speed","from":[0,0,0],"to":[6,4,6],"rpm":32},
     {"op":"idle","ticks":10},
-    {"op":"move_item","from":[5,1,3],"to":[3,1,3],"item":"minecraft:gold_ingot","dir":"down","ticks":30,"hold_ticks":50},
+    {"op":"belt_item","action":"create","id":"gold_ingot","item":"minecraft:gold_ingot","path":[[5,1,3],[4,1,3],[3,1,3]]},
     {"op":"idle","ticks":30},
+    {"op":"belt_item","action":"stall","id":"gold_ingot","stalled":true},
     {"op":"block_entity_data","from":[3,3,3],"to":[3,3,3],"data":{"SizeDelta":0.17}},
     {"op":"idle","ticks":1},
     {"op":"block_entity_data","from":[3,3,3],"to":[3,3,3],"data":{"SizeDelta":0.17}},
@@ -232,6 +233,7 @@
     {"op":"idle","ticks":1},
     {"op":"block_entity_data","from":[3,3,3],"to":[3,3,3],"data":{"SizeDelta":0.17}},
     {"op":"idle","ticks":1},
+    {"op":"belt_item","action":"remove_at","pos":[3,1,3]},
     {"op":"show_item","pos":[3,1,3],"item":"create_new_age:overcharged_gold","dir":"down"},
     {"op":"scene_particles","pos":[3.5,1.8,3.5],"particle":"minecraft:glow","velocity":[0.2,0.25,0],"count":4,"ticks":2},
     {"op":"idle","ticks":60}
