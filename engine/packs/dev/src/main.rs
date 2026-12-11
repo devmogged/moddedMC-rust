@@ -12,7 +12,7 @@ fn configure_allocator() {
     // safely bounds per-thread arena proliferation and disables dynamic mmap-threshold growth
     // so large transient boot and chunk-generation buffers return directly to the OS on drop.
     unsafe {
-        let _ = mallopt(M_ARENA_MAX, 8);
+        let _ = mallopt(M_ARENA_MAX, 4);
         let _ = mallopt(M_TRIM_THRESHOLD, 128 * 1024);
         let _ = mallopt(M_MMAP_THRESHOLD, 128 * 1024);
     }
