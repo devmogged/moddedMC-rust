@@ -420,3 +420,43 @@ impl Mod for CreateNewAge {
         1
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn shipped_ponder_language_resolves_every_scene_caption() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/assets/create_new_age");
+        let lang: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("lang/en_us.json")).unwrap())
+                .unwrap();
+        let mut scenes = 0;
+        let mut keys = std::collections::HashSet::new();
+        for entry in std::fs::read_dir(root.join("ponder")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                continue;
+            }
+            let board: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            scenes += 1;
+            for key in std::iter::once(&board["title"]).chain(
+                board["steps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|step| step.get("key")),
+            ) {
+                let key = key.as_str().unwrap();
+                assert!(
+                    lang[key].as_str().is_some_and(|text| !text.is_empty()),
+                    "missing shipped translation for {key} in {}",
+                    path.display()
+                );
+                keys.insert(key.to_owned());
+            }
+        }
+        assert_eq!(scenes, 8);
+        assert_eq!(keys.len(), 51);
+    }
+}
