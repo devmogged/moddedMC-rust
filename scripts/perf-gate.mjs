@@ -17,12 +17,17 @@ const METRICS = [
   { key: 'cpu_seconds', label: 'CPU time', unit: 's', digits: 2 },
   { key: 'steady_rss_mb', label: 'Steady RSS', unit: 'MB', digits: 1 },
   { key: 'peak_rss_mb', label: 'Peak RSS', unit: 'MB', digits: 1 },
+  // Linux-only split of steady RSS, for attribution in A/B reports; not gated.
+  { key: 'steady_anon_mb', label: 'Steady RSS anon', unit: 'MB', digits: 1, partialOnly: true },
+  { key: 'steady_file_mb', label: 'Steady RSS file', unit: 'MB', digits: 1, partialOnly: true },
   { key: 'wire_kib_per_min', label: 'Wire traffic', unit: 'KiB/min', digits: 1 },
   { key: 'storage_kib', label: 'World storage', unit: 'KiB', digits: 1 },
   // Boot rows only in --partial: boot time swings too much on CI runners to gate on.
   { key: 'boot_s', label: 'Cold boot', unit: 's', digits: 2, partialOnly: true },
   { key: 'warm_boot_s', label: 'Warm boot (2nd start)', unit: 's', digits: 2, partialOnly: true },
 ];
+
+const mib = (bytes) => (Number.isFinite(bytes) && bytes > 0 ? bytes / (1024 * 1024) : null);
 
 export function median(values) {
   const sorted = values.filter(v => Number.isFinite(v)).sort((a, b) => a - b);
@@ -98,6 +103,8 @@ export function extractMetrics(summary, label = 'summary') {
     cpu_seconds: cpuSeconds,
     steady_rss_mb: steadyRssMb,
     peak_rss_mb: peakRssMb,
+    steady_anon_mb: mib(lastWindow?.steady_anon_bytes),
+    steady_file_mb: mib(lastWindow?.steady_file_bytes),
     wire_kib_per_min: wireKibPerMin,
     storage_kib: storageKib,
     boot_s: Number.isFinite(boots[0]?.seconds) ? boots[0].seconds : null,

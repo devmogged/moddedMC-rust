@@ -116,6 +116,7 @@ function Get-WindowSummaries($samples, $clock) {
             window = ++$window; seconds = $sample.seconds; cpu_seconds = $sample.cpu_seconds; tps = $tps
             steady_rss_bytes = Get-MedianBytes $steady.rss_bytes; end_rss_bytes = $steady[-1].rss_bytes
             steady_private_bytes = Get-MedianBytes $steady.private_bytes; end_private_bytes = $steady[-1].private_bytes
+            steady_anon_bytes = Get-MedianBytes $steady.anon_bytes; steady_file_bytes = Get-MedianBytes $steady.file_bytes
         }
         $memory.Clear()
     }
