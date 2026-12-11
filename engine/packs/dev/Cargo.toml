@@ -10,7 +10,7 @@ publish = false
 perf-allocations = ["moddedmc-host/perf-allocations"]
 
 [dependencies]
-pumpkin.workspace = true
+pumpkin = { workspace = true, default-features = false }
 moddedmc-host.workspace = true
 
 [lints]
