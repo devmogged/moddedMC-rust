@@ -92,6 +92,7 @@ mod trade_compost;
 mod visibility_tags;
 mod world_lifecycle;
 mod world_mesh;
+mod world_mods;
 mod world_points;
 mod worldgen_biomes;
 mod worldgen_block_entities;
@@ -105,7 +106,7 @@ mod worldgen_structure_replacements;
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        Arc, LazyLock, Mutex, MutexGuard, Once, PoisonError, RwLock, RwLockReadGuard,
+        Arc, LazyLock, Mutex, MutexGuard, Once, OnceLock, PoisonError, RwLock, RwLockReadGuard,
         RwLockWriteGuard, Weak,
         atomic::{AtomicBool, Ordering},
     },
@@ -307,6 +308,7 @@ struct Host {
 
 static HOST: LazyLock<Host> = LazyLock::new(Host::default);
 static HAS_MODS: AtomicBool = AtomicBool::new(false);
+static LOADED_MODS: OnceLock<HashSet<String>> = OnceLock::new();
 
 // A panic elsewhere must not take the content host down with it.
 fn lock<T: ?Sized>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -324,7 +326,7 @@ pub fn load_mods() {
     static LOAD: Once = Once::new();
     LOAD.call_once(|| {
         let started = Instant::now();
-        let count = native::load_all(std::path::Path::new("mods"), |module, provider, package| {
+        let loaded = native::load_all(std::path::Path::new("mods"), |module, provider, package| {
             let eager = module.pre_world || provider;
             let index = {
                 let mut mods = lock(&HOST.mods);
@@ -344,6 +346,8 @@ pub fn load_mods() {
         worldgen_configured_features::install();
         worldgen_biomes::install();
         worldgen_procedural_structures::install();
+        let count = loaded.len();
+        let _ = LOADED_MODS.set(loaded);
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
             tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
