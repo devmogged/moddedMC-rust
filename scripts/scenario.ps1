@@ -229,6 +229,18 @@ function Get-PeakRssBytes([Diagnostics.Process]$Process) {
     return $Process.WorkingSet64
 }
 
+# Linux only: splits resident memory into anonymous (heap, stacks) and file-backed (binary, mods).
+function Get-RssSplit([Diagnostics.Process]$Process) {
+    $rollup = "/proc/$($Process.Id)/smaps_rollup"
+    if (-not $IsLinux -or -not (Test-Path -LiteralPath $rollup)) { return @{} }
+    $kb = @{}
+    foreach ($line in Get-Content -LiteralPath $rollup -ErrorAction SilentlyContinue) {
+        if ($line -match '^(Rss|Anonymous):\s+(\d+)\s+kB') { $kb[$Matches[1]] = [long]$Matches[2] }
+    }
+    if ($kb.Count -ne 2) { return @{} }
+    @{ anon_bytes = $kb.Anonymous * 1024; file_bytes = ($kb.Rss - $kb.Anonymous) * 1024 }
+}
+
 function Write-Measurement($record) {
     if ($Benchmark) {
         [IO.File]::AppendAllText($benchmarkPath, (($record | ConvertTo-Json -Compress) + "`n"))
@@ -546,7 +558,7 @@ try {
                             if ($entry.Value.HasExited) { throw "bot $($entry.Key) exited during measure" }
                         }
                         $elapsed = $window.Elapsed.TotalSeconds
-                        Write-Measurement @{ event = 'memory'; seconds = $elapsed; rss_bytes = $script:p.WorkingSet64; peak_rss_bytes = (Get-PeakRssBytes $script:p); private_bytes = $script:p.PrivateMemorySize64 }
+                        Write-Measurement (@{ event = 'memory'; seconds = $elapsed; rss_bytes = $script:p.WorkingSet64; peak_rss_bytes = (Get-PeakRssBytes $script:p); private_bytes = $script:p.PrivateMemorySize64 } + (Get-RssSplit $script:p))
                         if ($Vanilla -and $elapsed -ge $nextTickQuery) {
                             $script:p.StandardInput.WriteLine('tick query')
                             $nextTickQuery += 5
