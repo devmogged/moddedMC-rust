@@ -123,6 +123,21 @@ export function extractMetrics(summary, label = 'summary') {
   };
 }
 
+// Probes are game-state counts a scenario records after its window. Runs differ in timing, so a
+// count only differs when the head median leaves the base runs' range plus 2% (at least 1).
+export function compareProbes(baseSummaries, headSummaries) {
+  const names = new Set([...baseSummaries, ...headSummaries].flatMap((s) => Object.keys(s?.probes ?? {})));
+  return [...names].sort().map((name) => {
+    const base = baseSummaries.map((s) => s?.probes?.[name]);
+    const head = headSummaries.map((s) => s?.probes?.[name]);
+    if (![...base, ...head].every(Number.isFinite)) return { name, base, head, status: 'MISSING' };
+    const slack = Math.max(1, 0.02 * Math.max(...base.map(Math.abs)));
+    const headMedian = median(head);
+    const same = headMedian >= Math.min(...base) - slack && headMedian <= Math.max(...base) + slack;
+    return { name, base, head, status: same ? 'SAME' : 'DIFFERS' };
+  });
+}
+
 export function evaluateGate(baseSummaries, headSummaries, options = {}) {
   const maxRegressionPct = options.maxRegressionPct ?? DEFAULT_MAX_REGRESSION_PCT;
   const errors = [];
@@ -175,8 +190,11 @@ export function evaluateGate(baseSummaries, headSummaries, options = {}) {
   }
 
   if (partial && rows.length === 0) errors.push('no metric was measured by every base and head run');
+  const probes = compareProbes(baseSummaries, headSummaries);
+  const behaviourChanged = probes.some((p) => p.status !== 'SAME');
   return {
-    ok: regressions.length === 0 && errors.length === 0,
+    ok: regressions.length === 0 && errors.length === 0 && !behaviourChanged,
+    probes,
     maxRegressionPct,
     rows,
     regressions,
@@ -204,6 +222,15 @@ export function formatMarkdown(report) {
     );
   }
   lines.push('');
+  const changed = (report.probes ?? []).filter((p) => p.status !== 'SAME');
+  if (report.probes?.length) {
+    lines.push('| Game state | Base runs | PR runs | Status |', '| :--- | ---: | ---: | :---: |');
+    for (const p of report.probes) lines.push(`| ${p.name} | ${p.base.join(', ')} | ${p.head.join(', ')} | ${p.status} |`);
+    lines.push('');
+  }
+  if (changed.length > 0) {
+    lines.push(`**BEHAVIOUR CHANGED**: ${changed.map((p) => p.name).join(', ')}. A pure optimisation leaves these where the base runs put them; find out why before opening the PR.`, '');
+  }
   if (report.partial) {
     lines.push(`Result: **A/B REPORT** from ${report.pairs} interleaved pair(s): medians per side. Treat a delta smaller than the spread between pairs as noise.`);
   } else if (report.reportOnly) {
@@ -212,7 +239,7 @@ export function formatMarkdown(report) {
     lines.push('Result: **PASS** (all scenario checks passed; no metric regressed over its limit).');
   } else {
     const names = report.regressions.map(r => `${r.label} (+${r.deltaPct.toFixed(2)}%, limit +${r.limitPct.toFixed(1)}%)`).join(', ');
-    lines.push(`Result: **FAIL** — regression over its limit: ${names}.`);
+    lines.push(names ? `Result: **FAIL** — regression over its limit: ${names}.` : "Result: **FAIL**: game state changed.");
   }
   return `${lines.join('\n')}\n`;
 }
