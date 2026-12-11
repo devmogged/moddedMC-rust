@@ -687,12 +687,7 @@ unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
         .iter()
         .filter_map(|name| StructureKeys::from_name(name))
         .collect();
-    i32::from(
-        world
-            .level
-            .world_gen()
-            .has_structure_piece_at(pos, &wanted),
-    )
+    i32::from(world.level.world_gen().has_structure_piece_at(pos, &wanted))
 }
 
 unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name: Str) -> i32 {
@@ -707,12 +702,7 @@ unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name:
     if world.get_block_state_id_if_loaded(&pos).is_none() {
         return -1;
     }
-    i32::from(
-        world
-            .level
-            .world_gen()
-            .has_structure_piece_at(pos, &[key]),
-    )
+    i32::from(world.level.world_gen().has_structure_piece_at(pos, &[key]))
 }
 
 unsafe extern "C" fn structure_bounds_at(

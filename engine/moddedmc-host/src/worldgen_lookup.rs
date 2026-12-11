@@ -138,10 +138,7 @@ unsafe extern "C" fn registry_snapshot(biomes: Sink, structures: Sink) -> bool {
     {
         return false;
     }
-    let generators: Vec<_> = worlds
-        .iter()
-        .map(|world| world.level.world_gen())
-        .collect();
+    let generators: Vec<_> = worlds.iter().map(|world| world.level.world_gen()).collect();
     let names = StructureKeys::all_names();
     let Some((biome_entries, structure_entries)) = catalog_snapshot(
         worlds
