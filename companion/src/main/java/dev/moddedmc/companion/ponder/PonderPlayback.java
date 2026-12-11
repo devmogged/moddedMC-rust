@@ -259,9 +259,13 @@ final class PonderPlayback {
                     String namespace = scene.id.getNamespace();
                     Identifier texture = json.has("texture") ? Identifier.parse(json.get("texture").getAsString())
                             : Identifier.fromNamespaceAndPath(namespace, "textures/wire/" + material + ".png");
+                    PonderWire.Catenary catenary = json.has("curve") && json.get("curve").getAsString().equals("catenary")
+                            ? new PonderWire.Catenary(PonderScene.integer(json, "max_length", 16),
+                                    PonderScene.integer(json, "sections_per_block", 10))
+                            : null;
                     wires.put(id, new Wire(start, new PonderWire.Link(
                             new PonderWire.Endpoint(key(a[0], a[1], a[2]), from),
-                            new PonderWire.Endpoint(key(b[0], b[1], b[2]), to), distance, texture)));
+                            new PonderWire.Endpoint(key(b[0], b[1], b[2]), to), distance, texture, catenary)));
                 }
             }
             case "move_section", "rotate_section" -> {

@@ -72,7 +72,7 @@ open it and a schematic, then lists timed steps. Transcribe each step from the r
 | `factory_panel` | `pos`, `slot`, `facing`, `face`; action `filter`, `connect` or `count` | Factory gauge filters and ingredient links |
 | `link_effect` | `pos`, `facing`, `face` | Stock-link bulb pulse and 16-frame WiFi sprite |
 | `super_glue` | `from`, optional `to`, `ticks` | `effects.superGlue` / glue outline |
-| `wire` | `from`, `to` (blocks), `material` (`copper`/`gold`/`electrum`/`festive`), optional `from_point`/`to_point` [x,y,z] connector tips, optional `texture` (defaults to `textures/wire/<material>.png` in the scene namespace), `connected` (false removes it) | Saved links draw only when both sockets are visible, follow the same section poses as their blocks, and use 24 crossed-strip sections with the release sag. |
+| `wire` | `from`, `to` (blocks), `material` (wire texture basename), optional `from_point`/`to_point` [x,y,z] connector tips, optional `texture` (defaults to `textures/wire/<material>.png` in the scene namespace), `connected` (false removes it) | Saved links draw only when both sockets are visible, follow the same section poses as their blocks, and default to 24 crossed-strip sections. Set `curve` to `"catenary"` for sampled strips with alternating texture halves. The `max_length` and `sections_per_block` default to 16 and 10. |
 | `rotate_camera` | `degrees` | `scene.rotateCameraY` |
 | `indicator` | `pos`, `kind` (`rotation_direction` / `rotation_speed`) | `effects.rotationDirectionIndicator` / `rotationSpeedIndicator` |
 
