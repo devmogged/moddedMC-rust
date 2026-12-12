@@ -11,7 +11,7 @@ use tempfile::NamedTempFile;
 
 use super::{Pack, hex};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Archive {
     inputs: [u8; 32],
     pub sha1: [u8; 20],

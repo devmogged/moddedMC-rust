@@ -21,13 +21,13 @@ use tracing::{
 };
 
 use super::{
-    ASSET_ROOTS, BlockAssets, FluidAssets, ItemAssets, ModelId, OverlayModel, OverlaySelector,
-    PoisonError, StaticBody, archive::Archive, hex,
+    ASSET_ROOTS, BlockAssets, CatalogFiles, FluidAssets, ItemAssets, ModelId, OverlayModel,
+    OverlaySelector, PoisonError, StaticBody, archive::Archive, hex,
 };
 use crate::content_walls::WallSelector;
 
 const PREFIX: &str = "resource-pack-snapshot-";
-const MAGIC: &[u8; 8] = b"mmcpack3";
+const MAGIC: &[u8; 8] = b"mmcpack4";
 const MAX_SNAPSHOT: u64 = 256 * 1024 * 1024;
 
 /// What a pack build produced besides the archive bytes.
@@ -35,6 +35,7 @@ pub(super) struct Restored {
     pub archive: Archive,
     pub display_models: HashMap<u32, OverlayModel>,
     pub visibility_tags: BTreeSet<String>,
+    pub catalog: Option<CatalogFiles>,
     pub warnings: Vec<String>,
 }
 
@@ -59,15 +60,13 @@ pub(super) fn key(
     use fmt::Write as _;
     let mut digest = DigestWriter(Sha256::new());
     digest.0.update(MAGIC);
-    // The full pack has about 244k states, so entries are hashed in parallel.
-    let entries: Vec<[u8; 32]> = blocks
-        .par_iter()
-        .map(debug_digest)
-        .chain(items.par_iter().map(debug_digest))
-        .chain(fluids.par_iter().map(debug_digest))
-        .collect();
+    // The full pack has about 244k states, so chunks are hashed in parallel into a reusable buffer
+    // to avoid per-token Sha256::update overhead inside fmt::Debug.
+    let block_chunks = debug_chunk_digests(blocks);
+    let item_chunks = debug_chunk_digests(items);
+    let fluid_chunks = debug_chunk_digests(fluids);
     let _ = writeln!(digest, "{} {} {}", blocks.len(), items.len(), fluids.len());
-    for entry in &entries {
+    for entry in block_chunks.iter().chain(&item_chunks).chain(&fluid_chunks) {
         digest.0.update(entry);
     }
     if let Ok(exe) = std::env::current_exe() {
@@ -122,11 +121,24 @@ pub(super) fn key(
     hex(&digest.0.finalize())
 }
 
-fn debug_digest(value: &impl fmt::Debug) -> [u8; 32] {
+fn debug_chunk_digests<T: fmt::Debug + Sync>(values: &[T]) -> Vec<[u8; 32]> {
     use fmt::Write as _;
-    let mut digest = DigestWriter(Sha256::new());
-    let _ = write!(digest, "{value:?}");
-    digest.0.finalize().into()
+    values
+        .par_chunks(32)
+        .map_init(
+            || String::with_capacity(4096),
+            |buf, chunk| {
+                let mut sha = Sha256::new();
+                for value in chunk {
+                    buf.clear();
+                    let _ = write!(buf, "{value:?}");
+                    sha.update((buf.len() as u64).to_le_bytes());
+                    sha.update(buf.as_bytes());
+                }
+                sha.finalize().into()
+            },
+        )
+        .collect()
 }
 
 fn identity(digest: &mut DigestWriter, path: &Path) {
@@ -263,11 +275,16 @@ pub(super) fn load(cache: &Path, key: &str) -> Option<Restored> {
     };
     let (intact, decoded) = rayon::join(intact, || decode(input));
     intact?;
-    let (display_models, warnings) = decoded?;
+    let Decoded {
+        display_models,
+        catalog,
+        warnings,
+    } = decoded?;
     Some(Restored {
         archive,
         display_models,
         visibility_tags,
+        catalog,
         warnings,
     })
 }
@@ -279,11 +296,12 @@ pub(super) fn save(
     archive: &Archive,
     display_models: &HashMap<u32, OverlayModel>,
     visibility_tags: &BTreeSet<String>,
+    catalog: Option<&CatalogFiles>,
     warnings: &[String],
 ) {
     let name = file_name(key);
     let write = || -> io::Result<()> {
-        let bytes = encode(archive, display_models, visibility_tags, warnings)?;
+        let bytes = encode(archive, display_models, visibility_tags, catalog, warnings)?;
         let mut temp = NamedTempFile::new_in(cache)?;
         temp.write_all(&bytes)?;
         temp.persist(cache.join(&name))
@@ -326,11 +344,24 @@ fn encode(
     archive: &Archive,
     display_models: &HashMap<u32, OverlayModel>,
     visibility_tags: &BTreeSet<String>,
+    catalog: Option<&CatalogFiles>,
     warnings: &[String],
 ) -> io::Result<Vec<u8>> {
     let mut out = MAGIC.to_vec();
     put_bytes(&mut out, &serde_json::to_vec(archive)?)?;
     put_bytes(&mut out, &serde_json::to_vec(visibility_tags)?)?;
+    match catalog {
+        Some((manifest, blob_paths)) => {
+            out.push(1);
+            put_bytes(&mut out, manifest)?;
+            put_len(&mut out, blob_paths.len())?;
+            for (hash, path) in blob_paths {
+                put_bytes(&mut out, hash.as_bytes())?;
+                put_bytes(&mut out, path.as_bytes())?;
+            }
+        }
+        None => out.push(0),
+    }
     put_len(&mut out, warnings.len())?;
     for warning in warnings {
         put_bytes(&mut out, warning.as_bytes())?;
@@ -407,8 +438,29 @@ fn intern<'a>(
 
 const RECORD: usize = 4 + 2 + 4 + 16 + 8 + 4 + 16;
 
+struct Decoded {
+    display_models: HashMap<u32, OverlayModel>,
+    catalog: Option<CatalogFiles>,
+    warnings: Vec<String>,
+}
+
 /// Decodes what follows the archive index.
-fn decode(mut input: Input<'_>) -> Option<(HashMap<u32, OverlayModel>, Vec<String>)> {
+fn decode(mut input: Input<'_>) -> Option<Decoded> {
+    let catalog = match input.take(1)?[0] {
+        0 => None,
+        1 => {
+            let manifest = input.bytes()?.to_vec();
+            let blob_count = input.len(8)?;
+            let mut blob_paths = HashMap::with_capacity(blob_count);
+            for _ in 0..blob_count {
+                let hash: Box<str> = std::str::from_utf8(input.bytes()?).ok()?.into();
+                let path: Box<str> = std::str::from_utf8(input.bytes()?).ok()?.into();
+                blob_paths.insert(hash, path);
+            }
+            Some((manifest, blob_paths))
+        }
+        _ => return None,
+    };
     let warnings = (0..input.len(4)?)
         .map(|_| String::from_utf8(input.bytes()?.to_vec()).ok())
         .collect::<Option<Vec<_>>>()?;
@@ -459,7 +511,11 @@ fn decode(mut input: Input<'_>) -> Option<(HashMap<u32, OverlayModel>, Vec<Strin
             },
         );
     }
-    input.0.is_empty().then_some((display_models, warnings))
+    input.0.is_empty().then_some(Decoded {
+        display_models,
+        catalog,
+        warnings,
+    })
 }
 
 fn put_len(out: &mut Vec<u8>, len: usize) -> io::Result<()> {

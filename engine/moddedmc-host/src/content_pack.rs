@@ -357,6 +357,7 @@ impl serde::Serialize for ModelId {
     }
 }
 
+#[derive(Clone)]
 pub struct OverlayModel {
     pub id: ModelId,
     pub orientation: [f32; 4],
@@ -377,6 +378,7 @@ pub enum OverlaySelector {
     Multipart(u64),
 }
 
+#[derive(Clone)]
 pub struct StaticBody {
     pub id: ModelId,
     pub orientation: [f32; 4],
@@ -945,7 +947,7 @@ fn restore(restored: snapshot::Restored, started: Instant) -> PackOutput {
         reused: true,
         display_models: restored.display_models,
         visibility_tags: restored.visibility_tags,
-        catalog: None,
+        catalog: restored.catalog,
         preparation: started.elapsed(),
         build: Duration::ZERO,
         archive: Duration::ZERO,
@@ -1001,17 +1003,40 @@ fn build_and_snapshot(
         snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256)));
     let catalog = catalog?;
     warnings.extend(catalog_warnings);
-    // A pack small enough for the companion catalog rebuilds quickly and needs its files, so
-    // only larger packs are snapshotted.
-    if catalog.is_none() {
-        snapshot::save(
-            cache,
-            snapshot_key,
-            &resource,
-            &display_models,
-            &visibility_tags,
-            &warnings,
-        );
+    #[cfg(test)]
+    snapshot::save(
+        cache,
+        snapshot_key,
+        &resource,
+        &display_models,
+        &visibility_tags,
+        catalog.as_ref(),
+        &warnings,
+    );
+    #[cfg(not(test))]
+    {
+        let cache = cache.to_path_buf();
+        let snapshot_key = snapshot_key.to_string();
+        let resource = resource.clone();
+        let display_models = display_models.clone();
+        let visibility_tags = visibility_tags.clone();
+        let catalog = catalog.clone();
+        if let Err(err) = std::thread::Builder::new()
+            .name("pack-snapshot-save".into())
+            .spawn(move || {
+                snapshot::save(
+                    &cache,
+                    &snapshot_key,
+                    &resource,
+                    &display_models,
+                    &visibility_tags,
+                    catalog.as_ref(),
+                    &warnings,
+                );
+            })
+        {
+            tracing::warn!("moddedmc: cannot spawn resource pack snapshot thread: {err}");
+        }
     }
     Ok(Some(PackOutput {
         resource,
