@@ -1,0 +1,23 @@
+# Quark 4.1-490 HorsesSwimModule. Isolate vertical displacement from swimming AI and gravity.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-thatch/disabled.json quark/horses-swim.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd fill 3000 301 3000 3015 305 3015 minecraft:water
+cmd fill 3000 301 3009 3006 301 3015 minecraft:stone
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:horse 3003.5 302 3003.5 {NoAI:1b,NoGravity:1b,Tags:["deep"],Passengers:[{id:"minecraft:chicken",NoAI:1b}]}
+cmd tick step 15
+wait 2
+await-cmd 5 entity data: 302d$ && data get entity @e[tag=deep,limit=1] Pos[1]
+bot quit
+stop
