@@ -7412,6 +7412,22 @@ pub type SpawnCheckFn = unsafe extern "C" fn(world: WorldRef, check: *const Spaw
 /// Size of the mobs table before `on_death` was appended.
 pub const MOBS_V1_BASE_SIZE: usize = std::mem::offset_of!(MobsV1, on_death);
 
+pub const EQUINE_SWIMMING: &str = "moddedmc:equine_swimming";
+
+/// Register vertical movement for occupied equines in deep water.
+#[repr(C)]
+pub struct EquineSwimmingV1 {
+    pub size: usize,
+    pub set_lift: unsafe extern "C" fn(Reg, f64) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(EquineSwimmingV1, size) == 0);
+    assert!(std::mem::offset_of!(EquineSwimmingV1, set_lift) == word);
+    assert!(size_of::<EquineSwimmingV1>() == 2 * word);
+};
+
 pub const MOB_DEATH_RULES: &str = "moddedmc:mob_death_rules";
 
 /// Opt in to native summoner death and villager infection policies.
