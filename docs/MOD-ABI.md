@@ -800,6 +800,12 @@ direction. It grows to `end_size` during `lifetime` and fades over the last
 and drag growth, the age after which collision starts, and the RGB color and
 rate of the color transition.
 
+An upright sprite in `particles.json` stays at its emission point and turns with
+camera yaw only. Set `upright_bounds` to its positive width and height in blocks
+(up to 64), `lifetime` in ticks and equal `start_size` and `end_size` for the
+quad half-width. Omit motion, fade and flat options. It uses full block light,
+no sky light and a translucent, unfaded frame selected before each age increment.
+
 A display model can declare a positional loop under `loop_sound` in `assets/<namespace>/moddedmc/rigs/<model>.json`. A model in `display_parts.json` may include `loop_sound` alongside its `model` field. The descriptor takes a sound `id`, `volume`, `pitch`, and optional `fade_in_ticks` and `initial_volume`. An item display with `moddedmc:loop_full_volume` in its custom data starts at full volume when a client first tracks it. The loop stops when the model is removed or replaced.
 
 Pane multipart models may use boolean or string connection conditions. For overlays inheriting vanilla geometry, provide the matching Java client jar alongside the mod jars in `MODDEDMC_ASSET_JARS` (platform path separator) or as `cache/minecraft-26.3.jar`. The host checks the client protocol version and derives rotated elements from the installed templates. Native pane connectivity follows the registered physical pane state set, not a glass or bars recipe tag.
