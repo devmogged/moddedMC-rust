@@ -100,7 +100,7 @@ Cool ink surfaces and slate rules carry the structure. Warm brass marks primary 
 
 ## Colors
 
-Color keys in the frontmatter match CSS custom properties in [the stylesheet](app/src/styles.css) with a `--` prefix.
+Color keys in the frontmatter match CSS custom properties in [the stylesheet](app/src/theme.css) with a `--` prefix.
 
 | Role | Tokens and use |
 | --- | --- |

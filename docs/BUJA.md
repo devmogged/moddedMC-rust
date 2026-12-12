@@ -88,7 +88,7 @@ port: 33, vanilla: 6, client: 8, library: 14, datapack: 4 (65 JARs).
 
 ## Source audit follow-ups
 
-- Confirm the server install above is the intended buja pack. The directory is named `buja_server` and is referenced by `mods/create/README.md`, but the owner needs to confirm the pack snapshot and whether mods live in another launcher instance too.
+- Confirm the server install above is the intended buja pack. Check `buja_server` and any other launcher instances for missing mods.
 - Check the actual license headers for every mod before copying code, data or art. For ARR or unclear licenses, port observable behavior from legally accessible source and use local original-jar assets; never commit the original textures/sounds/models.
 - Verify the identities of the 11 name/mod-ID-matched Modrinth entries against their official authors and CurseForge listings when that mod is selected for porting. Modrinth project history may not include newer CurseForge-only releases.
 - Some JAR manifests declare dependencies not present as loose JARs (for instance, Create references Flywheel/Ponder and some addons reference extra libraries). Check JarJar or packaged dependencies rather than assuming missing required mods.

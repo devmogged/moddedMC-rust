@@ -1,8 +1,6 @@
 # Mechanics checklist
 
-The mechanics bar on the [progress chart](../README.md#progress) counts the ticked boxes under each port. A port turns green (done) on its own once every box here is ticked and the chart's content bar is full. Tick a box only when the mechanic is on `main` and its scenarios pass; add a box when you find a mechanic the list is missing. Each heading must match the port's name in `docs/BACKLOG.md`.
-
-First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct your port's list.
+The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-rust/#progress) counts the ticked boxes under each port. A port turns green (done) on its own once every box here is ticked and the chart's content bar is full. Tick a box only when the mechanic is on `main` and its scenarios pass; add a box when you find a mechanic the list is missing. Each heading must match the port's name in `docs/BACKLOG.md`.
 
 ## Alex's Caves
 - [x] Magnetic Caves generation: Galena strata, Galena Iron Ore, Neodymium deposits, Metal Swarf

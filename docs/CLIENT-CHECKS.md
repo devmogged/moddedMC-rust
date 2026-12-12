@@ -118,7 +118,7 @@ geometry; the fallback item-model warnings are tracked in #1936.
 - **[review]** Repeat with a running Draconic Crucible in a separate Saints Dragons world. Confirm that its inputs, active recipe, display and resulting items survive restart. Test an independent Create kinetic add-on for stress, rotation and axis changes across restart.
 - **[auto]** Open an unmodified existing vanilla world and an existing native-mod world without reseeding. Check that old blocks and properties are unchanged and that newly placed blocks persist normally.
 
-Automated stock-protocol checks have passed for a live Create wall world (runtime IDs 425,982–454,040), a Saints Dragons Crucible world (425,982–426,029) and a separate native kinetic add-on (425,982–454,045), including restart, as described in [STATE-IDS.md](STATE-IDS.md). The packet regression checks carrier projection explicitly. These bot and codec checks are not a visual inspection with the official client; the manual appearance and frame-timing checks above remain distinct. Combined Create/New Age startup is also constrained by the independent finite vanilla model-carrier allocator, not the runtime ID width.
+Automated stock-protocol checks have passed for a live Create wall world (runtime IDs 425,982–454,040), a Saints Dragons Crucible world (425,982–426,029) and a separate native kinetic add-on (425,982–454,045), including restart, as described in [STATE-IDS.md](https://github.com/devmogged/moddedMC-rust/blob/775113bd1f91d048b1f580647cab7483f46c5588/docs/STATE-IDS.md). The packet regression checks carrier projection explicitly. These bot and codec checks are not a visual inspection with the official client; the manual appearance and frame-timing checks above remain distinct. Combined Create/New Age startup is also constrained by the independent finite vanilla model-carrier allocator, not the runtime ID width.
 
 The [wide-state wall client scenario](../tests/client/create/wide-state-wall.txt) passed all 60 steps on 2026-12-04. The real 26.3 client loaded the required pack, resolved the exact Cut Andesite Wall display model before and after survival waterlogging, returned from outside tracking range, and resolved the model again after restart and reconnect. The server asserted the mixed wall/slab/pane states and exactly one custom display after waterlogging. All three framebuffer captures were inspected: the tall textured wall and its vanilla neighbors, water flowing from the low wall, and the retained waterlogged wall after restart; the render-error assertion passed. This covers the wall subset, not the remaining Crucible/add-on, existing-world, collision/drop or reference appearance comparisons.
 
@@ -1013,7 +1013,7 @@ the current port still uses the documented server-menu fallback in
   passed 98 checks on the 26.3 companion. It checks signed motor speed,
   extension step conversion, street-light settings, and persistence after restart.
 
-All checks below are **pending owner real-client verification**. Native runtime and restart evidence is in [create-addons.md](ws/create-addons.md); a bot receiving packets does not prove rendering or audible playback. Compare against the exact NeoForge 1.2.0 release with Create 6.0.10. Report failures to [#68](https://github.com/devmogged/moddedMC-rust/issues/68), linking the follow-up issue when known.
+All checks below are **pending owner real-client verification**. Native runtime and restart evidence is in [create-addons.md](https://github.com/devmogged/moddedMC-rust/blob/775113bd1f91d048b1f580647cab7483f46c5588/docs/ws/create-addons.md); a bot receiving packets does not prove rendering or audible playback. Compare against the exact NeoForge 1.2.0 release with Create 6.0.10. Report failures to [#68](https://github.com/devmogged/moddedMC-rust/issues/68), linking the follow-up issue when known.
 
 ### Setup, content and survival
 - [ ] **[review]** Start a combined server with the exact original Create and New Age JAR paths in MODDEDMC_ASSET_JARS (platform path separator); join on official Java 26.3 with the companion and accept the pack. Expect a successful handshake, no placeholder assets, all 36 blocks and 18 standalone items visible, correct names, icons, tooltips and textures, and no carrier-model leaks. Compare the inventory and placed appearance to NeoForge.
@@ -1333,7 +1333,7 @@ with both submitted vertex arrays unchanged across restart and selective
 festive lamp removal. Inspected frames show the copper,
 gold and electrum strips joining the actual connector tips and the seven
 festive bulbs after restart, without render errors. See the [release
-ledger](ws/createaddition-1.7.2.md) for exact artifacts and reports.
+ledger](https://github.com/devmogged/moddedMC-rust/blob/775113bd1f91d048b1f580647cab7483f46c5588/docs/ws/createaddition-1.7.2.md) for exact artifacts and reports.
 This evidence is against the tested integration; both PRs are now merged.
 The [contraption wire scenario](../tests/client/createaddition-wire-contraption.txt)
 passes 56/56 steps with real spool input, quarter-turn settlement and
@@ -1372,7 +1372,7 @@ shafts and portable interface extension. The earlier full integration
 `70c30e7608` passed 1,467/1,467 steps across all ten fixtures, including
 all ten render-diagnostic assertions and all 53 placed-world mesh
 observations. Exact artifact/report hashes and the resolved wait-deadline
-failure are recorded in the [release ledger](ws/createaddition-1.7.2.md).
+failure are recorded in the [release ledger](https://github.com/devmogged/moddedMC-rust/blob/775113bd1f91d048b1f580647cab7483f46c5588/docs/ws/createaddition-1.7.2.md).
 After the recipe-book and testkit platform changes, integration `730f37a269`
 plus test-only `122a4d7dbf` passed a fresh 853/853 steps: 220 animations,
 86 connector phases, 85 placed vertical/diagonal wire and 462 full playback.
@@ -1390,7 +1390,7 @@ The independent pose checker passes 14 frames and 63 parts. Both native
 wire fixtures passed uncached. Inspected copper, gold, electrum, festive,
 shearing, relay, vertical/diagonal, and Ponder frames confirm their
 respective visible results. Exact merged-main artifact/report hashes are
-recorded in the [release ledger](ws/createaddition-1.7.2.md#merged-main-acceptance--2026-12-10).
+recorded in the [release ledger](https://github.com/devmogged/moddedMC-rust/blob/775113bd1f91d048b1f580647cab7483f46c5588/docs/ws/createaddition-1.7.2.md#merged-main-acceptance--2026-12-10).
 This completes the placed-wire and Ponder acceptance in #67; moving
 contraption geometry (#1575) and optional integrations (#2751) are separate.
 
@@ -1663,7 +1663,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## Polymorph 1.1.0+1.21.1 (#63)
 
-- **[auto]** [Polymorph recipe button](../tests/client/polymorph-recipe-button.txt) drives the companion button in the 2×2 grid, crafting table, Crafter, smithing table and three furnace types. It checks the result-slot placement with the recipe book open, recipe IDs for visually identical outputs, selection, and Escape. The recipe-browser adapters still need loaded-client transfer runs. See [PARITY.md](../mods/polymorph/PARITY.md).
+- **[auto]** [Polymorph recipe button](../tests/client/polymorph-recipe-button.txt) drives the companion button in the 2×2 grid, crafting table, Crafter, smithing table and three furnace types. It checks the result-slot placement with the recipe book open, recipe IDs for visually identical outputs, selection, and Escape. The recipe-browser adapters still need loaded-client transfer runs. See [PARITY.md](https://github.com/devmogged/moddedMC-rust/blob/775113bd1f91d048b1f580647cab7483f46c5588/mods/polymorph/PARITY.md).
 
 - **[review]** CEI hopper/dropper input: test a stopped drain with a side hopper containing three XP nuggets and a hopper below; verify one held, two retained, restart, counter-rotate, verify 9 mB, then test a refused bottom dropper and successful side dropper (12 mB total). Bot verified inventory and fluid persistence; compare the original machine item rendering and feedback in the official client.
 - **[review]** CEI drain direct output: block both exits with occupied depots, polish one quartz, restart, clear the output-side depot with empty hand, confirm one polished quartz transfers without an item entity, then restart again. Bot verified this and free-air regressions; compare moving-item rendering, funnel/belt transfers and sound with the release in the official client.

@@ -1,12 +1,12 @@
 # Rust mod ports
 
-Every port ships as a `.mmc` in the server's `mods/` folder. Add or remove the file and restart. A pack contains the same stock server binary for its target, plus its own set of mod files.
+Every port ships as a `.mmc` in the server's `mods/` folder. Follow the [world safety rules](MOD-ABI.md#for-server-owners) when removing a mod.
 
 ## Build a port
 
-Port the mod's **latest release**, whatever loader or Minecraft version it targets, and check which one that is on Modrinth or CurseForge before you start. Take behaviour, data and assets from that release, never from an older copy such as a jar in a local modpack. Record the version in the crate's `description`.
+Check the **latest release** across loaders and Minecraft versions with `python scripts/port-progress.py --check-releases <crate>` on Modrinth or check CurseForge directly. Verify ambiguous pins by release ID. Use only that release’s behavior, data and permitted assets. Record its version in the crate’s `description`.
 
-Run `scripts/new-mod.ps1 -Id <id>`. It creates `mods/<id>`, a crate that already builds and runs: one block with its model, texture, recipe, loot table and mineable tag, and `tests/scenarios/<id>.txt`, which checks it on a fresh server. [Create](../mods/create) and [Chunky](../mods/chunky) show larger mods. The SDK is in [api](../api), and its C tables are defined in [MOD-ABI.md](MOD-ABI.md).
+`scripts/new-mod.ps1 -Id <id>` creates `mods/<id>` with one block, model, texture, recipe, loot table and tool tag. Run `tests/scenarios/<id>.txt` on a fresh server. See [Create](../mods/create), [Chunky](../mods/chunky), the [SDK](../api) and its [C tables](MOD-ABI.md).
 
 1. Require the named interface versions the port uses in `Mod::start`. A server that lacks a required version logs its name and skips the mod before worlds load.
 2. Keep mechanics in the mod. Create owns its kinetic networks, and each boss or dragon mod owns its AI. The host exposes operations the engine can perform safely. Plan new operations in [INTERFACES-PLAN.md](INTERFACES-PLAN.md).
@@ -31,8 +31,8 @@ Read the original's source next to this table. Keep its ids, block state propert
 | Recipes, loot tables and tags | Copy `data/` unchanged (step 3 above). |
 | Brigadier commands | `moddedmc:commands`. |
 | Server stopping and save hooks | `moddedmc:lifecycle`. |
-| Client-only code (renderers, screens, key binds) | Not ported. The server sends models and textures in its resource pack. |
-| Entities, menus, worldgen, recipes, packets | See the capability audit in [HOST-GAPS.md](HOST-GAPS.md). |
+| Client-only code (renderers, screens, key binds) | The [companion](COMPANION.md) reads server-supplied definitions and assets. |
+| Entities, menus, worldgen, recipes, packets | See the [interface index](MOD-ABI.md#interface-index). |
 
 A new mechanic may need a server release that adds a generic engine hook and a named interface. Existing mods use the versions they were built against. This model gives up direct engine access and cross-mod compiler optimization.
 
