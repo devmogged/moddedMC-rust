@@ -52,7 +52,17 @@ public final class PonderWireProbe {
         if (expected.has("links") && !matchesList(frame.getAsJsonArray("links"), expected.getAsJsonArray("links"), true, PonderWireProbe::matchesLink)) return false;
         if (expected.has("parts") && !matchesList(frame.getAsJsonArray("parts"), expected.getAsJsonArray("parts"), true, PonderWireProbe::matchesPart)) return false;
         if (expected.has("contains_parts") && !matchesList(frame.getAsJsonArray("parts"), expected.getAsJsonArray("contains_parts"), false, PonderWireProbe::matchesPart)) return false;
-        if (expected.has("effects") && !matchesList(frame.getAsJsonArray("effects"), expected.getAsJsonArray("effects"), true, PonderWireProbe::matchesFields)) return false;
+        if (expected.has("effects")) {
+            var actual = frame.getAsJsonArray("effects");
+            if (expected.has("effect_kinds")) {
+                var kinds = expected.getAsJsonArray("effect_kinds").asList();
+                var filtered = new JsonArray();
+                for (var effect : actual)
+                    if (kinds.contains(effect.getAsJsonObject().get("kind"))) filtered.add(effect);
+                actual = filtered;
+            }
+            if (!matchesList(actual, expected.getAsJsonArray("effects"), true, PonderWireProbe::matchesFields)) return false;
+        }
         return expected.has("links") || expected.has("parts") || expected.has("contains_parts") || expected.has("effects");
     }
 

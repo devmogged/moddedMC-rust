@@ -118,6 +118,7 @@ final class PonderPlayback {
     final List<Indicator> indicators = new ArrayList<>();
     final Map<String, Wire> wires = new LinkedHashMap<>();
     final PonderActors actors = new PonderActors();
+    final PonderSceneEffects effects = new PonderSceneEffects(this);
     int tick;
     private int next;
     private int outlineSerial;
@@ -151,6 +152,7 @@ final class PonderPlayback {
             if (live.cuboid != null) live.cuboid.tick();
             if (live.animation != null && live.animation.ticksBeforeInstructions()) live.animation.tick();
         }
+        effects.tick(tick);
         while (next < scene.steps.size() && scene.steps.get(next).start() <= tick) {
             var step = scene.steps.get(next++);
             try {
@@ -166,6 +168,7 @@ final class PonderPlayback {
             if (live.animation != null && !live.animation.ticksBeforeInstructions()) live.animation.tick();
         }
         actors.tick(blocks);
+        effects.emit(tick);
         if (cameraStart != Integer.MIN_VALUE) {
             float progress = Math.min(1, (tick + 1 - cameraStart) / (float) CAMERA_TICKS);
             cameraYaw = Mth.lerp(ease(progress), cameraFrom, cameraTo);
@@ -175,6 +178,8 @@ final class PonderPlayback {
 
     private void apply(int start, String op, JsonObject json) {
         switch (op) {
+            case "scene_entity" -> effects.entity(json);
+            case "scene_particles" -> effects.emitter(json, start);
             case "show_base_plate" -> {
                 int[] plate = scene.basePlate;
                 for (Live live : select(plate[0], 0, plate[1], plate[0] + plate[2] - 1, 0, plate[1] + plate[2] - 1)) {

@@ -48,15 +48,15 @@ client key_press {"mapping":"key.forward","phase":"release","ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
 client screen_key {"key":"key.keyboard.r"}
 client wait_ticks {"ticks":270,"timeout_ms":60000}
-client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":270,"max_tick":295,"effects":[]}
-client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":308,"max_tick":319,"effects":[{"kind":"cuboid","block":[3,3,5],"center":[3.5,2.45,5.5],"argb":3362035400,"ranges":{"value":[0.29,0.55]}}]}
-client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":336,"max_tick":347,"effects":[{"kind":"cuboid","block":[3,3,5],"center":[3.5,2.45,5.5],"argb":3362035400,"ranges":{"value":[0.85,1.11]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":270,"max_tick":295,"effect_kinds":["cuboid"],"effects":[]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":308,"max_tick":319,"effect_kinds":["cuboid"],"effects":[{"kind":"cuboid","block":[3,3,5],"center":[3.5,2.45,5.5],"argb":3362035400,"ranges":{"value":[0.29,0.55]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":336,"max_tick":347,"effect_kinds":["cuboid"],"effects":[{"kind":"cuboid","block":[3,3,5],"center":[3.5,2.45,5.5],"argb":3362035400,"ranges":{"value":[0.85,1.11]}}]}
 client screenshot {"name":"ponder-cna-energiser-depot-beam","wait_chunks":false}
-client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":353,"max_tick":357,"effects":[{"kind":"cuboid","block":[3,3,5],"center":[3.5,2.45,5.5],"argb":3362035400,"ranges":{"value":[0.05,0.8]}}]}
-client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":361,"max_tick":375,"effects":[]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":353,"max_tick":357,"effect_kinds":["cuboid"],"effects":[{"kind":"cuboid","block":[3,3,5],"center":[3.5,2.45,5.5],"argb":3362035400,"ranges":{"value":[0.05,0.8]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":361,"max_tick":375,"effect_kinds":["cuboid"],"effects":[]}
 client wait_ticks {"ticks":125,"timeout_ms":60000}
-client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":505,"max_tick":532,"effects":[{"kind":"cuboid","block":[3,3,3],"center":[3.5,2.45,3.5],"argb":3362035400,"ranges":{"value":[0.4,1.05]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":505,"max_tick":532,"effect_kinds":["cuboid"],"effects":[{"kind":"cuboid","block":[3,3,3],"center":[3.5,2.45,3.5],"argb":3362035400,"ranges":{"value":[0.4,1.05]}}]}
 client screenshot {"name":"ponder-cna-energiser-belt-beam","wait_chunks":false}
-client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":550,"max_tick":570,"effects":[]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":550,"max_tick":570,"effect_kinds":["cuboid"],"effects":[]}
 client assert_no_render_errors
 stop

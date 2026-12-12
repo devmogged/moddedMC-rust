@@ -212,9 +212,11 @@ final class PonderScreen extends Screen {
             var highlight = slot.sample(time);
             if (highlight != null) filterHighlights.add(highlight);
         }
-        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, links,
-                cuboids, filterHighlights, DEFAULT_PITCH + dragPitch,
-                DEFAULT_YAW + playback.cameraYaw + dragYaw, center);
+        float pitch = DEFAULT_PITCH + dragPitch;
+        float yaw = DEFAULT_YAW + playback.cameraYaw + dragYaw;
+        var effects = playback.effects.frame(playback.tick - 1, partial, pitch, yaw);
+        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines,
+                items, wires, links, cuboids, filterHighlights, effects, pitch, yaw, center);
     }
 
     /** GUI position of a scene point, matching {@link PonderRenderer#transform}. */
