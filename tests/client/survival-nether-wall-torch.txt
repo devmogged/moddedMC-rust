@@ -1,0 +1,47 @@
+# Reconstruct the second east-face target in #3131 without copying a player save.
+seed 12345
+area 0 80 0 4 85 4
+properties gamemode=survival
+properties save-player-data=true
+properties simulation-distance=4
+properties view-distance=5
+gamerules deterministic
+start
+cmd execute in minecraft:the_nether run forceload add -846 -594 -837 -586
+cmd execute in minecraft:the_nether run gamerule minecraft:spawn_mobs false
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.8 with minecraft:torch 4
+tick 80
+cmd execute in minecraft:the_nether run fill -846 79 -594 -837 84 -586 minecraft:netherrack
+cmd execute in minecraft:the_nether run fill -841 80 -593 -838 83 -587 minecraft:air
+cmd execute in minecraft:the_nether run tp TestClient -840.4924175393721 80 -589.5870862718109
+tick 40
+client wait_chunks
+client wait_position {"pos":[-840.4924175393721,80,-589.5870862718109],"tolerance":0.4}
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+cmd execute in minecraft:the_nether if block -842 81 -591 minecraft:netherrack if block -841 81 -591 minecraft:air
+expect ^Test passed
+client hotbar_select {"slot":8}
+client look_at {"pos":[-841.01,81.5,-590.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-842,81,-591]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 10 use {"ticks":1}
+client-step 40 wait_ticks {"ticks":30}
+cmd execute in minecraft:the_nether if block -841 81 -591 minecraft:wall_torch[facing=east]
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:8b}].count
+expect following entity data: 3$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute in minecraft:the_nether if block -841 81 -591 minecraft:wall_torch[facing=east]
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:8b}].count
+expect following entity data: 3$
+client assert_no_render_errors
+stop
