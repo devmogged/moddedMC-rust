@@ -1,0 +1,29 @@
+# Creative feeding always succeeds. Verify the resulting state, sound and advancement.
+seed 1512
+area -8 145 -8 8 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+cmd summon minecraft:cow 0.5 150 0.5 {NoAI:1b,Age:-1000,UUID:[I;0,0,0,1521]}
+cmd item replace entity TestClient hotbar.0 with minecraft:poisonous_potato 2
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-0000000005f1","face":null}}
+client-step 10 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:cow,nbt={RetainJuvenile:1b,Age:-24000}]
+expect Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,advancements={quark:content/poison_baby=true}]
+expect Test passed\. Count: 1$
+cmd clear TestClient minecraft:poisonous_potato 0
+expect Found 2 matching
+client assert_sound {"id":"minecraft:entity.generic.eat","since_tick":0}
+client assert_no_render_errors
+stop

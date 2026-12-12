@@ -1,0 +1,27 @@
+# An ordinary poisonous potato has no effect with the module disabled.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-thatch/disabled.json quark/poison-potato-usage.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd tp tester 3008.5 301 3008.5
+cmd gamemode survival tester
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:cow 3008.5 301 3010.5 {Age:-100,Tags:["calf"],NoAI:1b,PersistenceRequired:1b}
+cmd item replace entity tester hotbar.0 with minecraft:poisonous_potato 5
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:poisonous_potato 5
+await 10 \[bot\] expect inventory ok
+bot interact cow 3008.5 301 3010.5 main
+wait 0.5
+await-cmd 5 Found 5 matching && clear tester minecraft:poisonous_potato 0
+await-cmd 5 ^Test passed$ && execute unless entity @e[nbt={RetainJuvenile:1b}]
+bot quit
+stop

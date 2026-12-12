@@ -1,0 +1,47 @@
+# Quark 4.1-490 PoisonPotatoUsageModule. A successful feed resets young animals after each tick.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-poison-potato/success.json quark/poison-potato-usage.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd setblock 3006 301 3008 minecraft:water
+cmd tp tester 3008.5 301 3008.5
+cmd gamemode survival tester
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:cow 3008.5 301 3010.5 {Age:-100,Tags:["calf"],NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:tadpole 3006.5 301 3008.5 {Age:100,Tags:["tadpole"],NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:cow 3010.5 301 3008.5 {Tags:["adult"],NoAI:1b}
+cmd item replace entity tester hotbar.0 with minecraft:poisonous_potato 5
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:poisonous_potato 5
+await 10 \[bot\] expect inventory ok
+bot interact cow 3008.5 301 3010.5 main
+await-cmd 5 Found 4 matching && clear tester minecraft:poisonous_potato 0
+await-cmd 5 ^Test passed && execute if entity @e[tag=calf,nbt={RetainJuvenile:1b,active_effects:[{id:"minecraft:poison",duration:80}]}]
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/poison_baby=true}]
+# Neither a second click nor feeding a grown cow consumes another potato.
+bot interact cow 3008.5 301 3010.5 main
+bot interact cow 3010.5 301 3008.5 main
+bot interact tadpole 3006.5 301 3008.5 main
+await-cmd 5 ^Test passed && execute if entity @e[tag=tadpole,nbt={RetainJuvenile:1b}]
+await-cmd 5 Found 3 matching && clear tester minecraft:poisonous_potato 0
+cmd tick step 5
+await-cmd 5 ^Test passed && execute if entity @e[tag=calf,nbt={Age:-24000,AgeLocked:0b}] if entity @e[tag=tadpole,nbt={Age:0}]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3008.5 301 3008.5
+await-cmd 15 ^Test passed && execute if entity @e[tag=calf,nbt={Age:-24000,RetainJuvenile:1b}] if entity @e[tag=tadpole,nbt={Age:0,RetainJuvenile:1b}]
+bot quit
+stop
