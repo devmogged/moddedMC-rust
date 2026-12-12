@@ -1,0 +1,91 @@
+# Seed 12345, view and simulation distances 8. Use -Compression with the full pack.
+# Three noon windows at the generated outpost. Count only native pillagers,
+# excluding custom mobs represented by the same carrier. See #3064.
+start
+cmd difficulty normal
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd execute positioned 0 64 0 run locate structure minecraft:pillager_outpost
+await 120 The nearest minecraft:pillager_outpost is at \[272, ~, -960\]
+cmd forceload add 144 -1088 399 -833
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+cmd op survivor
+await 15 Made survivor a server operator
+cmd gamemode creative survivor
+bot physics manual
+cmd tp survivor 272.5 90 -959.5
+await 45 \[bot\] teleported to .*272\.5.*90\.0.*-959.5
+await-cmd 120 Test passed && execute if loaded 272 80 -960
+cmd scoreboard objectives add distribution dummy
+cmd tick freeze
+cmd summon minecraft:pillager 272.5 90 -959.5 {Tags:["e5_count_control"],NoAI:1b}
+await-cmd 15 Test passed && execute if entity @e[type=minecraft:pillager,tag=e5_count_control]
+cmd scoreboard players set #native_control distribution 0
+cmd execute as @e[type=minecraft:pillager,tag=e5_count_control] run scoreboard players add #native_control distribution 1
+cmd execute as @e[type=minecraft:pillager,tag=e5_count_control] if data entity @s data.moddedmc.mob run scoreboard players remove #native_control distribution 1
+await-cmd 15 #native_control has 1 (?:\[distribution\]|distribution)$ && scoreboard players get #native_control distribution
+cmd scoreboard players set #pillager_total distribution 0
+
+# Population snapshot 1
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #outpost1_pillager distribution 0
+cmd execute positioned 272.5 90 -959.5 as @e[type=minecraft:pillager,distance=..128] run scoreboard players add #outpost1_pillager distribution 1
+cmd execute positioned 272.5 90 -959.5 as @e[type=minecraft:pillager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #outpost1_pillager distribution 1
+await-cmd 15 #outpost1_pillager has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #outpost1_pillager distribution
+cmd scoreboard players set #outpost1_custom distribution 0
+cmd execute positioned 272.5 90 -959.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #outpost1_custom distribution 1
+await-cmd 15 #outpost1_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #outpost1_custom distribution
+cmd scoreboard players operation #pillager_total distribution += #outpost1_pillager distribution
+
+# Population snapshot 2
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #outpost2_pillager distribution 0
+cmd execute positioned 272.5 90 -959.5 as @e[type=minecraft:pillager,distance=..128] run scoreboard players add #outpost2_pillager distribution 1
+cmd execute positioned 272.5 90 -959.5 as @e[type=minecraft:pillager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #outpost2_pillager distribution 1
+await-cmd 15 #outpost2_pillager has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #outpost2_pillager distribution
+cmd scoreboard players set #outpost2_custom distribution 0
+cmd execute positioned 272.5 90 -959.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #outpost2_custom distribution 1
+await-cmd 15 #outpost2_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #outpost2_custom distribution
+cmd scoreboard players operation #pillager_total distribution += #outpost2_pillager distribution
+
+# Population snapshot 3
+cmd gamerule minecraft:spawn_mobs false
+cmd kill @e[type=!minecraft:player]
+cmd gamerule minecraft:spawn_mobs true
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #outpost3_pillager distribution 0
+cmd execute positioned 272.5 90 -959.5 as @e[type=minecraft:pillager,distance=..128] run scoreboard players add #outpost3_pillager distribution 1
+cmd execute positioned 272.5 90 -959.5 as @e[type=minecraft:pillager,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players remove #outpost3_pillager distribution 1
+await-cmd 15 #outpost3_pillager has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #outpost3_pillager distribution
+cmd scoreboard players set #outpost3_custom distribution 0
+cmd execute positioned 272.5 90 -959.5 as @e[type=!minecraft:player,distance=..128] if data entity @s data.moddedmc.mob run scoreboard players add #outpost3_custom distribution 1
+await-cmd 15 #outpost3_custom has [0-9]+ (?:\[distribution\]|distribution)$ && scoreboard players get #outpost3_custom distribution
+cmd scoreboard players operation #pillager_total distribution += #outpost3_pillager distribution
+await-cmd 15 #pillager_total has [1-9][0-9]* (?:\[distribution\]|distribution)$ && scoreboard players get #pillager_total distribution
+cmd gamerule minecraft:spawn_mobs false
+cmd tick unfreeze
+bot quit
+stop
