@@ -1,6 +1,6 @@
 //! The Nuclear Furnace's two-by-two-by-two footprint from 2.0.2.
 
-mod processing;
+pub(crate) mod processing;
 
 pub(crate) use processing::{on_changes, use_block};
 

@@ -1,5 +1,15 @@
 [
   "ferrouslime_combine",
   "ferrouslime_death",
-  "ferrouslime_hurt"
+  "ferrouslime_hurt",
+  "spelunkery_table_tablet_insert",
+  "spelunkery_table_tablet_remove",
+  "spelunkery_table_paper_insert",
+  "spelunkery_table_paper_remove",
+  "spelunkery_table_codex_remove",
+  "spelunkery_table_success",
+  "spelunkery_table_success_complete",
+  "spelunkery_table_crack",
+  "spelunkery_table_fail",
+  "spelunkery_table_attempt_fail"
 ]

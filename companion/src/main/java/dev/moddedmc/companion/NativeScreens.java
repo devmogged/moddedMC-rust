@@ -120,7 +120,12 @@ final class NativeScreens {
                 && message.layout.valid(screen.getMenu().getRowCount() * 9)
                 && message.state.valid(message.layout.controls())) {
             // Keep the exact chest menu, including its cursor, revision and item synchronization.
-            client.gui.setScreen(new NativeInventoryScreen(screen.getMenu(), client.player.getInventory(), screen.getTitle(), message));
+            var menu = screen.getMenu();
+            var inventory = client.player.getInventory();
+            var title = screen.getTitle();
+            client.gui.setScreen(TranslationScreen.matches(message.layout())
+                    ? new TranslationScreen(menu, inventory, title, message)
+                    : new NativeInventoryScreen(menu, inventory, title, message));
         }
     }
 

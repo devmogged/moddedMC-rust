@@ -3,6 +3,7 @@ mod map_art;
 mod map_raster;
 mod map_search;
 mod map_stack;
+pub(crate) mod spelunkery;
 mod tablets;
 
 use std::{
@@ -105,6 +106,7 @@ enum Phase {
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     codex::require(CONFIG.items.only_one_research_needed)?;
+    spelunkery::require()?;
     moddedmc_api::container_loot::require()?;
     moddedmc_api::worldgen_piece_chests::require()?;
     content.require_extension(WorldExtension::Dimension)?;
@@ -133,6 +135,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 
 pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     codex::register(registry)?;
+    spelunkery::register(registry)?;
     tablets::register(registry, &CONFIG.loot)?;
     items.add_item(
         registry,

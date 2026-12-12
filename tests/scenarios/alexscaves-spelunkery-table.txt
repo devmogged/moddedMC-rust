@@ -1,0 +1,97 @@
+# Paired inputs are locked to pickup, but closing must return both exact stacks.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 35 Test passed && execute if loaded 1026 105 1026
+cmd fill 1024 104 1024 1030 104 1030 minecraft:stone
+cmd fill 1024 105 1024 1030 109 1030 minecraft:air
+cmd setblock 1026 105 1026 alexscaves:spelunkery_table
+botstart reader
+await 20 \[bot\] joined as reader
+cmd tp reader 1026.5 105 1028.5 180 0
+await 15 \[bot\] teleported to .*1026\.5.*1028\.5
+cmd gamemode survival reader
+cmd item replace entity reader hotbar.0 with alexscaves:cave_tablet[minecraft:custom_data={CaveBiome:"alexscaves:magnetic_caves",kept:17}] 2
+cmd item replace entity reader hotbar.1 with minecraft:paper 3
+bot hotbar 3
+bot use 1026 105 1026 south
+wait 0.6
+bot inventory-click 36 shift-left
+await-cmd 8 Found 1 matching item && clear reader alexscaves:cave_tablet 0
+bot inventory-click 37 shift-left
+await-cmd 8 Found 2 matching item && clear reader minecraft:paper 0
+# Another player can use the same table without acquiring this player's inputs.
+botstart witness
+await 20 \[bot\] joined as witness
+cmd tp witness 1025.5 105 1028.5 180 0
+await 15 \[bot\] teleported to .*1025\.5.*1028\.5
+bot use 1026 105 1026 south
+wait 0.6
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:air 0
+await 5 expect inventory ok slot 1 air 0
+bot inventory-close
+bot quit
+botselect reader
+bot inventory-click 0 shift-left
+bot inventory-click 1 left
+wait 0.4
+bot expect slot 1 minecraft:paper 1
+await 5 expect inventory ok slot 1 paper 1
+bot expect cursor minecraft:air 0
+await 5 expect inventory ok cursor air 0
+await-cmd 5 Found 1 matching item && clear reader alexscaves:cave_tablet 0
+bot inventory-close
+await-cmd 8 Found 2 matching item && clear reader alexscaves:cave_tablet 0
+await-cmd 8 Found 3 matching item && clear reader minecraft:paper 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart reader
+await 20 \[bot\] joined as reader
+await-cmd 8 Found 2 matching item && clear reader alexscaves:cave_tablet 0
+await-cmd 8 following entity data: 17$ && data get entity reader Inventory[{id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".kept
+await-cmd 8 Found 3 matching item && clear reader minecraft:paper 0
+bot use 1026 105 1026 south
+wait 0.6
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:air 0
+await 5 expect inventory ok slot 1 air 0
+# The companion sends the same pair of outcomes as the original word screen.
+wait 0.4
+bot inventory-click 36 shift-left
+bot inventory-click 37 shift-left
+await-cmd 6 Found 2 matching item && clear reader minecraft:paper 0
+bot inventory-click 4 left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 1 minecraft:paper 1
+await 5 expect inventory ok slot 1 paper 1
+bot inventory-click 36 shift-left
+await-cmd 5 No items were found && clear reader alexscaves:cave_tablet 0
+bot inventory-click 3 left
+wait 0.5
+bot expect slot 1 minecraft:air 0
+await 5 expect inventory ok slot 1 air 0
+# Replaying the outcome without inputs cannot duplicate the result.
+bot inventory-click 3 left
+cmd item replace entity reader hotbar.0 with alexscaves:cave_tablet[minecraft:custom_data={CaveBiome:"alexscaves:magnetic_caves"}]
+wait 0.4
+bot inventory-click 36 shift-left
+bot inventory-click 37 shift-left
+await-cmd 6 Found 1 matching item && clear reader minecraft:paper 0
+bot inventory-click 3 left
+wait 0.5
+bot inventory-click 2 shift-left
+bot inventory-close
+await-cmd 6 Found 2 matching item && clear reader alexscaves:cave_codex 0
+await-cmd 6 following entity data: "alexscaves:magnetic_caves"$ && data get entity reader Inventory[{id:"alexscaves:cave_codex"}].components."minecraft:custom_data".CaveBiome
+await-cmd 6 Found 1 matching item && clear reader minecraft:paper 0
+bot quit
+stop
