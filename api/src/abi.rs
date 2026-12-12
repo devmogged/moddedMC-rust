@@ -9408,6 +9408,7 @@ const _: () = {
 /// Intercept ordinary vanilla item use after block interaction has declined it.
 pub const NATIVE_ITEM_USE: &str = "moddedmc:native_item_use";
 
+/// World, player and held stack borrowed for one native item use callback.
 #[repr(C)]
 pub struct NativeItemUseContext {
     pub world: WorldRef,
@@ -9420,6 +9421,7 @@ pub struct NativeItemUseContext {
 
 pub type NativeItemUseFn = unsafe extern "C" fn(*const NativeItemUseContext) -> bool;
 
+/// Register ordinary item use handlers and exchange their held input atomically.
 #[repr(C)]
 pub struct NativeItemUseV1 {
     pub size: usize,

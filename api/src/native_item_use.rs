@@ -70,6 +70,7 @@ unsafe extern "C" fn dispatch(context: *const abi::NativeItemUseContext) -> bool
         callback(&Use {
             world,
             player,
+            // SAFETY: the host keeps the stack bytes alive until this callback returns.
             stack_nbt: unsafe { context.stack.bytes() },
             yaw: context.yaw,
             pitch: context.pitch,
