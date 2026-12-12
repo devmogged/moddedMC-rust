@@ -47,6 +47,11 @@ impl PositionedBlockOutput {
     }
 }
 
+fn break_output() -> Result<&'static abi::BlockBreakOutputV1, InterfaceUnavailable> {
+    // SAFETY: the host publishes this complete v1 table under its own name.
+    unsafe { crate::require_interface(abi::BLOCK_BREAK_OUTPUT, 1) }
+}
+
 pub fn require() -> Result<BlockOutputs, InterfaceUnavailable> {
     // SAFETY: the whole published v1 table is required.
     unsafe {
@@ -114,6 +119,69 @@ unsafe extern "C" fn player_break(
             allowed,
             drop_block,
             sneaking,
+        }) {
+            BreakDecision::Pass => abi::PLAYER_BREAK_PASS,
+            BreakDecision::Committed => abi::PLAYER_BREAK_COMMITTED,
+            BreakDecision::Denied => abi::PLAYER_BREAK_DENIED,
+        }
+    })
+}
+
+/// A non-player destruction attempt for a custom cell owned by this mod.
+/// The caller may pass through to normal destruction, deny it, or commit its
+/// own exact block output. Registration does not protect ordinary writes.
+pub struct NonPlayerBreak<'a> {
+    pub world: World<'a>,
+    pub position: Pos,
+    pub state: u32,
+    pub drop_items: bool,
+    pub explosion: bool,
+    pub explosion_radius: Option<f32>,
+    context: &'a abi::NonPlayerBreakContext,
+}
+
+impl NonPlayerBreak<'_> {
+    /// Roll loot once for an exact loaded cell owned by this mod, preserving
+    /// the native destruction context. Empty when the native policy disallows
+    /// drops; None on a stale/unavailable cell. No items are spawned here.
+    pub fn drops_at(&self, position: Pos, state: u32) -> Option<Vec<Vec<u8>>> {
+        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, _: u64, value: abi::Str) {
+            // SAFETY: the sink owns the live output vector; bytes are borrowed.
+            unsafe { (&mut *ctx.cast::<Vec<Vec<u8>>>()).push(value.bytes().to_vec()) };
+        }
+        let mut stacks: Vec<Vec<u8>> = Vec::new();
+        let sink = abi::Sink {
+            ctx: (&raw mut stacks).cast(),
+            put: collect,
+        };
+        // SAFETY: context and output vector remain live within this callback.
+        unsafe { (self.context.loot_at)(self.context.loot_context, position, state, sink) }
+            .then_some(stacks)
+    }
+}
+
+type NonPlayerBreakCallback = fn(NonPlayerBreak<'_>) -> BreakDecision;
+static NON_PLAYER_BREAK: OnceLock<NonPlayerBreakCallback> = OnceLock::new();
+
+unsafe extern "C" fn non_player_break(raw: *const abi::NonPlayerBreakContext) -> i32 {
+    crate::guard("non-player break output", abi::PLAYER_BREAK_DENIED, || {
+        // SAFETY: the host borrows the initialized context for this callback.
+        let Some(context) = (unsafe { raw.as_ref() }) else {
+            return abi::PLAYER_BREAK_DENIED;
+        };
+        let (Some(world), Some(callback)) =
+            (World::borrowed(context.world), NON_PLAYER_BREAK.get())
+        else {
+            return abi::PLAYER_BREAK_DENIED;
+        };
+        match callback(NonPlayerBreak {
+            world,
+            position: context.position,
+            state: context.state,
+            drop_items: context.drop_items,
+            explosion: context.explosion,
+            explosion_radius: (context.explosion_radius > 0.0).then_some(context.explosion_radius),
+            context,
         }) {
             BreakDecision::Pass => abi::PLAYER_BREAK_PASS,
             BreakDecision::Committed => abi::PLAYER_BREAK_COMMITTED,
@@ -390,6 +458,28 @@ impl ArchiveDrops {
 }
 
 impl BlockOutputs {
+    pub fn require_non_player_break(self) -> Result<(), InterfaceUnavailable> {
+        break_output().map(|_| ())
+    }
+
+    /// Observe non-player native destruction of owned custom cells without
+    /// changing ordinary writes or placement. Return Committed only after the
+    /// original cell is durably removed. Pass must leave the world unchanged.
+    pub fn on_non_player_break(
+        self,
+        reg: &mut Registry<'_>,
+        callback: NonPlayerBreakCallback,
+    ) -> Result<(), RegistrationError> {
+        let table = break_output().map_err(|_| RegistrationError::InvalidDefinition)?;
+        NON_PLAYER_BREAK
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the registration handle is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (table.on_non_player_break)(reg.reg, non_player_break)
+        })
+    }
+
     pub fn on_player_break(
         self,
         reg: &mut Registry<'_>,
@@ -559,6 +649,73 @@ impl BlockOutputs {
                 name: abi::BLOCK_OUTPUT,
                 version: 1,
             })
+    }
+
+    pub fn require_multi_cell_break(self) -> Result<(), InterfaceUnavailable> {
+        break_output().map(|_| ())
+    }
+
+    /// Atomically remove exact loaded custom cells to their native fluids and
+    /// queue one saved stack batch at the center of the selected cell. An
+    /// entity-less cell must have incarnation zero and no expected NBT. A
+    /// zero-length drop list is valid; the optional archive is a checked CAS.
+    /// Call outside native mutation locks and honor the caller's drop policy.
+    pub fn break_cells(
+        self,
+        world: World<'_>,
+        cells: &[CellEdit<'_>],
+        drop_cell: usize,
+        stacks: &[&[u8]],
+        archive: Option<ArchiveEdit<'_>>,
+    ) -> bool {
+        let Ok(table) = break_output() else {
+            return false;
+        };
+        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+            || drop_cell >= cells.len()
+            || stacks.len() > abi::MAX_BLOCK_BREAK_DROPS
+            || stacks.iter().any(|stack| stack.is_empty())
+            || cells.iter().any(|cell| {
+                (cell.incarnation == 0) != cell.expected.is_none()
+                    || cell.expected.is_some_and(<[u8]>::is_empty)
+                    || cell.state == cell.replacement_state
+                    || cell.replacement.is_some()
+            })
+        {
+            return false;
+        }
+        let cells: Vec<_> = cells
+            .iter()
+            .map(|cell| abi::OutputCellEdit {
+                position: cell.position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: abi::Str::new(cell.expected.unwrap_or_default()),
+                replacement_state: cell.replacement_state,
+                replacement: abi::Str::EMPTY,
+            })
+            .collect();
+        let archive = archive.map(|edit| abi::OutputArchiveEdit {
+            key: edit.key.0,
+            expected_present: edit.expected.is_some(),
+            expected: abi::Str::new(edit.expected.unwrap_or_default()),
+            replacement: abi::Str::new(edit.replacement),
+        });
+        let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
+        // SAFETY: descriptors and buffers remain borrowed for this call.
+        unsafe {
+            (table.break_cells)(
+                world.raw(),
+                cells.as_ptr(),
+                cells.len(),
+                drop_cell,
+                stacks.as_ptr(),
+                stacks.len(),
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
     }
 
     /// Durably remove the exact custom cell and queue every supplied saved

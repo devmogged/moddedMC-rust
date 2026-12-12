@@ -367,6 +367,8 @@ impl Mod for Create {
         let _ = INTERACTION.set(interaction);
         let effects = effects::require()?;
         effects.require_entity_sound()?;
+        effects.require_block_hit_sound()?;
+        let _ = drill::BREAK_PROGRESS.set(moddedmc_api::block_break_progress::require()?);
         effects.require_entity_audio()?;
         effects.require_block_explosion()?;
         effects.require_item_stack_particles()?;
@@ -2609,6 +2611,14 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 kinetics.contraption_control_views.clear_at(world, pos);
             }
             let (before, after) = (states.kind(event.previous), states.kind(event.state));
+            if (event.reason == content::UNLOADED
+                || before.is_some_and(|kind| after.is_none_or(|next| !kind.equivalent(next))))
+                && let Some(breaker) = kinetics
+                    .get_mut(pos)
+                    .and_then(|be| be.block_breaking.as_mut())
+            {
+                breaker.overlay.clear(world);
+            }
             kinetics
                 .encased_cogwheel_visuals
                 .event(world, pos, before, after);
@@ -2719,7 +2729,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                             bearing.clear_displays(world);
                         }
                         if let Some(piston) = &mut be.piston {
-                            piston.displays.clear(world);
+                            piston.clear_displays(world);
                         }
                         for gantry in &mut be.gantries {
                             gantry.clear_displays(world);

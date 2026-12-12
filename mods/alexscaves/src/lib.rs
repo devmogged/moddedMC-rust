@@ -242,7 +242,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
-    nuclear_siren::on_changes(world, events);
+    nuclear_siren::tick(world, tick, events);
     discovery::tick(world);
 }
 

@@ -328,6 +328,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
         }
         (abi::JOURNALED_GROUND_TAKE, 1) => ptr::from_ref(&crate::stacks::JOURNALED_TAKE).cast(),
+        (abi::GROUND_ITEM_CELLS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_CELLS).cast(),
         (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
         (abi::GROUND_ITEM_OUTPUTS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_OUTPUTS).cast(),
         (abi::PLAYER_PAIR_SLOTS, 1) => {
@@ -371,6 +372,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::DISPLAYS, 1) => ptr::from_ref(&crate::stacks::DISPLAYS_TABLE).cast(),
         (abi::ITEM_DISPLAY_ALTERNATIVES, 1) => {
             ptr::from_ref(&crate::stacks::ITEM_DISPLAY_ALTERNATIVES_TABLE).cast()
+        }
+        (abi::BLOCK_BREAK_PROGRESS, 1) => {
+            ptr::from_ref(&crate::effects::BLOCK_BREAK_PROGRESS).cast()
         }
         (abi::EFFECTS, 1) => ptr::from_ref(&crate::effects::EFFECTS).cast(),
         (abi::WORLD_EXPLOSION, 1) => ptr::from_ref(&crate::effects::WORLD_EXPLOSION).cast(),
@@ -518,6 +522,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),
+        (abi::BLOCK_BREAK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::BREAK_OUTPUT).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()

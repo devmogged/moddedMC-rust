@@ -139,6 +139,8 @@ Calls are the functions in the newest version's table.
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
+| [moddedmc:block_break_output](#grouped-block-removal-moddedmcblock_break_output-v1) | v1 | `break_cells`, `on_non_player_break` |
+| [moddedmc:block_break_progress](#block-break-progress-moddedmcblock_break_progress) | v1 | `allocate`, `set_stage` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
 | `moddedmc:block_fire` | v1 | `set` |
@@ -185,6 +187,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
+| [moddedmc:ground_item_cells](#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1 | `compare` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
@@ -736,6 +739,8 @@ A `.mmc` is a zip with
 `assets/<namespace>/moddedmc/pillar_glass.json` maps a block path to its base texture ID. Use it with cutout glass rendering and `axis=x/y/z` states. The companion joins matching states along their pillar axis using the two-by-two `_connected` sprite and culls internal faces between matching states.
 
 `assets/<namespace>/moddedmc/oversized_models.json` lists model directory prefixes ending in `/`. The host halves oversized cuboids in those directories about the model center so Java 26.3 can load their coordinates. Provide explicit face UVs. Native block models that inherit the adjusted geometry use a static item display. The Fixed item display context restores the original size when a mod spawns a display for the same model.
+
+A display model can declare a positional loop under `loop_sound` in `assets/<namespace>/moddedmc/rigs/<model>.json`. A model in `display_parts.json` may include `loop_sound` alongside its `model` field. The descriptor takes a sound `id`, `volume`, `pitch`, and optional `fade_in_ticks` and `initial_volume`. An item display with `moddedmc:loop_full_volume` in its custom data starts at full volume when a client first tracks it. The loop stops when the model is removed or replaced.
 
 Pane multipart models may use boolean or string connection conditions. For overlays inheriting vanilla geometry, provide the matching Java client jar alongside the mod jars in `MODDEDMC_ASSET_JARS` (platform path separator) or as `cache/minecraft-26.3.jar`. The host checks the client protocol version and derives rotated elements from the installed templates. Native pane connectivity follows the registered physical pane state set, not a glass or bars recipe tag.
 
@@ -1334,6 +1339,11 @@ and Enemy uses the native targeting class. Crouching reads the live pose,
 which can differ from the sneak input flag. These methods return None on
 older hosts. A logical species may have a different class from its carrier.
 
+### Ground item pickup across cells (`moddedmc:ground_item_cells` v1)
+
+Call `compare(world, entity, cells, cell_count, key, stack, count, expected, replacement)` to settle one pickup.
+Commit one exact ground item debit, an initialized archive change and 1 to 8 distinct loaded custom block entities in one journal decision. Use `stacks::require_ground_item_cells()` and `multi_entity_cas::Participant`. Each cell must match its state, incarnation and complete saved NBT in the source world. Unchanged cells remain pinned as guards even if all replacements are unchanged. Stale, duplicate or unavailable cells and nested external checkpoints reject before debit. Recovery replays changed cells, the archive and the ground entity together. The caller owns item accounting.
+
 ### Connectionless player (`moddedmc:connectionless_player` v1)
 
 A mod can create an owned survival action context for a loaded world, giving it
@@ -1680,6 +1690,16 @@ The host compares the loaded cell state, incarnation and saved NBT and journals
 its replacement with the native player result. Queued native actions and
 projectiles are published after the source commits. This operation rejects stale
 cells, unsupported consumables and active player or menu checkpoints.
+
+## Block break progress (`moddedmc:block_break_progress`)
+
+The `moddedmc:block_break_progress` v1 table contains its byte size, `allocate() -> i32`
+and `set_stage(world, id, pos, stage: i8) -> bool` at consecutive word offsets.
+Use `block_break_progress::require()` and allocate one negative id per independent
+miner. Keep it only for the process lifetime. Stages 0 through 9 show the native
+crack overlay to clients tracking the chunk. Send -1 at the old position on
+completion, cancellation or removal. Invalid stages, nonnegative ids and positions
+outside the build limit return false. This operation only updates the overlay.
 
 ## Compostability and wandering trader pools
 
@@ -4314,6 +4334,12 @@ conductor tag allows the model to apply through one intervening block. The
 stock keeper hat keeps priority beside a Stock Ticker. Create maintains the
 display as burners, supported blocks and loaded chunks change.
 
+An item display can restrict its visibility to a repeating interval by setting
+`moddedmc:display_tick_window` in custom data to an NBT int array
+`[period, start, end]`. The start is inclusive and the end exclusive. The clock
+is shared by all displays in a client session and stops while paused. Invalid
+intervals leave normal visibility unchanged.
+
 Display-only add-ons can ship `assets/<namespace>/moddedmc/display_parts.json`
 without registering a block or item in that namespace. Central Kitchen
 references the chef hat models from the pinned 2.6.2b jar. Provide that jar
@@ -4922,6 +4948,13 @@ schedule, and translates inputs to its own manual train driver. The lease
 expires after six ticks without renewal; a neutral input releases it without
 ejecting the passenger. The host borrows both arrays only for the call. No
 input lease is persisted across a restart.
+
+The independent `create:train_relocation` v1 service exposes
+`create_train_relocation::require()?.configure_railways(unlimited_creative)`.
+Steam 'n' Rails registers its server policy once at startup to enable
+nearby-station parking for ordinary trains. The boolean permits Creative
+players to exceed the usual distance from the selected carriage. Survival
+range and destination checks still apply. A second registration returns false.
 
 The appended declare_liquid_fuel entry lets one add-on identify its mounted
 fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
@@ -8287,6 +8320,45 @@ adds the acting player when present and the native item-drop policy. It runs
 before a protected cell changes and outside the ordinary mutation gate. The
 callback must complete the exact journaled replacement before returning true.
 Older protection callbacks still receive their original arguments.
+
+### Grouped block removal (`moddedmc:block_break_output` v1)
+
+The independent `moddedmc:block_break_output` v1 table provides
+`BlockBreakOutputV1::break_cells` and `on_non_player_break`. SDK `BlockOutputs::require_multi_cell_break`
+checks availability. The call takes 1–8 distinct loaded custom cells, exact
+state/incarnation/NBT preimages, their air or water replacements, a member
+index for the drop position, up to 64 complete saved item stacks, and an
+optional registered archive CAS (including absent preimages). Entity-less
+cells use incarnation zero and no NBT. Zero stacks honor no-drop destruction.
+All preimages are validated and flushed under the same checkpoint; one
+durable decision commits the replacements and archive and defers the item
+batch through the existing publication journal. No player is synthesized.
+Call outside native mutation locks, such as the protected-break or completed
+player-break hook, and honor the supplied drop policy. Invalid, stale or
+duplicate cells, invalid stacks or a stale archive reject the entire call.
+
+`BlockBreakOutputV1::on_non_player_break` is an optional scoped
+interception for explicit non-player destruction of registered custom cells
+(native break, command destroy, and explosion). Use
+`BlockOutputs::require_non_player_break` to require it. It does not reserve
+ordinary state writes or placement as `protect_with_context` does. Existing
+protected callbacks and player mining callbacks retain precedence. The
+callback receives the original state and position, native drop policy,
+whether the destruction is explosive, and an optional decay radius. Return
+`Pass` without changing the world to let native destruction continue;
+`Denied` leaves the cell intact, including for explicit destroy commands;
+`Committed` means the mod has durably settled the removal and all drops.
+The host suppresses ordinary destruction and loot after a committed decision.
+`NonPlayerBreak::drops_at` rolls native loot for an exact loaded cell owned
+by the same mod, using the original tool, explosion and loot context.
+Call it once for the selected output member; it does not spawn stacks and
+returns an empty list when drops are disabled. The context and its loot
+function are borrowed for the callback only. Commit through `break_cells`
+or another exact output operation, outside native mutation guards. As with
+other journaled operations, unavailable checkpoints fail closed. If a live
+tick holds the mutation fence, break output allows up to four retries before
+settlement starts. Each attempt releases the entity gate before waiting.
+The callback, loot roll and journal decision run at most once.
 
 ## Small Ships helm services
 

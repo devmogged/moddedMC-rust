@@ -4149,6 +4149,33 @@ pub struct JournaledGroundTakeV1Placed {
     ) -> bool,
 }
 
+pub const GROUND_ITEM_CELLS: &str = "moddedmc:ground_item_cells";
+
+/// Journal an item pickup with a saved archive and a loaded group of cells.
+#[repr(C)]
+pub struct GroundItemCellsV1 {
+    pub size: usize,
+    /// Debit an exact item stack and compare an archive and 1..=8 loaded block entities.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        entity: EntityRef,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        key: u64,
+        stack: Str,
+        count: u32,
+        expected: Str,
+        replacement: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(GroundItemCellsV1, size) == 0);
+    assert!(std::mem::offset_of!(GroundItemCellsV1, compare) == word);
+    assert!(std::mem::size_of::<GroundItemCellsV1>() == 2 * word);
+};
+
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 160 * 1024;
 
@@ -5873,6 +5900,53 @@ pub struct BlockOutputV1BreakContext {
     pub protect_with_context: unsafe extern "C" fn(Reg, ProtectedBreakContextFn) -> i32,
 }
 
+/// Borrowed only during the non-player destruction callback. `loot_at`
+/// preserves the native tool/explosion context for another exact owned cell.
+#[repr(C)]
+pub struct NonPlayerBreakContext {
+    pub world: WorldRef,
+    pub position: Pos,
+    pub state: u32,
+    pub drop_items: bool,
+    pub explosion: bool,
+    /// Zero when explosion decay does not apply.
+    pub explosion_radius: f32,
+    pub loot_context: *const c_void,
+    pub loot_at: unsafe extern "C" fn(*const c_void, Pos, u32, Sink) -> bool,
+}
+
+pub type NonPlayerBreakOutputFn = unsafe extern "C" fn(*const NonPlayerBreakContext) -> i32;
+
+pub const BLOCK_BREAK_OUTPUT: &str = "moddedmc:block_break_output";
+
+/// Durable removal of a group of exact custom cells with a single output batch.
+#[repr(C)]
+pub struct BlockBreakOutputV1 {
+    pub size: usize,
+    /// Cell count, followed by the index of the cell where drops are published.
+    /// All cells and the optional archive must agree before any removal.
+    pub break_cells: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        usize,
+        usize,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+    /// Intercept non-player destruction of registered cells without reserving writes.
+    pub on_non_player_break: unsafe extern "C" fn(Reg, NonPlayerBreakOutputFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(BlockBreakOutputV1, size) == 0);
+    assert!(std::mem::offset_of!(BlockBreakOutputV1, break_cells) == size_of::<usize>());
+    assert!(
+        std::mem::offset_of!(BlockBreakOutputV1, on_non_player_break) == 2 * size_of::<usize>()
+    );
+    assert!(size_of::<BlockBreakOutputV1>() == 3 * size_of::<usize>());
+};
+
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
 
 /// One exact saved compound edit. Empty expected/replacement denotes absence.
@@ -6071,6 +6145,26 @@ pub type HopperEntityOutputFn =
     unsafe extern "C" fn(WorldRef, *const HopperEntityOutput, Sink) -> bool;
 
 pub const BLOCK_PHYSICS: &str = "moddedmc:block_physics";
+
+pub const BLOCK_BREAK_PROGRESS: &str = "moddedmc:block_break_progress";
+
+/// Transient block damage overlays for independent non-player miners.
+#[repr(C)]
+pub struct BlockBreakProgressV1 {
+    pub size: usize,
+    /// Allocate a transient breaker id independent of player entity ids.
+    pub allocate: extern "C" fn() -> i32,
+    /// Send stage 0..=9 or clear with -1.
+    pub set_stage: unsafe extern "C" fn(WorldRef, i32, Pos, i8) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(BlockBreakProgressV1, size) == 0);
+    assert!(std::mem::offset_of!(BlockBreakProgressV1, allocate) == word);
+    assert!(std::mem::offset_of!(BlockBreakProgressV1, set_stage) == 2 * word);
+    assert!(std::mem::size_of::<BlockBreakProgressV1>() == 3 * word);
+};
 
 pub const BLOCK_LIGHT: &str = "moddedmc:block_light";
 

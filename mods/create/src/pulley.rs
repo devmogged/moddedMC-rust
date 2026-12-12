@@ -498,6 +498,7 @@ impl RopePulley {
     }
 
     pub fn clear_displays(&mut self, world: World<'_>) {
+        self.data.blocks.clear_break_progress(world);
         self.displays.clear(world);
         if let Some(displays) = BLOCK_DISPLAYS.get() {
             for id in self.cable_displays.iter_mut() {
