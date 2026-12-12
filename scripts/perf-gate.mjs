@@ -1,10 +1,10 @@
 // Compare perf.ps1 summary.json files for the CI regression gate (#2616).
 //   node scripts/perf-gate.mjs --base b1.json [b2.json ...] --head h1.json [h2.json ...] \
-//     [--max-regression-pct 5] [--summary-out path.md] [--report-only] [--partial]
+//     [--max-regression-pct 5] [--summary-out path.md] [--json-out path.json] [--report-only] [--partial]
 // --report-only: base and PR share every build input (an A/A noise sample); only scenario checks fail.
 // --partial: compare whatever every run measured (boot-only scenarios, say) and add the boot rows;
 //   scripts/perf-ab.sh uses it. The CI gate never does, so its checks stay strict.
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_MAX_REGRESSION_PCT = 5;
@@ -289,6 +289,7 @@ function parseArgs(argv) {
   const headPaths = [];
   let maxRegressionPct = DEFAULT_MAX_REGRESSION_PCT;
   let summaryOut = null;
+  let jsonOut = null;
   let mode = null;
   let reportOnly = false;
   let partial = false;
@@ -311,6 +312,9 @@ function parseArgs(argv) {
     } else if (arg === '--partial') {
       mode = null;
       partial = true;
+    } else if (arg === '--json-out') {
+      mode = null;
+      jsonOut = argv[++i];
     } else if (arg === '--summary-out') {
       mode = null;
       summaryOut = argv[++i];
@@ -324,7 +328,7 @@ function parseArgs(argv) {
       throw new Error(`unexpected positional argument: ${arg}`);
     }
   }
-  return { basePaths, headPaths, maxRegressionPct, summaryOut, reportOnly, partial };
+  return { basePaths, headPaths, maxRegressionPct, summaryOut, jsonOut, reportOnly, partial };
 }
 
 function readSummaries(paths) {
@@ -333,7 +337,7 @@ function readSummaries(paths) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { basePaths, headPaths, maxRegressionPct, summaryOut, reportOnly, partial } = parseArgs(process.argv.slice(2));
+    const { basePaths, headPaths, maxRegressionPct, summaryOut, jsonOut, reportOnly, partial } = parseArgs(process.argv.slice(2));
     const report = evaluateGate(readSummaries(basePaths), readSummaries(headPaths), { maxRegressionPct, partial });
     if (reportOnly && report.errors.length === 0) {
       report.reportOnly = true;
@@ -347,6 +351,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.stdout.write(markdown);
     if (summaryOut) {
       appendFileSync(summaryOut, markdown, 'utf8');
+    }
+    if (jsonOut && report.ok && !reportOnly && !partial) {
+      const metrics = report.rows.map(({ key, base, head }) => ({ key, base, head }));
+      try {
+        writeFileSync(jsonOut, JSON.stringify({
+          schema: 1, pairs: Math.min(basePaths.length, headPaths.length), metrics,
+          sha: process.env.GITHUB_SHA, base_sha: process.env.BASE, pr: Number(process.env.PR_NUMBER),
+        }));
+      } catch (error) {
+        // Publishing the optional Pages sample cannot change the regression verdict.
+        console.warn(`Could not save benchmark sample: ${error.message}`);
+      }
     }
     if (!report.ok) {
       process.exitCode = 1;

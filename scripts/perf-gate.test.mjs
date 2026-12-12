@@ -103,6 +103,7 @@ test('CLI exits 0 on pass, writes summary markdown, and exits 1 on regression', 
     const passFile = join(dir, 'pass.json');
     const failFile = join(dir, 'fail.json');
     const summaryOut = join(dir, 'summary.md');
+    const sample = join(dir, 'sample.json');
     writeFileSync(baseFile, JSON.stringify(makeSummary()));
     writeFileSync(passFile, JSON.stringify(makeSummary({ peak_rss_bytes: 195 * 1024 * 1024 })));
     writeFileSync(failFile, JSON.stringify(makeSummary({ peak_rss_bytes: 220 * 1024 * 1024 })));
@@ -111,8 +112,11 @@ test('CLI exits 0 on pass, writes summary markdown, and exits 1 on regression', 
       'scripts/perf-gate.mjs',
       '--base', baseFile,
       '--head', passFile,
-      '--summary-out', summaryOut,
+      '--summary-out', summaryOut, '--json-out', sample,
     ], { encoding: 'utf8' });
+    const result = JSON.parse(readFileSync(sample, 'utf8'));
+    assert.deepEqual(result.metrics.find(row => row.key === 'peak_rss_mb'),
+      { key: 'peak_rss_mb', base: 200, head: 195 });
     assert.match(readFileSync(summaryOut, 'utf8'), /Result: \*\*PASS\*\*/);
 
     assert.throws(() => {
@@ -125,8 +129,9 @@ test('CLI exits 0 on pass, writes summary markdown, and exits 1 on regression', 
 
     // Same build inputs on both sides: metric deltas are noise, so only scenario checks can fail.
     const aa = execFileSync(process.execPath, [
-      'scripts/perf-gate.mjs', '--base', baseFile, '--head', failFile, '--report-only',
+      'scripts/perf-gate.mjs', '--base', baseFile, '--head', failFile, '--report-only', '--json-out', sample,
     ], { encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(readFileSync(sample, 'utf8')), result);
     assert.match(aa, /Result: \*\*REPORT ONLY\*\*/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

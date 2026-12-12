@@ -266,6 +266,7 @@ jobs:
         env:
           BASE: ${{ steps.scope.outputs.base }}
           BUILD_CHANGED: ${{ steps.scope.outputs.build_changed }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           $ErrorActionPreference = 'Stop'
           $headDir = Join-Path $env:RUNNER_TEMP 'perf-gate-head'
@@ -300,5 +301,14 @@ jobs:
             Write-Host 'First two pairs failed the gate; running two more to confirm.'
             Invoke-Pair; Invoke-Pair
           }
-          node scripts/perf-gate.mjs --base $bases.ToArray() --head $heads.ToArray() --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY
+          node scripts/perf-gate.mjs --base $bases.ToArray() --head $heads.ToArray() --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY --json-out "$env:RUNNER_TEMP/perf-sample.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Share the final A/B medians with Pages
+        if: steps.scope.outputs.mode == 'ab' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: perf-gate-sample
+          path: ${{ runner.temp }}/perf-sample.json
+          retention-days: 30
+          overwrite: true

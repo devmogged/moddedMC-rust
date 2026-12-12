@@ -2,6 +2,23 @@
 
 The starting source is `e86c4c71df4a662bcc0e4d115b03075a4f76456a` in moddedMC-rust and `0cffda3cdb54c1c1bdd241cad2fe538a3b55d5b2` in mmc-engine. Keep this source pair for before/after comparisons and record the SHA-256 of every server, bot and mod archive used. See [status](STATUS.md) for the target measurements.
 
+## Recent measurements on Pages
+
+The [performance gate](../../.github/workflows/perf-gate.yml) publishes the final
+medians from successful A/B runs of [the CI item flood](../../tests/bench/ci-perf-gate.txt).
+Each comparison uses two or four interleaved pairs on one runner, with no mods.
+The workload includes first join, chunk streaming, 10,000 dropped items and
+1,000 XP orbs. Compare each candidate with its own base. Runner speed can vary
+between jobs. The two builds in a pair are both Rust servers.
+
+The [Pages build](../../.github/workflows/pages.yml) checks the 20 most recent
+sample artifacts and publishes up to eight merged revisions in `perf-latest.json`.
+Each record links to its run. `sha` is the tested merge candidate, `base_sha`
+is its first parent and `merged_sha` is the commit that landed on main.
+The feed skips same-build noise checks, fork submissions, unmerged changes
+and outdated PR revisions. A missing feed or empty list means no recent
+verified sample was available. Recorded Java comparisons remain separate.
+
 ## Run a case
 
 Build the optimized server and the bot from `engine/` through the shared build gate. Use the current benchmark bot for both servers and stage the same mod archives for every repeat of a BUJA case.
