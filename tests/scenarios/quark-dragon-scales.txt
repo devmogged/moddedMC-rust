@@ -1,0 +1,75 @@
+# Quark 4.1-490 DragonScalesModule. Only the second fight awards a scale.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_end run forceload add 0 0
+await-cmd 50 ^Test passed$ && execute in minecraft:the_end if loaded 0 85 0
+cmd execute in minecraft:the_end run setblock 0 85 0 minecraft:end_stone
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd execute in minecraft:the_end run tp survivor 100.5 49 0.5
+await 30 \[bot\] teleported to .*100\.5.*49\.0.*0\.5
+await-cmd 90 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
+cmd execute in minecraft:the_end run kill @e[type=minecraft:end_crystal]
+await-cmd 30 ^Test passed$ && execute in minecraft:the_end unless entity @e[type=minecraft:end_crystal]
+cmd execute in minecraft:the_end run tag @e[type=minecraft:ender_dragon,limit=1] add combat_fixture
+cmd execute in minecraft:the_end run tp @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] 0.5 94 0.5
+cmd execute in minecraft:the_end run data merge entity @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] {Health:8.0f,DragonPhase:0}
+cmd execute in minecraft:the_end run damage @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] 40 minecraft:player_attack by survivor
+await-cmd 20 entity data: [1-9][0-9]*$ && execute in minecraft:the_end run data get entity @e[type=minecraft:ender_dragon,tag=combat_fixture,limit=1] DragonDeathTime
+await-cmd 60 ^Test passed$ && execute in minecraft:the_end if block 0 89 0 minecraft:dragon_egg unless entity @e[type=minecraft:ender_dragon]
+await-cmd 10 ^Test passed$ && execute in minecraft:the_end unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:dragon_scale"}}]
+# Three crystals are fixtures. Place the fourth through normal player interaction.
+cmd gamemode creative survivor
+cmd execute in minecraft:the_end run summon minecraft:end_crystal 0.5 86 -2.5
+cmd execute in minecraft:the_end run summon minecraft:end_crystal 0.5 86 3.5
+cmd execute in minecraft:the_end run summon minecraft:end_crystal -2.5 86 0.5
+cmd execute in minecraft:the_end run tp survivor 5.5 87 0.5 90 50
+cmd item replace entity survivor hotbar.0 with minecraft:end_crystal
+await-cmd 20 ^Test passed$ && execute in minecraft:the_end if block 3 85 0 minecraft:bedrock
+wait 1
+bot use 3 85 0 up main 0.5 1 0.5
+await-cmd 15 ^Test passed\. Count: 4$ && execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
+cmd execute in minecraft:the_end run tp survivor 12.5 105 0.5
+await-cmd 90 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
+# The four ritual crystals must finish detonating, leaving the ten spike crystals.
+await-cmd 15 ^Test passed\. Count: 10$ && execute in minecraft:the_end if entity @e[type=minecraft:end_crystal]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+cmd gamemode survival survivor
+await-cmd 90 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
+cmd execute in minecraft:the_end run kill @e[type=minecraft:end_crystal]
+await-cmd 30 ^Test passed$ && execute in minecraft:the_end unless entity @e[type=minecraft:end_crystal]
+wait 2
+# Finish a perched dragon. Freeze before the hit to measure the exact reward boundary.
+cmd tick freeze
+await 10 The game is frozen
+cmd execute in minecraft:the_end run tp @e[type=minecraft:ender_dragon,limit=1] 0.5 94 0.5
+cmd execute in minecraft:the_end run data merge entity @e[type=minecraft:ender_dragon,limit=1] {Health:8.0f,DragonPhase:7,DragonDeathTime:99}
+cmd execute in minecraft:the_end run damage @e[type=minecraft:ender_dragon,limit=1] 40 minecraft:player_attack by survivor
+await 10 Applied 40 damage
+await-cmd 10 entity data: 99$ && execute in minecraft:the_end run data get entity @e[type=minecraft:ender_dragon,limit=1] DragonDeathTime
+await-cmd 10 ^Test passed$ && execute in minecraft:the_end unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:dragon_scale"}}]
+await-cmd 5 entity data: 0f$ && execute in minecraft:the_end run data get entity @e[type=minecraft:ender_dragon,limit=1] Health
+cmd tick step 1
+await-cmd 10 entity data: 100$ && execute in minecraft:the_end run data get entity @e[type=minecraft:ender_dragon,limit=1] DragonDeathTime
+await-cmd 10 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:item,nbt={Item:{id:"quark:dragon_scale",count:1}}]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 30 \[bot\] joined as survivor
+bot physics manual
+await-cmd 90 ^Test passed$ && execute in minecraft:the_end if block 2 85 0 minecraft:end_portal unless entity @e[type=minecraft:ender_dragon]
+await-cmd 10 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:item,nbt={Item:{id:"quark:dragon_scale",count:1}}]
+bot quit
+stop

@@ -420,6 +420,7 @@ impl Mod for Quark {
         trowel::require()?;
         environmental_rules::require()?;
         if module_enabled("dragon-scales.json") {
+            moddedmc_api::mobs::require_dragon_fight_drops()?;
             moddedmc_api::crafting::require()?.require_native_exact_remainders()?;
         }
         slabs_to_blocks::require()?;

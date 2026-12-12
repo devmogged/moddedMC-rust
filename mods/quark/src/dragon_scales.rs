@@ -17,6 +17,9 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 "quark:recipe/tweaks/crafting/elytra_duplication.json",
             );
     }
+    moddedmc_api::mobs::require_dragon_fight_drops()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add(registry, 100, true, SCALE)?;
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register_native_serializers_exact(
