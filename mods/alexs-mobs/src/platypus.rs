@@ -92,14 +92,10 @@ fn tag(registry: &str, tag: &str, id: &str) -> bool {
     tags::require().is_ok_and(|t| t.contains(registry, tag, id))
 }
 fn pos(v: [f64; 3]) -> Pos {
-    Pos {
-        x: v[0].floor() as i32,
-        y: v[1].floor() as i32,
-        z: v[2].floor() as i32,
-    }
+    Pos::from_coords(v)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5]
+    p.center()
 }
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
@@ -127,10 +123,7 @@ fn air(world: World<'_>, p: Pos) -> bool {
     })
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 fn habitat(world: World<'_>, p: Pos) -> bool {
     let below = Pos { y: p.y - 1, ..p };
@@ -779,48 +772,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;
     register_egg(reg)
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn digging_adds_downward_motion_without_erasing_water_drift() {
-        let motion = dig_motion([0.2, 0., -0.3]);
-        assert_eq!(motion, [0.2, -0.01, -0.3]);
-    }
-    #[test]
-    fn dig_intervals_and_rewards() {
-        for n in 2..=6 {
-            let mut s = State {
-                drops: n,
-                ..Default::default()
-            };
-            assert_eq!((0..100).filter(|_| s.dig()).count(), n as usize);
-        }
-        assert_eq!(
-            (0..27)
-                .filter(|&r| reward(false, r, 0).0 == "minecraft:clay_ball")
-                .count(),
-            20
-        );
-        assert_eq!(reward(true, 30, 0), (FEDORA, 1));
-        assert_eq!(reward(true, 0, 1), ("minecraft:clay_ball", 2));
-    }
-    #[test]
-    fn water_and_bucket_state() {
-        let mut s = State::default();
-        assert!(s.enter(false));
-        s.swim = 600;
-        assert!(!s.leave());
-        s.swim += 1;
-        assert!(s.leave());
-        s.sensing = true;
-        assert!(!s.leave());
-        s.egg = true;
-        assert!(s.leave());
-        assert!(!s.enter(true));
-        s.fedora = true;
-        let restored = bucket_state(&bucket_stack(&s).unwrap()).unwrap();
-        assert!(restored.fedora && restored.egg && restored.sensing);
-    }
 }

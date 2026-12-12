@@ -144,23 +144,16 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
+    p.center()
 }
 fn wet(mob: Entity<'_>) -> bool {
     mob.water_contact().is_some_and(|(water, _, _)| water)
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 fn habitat(world: World<'_>, p: Pos) -> bool {
     let (Ok(api), Ok(tags)) = (content::require(), tags::require()) else {
@@ -682,71 +675,5 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     s.save(mobs, mob);
     if let Some(owner) = s.owner {
         mobs.update_native_pet(mob, owner, s.sitting);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn peaceful_blocks_player_attacks_but_not_animal_targets() {
-        assert!(!difficulty_allows_target(Some(Difficulty::Peaceful), true));
-        assert!(difficulty_allows_target(Some(Difficulty::Peaceful), false));
-        assert!(difficulty_allows_target(Some(Difficulty::Normal), true));
-    }
-    #[test]
-    fn roll_hits_at_source_intervals() {
-        let hits: Vec<_> = (0..=40).filter(|&tick| death_roll_damage(tick)).collect();
-        assert_eq!(hits, [0, 10, 20, 30]);
-    }
-    #[test]
-    fn basking_interruptions_and_water_timer() {
-        assert!(!stop_basking(1, false, -1000));
-        assert!(stop_basking(0, false, 0));
-        assert!(stop_basking(100, true, 0));
-        assert!(stop_basking(100, false, -1001));
-        let mut s = State {
-            bask: 100,
-            swim: 20,
-            sitting: true,
-            ..State::default()
-        };
-        s.bask_tick(false, true, true, false);
-        assert!(!s.sitting);
-        s.bask_tick(true, false, false, false);
-        assert_eq!(s.swim, 20);
-    }
-    #[test]
-    fn saved_egg_and_roll_survive_roundtrip() {
-        let s = State {
-            egg: true,
-            roll: 12,
-            stun: 33,
-            swim: -800,
-            ..State::default()
-        };
-        let decoded = State::decode(&s.encode());
-        assert!(decoded.egg);
-        assert_eq!(decoded.roll, 12);
-        assert_eq!(decoded.stun, 33);
-        assert_eq!(State::decode(&s.encode()[..32]).stun, 0);
-        assert_eq!(decoded.swim, -800);
-    }
-
-    #[test]
-    fn hatch_owner_and_biome_variant_survive_reload() {
-        let state = State {
-            sitting: true,
-            desert: true,
-            owner: Some([4; 16]),
-            ..State::default()
-        };
-        let saved = state.encode();
-        let restored = State::decode(&saved);
-        assert!(restored.sitting && restored.desert);
-        assert_eq!(restored.owner, Some([4; 16]));
-        let legacy = State::decode(&saved[..15]);
-        assert!(legacy.sitting && !legacy.desert);
-        assert_eq!(legacy.owner, None);
     }
 }

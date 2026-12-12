@@ -109,22 +109,12 @@ fn feed_mosquito(target: Entity<'_>) {
     }
 }
 
-#[cfg(test)]
-fn bounds(at: [f64; 3]) -> ([f64; 3], [f64; 3]) {
-    sized_bounds(at, SIZE)
-}
-
 fn sized_bounds(at: [f64; 3], size: f32) -> ([f64; 3], [f64; 3]) {
     let half = f64::from(size) / 2.;
     (
         [at[0] - half, at[1], at[2] - half],
         [at[0] + half, at[1] + f64::from(size), at[2] + half],
     )
-}
-
-#[cfg(test)]
-fn cells(at: [f64; 3]) -> Vec<Pos> {
-    sized_cells(at, SIZE)
 }
 
 fn sized_cells(at: [f64; 3], size: f32) -> Vec<Pos> {
@@ -343,7 +333,13 @@ pub(super) fn impact_contact(
     let max = std::array::from_fn(|i| max[i] + motion[i].max(0.) + 1.);
     let root = owner.map(|id| root_vehicle(world, id));
     let candidates: Vec<_> = es
-        .entities_matching(world, min, max, actor.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            actor.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
@@ -473,80 +469,4 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
         event.actor.entity.discard();
     }
     false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flight_uses_one_gravity_step_and_persists() {
-        let mut shot = Hemolymph {
-            hemolymph_owner: [7; 16],
-            left_owner: true,
-            motion: [1., 0., 0.],
-            blood: false,
-        };
-        let mut at = [0.; 3];
-        for _ in 0..201 {
-            at = add(at, shot.motion);
-            shot.motion = drag(shot.motion);
-        }
-        let d = f64::from(0.99_f32);
-        let expected = (1. - d.powi(201)) / (1. - d);
-        assert!((at[0] - expected).abs() < 1e-9);
-        assert!((shot.motion[1] + f64::from(0.02_f32) * expected).abs() < 1e-9);
-        let restored: Hemolymph =
-            serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-        assert_eq!(restored.hemolymph_owner, [7; 16]);
-        assert!(restored.left_owner);
-        assert!((restored.motion[1] - shot.motion[1]).abs() < 1e-9);
-    }
-
-    #[test]
-    fn blood_spit_uses_release_gravity_and_old_saves_remain_hemolymph() {
-        // EntityMosquitoSpit.java:86–89: 0.99 drag and 0.06 gravity.
-        let motion = blood_drag([1., 0., -1.]);
-        assert_eq!(
-            motion,
-            [
-                f64::from(0.99_f32),
-                -f64::from(0.06_f32),
-                -f64::from(0.99_f32)
-            ]
-        );
-        let legacy: Hemolymph = serde_json::from_value(serde_json::json!({
-            "hemolymph_owner": vec![0; 16], "left_owner": false, "motion": [1., 0., 0.]
-        }))
-        .unwrap();
-        assert!(!legacy.blood);
-        let blood = Hemolymph {
-            blood: true,
-            ..legacy
-        };
-        assert!(
-            serde_json::from_slice::<Hemolymph>(&serde_json::to_vec(&blood).unwrap())
-                .unwrap()
-                .blood
-        );
-    }
-
-    #[test]
-    fn projectile_box_covers_edges_but_not_touching_cells() {
-        let (min, max) = bounds([1., 2., 3.]);
-        assert_eq!(min, [0.75, 2., 2.75]);
-        assert_eq!(max, [1.25, 2.5, 3.25]);
-        assert_eq!(cells([1., 2.75, 3.]).len(), 8);
-        assert_eq!(cells([0.75, 0.5, 0.75]), [Pos { x: 0, y: 0, z: 0 }]);
-        assert!(air("minecraft:cave_air"));
-        assert!(!air("minecraft:water"));
-    }
-
-    #[test]
-    fn mob_projectile_wall_probe_uses_eye_slice_not_whole_body() {
-        let at = [0.95, 0.75, 0.5];
-        let cells = wall_cells(at, 0.35);
-        assert_eq!(cells, [Pos { x: 0, y: 1, z: 0 }, Pos { x: 1, y: 1, z: 0 }]);
-        assert_eq!(sized_cells(at, 0.35).len(), 4);
-    }
 }

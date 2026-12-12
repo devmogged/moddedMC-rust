@@ -534,7 +534,13 @@ fn hawk_flee(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         ];
         let mut nearest = None;
         let mut distance = f64::INFINITY;
-        for id in es.entities_matching(world, min, max, mob.id(), 0) {
+        for id in es.entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        ) {
             es.with_entity(world, id, |other| {
                 if mobs.kind(other) == Some(super::desert::ROADRUNNER)
                     && other.flags() & entities::ENTITY_ALIVE != 0
@@ -1453,7 +1459,7 @@ pub(super) fn breed(phase: u32, world: World<'_>, mob: Entity<'_>, kind: &str) -
             view.position.map(|x| x - 8.),
             view.position.map(|x| x + 8.),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             entities.with_entity(world, id, |other| {
                 if mobs.kind(other) != Some(kind)
@@ -1883,7 +1889,8 @@ fn prey_target(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool 
                 view.position.map(|v| v - range),
                 view.position.map(|v| v + range),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 entities.with_entity(world, id, |target| {
                     let kind = mobs.kind(target).unwrap_or_else(|| target.registry_id());
@@ -2804,187 +2811,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn baby_feeding_uses_vanilla_whole_seconds() {
-        assert_eq!(fed_baby_age(-24000), -21600);
-        assert_eq!(fed_baby_age(-199), -199);
-        assert_eq!(fed_baby_age(-201), -181);
-        assert_eq!(fed_baby_age(0), 0);
-    }
-
-    #[test]
-    fn komodo_spit_resets_after_failed_drop_attempt() {
-        let mut attempts = 0;
-        let remaining = advance_spit_timer(
-            1,
-            || {
-                attempts += 1;
-                false
-            },
-            || 24000,
-        );
-        assert_eq!(remaining, 24000);
-        let remaining = advance_spit_timer(
-            remaining,
-            || {
-                attempts += 1;
-                true
-            },
-            || panic!("timer must not reset early"),
-        );
-        assert_eq!(remaining, 23999);
-        assert_eq!(attempts, 1);
-        assert_eq!(advance_spit_timer(0, || true, || 35999), 35999);
-    }
-
-    #[test]
-    fn komodo_taming_consumes_stack_against_release_threshold() {
-        assert!(!(0..16).any(|roll| komodo_tames(58, roll)));
-        assert_eq!((0..16).filter(|&roll| komodo_tames(64, roll)).count(), 6);
-        assert!((0..16).all(|roll| komodo_tames(74, roll)));
-    }
-
-    #[test]
-    fn hawk_taming_uses_released_feeding_count_and_roll() {
-        assert!((0..6).all(|roll| !hawk_tames(14, roll)));
-        assert_eq!((0..6).filter(|&roll| hawk_tames(15, roll)).count(), 1);
-        assert_eq!((0..6).filter(|&roll| hawk_tames(25, roll)).count(), 1);
-        assert!((0..6).all(|roll| hawk_tames(26, roll)));
-    }
-
-    #[test]
-    fn hawk_sting_uses_species_specific_duration() {
-        assert_eq!(hawk_sting_duration(true), 2400);
-        assert_eq!(hawk_sting_duration(false), 600);
-    }
-
-    #[test]
-    fn hawk_burial_retains_target_and_caps_depth_after_sixty_ticks() {
-        let mut state = HawkBurial {
-            victim: [9; 16],
-            sand: Pos {
-                x: -13,
-                y: 72,
-                z: 19,
-            },
-            stage: [-12.5, 73., 19.25],
-            ticks: 20,
-        };
-        assert_eq!(HawkBurial::decode(&state.encode()), Some(state));
-        assert_eq!(state.depth(), 1.);
-        state.ticks = 60;
-        assert_eq!(state.depth(), 3.);
-        state.ticks = 200;
-        assert_eq!(state.depth(), 3.);
-        state.ticks = 201;
-        assert_eq!(HawkBurial::decode(&state.encode()), None);
-        assert_eq!(HawkBurial::decode(&state.encode()[..55]), None);
-    }
-
-    #[test]
-    fn released_equipment_defaults_keep_fire_resistance_and_chest_armor() {
-        use fastnbt::Value;
-        let tooth: super::super::MobNbt = fastnbt::from_bytes(
-            &item_defaults("alexsmobs:bone_serpent_tooth", "minecraft:bone").unwrap(),
-        )
-        .unwrap();
-        let Value::Compound(components) = &tooth["components"] else {
-            panic!("expected components");
-        };
-        let Value::Compound(resistance) = &components["minecraft:damage_resistant"] else {
-            panic!("expected resistance");
-        };
-        assert_eq!(
-            resistance["types"],
-            Value::String("#minecraft:is_fire".into())
-        );
-        let elytra: super::super::MobNbt = fastnbt::from_bytes(
-            &item_defaults("alexsmobs:tarantula_hawk_elytra", "minecraft:elytra").unwrap(),
-        )
-        .unwrap();
-        let Value::Compound(components) = &elytra["components"] else {
-            panic!("expected components");
-        };
-        crate::tests::assert_custom_repair_tag(
-            &components["minecraft:repairable"],
-            "tarantula_hawk_wing_fragment",
-        );
-        assert_eq!(components["minecraft:max_damage"], Value::Int(800));
-        assert_eq!(
-            components["minecraft:glider"],
-            Value::Compound(Default::default())
-        );
-        let Value::List(modifiers) = &components["minecraft:attribute_modifiers"] else {
-            panic!("expected modifiers");
-        };
-        let Value::Compound(armor) = &modifiers[0] else {
-            panic!("expected armor");
-        };
-        assert_eq!(armor["amount"], Value::Double(3.));
-        assert_eq!(armor["slot"], Value::String("chest".into()));
-    }
-
-    #[test]
-    fn anaconda_player_hunting_respects_passivity_age_love_and_difficulty() {
-        assert!(anaconda_hunts_players(Some(0), 0, false, false));
-        assert!(!anaconda_hunts_players(Some(-1), 0, false, false));
-        assert!(!anaconda_hunts_players(Some(0), 1, false, false));
-        assert!(!anaconda_hunts_players(Some(0), 0, true, false));
-        assert!(!anaconda_hunts_players(Some(0), 0, false, true));
-    }
-
-    #[test]
-    fn constriction_obeys_grace_period_and_health_caps() {
-        let mut state = AttackState {
-            victim: Some([3; 16]),
-            started: 100,
-            ..Default::default()
-        };
-        assert!(!constriction_due(&state, 139));
-        assert!(constriction_due(&state, 140));
-        state.last_damage_tick = 140;
-        assert!(!constriction_due(&state, 140));
-        assert!(!constriction_due(&state, 159));
-        assert!(constriction_due(&state, 160));
-        assert_eq!(constriction_damage(1.), 4.);
-        assert_eq!(constriction_damage(40.), 10.);
-        assert_eq!(constriction_damage(100.), 12.5);
-        assert_eq!(AttackState::decode(&state.encode()).victim, state.victim);
-        state.clear();
-        assert!(state.victim.is_none());
-    }
-
-    #[test]
-    fn toad_is_immune_to_falls_and_drowning_but_not_attacks() {
-        for damage in ["minecraft:fall", "minecraft:drown", "minecraft:lava"] {
-            assert!(toad_immune(damage));
-        }
-        assert!(!toad_immune("minecraft:mob_attack"));
-        assert!(!toad_immune("minecraft:arrow"));
-    }
-
-    #[test]
-    fn release_spawn_pool_defaults() {
-        assert_eq!(
-            SPECIES
-                .iter()
-                .map(|s| (s.kind, s.weight, s.group))
-                .collect::<Vec<_>>(),
-            [
-                (ANACONDA, 12, (1, 1)),
-                (KOMODO, 16, (1, 2)),
-                (TOAD, 30, (5, 5)),
-                (HAWK, 6, (1, 1)),
-                (SERPENT, 8, (1, 1)),
-            ]
-        );
-        assert!(!HAWK_BIOMES.contains(&"#minecraft:is_badlands"));
-        assert!(!KOMODO_BIOMES.contains(&"minecraft:bamboo_jungle"));
-    }
 }

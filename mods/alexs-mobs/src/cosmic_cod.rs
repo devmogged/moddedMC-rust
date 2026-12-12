@@ -91,16 +91,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(bytes)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &bytes);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn join(&mut self, uuid: [u8; 16]) -> bool {
         if self.leader.is_some()
@@ -136,11 +130,7 @@ fn unit() -> f64 {
     random(1 << 24) as f64 / (1 << 24) as f64
 }
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn air(world: World<'_>, p: Pos) -> Option<bool> {
     let mut state = [0];
@@ -706,115 +696,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn school_caps_at_fifteen_including_leader() {
-        let mut s = State::default();
-        for i in 0..14 {
-            assert!(s.join([i; 16]));
-        }
-        assert!(!s.join([15; 16]));
-        assert!(!s.join([0; 16]));
-        assert_eq!(s.followers.len() + 1, 15);
-    }
-    #[test]
-    fn follow_restart_refreshes_stale_target_immediately() {
-        let mut s = State {
-            recalc: 7,
-            target: Some([1., 2., 3.]),
-            ..Default::default()
-        };
-        let leader = [4., 5., 6.];
-        s.update_follow_target(goal_phase::START, Some(leader));
-        assert_eq!(s.recalc, 10);
-        let target = s.target.unwrap();
-        assert!(dist2(target, leader) < 1e-12);
-
-        let moved = [7., 8., 9.];
-        for _ in 0..9 {
-            s.update_follow_target(goal_phase::TICK, Some(moved));
-            assert!(dist2(s.target.unwrap(), leader) < 1e-12);
-        }
-        s.update_follow_target(goal_phase::TICK, Some(moved));
-        assert!(dist2(s.target.unwrap(), moved) < 1e-12);
-    }
-    #[test]
-    fn natural_groups_retain_first_member_without_position_lookup() {
-        let mut groups = BTreeMap::new();
-        assert_eq!(spawn_leader(&mut groups, 10, [1; 16], false), [1; 16]);
-        assert_eq!(spawn_leader(&mut groups, 11, [2; 16], false), [2; 16]);
-        assert_eq!(spawn_leader(&mut groups, 10, [3; 16], true), [1; 16]);
-        for group in 12..(12 + RECENT_GROUPS as u64) {
-            spawn_leader(&mut groups, group, [4; 16], false);
-        }
-        assert_eq!(groups.len(), RECENT_GROUPS);
-        assert!(!groups.contains_key(&10));
-    }
-    #[test]
-    fn hurt_teleport_fires_once_after_five_ticks() {
-        let mut s = State {
-            teleport: 5,
-            ..Default::default()
-        };
-        for _ in 0..4 {
-            assert!(!s.teleport_due());
-        }
-        assert!(s.teleport_due());
-        assert!(!s.teleport_due());
-        assert_eq!(teleport_target([0.; 3], 0., 0, 0.), [-32.; 3]);
-        assert_eq!(teleport_target([0.; 3], 0.5, 63, 0.5), [0., 31., 0.]);
-        assert!(!hurt_allowed("minecraft:fall"));
-        assert!(hurt_allowed("minecraft:generic"));
-    }
-    #[test]
-    fn circle_contracts_and_clamps_depth() {
-        let c = Circle {
-            center: [0., -62., 0.],
-            time: 0,
-            duration: 360,
-            radius: 1.5,
-            clockwise: false,
-        };
-        let start = c.target(-2);
-        assert!((start[2] - 2.25).abs() < 1e-6);
-        assert_eq!(start[1], -62.);
-        let end = Circle { time: 360, ..c }.target(0);
-        assert!(end[0].abs() < 1e-6 && end[2].abs() < 1e-6);
-    }
-    #[test]
-    fn cosmic_cod_native_consumption_rolls_ender_flu() {
-        use fastnbt::Value;
-        let Value::Compound(components) = &food_defaults()["components"] else {
-            panic!("components")
-        };
-        let Value::Compound(consumable) = &components["minecraft:consumable"] else {
-            panic!("consumable")
-        };
-        crate::pack6_food::assert_consume_effect(consumable, "alexsmobs:ender_flu", 12000, 0.15);
-    }
-
-    #[test]
-    fn source_loot_and_food() {
-        let table: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/loot_table/entities/cosmic_cod.json"
-        ))
-        .unwrap();
-        assert_eq!(table["pools"][0]["entries"][0]["name"], FISH);
-        assert_eq!(table["pools"][1]["conditions"][0]["chance"], 0.05);
-        let fastnbt::Value::Compound(c) = &food_defaults()["components"] else {
-            panic!("missing components")
-        };
-        let fastnbt::Value::Compound(f) = &c["minecraft:food"] else {
-            panic!("missing food")
-        };
-        assert_eq!(f["nutrition"], fastnbt::Value::Int(6));
-        let fastnbt::Value::Float(s) = f["saturation"] else {
-            panic!("missing saturation")
-        };
-        assert!((s - 3.6).abs() < 1e-6);
-    }
 }

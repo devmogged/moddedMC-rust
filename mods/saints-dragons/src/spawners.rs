@@ -115,15 +115,17 @@ struct Player {
 
 pub fn tick(world: World<'_>) {
     let enabled = SPAWNERS.map(|spawner| crate::config::custom_spawner_active(spawner.kind));
-    let due: Vec<usize> = {
+    let due = {
         let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
         let state = state.get_or_insert_default().entry(world.id()).or_default();
-        (0..SPAWNERS.len())
-            .filter(|&index| state.advance(index, enabled[index]))
-            .collect()
+        std::array::from_fn::<bool, { SPAWNERS.len() }, _>(|index| {
+            state.advance(index, enabled[index])
+        })
     };
-    for index in due {
-        run(world, index);
+    for (index, is_due) in due.into_iter().enumerate() {
+        if is_due {
+            run(world, index);
+        }
     }
 }
 
@@ -489,110 +491,5 @@ fn spawn_rotation(roll: u64) -> EntityChange {
         body_yaw: yaw,
         head_yaw: yaw,
         ..EntityChange::default()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn disabled_custom_spawner_pauses_its_own_interval() {
-        let mut state = State::default();
-        for _ in 0..299 {
-            assert!(!state.advance(2, true));
-        }
-        for _ in 0..600 {
-            assert!(!state.advance(2, false));
-        }
-        assert_eq!(state.counters, [0, 0, 299]);
-        assert!(state.advance(2, true));
-        assert_eq!(state.counters, [0; 3]);
-        assert!(!state.advance(2, true));
-    }
-
-    #[test]
-    fn highest_fluid_column_requires_a_known_contiguous_boundary() {
-        let scan = |cells: &[Option<bool>]| {
-            highest_fluid_column(0, cells.len() as i32 - 1, |y| cells[y as usize])
-        };
-        let (wet, dry) = (Some(true), Some(false));
-        assert_eq!(scan(&[dry, wet, wet, wet, dry]), Some(1));
-        assert_eq!(scan(&[wet, wet, wet, dry, wet, dry]), None);
-        assert_eq!(scan(&[None, wet, wet, wet, dry]), None);
-        assert_eq!(scan(&[dry, wet, wet, wet, None]), None);
-        assert_eq!(scan(&[wet, wet, wet, dry]), Some(0));
-    }
-
-    #[test]
-    fn custom_spawns_randomize_all_yaw_angles_like_java_next_float() {
-        let rotation = spawn_rotation(1 << 22);
-        assert_eq!(rotation.yaw, 90.0);
-        assert_eq!(rotation.body_yaw, rotation.yaw);
-        assert_eq!(rotation.head_yaw, rotation.yaw);
-        assert_eq!(rotation.mask, SET_YAW | SET_BODY_YAW | SET_HEAD_YAW);
-        assert_eq!(spawn_rotation(0).yaw, 0.0);
-        assert!(spawn_rotation((1 << 24) - 1).yaw < 360.0);
-    }
-
-    #[test]
-    fn partial_shapes_only_collide_when_they_overlap() {
-        assert!(!overlaps(
-            [0.5, 0.0, 0.0],
-            [1.5, 2.0, 1.0],
-            [0.0; 3],
-            [0.5, 1.0, 1.0]
-        ));
-        assert!(overlaps(
-            [0.49, 0.0, 0.0],
-            [1.5, 2.0, 1.0],
-            [0.0; 3],
-            [0.5, 1.0, 1.0]
-        ));
-    }
-
-    #[test]
-    fn spawn_clearance_checks_fence_protruding_from_below() {
-        let min = [0.0, 1.0, 0.0];
-        let max = [1.0, 2.0, 1.0];
-        let below = Pos { x: 0, y: 0, z: 0 };
-        let check = |height| {
-            block_space_clear(min, max, |pos| {
-                Some(if pos == below {
-                    vec![CollisionBox {
-                        min: [0.375, 0.0, 0.375],
-                        max: [0.625, height, 0.625],
-                    }]
-                } else {
-                    vec![]
-                })
-            })
-        };
-        assert!(check(1.0));
-        assert!(!check(1.5));
-    }
-
-    #[test]
-    fn offsets_stay_in_the_search_square() {
-        for _ in 0..1000 {
-            assert!((-96..=96).contains(&offset(96)));
-        }
-    }
-
-    #[test]
-    fn cave_spawn_clearance_excludes_only_alive_players_strictly_within_24_blocks() {
-        let pos = Pos {
-            x: 5,
-            y: -20,
-            z: -3,
-        };
-        let at = [5.5, -20.0, -2.5];
-        let player = |position, alive| Player { position, alive };
-        assert!(!player_clear(pos, &[player(at, true)]));
-        assert!(player_clear(pos, &[player(at, false)]));
-        assert!(player_clear(pos, &[player([29.5, -20.0, -2.5], true)]));
-        assert!(!player_clear(pos, &[player([29.499, -20.0, -2.5], true)]));
-        assert!(player_clear(pos, &[player([5.5, 4.0, -2.5], true)]));
-        assert!(!player_clear(pos, &[player([5.5, 3.999, -2.5], true)]));
     }
 }

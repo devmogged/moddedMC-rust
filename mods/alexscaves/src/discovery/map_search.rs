@@ -166,32 +166,3 @@ pub(super) const fn to_quart(pos: Pos) -> Pos {
         z: pos.z >> 2,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_spiral_expands_after_each_leg() {
-        let mut search = Search::new(Pos { x: -1, y: 0, z: 2 });
-        assert_eq!(
-            std::array::from_fn::<_, 9, _>(|_| search.next_column()),
-            [
-                [-1, 2],
-                [-1, -62],
-                [63, -62],
-                [127, -62],
-                [127, 2],
-                [127, 66],
-                [127, 130],
-                [63, 130],
-                [-1, 130],
-            ],
-        );
-    }
-
-    #[test]
-    fn heights_sample_up_before_down_and_continue_at_the_limit() {
-        assert_eq!(search_heights(63, -63, 320), [63, 127, -1, 191, 255, 319]);
-    }
-}

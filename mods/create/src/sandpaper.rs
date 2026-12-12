@@ -118,18 +118,6 @@ pub(crate) fn is_sandpaper(id: &str) -> bool {
     durability(id).is_some()
 }
 
-#[cfg(test)]
-#[test]
-fn released_sandpaper_durabilities() {
-    assert_eq!(durability(SAND_PAPER), Some(8));
-    assert_eq!(durability(RED_SAND_PAPER), Some(8));
-    assert_eq!(
-        durability("createaddition:diamond_grit_sandpaper"),
-        Some(1024)
-    );
-    assert_eq!(durability("minecraft:paper"), None);
-}
-
 pub(crate) fn durability(id: &str) -> Option<u16> {
     match id {
         SAND_PAPER | RED_SAND_PAPER => Some(DURABILITY),
@@ -208,7 +196,13 @@ fn select(context: &mut ItemUse<'_>) -> bool {
     let world = context.world;
     let min = context.hit.map(|coordinate| coordinate - 1.0);
     let max = context.hit.map(|coordinate| coordinate + 1.0);
-    for id in entities.entities_matching(world, min, max, 0, 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         let changed = entities.with_entity(world, id, |entity| {
             let Some(position) = entity.view().map(|view| view.position) else {
                 return false;

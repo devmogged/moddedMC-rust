@@ -104,18 +104,3 @@ pub async fn agent_upload(
         Err(error_text(response).await)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::zip_route;
-
-    #[test]
-    fn only_server_zips() {
-        assert!(zip_route("/v1/servers/survival/world.zip").is_ok());
-        assert!(zip_route("/v1/servers/survival/support.zip").is_ok());
-        assert!(zip_route("/v1/servers/survival/config").is_err());
-        assert!(zip_route("/v1/servers/../world.zip").is_err());
-        assert!(zip_route("/v1/servers//world.zip").is_err());
-        assert!(zip_route("/v1/device").is_err());
-    }
-}

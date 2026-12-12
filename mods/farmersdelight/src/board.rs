@@ -294,7 +294,7 @@ pub(super) fn comparator(world: World<'_>, pos: Pos, _: u32) -> u8 {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|i| f64::from(i) + 0.5)
+    pos.center()
 }
 
 pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {

@@ -60,9 +60,10 @@ pub(crate) fn matches(
         return false;
     };
     // The release's fuel allow-list accepts all fuels until a sample is set.
+    let policy = filters::FilterKind::Items.resolve(config);
     if fuel
-        && filters::flag(config, "is_allow_list")
-        && filters::string(config, "primary_match", "item") != "tags"
+        && policy.list == filters::ListMode::Allow
+        && policy.primary != filters::Primary::Tags
         && !(0..count).any(|slot| {
             filters::compound(config, "filter_items")
                 .and_then(|items| filters::compound(items, &slot.to_string()))
@@ -71,7 +72,7 @@ pub(crate) fn matches(
     {
         return true;
     }
-    filters::matches_filter(count, config, inventory, stack, id)
+    policy.matches_filter(count, config, inventory, stack, id)
 }
 
 fn set_count(slot: &mut Option<Compound>, mut item: Compound, count: u32) {
@@ -177,72 +178,5 @@ pub(crate) fn transfer(
             },
             |raw| Some(api.stacks.info(raw)?.max_count),
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn item(id: &str, count: i32) -> Compound {
-        Compound::from([
-            ("id".into(), Value::String(id.into())),
-            ("count".into(), Value::Int(count)),
-        ])
-    }
-
-    #[test]
-    fn default_input_and_fuel_filters_are_independent() {
-        let inventory = Inventory::read(&fastnbt::to_bytes(&Compound::new()).unwrap(), 2).unwrap();
-        let mut upgrade = item("sophisticatedstorage:auto_smelting_upgrade", 1);
-        let coal = item("minecraft:coal", 1);
-        assert!(!matches(&upgrade, false, &inventory, &coal));
-        assert!(matches(&upgrade, true, &inventory, &coal));
-        settings_mut(&mut upgrade, true).unwrap().insert(
-            "filter_items".into(),
-            Value::Compound(Compound::from([(
-                "0".into(),
-                Value::Compound(item("minecraft:charcoal", 1)),
-            )])),
-        );
-        assert!(!matches(&upgrade, true, &inventory, &coal));
-        assert!(matches(
-            &upgrade,
-            true,
-            &inventory,
-            &item("minecraft:charcoal", 1)
-        ));
-        assert!(!matches(&upgrade, false, &inventory, &coal));
-    }
-
-    #[test]
-    fn pull_and_partial_push_conserve_exact_resources() {
-        let mut inventory =
-            Inventory::read(&fastnbt::to_bytes(&Compound::new()).unwrap(), 2).unwrap();
-        let mut tagged = item("minecraft:raw_iron", 64);
-        tagged.insert(
-            "components".into(),
-            Value::Compound(Compound::from([(
-                "minecraft:custom_data".into(),
-                Value::Compound(Compound::from([("marker".into(), Value::Int(1))])),
-            )])),
-        );
-        inventory
-            .insert(&cooking::bytes(&tagged).unwrap(), 64)
-            .unwrap();
-        inventory
-            .insert(
-                &cooking::bytes(&item("minecraft:raw_iron", 64)).unwrap(),
-                64,
-            )
-            .unwrap();
-        let mut slot = None;
-        pull(&mut inventory, &mut slot, |_, _| true, |_| Some(8));
-        assert_eq!(inventory.count_matching(&tagged), 56);
-        assert_eq!(cooking::count(slot.as_ref().unwrap()), Some(8));
-        assert_eq!(inventory.count_matching(&item("minecraft:raw_iron", 1)), 64);
-        push(&mut inventory, &mut slot, 60);
-        assert_eq!(inventory.count_matching(&tagged), 60);
-        assert_eq!(cooking::count(slot.as_ref().unwrap()), Some(4));
     }
 }

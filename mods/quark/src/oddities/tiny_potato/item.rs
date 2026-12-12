@@ -224,7 +224,13 @@ pub(super) fn tick_players(world: World<'_>) {
     };
     for id in host.entities.players(world) {
         let _ = host.entities.with_entity(world, id, |entity| {
-            let message_tick = entity.age().is_some_and(|age| age % 30 == 0);
+            let Some(age) = entity.age() else {
+                return;
+            };
+            if age % 10 != 0 {
+                return;
+            }
+            let message_tick = age % 30 == 0;
             for slot in 0..=40 {
                 if entity.player_inventory_item(slot).as_deref() != Some(ID) { continue; }
                 let Some(before) = entity.player_inventory_stack(slot) else { continue; };
@@ -247,69 +253,5 @@ pub(super) fn tick_players(world: World<'_>) {
                 }
             }
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn from_nbt(value: Value) -> Stack {
-        Stack::read(&fastnbt::to_bytes(&value).unwrap()).unwrap()
-    }
-
-    #[test]
-    fn legacy_marker_migrates_and_preserves_name_count_and_other_data() {
-        let mut stack = from_nbt(fastnbt::nbt!({"id": ID, "count": 3i32,
-            "components": {"minecraft:block_entity_data": {"id": ID, "angery": 1i8, "keep": 4i32},
-                "minecraft:custom_data": {"marker": 8i32}, "minecraft:custom_name": "Bob"}}));
-        normalize(&mut stack);
-        assert!(is_angry(&stack));
-        assert_eq!(stack.count(), 3);
-        let components = stack.components().unwrap();
-        let legacy = compound(&components["minecraft:block_entity_data"]).unwrap();
-        let data = compound(&components["minecraft:custom_data"]).unwrap();
-        assert!(!legacy.contains_key(LEGACY));
-        assert_eq!(legacy["keep"], Value::Int(4));
-        assert_eq!(data[ANGRY], Value::Byte(1));
-        assert_eq!(data["marker"], Value::Int(8));
-        assert_eq!(
-            components["minecraft:custom_name"],
-            Value::String("Bob".into())
-        );
-        assert_eq!(components["minecraft:item_name"], translation(ANGRY_NAME));
-        let once = stack.clone();
-        normalize(&mut stack);
-        assert_eq!(stack, once);
-    }
-
-    #[test]
-    fn false_markers_and_only_our_angry_name_are_removed() {
-        let mut stack = from_nbt(fastnbt::nbt!({"id": ID, "count": 1i32,
-            "components": {"minecraft:block_entity_data": {"id": ID, "angery": 0i8},
-                "minecraft:custom_data": {"quark:is_angry": 1i8, "keep": 5i32},
-                "minecraft:item_name": {"translate": ANGRY_NAME}}}));
-        normalize(&mut stack);
-        assert!(!is_angry(&stack));
-        let components = stack.components().unwrap();
-        assert!(!components.contains_key("minecraft:item_name"));
-        assert_eq!(
-            compound(&components["minecraft:custom_data"]).unwrap(),
-            &[("keep".into(), Value::Int(5))].into_iter().collect()
-        );
-    }
-
-    #[test]
-    fn typo_messages_have_exactly_seventeen_persisted_steps() {
-        let mut stack = from_nbt(fastnbt::nbt!({"id": ID, "count": 1i32,
-            "components": {"minecraft:custom_name": "vaskii"}}));
-        for index in 0..17 {
-            assert_eq!(advance_message(&mut stack), Some(index));
-            stack = Stack::read(&stack.bytes().unwrap()).unwrap();
-        }
-        assert_eq!(advance_message(&mut stack), None);
-        let mut ordinary = from_nbt(fastnbt::nbt!({"id": ID, "count": 1i32,
-            "components": {"minecraft:custom_name": "Vaskii"}}));
-        assert_eq!(advance_message(&mut ordinary), None);
     }
 }

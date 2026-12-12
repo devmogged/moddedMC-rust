@@ -1,0 +1,58 @@
+# New Age 1.2.0 Reactor funnel flaps, including resting pose and independent oscillation.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+
+cmd item replace entity TestClient hotbar.0 with create_new_age:reactor_casing
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":284,"timeout_ms":60000}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":291,"max_tick":296,"contains_parts":[{"block":[5,2,1],"name":"flap_1","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":false,"ranges":{"progress":[0,0]}},{"block":[5,2,1],"name":"flap_2","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":false,"ranges":{"progress":[0,0]}},{"block":[5,2,1],"name":"flap_3","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":false,"ranges":{"progress":[0,0]}},{"block":[5,2,1],"name":"flap_4","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":false,"ranges":{"progress":[0,0]}}]}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":306,"max_tick":312,"contains_parts":[{"block":[5,2,1],"name":"flap_1","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":true,"ranges":{"progress":[0.4,0.72]}},{"block":[5,2,1],"name":"flap_2","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":true},{"block":[5,2,1],"name":"flap_3","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":true,"ranges":{"progress":[-0.68,-0.01]}},{"block":[5,2,1],"name":"flap_4","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":true}]}
+client screenshot {"name":"ponder-cna-reactor-funnel-flaps","wait_chunks":false}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":335,"max_tick":345,"contains_parts":[{"block":[5,2,1],"name":"flap_1","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":true,"ranges":{"progress":[0.012,0.08]}},{"block":[5,2,1],"name":"flap_2","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":true},{"block":[5,2,1],"name":"flap_3","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":true},{"block":[5,2,1],"name":"flap_4","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":true}]}
+client wait_ticks {"ticks":210,"timeout_ms":60000}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":540,"max_tick":570,"contains_parts":[{"block":[5,2,1],"name":"flap_1","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":false,"ranges":{"progress":[0,0]}},{"block":[5,2,1],"name":"flap_2","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":false,"ranges":{"progress":[0,0]}},{"block":[5,2,1],"name":"flap_3","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":false,"ranges":{"progress":[0,0]}},{"block":[5,2,1],"name":"flap_4","model":"create_new_age:moddedmc/parts/ponder/funnel_flap","active":false,"ranges":{"progress":[0,0]}}]}
+client assert_no_render_errors
+stop

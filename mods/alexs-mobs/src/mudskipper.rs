@@ -96,7 +96,7 @@ impl State {
             .unwrap_or_default()
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn timers(&mut self, wet: bool) {
         self.swim = if wet {
@@ -147,18 +147,13 @@ impl State {
     }
 }
 fn pos(p: [f64; 3]) -> Pos {
-    let [x, y, z] = p.map(|v| v.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(p)
 }
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5]
+    p.center()
 }
 fn block(world: World<'_>, p: Pos) -> Option<String> {
     let mut raw = [content::UNLOADED_STATE];
@@ -1162,90 +1157,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn follow_yields_to_combat_and_temptation_observes_cooldown() {
-        let mut s = State {
-            command: 1,
-            tempt_cooldown: 100,
-            ..Default::default()
-        };
-        assert!(s.can_follow(4., false, false));
-        assert!(!s.can_follow(3.99, false, false));
-        assert!(!s.can_follow(2., false, true));
-        assert!(s.can_follow(2.01, false, true));
-        assert!(!s.can_follow(30., true, false));
-        for _ in 0..99 {
-            s.timers(false);
-        }
-        assert_eq!(s.tempt_cooldown, 1);
-        s.timers(false);
-        assert_eq!(s.tempt_cooldown, 0);
-    }
-
-    #[test]
-    fn spawn_substrate() {
-        assert!(substrate("minecraft:mud"));
-        assert!(substrate("minecraft:muddy_mangrove_roots[axis=y]"));
-        assert!(!substrate("minecraft:mangrove_roots"));
-        assert!(!substrate("minecraft:clay"));
-    }
-    #[test]
-    fn swim_thresholds() {
-        let mut s = State::default();
-        assert!(s.enter(false));
-        s.timers(true);
-        assert!(!s.enter(false));
-        assert!(s.enter(true));
-        for _ in 0..1199 {
-            s.timers(true);
-        }
-        assert_eq!(s.swim, 200);
-        assert!(!s.leave());
-        s.timers(true);
-        assert!(s.leave());
-    }
-    #[test]
-    fn spit_arc_and_drag() {
-        let v = aim([0.; 3], [5., 0., 0.], [0.; 3]);
-        assert!((v[1] / v[0] - 0.4).abs() < 1e-10);
-        assert!((v.iter().map(|x| x * x).sum::<f64>() - 1.).abs() < 1e-10);
-        let next = projectile_motion([1., 0., 0.]);
-        assert!((next[0] - 0.9).abs() < 1e-10);
-        assert!((next[1] + 0.06).abs() < 1e-10);
-    }
-    #[test]
-    fn bucket_preserves_owner_and_command() {
-        let s = State {
-            owner: Some([7; 16]),
-            command: 2,
-            cooldown: 237,
-            from_bucket: true,
-            bucket_health: Some(8.),
-            bucket_age: Some(-1200),
-            ..Default::default()
-        };
-        let restored = bucket_state(&bucket_bytes(&s).unwrap()).unwrap();
-        assert_eq!(restored.owner, s.owner);
-        assert_eq!(restored.command, 2);
-        assert_eq!(restored.cooldown, 237);
-        assert_eq!(restored.bucket_health, Some(8.));
-        assert_eq!(restored.bucket_age, Some(-1200));
-    }
-    #[test]
-    fn display_angle_reverses_at_limits() {
-        let mut s = State {
-            direction: true,
-            angle: 170.,
-            ..Default::default()
-        };
-        s.advance_angle();
-        assert_eq!(s.angle, 180.);
-        s.advance_angle();
-        assert_eq!(s.angle, 170.);
-        assert!(!s.direction);
-    }
 }

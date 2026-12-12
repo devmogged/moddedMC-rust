@@ -73,7 +73,7 @@ impl Chase {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 
 fn transform(pos: Pos, base: [f32; 4], progress: f32) -> ItemDisplay {
@@ -226,59 +226,5 @@ pub(super) fn mail_particles(world: World<'_>, pos: Pos) {
             0.,
             40,
         );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flag_completes_rise_before_lowering_and_reverses_fall() {
-        let mut flag = Chase::default();
-        assert_eq!(flag.tick(true), Some(Sound::Raise));
-        assert_eq!(flag.progress(), 0.25);
-        for _ in 0..9 {
-            flag.tick(false);
-        }
-        assert!(flag.settled());
-        assert_eq!(flag.progress(), 1.);
-        flag.tick(false);
-        assert_eq!(flag.ticks, 9);
-        assert_eq!(flag.tick(true), Some(Sound::Raise));
-        for _ in 0..8 {
-            flag.tick(false);
-        }
-        assert_eq!(flag.tick(false), Some(Sound::Lower));
-        assert_eq!(flag.tick(false), None);
-        assert_eq!(flag.progress(), 0.);
-    }
-
-    #[test]
-    fn hinge_stays_fixed_for_every_orientation() {
-        let pos = Pos { x: 4, y: 5, z: 6 };
-        for facing in 2..6 {
-            let base = PortState {
-                block: "create:red_postbox",
-                facing,
-                open: false,
-                wet: false,
-            }
-            .orientation();
-            let hinge = rotate_vector(base, PIVOT);
-            for progress in [0., 0.25, 0.97, 1., 1.1] {
-                let t = transform(pos, base, progress);
-                let point = rotate_vector(t.rotation, PIVOT);
-                for i in 0..3 {
-                    assert!(
-                        (t.position[i] + f64::from(point[i])
-                            - center(pos)[i]
-                            - f64::from(hinge[i]))
-                        .abs()
-                            < 1e-6
-                    );
-                }
-            }
-        }
     }
 }

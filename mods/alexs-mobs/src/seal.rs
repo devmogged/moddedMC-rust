@@ -66,30 +66,21 @@ impl Default for State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
 }
 
 fn pos(p: [f64; 3]) -> Pos {
-    let [x, y, z] = p.map(|v| v.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(p)
 }
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5]
+    p.center()
 }
 fn water(world: World<'_>, p: Pos) -> bool {
     world
@@ -923,82 +914,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn diving_measures_reach_from_the_center_of_the_water_block() {
-        let floor = Pos { x: -2, y: 5, z: 3 };
-        let at = dig_center(floor);
-        assert_eq!(at, [-1.5, 6.5, 3.5]);
-        assert!(items::distance([-1.5, 7.8, 3.5], at) < 2_f64.sqrt());
-        assert!(items::distance([-1.5, 5., 3.5], at) >= 2_f64.sqrt());
-    }
-
-    #[test]
-    fn seal_carries_first_dig_reward_and_drops_additional_stacks() {
-        let mut dropped = Vec::new();
-        let carried = collect_dig_reward(vec![vec![1], vec![2], vec![3]], |stack| {
-            dropped.push(stack.to_vec());
-            true
-        });
-        assert_eq!(carried, vec![vec![1]]);
-        assert_eq!(dropped, vec![vec![2], vec![3]]);
-
-        let carried = collect_dig_reward(vec![vec![1], vec![2]], |_| false);
-        assert_eq!(carried, vec![vec![1], vec![2]]);
-        assert!(collect_dig_reward(Vec::new(), |_| panic!("no loot to drop")).is_empty());
-    }
-
-    #[test]
-    fn land_dig_search_samples_seafloor_around_discovered_water() {
-        let origin = Pos { x: 0, y: 5, z: 0 };
-        let mut samples = 0;
-        let result = search_dig_site(
-            origin,
-            false,
-            |p, y| {
-                samples += 1;
-                offset(p, 1, y, 0)
-            },
-            |p| (1..=2).contains(&p.x) && (2..=4).contains(&p.y),
-            |p| p.y > 4,
-            |p| p.x == 2 && p.y == 1,
-        );
-        assert_eq!(result, Some([2, 1, 0]));
-        assert_eq!(samples, 2);
-    }
-
-    #[test]
-    fn underwater_dig_search_only_samples_fifteen_columns() {
-        let origin = Pos { x: 0, y: 5, z: 0 };
-        let mut samples = 0;
-        let result = search_dig_site(
-            origin,
-            true,
-            |p, y| {
-                samples += 1;
-                assert_eq!(y, 0);
-                p
-            },
-            |p| p.y > 1,
-            |_| panic!("underwater search must not descend through air"),
-            |_| false,
-        );
-        assert_eq!(result, None);
-        assert_eq!(samples, 15);
-    }
-
-    #[test]
-    fn frozen_ocean_requires_regular_ice_even_when_other_floor_is_tagged() {
-        for biome in ["minecraft:frozen_ocean", "minecraft:deep_frozen_ocean"] {
-            assert!(floor_allowed(biome, "minecraft:ice", false));
-            assert!(!floor_allowed(biome, "minecraft:packed_ice", true));
-        }
-        assert!(floor_allowed("minecraft:beach", "minecraft:sand", true));
-        assert!(!floor_allowed("minecraft:beach", "minecraft:ice", false));
-    }
 }

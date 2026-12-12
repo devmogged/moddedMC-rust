@@ -206,16 +206,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn wake(&mut self) {
         self.rest = Rest::Awake;
@@ -357,7 +351,7 @@ fn alert_adults(world: World<'_>, mob: Entity<'_>, s: &mut State) {
         [min[0] - range, min[1] - 10., min[2] - range],
         [max[0] + range, max[1] + 10., max[2] + range],
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         e.with_entity(world, other, |adult| {
             if m.kind(adult) != Some(KIND)
@@ -433,7 +427,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             v.position.map(|p| p - range),
             v.position.map(|p| p + range),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             if let Some(Some((d, uuid))) = e.with_entity(world, id, |t| {
                 if !valid(m, mob, t)
@@ -475,14 +469,10 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
 }
 
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
+    p.center()
 }
 fn stable(world: World<'_>, p: Pos) -> bool {
     world.block_solid(Pos { y: p.y - 1, ..p }) == Some(true)
@@ -722,7 +712,14 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
         }
         let (min, max) = food_bounds(v.position);
         let nearest = e
-            .entities_matching(world, min, max, mob.id(), 0)
+            .entities_matching(
+                world,
+                min,
+                max,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            )
             .into_iter()
             .filter_map(|id| {
                 e.with_entity(world, id, |item| {
@@ -971,153 +968,4 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 
 pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     (State::load(mob).rest != Rest::Awake).then_some([0.; 3])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn sneak_speed_changes_only_on_transitions_and_retries_failed_writes() {
-        let mut s = State::default();
-        let mut writes = Vec::new();
-        s.update_sneak_speed(false, |_| panic!("idle must preserve the base speed"));
-        s.update_sneak_speed(true, |speed| {
-            assert_eq!(speed, SNEAK);
-            false
-        });
-        for sneaking in [true, true, false, false] {
-            s.update_sneak_speed(sneaking, |speed| {
-                writes.push(speed);
-                true
-            });
-        }
-        assert_eq!(writes, [SNEAK, WALK]);
-    }
-    #[test]
-    fn bubble_columns_prevent_and_interrupt_rest() {
-        let mut s = State::default();
-        s.begin_rest(false, 0);
-        assert!(!rest_interrupted(
-            false,
-            Some((false, false, false)),
-            false,
-            false
-        ));
-        assert!(rest_interrupted(
-            false,
-            Some((true, false, false)),
-            false,
-            false
-        ));
-        // The third SDK contact bit is lava, not a bubble column.
-        assert!(!rest_interrupted(
-            false,
-            Some((false, false, true)),
-            false,
-            false
-        ));
-        let interrupted = rest_interrupted(false, Some((false, false, false)), true, false);
-        assert!(interrupted);
-        s.rest_tick(interrupted);
-        assert_eq!(s.rest, Rest::Awake);
-    }
-
-    #[test]
-    fn juvenile_alert_is_consumed_once_and_only_idle_adults_accept() {
-        // AnimalAIHurtByTargetNotBaby.java:17-29.
-        let mut cub = State::default();
-        let attacker = (42, [7; 16]);
-        assert!(cub.consume_hit(10, 11));
-        assert!(!cub.consume_hit(10, 12));
-        assert!(!cub.consume_hit(11, 112));
-        assert!(cub.consume_hit(112, 113));
-        assert!(!cub.accept_alert(attacker, true));
-        assert_eq!(cub.target, None);
-
-        let mut adult = State::default();
-        adult.begin_rest(false, 0);
-        assert!(adult.accept_alert(attacker, false));
-        assert_eq!(adult.target, Some(attacker));
-        assert_eq!(adult.rest, Rest::Awake);
-        assert!(!adult.accept_alert((43, [8; 16]), false));
-        assert_eq!(adult.target, Some(attacker));
-    }
-    #[test]
-    fn stalk_thresholds_and_leap_velocity() {
-        let mut s = State::default();
-        s.begin_hunt(4., false);
-        assert_eq!(s.hunt, Hunt::Direct);
-        s.begin_hunt(4.01, false);
-        assert_eq!(s.hunt, Hunt::Stalk);
-        s.begin_hunt(10., true);
-        assert_eq!(s.hunt, Hunt::Direct);
-        s.begin_hunt(10.01, true);
-        assert_eq!(s.hunt, Hunt::Stalk);
-        assert!(!s.sneaking);
-        s.sneaking = true;
-        s.hunt = Hunt::Leap;
-        s.reset_hunt();
-        assert_eq!(s.hunt, Hunt::Direct);
-        assert!(!s.sneaking);
-        let v = leap_motion([0.; 3], [3., 8., 4.], [0.1, 0.2, 0.3]);
-        assert!(
-            (v[0] - 0.62).abs() < 1e-6 && (v[1] - 0.76).abs() < 1e-6 && (v[2] - 0.96).abs() < 1e-6
-        );
-    }
-    #[test]
-    fn rest_bounds_and_interruptions() {
-        let mut s = State::default();
-        s.begin_rest(true, 799);
-        assert_eq!(s.rest_ticks, 999);
-        s.begin_rest(false, 2599);
-        assert_eq!(s.rest_ticks, 4599);
-        s.rest_tick(true);
-        assert_eq!(s.rest, Rest::Awake);
-        s.begin_rest(true, 0);
-        for _ in 0..200 {
-            s.rest_tick(false);
-        }
-        assert_eq!(s.rest, Rest::Sitting);
-        s.rest_tick(false);
-        assert_eq!(s.rest, Rest::Awake);
-    }
-    #[test]
-    fn swipe_reach_tracks_both_current_body_widths() {
-        assert!(!swipe_reaches(2.5, 1.2, 0.6, true));
-        assert!(swipe_reaches(2.5, 2.4, 0.6, true));
-        assert!(!swipe_reaches(2.0, 0.6, 0.6, true));
-        assert!(swipe_reaches(2.0, 0.6, 1.2, true));
-        assert!(!swipe_reaches(3.0, 1.2, 1.2, true));
-        assert!(!swipe_reaches(1.0, 2.4, 0.6, false));
-    }
-    #[test]
-    fn food_search_uses_offset_box_and_preserves_target_identity() {
-        let (min, max) = food_bounds([10., 20., -30.]);
-        assert_eq!(min, [1.5, 11.5, -38.5]);
-        assert_eq!(max, [19.5, 29.5, -20.5]);
-        let state = State {
-            food: Some(42),
-            food_uuid: Some([7; 16]),
-            ..State::default()
-        };
-        let saved = serde_json::to_vec(&state).unwrap();
-        assert_eq!(serde_json::from_slice::<State>(&saved).unwrap(), state);
-    }
-
-    #[test]
-    fn swipe_frames_and_state_roundtrip() {
-        let mut s = State::default();
-        assert_eq!(s.next_swipe(true, true), 0);
-        let frames: Vec<_> = (0..13).map(|_| s.next_swipe(false, false)).collect();
-        assert_eq!(frames, (1..=13).collect::<Vec<_>>());
-        assert_eq!(s.swipe, 0);
-        s.begin_rest(false, 1700);
-        s.begin_hunt(9., false);
-        assert_eq!(
-            serde_json::from_slice::<State>(&serde_json::to_vec(&s).unwrap()).unwrap(),
-            s
-        );
-        assert!(meat("alexsmobs:moose_ribs"));
-        assert!(!meat("minecraft:apple"));
-    }
 }

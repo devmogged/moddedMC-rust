@@ -35,6 +35,7 @@ dependencies = [
  "moddedmc-api",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -1051,7 +1052,6 @@ version = "0.1.0"
 dependencies = [
  "fastnbt",
  "moddedmc-api",
- "serde_json",
 ]
 
 [[package]]

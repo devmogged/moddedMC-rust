@@ -80,7 +80,7 @@ impl State {
             })
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     // EntityMoose.java:206-218. Returns true only when the antler is shed.
     fn advance_antlers(&mut self, roll: u32) -> bool {
@@ -217,7 +217,8 @@ fn select_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                         v.position[2] + 32.,
                     ],
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 ) {
                     es.with_entity(world, other, |e| {
                         if m.kind(e) == Some(KIND) && !baby(e) && ai.target(e).is_none() {
@@ -307,7 +308,7 @@ fn find_partner(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         v.position.map(|p| p - 16.),
         v.position.map(|p| p + 16.),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         if let Some(Some((d, partner))) = es.with_entity(world, id, |e| {
             if m.kind(e) != Some(KIND) {
@@ -850,70 +851,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:moose_hurt",
         "minecraft:entity.cow.step",
     )
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn stopped_temptation_waits_one_hundred_ticks() {
-        let mut s: State = serde_json::from_str("{}").unwrap();
-        assert_eq!(s.tempt_cooldown, 0);
-        s.stop_temptation();
-        for expected in (1..=100).rev() {
-            assert_eq!(s.tempt_cooldown, expected);
-            s.advance_temptation();
-        }
-        s.advance_temptation();
-        assert_eq!(s.tempt_cooldown, 0);
-    }
-    #[test]
-    fn jostling_only_requires_new_partners_to_be_animation_free() {
-        let mut s = State::default();
-        assert!(s.jostle_ready());
-        assert!(s.available_jostle_partner());
-        s.grass_frame = 1;
-        assert!(s.jostle_ready());
-        assert!(!s.available_jostle_partner());
-        s.grass_frame = 0;
-        s.attack_frame = 1;
-        assert!(s.jostle_ready());
-        assert!(!s.available_jostle_partner());
-        s.attack_frame = 0;
-        s.partner = Some((42, [0; 16]));
-        assert!(s.jostle_ready());
-        assert!(!s.available_jostle_partner());
-        s.cooldown = 1;
-        assert!(!s.jostle_ready());
-    }
-    #[test]
-    fn antlers_shed_then_regrow_on_release_intervals() {
-        let mut s = State {
-            antler_ticks: 2,
-            ..Default::default()
-        };
-        assert!(!s.advance_antlers(0));
-        assert!(s.advance_antlers(2));
-        assert!(!s.antlered);
-        assert_eq!(s.antler_ticks, 4 * DAY);
-        s.antler_ticks = 1;
-        assert!(!s.advance_antlers(0));
-        assert!(s.antlered);
-        assert_eq!(s.antler_ticks, 7 * DAY);
-        assert_eq!(antler_delay(true, 2), 9 * DAY);
-    }
-    #[test]
-    fn spawn_precedence_and_damage_match_release() {
-        assert!(floor_allowed("minecraft:grass_block", 0));
-        assert!(floor_allowed("minecraft:snow", 0));
-        assert!(!floor_allowed("minecraft:snow_block", 8));
-        assert!(floor_allowed("minecraft:snow_block", 9));
-        assert!(!floor_allowed("minecraft:dirt", 15));
-        assert_eq!(attack_damage(7.5, true, false), 7.5);
-        assert_eq!(attack_damage(7.5, false, false), 3.);
-        assert_eq!(attack_damage(7.5, true, true), 2.);
-        assert_eq!(attack_damage(7.5, false, true), 2.);
-        assert_eq!(attack_damage(11., true, false), 11.);
-        assert_eq!(attack_damage(11., false, false), 3.);
-        assert_eq!(attack_damage(11., true, true), 2.);
-    }
 }

@@ -6,7 +6,7 @@ license = "LGPL-3.0-or-later"
 description = "Server-side port of Curios API 17.0.2+26.3 (NeoForge) for the Fabric companion"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 fastnbt = "2.6.3"

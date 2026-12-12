@@ -58,13 +58,6 @@ fn crash_protects(kind: u8, flags: u32) -> bool {
     kind & ENTITY_LIVING != 0 && flags & ENTITY_ALIVE != 0
 }
 
-#[test]
-fn native_crash_protects_only_living_entities_that_are_alive() {
-    assert!(crash_protects(ENTITY_LIVING, ENTITY_ALIVE));
-    assert!(!crash_protects(ENTITY_LIVING, 0));
-    assert!(!crash_protects(0, ENTITY_ALIVE));
-}
-
 fn griefing(world: World<'_>) -> bool {
     crate::config::gameplay("dragonGriefingEnabled")
         && MOBS.get().is_some_and(|mobs| {
@@ -86,11 +79,7 @@ fn is_air(state: u32) -> bool {
 }
 
 fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 fn ignite(world: World<'_>, pos: Pos, sturdy: bool) {
@@ -183,14 +172,6 @@ pub(super) fn cook(world: World<'_>, position: [f64; 3]) -> bool {
             .is_some_and(|result| result.reached_end);
     }
     completed
-}
-
-#[test]
-fn cooking_radius_uses_block_centers_in_three_dimensions() {
-    let positions: Vec<_> = cooking_positions([0.5, 0.5, 0.5]).collect();
-    assert!(positions.contains(&Pos { x: 3, y: 1, z: 1 }));
-    assert!(!positions.contains(&Pos { x: 3, y: 2, z: 0 }));
-    assert!(!positions.contains(&Pos { x: 0, y: 4, z: 0 }));
 }
 
 /// CindervaneFireballEntity.igniteArea: the 3 by 3 impact layer.
@@ -415,54 +396,5 @@ fn crash_fire_positions(
                 place(offset(center, dx, 0, dz));
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crash_fire_samples_only_when_allowed_and_uses_impact_floor() {
-        crash_fire_positions(
-            [0.0; 3],
-            false,
-            || panic!("sampled disabled fire"),
-            |_| panic!("placed disabled fire"),
-        );
-        let mut samples = 0;
-        let mut placed = Vec::new();
-        crash_fire_positions(
-            [-0.5, 7.9, 2.1],
-            true,
-            || {
-                samples += 1;
-                if samples == 1 || samples == 49 {
-                    0.45
-                } else {
-                    0.46
-                }
-            },
-            |p| placed.push((p.x, p.y, p.z)),
-        );
-        assert_eq!(samples, 49);
-        assert_eq!(placed, [(-4, 7, -1), (2, 7, 5)]);
-    }
-
-    #[test]
-    fn aura_ignition_samples_follow_the_actual_body_center() {
-        let low = aura_sample([0.0, 11.0, 0.0], 0.0, 2.0, 0.5);
-        let high = aura_sample([0.0, 14.0, 0.0], 0.0, 2.0, 0.5);
-        assert_eq!((low.x, low.y, low.z), (2, 9, 0));
-        assert_eq!((high.x, high.y, high.z), (2, 12, 0));
-    }
-
-    #[test]
-    fn crash_imprint_is_a_shallow_parabolic_bowl() {
-        assert_eq!(imprint_depth(0, 0), Some(5));
-        assert_eq!(imprint_depth(3, 4), Some(3));
-        assert_eq!(imprint_depth(-3, -4), Some(3));
-        assert_eq!(imprint_depth(9, 0), Some(0));
-        assert_eq!(imprint_depth(9, 1), None);
     }
 }

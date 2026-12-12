@@ -39,6 +39,7 @@ mod semaphores;
 mod server_config;
 mod smokestacks;
 mod special_tracks;
+mod switch_visuals;
 mod track_hardware;
 mod trapdoors;
 mod vent;
@@ -101,6 +102,7 @@ impl Mod for Railways {
         moddedmc_api::multi_entity_cas::require_player()?;
         carts::start()?;
         casing::require()?;
+        switch_visuals::start()?;
         conductor::start()?;
         let tracks = create_tracks::require()?;
         tracks.require_without_collision()?;
@@ -108,6 +110,8 @@ impl Mod for Railways {
         tracks.require_gauges()?;
         tracks.require_bogey_sizes()?;
         tracks.require_signal_aspect()?;
+        tracks.require_seated_controls()?;
+        moddedmc_api::services::create_train_relocation::require()?;
         moddedmc_api::services::create_signal_displays::require()?;
         moddedmc_api::tags::require()?;
         let _ = TRACKS.set(tracks);
@@ -144,6 +148,12 @@ impl Mod for Railways {
         paint_projectile::publish(registry)?;
         carts::register(registry)?;
         handcar::register(*tracks)?;
+        if !moddedmc_api::services::create_train_relocation::require()
+            .map_err(unavailable)?
+            .configure_railways(server_config::CONFIG.unlimited_creative_relocation)
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
         conductor::register(registry, interaction)?;
         let physics = block_physics::require().map_err(unavailable)?;
         special_tracks::register(registry, content, physics, items, *tracks)?;
@@ -314,6 +324,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     if let Some(tracks) = TRACKS.get() {
         tracks.events(world, time, events);
     }
+    switch_visuals::tick(world, events);
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {

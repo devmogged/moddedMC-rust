@@ -173,6 +173,18 @@ public final class PackCache {
         }
     }
 
+    /** Cache an archive that Minecraft has already verified against its offer. */
+    static synchronized void rememberVerifiedZip(Path cache, String manifest, Path zip) {
+        if (!validHash(manifest)) return;
+        Path assembled = cache.resolve("pack-" + manifest + ".zip");
+        rememberAssembly(cache, assembled, zip, MAX_CACHE);
+        try {
+            prune(cache, assembled, MAX_CACHE);
+        } catch (IOException ignored) {
+            // A busy cache file can be pruned on the next download.
+        }
+    }
+
     private static void rememberAssembly(Path cache, Path assembled, Path zip, long budget) {
         // A small cache budget may intentionally only fit the verified blobs.
         // Failure to store this optional copy must not reject an otherwise

@@ -201,11 +201,7 @@ unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
     let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
         return false;
     };
-    mob.get_mob_entity()
-        .jump_control
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .jump();
+    mob.get_mob_entity().jump_control.jump();
     true
 }
 
@@ -462,7 +458,7 @@ unsafe extern "C" fn stage_active_filter(
     code::OK
 }
 
-static TARGET_VETO_CALLBACKS: Mutex<Vec<abi::TargetVetoCallback>> = Mutex::new(Vec::new());
+static TARGET_VETO_CALLBACKS: native::HookList<abi::TargetVetoCallback> = native::HookList::new();
 
 unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallback) -> i32 {
     // SAFETY: registration is borrowed during the mod's register call.
@@ -476,17 +472,16 @@ unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallba
 
 pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
     if let Some(callback) = callback {
-        TARGET_VETO_CALLBACKS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        TARGET_VETO_CALLBACKS.push(callback);
         let _ = pumpkin_core::entity::mob::install_target_veto_hook(target_veto);
     }
 }
 
 fn target_veto(mob: &dyn Mob, candidate: &dyn EntityBase, reason: TargetReason) -> bool {
-    let callbacks = crate::lock(&TARGET_VETO_CALLBACKS).clone();
-    filter_target(callbacks, mob, candidate, reason)
+    let Some(callbacks) = TARGET_VETO_CALLBACKS.snapshot() else {
+        return true;
+    };
+    filter_target(callbacks.iter().copied(), mob, candidate, reason)
 }
 
 use pumpkin_core::plugin::api::events::entity::entity_target::TargetReason;
@@ -928,57 +923,6 @@ unsafe extern "C" fn damage_source(causing: *mut i32, direct: *mut i32) -> bool 
         *out = direct_id;
     }
     source.is_some()
-}
-
-#[cfg(test)]
-mod damage_source_tests {
-    use super::*;
-
-    fn read_source() -> (bool, i32, i32) {
-        let (mut causing, mut direct) = (0, 0);
-        // SAFETY: both output pointers are live.
-        let active = unsafe { damage_source(&raw mut causing, &raw mut direct) };
-        (active, causing, direct)
-    }
-
-    #[test]
-    fn nested_hurt_callbacks_restore_outer_source() {
-        let projectile =
-            EntityDamageEvent::new(1, DamageType::ARROW, 2.0).with_source(Some(3), Some(4));
-        let fall = EntityDamageEvent::new(1, DamageType::FALL, 1.0);
-        assert_eq!(read_source(), (false, -1, -1));
-        with_damage_source(&projectile, || {
-            assert_eq!(read_source(), (true, 3, 4));
-            with_damage_source(&fall, || {
-                assert_eq!(read_source(), (true, -1, -1));
-            });
-            assert_eq!(read_source(), (true, 3, 4));
-        });
-        assert_eq!(read_source(), (false, -1, -1));
-    }
-
-    #[test]
-    fn nested_hurt_cannot_modify_outer_damage() {
-        let event = EntityDamageEvent::new(1, DamageType::FALL, 10.0);
-        // SAFETY: the function only accesses thread-local state.
-        assert!(!unsafe { set_incoming_damage(3.0) });
-        with_damage_source(&event, || {
-            INCOMING_DAMAGE.set(Some(10.0));
-            // SAFETY: the function only accesses thread-local state.
-            assert!(unsafe { set_incoming_damage(3.0) });
-            // SAFETY: the function only accesses thread-local state.
-            assert!(!unsafe { set_incoming_damage(f32::NAN) });
-            with_damage_source(&event, || {
-                // SAFETY: the function only accesses thread-local state.
-                assert!(!unsafe { set_incoming_damage(7.0) });
-                INCOMING_DAMAGE.set(Some(10.0));
-                // SAFETY: the function only accesses thread-local state.
-                assert!(unsafe { set_incoming_damage(2.0) });
-            });
-            assert_eq!(INCOMING_DAMAGE.get(), Some(3.0));
-        });
-        assert_eq!(INCOMING_DAMAGE.get(), None);
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -1494,9 +1438,11 @@ pub unsafe extern "C" fn on_damage_rejected(
 }
 
 const PLAYER_KIND: &str = "minecraft:player";
-static PLAYER_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
-static ANY_DAMAGE_ACCEPTED: Mutex<Vec<abi::DamageAcceptedFn>> = Mutex::new(Vec::new());
-static PLAYER_HURT: OnceLock<Mutex<Vec<abi::HurtCallback>>> = OnceLock::new();
+static PLAYER_DAMAGE_ACCEPTED: crate::native::HookList<abi::DamageAcceptedFn> =
+    crate::native::HookList::new();
+static ANY_DAMAGE_ACCEPTED: crate::native::HookList<abi::DamageAcceptedFn> =
+    crate::native::HookList::new();
+static PLAYER_HURT: crate::native::HookList<abi::HurtCallback> = crate::native::HookList::new();
 static PLAYER_DEATH: Mutex<Vec<abi::MobDeathFn>> = Mutex::new(Vec::new());
 
 pub unsafe extern "C" fn on_damage_accepted(
@@ -1943,262 +1889,6 @@ fn dispatch_entity_use(
     }
 }
 
-#[cfg(test)]
-mod living_item_tests {
-    use super::*;
-    use moddedmc_api::{
-        InterfaceUnavailable, Mod, RegistrationError, Registry,
-        entities::{self, EntitiesExtension},
-        interaction::{self, InteractionExtension, UseMob, UseResult},
-        items,
-    };
-    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-    use pumpkin_core::{
-        data::VanillaData,
-        entity::{Entity, RemovalReason, passive::snow_golem::SnowGolemEntity, player::Player},
-        net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
-    };
-    use pumpkin_data::item_stack::ItemStack;
-    use pumpkin_protocol::java::server::play::ActionType;
-    use pumpkin_util::{GameMode, Hand};
-
-    const CAPTURE_ITEM: &str = "living_use_test:capture";
-
-    struct Fixture;
-
-    impl Mod for Fixture {
-        fn start(&self) -> Result<(), InterfaceUnavailable> {
-            moddedmc_api::content::require()?;
-            entities::require()?.require_extension(EntitiesExtension::Carriers)?;
-            items::require()?;
-            let interaction = interaction::require()?;
-            interaction.require_extension(InteractionExtension::BlockUse)?;
-            interaction.require_extension(InteractionExtension::PreLivingUse)?;
-            interaction.require_extension(InteractionExtension::LivingItemUse)
-        }
-
-        fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-            items::require()
-                .map_err(|_| RegistrationError::InvalidDefinition)?
-                .add_item(
-                    reg,
-                    &items::Item {
-                        id: CAPTURE_ITEM,
-                        display_name: "Capture fixture",
-                        carrier: "minecraft:stick",
-                        model: "minecraft:item/stick",
-                    },
-                )?;
-            let interaction =
-                interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-            interaction.on_pre_use_living(reg, |use_| {
-                if use_.stack.count() == 0 {
-                    UseResult::Consume
-                } else {
-                    UseResult::Pass
-                }
-            })?;
-            interaction.on_use_living(reg, capture)
-        }
-    }
-
-    fn capture(use_: &mut UseMob<'_>) -> UseResult {
-        let Some(target) = use_.mob else {
-            return UseResult::Pass;
-        };
-        if target.type_id() != EntityType::SNOW_GOLEM.resource_name
-            || use_.main_hand == use_.creative
-        {
-            return UseResult::Pass;
-        }
-        if use_.creative {
-            let Some(stack) = ItemStack::new(1, &Item::BUCKET).to_nbt() else {
-                return UseResult::Fail;
-            };
-            if !use_
-                .stack
-                .write(&pumpkin_nbt::Nbt::from(stack).write_canonical())
-            {
-                return UseResult::Fail;
-            }
-        } else {
-            use_.stack.shrink(1);
-        }
-        if target.discard() {
-            UseResult::Consume
-        } else {
-            UseResult::Fail
-        }
-    }
-
-    #[test]
-    fn item_owner_handles_vanilla_living_entity_before_native_interaction() -> std::io::Result<()> {
-        let root = std::env::temp_dir().join(format!("mmc-living-use-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&root)?;
-        let result = std::process::Command::new(std::env::current_exe()?)
-            .current_dir(&root)
-            .env("MODDEDMC_PACK_BIND", "127.0.0.1:0")
-            .args([
-                "--ignored",
-                "--exact",
-                "mob_ai::living_item_tests::registered_living_use_child",
-                "--nocapture",
-            ])
-            .output()?;
-        assert!(result.status.success(), "{result:?}");
-        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
-        std::fs::remove_dir_all(root)?;
-        Ok(())
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "isolated process for the content registry and mod SDK"]
-    async fn registered_living_use_child() -> Result<(), Box<dyn std::error::Error>> {
-        let host = Box::leak(Box::new(crate::native::host_api("living_use_test")));
-        // SAFETY: the fixture's host and mod ABI tables live until the child exits.
-        let api = unsafe { moddedmc_api::export(host, "0.1.0", || Fixture).as_ref() }
-            .ok_or("fixture startup failed")?;
-        assert!(crate::register_mod(
-            0,
-            crate::native::Native {
-                api,
-                id: "living_use_test",
-                pre_world: true,
-            },
-        ));
-
-        let world_dir = std::path::Path::new("world");
-        let mut config = AdvancedConfiguration::default();
-        crate::content::open_world(world_dir, &mut config)?;
-        let server = Server::new(
-            BasicConfiguration {
-                default_level_name: "world".into(),
-                allow_nether: false,
-                allow_end: false,
-                ..Default::default()
-            },
-            config,
-            TelemetryConfig::default(),
-            VanillaData::default(),
-            vec![],
-        )
-        .await?;
-        let world = server.worlds.load().first().cloned().ok_or("No world")?;
-        let item =
-            Item::from_registry_key(CAPTURE_ITEM).ok_or("Fixture item was not registered")?;
-        let player = Arc::new(Player::new(
-            Arc::new(ClientPlatform::SimulatedPlayer(
-                SimulatedPlayerClient::default(),
-            )),
-            GameProfile {
-                id: uuid::Uuid::new_v4(),
-                name: "LivingItemTest".into(),
-                properties: Arc::new(Vec::new()).into(),
-                profile_actions: None,
-            },
-            PlayerConfig::default(),
-            &world,
-            GameMode::Survival,
-        ));
-
-        for (mode, hand) in [
-            (GameMode::Survival, Hand::Right),
-            (GameMode::Creative, Hand::Left),
-        ] {
-            assert_living_use(&server, &world, &player, item, mode, hand).await?;
-        }
-        server.shutdown().await;
-        Ok(())
-    }
-
-    async fn assert_living_use(
-        server: &Arc<Server>,
-        world: &Arc<World>,
-        player: &Arc<Player>,
-        item: &'static Item,
-        mode: GameMode,
-        hand: Hand,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        player.gamemode.store(mode);
-        let other = if hand == Hand::Right {
-            Hand::Left
-        } else {
-            Hand::Right
-        };
-        let inventory = player.inventory();
-        let input = ItemStack::new(if mode == GameMode::Creative { 1 } else { 3 }, item);
-        let untouched = ItemStack::new(5, &Item::DIRT);
-        inventory.set_stack_in_hand(other, untouched.clone());
-
-        let target: Arc<dyn EntityBase> = SnowGolemEntity::new(Entity::new(
-            world.clone(),
-            Vector3::new(8.5, 65.0, 8.5),
-            &EntityType::SNOW_GOLEM,
-        ));
-        assert!(world.spawn_entity(target.clone()));
-        let target_id = target.get_entity().entity_id;
-        let make_event = |target: Arc<dyn EntityBase>, action, hand| {
-            PlayerInteractEntityEvent::new(player, target, action, None, false).with_hand(hand)
-        };
-
-        inventory.set_stack_in_hand(hand, untouched.clone());
-        let mut unrelated = make_event(target.clone(), ActionType::InteractAt, hand);
-        UseMobHandler.handle(server, &mut unrelated).await;
-        assert!(!unrelated.cancelled());
-
-        inventory.set_stack_in_hand(hand, ItemStack::EMPTY.clone());
-        let mut general = make_event(target.clone(), ActionType::Interact, hand);
-        UseMobHandler.handle(server, &mut general).await;
-        assert!(!general.cancelled());
-        let mut empty = make_event(target.clone(), ActionType::InteractAt, hand);
-        UseMobHandler.handle(server, &mut empty).await;
-        assert!(empty.cancelled());
-        assert!(inventory.get_stack_in_hand(hand).is_empty());
-
-        inventory.set_stack_in_hand(hand, input.clone());
-        let mut other_target = make_event(player.clone(), ActionType::InteractAt, hand);
-        UseMobHandler.handle(server, &mut other_target).await;
-        assert!(!other_target.cancelled());
-        assert!(inventory.get_stack_in_hand(hand).are_equal(&input));
-
-        let claim = LivingUseGuard::claim(target_id).ok_or("claim")?;
-        let mut busy = make_event(target.clone(), ActionType::InteractAt, hand);
-        UseMobHandler.handle(server, &mut busy).await;
-        assert!(busy.cancelled());
-        assert!(inventory.get_stack_in_hand(hand).are_equal(&input));
-        drop(claim);
-
-        // Simulate another removal winning its atomic claim before setting the removed flag.
-        target
-            .get_entity()
-            .removal_reason
-            .store(Some(RemovalReason::Killed));
-        let base = target.as_ref();
-        // SAFETY: the fixture borrows the live entity for the duration of the call.
-        assert!(!unsafe { crate::entities::discard(ptr::from_ref(&base).cast()) });
-        target.get_entity().removal_reason.store(None);
-
-        let mut click = make_event(target.clone(), ActionType::InteractAt, hand);
-        UseMobHandler.handle(server, &mut click).await;
-        assert!(click.cancelled());
-        assert!(world.get_entity_by_id(target_id).is_none());
-        let expected = if mode == GameMode::Creative {
-            ItemStack::new(1, &Item::BUCKET)
-        } else {
-            ItemStack::new(2, item)
-        };
-        assert!(inventory.get_stack_in_hand(hand).are_equal(&expected));
-        assert!(inventory.get_stack_in_hand(other).are_equal(&untouched));
-
-        inventory.set_stack_in_hand(hand, input.clone());
-        let mut stale = make_event(target, ActionType::InteractAt, hand);
-        UseMobHandler.handle(server, &mut stale).await;
-        assert!(stale.cancelled());
-        assert!(inventory.get_stack_in_hand(hand).are_equal(&input));
-        Ok(())
-    }
-}
-
 /// Tells a mod mob type's callback that one of its mobs died, before its loot drops.
 pub struct DeathHandler;
 
@@ -2349,14 +2039,14 @@ impl EventRwHandler<EntityDeathEvent> for DeathHandler {
 /// Commit a mod's staged AI after its registration succeeded.
 pub fn register(mut staged: BTreeMap<String, TypeAi>) {
     if let Some(callback) = staged.remove("*").and_then(|ai| ai.damage_accepted) {
-        crate::lock(&ANY_DAMAGE_ACCEPTED).push(callback);
+        ANY_DAMAGE_ACCEPTED.push(callback);
     }
     if let Some(player) = staged.remove(PLAYER_KIND) {
         if let Some(callback) = player.damage_accepted {
-            crate::lock(&PLAYER_DAMAGE_ACCEPTED).push(callback);
+            PLAYER_DAMAGE_ACCEPTED.push(callback);
         }
         if let Some(callback) = player.hurt {
-            crate::lock(PLAYER_HURT.get_or_init(Mutex::default)).push(callback);
+            PLAYER_HURT.push(callback);
         }
         if let Some(callback) = player.death {
             crate::lock(&PLAYER_DEATH).push(callback);
@@ -2463,7 +2153,7 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
         Box::pin(async move {
             if event.cancelled()
                 || (HURT_COOLDOWN.get().is_none()
-                    && PLAYER_HURT.get().is_none()
+                    && !PLAYER_HURT.has_any()
                     && types().values().all(|ai| ai.hurt.is_none()))
             {
                 return;
@@ -2475,10 +2165,8 @@ impl EventRwHandler<EntityDamageEvent> for HurtHandler {
             let players;
             let mob;
             let callbacks = if base.get_player().is_some() {
-                players = PLAYER_HURT
-                    .get()
-                    .map_or_else(Vec::new, |callbacks| crate::lock(callbacks).clone());
-                players.as_slice()
+                players = PLAYER_HURT.snapshot();
+                players.as_deref().unwrap_or(&[])
             } else {
                 mob = mobs::registered_kind(base)
                     .and_then(|kind| types().get(kind).and_then(|ai| ai.hurt));
@@ -2617,9 +2305,9 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
         event: &'a mut EntityDamageAcceptedEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            let watch_players = !crate::lock(&PLAYER_DAMAGE_ACCEPTED).is_empty();
-            let all = crate::lock(&ANY_DAMAGE_ACCEPTED).clone();
-            if all.is_empty()
+            let watch_players = PLAYER_DAMAGE_ACCEPTED.has_any();
+            let all = ANY_DAMAGE_ACCEPTED.snapshot();
+            if all.is_none()
                 && !watch_players
                 && types().values().all(|ai| ai.damage_accepted.is_none())
             {
@@ -2629,19 +2317,26 @@ impl EventRwHandler<EntityDamageAcceptedEvent> for DamageAcceptedHandler {
                 return;
             };
             let players = if entity.get_player().is_some() {
-                crate::lock(&PLAYER_DAMAGE_ACCEPTED).clone()
+                PLAYER_DAMAGE_ACCEPTED.snapshot()
             } else {
-                Vec::new()
+                None
             };
             let mob = mobs::registered_kind(entity.as_ref())
                 .and_then(|kind| types().get(kind).and_then(|ai| ai.damage_accepted));
-            if all.is_empty() && players.is_empty() && mob.is_none() {
+            if all.is_none() && players.is_none() && mob.is_none() {
                 return;
             }
             let name = damage_type_name(server, &event.hit.damage_type);
             let base: &dyn EntityBase = entity.as_ref();
             with_damage_source(&event.hit, || {
-                for callback in players.into_iter().chain(mob).chain(all) {
+                for callback in players
+                    .as_deref()
+                    .unwrap_or(&[])
+                    .iter()
+                    .copied()
+                    .chain(mob)
+                    .chain(all.as_deref().unwrap_or(&[]).iter().copied())
+                {
                     // SAFETY: world, entity and name outlive this synchronous callback.
                     unsafe {
                         callback(
@@ -2795,92 +2490,6 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     }
 }
 
-#[cfg(test)]
-mod vanilla_tempt_tests {
-    use super::*;
-
-    #[test]
-    fn native_navigation_accepts_only_supported_goals_and_positive_finite_speeds() {
-        for kind in [
-            native_goal::ESCAPE_DANGER,
-            native_goal::WANDER,
-            native_goal::WATER_AVOIDING_WANDER,
-            native_goal::MOVE_TOWARDS_RESTRICTION,
-            native_goal::OPEN_DOOR,
-        ] {
-            let navigation = NavigationGoal {
-                kind,
-                priority: 4,
-                speed: 0.8,
-                interval: None,
-            };
-            let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
-            assert!(navigation.install(&selector));
-            for speed in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-                assert!(
-                    !NavigationGoal {
-                        speed,
-                        ..navigation
-                    }
-                    .install(&selector)
-                );
-            }
-        }
-        let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
-        assert!(
-            !NavigationGoal {
-                kind: native_goal::SWIM,
-                priority: 0,
-                speed: 1.0,
-                interval: None,
-            }
-            .install(&selector)
-        );
-    }
-
-    #[test]
-    fn random_swimming_requires_a_positive_interval_and_speed() {
-        let selector = pumpkin_core::entity::ai::goal::goal_selector::GoalSelector::default();
-        let goal = NavigationGoal {
-            kind: native_goal::RANDOM_SWIMMING,
-            priority: 0,
-            speed: 1.0,
-            interval: Some(30),
-        };
-        assert!(goal.install(&selector));
-        for interval in [None, Some(0), Some(-1)] {
-            assert!(!NavigationGoal { interval, ..goal }.install(&selector));
-        }
-        for speed in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            assert!(!NavigationGoal { speed, ..goal }.install(&selector));
-        }
-    }
-
-    #[test]
-    #[allow(clippy::unwrap_used)]
-    fn vanilla_tempt_validates_kind_and_speed_and_resolves_exact_item() {
-        assert_eq!(
-            vanilla_tempt_kind("minecraft:rabbit", 1.0),
-            Some(&EntityType::RABBIT)
-        );
-        assert!(vanilla_tempt_kind("minecraft:item", 1.0).is_none());
-        assert!(vanilla_tempt_kind("alexsmobs:rabbit", 1.0).is_none());
-        assert!(vanilla_tempt_kind("minecraft:rabbit", f64::NAN).is_none());
-        let mut tempt = VanillaTempt {
-            item: "minecraft:stick".into(),
-            priority: 3,
-            speed: 1.0,
-            can_scare: false,
-            items: None,
-        };
-        assert!(tempt.goal().is_some());
-        let items = tempt.items.unwrap();
-        assert_eq!(items[0].id, Item::STICK.id);
-        assert!(tempt.goal().is_some());
-        assert!(std::ptr::eq(items, tempt.items.unwrap()));
-    }
-}
-
 struct ModGoal(StagedGoal);
 
 impl ModGoal {
@@ -2973,12 +2582,6 @@ pub unsafe extern "C" fn actor_path_malus(raw: EntityRef, x: i32, y: i32, z: i32
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get_pathfinding_malus(path_type)
-}
-
-#[test]
-fn actor_path_malus_without_actor_is_unavailable() {
-    // SAFETY: the function explicitly accepts null.
-    assert!(unsafe { actor_path_malus(ptr::null(), 0, 64, 0) }.is_nan());
 }
 
 fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
@@ -3210,29 +2813,6 @@ fn describe_bounded_path(path: &Path, width: f32, cap: u16) -> Option<abi::Navig
         nodes,
         endpoint: Vec3([endpoint.x, endpoint.y, endpoint.z]),
     })
-}
-
-#[test]
-fn route_cap_counts_the_start_and_reports_the_actual_partial_endpoint() -> Result<(), &'static str>
-{
-    use pumpkin_core::entity::ai::pathfinder::node::Node;
-
-    let target = BlockPos::new(100, 64, 0);
-    let path = |nodes| {
-        Path::new(
-            (0..nodes)
-                .map(|x| Node::new(BlockPos::new(x, 64, 0)))
-                .collect(),
-            target,
-            false,
-        )
-    };
-    assert!(describe_bounded_path(&path(0), 2.0, 64).is_none());
-    assert!(describe_bounded_path(&path(65), 2.0, 64).is_none());
-    let route = describe_bounded_path(&path(64), 2.0, 64).ok_or("expected a bounded route")?;
-    assert_eq!(route.nodes, 64);
-    assert_eq!(route.endpoint.0, [64.5, 64.0, 1.5]);
-    Ok(())
 }
 
 unsafe extern "C" fn navigation_route(

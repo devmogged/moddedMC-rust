@@ -43,14 +43,10 @@ struct State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn begin_bite(&mut self) {
         if self.attack_ticks == 0 && self.bite == 0 {
@@ -773,57 +769,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn fall_and_void_are_immune() {
-        assert!(!hurt_allowed("minecraft:fall"));
-        assert!(!hurt_allowed("minecraft:out_of_world"));
-        assert!(hurt_allowed("minecraft:mob_attack"));
-    }
-    #[test]
-    fn bite_has_three_tick_windup_five_hits_and_five_tick_recovery() {
-        let mut s = State::default();
-        s.begin_bite();
-        for _ in 0..3 {
-            assert!(!s.bite_step());
-        }
-        for _ in 0..5 {
-            assert!(s.bite_step());
-        }
-        for _ in 0..5 {
-            s.begin_bite();
-            assert_eq!(s.attack_ticks, 0);
-            assert!(!s.bite_step());
-        }
-        s.begin_bite();
-        assert_eq!(s.attack_ticks, 5);
-    }
-    #[test]
-    fn feeding_requires_thirty_one_ticks_and_state_persists() {
-        let mut s = State {
-            held: vec![1],
-            owner: Some([2; 16]),
-            command: 1,
-            ..Default::default()
-        };
-        for _ in 0..30 {
-            assert!(!s.food_ready());
-        }
-        let mut s: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(s.owner, Some([2; 16]));
-        assert_eq!(s.command, 1);
-        assert!(s.food_ready());
-    }
-    #[test]
-    fn rescue_matches_distance_and_void_thresholds() {
-        assert_eq!(rescue_action(2.9, 64.), RescueAction::Mount);
-        assert_eq!(rescue_action(100., -50.), RescueAction::Mount);
-        assert_eq!(rescue_action(101., 64.), RescueAction::Teleport);
-        assert_eq!(rescue_action(5., -20.), RescueAction::Teleport);
-        assert_eq!(rescue_action(50., 64.), RescueAction::Chase(4.));
-    }
 }

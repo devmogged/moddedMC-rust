@@ -103,24 +103,6 @@ impl Table {
             .collect()
     }
 
-    /// CuriosApi.findFirstCurio: the first worn stack, in slot screen order, that `matches`
-    /// accepts, with its slot type and index.
-    pub fn find_first(
-        &self,
-        world: World<'_>,
-        player: &[u8; 16],
-        matches: impl Fn(&[u8]) -> bool,
-    ) -> Option<(String, u32, Vec<u8>)> {
-        self.slots(world, player).into_iter().find_map(|slot| {
-            let (index, stack) = self
-                .equipped(world, player, &slot)
-                .into_iter()
-                .find(|(_, stack)| matches(stack))?;
-            Some((slot, index, stack))
-        })
-    }
-
-    /// False when the stack changed since `expected` was read, or the provider predates `replace`.
     pub fn replace(
         &self,
         world: World<'_>,

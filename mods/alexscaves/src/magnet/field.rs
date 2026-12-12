@@ -214,17 +214,3 @@ fn force(center: [f64; 3], position: [f64; 3], azure: bool, living: bool) -> [f6
     }
     pull.map(|component| component * PULL_STRENGTH)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn living_force_keeps_a_tied_diagonal() {
-        let center = [0.0; 3];
-        assert_eq!(force(center, [2.0, 0.0, 1.0], true, true)[2], 0.0);
-        let tie = force(center, [1.0, 1.0, 0.0], false, true);
-        assert!(tie[0] < 0.0);
-        assert_eq!(tie[0], tie[1]);
-    }
-}

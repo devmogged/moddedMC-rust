@@ -343,8 +343,11 @@ fn line(
 }
 
 pub fn refresh_lines(world: World<'_>, level: &mut dyn Level, kinetics: &mut Kinetics) {
+    if !kinetics.has_kind(crate::kinetics::KindBucket::GantryShaft) {
+        return;
+    }
     let mut visited = HashSet::new();
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::GantryShaft(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::GantryShaft) {
         let Some(Kind::GantryShaft(shaft)) = kinetics.kind(pos) else {
             continue;
         };
@@ -408,6 +411,7 @@ impl GantryContraption {
     }
 
     pub fn clear_displays(&mut self, world: World<'_>) {
+        self.blocks.clear_break_progress(world);
         self.displays.clear(world);
     }
 
@@ -649,7 +653,7 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             gantry.blocks.drop_contents(world, position, |item| item);
         }
     }
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::GantryCarriage(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::GantryCarriage) {
         let Some(Kind::GantryCarriage(carriage)) = kinetics.kind(pos) else {
             continue;
         };
@@ -682,7 +686,7 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             );
         }
     }
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::GantryShaft(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::GantryShaft) {
         let Some(be) = kinetics.get_mut(pos).filter(|be| !be.gantries.is_empty()) else {
             continue;
         };

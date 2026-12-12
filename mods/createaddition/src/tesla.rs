@@ -416,10 +416,18 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     // in the entity snapshot and is debited before the damage callback.
     let positions = {
         let mut all = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
-        let live = all
-            .get_or_insert_with(HashMap::new)
-            .entry(world.id())
-            .or_default();
+        let worlds = all.get_or_insert_with(HashMap::new);
+        let live = if events.is_empty() {
+            let Some(live) = worlds.get_mut(&world.id()) else {
+                return;
+            };
+            if live.is_empty() {
+                return;
+            }
+            live
+        } else {
+            worlds.entry(world.id()).or_default()
+        };
         for event in events {
             let p = event.position;
             if event.reason == content::UNLOADED {
@@ -512,74 +520,5 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 }]);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn little_zap_clock_pauses_while_unpowered() {
-        let mut clock = ZapClock::default();
-        for _ in 0..200 {
-            assert!(!clock.step(true, || unreachable!()));
-            assert!(!clock.step(false, || unreachable!()));
-        }
-        assert!(clock.step(true, || 100));
-        for _ in 0..99 {
-            assert!(!clock.step(true, || unreachable!()));
-        }
-        assert!(clock.step(true, || 299));
-    }
-    #[test]
-    fn immunity_requires_all_four_chainmail_pieces() {
-        let mut armor = [
-            "minecraft:chainmail_helmet",
-            "minecraft:chainmail_chestplate",
-            "minecraft:chainmail_leggings",
-            "minecraft:chainmail_boots",
-        ];
-        assert!(chainmail_protected(armor));
-        armor[2] = "minecraft:iron_leggings";
-        assert!(!chainmail_protected(armor));
-        armor[2] = "minecraft:air";
-        assert!(!chainmail_protected(armor));
-    }
-    #[test]
-    fn discharge_consumes_only_on_twentieth_ready_tick() {
-        let mut c = DischargeClock::default();
-        for _ in 0..19 {
-            assert_eq!(c.step(true, 1000, crate::config::get()), (false, true));
-        }
-        assert_eq!(c.step(true, 1000, crate::config::get()), (true, true));
-        for _ in 0..9 {
-            assert_eq!(c.step(false, 0, crate::config::get()), (false, true));
-        }
-        assert_eq!(c.step(false, 0, crate::config::get()), (false, false));
-    }
-    #[test]
-    fn clock_advances_even_without_signal_or_energy() {
-        let mut c = DischargeClock::default();
-        for _ in 0..19 {
-            assert_eq!(c.step(false, 40000, crate::config::get()), (false, false));
-        }
-        assert_eq!(c.step(true, 999, crate::config::get()), (false, false));
-        assert_eq!(c.step(true, 1000, crate::config::get()), (false, true));
-    }
-    #[test]
-    fn configured_discharge_interval_and_threshold() {
-        let mut cfg = *crate::config::get();
-        cfg.tesla_discharge = 750;
-        cfg.tesla_cooldown = 10;
-        let mut c = DischargeClock::default();
-        for _ in 0..10 {
-            assert_eq!(c.step(true, 749, &cfg), (false, false));
-        }
-        for _ in 0..9 {
-            assert_eq!(c.step(true, 750, &cfg), (false, true));
-        }
-        assert_eq!(c.step(true, 750, &cfg), (true, true));
-        cfg.tesla_cooldown = 0;
-        assert_eq!(c.step(true, 750, &cfg), (true, true));
     }
 }

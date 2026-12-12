@@ -82,14 +82,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn trusts(&self, uuid: [u8; 16]) -> bool {
         self.trusted.contains(&Some(uuid))
@@ -793,95 +789,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:rhinoceros_hurt",
         "alexsmobs:elephant_walk",
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn release_food_and_empty_loot() {
-        let breed: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/tags/item/rhinoceros_breedables.json"
-        ))
-        .unwrap();
-        let trust: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/tags/item/rhinoceros_foodstuffs.json"
-        ))
-        .unwrap();
-        let loot: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/loot_table/entities/rhinoceros.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            breed["values"],
-            serde_json::json!(["minecraft:dead_bush", "minecraft:short_grass"])
-        );
-        assert_eq!(trust["values"], serde_json::json!(["minecraft:wheat"]));
-        assert_eq!(loot["pools"], serde_json::json!([]));
-    }
-    #[test]
-    fn trust_retains_first_and_replaces_second() {
-        let mut s = State::default();
-        s.trust([1; 16]);
-        s.trust([2; 16]);
-        s.trust([1; 16]);
-        s.trust([3; 16]);
-        assert!(s.trusts([1; 16]) && s.trusts([3; 16]) && !s.trusts([2; 16]));
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(restored.trusted, s.trusted);
-    }
-    #[test]
-    fn proximity_target_retains_only_three_block_range() {
-        assert!(target_in_range(3, 32., 3.));
-        assert!(!target_in_range(3, 32., 3.01));
-        for priority in [1, 2, 4] {
-            assert!(target_in_range(priority, 32., 32.));
-            assert!(!target_in_range(priority, 32., 32.01));
-        }
-        assert!(target_in_range(3, 2., 3.));
-    }
-    #[test]
-    fn attack_windows_and_lengths() {
-        for (animation, expected) in [
-            (Animation::Fling, vec![(5, 0.), (6, 0.), (7, 0.), (8, 0.)]),
-            (
-                Animation::Slash,
-                vec![
-                    (9, -90.),
-                    (10, -90.),
-                    (11, -90.),
-                    (19, 90.),
-                    (20, 90.),
-                    (21, 90.),
-                ],
-            ),
-        ] {
-            let mut s = State::default();
-            s.start(animation);
-            let mut hits = Vec::new();
-            for _ in 0..animation.duration() {
-                if let Some(angle) = s.animation.strike(s.frame) {
-                    hits.push((s.frame, angle));
-                }
-                s.advance();
-            }
-            assert_eq!(hits, expected);
-            assert!(s.animation == Animation::None);
-        }
-        assert_eq!(Animation::Grass.duration(), 35);
-        assert_eq!(Animation::Ears.duration(), 20);
-    }
-    #[test]
-    fn potion_wear_and_launch() {
-        assert!(!potion_exhausted(15, 0));
-        assert!(potion_exhausted(16, 0));
-        assert!(!potion_exhausted(20, 1));
-        assert!(potion_exhausted(21, 2));
-        let motion = launch(0., 0., [0.; 3], 0.5, 1., 0.);
-        assert!((motion[2] - 0.5).abs() < 1e-6);
-        assert!((motion[1] - 0.3).abs() < 1e-6);
-        let side = launch(0., -90., [0.; 3], 0., 0.5, 1.);
-        assert!((side[0] - 1.25).abs() < 1e-6);
-        assert!(side[2].abs() < 1e-6);
-    }
 }

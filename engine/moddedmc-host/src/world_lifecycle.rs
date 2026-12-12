@@ -1,4 +1,4 @@
-use std::{ptr, sync::Mutex};
+use std::ptr;
 
 use moddedmc_api::abi::{
     self, NightSkip, RaidTransition, WorldLifecycleCallbacks, code, raid_phase,
@@ -13,14 +13,14 @@ use pumpkin_core::{
 };
 use pumpkin_util::math::position::BlockPos;
 
-use crate::{lock, native};
+use crate::native::{self, HookList};
 
 pub static LIFECYCLE: abi::WorldLifecycleV1 = abi::WorldLifecycleV1 {
     size: size_of::<abi::WorldLifecycleV1>(),
     subscribe,
 };
 
-static CALLBACKS: Mutex<Vec<WorldLifecycleCallbacks>> = Mutex::new(Vec::new());
+static CALLBACKS: HookList<WorldLifecycleCallbacks> = HookList::new();
 
 const unsafe extern "C" fn subscribe(reg: abi::Reg, callbacks: WorldLifecycleCallbacks) -> i32 {
     // SAFETY: registration is borrowed during the mod's register call.
@@ -36,7 +36,7 @@ pub fn commit(callbacks: Option<WorldLifecycleCallbacks>) {
     let Some(callbacks) = callbacks else {
         return;
     };
-    lock(&CALLBACKS).push(callbacks);
+    CALLBACKS.push(callbacks);
     if callbacks.sleep.is_some() {
         sleep::install_sleep_observer(sleep_changed);
     }
@@ -52,8 +52,10 @@ pub fn commit(callbacks: Option<WorldLifecycleCallbacks>) {
 }
 
 fn sleep_changed(world: &World, sleeper: &dyn EntityBase, bed: BlockPos, sleeping: bool) {
-    let callbacks = lock(&CALLBACKS).clone();
-    for observer in callbacks.into_iter().filter_map(|hooks| hooks.sleep) {
+    let Some(callbacks) = CALLBACKS.snapshot() else {
+        return;
+    };
+    for observer in callbacks.iter().filter_map(|hooks| hooks.sleep) {
         // SAFETY: the world and entity are borrowed for the call, and the mod stays loaded.
         unsafe {
             observer(
@@ -67,12 +69,11 @@ fn sleep_changed(world: &World, sleeper: &dyn EntityBase, bed: BlockPos, sleepin
 }
 
 fn veto_night_skip(world: &World, from: i64, to: i64) -> bool {
-    let callbacks = lock(&CALLBACKS).clone();
+    let Some(callbacks) = CALLBACKS.snapshot() else {
+        return false;
+    };
     let mut vetoed = false;
-    for veto in callbacks
-        .into_iter()
-        .filter_map(|hooks| hooks.veto_night_skip)
-    {
+    for veto in callbacks.iter().filter_map(|hooks| hooks.veto_night_skip) {
         // SAFETY: the world is borrowed for the call and the mod stays loaded.
         vetoed |= unsafe { veto(ptr::from_ref(world).cast(), NightSkip { from, to }) };
     }
@@ -80,11 +81,10 @@ fn veto_night_skip(world: &World, from: i64, to: i64) -> bool {
 }
 
 fn night_skipped(world: &World, from: i64, to: i64) {
-    let callbacks = lock(&CALLBACKS).clone();
-    for observer in callbacks
-        .into_iter()
-        .filter_map(|hooks| hooks.night_skipped)
-    {
+    let Some(callbacks) = CALLBACKS.snapshot() else {
+        return;
+    };
+    for observer in callbacks.iter().filter_map(|hooks| hooks.night_skipped) {
         // SAFETY: the world is borrowed for the call and the mod stays loaded.
         unsafe {
             observer(ptr::from_ref(world).cast(), NightSkip { from, to });
@@ -107,8 +107,10 @@ fn raid_changed(world: &World, event: RaidEvent) {
         waves_spawned: event.waves_spawned,
         phase,
     };
-    let callbacks = lock(&CALLBACKS).clone();
-    for observer in callbacks.into_iter().filter_map(|hooks| hooks.raid) {
+    let Some(callbacks) = CALLBACKS.snapshot() else {
+        return;
+    };
+    for observer in callbacks.iter().filter_map(|hooks| hooks.raid) {
         // SAFETY: the world is borrowed for the call and the mod stays loaded.
         unsafe {
             observer(ptr::from_ref(world).cast(), transition);

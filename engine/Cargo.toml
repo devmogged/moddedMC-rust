@@ -99,7 +99,7 @@ assert_is_empty = "allow"
 
 [profile.release]
 lto = true
-strip = "debuginfo"
+strip = true
 codegen-units = 1
 
 # The big library crates are mostly LLVM work before LTO. Fat LTO re-optimizes everything at the
@@ -114,15 +114,6 @@ codegen-units = 16
 codegen-units = 16
 
 [profile.release.package.pumpkin-protocol]
-codegen-units = 16
-
-[profile.release.package.pumpkin-wasm-host]
-codegen-units = 16
-
-[profile.release.package.pumpkin-wasm-host-common]
-codegen-units = 16
-
-[profile.release.package.pumpkin-wasm-host-v0_1]
 codegen-units = 16
 
 
@@ -147,7 +138,7 @@ codegen-units = 256
 incremental = true
 
 [workspace.dependencies]
-pumpkin = { path = "pumpkin/crates/pumpkin" }
+pumpkin = { path = "pumpkin/crates/pumpkin", default-features = false }
 pumpkin-core = { path = "pumpkin/crates/pumpkin-core", default-features = false }
 pumpkin-data = { path = "pumpkin/crates/pumpkin-data", default-features = false }
 pumpkin-inventory = { path = "pumpkin/crates/pumpkin-inventory", default-features = false }

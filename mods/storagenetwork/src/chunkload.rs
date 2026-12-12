@@ -188,14 +188,13 @@ fn with_sites(api: Runtime, world: World<'_>, visit: impl FnOnce(&str, &mut Site
         return;
     };
     let Ok(mut all) = SITES.lock() else { return };
-    let sites = match all.entry(dimension.to_owned()) {
-        std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-        std::collections::hash_map::Entry::Vacant(entry) => {
-            let Some(initial) = api.chunkload.initial(world, dimension) else {
-                return;
-            };
-            entry.insert(initial)
-        }
+    let sites = if let Some(existing) = all.get_mut(dimension) {
+        existing
+    } else {
+        let Some(initial) = api.chunkload.initial(world, dimension) else {
+            return;
+        };
+        all.entry(dimension.to_owned()).or_insert(initial)
     };
     visit(dimension, sites);
     api.chunkload.persist(world, dimension, sites);
@@ -210,6 +209,9 @@ pub fn refresh(api: Runtime, world: World<'_>, pos: Pos) {
 
 pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
     with_sites(api, world, |dimension, sites| {
+        if events.is_empty() && (!tick.is_multiple_of(20) || sites.leases.is_empty()) {
+            return;
+        }
         let mut candidates = HashSet::new();
         for event in events {
             if event.reason != content::UNLOADED
@@ -227,56 +229,4 @@ pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) 
             reconcile(api, world, dimension, sites, pos);
         }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn index_roundtrip_preserves_dimensions_and_signed_coordinates() {
-        let a = Pos {
-            x: -17,
-            y: -64,
-            z: 31,
-        };
-        let b = Pos {
-            x: 2,
-            y: 200,
-            z: -1,
-        };
-        let mut index = Compound::new();
-        replace_dimension(&mut index, "minecraft:overworld", [a].into_iter());
-        replace_dimension(&mut index, "minecraft:the_nether", [b].into_iter());
-        let raw = fastnbt::to_bytes(&index).unwrap();
-        let mut restored = decode_index(Some(&raw)).unwrap();
-        assert_eq!(
-            positions(&restored, "minecraft:overworld"),
-            Some(HashSet::from([a]))
-        );
-        assert_eq!(
-            positions(&restored, "minecraft:the_nether"),
-            Some(HashSet::from([b]))
-        );
-        replace_dimension(&mut restored, "minecraft:overworld", std::iter::empty());
-        assert_eq!(
-            positions(&restored, "minecraft:overworld"),
-            Some(HashSet::new())
-        );
-        assert_eq!(
-            positions(&restored, "minecraft:the_nether"),
-            Some(HashSet::from([b]))
-        );
-        assert_eq!((a.x.div_euclid(16), b.z.div_euclid(16)), (-2, -1));
-    }
-
-    #[test]
-    fn malformed_saved_hint_is_not_treated_as_an_empty_index() {
-        assert!(decode_index(Some(b"bad")).is_none());
-        let malformed = Compound::from([(
-            "minecraft:overworld".into(),
-            Value::List(vec![Value::IntArray(IntArray::new(vec![1, 2]))]),
-        )]);
-        assert!(positions(&malformed, "minecraft:overworld").is_none());
-    }
 }

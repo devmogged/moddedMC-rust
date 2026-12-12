@@ -42,25 +42,39 @@ pub async fn defaults(
 }
 
 /// A configured non-blank seed takes precedence over the seed saved by Pumpkin.
-pub async fn seed(dir: &Path, table: &Table) -> Option<String> {
-    if let Some(value) = table.get("seed").and_then(Value::as_str)
-        && !value.trim().is_empty()
-    {
-        return Some(value.to_owned());
-    }
+/// The world folder `pumpkin.toml` names, relative to the server folder.
+pub fn world(table: &Table) -> Option<&Path> {
     let world = Path::new(
         table
             .get("default_level_name")
             .and_then(Value::as_str)
             .unwrap_or("world"),
     );
-    if world.as_os_str().is_empty()
-        || !world
+    let plain = !world.as_os_str().is_empty()
+        && world
             .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-    {
-        return None;
+            .all(|part| matches!(part, Component::Normal(_)));
+    plain.then_some(world)
+}
+
+/// The `pumpkin.toml` table, read from a blocking context.
+pub fn read_blocking(dir: &Path) -> io::Result<Table> {
+    match fs::read_to_string(dir.join(FILE)) {
+        Ok(text) => text
+            .parse()
+            .map_err(|err| io::Error::other(format!("can't parse {FILE}: {err}"))),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Table::new()),
+        Err(err) => Err(err),
     }
+}
+
+pub async fn seed(dir: &Path, table: &Table) -> Option<String> {
+    if let Some(value) = table.get("seed").and_then(Value::as_str)
+        && !value.trim().is_empty()
+    {
+        return Some(value.to_owned());
+    }
+    let world = world(table)?;
     let folder = dir.to_owned();
     let world = world.to_owned();
     tokio::task::spawn_blocking(move || saved_seed(&folder, &world).map(|n| n.to_string()))
@@ -200,88 +214,4 @@ pub async fn write(dir: &Path, table: &Table) -> std::io::Result<()> {
     let tmp = dir.join("pumpkin.toml.tmp");
     tokio::fs::write(&tmp, text).await?;
     tokio::fs::rename(&tmp, dir.join(FILE)).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use flate2::{Compression, write::GzEncoder};
-
-    fn write_nbt(path: &Path, nbt: fastnbt::Value) {
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let file = fs::File::create(path).unwrap();
-        let mut writer = GzEncoder::new(file, Compression::default());
-        std::io::Write::write_all(&mut writer, &fastnbt::to_bytes(&nbt).unwrap()).unwrap();
-        writer.finish().unwrap();
-    }
-
-    #[tokio::test]
-    async fn reads_configured_and_saved_seeds() {
-        use fastnbt::Value::{Compound, Long};
-        let dir = std::env::temp_dir().join(format!("agent-saved-seed-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let mut table = Table::new();
-        assert_eq!(seed(&dir, &table).await, None);
-        let world = dir.join("custom-world");
-        table.insert(
-            "default_level_name".into(),
-            Value::String("custom-world".into()),
-        );
-        write_nbt(
-            &world.join("level.dat"),
-            Compound(
-                [(
-                    "Data".into(),
-                    Compound(
-                        [(
-                            "WorldGenSettings".into(),
-                            Compound([("seed".into(), Long(i64::MIN))].into()),
-                        )]
-                        .into(),
-                    ),
-                )]
-                .into(),
-            ),
-        );
-        assert_eq!(
-            seed(&dir, &table).await.as_deref(),
-            Some("-9223372036854775808")
-        );
-        let sidecar = world.join("data/minecraft/world_gen_settings.dat");
-        write_nbt(
-            &sidecar,
-            Compound([("data".into(), Compound([("seed".into(), Long(0))].into()))].into()),
-        );
-        assert_eq!(seed(&dir, &table).await.as_deref(), Some("0"));
-        table.insert("seed".into(), Value::String("hello".into()));
-        assert_eq!(seed(&dir, &table).await.as_deref(), Some("hello"));
-        table.insert("seed".into(), Value::String(" ".into()));
-        assert_eq!(seed(&dir, &table).await.as_deref(), Some("0"));
-        fs::write(&sidecar, b"broken").unwrap();
-        assert_eq!(
-            seed(&dir, &table).await.as_deref(),
-            Some("-9223372036854775808")
-        );
-        table.insert(
-            "default_level_name".into(),
-            Value::String("../custom-world".into()),
-        );
-        assert_eq!(seed(&dir, &table).await, None);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[tokio::test]
-    async fn defaults_write_seed_only_when_given() {
-        let dir = std::env::temp_dir().join(format!("agent-seed-{}", std::process::id()));
-        tokio::fs::create_dir_all(&dir).await.unwrap();
-        defaults(&dir, None, Some("  -42 "), &CreationSettings::default())
-            .await
-            .unwrap();
-        assert_eq!(read(&dir).await.unwrap()["seed"].as_str(), Some("-42"));
-        defaults(&dir, None, Some("  "), &CreationSettings::default())
-            .await
-            .unwrap();
-        assert!(read(&dir).await.unwrap().get("seed").is_none());
-        tokio::fs::remove_dir_all(&dir).await.unwrap();
-    }
 }

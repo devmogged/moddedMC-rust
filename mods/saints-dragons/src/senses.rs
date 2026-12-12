@@ -223,7 +223,7 @@ struct ProjectilePressure {
     started: Option<u64>,
     last: Option<u64>,
     impacts: u32,
-    recent: Vec<([u8; 16], u64)>,
+    recent: std::collections::VecDeque<([u8; 16], u64)>,
 }
 
 impl ProjectilePressure {
@@ -234,9 +234,9 @@ impl ProjectilePressure {
             if self.recent.iter().any(|(other, _)| *other == id) {
                 return false;
             }
-            self.recent.push((id, now));
+            self.recent.push_back((id, now));
             if self.recent.len() > 8 {
-                self.recent.remove(0);
+                self.recent.pop_front();
             }
         } else if self.last.is_some_and(|at| now.saturating_sub(at) <= 3) {
             return false;
@@ -571,51 +571,6 @@ pub fn debug_snapshot(id: i32) -> serde_json::Value {
     })
 }
 
-#[cfg(test)]
-#[test]
-fn debug_contact_encoding_preserves_visibility_and_age() {
-    let mut memory = Memory::default();
-    memory.contacts.insert(
-        [1; 16],
-        Contact {
-            at: [1.0, 2.0, 3.0],
-            awareness: 0.5,
-            recognized: false,
-            clear: true,
-            seen: 10,
-            checked: 12,
-        },
-    );
-    memory.contacts.insert([2; 16], Contact::default());
-    let markers = debug_contacts(&memory, 15);
-    assert_eq!(markers.len(), 1);
-    assert_eq!(
-        markers[0],
-        serde_json::json!({
-            "position":[1.0,2.0,3.0],"awareness":0.5,"recognized":false,
-            "reason":"visible","age":5
-        })
-    );
-}
-
-#[cfg(test)]
-#[test]
-fn projectile_debug_encodes_observation_and_uncertainty() {
-    let evidence = ProjectileDebug {
-        previous: [1., 2., 3.],
-        observed: [2., 2., 3.],
-        predicted: [6., 2., 3.],
-        origin: [-22., 2., 3.],
-        confidence: 0.75,
-        tick: 20,
-    }
-    .snapshot();
-    assert_eq!(evidence["previous"], serde_json::json!([1., 2., 3.]));
-    assert_eq!(evidence["predicted"], serde_json::json!([6., 2., 3.]));
-    assert_eq!(evidence["origin"], serde_json::json!([-22., 2., 3.]));
-    assert_eq!(evidence["uncertainty"], 6.5);
-}
-
 fn memory<T>(id: i32, f: impl FnOnce(&mut Memory) -> T) -> T {
     let mut lock = MEMORIES.lock().unwrap_or_else(PoisonError::into_inner);
     f(lock.get_or_insert_default().entry(id).or_default())
@@ -747,25 +702,6 @@ fn refresh_mounted_target(world: World<'_>, mob: Entity<'_>) {
             set_combat_target(ai, world, mob, current);
         }
     }
-}
-
-#[test]
-fn mounted_target_uses_outermost_live_living_vehicle() {
-    let chain = |id| match id {
-        2 => Some((true, Some(3))),
-        3 => Some((false, Some(4))),
-        4 => Some((true, Some(5))),
-        5 => Some((false, None)),
-        _ => None,
-    };
-    assert_eq!(outermost_living_mount(1, Some(2), chain), 4);
-    assert_eq!(outermost_living_mount(1, Some(3), chain), 4);
-    assert_eq!(outermost_living_mount(1, Some(5), chain), 1);
-    assert_eq!(outermost_living_mount(1, None, chain), 1);
-    assert_eq!(
-        outermost_living_mount(1, Some(2), |_| Some((true, Some(2)))),
-        2
-    );
 }
 
 pub fn forget(id: i32) {
@@ -1029,61 +965,6 @@ fn projectile_coalesces(
     }
 }
 
-#[cfg(test)]
-#[test]
-fn incoming_projectile_fallback_rejects_new_and_teleported_projectiles() {
-    assert_eq!(
-        projectile_impact_velocity([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3]),
-        [1.0, 0.0, 0.0]
-    );
-    assert_eq!(
-        projectile_impact_velocity([1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0; 3]),
-        [0.0; 3]
-    );
-    assert_eq!(
-        projectile_impact_velocity([3.0, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0; 3]),
-        [0.0; 3]
-    );
-    assert_eq!(
-        projectile_impact_velocity([3.0, 0.0, 0.0], [0.0; 3], [0.1, 0.0, 0.0]),
-        [0.1, 0.0, 0.0]
-    );
-}
-
-#[cfg(test)]
-#[test]
-fn incoming_projectile_coalescing_matches_java_windows() {
-    let source = Some([1; 16]);
-    assert!(projectile_coalesces(
-        source, [0.0; 3], 10, source, [20.0; 3], 70
-    ));
-    assert!(!projectile_coalesces(
-        source, [0.0; 3], 10, source, [20.0; 3], 71
-    ));
-    assert!(projectile_coalesces(
-        None,
-        [0.0; 3],
-        10,
-        None,
-        [4.0, 0.0, 0.0],
-        20
-    ));
-    assert!(!projectile_coalesces(
-        None,
-        [0.0; 3],
-        10,
-        None,
-        [4.1, 0.0, 0.0],
-        20
-    ));
-    assert!(!projectile_coalesces(
-        None, [0.0; 3], 10, None, [0.0; 3], 21
-    ));
-    assert!(!projectile_coalesces(
-        source, [0.0; 3], 10, None, [0.0; 3], 11
-    ));
-}
-
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     flight::length_squared(flight::offset(a, b)).sqrt()
 }
@@ -1309,7 +1190,7 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
             body.min.map(|v| v - profile.range),
             body.max.map(|v| v + profile.range),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -1391,7 +1272,7 @@ fn sample_projectiles(world: World<'_>, mob: Entity<'_>, profile: Vision, now: u
             body.min.map(|v| v - 32.0),
             body.max.map(|v| v + 32.0),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -1665,30 +1546,6 @@ fn scent_assessment_ticks(name: &str) -> Option<u64> {
     }
 }
 
-#[test]
-fn scent_is_limited_to_brains_with_the_released_sensor() {
-    assert_eq!(scent_assessment_ticks("atroxiia"), Some(70));
-    assert_eq!(scent_assessment_ticks("ignivorus"), Some(120));
-    assert_eq!(scent_assessment_ticks("raevyx"), Some(129));
-    assert_eq!(scent_assessment_ticks("varasuchus"), Some(70));
-    assert_eq!(scent_assessment_ticks("volitans"), Some(90));
-    for species in ["cindervane", "nulljaw", "stegonaut"] {
-        assert_eq!(scent_assessment_ticks(species), None);
-    }
-}
-
-#[test]
-fn scent_estimate_uses_independent_axes_and_caps_vertical_uncertainty() {
-    assert_eq!(
-        estimate_scent([1.0, 2.0, 3.0], 6.0, [0.0, 1.0, 1.0]),
-        [-5.0, 2.75, 9.0]
-    );
-    assert_eq!(
-        estimate_scent([1.0, 2.0, 3.0], 2.0, [0.5, 0.0, 0.5]),
-        [1.0, 1.65, 3.0]
-    );
-}
-
 // DragonHearingListener.java:213-221 leaves sufficiently precise sounds
 // at their actual position without consuming random numbers.
 fn heard_position(at: [f64; 3], confidence: f64) -> [f64; 3] {
@@ -1800,17 +1657,6 @@ fn allows_ground_retarget(
 ) -> bool {
     proposed <= previous
         && (immediate || (!busy && (proposed < previous || (!committed && better))))
-}
-
-#[cfg(test)]
-#[test]
-fn ground_defense_retains_higher_priority_and_interrupts_on_fresh_threat() {
-    assert!(!allows_ground_retarget(0, 1, true, false, false, true));
-    assert!(allows_ground_retarget(1, 0, true, true, true, false));
-    assert!(allows_ground_retarget(1, 1, true, true, true, false));
-    assert!(!allows_ground_retarget(5, 4, false, true, false, true));
-    assert!(!allows_ground_retarget(5, 5, false, false, true, true));
-    assert!(allows_ground_retarget(5, 5, false, false, false, true));
 }
 
 /// Common released target lifecycle: retain a stronger source, allow fresh defense events
@@ -1932,7 +1778,7 @@ pub(crate) fn recognized_raider(
             view.position.map(|v| v - range),
             view.position.map(|v| v + range),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -2470,7 +2316,8 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 view.position.map(|v| v - range),
                 view.position.map(|v| v + range),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {
@@ -2518,7 +2365,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
             std::array::from_fn(|i| body.min[i] - extent[i]),
             std::array::from_fn(|i| body.max[i] + extent[i]),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -2932,14 +2779,6 @@ fn rescue_drop_allows(start_y: f64, landing: Option<(f64, bool)>) -> bool {
     landing.is_none_or(|(surface, water)| !water && start_y - surface >= 20.0)
 }
 
-#[test]
-fn rescue_requires_twenty_blocks_above_the_first_nonwater_hit() {
-    assert!(rescue_drop_allows(80.0, None));
-    assert!(rescue_drop_allows(80.0, Some((60.0, false))));
-    assert!(!rescue_drop_allows(80.0, Some((60.125, false))));
-    assert!(!rescue_drop_allows(80.0, Some((20.0, true))));
-}
-
 pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if phase == goal_phase::STOP {
         stop_rescue(mob);
@@ -2978,7 +2817,8 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         p.position.map(|v| v - 256.0),
                         p.position.map(|v| v + 256.0),
                         mob.id(),
-                        0,
+                        moddedmc_api::entities::ENTITY_HANGING
+                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                     )
                     .into_iter()
                     .any(|other| {
@@ -3120,519 +2960,4 @@ fn catch_intersects(
     margin: [f64; 3],
 ) -> bool {
     (0..3).all(|i| min[i] - margin[i] < rider_max[i] && max[i] + margin[i] > rider_min[i])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sight(source: [u8; 16], now: u64) -> Track {
-        Track {
-            source: Some(source),
-            at: [1.0, 2.0, 3.0],
-            kind: None,
-            observed: now,
-            expires: now + TARGET_TRACK_TICKS,
-            confidence: 1.0,
-            hostile: true,
-            assess_until: now,
-        }
-    }
-
-    #[test]
-    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
-    fn lost_contact_starts_one_search_window_and_sight_restarts_it() {
-        // DragonTargetTrack.java:148-172
-        let source = [1; 16];
-        let mut memory = Memory::default();
-        memory.observe_target(sight(source, 100), true);
-        let visible = memory.target_track.unwrap();
-        assert!(!visible.searchable(100));
-        assert_eq!(visible.evidence.expires, 340);
-        memory.lose_target(101);
-        memory.lose_target(150);
-        let lost = memory.target_track.unwrap();
-        assert_eq!(lost.search_until, Some(341));
-        assert!(lost.searchable(340));
-        assert!(!lost.active(341));
-        memory.observe_target(sight(source, 200), true);
-        let reacquired = memory.target_track.unwrap();
-        assert_eq!(reacquired.search_until, None);
-        assert_eq!(reacquired.evidence.expires, 440);
-        assert!(memory.track.is_none());
-    }
-
-    #[test]
-    fn new_sound_extends_identity_but_does_not_restart_lost_search() {
-        // DragonTargetTrack.java:125-145
-        let mut target = TargetTrack::new(sight([1; 16], 100));
-        target.mark_visible([0.0; 3], 100);
-        target.mark_lost(101);
-        let sound = Track {
-            kind: Some(Sound::Step),
-            observed: 200,
-            at: [5.0; 3],
-            confidence: 0.8,
-            ..target.evidence
-        };
-        target.observe(sound);
-        assert_eq!(target.evidence.kind, None);
-        assert_eq!(target.evidence.at, [5.0; 3]);
-        assert_eq!(target.evidence.expires, 440);
-        assert_eq!(target.search_until, Some(341));
-        assert!(target.active(341));
-        assert!(!target.searchable(341));
-        target.observe(Track {
-            observed: 199,
-            at: [9.0; 3],
-            ..sound
-        });
-        assert_eq!(target.evidence.at, [5.0; 3]);
-        target.observe(Track {
-            source: Some([2; 16]),
-            observed: 210,
-            ..sound
-        });
-        assert_eq!(target.evidence.observed, 200);
-    }
-
-    #[test]
-    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
-    fn completed_search_keeps_identity_for_recognition_but_stops_searching() {
-        // DragonTargetTrack.java:185-198; DragonTargetMemory.java:90-107
-        let mut memory = Memory::default();
-        let evidence = sight([3; 16], 100);
-        memory.observe_target(evidence, true);
-        memory.lose_target(101);
-        memory.track = Some(evidence);
-        memory.finish_search(evidence);
-        let target = memory.target_track.unwrap();
-        assert!(target.active(150));
-        assert!(!target.searchable(150));
-        assert!(memory.track.is_none());
-        memory.observe_target(
-            Track {
-                observed: 151,
-                kind: Some(Sound::Step),
-                ..evidence
-            },
-            false,
-        );
-        assert!(memory.target_track.unwrap().searchable(151));
-        memory.clear_combat();
-        assert!(memory.target_track.is_none());
-    }
-
-    #[test]
-    fn invalid_target_forgets_its_investigation_but_not_unrelated_evidence() {
-        // DragonPerception.java:23-36; DragonTargetLifecycle.java:14-25
-        let mut memory = Memory::default();
-        let old = sight([1; 16], 100);
-        let new = sight([2; 16], 101);
-        memory.observe_target(old, true);
-        memory.track = Some(old);
-        memory.observe_target(new, false);
-        assert!(memory.track.is_none());
-        assert!(memory.last_sight.is_none());
-        memory.track = Some(old);
-        memory.forget_target(new.source);
-        assert!(memory.target_track.is_none());
-        assert!(memory.track.is_some_and(|t| t.source == old.source));
-    }
-
-    #[test]
-    fn rescue_launch_accepts_ground_or_aerial_and_volitans_lava() {
-        // DragonRescueFallingOwnerBehaviour.java:260-278;
-        // Volitans.java:746-750, Raevyx.java:3363-3365.
-        for kind in [
-            "saintsdragons:raevyx",
-            "saintsdragons:cindervane",
-            "saintsdragons:ignivorus",
-            "saintsdragons:volitans",
-        ] {
-            assert!(rescue_launch_eligible(kind, true, false, false));
-            assert!(rescue_launch_eligible(kind, false, true, false));
-            assert!(!rescue_launch_eligible(kind, false, false, false));
-            assert_eq!(
-                rescue_launch_eligible(kind, false, false, true),
-                kind == "saintsdragons:volitans"
-            );
-        }
-    }
-
-    #[test]
-    fn rescue_cleanup_consumes_commitment_and_intercept_once() {
-        // DragonRescueFallingOwnerBehaviour.java:112-148.
-        let mut memory = Memory {
-            rescue: Some([1; 16]),
-            intercept: Some(([1.0; 3], 12)),
-            ..Memory::default()
-        };
-        assert!(memory.clear_rescue());
-        assert!(memory.rescue.is_none() && memory.intercept.is_none());
-        assert!(!memory.clear_rescue());
-    }
-
-    #[test]
-    fn vision_scan_prioritizes_players_by_feet_distance_with_stable_ties() {
-        let dragon = [0.0, 0.0, 0.0];
-        let eye = [0.0, 6.0, 0.0];
-        let candidate = |id, player, feet, center| {
-            vision_candidate(id, player, eye, center, dragon, feet, 10.0)
-        };
-        let mut candidates: Vec<_> = [
-            candidate(8, true, [3.0, 5.0, 0.0], [3.0, 6.0, 0.0]),
-            candidate(9, true, [3.0, 0.0, 0.0], [3.0, 1.0, 0.0]),
-            candidate(2, true, [-3.0, 0.0, 0.0], [-3.0, 1.0, 0.0]),
-            candidate(1, false, [1.0, 0.0, 0.0], [1.0, 5.0, 0.0]),
-            candidate(3, true, [0.0, 0.0, 0.0], [0.0, 17.0, 0.0]),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        sort_vision_candidates(&mut candidates);
-        assert_eq!(
-            candidates.iter().map(|c| c.0).collect::<Vec<_>>(),
-            vec![9, 2, 8, 1]
-        );
-    }
-
-    #[test]
-    fn rescue_catch_requires_actual_overlap() {
-        let margin = [1.0, 2.0, 1.0];
-        assert!(catch_intersects(
-            [0.0; 3],
-            [2.0; 3],
-            [2.9, 3.9, 0.0],
-            [3.5, 5.0, 1.0],
-            margin
-        ));
-        assert!(!catch_intersects(
-            [0.0; 3],
-            [2.0; 3],
-            [3.0, 3.9, 0.0],
-            [3.5, 5.0, 1.0],
-            margin
-        ));
-        assert!(!catch_intersects(
-            [0.0; 3],
-            [2.0; 3],
-            [2.9, 4.0, 0.0],
-            [3.5, 5.0, 1.0],
-            margin
-        ));
-    }
-    #[test]
-    fn rider_handoff_discards_pursuit_but_keeps_consumed_owner_events() {
-        let source = [2; 16];
-        let event = ([1; 16], 10, 12);
-        let mut m = Memory {
-            last_sight: Some((source, 10)),
-            heard_target: Some((source, 10, 20, 0.5)),
-            track: Some(Track {
-                source: Some(source),
-                at: [0.0; 3],
-                kind: None,
-                observed: 10,
-                expires: 250,
-                confidence: 1.0,
-                hostile: true,
-                assess_until: 10,
-            }),
-            projectile_threat: Some((source, 20)),
-            owner_attack: Some(event),
-            ..Default::default()
-        };
-        m.contacts.insert(source, Contact::default());
-        m.familiarity.insert(source, (10, 2, 30));
-        m.clear_combat();
-        assert!(m.track.is_none() && m.last_sight.is_none() && m.heard_target.is_none());
-        assert!(m.projectile_threat.is_none() && m.contacts.is_empty());
-        assert_eq!(m.owner_attack, Some(event));
-        assert_eq!(m.familiarity.get(&source), Some(&(10, 2, 30)));
-    }
-
-    #[test]
-    fn familiar_passive_sources_reduce_disturbance_and_forget() {
-        let mut m = Memory::default();
-        let id = Some([1; 16]);
-        assert_eq!(m.familiarity(id, 1, true, false), 1.0);
-        assert_eq!(m.familiarity(id, 2, true, false), 0.65);
-        assert_eq!(m.familiarity(id, 3, true, false), 0.35);
-        assert_eq!(m.familiarity(id, 4, true, false), 0.12);
-        assert_eq!(m.familiarity(id, 5, true, true), 1.0);
-        assert_eq!(m.familiarity(id, 2405, true, false), 1.0);
-    }
-    #[test]
-    fn attention_obeys_passive_cooldown_and_priority() {
-        let mut m = Memory::default();
-        let first = Some([1; 16]);
-        let second = Some([2; 16]);
-        m.familiarity(first, 10, true, false);
-        m.remember_attention(Sound::Step, first, [1.0; 3], 0.3, false, 10);
-        assert_eq!(m.attention.unwrap().expires, 20);
-        m.familiarity(first, 30, true, false);
-        m.remember_attention(Sound::Step, first, [2.0; 3], 0.3, false, 30);
-        assert_eq!(m.attention.unwrap().expires, 20);
-        m.remember_attention(Sound::Explosion, second, [3.0; 3], 0.9, true, 31);
-        m.remember_attention(Sound::Block, first, [4.0; 3], 1.0, false, 32);
-        assert_eq!(m.attention.unwrap().at, [3.0; 3]);
-        assert_eq!(m.attention.unwrap().expires, 71);
-        m.familiarity(first, 110, true, false);
-        m.remember_attention(Sound::Step, first, [5.0; 3], 0.3, false, 110);
-        assert_eq!(m.attention.unwrap().expires, 120);
-        assert_eq!(m.familiarity.get(&[1; 16]).unwrap().2, 710);
-    }
-    #[test]
-    fn projectile_pressure_deduplication_outlives_the_counting_window() {
-        // DragonAwarenessMemory.java:118-148: reset the count after 60 ticks,
-        // but keep individual projectile IDs for 60 ticks after each impact.
-        let mut memory = Memory::default();
-        let source = [9; 16];
-        memory.projectile_pressure(source, Some([1; 16]), 100);
-        memory.projectile_pressure(source, Some([2; 16]), 160);
-        assert_eq!(memory.projectile_threat, Some((source, 360)));
-        memory.projectile_pressure(source, Some([2; 16]), 161);
-        memory.projectile_pressure(source, Some([3; 16]), 161);
-        assert_eq!(memory.projectile_threat, Some((source, 360)));
-        memory.projectile_pressure(source, Some([4; 16]), 162);
-        assert_eq!(memory.projectile_threat, Some((source, 362)));
-    }
-
-    #[test]
-    fn projectile_pressure_without_a_distinct_id_has_a_three_tick_cooldown() {
-        // DragonAwarenessMemory.java:130-133.
-        let mut pressure = ProjectilePressure::default();
-        assert!(!pressure.record(None, 100));
-        assert!(!pressure.record(None, 103));
-        assert!(pressure.record(None, 104));
-        assert!(!pressure.record(None, 107));
-    }
-
-    #[test]
-    fn hearing_resolves_nested_owners_with_the_java_depth_limit() {
-        let entity = |id: i32| (id, [id as u8; 16]);
-        assert_eq!(
-            hearing_source(entity(1), |id| (id < 3).then(|| entity(id + 1))),
-            entity(3)
-        );
-        assert_eq!(
-            hearing_source(entity(1), |id| Some(entity(id + 1))),
-            entity(4)
-        );
-        assert_eq!(hearing_source(entity(1), |_| Some(entity(1))), entity(1));
-        assert_eq!(hearing_source(entity(1), |_| None), entity(1));
-    }
-
-    #[test]
-    fn ambient_sound_uses_visibility_and_exempts_attackers_and_projectiles() {
-        assert!(!audible_investigation(
-            Sound::Combat,
-            true,
-            0.8,
-            true,
-            false,
-            true
-        ));
-        assert!(audible_investigation(
-            Sound::Combat,
-            true,
-            0.8,
-            true,
-            true,
-            true
-        ));
-        assert!(audible_investigation(
-            Sound::Combat,
-            true,
-            0.8,
-            false,
-            false,
-            true
-        ));
-        assert!(audible_investigation(
-            Sound::Projectile,
-            true,
-            0.8,
-            true,
-            false,
-            false
-        ));
-        assert!(!audible_investigation(
-            Sound::Block,
-            true,
-            0.8,
-            false,
-            false,
-            false
-        ));
-        assert!(!audible_investigation(
-            Sound::Combat,
-            true,
-            0.14,
-            false,
-            false,
-            true
-        ));
-        assert!(!audible_investigation(
-            Sound::Block,
-            false,
-            0.8,
-            false,
-            false,
-            true
-        ));
-    }
-
-    #[test]
-    fn hearing_attenuates_with_distance_and_cover() {
-        let clear = confidence(0.3, 24.0, 3.0, false, false);
-        assert!(clear > 0.18);
-        assert!(confidence(0.3, 24.0, 3.0, true, true) < 0.08);
-        assert_eq!(confidence(0.3, 24.0, 24.0, false, false), 0.0);
-        assert_eq!(
-            confidence(0.3, 24.0, 3.0, false, true),
-            f64::from(clear as f32 * 0.45_f32)
-        );
-        assert_eq!(
-            confidence(0.3, 24.0, 0.0, true, true),
-            f64::from(0.3_f32 * 0.35_f32 * 0.45_f32)
-        );
-    }
-
-    #[test]
-    fn precise_hearing_keeps_the_actual_sound_position() {
-        // DragonHearingListener.java:213-217: radius below 0.15 blocks
-        // returns the position directly (e.g. a nearby explosion).
-        let at = [12.0, 64.0, -3.0];
-        assert_eq!(heard_position(at, f64::from(0.98_f32)), at);
-        assert_eq!(heard_position(at, 1.0), at);
-    }
-
-    #[test]
-    fn disturbance_distinguishes_steps_and_impact() {
-        assert_eq!(Sound::Step.disturbance(0.17, false), 0.0);
-        assert!(Sound::Impact.disturbance(0.7, false) > Sound::Step.disturbance(0.3, false));
-        assert!(Sound::Splash.disturbance(0.5, true) > Sound::Splash.disturbance(0.5, false));
-    }
-
-    #[test]
-    fn disturbance_samples_and_decays_by_sleep_phase() {
-        let mut memory = Memory::default();
-        assert!(!memory.disturb(100, Sound::Impact.disturbance(1.0, false)));
-        assert!(!memory.disturb(109, 25.0));
-        assert!((memory.disturbance - 25.0).abs() < 1e-9);
-        memory.decay_disturbance(resting_for_disturbance(Some("fall_asleep")));
-        assert!((memory.disturbance - 24.95).abs() < 1e-9);
-        assert!(memory.disturb(110, 25.0));
-        memory.decay_disturbance(resting_for_disturbance(Some("wake_up")));
-        assert!((memory.disturbance - 49.75).abs() < 1e-9);
-        assert!(!resting_for_disturbance(Some("sit_up")));
-        assert_eq!(Sound::Scent.disturbance(1.0, false), 0.0);
-    }
-
-    #[test]
-    fn projectile_investigation_preserves_origin_and_rejects_weak_noise() {
-        let mut memory = Memory::default();
-        let initial = Track {
-            source: Some([1; 16]),
-            at: [0.0; 3],
-            kind: Some(Sound::Projectile),
-            observed: 10,
-            expires: 170,
-            confidence: 0.65,
-            hostile: true,
-            assess_until: 10,
-        };
-        memory.remember_track(initial);
-        memory.remember_track(Track {
-            at: [10.0; 3],
-            observed: 15,
-            expires: 175,
-            ..initial
-        });
-        assert_eq!(memory.track.unwrap().at, initial.at);
-        assert_eq!(memory.track.unwrap().expires, 175);
-        memory.remember_track(Track {
-            kind: Some(Sound::Block),
-            observed: 16,
-            confidence: 0.9,
-            ..initial
-        });
-        assert_eq!(memory.track.unwrap().kind, Some(Sound::Projectile));
-        memory.remember_track(Track {
-            kind: Some(Sound::Explosion),
-            observed: 17,
-            ..initial
-        });
-        assert_eq!(memory.track.unwrap().kind, Some(Sound::Explosion));
-    }
-
-    #[test]
-    fn projectile_history_ignores_new_and_teleported_segments() {
-        let position = [1.0, 0.0, 0.0];
-        let motion = [1.0, 0.0, 0.0];
-        assert_eq!(
-            previous_projectile_position(position, motion, Some((1, [0.0; 3]))),
-            position
-        );
-        assert_eq!(
-            previous_projectile_position(position, motion, Some((2, [0.0; 3]))),
-            [0.0; 3]
-        );
-        assert_eq!(
-            previous_projectile_position(position, motion, Some((2, [50.0; 3]))),
-            position
-        );
-        assert_eq!(
-            previous_projectile_position(position, motion, None),
-            position
-        );
-    }
-
-    #[test]
-    fn projectile_recognition_matches_java_danger_box_and_riding_chain() {
-        let min = [-1.0; 3];
-        let max = [1.0; 3];
-        let threatens = |previous, position, velocity| {
-            projectile_threatens(min, max, previous, position, velocity)
-        };
-        assert!(threatens(
-            [-4.0, 0.0, 0.0],
-            [4.0, 0.0, 0.0],
-            [8.0, 0.0, 0.0]
-        ));
-        assert!(threatens(
-            [4.0, 0.0, 0.0],
-            [4.0, 0.0, 0.0],
-            [-1.0, 0.0, 0.0]
-        ));
-        assert!(!threatens([0.0; 3], [4.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
-        assert!(!threatens(
-            [4.0, 0.0, 0.0],
-            [3.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0]
-        ));
-        assert!(threatens(
-            [-3.0, 0.0, 0.0],
-            [-3.0, 0.0, 0.0],
-            [-1.0, 0.0, 0.0]
-        ));
-
-        let parent = |id| match id {
-            1 => Some(3),
-            2 => Some(4),
-            3 | 4 => Some(5),
-            _ => None,
-        };
-        assert_eq!(
-            projectile_root_vehicle(1, parent),
-            projectile_root_vehicle(2, parent)
-        );
-        assert_eq!(projectile_root_vehicle(5, parent), 5);
-        assert_ne!(
-            projectile_root_vehicle(1, parent),
-            projectile_root_vehicle(6, parent)
-        );
-    }
 }

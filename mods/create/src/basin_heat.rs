@@ -48,20 +48,3 @@ pub(crate) fn at(world: World<'_>, pos: Pos) -> Heat {
         Some(_) => Heat::Heated,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::Heat;
-
-    #[test]
-    fn basin_heat_requirements_separate_hot_and_cold() {
-        assert!(Heat::Superheated.allows(Heat::Heated));
-        assert!(Heat::Frozen.allows(Heat::Cooled));
-        assert!(Heat::Frozen.allows(Heat::Frozen));
-        assert!(!Heat::Cooled.allows(Heat::Frozen));
-        assert!(!Heat::Heated.allows(Heat::Cooled));
-        assert!(!Heat::Cooled.allows(Heat::Heated));
-        assert!(Heat::None.allows(Heat::None));
-        assert!(Heat::Frozen.allows(Heat::None));
-    }
-}

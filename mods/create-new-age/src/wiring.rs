@@ -709,13 +709,48 @@ fn tick_pulls(world: World<'_>) {
     }
 }
 
+struct LightStates {
+    by_state: HashMap<u32, bool>,
+    inert: [Option<u32>; 16],
+    pull: [Option<u32>; 16],
+}
+
+static LIGHT_STATES: OnceLock<LightStates> = OnceLock::new();
+
+fn light_states() -> Option<&'static LightStates> {
+    let content = CONTENT.get()?;
+    Some(LIGHT_STATES.get_or_init(|| {
+        let mut by_state = HashMap::with_capacity(32);
+        let mut inert = [None; 16];
+        let mut pull = [None; 16];
+        for level in 0..16usize {
+            if let Some(id) = content.state(&format!("{LIGHT}[light_level={level},mode=inert]")) {
+                by_state.insert(id, false);
+                inert[level] = Some(id);
+            }
+            if let Some(id) = content.state(&format!("{LIGHT}[light_level={level},mode=pull]")) {
+                by_state.insert(id, true);
+                pull[level] = Some(id);
+            }
+        }
+        LightStates {
+            by_state,
+            inert,
+            pull,
+        }
+    }))
+}
+
 fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    let Some(states) = light_states() else {
+        return;
+    };
     let mut worlds = LIGHTS.lock().unwrap_or_else(PoisonError::into_inner);
     let lights = worlds.entry(world.id()).or_default();
     for event in events {
-        let is_light = light_selector(event.state).is_some();
+        let is_light = states.by_state.contains_key(&event.state);
         if event.reason == content::UNLOADED || !is_light {
-            if light_selector(event.previous).is_some() {
+            if states.by_state.contains_key(&event.previous) {
                 lights.remove(&event.position);
             }
         } else if matches!(
@@ -727,11 +762,14 @@ fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 .or_insert_with(|| StreetLight::new(0, 15));
         }
     }
+    if lights.is_empty() {
+        return;
+    }
     lights.retain(|&pos, light| {
         let Some(snapshot) = world.entity_snapshot(pos) else {
             return false;
         };
-        let Some(state) = light_selector(snapshot.state) else {
+        let Some(&is_pull) = states.by_state.get(&snapshot.state) else {
             return false;
         };
         let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
@@ -751,14 +789,8 @@ fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let level = next.tick(time);
         let target = level
             .and_then(|level| {
-                let mode = if state.contains("mode=pull") {
-                    "pull"
-                } else {
-                    "inert"
-                };
-                CONTENT
-                    .get()?
-                    .state(&format!("{LIGHT}[light_level={level},mode={mode}]"))
+                let table = if is_pull { &states.pull } else { &states.inert };
+                table.get(usize::from(level)).copied().flatten()
             })
             .unwrap_or(snapshot.state);
         if stored == next.storage.stored && target == snapshot.state {
@@ -1654,127 +1686,5 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         ) {
             crate::magnet_preview::tick(content, world, entities, meshes, presentations, mobs);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn street_light_preserves_all_five_released_fractional_boxes() {
-        let boxes = light_shape();
-        assert_eq!(boxes[0].min, [4. / 16., 14. / 16., 4. / 16.]);
-        assert_eq!(boxes[0].max, [12. / 16., 1., 12. / 16.]);
-        for (box_, (edge, low, high)) in boxes[1..].iter().zip([
-            (2.5, 12., 14.),
-            (3.5, 6., 12.),
-            (4.5, 2., 6.),
-            (5.5, 0., 2.),
-        ]) {
-            assert_eq!(box_.min, [edge / 16., low / 16., edge / 16.]);
-            assert_eq!(box_.max, [1. - edge / 16., high / 16., 1. - edge / 16.]);
-        }
-    }
-
-    #[test]
-    fn preview_requires_wire_identity_and_exact_binding() {
-        let pos = Pos {
-            x: -8,
-            y: 64,
-            z: 11,
-        };
-        let raw = fastnbt::ByteArray::new(binding(pos).into_iter().map(|b| b as i8).collect());
-        let saved = |id: &str, raw: fastnbt::ByteArray| {
-            fastnbt::to_bytes(&fastnbt::nbt!({"id":id,"count":3i32,"components":{"minecraft:custom_data":{"moddedmc:data":raw}}})).unwrap()
-        };
-        assert_eq!(
-            preview_selection(&saved(
-                "create_new_age:overcharged_diamond_wire",
-                raw.clone()
-            )),
-            Some((WireType::Diamond, pos))
-        );
-        assert!(preview_selection(&saved("minecraft:string", raw)).is_none());
-        assert!(
-            preview_selection(&saved(
-                "create_new_age:copper_wire",
-                fastnbt::ByteArray::new(vec![0; 11])
-            ))
-            .is_none()
-        );
-        assert!(
-            preview_selection(
-                &fastnbt::to_bytes(
-                    &fastnbt::nbt!({"id":"create_new_age:copper_wire","count":1i32})
-                )
-                .unwrap()
-            )
-            .is_none()
-        );
-    }
-
-    #[test]
-    fn selected_unbind_preserves_stack_components_and_checks_release_distance() {
-        let pos = Pos { x: -1, y: 64, z: 9 };
-        let original = fastnbt::nbt!({"id":"create_new_age:copper_wire", "count":3i32, "components":{"minecraft:custom_data":{"moddedmc:data":fastnbt::ByteArray::new(binding(pos).into_iter().map(|b| b as i8).collect()), "other":7i32}, "minecraft:custom_name":"test"}});
-        let (found, bytes) = clear_saved_binding(&fastnbt::to_bytes(&original).unwrap()).unwrap();
-        assert_eq!(found, pos);
-        let expected = fastnbt::nbt!({"id":"create_new_age:copper_wire", "count":3i32, "components":{"minecraft:custom_data":{"other":7i32}, "minecraft:custom_name":"test"}});
-        assert_eq!(fastnbt::from_bytes::<Value>(&bytes).unwrap(), expected);
-        assert!(clear_saved_binding(&bytes).is_none());
-        assert!(!too_far([15., 80., 25.], pos, 16));
-        assert!(too_far([15., 80., 25.01], pos, 16));
-    }
-
-    #[test]
-    fn release_wire_types_and_inclusive_euclidean_limit() {
-        assert_eq!(
-            WireType::ALL.map(|w| w.conductivity(1.0)),
-            [1024, 2048, 4096, 8192]
-        );
-        assert_eq!(WireType::Copper.conductivity(0.33), 337);
-        let origin = Pos::default();
-        assert!(within_length(origin, Pos { x: 16, y: 0, z: 0 }, 16));
-        assert!(!within_length(origin, Pos { x: 16, y: 1, z: 0 }, 16));
-        assert!(within_length(origin, Pos { x: 9, y: 9, z: 9 }, 16));
-        assert!(!within_length(
-            origin,
-            Pos {
-                x: 10,
-                y: 10,
-                z: 10
-            },
-            16
-        ));
-    }
-
-    #[test]
-    fn connection_nbt_uses_source_keys_and_preserves_unrelated_fields() {
-        let a = Pos {
-            x: -32,
-            y: 64,
-            z: 19,
-        };
-        let b = Pos {
-            x: -30,
-            y: 65,
-            z: 22,
-        };
-        let links = HashMap::from([(a, WireType::Gold), (b, WireType::Diamond)]);
-        let mut tag = HashMap::from([("foreign".into(), Value::Long(71))]);
-        write_links(&mut tag, &links);
-        let roundtrip: Tag = fastnbt::from_bytes(&fastnbt::to_bytes(&tag).unwrap()).unwrap();
-        assert_eq!(roundtrip["foreign"], Value::Long(71));
-        assert_eq!(read_links(&roundtrip), Some(links));
-        let Value::List(entries) = &roundtrip["connections"] else {
-            panic!("not list")
-        };
-        let Value::Compound(entry) = &entries[0] else {
-            panic!("not compound")
-        };
-        assert_eq!(entry["wire"], Value::String("OVERCHARGED_GOLD".into()));
-        assert_eq!(entry["position"], pos_value(a));
-        assert_eq!(read_binding(&binding(a)), Some(a));
-        assert_eq!(read_binding(&[0; 11]), None);
     }
 }

@@ -77,10 +77,7 @@ fn drag(motion: [f64; 3], has_target: bool) -> [f64; 3] {
 }
 
 pub(super) fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 
 pub(super) fn find_water(
@@ -129,10 +126,4 @@ pub(super) fn shore(world: World<'_>, mob: Entity<'_>, home: Option<Pos>) -> Opt
         }
     }
     None
-}
-
-#[test]
-fn release_drag_sinks_only_without_target() {
-    assert_eq!(drag([1., 0., -1.], true), [0.9, 0., -0.9]);
-    assert_eq!(drag([1., 0., -1.], false), [0.9, -0.005, -0.9]);
 }

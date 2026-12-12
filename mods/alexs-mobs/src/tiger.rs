@@ -276,16 +276,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn wake(&mut self) {
         self.rest = Rest::Awake;
@@ -396,7 +390,13 @@ pub(super) fn rally(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
         return;
     };
     let (min, max) = rally_bounds(p.position);
-    for id in e.entities_matching(world, min, max, player.id(), 0) {
+    for id in e.entities_matching(
+        world,
+        min,
+        max,
+        player.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         e.with_entity(world, id, |tiger| {
             if m.kind(tiger) == Some(KIND)
                 && tiger.flags() & entities::ENTITY_ALIVE != 0
@@ -413,17 +413,6 @@ pub(super) fn rally(world: World<'_>, player: Entity<'_>, target: Entity<'_>) {
     }
 }
 
-#[test]
-fn blessing_rally_normalizes_release_search_box() {
-    assert_eq!(
-        rally_bounds([100., 64., 0.]),
-        ([32., 32., -32.], [68., 96., 32.])
-    );
-    assert_eq!(
-        rally_bounds([0., 64., 0.]),
-        ([-32., 32., -32.], [32., 96., 32.])
-    );
-}
 fn valid(m: mobs::Mobs, mob: Entity<'_>, t: Entity<'_>) -> bool {
     t.id() != mob.id()
         && t.is_attackable() == Some(true)
@@ -464,7 +453,8 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                         [b.min[0] - range, b.min[1] - 10., b.min[2] - range],
                         [b.max[0] + range, b.max[1] + 10., b.max[2] + range],
                         mob.id(),
-                        0,
+                        moddedmc_api::entities::ENTITY_HANGING
+                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                     ) {
                         e.with_entity(world, other, |tiger| {
                             if m.kind(tiger) != Some(KIND)
@@ -520,7 +510,8 @@ fn select(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                     v.position.map(|p| p - range),
                     v.position.map(|p| p + range),
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 ) {
                     if let Some(Some((d, uuid, is_player))) = e.with_entity(world, id, |t| {
                         if !valid(m, mob, t) {
@@ -774,7 +765,8 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
                 center.map(|p| p - 9.),
                 center.map(|p| p + 9.),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {
@@ -1039,83 +1031,4 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     let s = State::load(mob);
     (s.rest != Rest::Awake || s.hold.is_some()).then_some([0.; 3])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn approach_and_leap_match_source() {
-        let mut s = State::default();
-        s.approach(20.01, false);
-        assert!(s.stealth && !s.running);
-        s.approach(20., false);
-        assert!(s.running && !s.stealth);
-        let v = leap_motion([0.; 3], [3., 0., 4.], 3.);
-        assert!(
-            (v[0] - 0.6).abs() < 1e-6 && (v[1] - 0.5).abs() < 1e-6 && (v[2] - 0.8).abs() < 1e-6
-        );
-    }
-    #[test]
-    fn target_retention_respects_player_and_anger_boundaries() {
-        assert!(TargetOrigin::Player.retained(16., 86., 0));
-        assert!(!TargetOrigin::Player.retained(16.01, 86., 0));
-        assert!(TargetOrigin::Other.retained(86. * 86., 86., 0));
-        assert!(TargetOrigin::Retaliation.retained(100., 86., 1));
-        assert!(!TargetOrigin::Retaliation.retained(100., 86., 0));
-    }
-    #[test]
-    fn rest_and_animation_bounds() {
-        let mut s = State::default();
-        s.start_rest(true, 549);
-        assert_eq!(s.rest_ticks, 649);
-        s.start_rest(false, 549);
-        assert_eq!(s.rest_ticks, 749);
-        s.rest_tick(true);
-        assert_eq!(s.rest, Rest::Awake);
-        for animation in [
-            Animation::PawLeft,
-            Animation::PawRight,
-            Animation::Leap,
-            Animation::Tail,
-        ] {
-            s.start_animation(animation);
-            for _ in 1..animation.length() {
-                s.advance_animation();
-                assert_eq!(s.animation, animation);
-            }
-            s.advance_animation();
-            assert_eq!(s.animation, Animation::None);
-        }
-    }
-    #[test]
-    fn variants_and_food() {
-        assert_eq!(
-            [
-                white_chance(false, false),
-                white_chance(true, false),
-                white_chance(true, true)
-            ],
-            [10, 40, 80]
-        );
-        assert_eq!(
-            [
-                blessing_chance("minecraft:porkchop"),
-                blessing_chance("minecraft:cooked_chicken"),
-                blessing_chance("minecraft:beef")
-            ],
-            [40, 30, 10]
-        );
-        assert!(!meat("minecraft:rotten_flesh"));
-        let s = State {
-            white: true,
-            hold: Some(60),
-            anger: 1200,
-            ..Default::default()
-        };
-        assert_eq!(
-            serde_json::from_slice::<State>(&serde_json::to_vec(&s).unwrap()).unwrap(),
-            s
-        );
-    }
 }

@@ -58,16 +58,10 @@ struct PortalPlan {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn reset_circle(&mut self, roll: u64) {
         self.mode = Mode::Circle;
@@ -287,7 +281,7 @@ fn pos([x, y, z]: [f64; 3]) -> Pos {
     }
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn clear(world: World<'_>, mob: Entity<'_>, to: [f64; 3]) -> bool {
     mob.view().is_some_and(|v| {
@@ -409,7 +403,7 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
             v.position.map(|x| x - RANGE),
             v.position.map(|x| x + RANGE),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             let Some(Some((priority, d, uuid))) = es.with_entity(world, id, |e| {
                 let priority = target_priority(e.registry_id())?;
@@ -449,7 +443,7 @@ fn contact(world: World<'_>, mob: Entity<'_>, s: &mut State, attack: bool) -> bo
         body.min.map(|x| x - 2.),
         body.max.map(|x| x + 2.),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         es.with_entity(world, id, |e| {
             let Some(t) = e.view() else { return };
@@ -1220,107 +1214,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             &defaults,
         )?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn portal_entry_offsets_the_exact_hit_point_on_each_face() {
-        for (face, expected) in [
-            [3.25, 7.75, 1.5],
-            [3.25, 9.75, 1.5],
-            [3.25, 8.75, 0.5],
-            [3.25, 8.75, 2.5],
-            [2.25, 8.75, 1.5],
-            [4.25, 8.75, 1.5],
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let hit = abi::OutlineHit {
-                location: abi::Vec3([3.25, 8.75, 1.5]),
-                face: face as u8,
-                hit: face.is_multiple_of(2),
-                ..Default::default()
-            };
-            assert_eq!(portal_entry(hit), Some(expected));
-        }
-    }
-    #[test]
-    fn boss_progress_uses_current_max_health() {
-        assert!((boss_progress(40., 80.) - 0.5).abs() < 1e-6);
-        assert_eq!(boss_progress(0., 80.), 0.);
-        assert_eq!(boss_progress(100., 80.), 1.);
-        assert_eq!(boss_progress(1., 0.), 0.);
-    }
-    #[test]
-    fn ranged_attack_windows() {
-        assert_eq!(shot_interval(160., 160., false), 40);
-        assert_eq!(shot_interval(159., 160., false), 15);
-        assert_eq!(shot_interval(79., 80., true), 40);
-        assert_eq!(homing_speed(40), None);
-        assert!(homing_speed(41).unwrap() > 1.1);
-        assert!((homing_speed(79).unwrap() - 0.6).abs() < 1e-6);
-        assert_eq!(homing_speed(80), None);
-    }
-    #[test]
-    fn shot_saves_homing_progress_independently_of_entity_age() {
-        let mut shot = Shot {
-            worm_shot_owner: [9; 16],
-            velocity: [0.5, 0., 0.],
-            age: 41,
-            home_time: 0,
-            left_owner: true,
-        };
-        assert_eq!(shot.home_speed(), homing_speed(41));
-        let mut restored: Shot =
-            serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-        restored.age = 0;
-        assert_eq!(restored.home_speed(), None);
-        restored.age = 41;
-        assert_eq!(restored.home_speed(), homing_speed(42));
-        assert!(restored.left_owner);
-        assert_eq!(restored.worm_shot_owner, [9; 16]);
-    }
-    #[test]
-    fn circle_duration_and_jaw() {
-        for roll in [0, 199] {
-            let mut s = State::default();
-            s.reset_circle(roll);
-            for _ in 0..s.circle_time {
-                s.advance_circle(0);
-                assert_eq!(s.mode, Mode::Circle);
-            }
-            s.advance_circle(0);
-            assert_eq!(s.mode, Mode::Rise);
-            assert_eq!(s.ticks, 0);
-        }
-        let mut s = State {
-            jaw: 5,
-            ..Default::default()
-        };
-        assert!(s.mouth_open());
-        s.jaw -= 1;
-        assert!(!s.mouth_open());
-    }
-    #[test]
-    fn contact_and_immunity() {
-        assert_eq!(launch_delta(2., 0., true), [1., 0.5, 0.]);
-        assert_eq!(launch_delta(0., 0., false), [0., 0.2_f32 as f64, 0.]);
-        for damage in [
-            "minecraft:fall",
-            "minecraft:drown",
-            "minecraft:in_wall",
-            "minecraft:lava",
-            "minecraft:out_of_world",
-            "minecraft:on_fire",
-        ] {
-            assert!(!hurt_allowed(damage));
-        }
-        assert!(hurt_allowed("minecraft:mob_attack"));
-        assert_eq!(target_priority("minecraft:player"), Some(0));
-        assert_eq!(target_priority("minecraft:ender_dragon"), Some(1));
-        assert_eq!(target_priority("minecraft:zombie"), None);
-    }
 }

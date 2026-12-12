@@ -160,20 +160,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
+    pos.center()
 }
 
 fn state_at(world: World<'_>, pos: Pos) -> Option<u32> {
-    let mut states = [content::UNLOADED_STATE];
-    (world.read(&[pos], &mut states) && states[0] != content::UNLOADED_STATE).then_some(states[0])
+    world.block_state(pos)
 }
 
 fn replace(world: World<'_>, pos: Pos, expected: u32, state: u32) -> bool {
@@ -512,7 +507,13 @@ fn active_workers(world: World<'_>, pos: Pos) -> usize {
     };
     let point = center(pos);
     entities
-        .entities_matching(world, point.map(|v| v - 32.), point.map(|v| v + 32.), -1, 0)
+        .entities_matching(
+            world,
+            point.map(|v| v - 32.),
+            point.map(|v| v + 32.),
+            -1,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|&id| {
             entities.with_entity(world, id, |ant| mobs.kind(ant) == Some(super::insects::ANT))
@@ -573,7 +574,7 @@ fn anger_nearby(world: World<'_>, pos: Pos, target: i32) {
         [x - 20.5, y - 6.5, z - 20.5],
         [x + 20.5, y + 6.5, z + 20.5],
         target,
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         entities.with_entity(world, id, |ant| {
             if mobs.kind(ant) == Some(super::insects::ANT) && ai.target(ant).is_none() {
@@ -664,7 +665,8 @@ fn harvest_chamber(world: World<'_>, pos: Pos, content: content::Content, empty:
                 [x - 20.5, y - 6.5, z - 20.5],
                 [x + 20.5, y + 6.5, z + 20.5],
                 -1,
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter(|&id| {
@@ -712,10 +714,22 @@ pub fn random_tick(world: World<'_>, pos: Pos, state: u32) {
 }
 
 pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
+    if events.is_empty()
+        && (!now.is_multiple_of(10)
+            || HILLS
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_empty())
+    {
+        return;
+    }
     let (Some(dimension), Some(game_time)) = (world.dimension_id(), world.game_time()) else {
         return;
     };
     let mut index = HILLS.lock().unwrap_or_else(|error| error.into_inner());
+    if events.is_empty() && !index.contains_key(&dimension) {
+        return;
+    }
     let due = index.entry(dimension).or_default();
     for event in events {
         if event.reason != content::UNLOADED && is_hill(event.state) {
@@ -724,7 +738,7 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             due.remove(&event.position);
         }
     }
-    if !now.is_multiple_of(10) {
+    if !now.is_multiple_of(10) || due.is_empty() {
         return;
     }
     let ready: Vec<_> = due

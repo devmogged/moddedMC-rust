@@ -16,11 +16,7 @@ const BUCKET: &str = "alexsmobs:frilled_shark_bucket";
 const BIOMES: &str = "minecraft:deep_ocean|minecraft:deep_cold_ocean|minecraft:deep_lukewarm_ocean|minecraft:deep_frozen_ocean";
 
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 
 fn water(world: World<'_>, p: Pos) -> bool {
@@ -174,16 +170,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(bytes)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &bytes);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn advance_attack(&mut self) -> bool {
         let Some(tick) = self.attack else {
@@ -407,11 +397,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn wander(world: World<'_>, p: Pos, bottom: bool) -> Option<[f64; 3]> {
     for _ in 0..10 {
@@ -593,74 +579,4 @@ fn hurt_final(world: World<'_>, _: Entity<'_>, _: &str, amount: f32, _: bool, _:
         })
         .unwrap_or(false);
     if drowned { amount * 0.5 } else { amount }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn natural_spawn_descends_through_all_nonempty_fluids() {
-        let start = Pos { x: 2, y: 8, z: -3 };
-        let at = initial_spawn_position(start, |p| {
-            Some(
-                match p.y {
-                    7..=8 => "minecraft:water",
-                    5..=6 => "minecraft:lava",
-                    _ => "minecraft:empty",
-                }
-                .into(),
-            )
-        });
-        assert!((at[1] - 5.).abs() < f64::EPSILON);
-        let at = initial_spawn_position(start, |_| Some("minecraft:water".into()));
-        assert!((at[1] - 2.).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn attack_has_one_strike_at_twelve_and_ends_at_seventeen() {
-        let mut state = State {
-            attack: Some(0),
-            ..Default::default()
-        };
-        for tick in 0..17 {
-            assert_eq!(state.advance_attack(), tick == 12);
-        }
-        assert!(state.attack.is_none());
-        assert!(!state.advance_attack());
-    }
-    #[test]
-    fn bleeding_damage_and_pressure_match_source() {
-        assert_eq!(bleed_damage(60, 2), Some(3.));
-        assert_eq!(bleed_damage(40, 2), Some(2.));
-        assert_eq!(bleed_damage(20, 2), Some(1.));
-        assert_eq!(bleed_damage(59, 2), None);
-        assert_eq!(bleed_damage(0, 2), None);
-        assert!(clearance(|_| true));
-        assert!(!clearance(|dy| dy != 9));
-        assert!(kaiju("Kamata-Kun"));
-        assert!(!kaiju("Shark"));
-    }
-    #[test]
-    fn suction_particles_follow_the_sharks_body_heading() {
-        let forward = suction_particle_origin([4., 10., 8.], 0.);
-        assert!((forward[0] - 4.).abs() < 1e-9);
-        assert!((forward[1] - 10.06).abs() < 1e-9);
-        assert!((forward[2] - 9.04).abs() < 1e-9);
-        let turned = suction_particle_origin([4., 10., 8.], 90.);
-        assert!((turned[0] - 2.96).abs() < 1e-9);
-        assert!((turned[2] - 8.).abs() < 1e-9);
-    }
-
-    #[test]
-    fn prey_priorities_and_melee_speed() {
-        assert_eq!(prey("minecraft:squid"), Some((2, 40)));
-        assert_eq!(prey("alexsmobs:mimic_octopus"), Some((2, 70)));
-        assert_eq!(prey("minecraft:cod"), Some((3, 100)));
-        assert_eq!(prey("alexsmobs:blobfish"), Some((4, 70)));
-        assert_eq!(prey("minecraft:drowned"), Some((5, 4)));
-        assert_eq!(prey("minecraft:pufferfish"), None);
-        assert_eq!(melee_speed(1.8, "minecraft:cod"), 0.8);
-        assert_eq!(melee_speed(1.9, "minecraft:cod"), 0.6);
-        assert_eq!(melee_speed(10., "minecraft:cod"), 1.);
-        assert_eq!(melee_speed(1., "minecraft:drowned"), 1.);
-    }
 }

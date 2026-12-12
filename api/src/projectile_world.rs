@@ -679,61 +679,6 @@ impl ProjectileWorld {
     }
 }
 
-/// A native controlled projectile with a stable, caller-chosen UUID.
-pub struct ControlledSpawn<'a> {
-    pub uuid: [u8; 16],
-    pub kind: &'a str,
-    pub position: [f64; 3],
-    pub velocity: [f64; 3],
-}
-
-#[derive(Clone, Copy)]
-pub struct JournaledLaunch(&'static abi::JournaledProjectileLaunchV1);
-
-pub fn require_journaled_launch() -> Result<JournaledLaunch, InterfaceUnavailable> {
-    // SAFETY: this is the complete published v1 table.
-    unsafe { require_interface(abi::JOURNALED_PROJECTILE_LAUNCH, 1) }.map(JournaledLaunch)
-}
-
-impl JournaledLaunch {
-    /// Commit an exact staged hand-stack edit and queue a batch of fresh UUIDs.
-    /// The projectiles appear asynchronously. Resolve them by UUID and renew
-    /// their ordinary controlled leases as soon as they are live.
-    pub fn compare_hand(
-        self,
-        world: World<'_>,
-        player: Entity<'_>,
-        stack: &mut Stack<'_>,
-        edit: StackEdit<'_>,
-        shots: &[ControlledSpawn<'_>],
-    ) -> bool {
-        if !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&shots.len()) {
-            return false;
-        }
-        let shots: Vec<_> = shots
-            .iter()
-            .map(|shot| abi::ControlledProjectileSpawn {
-                uuid: shot.uuid,
-                kind: s(shot.kind),
-                position: abi::Vec3(shot.position),
-                velocity: abi::Vec3(shot.velocity),
-            })
-            .collect();
-        // SAFETY: the two images, descriptors and live handles are borrowed for this call.
-        unsafe {
-            (self.0.compare_hand)(
-                world.raw(),
-                player.raw(),
-                stack.raw(),
-                abi::Str::new(edit.expected),
-                abi::Str::new(edit.replacement),
-                shots.as_ptr(),
-                shots.len(),
-            )
-        }
-    }
-}
-
 /// A native projectile with ordinary physics and optional named-root mod NBT.
 pub struct VanillaSpawn<'a> {
     pub kind: &'a str,

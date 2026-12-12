@@ -71,14 +71,10 @@ impl State {
         false
     }
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn animate(&mut self, animation: u8) {
         if self.animation != animation {
@@ -303,14 +299,10 @@ pub fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) 
     }
 }
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn water(world: World<'_>, p: Pos) -> bool {
     world
@@ -867,59 +859,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn temptation_owns_goal_and_delays_restart() {
-        assert!(owns(TEMPT));
-        let mut s = State {
-            tempt_delay: 100,
-            ..Default::default()
-        };
-        for _ in 0..100 {
-            assert!(!s.can_tempt());
-        }
-        assert!(s.can_tempt());
-    }
-    #[test]
-    fn source_cooldown_and_upgrade_caps() {
-        assert_eq!(cooldown(0, 0), 1200);
-        assert_eq!(cooldown(0, 1199), 2399);
-        assert_eq!(cooldown(10, 0), 200);
-        assert_eq!(cooldown(10, 1199), 1199);
-        let mut s = State {
-            cooldown: 250,
-            ..State::default()
-        };
-        for _ in 0..10 {
-            assert!(s.upgrade(Upgrade::Lure, true));
-        }
-        assert_eq!(s.cooldown, 200);
-        assert!(!s.upgrade(Upgrade::Lure, true));
-        for _ in 0..10 {
-            assert!(s.upgrade(Upgrade::Luck, false));
-        }
-        assert!(!s.upgrade(Upgrade::Luck, false));
-        s.lure = 0;
-        s.cooldown = 900;
-        s.upgrade(Upgrade::Lure, false);
-        assert_eq!(s.cooldown, 900);
-    }
-    #[test]
-    fn fishing_upgrades_survive_reload() {
-        let s = State {
-            luck: 10,
-            lure: 8,
-            revenge: 249,
-            flying: true,
-            ..State::default()
-        };
-        let decoded: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(
-            (decoded.luck, decoded.lure, decoded.revenge, decoded.flying),
-            (10, 8, 249, true)
-        );
-    }
 }

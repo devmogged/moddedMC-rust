@@ -10,9 +10,11 @@ import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.BlockModelResolver;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
@@ -47,10 +49,34 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
 
     record Box(AABB box, int color) {}
 
+    record Cuboid(List<Integer> block, Vector3f center, Vector3f size, @Nullable Quaternionf rotation,
+                  int color, float value) {
+        Map<String, Object> observation() {
+            return Map.of("kind", "cuboid", "block", block,
+                    "center", List.of(center.x, center.y, center.z),
+                    "size", List.of(size.x, size.y, size.z),
+                    "argb", Integer.toUnsignedLong(color), "value", value);
+        }
+    }
+
+    private static final int[] CUBOID_FACES = {
+            0, 2, 3, 1, 4, 5, 7, 6, 0, 1, 5, 4,
+            2, 6, 7, 3, 0, 4, 6, 2, 1, 3, 7, 5,
+    };
+
     /** An item lying on a block, such as a depot's. */
     record Held(Vector3f position, ItemStack item) {}
 
-    record Animated(List<Integer> block, PonderPartAnimation.Pose part, Vector3f position, Quaternionf rotation, Part base) {}
+    /** Release stock-link bulb and upward animated WiFi sprite, in section coordinates. */
+    record LinkVisual(PonderActors.Cell cell, Vector3f bulb, Quaternionf rotation,
+                      Vector3f sprite, int frame, float glow) {}
+
+    record Animated(List<Integer> block, PonderPartAnimation.Pose part, Vector3f position, Quaternionf rotation,
+                    @Nullable Part base, ItemDisplayContext context, boolean halfTurn) {
+        Animated(List<Integer> block, PonderPartAnimation.Pose part, Vector3f position, Quaternionf rotation, Part base) {
+            this(block, part, position, rotation, base, ItemDisplayContext.NONE, true);
+        }
+    }
 
     /** The resolved item and pose actually submitted to the collector. */
     record RenderedAnimated(Animated draw, ItemStackRenderState item) {
@@ -66,7 +92,8 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
             result.put("offset", xyz(p.offset()));
             result.put("rotation", xyzw(draw.rotation()));
             result.put("local_rotation", xyzw(p.rotation()));
-            result.put("overlay_angle", draw.base().palette().overlay() == null ? 0 : draw.base().angle());
+            result.put("overlay_angle", draw.base() == null || draw.base().palette().overlay() == null ? 0 : draw.base().angle());
+            result.put("context", draw.context().toString());
             result.put("scale", p.scale());
             result.put("progress", p.progress());
             result.put("extension", p.extension());
@@ -83,12 +110,14 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
     }
 
     record Frame(String scene, float time, float animationTime, List<Part> parts, List<Animated> animated,
-                 List<Box> outlines, List<Held> items, List<PonderWire.Draw> wires,
-                 float pitch, float yaw, Vector3f center) {}
+                 List<Box> outlines, List<Held> items, List<PonderWire.Draw> wires, List<LinkVisual> links,
+                 List<Cuboid> cuboids, List<PonderFilterSlot.Highlight> filterHighlights,
+                 PonderSceneEffects.Frame effects, float pitch, float yaw, Vector3f center) {}
 
     // Keep mutable observation data out of the render state's structural hash.
     static final class Submission {
         final List<RenderedAnimated> parts = new ArrayList<>();
+        final List<Map<String,Object>> effects = new ArrayList<>();
     }
 
     record State(Frame frame, int x0, int y0, int x1, int y1, float scale,
@@ -108,7 +137,8 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
         public Map<String, Object> partObservation() {
             return Map.of("scene", frame.scene(), "tick", frame.time(), "animation_time", frame.animationTime(),
                     "blocks", frame.parts().stream().map(Part::observation).toList(),
-                    "parts", submitted.parts.stream().map(RenderedAnimated::observation).toList());
+                    "parts", submitted.parts.stream().map(RenderedAnimated::observation).toList(),
+                    "effects", List.copyOf(submitted.effects));
         }
     }
 
@@ -154,11 +184,11 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
             if (part.tint() != null) stack.set(DataComponents.CUSTOM_MODEL_DATA,
                     new CustomModelData(List.of(), List.of(), List.of(), List.of(part.tint())));
             var item = new ItemStackRenderState();
-            minecraft.getItemModelResolver().updateForTopItem(item, stack, ItemDisplayContext.NONE, minecraft.level, null, 0);
+            minecraft.getItemModelResolver().updateForTopItem(item, stack, draw.context(), minecraft.level, null, 0);
             pose.pushPose();
             pose.translate(draw.position().x, draw.position().y, draw.position().z);
             pose.rotate(draw.rotation());
-            pose.rotate(new Quaternionf().rotateY(Mth.PI));
+            if (draw.halfTurn()) pose.rotate(new Quaternionf().rotateY(Mth.PI));
             pose.scale(part.scale(), part.scale(), part.scale());
             item.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, 0);
             pose.popPose();
@@ -184,11 +214,116 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
                 }
             });
         }
+        state.submitted().effects.clear();
+        frame.effects().submit(pose, collector, state.submitted().effects);
+        for (Cuboid cuboid : frame.cuboids()) {
+            pose.pushPose();
+            pose.translate(cuboid.center().x, cuboid.center().y, cuboid.center().z);
+            if (cuboid.rotation() != null) pose.rotate(cuboid.rotation());
+            pose.scale(cuboid.size().x, cuboid.size().y, cuboid.size().z);
+            submitCuboid(pose, collector, RenderTypes.lightning(), cuboid.color());
+            pose.popPose();
+            state.submitted().effects.add(cuboid.observation());
+        }
+        for (var highlight : frame.filterHighlights()) {
+            submitFilterOutline(pose, collector, highlight);
+            state.submitted().effects.add(highlight.observation());
+        }
+        for (var link : frame.links()) {
+            var texture=Identifier.parse("create:textures/block/link_details.png");
+            var sprite=Identifier.parse("create:textures/particle/wifi_"+link.frame()+".png");
+            boolean hasBulb=minecraft.getResourceManager().getResource(texture).isPresent();
+            boolean hasSprite=minecraft.getResourceManager().getResource(sprite).isPresent();
+            float glow=link.glow();
+            int brightness=PonderActors.LinkPulse.color(glow);
+            if (hasBulb && glow>=.125f) {
+                pose.pushPose();
+                pose.translate(link.bulb().x,link.bulb().y,link.bulb().z);
+                pose.rotate(link.rotation());
+                submitQuads(pose,collector,RenderTypes.entityTranslucent(texture),bulb(false),255,light);
+                if (brightness>0) submitQuads(pose,collector,RenderTypes.eyes(texture),bulb(true),brightness,light);
+                pose.popPose();
+            }
+            if (hasSprite) {
+                pose.pushPose();
+                pose.translate(link.sprite().x,link.sprite().y,link.sprite().z);
+                pose.rotate(new Quaternionf().rotateY(-frame.yaw()*Mth.DEG_TO_RAD));
+                var q=quad(new Vector3f(-.5f,-.5f,0),new Vector3f(.5f,-.5f,0),
+                        new Vector3f(.5f,.5f,0),new Vector3f(-.5f,.5f,0),0,0,16,16);
+                submitQuads(pose,collector,RenderTypes.entityTranslucent(sprite,false),List.of(q),255,light);
+                pose.popPose();
+            }
+            state.submitted().effects.add(Map.of("block",List.of(link.cell().x(),link.cell().y(),link.cell().z()),
+                    "sprite",sprite.toString(),"sprite_present",hasSprite,"bulb_present",hasBulb,
+                    "glow",glow,"color",brightness,"bulb_visible",hasBulb&&glow>=.125f));
+        }
         for (Box outline : frame.outlines()) {
             AABB b = outline.box();
             collector.submitShapeOutline(pose, Shapes.box(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ),
                     RenderTypes.lines(), 0xFF000000 | outline.color(), 2.5f, false);
         }
+    }
+
+    private static void submitCuboid(PoseStack pose, SubmitNodeCollector collector, RenderType type, int color) {
+        collector.submitCustomGeometry(pose, type, (matrix, out) -> {
+            for (int corner : CUBOID_FACES) {
+                out.addVertex(matrix, (corner & 1) - 0.5f, ((corner >> 1) & 1) - 0.5f,
+                        (corner >> 2) - 0.5f).setColor(color);
+            }
+        });
+    }
+
+    private static void submitFilterOutline(PoseStack pose, SubmitNodeCollector collector, PonderFilterSlot.Highlight highlight) {
+        var extent = highlight.extent();
+        float width = highlight.lineWidth();
+        for (int axis = 0; axis < 3; axis++) {
+            int u = (axis + 1) % 3;
+            int v = (axis + 2) % 3;
+            var size = new Vector3f(width).setComponent(axis, 2 * extent.get(axis) + width);
+            for (int corner = 0; corner < 4; corner++) {
+                var center = new Vector3f(highlight.center());
+                center.setComponent(u, center.get(u) + ((corner & 1) == 0 ? -extent.get(u) : extent.get(u)));
+                center.setComponent(v, center.get(v) + ((corner & 2) == 0 ? -extent.get(v) : extent.get(v)));
+                pose.pushPose();
+                pose.translate(center.x, center.y, center.z);
+                pose.scale(size.x, size.y, size.z);
+                submitCuboid(pose, collector, RenderTypes.debugQuads(), highlight.color());
+                pose.popPose();
+            }
+        }
+    }
+
+    // The released display_link/tube and glow are cuboids around raw model origin zero.
+    // The source uses one full-bright translucent layer plus the additive glow layer.
+    private static List<PonderWire.Quad> bulb(boolean glow) {
+        float r=(glow?3f:2.5f)/16, low=(glow?-.5f:0)/16, high=(glow?5.5f:5f)/16;
+        var a=new Vector3f(-r,low,-r); var b=new Vector3f(r,low,-r);
+        var c=new Vector3f(r,low,r); var d=new Vector3f(-r,low,r);
+        var e=new Vector3f(-r,high,-r); var f=new Vector3f(r,high,-r);
+        var g=new Vector3f(r,high,r); var h=new Vector3f(-r,high,r);
+        return List.of(quad(b,a,e,f,16,2.5f,13.5f,5),quad(c,b,f,g,16,2.5f,13.5f,5),
+                quad(d,c,g,h,13.5f,2.5f,16,5),quad(a,d,h,e,13.5f,2.5f,16,5),
+                quad(h,g,f,e,13.5f,0,16,2.5f),quad(a,b,c,d,13.5f,5,16,7.5f));
+    }
+
+    private static PonderWire.Quad quad(Vector3f a,Vector3f b,Vector3f c,Vector3f d,float u0,float v0,float u1,float v1) {
+        var normal=new Vector3f(b).sub(a).cross(new Vector3f(c).sub(a)).normalize();
+        return new PonderWire.Quad(List.of(new PonderWire.Vertex(a,u0/16,v1/16),
+                new PonderWire.Vertex(b,u1/16,v1/16),new PonderWire.Vertex(c,u1/16,v0/16),
+                new PonderWire.Vertex(d,u0/16,v0/16)),normal);
+    }
+
+    private static void submitQuads(PoseStack pose,SubmitNodeCollector collector,
+                                    RenderType type,
+                                    List<PonderWire.Quad> quads,int color,int light) {
+        collector.submitCustomGeometry(pose,type,(matrix,out)->{
+            for (var quad:quads) for (var vertex:quad.vertices()) {
+                var point=vertex.position();
+                out.addVertex(matrix,point.x,point.y,point.z).setColor(color,color,color,255)
+                        .setUv(vertex.u(),vertex.v()).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                        .setNormal(matrix,quad.normal().x,quad.normal().y,quad.normal().z);
+            }
+        });
     }
 
     /** One display part as an item display draws it: spin, then blockstate orientation, then the renderer's half turn. */

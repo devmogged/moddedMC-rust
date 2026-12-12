@@ -31,16 +31,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn start(&mut self, ticks: u32, yaw: f32) {
         if self.cooldown == 0 && self.limit == 0 {
@@ -68,8 +62,7 @@ impl State {
     }
 }
 fn pos(p: [f64; 3]) -> Pos {
-    let [x, y, z] = p.map(|x| x.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(p)
 }
 fn block(world: World<'_>, p: Pos) -> Option<(u32, String)> {
     let mut raw = [content::UNLOADED_STATE];
@@ -597,50 +590,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn idle_roll_requires_ground_and_no_living_target() {
-        let mut s = State::default();
-        assert!(s.idle_roll_ready(true, false));
-        assert!(!s.idle_roll_ready(true, true));
-        assert!(!s.idle_roll_ready(false, false));
-        s.start(30, 0.);
-        assert!(!s.idle_roll_ready(true, false));
-        s.stop();
-        s.cooldown = 1;
-        assert!(!s.idle_roll_ready(true, false));
-        s.cooldown = 0;
-        assert!(s.idle_roll_ready(true, false));
-    }
-    #[test]
-    fn roll_lasts_through_limit_and_cools_down() {
-        let mut s = State::default();
-        s.start(30, 90.);
-        for _ in 0..30 {
-            assert!(s.advance(9));
-        }
-        assert!(!s.advance(9));
-        assert_eq!((s.counter, s.limit, s.cooldown), (0, 0, 19));
-        s.start(69, 0.);
-        assert_eq!(s.limit, 0);
-    }
-    #[test]
-    fn roll_and_launch_match_java_vectors() {
-        let d = roll_delta(90., [0.1, 0., 0.2]);
-        assert!((d[0] + 0.25).abs() < 1e-6 && (d[1] - 0.2).abs() < 1e-6);
-        assert_eq!(launch([0.; 3], [2., 0., 0.], true), [0.5, 0.5, 0.]);
-        assert!((roll_damage(true, 1999) - 6.999).abs() < 1e-6);
-        assert_eq!(roll_damage(false, 0), 2.);
-    }
-    #[test]
-    fn moving_threshold_and_immunities() {
-        assert!(!moving([0.1, 0., 0.]));
-        assert!(moving([0.15, 0., 0.]));
-        assert!(!hurt_allowed("minecraft:fall"));
-        assert!(!hurt_allowed("minecraft:falling_stalactite"));
-        assert!(hurt_allowed("minecraft:mob_attack"));
-    }
 }

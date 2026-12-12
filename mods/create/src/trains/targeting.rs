@@ -34,8 +34,7 @@ pub(super) fn front_from_yaw(axis: Vec3, yaw: f32) -> bool {
 }
 
 pub(super) fn state_at(world: World<'_>, pos: Pos) -> Option<u32> {
-    let mut state = [content::UNLOADED_STATE];
-    (world.read(&[pos], &mut state) && state[0] != content::UNLOADED_STATE).then_some(state[0])
+    world.block_state(pos)
 }
 
 pub(super) fn directed_edge<'a>(

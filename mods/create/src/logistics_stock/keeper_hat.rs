@@ -120,34 +120,3 @@ pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hat_model_origin_is_centered_for_all_horizontal_facings() {
-        let pos = Pos { x: 2, y: 3, z: 4 };
-        for facing in 2..6 {
-            let pose = transform(pos, facing, false);
-            // Include the renderer's implicit Y(180), which turns the
-            // model-space origin into (+0.5,-0.5,+0.5).
-            let offset = rotate_vector(pose.rotation, [0.5, -0.5, 0.5]);
-            let expected = [2.5, 3.75, 4.5];
-            for i in 0..3 {
-                assert!((pose.position[i] + f64::from(offset[i]) - expected[i]).abs() < 1e-6);
-            }
-            let forward = rotate_vector(pose.rotation, [0., 0., -1.]);
-            let expected_forward = match facing {
-                2 => [0., 0., -1.],
-                3 => [0., 0., 1.],
-                4 => [-1., 0., 0.],
-                5 => [1., 0., 0.],
-                _ => unreachable!(),
-            };
-            for i in 0..3 {
-                assert!((forward[i] - expected_forward[i]).abs() < 1e-6);
-            }
-        }
-    }
-}

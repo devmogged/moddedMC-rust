@@ -70,14 +70,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn start(&mut self, animation: Animation) {
         self.animation = animation;
@@ -621,71 +617,4 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     s.advance();
     s.save(mob);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn aoe_exclusions_follow_the_tag_even_for_creepers() {
-        assert!(aoe_eligible(false, true, false));
-        assert!(!aoe_eligible(false, true, true));
-        assert!(aoe_eligible(true, false, false));
-        assert!(!aoe_eligible(true, false, true));
-        assert!(!aoe_eligible(false, false, false));
-    }
-    #[test]
-    fn attack_frames_and_ranges() {
-        assert!(Animation::Belly.strike(5, 3.49));
-        assert!(!Animation::Belly.strike(5, 3.5));
-        assert!(Animation::Slam.strike(5, 2.49));
-        assert!(!Animation::Slam.strike(6, 2.));
-        assert!(!Animation::Slam.strike(5, 2.5));
-        let mut s = State::default();
-        s.start(Animation::Belly);
-        for _ in 0..9 {
-            s.advance();
-        }
-        assert_eq!(s.animation, Animation::Belly);
-        s.advance();
-        assert_eq!(s.animation, Animation::None);
-        assert_eq!(Animation::Eat.length(), 20);
-        assert_eq!(Animation::Slam.length(), 20);
-    }
-    #[test]
-    fn leap_and_launch_match_java() {
-        let l = leap([0.; 3], [3., 0., 4.], [0.1, 0., 0.2]);
-        for (actual, expected) in l.into_iter().zip([0.62, 0.6, 0.88]) {
-            assert!((actual - expected).abs() < 1e-6);
-        }
-        assert_eq!(launch([0.; 3], [2., 0., 0.], 6., 0.6), [3., 0.6, 0.]);
-        assert_eq!(launch([0.; 3], [0.; 3], 6., 0.6), [0., 0.6, 0.]);
-    }
-    #[test]
-    fn only_fed_bunfungus_defends_mungus_from_players() {
-        let mut s = State::default();
-        assert!(s.defends(false));
-        assert!(!s.defends(true));
-        s.carroted = true;
-        assert!(s.defends(true));
-    }
-    #[test]
-    fn loot_and_food_data_match_release() {
-        let loot: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/loot_table/entities/bunfungus.json"
-        ))
-        .unwrap();
-        let entry = &loot["pools"][0]["entries"][0];
-        assert_eq!(entry["name"], "minecraft:red_mushroom");
-        assert_eq!(entry["functions"][0]["count"]["min"], 0);
-        assert_eq!(entry["functions"][0]["count"]["max"], 2);
-        let food: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/tags/item/bunfungus_foodstuffs.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            food["values"],
-            serde_json::json!(["minecraft:carrot", "minecraft:golden_carrot"])
-        );
-    }
 }

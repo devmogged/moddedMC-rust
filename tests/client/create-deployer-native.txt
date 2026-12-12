@@ -1,0 +1,123 @@
+# Released Use and Punch hands, native survival actions, no tracked actor, reload.
+seed 20261126
+area 1 147 1 16 157 16
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 150 1 15 156 15 minecraft:air
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd setblock 7 153 8 create:creative_motor[facing=east]
+cmd setblock 8 153 8 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 8 154 8 minecraft:redstone_block
+tick 10
+cmd kinetics 7 153 8 128
+expect Speed=128
+cmd kinetics 8 153 8
+expect Speed=-?128
+client join
+client wait_resource_pack
+client wait_chunks
+bot join Peer
+cmd tp Peer 11.5 151 8.5
+bot Peer await-teleport
+client camera {"pos":[8.5,151,8.5],"yaw":0,"pitch":-90}
+client look_at {"pos":[8.5,153.25,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,153,8]}
+cmd item replace entity TestClient weapon.mainhand with minecraft:oak_planks 2
+client-step 8 use {"ticks":1}
+tick 10
+cmd data get block 8 153 8 Deployer.HeldItem.count
+expect data: 2$
+client camera {"pos":[10.5,151,5.5],"yaw":30,"pitch":0}
+client look_at {"pos":[8.5,152.7,8.5]}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/holding","count":1,"display_radius":2,"min_sky_light":14}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2,"min_sky_light":14}
+client screenshot {"name":"deployer-use-locked","hide_hud":true}
+bot Peer expect block 8 151 8 minecraft:air
+cmd setblock 8 154 8 minecraft:air
+tick 60
+cmd execute if block 8 151 8 minecraft:oak_planks
+expect ^Test passed
+bot Peer expect block 8 151 8 minecraft:oak_planks
+cmd data get block 8 153 8 Deployer.HeldItem.count
+expect data: 1$
+cmd setblock 8 154 8 minecraft:redstone_block
+tick 20
+client assert_model {"pos":[8,151,8],"expected":"minecraft:block/oak_planks"}
+client screenshot {"name":"deployer-use-placed","hide_hud":true}
+cmd setblock 8 151 8 minecraft:air
+cmd item replace entity TestClient weapon.mainhand with create:wrench
+tick 5
+client camera {"pos":[8.5,151,8.5],"yaw":0,"pitch":-90}
+client look_at {"pos":[8.5,153.25,8.5]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client assert_result {"pointer":"/target/pos/1","equals":153.0}
+client-step 8 use {"ticks":1}
+tick 10
+cmd data get block 8 153 8 Deployer.Mode
+expect data: "PUNCH"$
+cmd item replace entity TestClient weapon.mainhand with minecraft:iron_pickaxe
+client-step 8 use {"ticks":1}
+tick 10
+cmd data get block 8 153 8 Deployer.HeldItem.id
+expect data: "minecraft:iron_pickaxe"$
+client camera {"pos":[10.5,151,5.5],"yaw":30,"pitch":0}
+client look_at {"pos":[8.5,152.7,8.5]}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2,"min_sky_light":14}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2,"min_sky_light":14}
+cmd setblock 8 151 8 minecraft:stone
+client screenshot {"name":"deployer-punch-locked","hide_hud":true}
+cmd setblock 8 154 8 minecraft:air
+tick 60
+cmd execute if block 8 151 8 minecraft:air
+expect ^Test passed
+bot Peer expect block 8 151 8 minecraft:air
+cmd data get block 8 153 8 Deployer.HeldItem.components."minecraft:damage"
+expect data: 1$
+cmd data get block 8 153 8 Deployer.Overflow[0].id
+expect data: "minecraft:cobblestone"$
+bot Peer expect entity minecraft:player near 8.5 152 8.5 within 1 count 0
+cmd list
+expect There are 2 of a max
+client screenshot {"name":"deployer-punch-mined","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[10.5,151,5.5],"yaw":30,"pitch":0}
+client look_at {"pos":[8.5,152.7,8.5]}
+tick 10
+cmd data get block 8 153 8 Deployer.Mode
+expect data: "PUNCH"$
+cmd data get block 8 153 8 Deployer.Overflow[0].id
+expect data: "minecraft:cobblestone"$
+cmd data get block 8 153 8 Deployer.HeldItem.components."minecraft:damage"
+expect data: 1$
+cmd execute if entity @e[type=minecraft:item_display,x=8.5,y=153.5,z=8.5,distance=..2,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/deployer/punching"}}}]
+expect ^Test passed\. Count: 1
+# After pack reload, wait for the newly recreated server display's entity packets to reach the client.
+client wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2,"min_sky_light":14}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2,"min_sky_light":14}
+client screenshot {"name":"deployer-punch-reloaded","hide_hud":true}
+# Enclose the machine to distinguish adjacent light sampling from full brightness.
+cmd fill 3 156 3 13 156 13 minecraft:stone
+cmd fill 3 151 3 3 155 13 minecraft:stone
+cmd fill 13 151 3 13 155 13 minecraft:stone
+cmd fill 4 151 3 12 155 3 minecraft:stone
+cmd fill 4 151 13 12 155 13 minecraft:stone
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+cmd fill 3 156 3 13 156 13 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2,"min_sky_light":14}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2,"min_sky_light":14}
+client assert_no_render_errors
+stop

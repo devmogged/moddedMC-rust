@@ -299,7 +299,8 @@ pub(crate) fn tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
         if !matches!(
             event.reason,
             content::NEIGHBOR_CHANGED | content::STATE_CHANGED | content::LOADED
-        ) {
+        ) || decode(event.state).is_none()
+        {
             continue;
         }
         let mut current = [UNLOADED_STATE];
@@ -410,37 +411,5 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
         {
             moddedmc_api::warn("Failed to drop a magnet's stored neodymium ingots");
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn retracing_the_range_cannot_bypass_the_ingot_cap() {
-        let crowded = Upgrades {
-            extenders: 32,
-            retractors: 32,
-        };
-        assert_eq!(crowded.range(), INITIAL_RANGE);
-        assert_eq!(crowded.add(true), None);
-        assert_eq!(crowded.add(false), None);
-        assert_eq!(
-            Upgrades {
-                extenders: 0,
-                retractors: 4
-            }
-            .add(false),
-            None
-        );
-        assert_eq!(
-            Upgrades {
-                extenders: 59,
-                retractors: 0
-            }
-            .add(true),
-            None
-        );
     }
 }

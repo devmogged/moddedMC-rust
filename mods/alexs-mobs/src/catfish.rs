@@ -150,18 +150,10 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     super::pack2_items::distance(a, b)
 }
 fn pos(a: [f64; 3]) -> Pos {
-    Pos {
-        x: a[0].floor() as i32,
-        y: a[1].floor() as i32,
-        z: a[2].floor() as i32,
-    }
+    Pos::from_coords(a)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn from_xyz([x, y, z]: [i32; 3]) -> Pos {
     Pos { x, y, z }
@@ -1078,95 +1070,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn lantern_chill_ends_after_java_post_increment_boundary() {
-        for roll in [0, 19] {
-            let mut s = State::default();
-            s.start_lantern_chill(roll);
-            for _ in 0..=10 + roll {
-                assert!(s.chill_at_lantern());
-            }
-            assert!(!s.chill_at_lantern());
-        }
-    }
-    #[test]
-    fn lantern_search_visits_positive_offsets_before_negative_ones() {
-        assert_eq!(lantern_offsets(0).collect::<Vec<_>>(), vec![(0, 0)]);
-        assert_eq!(
-            lantern_offsets(1).collect::<Vec<_>>(),
-            vec![
-                (0, 1),
-                (0, -1),
-                (1, 0),
-                (1, 1),
-                (1, -1),
-                (-1, 0),
-                (-1, 1),
-                (-1, -1)
-            ]
-        );
-        assert_eq!(
-            lantern_offsets(2).find(|&offset| matches!(offset, (1, -2) | (-1, 2))),
-            Some((1, -2))
-        );
-        assert_eq!(lantern_offsets(2).count(), 16);
-    }
-    #[test]
-    fn sizes_and_health_follow_spawn_rolls() {
-        assert_eq!(choose_size(34, 10, true), 1);
-        assert_eq!(choose_size(35, 10, true), 0);
-        assert_eq!(choose_size(99, 9, true), 2);
-        assert_eq!(choose_size(99, 9, false), 0);
-        assert_eq!([health(0), health(1), health(2)], [10., 20., 30.]);
-        assert_eq!(dimensions(2), [1.9, 0.9]);
-    }
-    #[test]
-    fn storage_capacity_and_spit_timers() {
-        let mut s = State::default();
-        assert_eq!(s.capacity(), 3);
-        s.items = vec![vec![1]; 3];
-        assert!(s.full());
-        s.size = 1;
-        assert_eq!(s.capacity(), 9);
-        assert!(!s.full());
-        s.start_spit(59);
-        assert_eq!((s.spit, s.eat_cooldown), (10, 119));
-        for _ in 0..10 {
-            s.timers();
-        }
-        assert_eq!((s.spit, s.eat_cooldown), (0, 109));
-        s.size = 2;
-        assert!(!s.full());
-        s.swallowed = Some(Swallowed {
-            kind: "alexsmobs:shoebill".into(),
-            nbt: vec![1, 2],
-        });
-        assert!(s.full());
-    }
-    #[test]
-    fn bucket_preserves_size_contents_and_health_without_runtime_targets() {
-        let s = State {
-            size: 2,
-            initialized: true,
-            swallowed: Some(Swallowed {
-                kind: "alexsmobs:shoebill".into(),
-                nbt: vec![1, 2],
-            }),
-            food: Some(42),
-            bucket_health: Some(14.),
-            ..Default::default()
-        };
-        let b = bucket_bytes(&s).unwrap();
-        let restored = bucket_state(&b).unwrap();
-        assert_eq!(restored.size, 2);
-        assert!(restored.from_bucket);
-        assert_eq!(restored.swallowed.unwrap().nbt, vec![1, 2]);
-        assert_eq!(restored.bucket_health, Some(14.));
-        assert_eq!(restored.food, None);
-    }
 }

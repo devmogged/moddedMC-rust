@@ -1,0 +1,51 @@
+# Return only real input slots, including a component-bearing stack split onto the cursor.
+mods target/fixtures/abi_inventory_menu.dll
+start
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+bot cmd abi_workstation
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+botstart witness
+await 15 \[bot\] joined as witness
+bot cmd abi_workstation_alias
+await 5 abi_workstation alias=false
+bot quit
+botselect tester
+bot inventory-click 0 right
+await 5 abi_workstation remaining=3 returned=None
+wait 0.5
+bot expect cursor minecraft:diamond 4
+await 5 expect inventory ok cursor diamond 4
+bot inventory-close
+await 5 abi_workstation remaining=2 returned=Some\(0\)
+await 5 abi_workstation remaining=1 returned=Some\(2\)
+bot cmd abi_menu_probe_items
+await 5 abi_preimage recovered exact=7 other=0
+cmd clear tester minecraft:paper 0
+await 5 Found 2 matching item
+bot quit
+stop
+start
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_workstation
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 2 minecraft:air 0
+await 5 expect inventory ok slot 2 air 0
+bot expect slot 8 minecraft:bundle 1
+await 5 expect inventory ok slot 8 bundle 1
+bot inventory-close
+wait 0.5
+bot cmd abi_menu_probe_items
+await 5 abi_preimage recovered exact=7 other=0
+cmd clear tester minecraft:paper 0
+await 5 Found 2 matching item
+bot quit
+stop

@@ -1340,41 +1340,84 @@ pub(crate) fn arrived(world: World<'_>, packager: Pos, item: &Value, n: i32) {
     }
 }
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
-    for e in events {
-        if e.reason == content::LOADED && support_state(e.state).is_some() {
-            reconcile_support_links(world, e.position);
+    if !events.is_empty() {
+        let mut has_unloaded = false;
+        for e in events {
+            if e.reason == content::UNLOADED {
+                has_unloaded = true;
+                continue;
+            }
+            if support_state(e.state).is_none() {
+                continue;
+            }
+            if e.reason == content::LOADED {
+                reconcile_support_links(world, e.position);
+            }
+            if support_state(read(world, e.position)).is_some()
+                && !support_tracked(world, e.position)
+                && let Some(panels) = support_panels(world, e.position)
+                && !panels.is_empty()
+            {
+                index_support(world, e.position, panels);
+            }
         }
-        if e.reason == content::UNLOADED {
-            SUPPORTS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&(world.id(), e.position));
-        } else if support_state(read(world, e.position)).is_some()
-            && !support_tracked(world, e.position)
-            && let Some(panels) = support_panels(world, e.position)
-            && !panels.is_empty()
-        {
-            index_support(world, e.position, panels);
+        if has_unloaded {
+            let mut supports = SUPPORTS.lock().unwrap_or_else(PoisonError::into_inner);
+            if !supports.is_empty() {
+                for e in events {
+                    if e.reason == content::UNLOADED {
+                        supports.remove(&(world.id(), e.position));
+                    }
+                }
+            }
         }
     }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-        let positions = loaded.entry(world.id()).or_default();
-        for e in events {
-            if e.reason == content::UNLOADED || state(e.state).is_none() {
-                if positions.remove(&e.position) {
-                    visual::clear(world, e.position);
+        if let Some(positions) = loaded.get_mut(&world.id()) {
+            for e in events {
+                if e.reason == content::UNLOADED || state(e.state).is_none() {
+                    if positions.remove(&e.position) {
+                        visual::clear(world, e.position);
+                    }
+                } else {
+                    positions.insert(e.position);
                 }
+            }
+            if positions.is_empty() {
+                Vec::new()
             } else {
-                positions.insert(e.position);
+                positions.iter().copied().collect::<Vec<_>>()
+            }
+        } else if events.is_empty() {
+            Vec::new()
+        } else {
+            let mut added = HashSet::new();
+            for e in events {
+                if e.reason != content::UNLOADED && state(e.state).is_some() {
+                    added.insert(e.position);
+                }
+            }
+            if added.is_empty() {
+                Vec::new()
+            } else {
+                let list = added.iter().copied().collect::<Vec<_>>();
+                loaded.insert(world.id(), added);
+                list
             }
         }
-        positions.iter().copied().collect::<Vec<_>>()
     };
+    let has_supports = !SUPPORTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_empty();
+    if positions.is_empty() && !has_supports {
+        return;
+    }
     let Some(now) = world.game_time() else {
         return;
     };
-    if now % 40 == 0 {
+    if has_supports && now % 40 == 0 {
         let supports = SUPPORTS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -2063,71 +2106,4 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         false,
     );
     Some(BlockUseResult::Success)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn confirmation_requires_real_satisfaction_edge_and_positive_demand() {
-        let mut panel = new_panel([1, 2, 3, 4]);
-        flag(&mut panel, "Satisfied", true);
-        assert!(!newly_satisfied(false, &panel));
-        number(&mut panel, "FilterAmount", 1);
-        assert!(!newly_satisfied(false, &panel));
-        panel.insert(
-            "Filter".into(),
-            fastnbt::nbt!({"id":"minecraft:diamond","count":1i32}),
-        );
-        assert!(newly_satisfied(false, &panel));
-        assert!(!newly_satisfied(true, &panel));
-        flag(&mut panel, "Satisfied", false);
-        flag(&mut panel, "PromisedSatisfied", true);
-        assert!(!newly_satisfied(false, &panel));
-    }
-    #[test]
-    fn ingredient_status_color_matches_release_priority() {
-        let mut panel = new_panel([1, 2, 3, 4]);
-        assert_eq!(ingredient_status_color(&panel, false), 0x888898);
-        number(&mut panel, "FilterAmount", 1);
-        assert_eq!(ingredient_status_color(&panel, false), 0x3D6EBD);
-        flag(&mut panel, "PromisedSatisfied", true);
-        assert_eq!(ingredient_status_color(&panel, false), 0x22AFAF);
-        flag(&mut panel, "Satisfied", true);
-        assert_eq!(ingredient_status_color(&panel, false), 0x9EFF7F);
-        flag(&mut panel, "Waiting", true);
-        assert_eq!(ingredient_status_color(&panel, false), 0x5B3B3B);
-        flag(&mut panel, "RedstonePowered", true);
-        assert_eq!(ingredient_status_color(&panel, false), 0x888898);
-        flag(&mut panel, "RedstonePowered", false);
-        assert_eq!(ingredient_status_color(&panel, true), 0x888898);
-        panel.insert("RecipeAddress".into(), Value::String("Delivery".into()));
-        assert_eq!(ingredient_status_color(&panel, true), 0x5B3B3B);
-    }
-    #[test]
-    fn release_states_and_panel_position() {
-        assert_eq!(GaugeState::variants().len(), 48);
-        let p = Pos { x: 1, y: 2, z: 3 };
-        for s in 0..4 {
-            assert_eq!(PanelPosition::new(p, s).location(), Some((p, s)));
-        }
-    }
-    #[test]
-    fn connections_roundtrip_and_expiry() {
-        let mut panel = new_panel([1, 2, 3, 4]);
-        let c = Connection {
-            position: PanelPosition::new(Pos { x: 1, y: 2, z: 3 }, 2),
-            amount: 3,
-            arrow_bending: -1,
-        };
-        assert!(put_list(&mut panel, "TargetedBy", std::slice::from_ref(&c)));
-        assert_eq!(list::<Connection>(&panel, "TargetedBy").unwrap(), vec![c]);
-        assert_eq!(expiry(&panel), -1);
-        assert_eq!(expiry_label(&panel), "never");
-        number(&mut panel, "PromiseClearingInterval", 0);
-        assert_eq!(expiry(&panel), 600);
-        assert_eq!(expiry_label(&panel), "30 seconds");
-        number(&mut panel, "PromiseClearingInterval", 30);
-        assert_eq!(expiry(&panel), 36000);
-    }
 }

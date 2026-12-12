@@ -17,7 +17,9 @@ use moddedmc_api::{
 use crate::{
     API, MENU, View, auto_cooking, compacting, cooking,
     double_chests::Container,
-    feeding, filters, hopper_menu, hopper_upgrades,
+    feeding,
+    filters::{self, FilterKind, ListMode, Primary, VoidMode},
+    hopper_menu, hopper_upgrades,
     inventory::{Compound, decode_stack},
     limited::Direction,
     magnets, open_view,
@@ -126,7 +128,7 @@ impl Session {
             .get(usize::from(self.editor.upgrade))
             .and_then(Option::as_ref)
             .and_then(|upgrade| self.editor.settings(upgrade))
-            .filter(|settings| filters::string(settings, "primary_match", "item") == "tags")
+            .filter(|settings| Primary::read(settings) == Primary::Tags)
             .map_or(0, |settings| {
                 self.tags(settings).len().div_ceil(TAGS_PER_PAGE)
             });
@@ -159,8 +161,12 @@ impl Editor {
         }
     }
 
-    fn contents_filter(self) -> bool {
-        matches!(self.kind, Kind::Filter | Kind::Magnet | Kind::Pickup)
+    fn filter_kind(self, upgrade: &Compound, limited: bool) -> Option<FilterKind> {
+        Some(match self.kind {
+            Kind::Filter | Kind::Magnet | Kind::Pickup => FilterKind::Contents,
+            Kind::Void => voiding::kind(filters::item_id(upgrade)?, limited),
+            _ => FilterKind::Items,
+        })
     }
 
     fn tank_magnet(self) -> bool {
@@ -246,8 +252,7 @@ pub(crate) fn open_from_storage(
 ) {
     let open_editor = || {
         let inventory = container.inventory()?;
-        let upgrades =
-            stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+        let upgrades = stack_upgrades::read_slots(inventory.entity_data(), page.upgrade_slots())?;
         let index = upgrades
             .iter()
             .position(|item| capacity(item.as_ref()).is_some())?;
@@ -422,9 +427,10 @@ fn load(world: World<'_>, editor: Editor) -> Option<(Backing, Vec<Option<Compoun
         return None;
     }
     let (data, slots) = match &backing {
-        Backing::Inventory(container, inventory) => {
-            (inventory.entity_data(), container.storage.upgrade_slots)
-        }
+        Backing::Inventory(container, inventory) => (
+            inventory.entity_data(),
+            crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+        ),
         Backing::Tank(_, data) => (data, usize::from(view.upgrade_slots)),
     };
     let upgrades = stack_upgrades::read_slots(data, slots)?;
@@ -585,29 +591,17 @@ fn render(
     let advanced = editor.advanced(upgrade);
     let mut stacks = vec![None; editor.slots()];
     let defaults = Compound::new();
-    let mut settings = editor.settings(upgrade).cloned().unwrap_or(defaults);
+    let settings = editor.settings(upgrade).unwrap_or(&defaults);
     let is_tank = editor.view.page == u8::MAX;
-    let void_mode = if editor.kind == Kind::Void {
-        let storage = if is_tank {
-            None
-        } else {
-            Some(Container::load(world, editor.view.position)?.storage)
-        };
-        settings.entry("is_allow_list".into()).or_insert_with(|| {
-            Value::Byte(i8::from(storage.is_none_or(|storage| {
-                filters::flag(voiding::defaults(storage), "is_allow_list")
-            })))
-        });
-        Some(storage.map_or("always", voiding::default_mode))
-    } else {
-        None
-    };
-    if editor.contents_filter() {
-        filters::normalize_contents_mode(&mut settings);
-    }
-    let settings = &settings;
+    let limited = editor.kind == Kind::Void
+        && !is_tank
+        && Container::load(world, editor.view.position)?
+            .storage
+            .is_limited();
+    let kind = editor.filter_kind(upgrade, limited)?;
+    let policy = kind.resolve(settings);
     let samples = filters::compound(settings, "filter_items");
-    let tag_mode = advanced && filters::string(settings, "primary_match", "item") == "tags";
+    let tag_mode = advanced && policy.primary == Primary::Tags;
     let fluid_slots = filters::item_id(upgrade)
         .and_then(filters::slot_count)
         .unwrap_or(0);
@@ -621,9 +615,7 @@ fn render(
             "minecraft:book",
             "Sample an item in the first slot to choose its tags",
         );
-    } else if editor.kind != Kind::Hopper
-        && (!editor.contents_filter() || !filters::flag(settings, "filter_by_storage"))
-    {
+    } else if editor.kind != Kind::Hopper && policy.list != ListMode::Storage {
         for (slot, visible) in stacks.iter_mut().enumerate().take(count) {
             if editor.kind == Kind::Void
                 && slot < fluid_slots
@@ -703,12 +695,10 @@ fn render(
         )?;
         return Some(stacks);
     }
-    let (mode_item, mode_text) = if filters::flag(settings, "filter_by_storage") {
-        ("minecraft:chest", "Filter by Storage")
-    } else if filters::flag(settings, "is_allow_list") {
-        ("minecraft:lime_dye", "Allow List")
-    } else {
-        ("minecraft:red_dye", "Block List")
+    let (mode_item, mode_text) = match policy.list {
+        ListMode::Storage => ("minecraft:chest", "Filter by Storage"),
+        ListMode::Allow => ("minecraft:lime_dye", "Allow List"),
+        ListMode::Block => ("minecraft:red_dye", "Block List"),
     };
     button(MODE, mode_item, mode_text)?;
     if editor.kind == Kind::Compacting {
@@ -730,13 +720,12 @@ fn render(
                 "Compact During Automation"
             },
         )?;
-    } else if let Some(default_mode) = void_mode {
-        let always = voiding::always_enabled(filters::item_id(upgrade)?);
-        let title = match voiding::effective_mode(settings, default_mode, always) {
-            "slot_overflow" => "Void Slot Overflow",
-            "storage_overflow" => "Void Storage Overflow",
-            _ if is_tank => "Void Matching Fluids",
-            _ => "Void Matching Items",
+    } else if let (FilterKind::Void { always, .. }, Some(mode)) = (kind, policy.void_mode) {
+        let title = match mode {
+            VoidMode::SlotOverflow => "Void Slot Overflow",
+            VoidMode::StorageOverflow => "Void Storage Overflow",
+            VoidMode::Always if is_tank => "Void Matching Fluids",
+            VoidMode::Always => "Void Matching Items",
         };
         button(
             DIRECTION,
@@ -814,17 +803,17 @@ fn render(
         )?;
     }
     if advanced {
-        let primary = filters::string(settings, "primary_match", "item");
+        let primary = policy.primary;
         button(
             PRIMARY,
             "minecraft:comparator",
             match primary {
-                "mod" => "Match Mod",
-                "tags" => "Match Tags",
+                Primary::Mod => "Match Mod",
+                Primary::Tags => "Match Tags",
                 _ => "Match Item",
             },
         )?;
-        if primary != "tags" {
+        if primary != Primary::Tags {
             button(
                 COMPONENTS,
                 "minecraft:paper",
@@ -844,7 +833,7 @@ fn render(
                 },
             )?;
         }
-        if primary == "tags" {
+        if primary == Primary::Tags {
             let candidates = session.tags(settings);
             let selected = filters::tag_keys(settings);
             let offset = session.tag_page * TAGS_PER_PAGE;
@@ -870,7 +859,7 @@ fn render(
             button(
                 TAG_MODE,
                 "minecraft:comparator",
-                if filters::any_tag(settings) {
+                if policy.any_tag {
                     "Match Any Tag"
                 } else {
                     "Match All Tags"
@@ -1070,7 +1059,8 @@ pub(crate) fn action(
     let advanced = editor.advanced(current);
     let defaults = Compound::new();
     let settings = editor.settings(current).unwrap_or(&defaults);
-    let tag_mode = advanced && filters::string(settings, "primary_match", "item") == "tags";
+    let kind = editor.filter_kind(current, storage.is_some_and(|storage| storage.is_limited()))?;
+    let tag_mode = advanced && kind.resolve(settings).primary == Primary::Tags;
     if let Some(fuel) = editor.cooking_filter()
         && slot < count
         && !cursor.is_empty()
@@ -1117,7 +1107,6 @@ pub(crate) fn action(
     let upgrade = upgrades.get_mut(usize::from(editor.upgrade))?.as_mut()?;
     let hopper = hopper(Some(upgrade));
     let hopper_counts = hopper.map_or([0; 2], |hopper| session.hopper_counts(upgrade, hopper));
-    let void_always = filters::item_id(upgrade).is_none_or(voiding::always_enabled);
     let settings = editor.settings_mut(upgrade)?;
     if editor.kind == Kind::XpPump {
         if xp_pump::manual(world, position, player, settings, slot).is_some() {
@@ -1134,22 +1123,7 @@ pub(crate) fn action(
             hopper_counts,
         )?;
     } else {
-        if editor.kind == Kind::Void {
-            settings.entry("is_allow_list".into()).or_insert_with(|| {
-                Value::Byte(i8::from(storage.is_none_or(|storage| {
-                    filters::flag(voiding::defaults(storage), "is_allow_list")
-                })))
-            });
-        }
-        change(
-            settings,
-            slot,
-            (count, advanced),
-            &cursor,
-            &session,
-            storage.map_or("always", voiding::default_mode),
-            void_always,
-        )?;
+        change(settings, slot, (count, advanced), &cursor, &session, kind)?;
     }
     project(world, session, &upgrades, || {
         backing.commit(world, position, upgrades.clone())
@@ -1181,24 +1155,22 @@ fn change(
     (count, advanced): (usize, bool),
     cursor: &[u8],
     session: &Session,
-    default_void_mode: &str,
-    void_always: bool,
+    kind: FilterKind,
 ) -> Option<()> {
     let editor = session.editor;
     if editor.tank_magnet() && !matches!(slot, DIRECTION | ENABLED) {
         return None;
     }
-    if editor.contents_filter() {
-        filters::normalize_contents_mode(settings);
-    }
+    let policy = kind.resolve(settings);
+    policy.normalize(settings);
     let value = |data: bool| Value::Byte(i8::from(data));
     let enabled = settings.get("enabled") != Some(&Value::Byte(0));
     let mode = filters::string(settings, "direction", "both");
-    let primary = filters::string(settings, "primary_match", "item");
-    let all_tags = !filters::any_tag(settings);
+    let primary = policy.primary;
+    let all_tags = !policy.any_tag;
     let cycle = match slot {
-        s if s < count && !(advanced && primary == "tags") => {
-            if editor.contents_filter() && filters::flag(settings, "filter_by_storage") {
+        s if s < count && !(advanced && primary == Primary::Tags) => {
+            if policy.list == ListMode::Storage {
                 return None;
             }
             let key = s.to_string();
@@ -1222,22 +1194,7 @@ fn change(
             return Some(());
         }
         MODE => {
-            let content_filter = editor.contents_filter();
-            let storage = filters::flag(settings, "filter_by_storage");
-            let allow = filters::flag(settings, "is_allow_list");
-            let tags = primary == "tags";
-            settings.insert(
-                "filter_by_storage".into(),
-                value(content_filter && !tags && !allow && !storage),
-            );
-            settings.insert(
-                "is_allow_list".into(),
-                value(if content_filter && !tags {
-                    storage
-                } else {
-                    !allow
-                }),
-            );
+            policy.cycle_list(settings);
             return Some(());
         }
         DIRECTION if editor.kind == Kind::Compacting => (
@@ -1251,10 +1208,15 @@ fn change(
             compacting::WORK_IN_GUI,
             value(!filters::flag(settings, compacting::WORK_IN_GUI)),
         ),
-        DIRECTION if editor.kind == Kind::Void => (
-            voiding::MODE,
-            Value::String(voiding::next_mode(settings, default_void_mode, void_always).into()),
-        ),
+        DIRECTION if editor.kind == Kind::Void => {
+            let FilterKind::Void { always, .. } = kind else {
+                return None;
+            };
+            (
+                "void_type",
+                Value::String(policy.void_mode?.next(always).into()),
+            )
+        }
         GUI if editor.kind == Kind::Void => (
             voiding::WORK_IN_GUI,
             value(!filters::flag(settings, voiding::WORK_IN_GUI)),
@@ -1298,23 +1260,23 @@ fn change(
             "primary_match",
             Value::String(
                 match primary {
-                    "mod" => "tags",
-                    "tags" => "item",
+                    Primary::Mod => "tags",
+                    Primary::Tags => "item",
                     _ => "mod",
                 }
                 .into(),
             ),
         ),
-        COMPONENTS if advanced && primary != "tags" => (
+        COMPONENTS if advanced && primary != Primary::Tags => (
             "match_components",
             value(!filters::flag(settings, "match_components")),
         ),
-        DURABILITY if advanced && primary != "tags" => (
+        DURABILITY if advanced && primary != Primary::Tags => (
             "match_durability",
             value(!filters::flag(settings, "match_durability")),
         ),
-        TAG_MODE if advanced && primary == "tags" => ("match_any_tag", value(all_tags)),
-        s if (FIRST_TAG..RETURN).contains(&s) && advanced && primary == "tags" => {
+        TAG_MODE if advanced && primary == Primary::Tags => ("match_any_tag", value(all_tags)),
+        s if (FIRST_TAG..RETURN).contains(&s) && advanced && primary == Primary::Tags => {
             let tags = session.tags(settings);
             let tag = tags.get(session.tag_page * TAGS_PER_PAGE + s - FIRST_TAG)?;
             let mut selected = filters::tag_keys(settings).to_vec();
@@ -1329,8 +1291,6 @@ fn change(
         _ => return None,
     };
     settings.insert(cycle.0.into(), cycle.1);
-    if editor.contents_filter() {
-        filters::normalize_contents_mode(settings);
-    }
+    kind.resolve(settings).normalize(settings);
     Some(())
 }

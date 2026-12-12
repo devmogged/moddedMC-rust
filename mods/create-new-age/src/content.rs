@@ -423,49 +423,40 @@ impl Mod for CreateNewAge {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
-    fn registered_plain_items_have_distinct_source_names() {
-        let mut names = std::collections::HashSet::new();
-        for &(id, _, carrier, model) in &ITEMS {
-            assert!(names.insert(id));
-            assert!(id.starts_with("create_new_age:"));
-            assert!(model.starts_with("create_new_age:item/"));
-            assert!(matches!(
-                carrier,
-                "minecraft:gold_ingot"
-                    | "minecraft:iron_ingot"
-                    | "minecraft:diamond"
-                    | "minecraft:paper"
-                    | "minecraft:string"
-                    | "minecraft:golden_apple"
-            ));
+    fn shipped_ponder_language_resolves_every_scene_caption() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources/assets/create_new_age");
+        let lang: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("lang/en_us.json")).unwrap())
+                .unwrap();
+        let mut scenes = 0;
+        let mut keys = std::collections::HashSet::new();
+        for entry in std::fs::read_dir(root.join("ponder")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                continue;
+            }
+            let board: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            scenes += 1;
+            for key in std::iter::once(&board["title"]).chain(
+                board["steps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|step| step.get("key")),
+            ) {
+                let key = key.as_str().unwrap();
+                assert!(
+                    lang[key].as_str().is_some_and(|text| !text.is_empty()),
+                    "missing shipped translation for {key} in {}",
+                    path.display()
+                );
+                keys.insert(key.to_owned());
+            }
         }
-        assert_eq!(names.len(), 14);
-    }
-
-    #[test]
-    fn original_implemented_magnet_strengths_and_ids() {
-        let observed: Vec<_> = MAGNETS
-            .iter()
-            .map(|(id, _, strength, _, _)| (*id, *strength))
-            .collect();
-        assert_eq!(
-            observed,
-            [
-                ("create_new_age:magnetite_block", 1.0),
-                ("create_new_age:redstone_magnet", 2.0),
-                ("create_new_age:layered_magnet", 4.0),
-                ("create_new_age:fluxuated_magnetite", 8.0),
-                ("create_new_age:netherite_magnet", 24.0),
-            ]
-        );
-        let mut around_coil = [0.0; 12];
-        around_coil[..5].copy_from_slice(&[1.0, 2.0, 4.0, 8.0, 24.0]);
-        assert_eq!(
-            crate::generator_coil::stress_with_magnets(6.0, around_coil),
-            45.0
-        );
+        assert_eq!(scenes, 8);
+        assert_eq!(keys.len(), 51);
     }
 }

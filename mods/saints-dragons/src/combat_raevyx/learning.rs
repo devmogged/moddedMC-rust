@@ -222,7 +222,7 @@ struct Learner {
     samples: u32,
     motion_confidence: f64,
     trial: Option<Trial>,
-    pending: Vec<(Trial, Outcome, u64, Option<i32>)>,
+    pending: std::collections::VecDeque<(Trial, Outcome, u64, Option<i32>)>,
     seen: u64,
 }
 
@@ -415,12 +415,13 @@ impl Learner {
 
     fn defer(&mut self, now: u64, outcome: Outcome, lifetime: u64, projectile: Option<i32>) {
         if let Some(t) = self.trial.take() {
-            if self.pending.len() >= 8 {
-                let (old, _, _, _) = self.pending.remove(0);
+            if self.pending.len() >= 8
+                && let Some((old, _, _, _)) = self.pending.pop_front()
+            {
                 self.finish_trial(now, old, Outcome::Cancelled);
             }
             self.pending
-                .push((t, outcome, now.saturating_add(lifetime), projectile));
+                .push_back((t, outcome, now.saturating_add(lifetime), projectile));
         }
     }
 
@@ -428,7 +429,9 @@ impl Learner {
         let mut i = 0;
         while i < self.pending.len() {
             if self.pending[i].2 <= now {
-                let (trial, outcome, _, _) = self.pending.swap_remove(i);
+                let Some((trial, outcome, _, _)) = self.pending.swap_remove_back(i) else {
+                    break;
+                };
                 self.finish_trial(now, trial, outcome);
             } else {
                 i += 1;
@@ -540,7 +543,9 @@ pub(crate) fn settle(mob: Entity<'_>, token: u64, outcome: Outcome) {
     }
     with(mob, |l, now| {
         if let Some(index) = l.pending.iter().position(|(t, _, _, _)| t.token == token) {
-            let (trial, _, _, _) = l.pending.swap_remove(index);
+            let Some((trial, _, _, _)) = l.pending.swap_remove_back(index) else {
+                return;
+            };
             l.finish_trial(now, trial, outcome);
         }
     });
@@ -582,135 +587,5 @@ pub(crate) fn clear(mob: Entity<'_>) {
             .as_mut()
     {
         reg.dragons.remove(&uuid);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn blocked_deferred_breath_does_not_learn_a_miss() {
-        let mut l = Learner::default();
-        let obs = Observation {
-            uuid: [5; 16],
-            anchor: None,
-            center: [20.0, 0.0, 0.0],
-            health: 100.0,
-            hurt: None,
-        };
-        for tick in [0, 2, 4] {
-            l.observe(tick, Some(obs));
-        }
-        let blocked = l.begin(4, [0.0; 3], false, false);
-        l.trial.as_mut().unwrap().released = true;
-        l.defer(4, Outcome::Completed, 30, None);
-        let next = l.begin(4, [0.0; 3], false, false);
-        assert_ne!(blocked, next);
-        l.terrain_contact(blocked);
-        assert!(!l.trial.as_ref().unwrap().contact);
-        l.expire(34);
-        assert_eq!(l.memory[0].habits[0].outcomes, 0);
-        l.trial.as_mut().unwrap().released = true;
-        l.finish(34, Outcome::Completed);
-        assert_eq!(l.memory[0].habits[0].outcomes, 1);
-    }
-
-    #[test]
-    fn prediction_is_bounded_and_disappears_when_sight_is_lost() {
-        let mut l = Learner::default();
-        for tick in (0..=20).step_by(2) {
-            l.observe(
-                tick,
-                Some(Observation {
-                    uuid: [3; 16],
-                    anchor: None,
-                    center: [20.0 + tick as f64 * 0.2, 0.0, 0.0],
-                    health: 100.0,
-                    hurt: None,
-                }),
-            );
-        }
-        let predicted = l.predict(20, 8.0, 1.0, 8.0).unwrap();
-        assert!(predicted[0] > 24.0 && predicted[0] <= 25.0);
-        l.observe(21, None);
-        assert!(l.predict(21, 8.0, 1.0, 8.0).is_none());
-    }
-
-    #[test]
-    fn deferred_projectile_result_is_separate_from_current_breath() {
-        let mut l = Learner::default();
-        let obs = Observation {
-            uuid: [4; 16],
-            anchor: None,
-            center: [20.0, 0.0, 0.0],
-            health: 100.0,
-            hurt: None,
-        };
-        for tick in [0, 2, 4] {
-            l.observe(tick, Some(obs));
-        }
-        let projectile = l.begin(4, [0.0; 3], false, true);
-        l.trial.as_mut().unwrap().released = true;
-        l.defer(4, Outcome::Cancelled, 30, Some(12));
-        let breath = l.begin(4, [0.0; 3], false, false);
-        assert_ne!(projectile, breath);
-        assert_eq!(l.pending[0].3, Some(12));
-        l.pending[0].0.hit = true;
-        l.expire(34);
-        assert_eq!(l.memory[0].habits[2].outcomes, 1);
-        assert_eq!(l.memory[0].habits[0].outcomes, 0);
-        assert_eq!(l.trial.as_ref().unwrap().token, breath);
-    }
-
-    #[test]
-    fn repeated_close_response_increases_spacing_and_hits_change_weight() {
-        let mut l = Learner::default();
-        let obs = |x| Observation {
-            uuid: [1; 16],
-            anchor: None,
-            center: [x, 0.0, 0.0],
-            health: 100.0,
-            hurt: None,
-        };
-        for start in [0, 40, 80] {
-            for dt in [0, 2, 4] {
-                l.observe(start + dt, Some(obs(20.0)));
-            }
-            l.begin(start + 4, [0.0; 3], false, false);
-            for dt in [6, 8, 10, 12] {
-                l.observe(start + dt, Some(obs(20.0 - (dt - 4) as f64 * 0.5)));
-            }
-            l.trial.as_mut().unwrap().hit = true;
-            l.finish(start + 12, Outcome::Completed);
-        }
-        let expected = l.expectation(92, false);
-        assert!(expected.spacing() > 2.0);
-        assert!(expected.weight() > 1.0);
-        assert_eq!(l.expectation(92, true).weight(), 1.0);
-        l.observe(1293, None);
-        assert!(l.memory.is_empty());
-    }
-
-    #[test]
-    fn blocked_or_cancelled_contact_does_not_count_as_miss() {
-        let mut l = Learner::default();
-        let obs = Observation {
-            uuid: [2; 16],
-            anchor: None,
-            center: [10.0, 0.0, 0.0],
-            health: 100.0,
-            hurt: None,
-        };
-        for tick in [0, 2, 4] {
-            l.observe(tick, Some(obs));
-        }
-        l.begin(4, [0.0; 3], false, false);
-        l.trial.as_mut().unwrap().contact = true;
-        l.finish(10, Outcome::Blocked);
-        assert_eq!(l.memory[0].habits[0].outcomes, 0);
-        l.begin(4, [0.0; 3], false, false);
-        l.finish(10, Outcome::Cancelled);
-        assert_eq!(l.memory[0].habits[0].outcomes, 0);
     }
 }

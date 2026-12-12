@@ -132,6 +132,8 @@ Tested server SHA-256 `253CEDAB8B287EDAF7CC7F7729D4A56860D4F294C50E0494CBAA72972
 
 ## Quark Abacus (issue #1026)
 
+- **[auto]** [Highlight color](../tests/client/quark-abacus-highlight.txt) passed 45/45 real-client steps: configured ARGB `0xccff0080` reached the submitted outline, ordinary block selection retained its vanilla outline, and the configured color and saved anchor survived restart. [Default measurement regression](../tests/client/quark-abacus-measurement.txt) passed 132/132 steps with submitted `0x66000000`. All six screenshots inspected. W4 report SHA-256 values: custom `5E09D6F7427E9D5BC6AE7E3C87504F55CA3443EBF34842FC6E2B4E305D41E8B4`, default `9E67A7FEE393F61FC939EDF0167525D9C9EBA658138BEB599FCEF4E1CCE0C2FA`. Shared server `16103E480121285F09469FDD62D0920FB1F7CC2F771DB57BB3E6D8DDDCF4226D`, harness `02162EF6F6161A825F08A86BFB41A66D0EB0A5EA4F73B69DAF04D2FB4A93BF7C`, existing #2966 Quark archive `B4D9A47BB93545009971F4F6A57B52718C20A9D9F7701EAD064711A8ACF539A3` (server-side Abacus code unchanged). Companion build and 202 Java tests passed.
+
 - **[auto]** [Server scenario](../tests/scenarios/quark-abacus.txt) passed released survival crafting, exact ingredient debit, coordinate and inclusive-distance messages, restart, independent stack markers, anchor clearing and item conservation.
 - **[auto]** [Real-client scenario](../tests/client/quark-abacus-measurement.txt) passed 132/132 steps: actual block targets, live inclusive counts and released model variants, local/nonlocal model identity, three-axis path, effective reach of 2 and 8 blocks, noncolliding torch, entity interception, separate stacks, main/offhand precedence, 48 and 48+ boundary, second click, dimension transitions, disconnect clearing and reconnect with a saved anchor. No render errors. All three captures inspected: horizontal 3, three-axis 5 and capped 48+ with the corresponding bead positions and visible outlines. Report: W9 `cache/w9-1026-client-05/a5438ac845472ac41ca191b281e0e147/run-000001a2434e75ff-a9f3078c46d0452cb8cf56d7842f49af/report.json`. Tested server SHA-256 `AEEABD83F182724872E80C6B48AF723C966A9C00601AC5A02B0B31DEE9E9A0BF`, harness `617BB04CDD84D5525D93228CF7C3DDCBD2231F9250FF53C6B0A30A152DA1553E`, Quark archive `592EE9A6C3EEF913C538C4F86962D41300DB1DF911BBC805D2FE6FE2DA9696BC`, release asset jar `BD7E38BC3EA20B9643B93868BFD1B0DAC7673974E7F698395A6183A9C8AF651B`. The scenario explicitly enables player-data saving; no assumption of persistent inventory in a default disposable harness world.
 
@@ -982,7 +984,7 @@ the current port still uses the documented server-menu fallback in
 
 ## Create wrench rotation
 
-- **[review]** Power a Shaft from a Creative Motor and use a wrench on the shaft's top face. Expect it to turn sideways with the wrench rotate sound and stop; use it again and expect it to spin. Wrench an Encased Fan, Mechanical Press and Mechanical Pump from the top, a sail from the side, a Deployer's side and a Mechanical Saw from above. Expect each model to turn the way Create's would (the pump flips, the saw blade flips on the floor and ceiling) and the Deployer's front half to do nothing. Wrench Andesite Casing and expect nothing to happen and no arm swing.
+- **[review]** Power a Shaft from a Creative Motor and use a wrench on the shaft's top face. Expect it to turn sideways with the wrench rotate sound and stop; use it again and expect it to spin. Wrench an Encased Fan, Mechanical Press and Mechanical Pump from the top, a sail from the side, a Deployer's side and a Mechanical Saw from above. Expect each model to turn the way Create's would (the pump flips, the saw blade flips on the floor and ceiling). Wrench Andesite Casing and expect nothing to happen and no arm swing. The Deployer front pole switches between Use and Punch instead of rotating the block; the [real-client scenario](../tests/client/create-deployer-native.txt) covers this interaction, native placement and mining, both hand models, redstone locking, absence of a network player, and restart persistence.
 
 ## Create stationary sliding and folding doors (engine `ecd25fd61`)
 
@@ -1378,8 +1380,19 @@ All four render-diagnostic assertions passed; the seven completed Ponder wire
 and 14 placed mesh observations reproduce the earlier reports exactly. Both
 native wire scenarios passed. Long waits in the remaining Ponder fixtures
 now use explicit deadlines, without changing their tick counts or assertions.
-The animation PR is pending coordinator review; these results do not yet
-establish final-main acceptance.
+The animation PR #2934 is merged (`37dd4341a1`). On frozen merged main
+`fdd0328d4c`, engine `003d4c3d8f`, the complete suite passed **1,467/1,467**
+steps: all seven placed-wire fixtures (699), Ponder animations (220),
+connector phases (86), and full playback (462). All ten render diagnostics
+passed; all 53 complete world-mesh observations and seven completed Ponder
+wire frame observations exactly reproduce the source-verified reports.
+The independent pose checker passes 14 frames and 63 parts. Both native
+wire fixtures passed uncached. Inspected copper, gold, electrum, festive,
+shearing, relay, vertical/diagonal, and Ponder frames confirm their
+respective visible results. Exact merged-main artifact/report hashes are
+recorded in the [release ledger](ws/createaddition-1.7.2.md#merged-main-acceptance--2026-12-10).
+This completes the placed-wire and Ponder acceptance in #67; moving
+contraption geometry (#1575) and optional integrations (#2751) are separate.
 
 **[review]** Cross-owner energy: link an Additions pull/push graph through a New Age
 copper wire to a separate Additions graph feeding a Tesla. Compare connector
@@ -1891,6 +1904,10 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** Assemble a bearing carrying the disabled console. Restart, aim at the console and press Use. Expect the indicator to switch while the console is moving. Stop the bearing and confirm the console keeps the filter and enabled state after disassembly. [Scenario](../tests/scenarios/create-contraption-controls.txt)
 - **[review]** Drive identical piston drills into separate wooden blocks with their console enabled and disabled. Expect the disabled drill to leave its block intact and the enabled drill to break its block before continuing. [Scenario](../tests/scenarios/create-contraption-controls-drill.txt)
 
+## Create and Railways train relocation (#3128)
+
+- **[review]** With two players watching a stationary train, use a wrench on a carriage. Aim at a dead end, then at track with room for every wheel. Only the selecting player should see the blocked and green previews. Confirm the lines have a visible texture and disappear on cancellation or placement. Check that the short track refuses the move. Park at a station, restart, disassemble and check that the barrel still contains five iron ingots. The [Java scenario](../tests/client/railways-train-relocation.txt) stopped at the blocked preview before the texture packaging fix. Both preview packets and the packaged texture passed headless checks afterward.
+
 ## Create train door filters (09fc9bf6a)
 
 - **[review]** Assemble a two-carriage train with the same door on each carriage and a Contraption Controls console filtered to that door on the first carriage. Dock at a station set to open all doors and expect both doors to open. Press the console once and expect both sets of doors to close and the indicator to switch. Restart while still docked, confirm both doors stay closed, then press again and expect both doors to reopen. [Scenario](../tests/scenarios/create-train-actor-controls.txt)
@@ -1984,8 +2001,9 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
   Evidence is under `cache/sol-quark-static-client-crab-items-02` in the Sol Quark worktree.
 ### Full-pack terrain carrier checks
 
+- **[review]** Run `tests/client/alexscaves-cave-codex.txt` with the Alex's Caves 2.0.2 assets. Check that the used hand swings and the action bar names the unlocked page. Secrets should be light purple and the completion notice red. Java 26.3 passed 65/65 checks with player saves enabled, including the twelve biome tints, pickup sound and retained final codex. Compare the three `codex-*` captures with the release and check the four-second cycle on an unassigned tablet.
 - **[review]** Run `tests/client/alexscaves-limestone-overlay.txt` with the 32 compatible BUJA archives and local Create and Alex's Caves release JARs. Compare the north-facing chiseled limestone texture and lighting with the same block in the original release. The official 26.3 companion client matched one visible fallback display, zero after removal, and one after replacement. The full construction palette screenshot showed the textured cube beside amber and underweed. The pack-wide diagnostics step still reports missing model references.
-- **[review]** Load the Alex's Caves 2.0.2 release assets, place a redstone block beside a Nuclear Siren, then remove it. Listen for the alarm loop to start and fade out. The Java client sound assertion timed out. The server scenario verified the powered state, comparator output and natural pedestal through restart.
+- **[review]** Compare the Nuclear Siren's volume ramp and expanding sonar rings against Alex's Caves 2.0.2. Power a siren with redstone, then remove power while a nearby Nuclear Furnace has at least 600 waste. The alarm should continue until waste drops below 600. The Java client scenarios verify loop start and stop, powered reload, sonar presence and cleanup. Survival scenarios cover comparator output and persisted furnace tracking.
 - **[review]** Build the Nuclear Furnace and run a blasting cycle beside a filled waste output. `tests/client/alexscaves-nuclear-furnace.txt` verifies assembly and item withdrawal in the stock container. The release screen's heat and waste gauges and active furnace presentation still need a client comparison.
 - **[review]** Place Acid and Purple Soda in separate basins, then bring water into contact with each. Check the green and purple liquid surfaces and the resulting mud and blue rock candy. The Java client joined and loaded the pack, but its fluid-model assertion returned `BAD_REQUEST`. The survival scenario verified both products through restart.
 

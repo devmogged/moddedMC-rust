@@ -70,6 +70,7 @@ pub(super) struct State {
     pub access: Vec<SlotAccess>,
     pub policies: Vec<u8>,
     pub controls: u64,
+    pub return_slots: u64,
     pub wide: Option<WideState>,
 }
 pub(super) type View = Arc<Mutex<Option<State>>>;
@@ -248,13 +249,31 @@ fn same_stacks(left: &[ItemStack], right: &[ItemStack]) -> bool {
             .all(|(left, right)| same_stack(left, right))
 }
 
+fn toggle_bundle_selection(stack: &mut ItemStack, index: i32) {
+    // A mutable lookup alone would copy the default empty contents into
+    // the component patch and invalidate the exact slot preimage.
+    let Some(bundle) = stack.get_data_component::<BundleContentsImpl>() else {
+        return;
+    };
+    if bundle.selected_item == BundleContentsImpl::NO_SELECTED_ITEM_INDEX
+        && bundle.index_is_outside_allowed_bounds(index)
+    {
+        return;
+    }
+    if let Some(bundle) = stack.get_data_component_mut::<BundleContentsImpl>() {
+        bundle.toggle_selected_item(index);
+    }
+}
+
 /// A native-sized display stack stands in for an unlimited saved seed.
 fn projected_seed(stack: &ItemStack, policy: u8) -> ItemStack {
-    if policy == 0 || stack.is_empty() {
+    let mut projected = if policy == 0 || stack.is_empty() {
         stack.clone()
     } else {
         stack.copy_with_count(stack.get_max_stack_size())
-    }
+    };
+    toggle_bundle_selection(&mut projected, BundleContentsImpl::NO_SELECTED_ITEM_INDEX);
+    projected
 }
 
 fn projected_matches(state: &State, stacks: &[ItemStack]) -> bool {
@@ -327,11 +346,18 @@ pub(in crate::inventory_menu) struct ManagedScreen {
 type SendCounts = dyn Fn(u8, &[u32]) -> bool + Send + Sync;
 pub(super) type ConversionRule =
     dyn Fn(usize, &ItemStack, &ItemStack) -> Option<ItemStack> + Send + Sync;
+
+#[derive(Clone, Copy)]
+pub(super) enum Operation {
+    Edit { converted: Option<usize> },
+    Return(usize),
+}
+
 pub(super) type PersistManaged = dyn Fn(
         &dyn InventoryPlayer,
         &MenuTransfer<'_>,
         Option<(&[WideStack], &[WideStack])>,
-        Option<usize>,
+        Operation,
     ) -> bool
     + Send
     + Sync;
@@ -486,6 +512,70 @@ impl ManagedScreen {
         Some(menu)
     }
 
+    fn return_inputs(&self, player: &dyn InventoryPlayer) {
+        let mut remaining = lock(&self.view)
+            .as_ref()
+            .map_or(0, |state| state.return_slots);
+        while remaining != 0 {
+            let index = remaining.trailing_zeros() as usize;
+            remaining &= remaining - 1;
+            let mut view = lock(&self.view);
+            let Some(state) = view.as_mut() else {
+                return;
+            };
+            if state.stacks[index].is_empty() {
+                continue;
+            }
+
+            // A durable menu checkpoint can publish one overflow stack. Settle
+            // one slot per transaction so even a full inventory can close safely.
+            let mut proposed = state.stacks.clone();
+            let mut stack = std::mem::replace(&mut proposed[index], ItemStack::EMPTY.clone());
+            let before = PlayerSnapshot::capture(&self.player_inventory);
+            before.project(&self.trial_player);
+            self.trial_player.insert_stack_anywhere(&mut stack);
+            let after = PlayerSnapshot::capture(&self.trial_player);
+            let mut effects = Vec::new();
+            after.record_equipment_changes(&before, &self.player_inventory, &mut effects);
+            let cursor = lock(&self.inner.behaviour.cursor_stack).clone();
+            let save = player.prepare_menu_save(&cursor);
+            let drops = if stack.is_empty() {
+                &[][..]
+            } else {
+                std::slice::from_ref(&stack)
+            };
+            if !after.commit(&self.player_inventory, &before, |after| {
+                (self.persist)(
+                    player,
+                    &MenuTransfer {
+                        before_container: &state.stacks,
+                        after_container: &proposed,
+                        overflow: &[],
+                        before_player: &before,
+                        after_player: after,
+                        before_cursor: &cursor,
+                        after_cursor: &cursor,
+                        drops,
+                        player_save: save.as_ref(),
+                    },
+                    None,
+                    Operation::Return(index),
+                )
+            }) {
+                // The backing record still owns this and all later inputs.
+                return;
+            }
+            state.stacks = proposed;
+            drop(view);
+            for effect in effects {
+                effect.apply(player);
+            }
+            for dropped in drops {
+                player.record_durable_menu_drop(dropped);
+            }
+        }
+    }
+
     pub(super) fn accept_cursor_clicks(&mut self, slots: u64) -> bool {
         if !self.has_controls(slots) {
             return false;
@@ -530,9 +620,6 @@ impl ManagedScreen {
             };
             if slot.item_count != expected_count || !slot.are_items_and_components_equal(stack) {
                 *slot = projected_seed(stack, *policy);
-                if let Some(bundle) = slot.get_data_component_mut::<BundleContentsImpl>() {
-                    bundle.selected_item = BundleContentsImpl::NO_SELECTED_ITEM_INDEX;
-                }
             }
         }
     }
@@ -608,8 +695,11 @@ impl ScreenHandler for ManagedScreen {
             &self.player_inventory,
             &self.trial_player,
             &self.inner.behaviour.cursor_stack,
-            &move |player, transfer| persist(player, transfer, None, None),
+            &move |player, transfer| {
+                persist(player, transfer, None, Operation::Edit { converted: None })
+            },
         );
+        self.return_inputs(player);
     }
     fn send_content_updates(&mut self) {
         if !self.try_refresh() {
@@ -635,19 +725,20 @@ impl ScreenHandler for ManagedScreen {
             if lock(&self.policies)[index] != 0 {
                 return;
             }
-            self.inner
-                .set_selected_bundle_item_index(slot_index, selected_item_index);
+            let mut slots = self
+                .trial_inventory
+                .stacks
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            toggle_bundle_selection(&mut slots[index], selected_item_index);
         } else if let Some(slot) = self.inner.get_behaviour().slots.get(index) {
             let mut slots = self
                 .player_inventory
                 .main_inventory
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(bundle) = slots
-                .get_mut(slot.get_index())
-                .and_then(|stack| stack.get_data_component_mut::<BundleContentsImpl>())
-            {
-                bundle.toggle_selected_item(selected_item_index);
+            if let Some(stack) = slots.get_mut(slot.get_index()) {
+                toggle_bundle_selection(stack, selected_item_index);
             }
         }
     }
@@ -830,7 +921,7 @@ impl ScreenHandler for ManagedScreen {
                         .as_ref()
                         .zip(wide.as_ref())
                         .map(|(before, after)| (before.slots.as_slice(), after.slots.as_slice())),
-                    converted,
+                    Operation::Edit { converted },
                 )
         });
         if committed {
@@ -868,59 +959,41 @@ impl ScreenHandler for ManagedScreen {
 }
 
 #[cfg(test)]
-mod infinity_tests {
+mod tests {
     use super::*;
-    use moddedmc_api::abi::MENU_INFINITE;
     use pumpkin_data::item::Item;
 
     #[test]
-    fn infinite_extraction_retains_exact_seed_and_rejects_replacement() {
-        let seed = ItemStack::new(3, &Item::STONE);
-        let state = State {
-            stacks: vec![seed.clone()],
-            access: vec![SlotAccess {
-                take: true,
-                insert: true,
-            }],
-            policies: vec![MENU_INFINITE],
-            controls: 0,
-            wide: None,
-        };
-        let mut trial = vec![ItemStack::EMPTY.clone()];
-        assert!(restore_seeds(&state, &mut trial, false));
-        assert!(same_stack(&seed, &trial[0]));
-        assert!(projected_matches(
-            &state,
-            &[projected_seed(&seed, MENU_INFINITE)]
-        ));
-        assert!(!restore_seeds(
-            &state,
-            &mut [ItemStack::new(1, &Item::DIRT)],
-            false
-        ));
+    fn default_bundle_projection_and_empty_selection_preserve_the_patch() {
+        let original = ItemStack::new(1, &Item::BUNDLE);
+        let mut trial = projected_seed(&original, 0);
+        assert!(same_stack(&original, &trial));
+        for index in [0, -1, i32::MAX] {
+            toggle_bundle_selection(&mut trial, index);
+            assert!(same_stack(&original, &trial));
+            assert_eq!(original.to_nbt(), trial.to_nbt());
+        }
     }
 
     #[test]
-    fn admin_permission_is_required_to_seed_but_not_to_extract() {
-        let state = State {
-            stacks: vec![ItemStack::EMPTY.clone()],
-            access: vec![SlotAccess {
-                take: true,
-                insert: true,
-            }],
-            policies: vec![MENU_INFINITE_ADMIN],
-            controls: 0,
-            wide: None,
+    fn bundle_selection_is_local_and_does_not_change_nested_stack_identity() {
+        let mut original = ItemStack::new(1, &Item::BLUE_BUNDLE);
+        original.set_data_component(BundleContentsImpl::new(vec![
+            ItemStack::new(2, &Item::DIAMOND),
+            ItemStack::new(3, &Item::EMERALD),
+        ]));
+        let mut trial = projected_seed(&original, 0);
+        let selection = |item: &ItemStack| {
+            item.get_data_component::<BundleContentsImpl>()
+                .map(|bundle| bundle.selected_item)
         };
-        let seed = ItemStack::new(1, &Item::STONE);
-        assert!(!restore_seeds(&state, &mut [seed.clone()], false));
-        assert!(restore_seeds(&state, &mut [seed.clone()], true));
-        let state = State {
-            stacks: vec![seed.clone()],
-            ..state
-        };
-        let mut trial = vec![ItemStack::EMPTY.clone()];
-        assert!(restore_seeds(&state, &mut trial, false));
-        assert!(same_stack(&trial[0], &seed));
+        for (index, expected) in [(1, 1), (1, -1), (0, 0), (2, -1), (1, 1)] {
+            toggle_bundle_selection(&mut trial, index);
+            assert_eq!(selection(&trial), Some(expected));
+            assert_eq!(selection(&original), Some(-1));
+            assert!(same_stack(&original, &trial));
+            assert_eq!(original.to_nbt(), trial.to_nbt());
+        }
+        assert_eq!(selection(&projected_seed(&trial, 0)), Some(-1));
     }
 }

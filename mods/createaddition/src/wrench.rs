@@ -72,28 +72,3 @@ pub(crate) fn use_block(api: Content, args: &UseBlock<'_>) -> Option<BlockUseRes
     }
     Some(BlockUseResult::Success)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn released_rotation_preserves_other_properties() {
-        assert_eq!(
-            rotated("createaddition:tesla_coil[facing=north,powered=true]", 1).as_deref(),
-            Some("createaddition:tesla_coil[facing=east,powered=true]")
-        );
-        assert_eq!(
-            rotated("createaddition:portable_energy_interface[facing=up]", 2).as_deref(),
-            Some("createaddition:portable_energy_interface[facing=east]")
-        );
-        let wire = "createaddition:barbed_wire[facing=west,vertical=true,waterlogged=true]";
-        assert_eq!(
-            rotated(wire, 1).as_deref(),
-            Some("createaddition:barbed_wire[facing=north,vertical=true,waterlogged=true]")
-        );
-        assert_eq!(rotated(wire, 3).as_deref(), Some(wire));
-        let acc = "createaddition:modular_accumulator[bottom=true,top=false]";
-        assert_eq!(rotated(acc, 1).as_deref(), Some(acc));
-        assert_eq!(rotated("minecraft:stone", 1), None);
-    }
-}

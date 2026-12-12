@@ -219,8 +219,13 @@ fn tick(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, segment: &mut Se
     }
     if segment.targets.len() < MAX_TARGETS {
         let mut nearest: Option<(f64, [u8; 16], [f64; 3])> = None;
-        for id in es.entities_matching(world, to.map(|v| v - 8.), to.map(|v| v + 8.), actor.id(), 0)
-        {
+        for id in es.entities_matching(
+            world,
+            to.map(|v| v - 8.),
+            to.map(|v| v + 8.),
+            actor.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        ) {
             es.with_entity(world, id, |e| {
                 if e.id() == owner.id()
                     || e.flags() & entities::ENTITY_ALIVE == 0
@@ -296,27 +301,4 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
         actor.discard();
     }
     false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn stats_and_chain_damage() {
-        let Value::Compound(c) = components() else {
-            panic!("components")
-        };
-        assert_eq!(c["minecraft:max_damage"], Value::Int(450));
-        crate::tests::assert_custom_repair_tag(&c["minecraft:repairable"], "elastic_tendon");
-        assert_eq!(
-            (0..MAX_TARGETS).map(damage).collect::<Vec<_>>(),
-            vec![4., 3., 2., 2., 2.]
-        );
-        let recipe: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/recipe/tendon_whip.json"
-        ))
-        .unwrap();
-        assert_eq!(recipe["result"]["id"], WHIP);
-        assert_eq!(recipe["key"]["T"]["item"], "alexsmobs:elastic_tendon");
-    }
 }

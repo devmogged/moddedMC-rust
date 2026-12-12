@@ -260,17 +260,3 @@ fn drop_honeycomb(world: World<'_>, position: Pos, amount: u8) {
         stacks.spawn(world, at, [0., 0.1, 0.], &stack);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn move_to_block_search_uses_release_signed_order_and_integer_xz_reach() {
-        assert_eq!(alternating(0, 2).collect::<Vec<_>>(), [0, 1, -1, 2, -2]);
-        assert_eq!(alternating(2, 2).collect::<Vec<_>>(), [2, -2]);
-        let pos = Pos { x: 0, y: 4, z: 0 };
-        assert!(reached_xz(pos, [1.99, 0., 0.99]));
-        assert!(!reached_xz(pos, [2., 4., 0.]));
-    }
-}

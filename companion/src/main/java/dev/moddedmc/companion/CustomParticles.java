@@ -92,7 +92,21 @@ final class CustomParticles {
 
     private record Profile(Identifier id, List<TextureAtlasSprite> frames, int lifetime, float startSize, float endSize,
                            boolean flat, float fadeIn, float fadeOut, int radialQuads, RisingSmoke smoke,
-                           Burst burst, Trail trail, boolean alignMotion, Spin spin, int verticalFrames, DriftingPuff puff) {}
+                           Burst burst, Trail trail, boolean alignMotion, Spin spin, int verticalFrames, DriftingPuff puff, Wave wave) {}
+
+    record Wave(float acceleration, float accelerationDecay, float dragGrowth, int collideAfter,
+                int fadeColor, float colorRate) {
+        static Wave read(com.google.gson.JsonObject json, int lifetime) {
+            var wave = new Wave(json.get("acceleration").getAsFloat(), json.get("acceleration_decay").getAsFloat(),
+                    json.get("drag_growth").getAsFloat(), json.get("collide_after").getAsInt(),
+                    json.get("fade_color").getAsInt(), json.get("color_rate").getAsFloat());
+            if (!unit(wave.acceleration) || !unit(wave.accelerationDecay) || !unit(wave.dragGrowth)
+                    || wave.collideAfter < 0 || wave.collideAfter > lifetime || wave.fadeColor < 0
+                    || wave.fadeColor > 0xFFFFFF || !unit(wave.colorRate))
+                throw new IllegalArgumentException("Invalid wave particle");
+            return wave;
+        }
+    }
 
     private record Spin(int lifetimeChoices, float rollSpeed, float drag) {
         boolean valid(int lifetime) {
@@ -219,8 +233,10 @@ final class CustomParticles {
         if (entry == null) return null;
         int lifetime = entry.get("lifetime").getAsInt();
         float startSize = entry.get("start_size").getAsFloat(), endSize = entry.get("end_size").getAsFloat();
-        float fadeIn = entry.get("fade_in_ticks").getAsFloat(), fadeOut = entry.get("fade_out_fraction").getAsFloat();
-        boolean flat = entry.get("flat").getAsBoolean();
+        Wave wave = entry.has("wave") ? Wave.read(entry.getAsJsonObject("wave"), lifetime) : null;
+        float fadeIn = wave == null ? entry.get("fade_in_ticks").getAsFloat() : 1;
+        float fadeOut = entry.get("fade_out_fraction").getAsFloat();
+        boolean flat = wave == null && entry.get("flat").getAsBoolean();
         boolean alignMotion = flat && entry.has("align_motion") && entry.get("align_motion").getAsBoolean();
         int radialQuads = entry.has("radial_quads") ? entry.get("radial_quads").getAsInt() : 0;
         RisingSmoke smoke = null;
@@ -289,6 +305,8 @@ final class CustomParticles {
                     || endSize < startSize || entry.has("vertical_strip")) return null;
             puff = DriftingPuff.read(entry.getAsJsonObject("drifting_puff"), lifetime);
         }
+        if (wave != null && (radialQuads != 0 || smoke != null || burst != null || trail != null
+                || spin != null || puff != null || entry.has("vertical_strip"))) return null;
         var textures = JsonParser.parseString(definition.get().readAllAsString()).getAsJsonObject().getAsJsonArray("textures");
         if (textures.isEmpty() || textures.size() > 256) return null;
         var atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES);
@@ -308,7 +326,7 @@ final class CustomParticles {
             if (verticalFrames < 2 || verticalFrames > 256) return null;
         }
         var profile = new Profile(id, List.copyOf(sprites), lifetime, startSize, endSize, flat, fadeIn,
-                fadeOut, radialQuads, smoke, burst, trail, alignMotion, spin, verticalFrames, puff);
+                fadeOut, radialQuads, smoke, burst, trail, alignMotion, spin, verticalFrames, puff, wave);
         PROFILES.put(id, profile);
         return profile;
     }
@@ -340,7 +358,8 @@ final class CustomParticles {
                     : profile.lifetime + (lifetimeVariation == 1 ? 0 : random.nextInt(lifetimeVariation));
             lifetime = profile.smoke == null ? baseLifetime : profile.smoke.totalLifetime(baseLifetime);
             hasPhysics = false;
-            angle = profile.alignMotion ? (float) Math.atan2(-velocity.z, velocity.x)
+            angle = profile.wave != null ? (float) Math.atan2(velocity.x, velocity.z)
+                    : profile.alignMotion ? (float) Math.atan2(-velocity.z, velocity.x)
                     : random.nextFloat() * (float) (Math.PI * 2);
             if (profile.radialQuads > 0) {
                 radialRotation = new Quaternionf().rotationY((float) (Math.atan2(velocity.x, velocity.z) - Math.PI))
@@ -381,6 +400,11 @@ final class CustomParticles {
                 setColor((float) color.x, (float) color.y, (float) color.z);
                 setSprite(profile.frames.get(random.nextInt(profile.frames.size())));
             }
+            if (profile.wave != null) {
+                setSize(profile.startSize, profile.startSize);
+                setParticleSpeed(0, 0, 0);
+                return;
+            }
             double radius = Math.max(profile.startSize, profile.endSize) * 1.5 * size;
             double height = profile.flat && radialRotation == null ? 1 : radius;
             setBoundingBox(new AABB(x - radius, y - height, z - radius, x + radius, y + height, z + radius));
@@ -388,6 +412,24 @@ final class CustomParticles {
 
         @Override public void tick() {
             xo = x; yo = y; zo = z;
+            if (profile.wave != null) {
+                var wave = profile.wave;
+                float progress = (float) age / lifetime;
+                setAlpha(Math.min(1, (1 - progress) / profile.fadeOut));
+                rCol += (((wave.fadeColor >> 16) & 255) / 255f - rCol) * wave.colorRate;
+                gCol += (((wave.fadeColor >> 8) & 255) / 255f - gCol) * wave.colorRate;
+                bCol += ((wave.fadeColor & 255) / 255f - bCol) * wave.colorRate;
+                float acceleration = wave.acceleration * (1 - wave.accelerationDecay * progress);
+                xd += Math.sin(angle) * acceleration;
+                zd += Math.cos(angle) * acceleration;
+                hasPhysics = age > wave.collideAfter;
+                if (age++ >= lifetime) { remove(); return; }
+                move(xd, yd, zd);
+                float friction = 1 - wave.dragGrowth * progress;
+                xd *= friction;
+                zd *= friction;
+                return;
+            }
             if (profile.puff != null) {
                 if (age++ >= lifetime) { remove(); return; }
                 yd += puffRise;
@@ -446,6 +488,13 @@ final class CustomParticles {
         }
 
         @Override public void extract(QuadParticleRenderState state, Camera camera, float partial) {
+            if (profile.wave != null) {
+                quadSize = profile.endSize * Math.clamp((age + partial) / lifetime, 0, 1);
+                var rotation = new Quaternionf().rotationY(angle);
+                extractRotatedQuad(state, camera, rotation, partial);
+                extractRotatedQuad(state, camera, rotation.rotateY((float) Math.PI), partial);
+                return;
+            }
             if (profile.puff != null) {
                 quadSize = randomizedSize * profile.puff.scale(age + partial, lifetime);
                 super.extract(state, camera, partial);
@@ -511,6 +560,7 @@ final class CustomParticles {
         @Override protected Layer getLayer() { return radialRotation == null ? Layer.TRANSLUCENT : Layer.OPAQUE; }
 
         @Override protected int getLightCoords(float partial) {
+            if (profile.wave != null) return LightCoordsUtil.pack(15, 0);
             if (profile.puff != null) return profile.puff.blockLight() << 4;
             if (profile.smoke != null) return super.getLightCoords(partial);
             if (profile.spin != null) return (super.getLightCoords(partial) & 0xFF0000) | 0xF0;

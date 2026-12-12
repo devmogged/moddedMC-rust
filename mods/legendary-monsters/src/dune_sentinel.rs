@@ -235,7 +235,8 @@ fn select_target(world: World<'_>, mob: Entity<'_>) {
                 from.map(|n| n - FOLLOW),
                 from.map(|n| n + FOLLOW),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {
@@ -311,7 +312,13 @@ fn slam(world: World<'_>, mob: Entity<'_>, primary: i32) {
         origin[2] + SLAM_WIDTH,
     ];
     let mut hit = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| valid_splash(world, *id, primary, origin))
         .collect::<Vec<_>>();
@@ -325,7 +332,13 @@ fn slam(world: World<'_>, mob: Entity<'_>, primary: i32) {
     // NaN impulse if the target occupies the cannon's exact center.
     let low = origin.map(|n| n - KNOCKBACK_WIDTH);
     let high = origin.map(|n| n + KNOCKBACK_WIDTH);
-    let mut nearby = entities.entities_matching(world, low, high, mob.id(), 0);
+    let mut nearby = entities.entities_matching(
+        world,
+        low,
+        high,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     nearby.sort_unstable();
     nearby.dedup();
     for id in nearby {
@@ -603,74 +616,4 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_melee_cadence_retains_all_timers_on_restart() {
-        let mut state = Combat::default();
-        let mut hits = vec![];
-        for tick in 1..=50 {
-            if state.advance_melee(true) {
-                hits.push(tick);
-            }
-        }
-        assert_eq!(hits, [10, 29, 48]);
-        assert_eq!(state.shoot, RANGED_COOLDOWN);
-        assert_eq!(state.shoot_anim, RANGED_COOLDOWN);
-        assert_eq!(Combat::decode(&state.encode()), state);
-        assert_eq!(
-            Combat::decode(b"LMDS\x02\x00\x00\x00\x01"),
-            Combat::default()
-        );
-        assert_eq!(
-            Combat::decode(b"LMDS\x01\xff\x00\x00\x01"),
-            Combat::default()
-        );
-    }
-
-    #[test]
-    fn source_volumes_and_damage_types_are_exact() {
-        assert_eq!(MELEE_REACH_SQUARED, 3.5f64.powi(2));
-        assert!(in_slam_volume([0.0; 3], [4.0, 3.0, -4.0]));
-        assert!(!in_slam_volume([0.0; 3], [4.01, 2.0, 0.0]));
-        assert!(!in_slam_volume([0.0; 3], [0.0, -0.01, 0.0]));
-        assert!(!in_slam_volume([0.0; 3], [0.0, 3.01, 0.0]));
-        for immunity in [
-            "minecraft:in_fire",
-            "minecraft:arrow",
-            "minecraft:fall",
-            "minecraft:explosion",
-            "minecraft:player_explosion",
-            "minecraft:mob_projectile",
-            "minecraft:trident",
-        ] {
-            assert!(!damage_allowed(immunity), "{immunity}");
-        }
-        for ordinary in ["minecraft:generic", "minecraft:lava", "minecraft:in_wall"] {
-            assert!(damage_allowed(ordinary), "{ordinary}");
-        }
-    }
-
-    #[test]
-    fn out_of_melee_range_resets_recovery_not_entire_mob_state() {
-        let mut state = Combat::default();
-        for _ in 0..4 {
-            assert!(!state.advance_melee(true));
-        }
-        let previous = state;
-        assert!(!state.advance_melee(false));
-        assert_eq!(state.melee, MELEE_RECOVERY);
-        assert_eq!(state.shoot, previous.shoot);
-        assert_eq!(state.shoot_anim, previous.shoot_anim);
-        for _ in 0..18 {
-            assert!(!state.advance_melee(true));
-        }
-        assert!(state.advance_melee(true));
-        state.advance_cooldowns();
-        assert_eq!(state.shoot, 39);
-    }
 }

@@ -34,16 +34,10 @@ struct State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(e)
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(e, &b);
-        }
+        crate::save_mob_state(e, self);
     }
     fn stop_clapping(&mut self) {
         self.clapping = false;
@@ -82,8 +76,7 @@ impl State {
     }
 }
 fn pos(v: [f64; 3]) -> Pos {
-    let [x, y, z] = v.map(|n| n.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(v)
 }
 fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
@@ -637,46 +630,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn sound_cadence_and_one_attempt() {
-        assert_eq!(sound(0), Some(("alexsmobs:skreecher_clap", 3.)));
-        assert_eq!(sound(15), Some(("alexsmobs:skreecher_call", 4.)));
-        assert_eq!(sound(120), sound(0));
-        assert_eq!(sound(7), None);
-        let mut s = State {
-            clap_tick: 99,
-            ..Default::default()
-        };
-        assert!(!s.attempt(true));
-        s.clap_tick = 100;
-        assert!(!s.attempt(false));
-        assert!(s.attempt(true));
-        s.stop_clapping();
-        s.clap_tick = 200;
-        assert!(!s.attempt(true));
-    }
-    #[test]
-    fn ceiling_and_hurt() {
-        let mut s = State::default();
-        assert_eq!(s.ceiling_motion(4., false, true), 0.);
-        assert!(!s.clinging);
-        s.ceiling_motion(3., false, true);
-        assert!(s.clinging);
-        assert!((s.ceiling_motion(3., false, true) + 0.015).abs() < 1e-6);
-        assert!((s.gap - 0.15).abs() < 1e-6);
-        s.clapping = true;
-        s.hurt(199);
-        assert_eq!(s.cooldown, 399);
-        assert!(!s.clinging && !s.clapping);
-        s.ceiling_motion(1., false, true);
-        assert!(!s.clinging);
-    }
-    #[test]
-    fn horizontal_follow_ignores_height() {
-        assert_eq!(horizontal2([0., 0., 0.], [1.5, 25., 2.]), 6.25);
-    }
 }

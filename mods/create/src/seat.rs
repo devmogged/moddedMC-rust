@@ -11,6 +11,25 @@ use moddedmc_api::{
 use crate::{CONTENT, ENTITIES, StateIds, TAGS};
 
 const KEY: &str = "create:seat";
+const TRAIN_KEY: &str = "create:train_seat";
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct TrainSeatTag {
+    active: bool,
+}
+
+pub(crate) fn is_train_carrier(entity: Entity<'_>) -> bool {
+    entity.data(TRAIN_KEY).is_some_and(|bytes| {
+        fastnbt::from_bytes::<TrainSeatTag>(&bytes).is_ok_and(|tag| tag.active)
+    })
+}
+
+pub(crate) fn mark_train_carrier(entity: Entity<'_>, active: bool) -> bool {
+    entity.type_id() == "item_display"
+        && entity.data(KEY).is_some()
+        && fastnbt::to_bytes(&TrainSeatTag { active })
+            .is_ok_and(|bytes| entity.set_data(TRAIN_KEY, &bytes))
+}
 const COLORS: [&str; 16] = [
     "white",
     "orange",
@@ -157,7 +176,7 @@ fn passenger(world: World<'_>, position: [f64; 3], carrier: i32) -> Option<(i32,
             position.map(|n| n - 2.0),
             position.map(|n| n + 2.0),
             carrier,
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .find_map(|id| {
@@ -174,6 +193,25 @@ fn passenger(world: World<'_>, position: [f64; 3], carrier: i32) -> Option<(i32,
                 })
                 .flatten()
         })
+}
+
+/// Capture the identity of an actual non-player passenger and its physical seat carrier.
+pub(crate) fn mounted_mob(world: World<'_>, pos: Pos) -> Option<([u8; 16], [u8; 16])> {
+    let entities = ENTITIES.get()?;
+    let mobs = moddedmc_api::mobs::require().ok()?;
+    let position = position(pos);
+    let carrier = carrier_at(world, position, 0.1)?;
+    let (rider, is_player) = passenger(world, position, carrier)?;
+    if is_player {
+        return None;
+    }
+    let rider = entities.with_entity(world, rider, |entity| mobs.uuid(entity))??;
+    let carrier = entities.with_entity(world, carrier, |entity| {
+        (!is_train_carrier(entity))
+            .then(|| mobs.uuid(entity))
+            .flatten()
+    })??;
+    Some((rider, carrier))
 }
 
 pub(crate) fn occupied(world: World<'_>, pos: Pos) -> bool {
@@ -347,6 +385,10 @@ pub fn event(world: World<'_>, ids: &StateIds, event: &ContentEvent) {
         && let Some(carrier) = carrier_at(world, position(event.position), 0.1)
         && let Some(entities) = ENTITIES.get()
     {
-        entities.with_entity(world, carrier, |seat| seat.discard());
+        entities.with_entity(world, carrier, |seat| {
+            if !is_train_carrier(seat) {
+                seat.discard();
+            }
+        });
     }
 }

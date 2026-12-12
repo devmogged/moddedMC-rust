@@ -11,6 +11,7 @@ Run from the repo root:
   python scripts/port-progress.py [out.svg] [--js site/coverage.js]   (default target/progress.svg)
   python scripts/port-progress.py --private   refreshes docs/private-coverage.json from the private
                                               branches (needs the `private` remote); CI reads that file.
+  python scripts/port-progress.py --check-releases [crate or slug ...] [--json]   metadata only
 The Pages workflow runs it hourly for the progress site.
 """
 import datetime
@@ -26,7 +27,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 # BACKLOG name, Modrinth slug (None when not on Modrinth),
-# release number or Modrinth version ID from docs/BUJA.md (None: latest), mod id, crate
+# ported release number or Modrinth version ID (None: latest), mod id, crate
 PORTS = [
     ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", "alexscaves"),
     ("Alex's Mobs", "alexs-mobs", "1.22.9", "alexsmobs", "alexs-mobs"),
@@ -48,7 +49,7 @@ PORTS = [
     ("Farmer's Delight", "farmers-delight", "1.21.1-1.3.4", "farmersdelight", "farmersdelight"),
     ("L_Ender's Cataclysm", "l_enders-cataclysm", "3.33", "cataclysm", None),
     ("Legendary Monsters", "legendary-monsters", "2.2.4", "legendary_monsters", "legendary-monsters"),
-    ("Lootr", "lootr", "1.24.41.124", "lootr", "lootr"),
+    ("Lootr", "lootr", "1.25.42.124", "lootr", "lootr"),
     ("Musket Mod", "musket-mod", "1.5.4", "musketmod", "musketmod"),
     ("Nature's Compass", "natures-compass", "26.3-3.3.1-neoforge", "naturescompass", "compasses"),
     ("Polymorph", "polymorph", "1.1.0+1.21.1", "polymorph", "polymorph"),
@@ -58,7 +59,7 @@ PORTS = [
     ("Siege Weapons", "siegeweapons", "0.2.5", "siegeweapons", "siege-weapons"),
     ("Simple Storage Network", "simple-storage-network", "26.1.2-1.13.2", "storagenetwork", "storagenetwork"),
     ("Small Ships", "small-ships", "2.0.2-fabric-1.20.1", "smallships", "small-ships"),
-    ("Sophisticated Backpacks", "sophisticated-backpacks", None, "sophisticatedbackpacks", "sophisticated-backpacks"),
+    ("Sophisticated Backpacks", "sophisticated-backpacks", "26.3-3.26.23.2266", "sophisticatedbackpacks", "sophisticated-backpacks"),
     ("Sophisticated Storage", "sophisticated-storage", "26.3-1.5.137.2257", "sophisticatedstorage", "sophisticated-storage"),
     ("Steam 'n' Rails", "create-steam-n-rails", "1.7.3+forge-mc1.20.1", "railways", "railways"),
     ("Waystones", "waystones", "26.3.0.4+neoforge-26.3", "waystones", None),
@@ -126,21 +127,98 @@ NON_REGISTRY_TRANSLATIONS = {
 }
 
 
-def jar_for(slug, version):
-    def get(url):
-        with TemporaryDirectory() as directory:
-            output = Path(directory, "download")
-            subprocess.run([
-                "curl", "--ipv4", "--fail", "--silent", "--show-error", "--location",
-                "--connect-timeout", "15", "--max-time", "180",
-                "--retry", "2", "--retry-all-errors", "--user-agent", "moddedmc-port-progress",
-                "--output", str(output), url,
-            ], check=True)
-            return output.read_bytes()
+def get(url):
+    with TemporaryDirectory() as directory:
+        output = Path(directory, "download")
+        subprocess.run([
+            "curl", "--ipv4", "--fail", "--silent", "--show-error", "--location",
+            "--connect-timeout", "15", "--max-time", "180",
+            "--retry", "2", "--retry-all-errors", "--user-agent", "moddedmc-port-progress",
+            "--output", str(output), url,
+        ], check=True)
+        return output.read_bytes()
 
-    versions = json.loads(get(f"https://api.modrinth.com/v2/project/{slug}/version"))
+
+def project_versions(slug):
+    return json.loads(get(f"https://api.modrinth.com/v2/project/{slug}/version"))
+
+
+def primary_file(version):
+    files = version["files"]
+    return next((f for f in files if f["primary"]), files[0])
+
+
+def release_status(slug, pin, versions):
+    # Modrinth version numbers can repeat across loaders. Only IDs identify a build.
+    stable = [v for v in versions if v["version_type"] == "release" and v["status"] == "listed"]
+    if not stable:
+        return {"status": "no-stable-release"}
+    latest = max(stable, key=lambda v: datetime.datetime.fromisoformat(v["date_published"].replace("Z", "+00:00")))
+    matched = [v for v in versions if pin == v["id"]]
+    if not matched:
+        matched = [v for v in versions if pin == v["version_number"]]
+    matches = [{"id": v["id"], "loaders": v["loaders"], "minecraft": v["game_versions"]} for v in matched]
+    if pin is None:
+        status = "unpinned"
+    elif not matches:
+        status = "missing-pin"
+    elif latest["id"] not in {v["id"] for v in matched}:
+        status = "different"
+    elif len(matches) > 1:
+        status = "ambiguous-pin"
+    else:
+        status = "current"
+    file = primary_file(latest)
+    return {"status": status, "matches": matches, "id": latest["id"], "version": latest["version_number"],
+            "published": latest["date_published"], "loaders": latest["loaders"], "minecraft": latest["game_versions"],
+            "url": f"https://modrinth.com/mod/{slug}/version/{latest['id']}",
+            "filename": file["filename"], "sha512": file["hashes"]["sha512"]}
+
+
+def check_releases(args):
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="port-progress.py --check-releases",
+                                     description="Compare progress pins with listed stable Modrinth releases.")
+    parser.add_argument("ports", nargs="*", help="crate or Modrinth slug (default: all)")
+    parser.add_argument("--json", action="store_true")
+    options = parser.parse_args(args)
+    wanted = set(options.ports)
+    unknown = wanted - {key for _, slug, _, _, crate in PORTS for key in (slug, crate)}
+    if unknown:
+        parser.error("unknown crate or slug: " + ", ".join(sorted(unknown)))
+
+    rows = []
+    for name, slug, pin, _, crate in PORTS:
+        if wanted and slug not in wanted and crate not in wanted:
+            continue
+        row = {"name": name, "slug": slug, "crate": crate, "pin": pin}
+        if not slug:
+            row["status"] = "manual"
+        else:
+            try:
+                row.update(release_status(slug, pin, project_versions(slug)))
+            except (OSError, subprocess.CalledProcessError, ValueError, TypeError, KeyError, IndexError) as error:
+                row.update(status="error", error=str(error))
+        rows.append(row)
+        if not options.json:
+            summary = f"{slug or crate}: {row['status']} (pin {pin or '-'})"
+            if "id" in row:
+                summary += (f"  {row['version']}  {','.join(row['loaders'])}  MC {','.join(row['minecraft'])}"
+                            f"  {row['url']}")
+            print(summary + ("  " + row["error"] if "error" in row else ""), flush=True)
+            if len(row.get("matches", [])) > 1:
+                for match in row["matches"]:
+                    print(f"  {match['id']}  {','.join(match['loaders'])}  MC {','.join(match['minecraft'])}")
+    if options.json:
+        print(json.dumps(rows, indent=2))
+    return int(any(row["status"] == "error" for row in rows))
+
+
+def jar_for(slug, version):
+    versions = project_versions(slug)
     v = next((v for v in versions if version in (v["id"], v["version_number"])), versions[0])
-    f = next((f for f in v["files"] if f["primary"]), v["files"][0])
+    f = primary_file(v)
     path = JARS / f["filename"]
     if not path.exists():
         JARS.mkdir(parents=True, exist_ok=True)
@@ -401,6 +479,9 @@ def svg(ports):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if "--check-releases" in args:
+        args.remove("--check-releases")
+        sys.exit(check_releases(args))
     if "--private" in args:
         measure_private()
         sys.exit()

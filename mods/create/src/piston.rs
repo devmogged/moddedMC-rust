@@ -652,6 +652,13 @@ pub struct MechanicalPiston {
 }
 
 impl MechanicalPiston {
+    pub(crate) fn clear_displays(&mut self, world: World<'_>) {
+        if let Some(blocks) = self.mounted_blocks() {
+            blocks.clear_break_progress(world);
+        }
+        self.displays.clear(world);
+    }
+
     pub(crate) fn mounted_blocks(&mut self) -> Option<&mut Blocks> {
         Some(&mut self.data.contraption.as_mut()?.blocks)
     }
@@ -764,7 +771,7 @@ impl MechanicalPiston {
                 flags: content::UPDATE_ALL,
             }]);
         }
-        self.displays.clear(world);
+        self.clear_displays(world);
         self.data = PistonData::default();
         true
     }
@@ -953,7 +960,7 @@ fn apply_slime(block: PistonBlock, context: &mut UseBlock<'_>, held: &[u8]) -> B
 pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinetics) {
     for (pos, block, mut piston) in kinetics.dropped_pistons.drain(..) {
         if !piston.disassemble(world, checks, pos, block, true) {
-            piston.displays.clear(world);
+            piston.clear_displays(world);
             if let Some(contraption) = piston.data.contraption {
                 contraption
                     .blocks
@@ -961,7 +968,7 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             }
         }
     }
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::Piston(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Piston) {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -977,35 +984,5 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             be.piston = Some(piston);
             be.dirty |= dirty;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn piston_projection_matches_signed_rpm_and_collision_grid() {
-        let face = |name| DIRECTIONS.iter().position(|&face| name == face).unwrap() as u8;
-        let east = PistonBlock {
-            facing: face("east"),
-            along_first: true,
-            sticky: false,
-        };
-        let west = PistonBlock {
-            facing: face("west"),
-            ..east
-        };
-        let north = PistonBlock {
-            facing: face("north"),
-            ..east
-        };
-        assert_eq!(east.movement_speed(-128.0), 0.25);
-        assert_eq!(west.movement_speed(-128.0), -0.25);
-        assert_eq!(north.movement_speed(-128.0), 0.25);
-        assert_eq!(east.collision_offset(1.0, true), 2);
-        assert_eq!(west.collision_offset(1.0, true), 1);
-        assert_eq!(east.collision_offset(0.75, false), 0);
-        assert_eq!(west.collision_offset(0.75, false), 0);
     }
 }

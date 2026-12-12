@@ -59,7 +59,8 @@ pub(crate) fn render(
                 slots[projected] = Some(fastnbt::to_bytes(sample).ok()?);
             }
         }
-        let (item, mode) = if filters::flag(filter, "filter_by_storage") {
+        let policy = filters::FilterKind::Contents.resolve(filter);
+        let (item, mode) = if policy.list == filters::ListMode::Storage {
             (
                 "minecraft:chest",
                 if row == 0 {
@@ -68,18 +69,17 @@ pub(crate) fn render(
                     "Match Destination Contents"
                 },
             )
-        } else if filters::flag(filter, "is_allow_list") {
+        } else if policy.list == filters::ListMode::Allow {
             ("minecraft:lime_dye", "Allow List")
         } else {
             ("minecraft:red_dye", "Block List")
         };
         slots[row + 5] = Some(control_stack(item, &format!("{title} {mode}"))?);
         if hopper.is_advanced() {
-            let primary = filters::string(filter, "primary_match", "item");
-            let primary = if primary == "mod" {
-                "Match Mod"
-            } else {
-                "Match Item"
+            let primary = match policy.primary {
+                filters::Primary::Mod => "Match Mod",
+                filters::Primary::Tags => "Match Tags",
+                filters::Primary::Item => "Match Item",
             };
             slots[row + 6] = Some(control_stack(
                 "minecraft:comparator",
@@ -202,15 +202,15 @@ pub(crate) fn change(
     let filter = filters::make_compound(settings, key)?;
     let index = slot % ROW;
     match index {
-        5 => {
-            let storage = filters::flag(filter, "filter_by_storage");
-            let allow = filters::flag(filter, "is_allow_list");
-            filter.insert("filter_by_storage".into(), flag(!allow && !storage));
-            filter.insert("is_allow_list".into(), flag(storage));
-        }
+        5 => filters::FilterKind::Contents
+            .resolve(filter)
+            .cycle_list(filter),
         6 if hopper.is_advanced() => {
-            let primary = filters::string(filter, "primary_match", "item");
-            let next = if primary == "mod" { "item" } else { "mod" };
+            let next = if filters::Primary::read(filter) == filters::Primary::Item {
+                "mod"
+            } else {
+                "item"
+            };
             filter.insert("primary_match".into(), Value::String(next.into()));
         }
         7 | 8 if hopper.is_advanced() => {

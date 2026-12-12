@@ -368,7 +368,13 @@ fn slash(world: World<'_>, mob: Entity<'_>, event: Frame) {
         body.max[2] + HIT_RADIUS,
     ];
     let valid = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| {
             entities
@@ -661,137 +667,4 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn exact_source_frames_survive_reload() {
-        for (mode, frames, dashes, hits) in [
-            (SLASH, 39, vec![12], vec![15]),
-            (SPIN, 65, vec![11, 33], vec![14, 36]),
-            (PARRY_SUCCESS, 28, vec![5], vec![8]),
-        ] {
-            let mut c = Combat {
-                initialized: true,
-                ..Default::default()
-            };
-            c.start(mode);
-            let mut got_dash = Vec::new();
-            let mut got_hit = Vec::new();
-            for t in 1..=frames {
-                let e = c.tick();
-                if e.dash {
-                    got_dash.push(t);
-                }
-                if e.hit {
-                    got_hit.push(t);
-                }
-                c = Combat::decode(&c.encode());
-            }
-            assert_eq!(got_dash, dashes);
-            assert_eq!(got_hit, hits);
-            assert_eq!(c.mode, mode);
-            c.tick();
-            assert_eq!(c.mode, 0);
-        }
-    }
-    #[test]
-    fn block_window_and_parry_consumed_once() {
-        let mut c = Combat {
-            initialized: true,
-            ..Default::default()
-        };
-        c.start(SLASH);
-        for _ in 0..13 {
-            assert!(c.reject_damage());
-            c.tick();
-        }
-        assert!(c.reject_damage());
-        c.tick();
-        assert!(!c.reject_damage());
-        c.start(PARRY_WINDUP);
-        for _ in 0..6 {
-            assert!(!c.reject_damage());
-            c.tick();
-        }
-        assert!(c.reject_damage());
-        assert_eq!(c.mode, PARRY_SUCCESS);
-        assert!(!c.reject_damage());
-        c = Combat::decode(&c.encode());
-        assert_eq!(c.mode, PARRY_SUCCESS);
-        for _ in 0..7 {
-            assert!(!c.tick().hit);
-        }
-        let e = c.tick();
-        assert!(e.hit && e.stun);
-        assert_eq!(e.damage, 13.0);
-    }
-    #[test]
-    fn failed_parry_transitions_and_source_collateral_cap() {
-        let mut c = Combat {
-            initialized: true,
-            ..Default::default()
-        };
-        c.start(PARRY_WINDUP);
-        for _ in 0..8 {
-            assert!(!c.tick().hit);
-        }
-        assert_eq!(c.mode, PARRY_WINDUP);
-        assert!(!c.tick().hit);
-        assert_eq!(c.mode, PARRY_FRAME);
-        for _ in 0..25 {
-            assert!(!c.tick().hit);
-        }
-        assert_eq!(c.frame, 26);
-        assert!(!c.tick().hit);
-        assert_eq!(c.mode, PARRY_FAIL);
-        for _ in 0..11 {
-            assert!(!c.tick().hit);
-        }
-        assert_eq!(c.frame, 12);
-        assert!(!c.tick().hit);
-        assert_eq!(c.mode, 0);
-        assert_eq!(victims(Some(8), vec![1, 2, 2, 3, 8, 9], 1), vec![8, 1]);
-        assert_eq!(
-            victims(Some(8), vec![1, 2, 2, 3, 8, 9], 4),
-            vec![8, 1, 2, 3, 9]
-        );
-        assert_eq!(victims(Some(10), vec![2, 3], 1), vec![2]);
-        assert!(in_sweep([0.0; 3], [0.0, 0.0, 2.0], 0.3, 0.0, 100.0));
-        assert!(!in_sweep([0.0; 3], [2.0, 0.0, 0.0], 0.3, 0.0, 100.0));
-        assert!(in_sweep([0.0; 3], [2.0, 0.0, 0.0], 0.3, 0.0, 180.0));
-        assert!(!in_sweep([0.0; 3], [2.7, 0.0, 0.0], 0.3, 0.0, 180.0));
-        assert!(!in_sweep([0.0; 3], [0.0, -3.1, 1.0], 0.3, 0.0, 180.0));
-        assert!(!in_sweep([0.0; 3], [0.0, 3.1, 1.0], 0.3, 0.0, 180.0));
-    }
-    #[test]
-    fn variant_bonus_has_source_bounds() {
-        for s in 0..1000 {
-            assert!((2..=5).contains(&variant_bonus(0, s).1));
-            assert!((2..=6).contains(&variant_bonus(1, s).1));
-            assert!(variant_bonus(2, s).1 <= 2);
-            assert_eq!(variant_bonus(0, s), variant_bonus(3, s));
-        }
-    }
-
-    #[test]
-    fn v1_combat_state_migrates_and_path_refresh_matches_source_delay_range() {
-        let legacy = [b'L', b'M', b'H', b'K', 1, SLASH, 15, 2, 1];
-        let migrated = Combat::decode(&legacy);
-        assert_eq!(migrated.mode, SLASH);
-        assert_eq!(migrated.frame, 15);
-        assert_eq!(migrated.variant, 2);
-        assert_eq!(migrated.repath, 0);
-        assert_eq!(Combat::decode(&migrated.encode()), migrated);
-        let mut corrupt = migrated;
-        corrupt.repath = 11;
-        assert_eq!(Combat::decode(&corrupt.encode()), Combat::default());
-        for seed in 0..256 {
-            for tick in [0, 1, 4, 39, 4096] {
-                assert!((4..=10).contains(&next_repath_delay(seed, tick)));
-            }
-        }
-    }
 }

@@ -1,3 +1,5 @@
+use std::{collections::HashSet, sync::OnceLock};
+
 use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
@@ -20,6 +22,82 @@ use crate::{
 const INSTALLED: &str = "UpgradeItems";
 const OMEGA_ITEM: &str = "sophisticatedstorage:stack_upgrade_omega_tier";
 const STACK_PREFIX: &str = "sophisticatedstorage:stack_upgrade_";
+
+/// Absent configuration preserves the release's vanilla bundle and shulker
+/// exclusions. A configured list replaces those defaults, as in Core.
+#[derive(Default)]
+struct StackConfig {
+    excluded: Option<HashSet<String>>,
+}
+
+impl StackConfig {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let Some(entries) = json.as_object()?.get("nonStackableItems") else {
+            return Some(Self::default());
+        };
+        let entries = entries.as_array()?;
+        if entries.is_empty() {
+            return None;
+        }
+        let mut excluded = HashSet::new();
+        for entry in entries {
+            let id = entry.as_str()?;
+            let (namespace, path) = id.split_once(':')?;
+            let valid = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
+            if namespace.is_empty()
+                || path.is_empty()
+                || !namespace.bytes().all(valid)
+                || !path.bytes().all(|b| valid(b) || b == b'/')
+            {
+                return None;
+            }
+            excluded.insert(id.to_owned());
+        }
+        Some(Self {
+            excluded: Some(excluded),
+        })
+    }
+
+    fn excludes(&self, id: &str) -> bool {
+        self.excluded
+            .as_ref()
+            .map_or_else(|| default_excluded(id), |excluded| excluded.contains(id))
+    }
+}
+
+fn default_excluded(id: &str) -> bool {
+    matches!(id, "minecraft:bundle" | "minecraft:shulker_box")
+        || id
+            .strip_prefix("minecraft:")
+            .and_then(|path| path.strip_suffix("_shulker_box"))
+            .is_some_and(|color| crate::shulkers::COLORS.contains(&color))
+}
+
+static CONFIG: OnceLock<StackConfig> = OnceLock::new();
+
+pub(crate) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("stack.json")) {
+            Ok(bytes) => StackConfig::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid stack.json; using release defaults");
+                StackConfig::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => StackConfig::default(),
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read stack.json; using release defaults");
+                StackConfig::default()
+            }
+        },
+    );
+}
+
+pub(crate) fn excluded(id: &str) -> bool {
+    CONFIG
+        .get()
+        .map_or_else(|| default_excluded(id), |config| config.excludes(id))
+}
+
 type Upgrade = (&'static str, &'static str, &'static str, f64);
 const STACK_TIERS: &[Upgrade] = &[
     (
@@ -316,7 +394,12 @@ pub(crate) fn change_menu<'a>(
         None => Some(None),
     };
     let before = before.map(decode).collect::<Option<Vec<_>>>()?;
-    if before != read_slots(inventory.entity_data(), storage.upgrade_slots)? {
+    if before
+        != read_slots(
+            inventory.entity_data(),
+            crate::upgrade_slots::count(storage, inventory.entity_data()),
+        )?
+    {
         return None;
     }
     let after = after.map(decode).collect::<Option<Vec<_>>>()?;
@@ -343,6 +426,7 @@ pub(crate) fn change_menu<'a>(
     {
         return None;
     }
+    crate::upgrade_slots::remember(storage, inventory.entity_data_mut());
     write_slots(inventory.entity_data_mut(), after);
     Some(())
 }
@@ -352,10 +436,7 @@ pub(crate) fn apply(
     storage: &Storage,
     snapshot: &EntitySnapshot,
 ) -> Option<BlockUseResult> {
-    if !event.with_item
-        || storage.upgrade_slots == 0
-        || event.face != Direction::read(event.state)?.front
-    {
+    if !event.with_item || event.face != Direction::read(event.state)?.front {
         return None;
     }
     let hand = event.stack.read()?;
@@ -372,7 +453,10 @@ pub(crate) fn apply(
     stack.insert("count".into(), Value::Int(1));
     let success = || {
         let mut inventory = container.inventory()?;
-        let mut upgrades = read_slots(inventory.entity_data(), storage.upgrade_slots)?;
+        let mut upgrades = read_slots(
+            inventory.entity_data(),
+            crate::upgrade_slots::count(storage, inventory.entity_data()),
+        )?;
         let available = upgrades.iter().filter(|slot| slot.is_none()).count();
         let available = available.min(crate::upgrade_limits::remaining(
             crate::upgrade_limits::storage_type(storage),
@@ -408,6 +492,7 @@ pub(crate) fn apply(
             return Some(false);
         }
         let consume = applied as i32;
+        crate::upgrade_slots::remember(storage, inventory.entity_data_mut());
         write_slots(inventory.entity_data_mut(), upgrades);
         let remainder = crate::limited::remainder(&hand, count - consume)?;
         if container.other.is_none() {
@@ -462,7 +547,10 @@ pub(crate) fn drop_installed(
     inventory: &Inventory,
 ) {
     let Some(api) = API.get() else { return };
-    let Some(upgrades) = read_slots(inventory.entity_data(), storage.upgrade_slots) else {
+    let Some(upgrades) = read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(storage, inventory.entity_data()),
+    ) else {
         return;
     };
     for stack in upgrades.iter().flatten() {

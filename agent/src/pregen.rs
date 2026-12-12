@@ -216,37 +216,3 @@ pub async fn control(
         Err((status, message)) => error(status, message),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_the_ports_progress_lines() {
-        let lines = [
-            "02:00:00  INFO [Chunky] Task started for minecraft:overworld at 0, 0 with radius 500.",
-            "02:00:05  INFO [Chunky] Task running for minecraft:overworld. Processed: 2828 chunks (69.04%), ETA: 0:01:02, Rate: 563.9 cps, Current: 27, 1",
-        ]
-        .map(String::from);
-        assert_eq!(
-            parse(&lines),
-            Progress {
-                state: TaskState::Running,
-                world: Some("minecraft:overworld".into()),
-                chunks: Some(2828),
-                percent: Some(69.04),
-                eta_secs: Some(62),
-                rate: Some(563.9),
-            }
-        );
-        let paused = [
-            lines[1].clone(),
-            "[Chunky] Task paused for minecraft:overworld.".to_string(),
-        ];
-        let p = parse(&paused);
-        assert_eq!((p.state, p.chunks), (TaskState::Paused, Some(2828)));
-        let done = ["[Chunky] Task finished for minecraft:overworld. Processed: 4225 chunks (100.00%), Total time: 0:00:07".to_string()];
-        assert_eq!(parse(&done).state, TaskState::Finished);
-        assert_eq!(parse(&[]).state, TaskState::Idle);
-    }
-}

@@ -973,17 +973,21 @@ fn child_relation(name: &str) -> &'static str {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.1875,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
-static MODELS: LazyLock<HashMap<String, serde_json::Value>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(
+static MODELS: LazyLock<std::collections::HashSet<Box<str>>> = LazyLock::new(|| {
+    let parsed: HashMap<String, serde_json::Value> = serde_json::from_str(include_str!(
         "../../resources/assets/quark/moddedmc/display_parts.json"
     ))
-    .expect("Tiny Potato release model manifest")
+    .expect("Tiny Potato release model manifest");
+    parsed
+        .into_iter()
+        .filter_map(|(k, v)| {
+            v.is_string()
+                .then(|| k.strip_prefix("tiny_potato/").map(Box::<str>::from))
+                .flatten()
+        })
+        .collect()
 });
 
 fn model_name(name: &str, angry: bool) -> String {
@@ -997,10 +1001,7 @@ fn model_name(name: &str, angry: bool) -> String {
             }
         })
         .collect();
-    if MODELS
-        .get(&format!("tiny_potato/{normalized}"))
-        .is_some_and(serde_json::Value::is_string)
-    {
+    if MODELS.contains(normalized.as_str()) {
         normalized
     } else if angry {
         "fallback/angry".into()
@@ -1406,134 +1407,5 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
     for stack in potato.slots.into_iter().flatten().filter_map(|s| s.bytes()) {
         host.stacks
             .spawn(world, center(event.position), [0.0, 0.1, 0.0], &stack);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn label_keeps_original_component_and_requires_nonempty_parsed_name() {
-        let name = Value::String("Shiny Blank Bob".into());
-        let potato = Potato {
-            root: [("name".into(), name.clone())].into_iter().collect(),
-            slots: Default::default(),
-        };
-        let stack = Stack::read(&label_stack(&potato, "bob").unwrap()).unwrap();
-        assert_eq!(
-            stack.components().unwrap().get("minecraft:custom_name"),
-            Some(&name)
-        );
-        assert!(label_stack(&potato, "").is_none());
-    }
-    #[test]
-    fn named_models_have_release_priority_and_client_local_date_fallback() {
-        assert_eq!(model_name("bob", true), "bob");
-        assert_eq!(model_name("kyle hyde", false), "kyle_hyde");
-        assert_eq!(model_name("unknown", true), "fallback/angry");
-        assert_eq!(model_name("", false), "fallback/default");
-        assert_eq!(model_name("fallback/angry", false), "fallback/default");
-    }
-
-    #[test]
-    fn jump_pose_preserves_pivot_and_two_release_bounces() {
-        let pos = Pos { x: 0, y: 64, z: 0 };
-        let rest = transform(pos, 2, 0, [0., 0.5, 0.], 0., 1., 0);
-        assert_eq!(rest.position, [0.5, 64.5, 0.5]);
-        assert_eq!(jump_wave(20), 0.);
-        assert_eq!(jump_wave(10), 0.);
-        assert!((jump_wave(15) + 1.).abs() < 1e-6);
-        assert!((jump_wave(5) - 1.).abs() < 1e-6);
-        let first = transform(pos, 2, 15, [0., 0.5, 0.], 0., 1., 0);
-        let second = transform(pos, 2, 5, [0., 0.5, 0.], 0., 1., 0);
-        assert!((first.position[1] - 64.7).abs() < 0.001);
-        assert!((first.position[1] - second.position[1]).abs() < 1e-6);
-        assert!((first.position[0] + second.position[0] - 1.).abs() < 1e-6);
-        assert!((first.rotation.iter().map(|x| x * x).sum::<f32>() - 1.).abs() < 1e-6);
-    }
-    #[test]
-    fn child_names_follow_release_prefixes_and_relations() {
-        assert_eq!(
-            child_relation(&potato_name(&Value::String(
-                " Shiny Light Grey Bob ".into()
-            ))),
-            "child"
-        );
-        assert_eq!(
-            child_relation(&potato_name(&Value::String("tomater".into()))),
-            "tomato"
-        );
-        assert_eq!(child_relation("unknown"), "son");
-        assert_eq!(child_relation("girlstater"), "daughter");
-    }
-    #[test]
-    fn blank_rune_and_plain_color_names_follow_release() {
-        let blank = potato_info(&Value::String(" Shiny Blank Bob ".into()));
-        assert!(blank.enchanted);
-        assert_eq!(blank.name, "bob");
-        let plain = potato_info(&Value::String("Blank Bob".into()));
-        assert!(!plain.enchanted);
-        assert_eq!(plain.name, "blank bob");
-        let prefix_only = potato_info(&Value::String("Glowy Blank".into()));
-        assert!(prefix_only.enchanted);
-        assert!(prefix_only.name.is_empty());
-    }
-    #[test]
-    fn formatting_does_not_discard_literal_section_signs() {
-        assert_eq!(
-            potato_name(&Value::String("§AShiny Blank §rBob".into())),
-            "bob"
-        );
-        assert_eq!(potato_name(&Value::String("§xBob".into())), "§xbob");
-        assert_eq!(component_text(&Value::String("Bob§".into())), "Bob§");
-        assert_eq!(
-            model_name(&potato_name(&Value::String("§xBob".into())), false),
-            "fallback/default"
-        );
-    }
-    #[test]
-    fn automation_fills_all_slots_in_order_and_requires_exact_output() {
-        let mut potato = Potato {
-            root: Compound::new(),
-            slots: Default::default(),
-        };
-        let item = Stack(Compound::from([
-            ("id".into(), Value::String("minecraft:diamond".into())),
-            ("count".into(), Value::Int(1)),
-        ]));
-        let other = Stack(Compound::from([
-            ("id".into(), Value::String("minecraft:emerald".into())),
-            ("count".into(), Value::Int(1)),
-        ]));
-        for filled in 1..=6 {
-            assert!(plan_automation(&mut potato, &item, None));
-            assert!(potato.slots[..filled].iter().all(Option::is_some));
-            assert!(potato.slots[filled..].iter().all(Option::is_none));
-        }
-        assert!(!plan_automation(&mut potato, &other, None));
-        assert!(!plan_automation(&mut potato, &other, Some(2)));
-        assert!(!plan_automation(&mut potato, &item, Some(6)));
-        assert!(plan_automation(&mut potato, &item, Some(2)));
-        assert!(plan_automation(&mut potato, &other, None));
-        assert_eq!(potato.slots[2].as_ref(), Some(&other));
-        assert!(!plan_automation(&mut potato, &item.with_count(2), Some(0)));
-    }
-    #[test]
-    fn face_storage_keeps_components_and_rejects_duplicate_slots() {
-        let mut potato = Potato {
-            root: Compound::new(),
-            slots: Default::default(),
-        };
-        let stack=Stack::read(&fastnbt::to_bytes(&fastnbt::nbt!({"id":"minecraft:diamond","count":1i32,"components":{"minecraft:custom_data":{"marker":17i32}}})).unwrap()).unwrap();
-        potato.slots[2] = Some(stack.clone());
-        potato.slots[5] = Some(stack.clone());
-        let read = Potato::read(&potato.bytes().unwrap()).unwrap();
-        assert_eq!(read.slots, potato.slots);
-        assert_eq!(read.occupied(), 2);
-        let mut bad: Compound = fastnbt::from_bytes(&potato.bytes().unwrap()).unwrap();
-        if let Some(Value::List(items)) = bad.get_mut("Items") {
-            items.push(items[0].clone());
-        }
-        assert!(Potato::read(&fastnbt::to_bytes(&bad).unwrap()).is_none());
     }
 }

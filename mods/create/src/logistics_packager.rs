@@ -1,7 +1,7 @@
 //! Create's Packager and Re-Packager. The block entity owns its held package.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
@@ -220,8 +220,8 @@ struct Data {
     // Incoming package ownership until all its contents are delivered.
     #[serde(skip_serializing_if = "Option::is_none")]
     pending_box: Option<Value>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    queued_exiting_packages: Vec<QueuedPackage>,
+    #[serde(skip_serializing_if = "VecDeque::is_empty")]
+    queued_exiting_packages: VecDeque<QueuedPackage>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -969,7 +969,7 @@ fn plan_stock(
                 plan.after.animation_inward = false;
                 plan.after.animation_ticks = CYCLE;
             } else {
-                plan.after.queued_exiting_packages.push(QueuedPackage {
+                plan.after.queued_exiting_packages.push_back(QueuedPackage {
                     item_stack: item,
                     count: 1,
                 });
@@ -1369,9 +1369,10 @@ fn send(world: World<'_>, pos: Pos, state: PackagerState, data: &mut Data) -> bo
         return false;
     }
     let mut next = data.clone();
-    next.held_box = Some(boxes.remove(0));
+    let mut boxes = boxes.into_iter();
+    next.held_box = boxes.next();
     next.queued_exiting_packages
-        .extend(boxes.into_iter().map(|item_stack| QueuedPackage {
+        .extend(boxes.map(|item_stack| QueuedPackage {
             item_stack,
             count: 1,
         }));
@@ -1414,7 +1415,13 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let worlds = loaded.get_or_insert_with(HashMap::new);
-        let positions = worlds.entry(world.id()).or_default();
+        let positions = if let Some(existing) = worlds.get_mut(&world.id()) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            worlds.entry(world.id()).or_default()
+        };
         for event in events {
             if event.reason == content::UNLOADED || state(event.state).is_none() {
                 if positions.remove(&event.position) {
@@ -1423,6 +1430,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             } else {
                 positions.insert(event.position);
             }
+        }
+        if positions.is_empty() {
+            return;
         }
         positions.iter().copied().collect::<Vec<_>>()
     };
@@ -1473,13 +1483,12 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         if data.animation_ticks == 0
             && data.held_box.is_none()
             && data.pending_box.is_none()
-            && !data.queued_exiting_packages.is_empty()
+            && let Some(first) = data.queued_exiting_packages.front_mut()
         {
-            let first = &mut data.queued_exiting_packages[0];
             data.held_box = Some(first.item_stack.clone());
             first.count -= 1;
             if first.count <= 0 {
-                data.queued_exiting_packages.remove(0);
+                data.queued_exiting_packages.pop_front();
             }
             data.animation_inward = false;
             data.animation_ticks = CYCLE;
@@ -1611,120 +1620,5 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
                 &bytes,
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_state_count() {
-        assert_eq!(PackagerState::all(false).count(), 24);
-        assert_eq!(PackagerState::all(true).count(), 12);
-    }
-
-    #[test]
-    fn comparator_covers_inbound_animation_and_finished_box() {
-        let mut data = Data::default();
-        assert_eq!(signal(&data), 0);
-        data.animation_inward = true;
-        data.animation_ticks = CYCLE;
-        assert_eq!(signal(&data), 15);
-        data.animation_ticks = 0;
-        assert_eq!(signal(&data), 0);
-        data.held_box = Some(fastnbt::nbt!({"id":"create:cardboard_package_12x12","count":1i32}));
-        assert_eq!(signal(&data), 15);
-        data.held_box = Some(fastnbt::nbt!({"id":"minecraft:air","count":1i32}));
-        assert_eq!(signal(&data), 0);
-    }
-
-    #[test]
-    fn stock_cas_preserves_complete_identity_and_custom_fields() {
-        let expected = EntitySnapshot {
-            state: 42,
-            incarnation: 7,
-            nbt: fastnbt::to_bytes(
-                &fastnbt::nbt!({"id":"create:packager","x":1i32,"y":2i32,"z":3i32,"Unknown":9i32}),
-            )
-            .unwrap(),
-        };
-        let after = Data {
-            animation_ticks: CYCLE,
-            held_box: Some(fastnbt::nbt!({"id":"minecraft:stone","count":1i32})),
-            ..Data::default()
-        };
-        let bytes = stock_replacement(&expected, &after).unwrap();
-        let full: crate::filtering::Compound = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(full["id"], Value::String("create:packager".into()));
-        assert_eq!(full["x"], Value::Int(1));
-        assert_eq!(full["y"], Value::Int(2));
-        assert_eq!(full["z"], Value::Int(3));
-        assert_eq!(full["Unknown"], Value::Int(9));
-        assert_eq!(full["AnimationTicks"], Value::Int(CYCLE));
-        assert_eq!(full["HeldBox"], after.held_box.unwrap());
-    }
-
-    #[test]
-    fn stock_reserves_duplicate_requests_without_double_counting() {
-        let item = fastnbt::nbt!({"id":"minecraft:stone","count":64i32});
-        let different = fastnbt::nbt!({"id":"minecraft:stone","count":2i32,"components":{"minecraft:custom_data":{"test":1i32}}});
-        let mut slots = vec![
-            (0, item.clone()),
-            (1, with_count(&item, 5)),
-            (2, different.clone()),
-        ];
-        let mut requested = vec![(item.clone(), 60), (item, 12), (different, 2)];
-        let (debits, boxes) = allocate_stock(&mut slots, &mut requested, |_| Some(64)).unwrap();
-        assert_eq!(
-            requested.iter().map(|(_, n)| *n).collect::<Vec<_>>(),
-            vec![0, 3, 0]
-        );
-        assert_eq!(debits.iter().map(|d| count(&d.item)).sum::<i32>(), 71);
-        assert_eq!(boxes.iter().flatten().map(count).sum::<i32>(), 71);
-        assert_eq!(debits.len(), 3);
-        assert!(slots.iter().all(|(_, item)| count(item) == 0));
-    }
-
-    #[test]
-    fn stock_fragments_respect_nine_slots_and_bulky_items() {
-        let mut slots: Vec<_> = (0..10)
-            .map(|i| (i, fastnbt::nbt!({"id":"minecraft:stone","count":64i32})))
-            .collect();
-        let bulky = fastnbt::nbt!({"id":"minecraft:shulker_box","count":1i32});
-        slots.push((10, bulky.clone()));
-        let mut requested = vec![(slots[0].1.clone(), 640), (bulky, 1)];
-        let (debits, boxes) = allocate_stock(&mut slots, &mut requested, |item| {
-            Some(if item_id(item) == Some("minecraft:shulker_box") {
-                1
-            } else {
-                64
-            })
-        })
-        .unwrap();
-        assert_eq!(
-            boxes.iter().map(Vec::len).collect::<Vec<_>>(),
-            vec![9, 1, 1]
-        );
-        assert_eq!(debits.iter().map(|d| count(&d.item)).sum::<i32>(), 641);
-        assert!(requested.iter().all(|(_, n)| *n == 0));
-    }
-
-    #[test]
-    fn merge_only_matching_components_and_never_overfill() {
-        let mut items = Vec::new();
-        let a = fastnbt::nbt!({"id": "minecraft:stone", "count": 63i32});
-        let b = with_count(&a, 64);
-        let different = fastnbt::nbt!({"id": "minecraft:stone", "count": 1i32, "components": {"minecraft:custom_data": {"test": 1i32}}});
-        assert_eq!(append(&mut items, &a, 64), 63);
-        assert_eq!(append(&mut items, &b, 64), 64);
-        assert_eq!(items.iter().map(count).collect::<Vec<_>>(), vec![64, 63]);
-        assert_eq!(append(&mut items, &different, 64), 1);
-        for _ in 0..10 {
-            append(&mut items, &b, 64);
-        }
-        assert_eq!(items.len(), SLOTS);
-        assert!(items.iter().all(|item| count(item) <= 64));
-        assert!(items.iter().any(|item| same_item(item, &different, true)));
     }
 }

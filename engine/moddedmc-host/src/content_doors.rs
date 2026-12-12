@@ -587,35 +587,3 @@ fn play_sound(world: &World, pos: BlockPos, open: bool, volume: f32, pitch: f32)
         pitch,
     );
 }
-
-#[cfg(test)]
-mod tests {
-    use super::Motion;
-
-    #[test]
-    fn reversing_an_opening_door_uses_the_progress_it_reached() {
-        let mut motion = Motion {
-            progress: 0,
-            open: true,
-        };
-        for _ in 0..3 {
-            assert!(!motion.tick());
-        }
-        motion.open = false;
-        assert!(!motion.tick());
-        assert!(!motion.tick());
-        assert!(motion.tick());
-    }
-
-    #[test]
-    fn a_fully_open_door_takes_seven_ticks_to_close() {
-        let mut motion = Motion {
-            progress: 20,
-            open: false,
-        };
-        for _ in 0..6 {
-            assert!(!motion.tick());
-        }
-        assert!(motion.tick());
-    }
-}

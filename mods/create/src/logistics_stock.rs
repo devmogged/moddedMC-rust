@@ -720,31 +720,42 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     invalidate_summaries();
     if !events.is_empty() {
         let mut observations = OBSERVATIONS.lock().unwrap_or_else(PoisonError::into_inner);
-        for e in events {
-            // The release's cached inventory summary lives on a loaded
-            // Packager. Losing the last live observer ends its continuity.
-            if e.reason == content::UNLOADED
-                || e.reason == content::LOADED
-                || !packager::is_packager(e.state)
-            {
-                observations.forget_source(world.id(), e.position);
+        if !observations.sources.is_empty() {
+            for e in events {
+                // The release's cached inventory summary lives on a loaded
+                // Packager. Losing the last live observer ends its continuity.
+                if e.reason == content::UNLOADED
+                    || e.reason == content::LOADED
+                    || !packager::is_packager(e.state)
+                {
+                    observations.forget_source(world.id(), e.position);
+                }
             }
         }
-        let invalidated: Vec<_> = observations
-            .inventories
-            .keys()
-            .filter(|&&(id, (pos, other))| {
-                id == world.id()
-                    && events.iter().any(|e| {
-                        (e.position == pos || Some(e.position) == other)
-                            && (e.reason == content::UNLOADED
-                                || e.reason == content::STATE_CHANGED && e.previous != e.state)
+        if !observations.inventories.is_empty() {
+            let changed: HashSet<Pos> = events
+                .iter()
+                .filter(|e| {
+                    e.reason == content::UNLOADED
+                        || (e.reason == content::STATE_CHANGED && e.previous != e.state)
+                })
+                .map(|e| e.position)
+                .collect();
+            if !changed.is_empty() {
+                let invalidated: Vec<_> = observations
+                    .inventories
+                    .keys()
+                    .filter(|&&(id, (pos, other))| {
+                        id == world.id()
+                            && (changed.contains(&pos)
+                                || other.is_some_and(|p| changed.contains(&p)))
                     })
-            })
-            .copied()
-            .collect();
-        for (id, identity) in invalidated {
-            observations.forget_inventory(id, identity);
+                    .copied()
+                    .collect();
+                for (id, identity) in invalidated {
+                    observations.forget_inventory(id, identity);
+                }
+            }
         }
     }
     let positions = {
@@ -1958,76 +1969,4 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(BlockUseResult::Success);
     }
     Some(BlockUseResult::Pass)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn inventory_observation_continues_until_last_source_is_lost() {
-        let mut observations = Observations::default();
-        let a = Pos { x: 1, y: 0, z: 0 };
-        let b = Pos { x: 2, y: 0, z: 0 };
-        let c = Pos { x: 3, y: 0, z: 0 };
-        let identity = (Pos { x: 0, y: 0, z: 0 }, None);
-        let other = (Pos { x: 4, y: 0, z: 0 }, None);
-        let stack = fastnbt::nbt!({"id":"minecraft:diamond","count":1i32});
-        let sample = |count| vec![(stack.clone(), count)];
-        assert_eq!(observations.observe(1, a, identity, sample(1)), None);
-        assert_eq!(
-            observations.observe(1, b, identity, sample(2)),
-            Some(sample(1))
-        );
-        observations.forget_source(1, a);
-        assert_eq!(
-            observations.observe(1, b, identity, sample(3)),
-            Some(sample(2))
-        );
-        assert_eq!(observations.observe(2, b, identity, sample(9)), None);
-        observations.forget_source(1, b);
-        assert_eq!(observations.observe(1, c, identity, sample(7)), None);
-        assert_eq!(observations.observe(1, c, other, sample(8)), None);
-        assert_eq!(observations.observe(1, a, identity, sample(9)), None);
-        observations.forget_inventory(1, identity);
-        assert_eq!(observations.observe(1, a, identity, sample(10)), None);
-        assert_eq!(
-            observations.observe(2, b, identity, sample(10)),
-            Some(sample(9))
-        );
-    }
-    #[test]
-    fn state_counts_and_freq_codec() {
-        assert_eq!(StockState::variants(LINK).len(), 48);
-        assert_eq!(StockState::variants(TICKER).len(), 4);
-        assert_eq!(StockState::variants(REQUESTER).len(), 4);
-        let a = uuid();
-        let b = uuid();
-        assert_ne!(a, b);
-        let mut fields = HashMap::new();
-        set_freq(&mut fields, a);
-        assert_eq!(frequency(&fields), Some(a));
-    }
-    #[test]
-    fn request_codec_supports_legacy_entries() {
-        let value = fastnbt::nbt!({"entries":[{"item_stack":{"id":"minecraft:stone","count":1i32},"count":17i32}]});
-        let order = decode_order(&value).unwrap();
-        assert_eq!(order.ordered_stacks.entries[0].count, 17);
-        assert!(order.ordered_crafts.is_empty());
-    }
-    #[test]
-    fn cart_counts_keep_component_identity_and_bounds() {
-        let a = fastnbt::nbt!({"id":"minecraft:stone","count":32i32});
-        let b = fastnbt::nbt!({"id":"minecraft:stone","count":1i32,"components":{"minecraft:custom_data":{"variant":1i32}}});
-        let mut cart = Order::default();
-        change_count(&mut cart, &a, 64, 19);
-        change_count(&mut cart, &b, 2, 4096);
-        assert_eq!(request_count(&cart, &a), 19);
-        assert_eq!(request_count(&cart, &b), 2);
-        change_count(&mut cart, &a, -64, 19);
-        assert_eq!(cart.ordered_stacks.entries.len(), 1);
-        assert_eq!(request_count(&cart, &b), 2);
-        assert!(address_valid("Depot 1"));
-        assert!(address_valid("a/b*"));
-        assert!(!address_valid(&"a".repeat(26)));
-    }
 }

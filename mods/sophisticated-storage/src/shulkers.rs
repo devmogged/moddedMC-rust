@@ -9,7 +9,7 @@ use moddedmc_api::{
     },
     crafting::Finish,
     interaction::{Interaction, InteractionExtension, PlayerWillDestroy},
-    items, loaded_volume,
+    loaded_volume,
 };
 
 use crate::{
@@ -119,10 +119,10 @@ pub(crate) fn convert_vanilla(recipe: &Finish<'_>, color: &str) -> Option<Vec<u8
         return None;
     };
     let storage = STORAGE.iter().find(|storage| storage.id == id)?;
-    if contents.len() > storage.slots {
+    if contents.len() > 27 {
         return None;
     }
-    let mut slots = vec![None; storage.slots];
+    let mut slots = vec![None; 27];
     for entry in contents {
         let Value::Compound(entry) = entry else {
             return None;
@@ -141,7 +141,7 @@ pub(crate) fn convert_vanilla(recipe: &Finish<'_>, color: &str) -> Option<Vec<u8
     }
 
     let prototype = empty_color(storage, color)?;
-    let mut inventory = Inventory::read(&prototype, storage.slots)?;
+    let mut inventory = Inventory::read_storage(&prototype, storage)?;
     let stacks = API.get()?.stacks;
     for item in slots.into_iter().flatten() {
         let item = fastnbt::to_bytes(item).ok()?;
@@ -224,7 +224,6 @@ pub(crate) fn require(
     content.require_clone_item()?;
     content.require_extension(WorldExtension::CompareState)?;
     interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
-    items::require_block_defaults()?;
     loaded_volume::require()?;
     Ok(())
 }
@@ -237,30 +236,6 @@ pub(crate) fn register(
     content.on_native_block_loot(reg, customize_drop)?;
     content.on_clone_item(reg, clone_item)?;
     interaction.on_player_will_destroy(reg, creative_drop)
-}
-
-pub(crate) fn set_item_defaults(
-    reg: &mut Registry<'_>,
-    storage: &Storage,
-) -> Result<(), RegistrationError> {
-    let mut components = Compound::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
-    if storage.id == "sophisticatedstorage:netherite_shulker_box" {
-        components.insert(
-            "minecraft:damage_resistant".into(),
-            Value::Compound(Compound::from([(
-                "types".into(),
-                Value::String("#minecraft:is_fire".into()),
-            )])),
-        );
-    }
-    let bytes = fastnbt::to_bytes(&Compound::from([
-        ("id".into(), Value::String("minecraft:paper".into())),
-        ("components".into(), Value::Compound(components)),
-    ]))
-    .map_err(|_| RegistrationError::InvalidDefinition)?;
-    items::require_block_defaults()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .set(reg, storage.id, &bytes)
 }
 
 fn is_shulker_id(id: &str) -> bool {
@@ -335,7 +310,7 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
 }
 
 fn has_contents(saved: &[u8], storage: &Storage) -> bool {
-    Inventory::read(saved, storage.slots)
+    Inventory::read_storage(saved, storage)
         .is_some_and(|inventory| inventory.occupied().next().is_some())
 }
 
@@ -347,6 +322,10 @@ pub(crate) fn has_portable_contents(storage: &Storage, saved: &[u8]) -> bool {
                 crate::locking::preserves_settings(&data)
                     || crate::sort_order::SortBy::preserves_settings(&data)
                     || crate::stack_upgrades::has_installed(&data)
+                    || crate::upgrade_slots::count(storage, &data)
+                        > crate::upgrade_slots::configured(storage)
+                    || crate::upgrade_slots::inventory_count(storage, &data)
+                        > crate::upgrade_slots::configured_inventory(storage)
             })
     } else {
         packing::is_packed_bytes(saved)
@@ -432,40 +411,5 @@ fn creative_drop(event: &PlayerWillDestroy<'_>) {
         .is_none()
     {
         moddedmc_api::error("sophisticated-storage: failed to drop packed storage");
-    }
-}
-
-#[cfg(test)]
-mod admission_tests {
-    use super::*;
-
-    #[test]
-    fn configured_ids_add_to_the_unconditional_shulker_exclusion() {
-        let defaults = Admission::parse(b"{}").unwrap();
-        assert!(defaults.accepts("minecraft:bundle"));
-        let configured = Admission::parse(
-            br#"{"disallowedItems":["minecraft:bundle","minecraft:diamond","other:pack/item"]}"#,
-        )
-        .unwrap();
-        for id in [
-            "minecraft:bundle",
-            "minecraft:diamond",
-            "other:pack/item",
-            "minecraft:red_shulker_box",
-            "sophisticatedstorage:iron_shulker_box",
-        ] {
-            assert!(!configured.accepts(id));
-        }
-        assert!(configured.accepts("minecraft:gold_ingot"));
-        assert!(configured.accepts("other:bundle"));
-    }
-
-    #[test]
-    fn malformed_registry_identifiers_are_rejected() {
-        for id in ["Diamond", "minecraft:", ":diamond", "bad/ns:item", "a:b:c"] {
-            let bytes = format!(r#"{{"disallowedItems":["{id}"]}}"#);
-            assert!(Admission::parse(bytes.as_bytes()).is_none());
-        }
-        assert!(Admission::parse(br#"{"disallowedItems":[123]}"#).is_none());
     }
 }

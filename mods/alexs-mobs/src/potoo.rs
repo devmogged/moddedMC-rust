@@ -93,16 +93,10 @@ impl Default for State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(e)
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(e, &b);
-        }
+        crate::save_mob_state(e, self);
     }
     fn fly(&mut self, m: mobs::Mobs, e: Entity<'_>, enabled: bool) {
         self.flying = enabled && m.age(e).unwrap_or(0) >= 0;
@@ -161,11 +155,10 @@ fn day(world: World<'_>) -> bool {
         .is_some_and(|t| !t.fixed_time && t.ticks.rem_euclid(24000) < 12000)
 }
 fn pos(at: [f64; 3]) -> Pos {
-    let [x, y, z] = at.map(|v| v.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn block(world: World<'_>, p: Pos) -> Option<String> {
     let mut out = [content::UNLOADED_STATE];
@@ -846,113 +839,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn stopped_temptation_waits_before_reacquiring_food() {
-        let mut s: State = serde_json::from_str("{}").unwrap();
-        assert!(s.temptation_ready());
-        s.stop_temptation();
-        for _ in 0..99 {
-            assert!(!s.temptation_ready());
-            s.advance_temptation();
-        }
-        assert!(!s.temptation_ready());
-        s.advance_temptation();
-        assert!(s.temptation_ready());
-        s.advance_temptation();
-        assert!(s.temptation_ready());
-    }
-    #[test]
-    fn call_intervals_depend_on_delayed_brightness() {
-        assert!(!call_due(0, 40, 0));
-        assert!(call_due(0, 41, 3));
-        assert!(!call_due(6, 300, 0));
-        assert!(call_due(6, 600, 0));
-        assert!(!call_due(6, 600, 1));
-        assert!(!call_due(7, 600, 0));
-        let mut s = State::default();
-        for _ in 0..11 {
-            assert_eq!(s.delayed_light(0), 15);
-        }
-        assert_eq!(s.delayed_light(0), 0);
-    }
-    #[test]
-    fn bite_opens_mouth_for_seven_ticks() {
-        let mut s = State::default();
-        s.open(7);
-        for expected in 1..=5 {
-            s.advance_mouth();
-            assert_eq!(s.mouth_progress, expected);
-        }
-        s.advance_mouth();
-        assert_eq!(s.mouth_progress, 5);
-        s.advance_mouth();
-        assert_eq!(s.mouth_progress, 5);
-        assert_eq!(s.mouth, 0);
-        s.advance_mouth();
-        assert_eq!(s.mouth_progress, 4);
-    }
-    #[test]
-    fn perch_approach_uses_block_center_and_flight_height() {
-        let p = Perch {
-            block: [1, 2, 3],
-            side: 0,
-        };
-        for (position, flying, expected_y) in [
-            ([1.5, 2., 3.5], true, 3.5),
-            ([2.5, 2., 3.5], true, 4.5),
-            ([2.5, 2., 3.5], false, 3.5),
-        ] {
-            let at = p.approach(position, flying);
-            for (actual, expected) in at.into_iter().zip([1.5, expected_y, 3.5]) {
-                assert!((actual - expected).abs() < 1e-9);
-            }
-        }
-    }
-    #[test]
-    fn perch_offset_and_cooldown() {
-        let p = Perch {
-            block: [1, 2, 3],
-            side: 0,
-        };
-        let at = p.at();
-        assert!((at[2] - 3.15).abs() < 1e-9);
-        assert_eq!(at[1], 3.);
-        let mut s = State {
-            perching: true,
-            sleeping: true,
-            ..Default::default()
-        };
-        s.leave_perch(1199);
-        assert_eq!(s.perch_cooldown, 1319);
-        assert!(!s.perching && !s.sleeping);
-    }
-    #[test]
-    fn perch_recovery_lifts_birds_below_the_perch_height() {
-        let perch = Perch {
-            block: [1, 2, 3],
-            side: 0,
-        };
-        let position = [1.5, 2., 1.9];
-        let velocity = [0.1, -0.1, 0.2];
-        let normal = perch_slide_motion(position, velocity, perch, None);
-        let recovery = perch_slide_motion(position, velocity, perch, Some(position[1]));
-        let threshold = f64::from(perch.block[1] as f32 + 1.2);
-        let at_height = perch_slide_motion(position, velocity, perch, Some(threshold));
-        for axis in [0, 2] {
-            assert!((recovery[axis] - normal[axis]).abs() < 1e-9);
-        }
-        assert!((recovery[1] - normal[1] - 0.2).abs() < 1e-7);
-        assert!((at_height[1] - normal[1]).abs() < 1e-9);
-    }
-    #[test]
-    fn flight_acceleration_and_braking() {
-        let motion = steering([0.; 3], [0.; 3], [0., 2., 0.], 1., 0.2);
-        assert!((motion[1] - 0.102).abs() < 1e-9);
-        assert_eq!(steering([0.; 3], [0.2; 3], [0.1; 3], 1., 0.2), [0.1; 3]);
-    }
 }

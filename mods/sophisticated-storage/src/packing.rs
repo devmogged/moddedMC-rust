@@ -8,6 +8,7 @@ use moddedmc_api::{
         PlayerBlockPermission, UseBlock,
     },
     items::{self, Item},
+    resources,
 };
 
 use crate::{
@@ -35,6 +36,9 @@ pub(crate) fn require(interaction: Interaction) -> Result<(), InterfaceUnavailab
     interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
     interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
     items::require_defaults()?;
+    if crate::general_config::drop_packed() {
+        resources::require()?.require_pack_resource_filter()?;
+    }
     crafting::require()?.require_packaged_finishers()
 }
 
@@ -128,14 +132,21 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     }
     recipes.extend_from_slice(crate::group_packing::DOUBLE_RECIPES);
     if crate::general_config::drop_packed() {
-        recipes.extend(TAPE.iter().map(|(id, _, _)| *id));
+        let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for &(id, _, _) in TAPE {
+            let name = id
+                .strip_prefix("sophisticatedstorage:")
+                .ok_or(RegistrationError::InvalidDefinition)?;
+            resources
+                .disable_pack_resource(reg, &format!("sophisticatedstorage:recipe/{name}.json"))?;
+        }
     }
     crafting::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .finish_packaged_recipes(reg, &recipes, finish_conversion)
 }
 
-fn is_packed(entity: &Compound) -> bool {
+pub(crate) fn is_packed(entity: &Compound) -> bool {
     matches!(entity.get(PACKED), Some(Value::Byte(value)) if *value != 0)
 }
 
@@ -174,7 +185,7 @@ fn excessive_drops(world: World<'_>, pos: Pos, state: u32) -> Option<(&'static s
     let first = if container.position == pos {
         0
     } else {
-        storage.slots
+        container.primary_slots()
     };
     let estimated = (first..container.slots())
         .filter_map(|slot| inventory.preview(slot))
@@ -226,7 +237,7 @@ pub(crate) fn pack(
         return Some(result);
     }
     let result = seal(event, snapshot, || {
-        if Inventory::read(&snapshot.nbt, storage.slots).is_none() {
+        if Inventory::read_storage(&snapshot.nbt, storage).is_none() {
             return false;
         }
         if crate::shulkers::portable(storage, &snapshot.nbt, snapshot.state).is_none() {
@@ -281,7 +292,7 @@ pub(crate) fn seal(
         if event.creative {
             return Some(event.world.compare_entity(event.position, snapshot, &saved));
         }
-        let next = wear_tape(stack, durability)?;
+        let next = wear_tape(stack, durability, false)?;
         Some(event.compare_hand_block(&hand, &next, snapshot, &saved))
     };
     Some(if success() == Some(true) {
@@ -291,16 +302,16 @@ pub(crate) fn seal(
     })
 }
 
-pub(crate) fn tape_remainder(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn tape_remainder(bytes: &[u8], double_chest: bool) -> Option<Vec<u8>> {
     let stack: Compound = fastnbt::from_bytes(bytes).ok()?;
     let Value::String(id) = stack.get("id")? else {
         return None;
     };
     let &(_, _, durability) = TAPE.iter().find(|(item, _, _)| id == item)?;
-    wear_tape(stack, durability)
+    wear_tape(stack, durability, double_chest)
 }
 
-fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
+fn wear_tape(mut stack: Compound, durability: i32, double_chest: bool) -> Option<Vec<u8>> {
     let Value::Compound(components) = stack
         .entry("components".into())
         .or_insert_with(|| Value::Compound(Compound::new()))
@@ -318,14 +329,20 @@ fn wear_tape(mut stack: Compound, durability: i32) -> Option<Vec<u8>> {
     if damage >= limit {
         return Some(Vec::new());
     }
+    // ChestBlock.packStorage invokes the wooden packing routine twice on
+    // the same held stack, but returns the first half's transformation.
+    // A second-half exhaustion therefore leaves a fully worn tape until
+    // its next successful use. A tank column invokes its packing routine once.
+    let damage = if double_chest {
+        damage.saturating_add(1).min(limit)
+    } else {
+        damage
+    };
     components.insert("minecraft:damage".into(), Value::Int(damage));
     fastnbt::to_bytes(&stack).ok()
 }
 
 fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
-    if TAPE.iter().any(|(id, _, _)| *id == recipe.recipe) {
-        return None;
-    }
     if recipe
         .grid
         .iter()
@@ -385,6 +402,16 @@ fn finish_conversion(recipe: &Finish<'_>) -> Option<Finished> {
         {
             if entity.get("id") != source.get("id") {
                 return None;
+            }
+            if let Some(target) = destination {
+                let source_id = crate::filters::item_id(entity)?;
+                let source_storage = STORAGE.iter().find(|storage| storage.id == source_id)?;
+                if source_storage.id != target.id {
+                    crate::upgrade_slots::retier(source_storage, target, entity)?;
+                    crate::upgrade_slots::retier_inventory(target, entity)?;
+                }
+            } else if tank {
+                *entity = crate::tanks::retier_portable(entity, id)?;
             }
             entity.insert("id".into(), Value::String(id.clone()));
             if shulker

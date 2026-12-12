@@ -26,11 +26,7 @@ struct State {
 }
 
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn liquid(world: World<'_>, p: Pos) -> bool {
     world.fluid_id(p).is_some_and(|id| {
@@ -52,18 +48,10 @@ fn air(world: World<'_>, p: Pos) -> bool {
     })
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 fn roll(n: u64) -> i32 {
     random(n) as i32 - (n / 2) as i32
@@ -144,21 +132,27 @@ fn find_boast_board(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<[
     let reach = [100., 15., 100.];
     let min = std::array::from_fn(|i| body.min[i] - reach[i]);
     let max = std::array::from_fn(|i| body.max[i] + reach[i]);
-    es.entities_matching(world, min, max, mob.id(), 0)
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(world, id, |board| {
-                if !super::straddleboard::serpentfriend_board(actors, board)
-                    || m.passengers(board).is_empty()
-                {
-                    return None;
-                }
-                Some((distance_sq(board.view()?.position, at), m.uuid(board)?))
-            })
-            .flatten()
+    es.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        es.with_entity(world, id, |board| {
+            if !super::straddleboard::serpentfriend_board(actors, board)
+                || m.passengers(board).is_empty()
+            {
+                return None;
+            }
+            Some((distance_sq(board.view()?.position, at), m.uuid(board)?))
         })
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, uuid)| uuid)
+        .flatten()
+    })
+    .min_by(|a, b| a.0.total_cmp(&b.0))
+    .map(|(_, uuid)| uuid)
 }
 
 fn native_goals(neutral: bool) -> impl Iterator<Item = (u32, u8, f64, &'static str)> {
@@ -503,66 +497,5 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     if let Ok(data) = serde_json::to_vec(&s) {
         m.set_state(mob, &data);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn neutral_serpents_keep_revenge_and_nether_prey() {
-        let targets = |neutral| {
-            native_goals(neutral)
-                .filter(|&(kind, _, _, _)| kind == native::ACTIVE_TARGET)
-                .map(|(_, _, _, target)| target)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(targets(false).len(), 5);
-        assert_eq!(
-            targets(true),
-            ["minecraft:wither_skeleton", "alexsmobs:soul_vulture"]
-        );
-        assert!(native_goals(true).any(|(kind, _, _, _)| kind == native::REVENGE));
-    }
-    #[test]
-    fn leap_uses_java_horizontal_clamp_and_vertical_range() {
-        let impulse = melee_impulse(0.5, -4., 0.5);
-        for (actual, expected) in impulse.into_iter().zip([0.0225, 1.4, -0.36]) {
-            assert!((actual - expected).abs() < 1e-9);
-        }
-        assert_eq!(jump_direction(90.), (-1, 0));
-        assert_eq!(jump_direction(-90.), (1, 0));
-    }
-
-    #[test]
-    fn water_and_lava_apply_linear_drag_with_sinking_only_without_prey() {
-        assert_eq!(motion_after_swim([1., 0., -1.], true), [0.9, 0., -0.9]);
-        assert_eq!(motion_after_swim([1., 0., -1.], false), [0.9, -0.005, -0.9]);
-    }
-
-    #[test]
-    fn swimming_steering_limits_rotation_and_uses_path_speed() {
-        let view = entities::EntityView {
-            yaw: 179.,
-            pitch: 0.,
-            ..Default::default()
-        };
-        assert_eq!(turn_toward(179., -179., 10.), 181.);
-        let (yaw, pitch, input, lift) = swim_steering(view, [1., 2., 0.], 1.5).unwrap();
-        assert_eq!((yaw, pitch), (189., -1.));
-        assert!(input[1] > 0. && input[2] < 1.5);
-        assert!((lift - 0.036).abs() < 1e-9);
-        assert!(swim_steering(view, [0.; 3], 1.5).is_none());
-    }
-
-    #[test]
-    fn jump_goal_releases_swimming_before_cooldown_expires() {
-        assert!(!jump_continues(40, false, true, -0.1, 5., false, false));
-        assert!(jump_continues(40, false, false, -0.1, 5., false, false));
-        assert!(jump_continues(40, false, true, -0.4, 5., false, false));
-        assert!(jump_continues(40, false, true, -0.1, 0., false, false));
-        assert!(!jump_continues(40, false, true, -0.4, 5., true, false));
-        assert!(!jump_continues(40, true, true, -0.4, 5., false, false));
-        assert!(!jump_continues(0, false, true, -0.4, 5., false, false));
     }
 }

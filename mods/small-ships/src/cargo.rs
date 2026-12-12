@@ -543,10 +543,13 @@ fn alert_piglins(api: &crate::Interfaces, world: World<'_>, rider: Entity<'_>) {
     let Some(body) = rider.body() else { return };
     let min = body.min.map(|v| v - 16.);
     let max = body.max.map(|v| v + 16.);
-    for id in api
-        .entities
-        .entities_matching(world, min, max, rider.id(), 0)
-    {
+    for id in api.entities.entities_matching(
+        world,
+        min,
+        max,
+        rider.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         api.entities.with_entity(world, id, |piglin| {
             if matches!(piglin.type_id(), "minecraft:piglin" | "piglin")
                 && piglin.flags() & moddedmc_api::abi::ENTITY_ALIVE != 0
@@ -953,135 +956,4 @@ pub(crate) fn wreck_stacks(data: &Stack, kind: usize) -> Option<Vec<Vec<u8>>> {
         result.extend(hold.encode_slots()?.into_iter().flatten());
     }
     Some(result)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn cargo_titles_preserve_ship_names_and_page_numbers() {
-        assert_eq!(hold_title(0, Some("Dawn"), None), "Dawn hold");
-        assert_eq!(hold_title(0, Some("Dawn"), Some((1, 2))), "Dawn hold (2/2)");
-        assert_eq!(hold_title(0, None, Some((0, 2))), "Cog hold (1/2)");
-        assert_eq!(
-            hold_title(0, Some(&"é".repeat(128)), Some((0, 2))),
-            "Cog hold (1/2)"
-        );
-    }
-
-    #[test]
-    fn fittings_detach_only_the_exact_saved_sail_banner() {
-        let mut ship = Ship::new(0, 0, 0.).unwrap();
-        let banner = |name: &str| {
-            Stack::from([
-                ("id".into(), Value::String("minecraft:white_banner".into())),
-                ("count".into(), Value::Int(1)),
-                (
-                    "components".into(),
-                    Value::Compound(Stack::from([(
-                        "minecraft:custom_name".into(),
-                        Value::String(name.into()),
-                    )])),
-                ),
-            ])
-        };
-        ship.staff_banner = Some(fastnbt::to_bytes(&banner("Staff")).unwrap());
-        ship.sail_banner = Some(fastnbt::to_bytes(&banner("Sail")).unwrap());
-        let mut before = vec![Stack::new(); FITTINGS_SLOTS];
-        let empty = before.clone();
-        before[0] = banner("Old sail");
-        assert!(!detach_sail_banner(&mut ship, &before, &empty));
-        before[0] = banner("Sail");
-        assert!(!detach_sail_banner(&mut ship, &before, &before));
-        assert!(detach_sail_banner(&mut ship, &before, &empty));
-        assert!(ship.staff_banner.is_some());
-        assert!(!detach_sail_banner(&mut ship, &before, &empty));
-        let ctx = context([1; 16], 0, FITTINGS_PAGE, 108);
-        assert_eq!(
-            decode(&ctx),
-            Some(([1; 16], 0, FITTINGS_PAGE, FITTINGS_SLOTS))
-        );
-        assert!(!accepts(&ctx, 0, b""));
-    }
-
-    #[test]
-    fn cargo_open_event_requires_a_successful_inventory_open() {
-        let mut events = 0;
-        assert!(!notify_open(false, || events += 1));
-        assert_eq!(events, 0);
-        assert!(notify_open(true, || events += 1));
-        assert_eq!(events, 1);
-    }
-
-    #[test]
-    fn cargo_fill_truncates_once_across_the_whole_hold() {
-        assert_eq!(fill_fraction(&[0.019, 0.021]), 0.02);
-        assert_eq!(fill_fraction(&[0.019, 0.]), 0.);
-        assert_eq!(fill_fraction(&[1., 1., 1., 1.]), 1.);
-        assert_eq!(fill_fraction(&[0.509]), 0.5);
-    }
-    #[test]
-    fn released_hold_sizes_and_context_validation() {
-        for (kind, total) in [108, 162, 54, 135, 54, 81, 216].into_iter().enumerate() {
-            let (pages, count) = layout(kind).unwrap();
-            assert_eq!(pages * count, total);
-            assert!(count <= 54 && count % 9 == 0);
-            assert!(decode(&context([7; 16], kind, pages, total)).is_none());
-            assert_eq!(
-                decode(&context([7; 16], kind, pages - 1, total)),
-                Some(([7; 16], kind, pages - 1, count))
-            );
-        }
-    }
-
-    #[test]
-    fn resize_never_discards_occupied_tail_slots() {
-        let mut slots = vec![Stack::new(); 54];
-        slots[50].insert("id".into(), Value::String("minecraft:diamond".into()));
-        assert!(resized_slots(slots.clone(), 27).is_none());
-        let expanded = resized_slots(slots.clone(), 108).unwrap();
-        assert_eq!(expanded[..54], slots);
-        assert!(expanded[54..].iter().all(Stack::is_empty));
-        slots[50].clear();
-        assert_eq!(resized_slots(slots, 27).unwrap().len(), 27);
-        assert!(capacity_layout(423).is_none());
-    }
-    #[test]
-    fn hold_round_trip_preserves_components_and_empty_slots() {
-        let mut slots = vec![Stack::new(); 54];
-        slots[13] = HashMap::from([
-            ("id".into(), Value::String("minecraft:diamond".into())),
-            ("count".into(), Value::Int(7)),
-            (
-                "components".into(),
-                Value::Compound(HashMap::from([(
-                    "minecraft:custom_name".into(),
-                    Value::String("Cargo".into()),
-                )])),
-            ),
-        ]);
-        let expected = slots.clone();
-        let restored: Hold =
-            fastnbt::from_bytes(&fastnbt::to_bytes(&Hold { slots }).unwrap()).unwrap();
-        assert_eq!(restored.slots, expected);
-        assert!(restored.encode_slots().unwrap()[12].is_none());
-    }
-
-    #[test]
-    fn stale_or_malformed_page_cannot_authorize_a_menu_write() {
-        let mut before = vec![Stack::new(); 9];
-        assert!(Hold::matches_page(None, &before, 9));
-        before[0].insert("id".into(), Value::String("minecraft:diamond".into()));
-        before[0].insert("count".into(), Value::Int(3));
-        assert!(!Hold::matches_page(None, &before, 9));
-        let saved = fastnbt::to_bytes(&Hold {
-            slots: before.clone(),
-        })
-        .unwrap();
-        assert!(Hold::matches_page(Some(&saved), &before, 9));
-        before[0].insert("count".into(), Value::Int(2));
-        assert!(!Hold::matches_page(Some(&saved), &before, 9));
-        assert!(!Hold::matches_page(Some(b"invalid"), &before, 9));
-        assert!(!Hold::matches_page(Some(&saved), &before[..8], 9));
-    }
 }

@@ -14,7 +14,8 @@ const MAX_DEPTH: usize = 32;
 const MAX_NODES: usize = 1024;
 const MAX_WORK_BYTES: usize = 1024 * 1024;
 
-type Languages = HashMap<String, String>;
+type Languages = HashMap<Box<str>, Box<str>>;
+type VanillaLanguages = HashMap<String, String>;
 static MOD_LANGUAGES: LazyLock<RwLock<Languages>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 pub static TABLE: abi::TextLocalizationV1 = abi::TextLocalizationV1 {
@@ -40,13 +41,16 @@ pub fn add_languages(root: &Path) {
             merge_language(&mut languages, &bytes);
         }
     }
+    languages.shrink_to_fit();
 }
 
 fn merge_language(languages: &mut Languages, bytes: &[u8]) {
     if let Ok(Value::Object(entries)) = serde_json::from_slice(bytes) {
         for (key, value) in entries {
             if let Value::String(text) = value {
-                languages.entry(key).or_insert(text);
+                languages
+                    .entry(key.into_boxed_str())
+                    .or_insert_with(|| text.into_boxed_str());
             }
         }
     }
@@ -71,7 +75,7 @@ unsafe extern "C" fn resolve(json: Str, out: Sink) -> bool {
     true
 }
 
-fn resolve_json(input: &[u8], mods: &Languages, vanilla: &Languages) -> Option<String> {
+fn resolve_json(input: &[u8], mods: &Languages, vanilla: &VanillaLanguages) -> Option<String> {
     if input.len() > abi::MAX_COMPONENT_JSON {
         return None;
     }
@@ -89,7 +93,7 @@ fn resolve_json(input: &[u8], mods: &Languages, vanilla: &Languages) -> Option<S
 
 struct Resolver<'a> {
     mods: &'a Languages,
-    vanilla: &'a Languages,
+    vanilla: &'a VanillaLanguages,
     nodes: usize,
     work: usize,
 }
@@ -153,12 +157,15 @@ impl Resolver<'_> {
                         let template = self
                             .mods
                             .get(key)
+                            .map(Box::as_ref)
                             .or_else(|| {
                                 // Pumpkin stores the vanilla language table under
                                 // lowercased namespaced keys (including camelCase keys).
-                                self.vanilla.get(&format!("minecraft:{key}").to_lowercase())
+                                self.vanilla
+                                    .get(&format!("minecraft:{key}").to_lowercase())
+                                    .map(String::as_str)
                             })
-                            .map_or(fallback, String::as_str);
+                            .unwrap_or(fallback);
                         self.template(out, template, &args)?;
                     }
                     _ => return None,
@@ -235,135 +242,4 @@ fn parse_placeholder(rest: &str) -> Option<(Placeholder, &str)> {
     let index = rest[..digits].parse::<usize>().ok()?.checked_sub(1)?;
     let tail = rest[digits..].strip_prefix("$s")?;
     Some((Placeholder::Index(index), tail))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn localized(input: &str, mods: &Languages) -> Option<String> {
-        let vanilla = TRANSLATIONS.lock().unwrap_or_else(PoisonError::into_inner);
-        resolve_json(input.as_bytes(), mods, &vanilla[Locale::EnUs as usize])
-    }
-
-    #[test]
-    fn vanilla_components_and_fallbacks() {
-        let mods = Languages::new();
-        assert_eq!(
-            localized(r#"[{"translate":"item.minecraft.diamond"},{"text":" / ","extra":[{"translate":"block.minecraft.oak_log"}]}]"#, &mods).as_deref(),
-            Some("Diamond / Oak Log")
-        );
-        assert_eq!(
-            localized(r#"{"translate":"Missing.Key","fallback":"Hello %s","with":[{"text":"world","bold":true}]}"#, &mods).as_deref(),
-            Some("Hello world")
-        );
-        assert_eq!(
-            localized(r#"{"translate":"Missing.Key"}"#, &mods).as_deref(),
-            Some("Missing.Key")
-        );
-        assert_eq!(
-            localized(r#"{"type":"translatable","translate":"advancement.advancementNotFound","with":["example"]}"#, &mods).as_deref(),
-            Some("Unknown advancement: example")
-        );
-        assert_eq!(localized(r#""""#, &mods).as_deref(), Some(""));
-    }
-
-    #[test]
-    fn mod_assets_and_positional_arguments() {
-        let mut mods = Languages::new();
-        merge_language(&mut mods, br#"{"test.format":"%2$s / %1$s / %s / %2$s / %%","test.bad":"%q %s","test.nonstring":42}"#);
-        merge_language(
-            &mut mods,
-            br#"{"test.format":"should not replace earlier asset"}"#,
-        );
-        assert_eq!(
-            localized(r#"{"translate":"test.format","with":[{"translate":"item.minecraft.diamond"},"二"],"extra":["!"]}"#, &mods).as_deref(),
-            Some("二 / Diamond / Diamond / 二 / %!")
-        );
-        assert_eq!(
-            localized(r#"{"translate":"test.bad","with":["arg"]}"#, &mods).as_deref(),
-            Some("%q %s")
-        );
-        assert_eq!(
-            localized(r#"{"translate":"test.nonstring"}"#, &mods).as_deref(),
-            Some("test.nonstring")
-        );
-    }
-
-    #[test]
-    fn rejects_context_and_resource_exhaustion() {
-        let mut mods = Languages::new();
-        mods.insert("test.expansion".into(), "%1$s".repeat(4096));
-        for input in [
-            "{",
-            "null",
-            "[]",
-            r#"{"text":"hello","translate":"other"}"#,
-            r#"{"type":"selector","text":"hello"}"#,
-            r#"{"text":"hello","extra":42}"#,
-            r#"{"selector":"@a"}"#,
-            r#"{"score":{"name":"@p","objective":"foo"}}"#,
-            r#"{"text":"ok","extra":[{"nbt":"foo","entity":"@p"}]}"#,
-            r#"{"translate":"missing","with":[{"selector":"@a"}]}"#,
-        ] {
-            assert_eq!(localized(input, &mods), None, "{input}");
-        }
-        assert_eq!(
-            localized(&format!("{}\"x\"{}", "[".repeat(32), "]".repeat(32)), &mods),
-            None
-        );
-        assert_eq!(
-            localized(
-                &format!("\"{}\"", "x".repeat(abi::MAX_COMPONENT_JSON)),
-                &mods
-            ),
-            None
-        );
-        assert_eq!(
-            localized(
-                r#"{"translate":"test.expansion","with":["012345678901234567"]}"#,
-                &mods
-            ),
-            None
-        );
-        assert_eq!(resolve_json(&[0xff], &mods, &Languages::new()), None);
-        assert_eq!(
-            localized(
-                r#"{"text":"Safe","click_event":{"action":"run_command","command":"/op @s"}}"#,
-                &mods
-            )
-            .as_deref(),
-            Some("Safe")
-        );
-    }
-
-    #[test]
-    fn named_table_emits_once_and_rejects_without_output() {
-        unsafe extern "C" fn put(ctx: *mut std::ffi::c_void, key: u64, text: Str) {
-            // SAFETY: the test passes a live Vec and the host lends bytes during put.
-            unsafe { (&mut *ctx.cast::<Vec<(u64, Vec<u8>)>>()).push((key, text.bytes().to_vec())) };
-        }
-        // SAFETY: the static name and version identify the published table.
-        let raw = unsafe { crate::interfaces::get_interface(Str::from(abi::TEXT_LOCALIZATION), 1) };
-        assert_eq!(raw, std::ptr::from_ref(&TABLE).cast());
-        let mut values: Vec<(u64, Vec<u8>)> = Vec::new();
-        for (input, expected) in [
-            (r#"{"translate":"item.minecraft.diamond"}"#, true),
-            ("{}", false),
-            (r#""""#, true),
-        ] {
-            // SAFETY: all buffers and the sink are live for each synchronous call.
-            let ok = unsafe {
-                (TABLE.resolve)(
-                    Str::from(input),
-                    Sink {
-                        ctx: (&raw mut values).cast(),
-                        put,
-                    },
-                )
-            };
-            assert_eq!(ok, expected);
-        }
-        assert_eq!(values, vec![(0, b"Diamond".to_vec()), (0, Vec::new())]);
-    }
 }

@@ -32,12 +32,17 @@ pub(crate) fn tick(world: World<'_>) {
     let (Some(entities), Some(attributes)) = (ENTITIES.get(), ATTRIBUTES.get()) else {
         return;
     };
+    let players = entities.players(world);
     let previous = {
         let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        if players.is_empty() {
+            active.remove(&world.id());
+            return;
+        }
         active.remove(&world.id()).unwrap_or_default()
     };
     let mut next = HashMap::new();
-    for id in entities.players(world) {
+    for id in players {
         entities.with_entity(world, id, |player| {
             let main = player
                 .player_selected_slot()
@@ -45,8 +50,10 @@ pub(crate) fn tick(world: World<'_>) {
             let off = player.player_inventory_item(OFFHAND);
             let count =
                 u8::from(main.as_deref() == Some(ID)) + u8::from(off.as_deref() == Some(ID));
-            next.insert(id, count);
-            if previous.get(&id) == Some(&count) {
+            if count > 0 {
+                next.insert(id, count);
+            }
+            if previous.get(&id).copied().unwrap_or(0) == count {
                 return;
             }
             if count != 1 {

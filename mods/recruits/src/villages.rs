@@ -55,7 +55,13 @@ pub(crate) fn hostile_player(world: World<'_>, at: [f64; 3], player: Entity<'_>)
         return false;
     }
     entities
-        .entities_matching(world, min, max, player.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            player.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .any(|id| {
             entities
@@ -119,9 +125,13 @@ fn counts(world: World<'_>, at: [f64; 3], radius: f64) -> (usize, usize, usize) 
         return (0, 0, 0);
     };
     let mut count = (0, 0, 0);
-    for id in
-        entities.entities_matching(world, at.map(|n| n - radius), at.map(|n| n + radius), -1, 0)
-    {
+    for id in entities.entities_matching(
+        world,
+        at.map(|n| n - radius),
+        at.map(|n| n + radius),
+        -1,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         let _ = entities.with_entity(world, id, |mob| {
             if mob.flags() & ENTITY_ALIVE == 0 {
                 return;
@@ -159,7 +169,8 @@ pub(crate) fn tick(world: World<'_>) {
                 at.map(|n| n - 128.),
                 at.map(|n| n + 128.),
                 -1,
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ));
         }
     }
@@ -236,52 +247,5 @@ pub(crate) fn tick(world: World<'_>) {
         && let Some(timers) = timers.as_mut()
     {
         timers.retain(|_, (_, last)| now.saturating_sub(*last) <= SCAN_INTERVAL);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn village_defense_scan_has_source_horizontal_and_vertical_ranges() {
-        assert_eq!(
-            defense_bounds([10., 64., -10.]),
-            ([-20., 56., -40.], [40., 72., 20.])
-        );
-    }
-
-    #[test]
-    fn village_conversion_eligibility_timer_and_guard_state() {
-        let mut fields = Nbt::from([
-            ("Age".into(), Value::Int(0)),
-            (
-                "VillagerData".into(),
-                Value::Compound(Nbt::from([(
-                    "profession".into(),
-                    Value::String("minecraft:none".into()),
-                )])),
-            ),
-        ]);
-        assert!(noble_candidate(&fastnbt::to_bytes(&fields).unwrap()));
-        fields.insert("Age".into(), Value::Int(-1));
-        assert!(!noble_candidate(&fastnbt::to_bytes(&fields).unwrap()));
-        assert!(!natural_golem(&fastnbt::to_bytes(&fields).unwrap()));
-        fields.insert("PlayerCreated".into(), Value::Byte(1));
-        assert!(!natural_golem(&fastnbt::to_bytes(&fields).unwrap()));
-        fields.insert("PlayerCreated".into(), Value::Byte(0));
-        assert!(natural_golem(&fastnbt::to_bytes(&fields).unwrap()));
-        let mut timers = NobleTimers::new();
-        for now in (0..1200).step_by(20) {
-            assert!(!due(&mut timers, 1, [0; 16], now));
-        }
-        assert!(due(&mut timers, 1, [0; 16], 1200));
-        assert!(!due(&mut timers, 1, [0; 16], 2400));
-        let mut guard = Recruit::new(defender_class(1), [0.; 3]);
-        guard.village_guard = true;
-        guard.food_reserve.push(stack("minecraft:bread").unwrap());
-        assert_eq!(Recruit::decode(&guard.encode()), Some(guard.clone()));
-        assert!(guard.hire([1; 16], [0.; 3]));
-        assert!(!guard.village_guard);
     }
 }

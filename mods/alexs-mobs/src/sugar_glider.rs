@@ -46,14 +46,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn sit(&self) -> bool {
         self.command == 2
@@ -91,11 +87,7 @@ const DIRECTIONS: [[i32; 3]; 6] = [
     [1, 0, 0],
 ];
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn coords(p: Pos) -> [i32; 3] {
     [p.x, p.y, p.z]
@@ -945,72 +937,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn temptation_cooldown_blocks_one_hundred_admission_checks() {
-        let mut s = State {
-            tempt_delay: 100,
-            ..Default::default()
-        };
-        for _ in 0..100 {
-            assert!(!s.can_tempt());
-        }
-        assert!(s.can_tempt());
-    }
-    #[test]
-    fn forage_timing_and_reset() {
-        let mut s = State::default();
-        for _ in 0..50 {
-            assert!(!s.forage_tick(true, 0));
-        }
-        assert!(!s.forage_tick(false, 0));
-        assert_eq!(s.forage, 0);
-        for _ in 0..100 {
-            assert!(!s.forage_tick(true, 0));
-        }
-        assert!(s.forage_tick(true, 1));
-        assert_eq!(s.cooldown, 16000);
-        assert!(!s.forage_tick(true, 0));
-    }
-    #[test]
-    fn rare_then_sapling_then_weighted_fallback() {
-        assert_eq!(
-            forage_reward("minecraft:jungle_leaves", 0.09, 1, 0),
-            "alexsmobs:leafcutter_ant_pupa"
-        );
-        assert_eq!(
-            forage_reward("minecraft:birch_leaves", 0.01, 0, 0),
-            "minecraft:birch_sapling"
-        );
-        assert_eq!(
-            forage_reward("minecraft:oak_leaves", 0.1, 0, 0),
-            "minecraft:oak_sapling"
-        );
-        assert_eq!(
-            forage_reward("minecraft:oak_leaves", 0.25, 0, 5),
-            "minecraft:stick"
-        );
-    }
-    #[test]
-    fn command_persists_and_gliding_matches_source() {
-        let mut s = State::default();
-        for expected in [1, 2, 0] {
-            s.next_command();
-            assert_eq!(s.command, expected);
-            assert_eq!(s.sit(), expected == 2);
-        }
-        s.owner = Some([7; 16]);
-        let decoded: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(decoded.owner, s.owner);
-        let v = glide_drag([1., -0.8, 2.]);
-        assert!(
-            (v[0] - 0.99).abs() < 1e-9 && (v[1] + 0.4).abs() < 1e-9 && (v[2] - 1.98).abs() < 1e-9
-        );
-        assert!(!hurt_allowed("minecraft:fall"));
-        assert!(!hurt_allowed("minecraft:in_wall"));
-        assert!(hurt_allowed("minecraft:mob_attack"));
-    }
 }

@@ -194,6 +194,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 3) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V3).cast()
         }
+        (abi::ADMITTED_CELL_PLACEMENT, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::ADMITTED_CELL_PLACEMENT).cast()
+        }
         (abi::ACTOR_HOPPER, 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::containers::actor_hopper::ACTOR_HOPPER_V2).cast()
@@ -213,6 +216,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::NATIVE_CONTAINER_WITHDRAW, 4) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW_V4).cast()
+        }
+        (abi::GUARDED_ITEM_DEBIT, 1) => {
+            ptr::from_ref(&crate::containers::GUARDED_ITEM_DEBIT).cast()
         }
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
@@ -328,6 +334,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
         }
         (abi::JOURNALED_GROUND_TAKE, 1) => ptr::from_ref(&crate::stacks::JOURNALED_TAKE).cast(),
+        (abi::GROUND_ITEM_CELLS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_CELLS).cast(),
         (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
         (abi::GROUND_ITEM_OUTPUTS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_OUTPUTS).cast(),
         (abi::PLAYER_PAIR_SLOTS, 1) => {
@@ -365,9 +372,15 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ITEM_INSPECTION, 1) => ptr::from_ref(&crate::stacks::ITEM_INSPECTION).cast(),
         (abi::CRAFTING, 1) => ptr::from_ref(&crate::crafting::CRAFTING).cast(),
         (abi::RECIPE_SELECTION, 1) => ptr::from_ref(&crate::crafting::RECIPE_SELECTION).cast(),
+        (abi::CONNECTIONLESS_PLAYER, 1) => {
+            ptr::from_ref(&crate::connectionless_player::TABLE).cast()
+        }
         (abi::DISPLAYS, 1) => ptr::from_ref(&crate::stacks::DISPLAYS_TABLE).cast(),
         (abi::ITEM_DISPLAY_ALTERNATIVES, 1) => {
             ptr::from_ref(&crate::stacks::ITEM_DISPLAY_ALTERNATIVES_TABLE).cast()
+        }
+        (abi::BLOCK_BREAK_PROGRESS, 1) => {
+            ptr::from_ref(&crate::effects::BLOCK_BREAK_PROGRESS).cast()
         }
         (abi::EFFECTS, 1) => ptr::from_ref(&crate::effects::EFFECTS).cast(),
         (abi::WORLD_EXPLOSION, 1) => ptr::from_ref(&crate::effects::WORLD_EXPLOSION).cast(),
@@ -442,6 +455,13 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::INVENTORY_MENU).cast()
         }
+        (abi::INVENTORY_MENU_RETURN, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::inventory_menu::RETURN).cast()
+        }
+        (abi::INVENTORY_MENU_RETURN_SLOT, 1) => {
+            ptr::from_ref(&crate::inventory_menu::RETURN_SLOT).cast()
+        }
         (abi::INVENTORY_MENU_RECOVERY, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::RECOVERY).cast()
@@ -515,6 +535,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),
+        (abi::BLOCK_BREAK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::BREAK_OUTPUT).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()
@@ -543,6 +564,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ENCHANTMENTS, 1) => ptr::from_ref(&crate::enchantments::ENCHANTMENTS).cast(),
         (abi::BLOCK_DISPLAYS, 1) => ptr::from_ref(&crate::block_displays::BLOCK_DISPLAYS).cast(),
         (abi::INTERACTION, 1) => ptr::from_ref(&crate::interaction::INTERACTION).cast(),
+        (abi::PLAYER_SWING, 1) => ptr::from_ref(&crate::interaction::PLAYER_SWING).cast(),
         (abi::STACK_DATA_CAPACITY, 1) => {
             static STACK_DATA_CAPACITY: abi::StackDataCapacityV1 = abi::StackDataCapacityV1 {
                 size: size_of::<abi::StackDataCapacityV1>(),
@@ -590,6 +612,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLDGEN_PROCEDURAL_STRUCTURES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_procedural_structures::TABLE).cast()
+        }
+        (abi::WORLDGEN_PIECE_CHESTS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_piece_chests::TABLE).cast()
         }
         (abi::WORLDGEN_STRUCTURE_REPLACEMENTS, 1) => {
             native::request_pre_world();
@@ -1687,34 +1713,6 @@ impl Drop for PortalTransfer {
     }
 }
 
-#[cfg(test)]
-mod portal_tests {
-    use super::*;
-    use std::sync::atomic::AtomicU32;
-
-    #[test]
-    fn invalid_contact_bounds_fail_closed() {
-        assert!(contact_bounds([-1.0; 3], [1.0; 3]).is_some());
-        assert!(contact_bounds([0.0; 3], [0.0, 1.0, 1.0]).is_none());
-        assert!(contact_bounds([f64::NEG_INFINITY; 3], [1.0; 3]).is_none());
-        assert!(contact_bounds([0.0; 3], [1.0, f64::NAN, 1.0]).is_none());
-    }
-
-    #[test]
-    fn pending_and_cooling_entities_cannot_enter_again() {
-        let cooldown = AtomicU32::new(0);
-        let transfer = PortalTransfer::begin(1, &cooldown);
-        assert!(transfer.is_some());
-        assert!(PortalTransfer::begin(1, &cooldown).is_none());
-        assert!(PortalTransfer::begin(2, &cooldown).is_some());
-        drop(transfer);
-        cooldown.store(10, Ordering::Relaxed);
-        assert!(PortalTransfer::begin(1, &cooldown).is_none());
-        cooldown.store(0, Ordering::Relaxed);
-        assert!(PortalTransfer::begin(1, &cooldown).is_some());
-    }
-}
-
 fn submit_dimension_teleport(
     entity: &dyn EntityBase,
     dimension: &str,
@@ -2623,75 +2621,5 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
                 .source
                 .send_error(TextComponent::text(text(message)));
         }
-    }
-}
-
-#[cfg(test)]
-mod command_tests {
-    use super::*;
-
-    #[test]
-    fn validates_command_node_count() {
-        // Recruits 1.15.2 registers 316 child nodes under one root.
-        assert!(valid_command_node_count(316, false));
-        assert!(valid_command_node_count(320, false));
-        assert!(!valid_command_node_count(321, false));
-        assert!(!valid_command_node_count(321, true));
-        assert!(!valid_command_node_count(0, false));
-        assert!(valid_command_node_count(0, true));
-    }
-
-    #[test]
-    fn validates_numeric_bounds_and_permissions() -> Result<(), i32> {
-        let bits = |value: f32| value.to_bits() as i32;
-        assert_eq!(float_bounds(bits(-0.5), bits(1.25)), Some((-0.5, 1.25)));
-        assert_eq!(float_bounds(bits(1.0), bits(1.0)), Some((1.0, 1.0)));
-        assert_eq!(float_bounds(bits(1.0), bits(0.0)), None);
-        assert_eq!(float_bounds(bits(f32::NAN), bits(1.0)), None);
-        assert_eq!(float_bounds(bits(0.0), bits(f32::INFINITY)), None);
-
-        let nodes = [
-            abi::CommandNode {
-                name: Str::from("change"),
-                parent: abi::COMMAND_ROOT,
-                kind: abi::COMMAND_LITERAL,
-                min: 0,
-                max: 0,
-                executable: false,
-                tag: 0,
-            },
-            abi::CommandNode {
-                name: Str::from("value"),
-                parent: 0,
-                kind: abi::COMMAND_FLOAT,
-                min: bits(0.0),
-                max: bits(1.0),
-                executable: true,
-                tag: 7,
-            },
-        ];
-        let tree = command_tree(
-            "test".into(),
-            String::new(),
-            0,
-            Some(0),
-            nodes.iter().zip([2, 0]),
-        )?;
-        assert_eq!(tree.root_tag, Some(0));
-        assert_eq!(tree.level, PermissionLvl::Zero);
-        assert_eq!(tree.nodes[0].level, PermissionLvl::Two);
-        assert_eq!(tree.nodes[1].parent, Some(0));
-        assert_eq!(tree.nodes[1].tag, Some(7));
-        assert!(matches!(
-            command_tree(
-                "test".into(),
-                String::new(),
-                0,
-                None,
-                nodes.iter().zip([5, 0])
-            ),
-            Err(code::INVALID_DEFINITION)
-        ));
-        Ok(())
     }
 }

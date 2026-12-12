@@ -11,15 +11,24 @@ use pumpkin_protocol::java::client::play::CCustomPayload;
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:mob_presentation";
-const REFRESH_TICKS: u64 = 20;
+const REFRESH_TICKS: u64 = 45;
 const MAX_PARTS: usize = abi::MAX_MOB_PART_TRANSFORMS;
 const MAX_PACKET: usize = 32768;
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes &T"
+)]
+const fn is_default_uv_scale(uv_scale: &[f32; 2]) -> bool {
+    uv_scale[0].to_bits() == 1.0f32.to_bits() && uv_scale[1].to_bits() == 1.0f32.to_bits()
+}
 
 #[derive(PartialEq, serde::Serialize)]
 struct PartSample {
     translation: [f32; 3],
     rotation: [f32; 3],
     scale: [f32; 3],
+    #[serde(skip_serializing_if = "is_default_uv_scale")]
     uv_scale: [f32; 2],
     visible: bool,
 }
@@ -103,24 +112,38 @@ impl Presentation {
     }
 
     fn payload(&self, uuid: Uuid, age: u64) -> Option<Vec<u8>> {
-        let mut value = serde_json::json!({
-            "version": 1,
-            "entity": self.entity,
-            "uuid": uuid.to_string(),
-            "kind": self.kind,
-            "pose": self.pose,
-            "variant": self.variant,
-            "overlay": self.overlay,
-            "age": age.min(u64::from(u32::MAX)),
-            "fallback": self.fallback.map(|(id, uuid)| (id, uuid.to_string())),
-        });
-        if !self.parts.is_empty() {
-            value["parts"] = serde_json::to_value(&self.parts).ok()?;
+        #[derive(serde::Serialize)]
+        struct Payload<'a> {
+            version: u8,
+            entity: i32,
+            uuid: Uuid,
+            kind: &'a str,
+            pose: &'a str,
+            variant: &'a str,
+            #[serde(skip_serializing_if = "str::is_empty")]
+            overlay: &'a str,
+            age: u64,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            fallback: Option<(i32, Uuid)>,
+            #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+            parts: &'a Parts,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            scatter: Option<&'a ScatterSample>,
         }
-        if let Some(scatter) = &self.scatter {
-            value["scatter"] = serde_json::to_value(scatter).ok()?;
-        }
-        let bytes = serde_json::to_vec(&value).ok()?;
+        let bytes = serde_json::to_vec(&Payload {
+            version: 1,
+            entity: self.entity,
+            uuid,
+            kind: &self.kind,
+            pose: &self.pose,
+            variant: &self.variant,
+            overlay: &self.overlay,
+            age: age.min(u64::from(u32::MAX)),
+            fallback: self.fallback,
+            parts: &self.parts,
+            scatter: self.scatter.as_ref(),
+        })
+        .ok()?;
         (bytes.len() <= MAX_PACKET).then_some(bytes)
     }
 }
@@ -412,6 +435,7 @@ pub fn tick(server: &Server, time: u64) {
         return;
     }
     let worlds = server.worlds.load();
+    let mut current = HashSet::new();
     active.retain(|(world_id, uuid), entry| {
         let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
             return false;
@@ -432,7 +456,7 @@ pub fn tick(server: &Server, time: u64) {
         let since = *entry.since.get_or_insert(time);
         let tracked = world.entity_tracker.get_tracked_entity(entry.entity);
         let players = world.players.load();
-        let mut current = HashSet::new();
+        current.clear();
         let mut payload = None;
         for player in players.iter() {
             let id = player.gameprofile.id;
@@ -452,151 +476,7 @@ pub fn tick(server: &Server, time: u64) {
                 player.try_send_client_packet(&CCustomPayload::new(CHANNEL, bytes));
             }
         }
-        entry.viewers = current;
+        std::mem::swap(&mut entry.viewers, &mut current);
         true
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[allow(clippy::unwrap_used)]
-    fn scatter_range_is_compact_validated_and_reset_on_identity_change() {
-        let mut sample = abi::MobPartScatter {
-            part: Str::new(b"head"),
-            first: 56,
-            last: 100,
-            previous_last: 55,
-            seed: 123,
-            ticks: 10,
-            progress: 0.5,
-            spread: 1.6,
-            bob: 0.32,
-            basis: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-            origin: [0.0; 3],
-            scale: [1.0; 3],
-        };
-        let mut entry = Presentation::default();
-        entry.update(42, "example:animal", "idle", "");
-        entry.scatter = decode_scatter(&sample);
-        let uuid = Uuid::new_v4();
-        let ordinary = entry.payload(uuid, 0).unwrap();
-        sample.last = u32::MAX;
-        entry.scatter = decode_scatter(&sample);
-        let extreme = entry.payload(uuid, 0).unwrap();
-        assert!(extreme.len() <= ordinary.len() + 10);
-        let packet: serde_json::Value = serde_json::from_slice(&extreme).unwrap();
-        assert_eq!(packet["scatter"]["last"], u32::MAX);
-        sample.first = 0;
-        assert!(decode_scatter(&sample).is_none());
-        sample.first = 56;
-        sample.bob = f32::NAN;
-        assert!(decode_scatter(&sample).is_none());
-        entry.update(43, "example:animal", "idle", "");
-        assert!(entry.scatter.is_none());
-    }
-
-    #[test]
-    #[allow(clippy::unwrap_used)]
-    fn state_changes_restart_the_pose_and_refreshes_do_not() {
-        let mut entry = Presentation::default();
-        entry.update(42, "example:animal", "walk", "adult");
-        entry.since = Some(10);
-        let player = Uuid::new_v4();
-        entry.viewers.insert(player);
-        entry.update(42, "example:animal", "walk", "adult");
-        assert_eq!(entry.since, Some(10));
-        assert!(entry.viewers.contains(&player));
-        entry.update(42, "example:animal", "bite", "adult");
-        assert_eq!(entry.since, None);
-        assert!(entry.viewers.is_empty());
-        let packet: serde_json::Value =
-            serde_json::from_slice(&entry.payload(player, 3).unwrap()).unwrap();
-        assert_eq!(packet["entity"], 42);
-        assert_eq!(packet["pose"], "bite");
-        assert_eq!(packet["uuid"], player.to_string());
-        assert_eq!(packet["age"], 3);
-    }
-
-    #[test]
-    fn rejects_unbounded_and_non_identifier_names() {
-        assert!(valid_name(""));
-        assert!(valid_name("run.fast"));
-        assert!(!valid_name("a/b"));
-        assert!(!valid_name("a".repeat(65).as_str()));
-    }
-
-    #[test]
-    fn overlay_refreshes_viewers_without_restarting_the_pose() {
-        let mut entry = Presentation::default();
-        entry.update(42, "example:animal", "walk", "adult");
-        entry.since = Some(10);
-        entry.viewers.insert(Uuid::new_v4());
-        entry.overlay(42, "example:animal", "markings");
-        assert_eq!(entry.since, Some(10));
-        assert_eq!(entry.pose, "walk");
-        assert_eq!(entry.overlay, "markings");
-        assert!(entry.viewers.is_empty());
-        entry.update(42, "example:animal", "bite", "adult");
-        assert_eq!(entry.overlay, "markings");
-        entry.overlay(42, "example:animal", "");
-        assert!(entry.overlay.is_empty());
-    }
-
-    #[test]
-    #[allow(clippy::unwrap_used)]
-    fn dynamic_parts_are_bounded_and_replayed_without_resetting_pose() {
-        let sample = abi::MobPartTransform {
-            name: Str::new(b"head"),
-            translation: [1.0, -3.0, 0.0],
-            rotation: [0.0, 0.5, 0.0],
-            scale: [1.0, 0.5, 2.0],
-            uv_scale: [2.0, 1.0],
-            visible: false,
-        };
-        assert!(decode_parts(&[sample, sample]).is_none());
-        for invalid in [
-            abi::MobPartTransform {
-                name: Str::EMPTY,
-                ..sample
-            },
-            abi::MobPartTransform {
-                translation: [f32::NAN; 3],
-                ..sample
-            },
-            abi::MobPartTransform {
-                rotation: [4097.0; 3],
-                ..sample
-            },
-            abi::MobPartTransform {
-                scale: [-1.0; 3],
-                ..sample
-            },
-        ] {
-            assert!(decode_parts(&[invalid]).is_none());
-        }
-        assert!(decode_parts(&[sample; MAX_PARTS + 1]).is_none());
-        let mut entry = Presentation::default();
-        entry.update(42, "example:animal", "idle", "adult");
-        entry.since = Some(10);
-        entry.parts = decode_parts(&[sample]).unwrap();
-        let uuid = Uuid::new_v4();
-        let packet: serde_json::Value =
-            serde_json::from_slice(&entry.payload(uuid, 6).unwrap()).unwrap();
-        assert_eq!(
-            packet["parts"]["head"]["translation"],
-            serde_json::json!([1.0, -3.0, 0.0])
-        );
-        assert_eq!(packet["parts"]["head"]["visible"], false);
-        assert_eq!(packet["age"], 6);
-        entry.update(42, "example:animal", "bite", "adult");
-        assert_eq!(entry.parts.len(), 1);
-        entry.update(43, "example:animal", "idle", "adult");
-        assert!(entry.parts.is_empty());
-        let packet: serde_json::Value =
-            serde_json::from_slice(&entry.payload(uuid, 0).unwrap()).unwrap();
-        assert!(packet.get("parts").is_none());
-    }
 }

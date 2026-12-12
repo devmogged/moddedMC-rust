@@ -2,12 +2,16 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    sync::{Arc, LazyLock, Mutex, PoisonError, atomic::Ordering},
+    sync::{Arc, LazyLock, Mutex, atomic::Ordering},
 };
 
 use moddedmc_api::abi::{self, WorldRef};
 use pumpkin_core::{
-    entity::{Entity, EntityBase, decoration::display::BlockDisplayEntity, player::Player},
+    entity::{
+        Entity, EntityBase,
+        decoration::display::{BlockDisplayEntity, DisplayEntity, ItemDisplayEntity},
+        player::Player,
+    },
     plugin::{
         BoxFuture, EventRwHandler,
         api::events::player::player_custom_payload::PlayerCustomPayloadEvent,
@@ -16,11 +20,11 @@ use pumpkin_core::{
     world::World,
 };
 use pumpkin_data::{BlockStateId, entity::EntityType};
-use pumpkin_util::math::vector3::Vector3;
+use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 
 use crate::{
-    content::{shared, world},
+    content::{moving_block_overlay, shared, world},
     lock,
 };
 
@@ -35,8 +39,7 @@ const MAX_PENDING_CLICKS: usize = 16;
 static CLICKABLE: LazyLock<Mutex<HashMap<i32, VecDeque<abi::BlockDisplayClickWithPlayer>>>> =
     LazyLock::new(Mutex::default);
 
-static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<BlockDisplayEntity>>>> =
-    LazyLock::new(Mutex::default);
+static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<TrackedDisplay>>>> = LazyLock::new(Mutex::default);
 
 fn finite<const N: usize, T: Into<f64> + Copy>(values: [T; N]) -> bool {
     values.iter().all(|value| (*value).into().is_finite())
@@ -62,42 +65,93 @@ fn display(display: *const abi::BlockDisplay) -> Option<(Vector3<f64>, abi::Bloc
     valid.then(|| (Vector3::new(x, y, z), display))
 }
 
-fn state(state: u32) -> Option<i32> {
-    let id = BlockStateId::from_runtime_id(state)?;
-    Some(id.as_u32() as i32)
+struct TrackedDisplay {
+    block: Arc<BlockDisplayEntity>,
+    visual: Mutex<Option<Arc<ItemDisplayEntity>>>,
 }
 
-/// Vanilla starts a new transformation blend when `interpolation_start_delta_ticks` is set
-/// alongside the new transformation.
-fn apply(entity: &BlockDisplayEntity, display: &abi::BlockDisplay) {
-    let shown = &entity.display;
+impl TrackedDisplay {
+    fn position(&self) -> Vector3<f64> {
+        self.block.get_entity().pos.load()
+    }
+
+    fn draw(
+        &self,
+        world: &Arc<World>,
+        block: BlockStateId,
+        display: &abi::BlockDisplay,
+        visual: &mut Option<Arc<ItemDisplayEntity>>,
+    ) {
+        if let Some(old) = visual.take() {
+            world.remove_entity(old.as_ref());
+        }
+        let position = self.position();
+        if let Some(item) = moving_block_overlay(world, BlockPos::floored_v(position), block) {
+            item.get_entity().set_pos(position);
+            apply(&item.display, display);
+            world.spawn_entity_non_save(item.clone());
+            *visual = Some(item);
+        }
+        self.block.set_block_state(block.as_u32() as i32);
+    }
+
+    fn remove(&self, world: &World) {
+        let mut visual = lock(&self.visual);
+        if !self.block.get_entity().removed.load(Ordering::Relaxed) {
+            world.remove_entity(self.block.as_ref());
+        }
+        if let Some(item) = visual.take() {
+            world.remove_entity(item.as_ref());
+        }
+    }
+}
+
+/// Send the interpolation start even when the current start delay is already zero.
+fn apply(entity: &DisplayEntity, display: &abi::BlockDisplay) {
     let [x, y, z] = display.translation;
     let [sx, sy, sz] = display.scale;
-    shown.set_teleport_duration(display.position_interpolation);
-    shown.set_interpolation_duration(display.transform_interpolation);
-    shown.set_translation(Vector3::new(x, y, z));
-    shown.set_left_rotation(display.rotation);
-    shown.set_scale(Vector3::new(sx, sy, sz));
-    shown.set_brightness(display.brightness);
-    shown.set_interpolation_start_delta_ticks(0);
+    entity.set_teleport_duration(display.position_interpolation);
+    entity.set_interpolation_duration(display.transform_interpolation);
+    entity.set_translation(Vector3::new(x, y, z));
+    entity.set_left_rotation(display.rotation);
+    entity.set_scale(Vector3::new(sx, sy, sz));
+    entity.set_brightness(display.brightness);
+    entity.restart_interpolation();
 }
 
-fn live(id: i32) -> Option<Arc<BlockDisplayEntity>> {
-    let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
-    let entity = displays.get(&id)?.clone();
-    if entity.display.entity.removed.load(Ordering::Relaxed) {
+fn current_pose(entity: &DisplayEntity, position: Vector3<f64>) -> abi::BlockDisplay {
+    let translation = entity.get_translation();
+    let scale = entity.get_scale();
+    abi::BlockDisplay {
+        position: [position.x, position.y, position.z],
+        translation: [translation.x, translation.y, translation.z],
+        rotation: entity.get_left_rotation(),
+        scale: [scale.x, scale.y, scale.z],
+        transform_interpolation: entity.get_interpolation_duration(),
+        position_interpolation: entity.get_teleport_duration(),
+        brightness: entity.get_brightness(),
+    }
+}
+
+fn live(id: i32) -> Option<Arc<TrackedDisplay>> {
+    let mut displays = lock(&DISPLAYS);
+    let display = displays.get(&id)?.clone();
+    if display.block.display.entity.removed.load(Ordering::Relaxed) {
         displays.remove(&id);
+        drop(displays);
         lock(&CLICKABLE).remove(&id);
+        let world = display.block.get_entity().world.load();
+        display.remove(&world);
         return None;
     }
-    Some(entity)
+    Some(display)
 }
 
 unsafe extern "C" fn spawn(raw: WorldRef, block: u32, shown: *const abi::BlockDisplay) -> i32 {
     // SAFETY: the world is borrowed for this call.
     let (Some(world), Some(block), Some((position, shown))) = (
         unsafe { world(raw) }.and_then(shared),
-        state(block),
+        BlockStateId::from_runtime_id(block),
         display(shown),
     ) else {
         return 0;
@@ -105,37 +159,72 @@ unsafe extern "C" fn spawn(raw: WorldRef, block: u32, shown: *const abi::BlockDi
     let entity = Entity::new(world.clone(), position, &EntityType::BLOCK_DISPLAY);
     entity.set_has_no_gravity(true);
     let id = entity.entity_id;
-    let display = BlockDisplayEntity::transient(entity);
-    display.init_data_tracker();
-    display.set_block_state(block);
-    apply(&display, &shown);
-    world.spawn_entity_non_save(display.clone());
-    DISPLAYS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, display);
+    let primary = BlockDisplayEntity::transient(entity);
+    primary.init_data_tracker();
+    apply(&primary.display, &shown);
+    let display = Arc::new(TrackedDisplay {
+        block: primary.clone(),
+        visual: Mutex::new(None),
+    });
+    display.draw(&world, block, &shown, &mut lock(&display.visual));
+    world.spawn_entity_non_save(primary);
+    lock(&DISPLAYS).insert(id, display);
     id
 }
 
 unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::BlockDisplay) -> bool {
-    // SAFETY: the world is borrowed for this call.
-    let (Some(_), Some(entity), Some((position, shown))) =
-        (unsafe { world(raw) }, live(id), display(shown))
-    else {
+    // SAFETY: the world is borrowed for the call.
+    let (Some(world), Some(entity), Some((position, shown))) = (
+        unsafe { world(raw) }.and_then(shared),
+        live(id),
+        display(shown),
+    ) else {
         return false;
     };
-    apply(&entity, &shown);
-    entity.display.entity.set_pos(position);
+    if !Arc::ptr_eq(&entity.block.get_entity().world.load(), &world) {
+        return false;
+    }
+    let mut visual = lock(&entity.visual);
+    if entity.block.display.entity.removed.load(Ordering::Relaxed) {
+        return false;
+    }
+    apply(&entity.block.display, &shown);
+    entity.block.get_entity().set_pos(position);
+    if let Some(item) = visual.as_ref() {
+        if item.get_entity().removed.load(Ordering::Relaxed) {
+            if let Some(block) =
+                BlockStateId::from_runtime_id(entity.block.get_block_state() as u32)
+            {
+                entity.draw(&world, block, &shown, &mut visual);
+            }
+        } else {
+            apply(&item.display, &shown);
+            item.get_entity().set_pos(position);
+        }
+    }
     true
 }
 
 unsafe extern "C" fn set_state(raw: WorldRef, id: i32, block: u32) -> bool {
-    // SAFETY: the world is borrowed for this call.
-    let (Some(_), Some(entity), Some(block)) = (unsafe { world(raw) }, live(id), state(block))
-    else {
+    // SAFETY: the world is borrowed for the call.
+    let (Some(world), Some(display), Some(block)) = (
+        unsafe { world(raw) }.and_then(shared),
+        live(id),
+        BlockStateId::from_runtime_id(block),
+    ) else {
         return false;
     };
-    entity.set_block_state(block);
+    if !Arc::ptr_eq(&display.block.get_entity().world.load(), &world) {
+        return false;
+    }
+    let mut visual = lock(&display.visual);
+    if display.block.display.entity.removed.load(Ordering::Relaxed) {
+        return false;
+    }
+    if display.block.get_block_state() as u32 != block.as_u32() {
+        let pose = current_pose(&display.block.display, display.position());
+        display.draw(&world, block, &pose, &mut visual);
+    }
     true
 }
 
@@ -147,7 +236,7 @@ unsafe extern "C" fn enable_use(raw: WorldRef, id: i32) -> bool {
     let Some(display) = live(id) else {
         return false;
     };
-    if !std::ptr::eq(display.get_entity().world.load().as_ref(), world) {
+    if !std::ptr::eq(display.block.get_entity().world.load().as_ref(), world) {
         return false;
     }
     lock(&CLICKABLE).entry(id).or_default();
@@ -156,7 +245,7 @@ unsafe extern "C" fn enable_use(raw: WorldRef, id: i32) -> bool {
 
 fn pending_click(world: &World, id: i32) -> Option<abi::BlockDisplayClickWithPlayer> {
     let display = live(id)?;
-    if !std::ptr::eq(display.get_entity().world.load().as_ref(), world) {
+    if !std::ptr::eq(display.block.get_entity().world.load().as_ref(), world) {
         return None;
     }
     lock(&CLICKABLE).get_mut(&id).and_then(VecDeque::pop_front)
@@ -203,7 +292,7 @@ fn use_click(player: &Player, id: i32) {
         return;
     };
     let world = player.world();
-    if !Arc::ptr_eq(&display.get_entity().world.load(), &world) {
+    if !Arc::ptr_eq(&display.block.get_entity().world.load(), &world) {
         return;
     }
     let from = player.get_entity().get_eye_pos();
@@ -260,13 +349,18 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     let Some(world) = (unsafe { world(raw) }) else {
         return;
     };
-    let entity = DISPLAYS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&id);
+    let mut displays = lock(&DISPLAYS);
+    let Some(display) = displays.get(&id) else {
+        return;
+    };
+    if !std::ptr::eq(display.block.get_entity().world.load().as_ref(), world) {
+        return;
+    }
+    let display = displays.remove(&id);
+    drop(displays);
     lock(&CLICKABLE).remove(&id);
-    if let Some(entity) = entity {
-        world.remove_entity(entity.as_ref());
+    if let Some(display) = display {
+        display.remove(world);
     }
 }
 

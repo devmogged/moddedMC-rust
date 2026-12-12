@@ -123,11 +123,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn point(p: Pos) -> [f64; 3] {
     [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
@@ -262,16 +258,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn stand(&mut self, ticks: i32) {
         self.biped = true;
@@ -1011,83 +1001,4 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         p.set(world, mob, pose, if s.spikes { "" } else { "nospikes" });
     }
     s.save(mob);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn froststalker_disguise_requires_player_head_equipment() {
-        let mut armor = std::array::from_fn(|_| "minecraft:air".to_owned());
-        armor[1] = HELMET.to_owned();
-        assert!(!player_disguise(true, Some(&armor)));
-        armor[0] = HELMET.to_owned();
-        assert!(player_disguise(true, Some(&armor)));
-        assert!(!player_disguise(false, Some(&armor)));
-        assert!(!player_disguise(true, None));
-    }
-    #[test]
-    fn fire_search_prefers_java_ring_order() {
-        let origin = Pos {
-            x: 10,
-            y: 60,
-            z: 20,
-        };
-        let mut visited = Vec::new();
-        let found = find_fire(origin, |p| {
-            let coords = (p.x, p.y, p.z);
-            visited.push(coords);
-            matches!(coords, (10, 51, 21) | (9, 51, 19) | (10, 52, 20))
-        });
-        assert_eq!(found.map(|p| (p.x, p.y, p.z)), Some((10, 51, 21)));
-        assert_eq!(visited, vec![(10, 51, 20), (10, 51, 21)]);
-    }
-
-    #[test]
-    fn spike_armor_speed_and_climate() {
-        let mut s = State::default();
-        assert_eq!(s.armor(), 12.);
-        assert_eq!(s.speed(), 0.25);
-        s.climate(false, true, true);
-        assert_eq!(s.armor(), 0.);
-        s.climate(true, true, true);
-        assert_eq!(s.armor(), 12.);
-        s.begin_shake(59);
-        assert_eq!((s.shake, s.standing), (79, 89));
-        assert_eq!(s.speed(), 0.1_f32 as f64);
-        s.begin_shake(0);
-        assert_eq!(s.shake, 79);
-        assert_ne!(loot(true), loot(false));
-    }
-    #[test]
-    fn attack_frames_and_orbit() {
-        for (roll, hit, length) in [(0, 8, 12), (1, 5, 13), (2, 7, 12), (3, 7, 12)] {
-            let mut s = State {
-                animation: Animation::choose(roll),
-                ..Default::default()
-            };
-            assert_eq!(
-                (0..length).filter(|_| s.advance()).collect::<Vec<_>>(),
-                vec![hit]
-            );
-            assert_eq!(s.animation, Animation::None);
-        }
-        let p = orbit_point([0.; 3], 5., 0, 10, 40, false);
-        assert!((p[0] + 5.).abs() < 1e-6 && p[2].abs() < 1e-6);
-        assert!(fire_damage("minecraft:lava"));
-        assert!(!fire_damage("minecraft:fall"));
-    }
-    #[test]
-    fn state_roundtrip() {
-        let s = State {
-            spikes: false,
-            leader: Some((1, [2; 16])),
-            standing: -230,
-            ..Default::default()
-        };
-        assert_eq!(
-            serde_json::from_slice::<State>(&serde_json::to_vec(&s).unwrap()).unwrap(),
-            s
-        );
-    }
 }

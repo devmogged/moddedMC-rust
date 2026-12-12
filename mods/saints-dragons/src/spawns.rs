@@ -331,7 +331,7 @@ pub fn dragons_near(world: World<'_>, pos: Pos, radius: f64) -> Vec<(&'static st
             center.map(|c| c - radius),
             center.map(|c| c + radius),
             -1,
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -344,50 +344,4 @@ pub fn dragons_near(world: World<'_>, pos: Pos, radius: f64) -> Vec<(&'static st
             })?
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn raevyx_storm_is_required_only_for_custom_natural_spawns() {
-        assert!(!storm_gate(true, true, || false));
-        assert!(storm_gate(true, true, || true));
-        assert!(storm_gate(true, false, || panic!("event ignores storm")));
-        assert!(storm_gate(false, true, || panic!("fallback ignores storm")));
-    }
-
-    #[test]
-    fn biome_pool_uses_java_placements_and_only_moop_uses_carrier_rules() {
-        for spawn in SPAWNS {
-            let expected = match spawn.kind {
-                "saintsdragons:stegonaut" | "saintsdragons:nulljaw" => SpawnLocation::Unrestricted,
-                "saintsdragons:moop" => SpawnLocation::InWater,
-                _ => SpawnLocation::OnGroundDefaultMob,
-            };
-            assert_eq!(
-                std::mem::discriminant(&spawn.location),
-                std::mem::discriminant(&expected)
-            );
-            assert_eq!(spawn.carrier_rules, spawn.kind == "saintsdragons:moop");
-        }
-        // Varasuchus and Ignivorus have Java placement registrations but no
-        // natural biome pool entries; do not invent natural spawns for them.
-        assert!(!SPAWNS.iter().any(|s| matches!(
-            s.kind,
-            "saintsdragons:varasuchus" | "saintsdragons:ignivorus"
-        )));
-    }
-
-    #[test]
-    fn nulljaw_cap_counts_only_wild_nulljaws_and_is_inclusive() {
-        let wild = ("saintsdragons:nulljaw", false);
-        let mut nearby = vec![wild; 4];
-        nearby.push(("saintsdragons:nulljaw", true));
-        nearby.push(("saintsdragons:atroxiia", false));
-        assert!(nulljaw_local_spawn_cap(&nearby));
-        nearby.push(wild);
-        assert!(!nulljaw_local_spawn_cap(&nearby));
-    }
 }

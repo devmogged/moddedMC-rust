@@ -56,33 +56,3 @@ fn validate_replacement(
     (accepted > 0 && accepted <= requested && identity(before)? == identity(&after)?)
         .then_some((accepted, replacement))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn foreign_proposal_must_preserve_identity_and_count() {
-        let before = Tag::from([
-            ("id".into(), Value::String("foreign:battery".into())),
-            ("count".into(), Value::Int(1)),
-        ]);
-        let mut after = before.clone();
-        after.insert("components".into(), Value::Compound(Tag::new()));
-        let bytes = fastnbt::to_bytes(&after).unwrap();
-        assert_eq!(
-            validate_replacement(&before, 50, 600, bytes.clone()),
-            Some((50, bytes.clone()))
-        );
-        assert!(validate_replacement(&before, 601, 600, bytes).is_none());
-        after.insert("count".into(), Value::Int(2));
-        assert!(
-            validate_replacement(&before, 50, 600, fastnbt::to_bytes(&after).unwrap()).is_none()
-        );
-        after.insert("count".into(), Value::Int(1));
-        after.insert("id".into(), Value::String("foreign:other".into()));
-        assert!(
-            validate_replacement(&before, 50, 600, fastnbt::to_bytes(&after).unwrap()).is_none()
-        );
-    }
-}

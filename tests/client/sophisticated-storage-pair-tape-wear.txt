@@ -1,0 +1,42 @@
+# Real client observes the pinned release's second-half exhaustion behavior.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:chest[facing=north,type=left]
+cmd setblock 1 149 0 sophisticatedstorage:chest[facing=north,type=right]
+cmd setblock 3 149 0 sophisticatedstorage:chest[facing=north,type=left]
+cmd setblock 4 149 0 sophisticatedstorage:chest[facing=north,type=right]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[0.5,149.45,0.05]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:packing_tape[minecraft:damage=6]
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 0 149 0 {packed:1b} if data block 1 149 0 {packed:1b} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape",components:{"minecraft:damage":8}}]
+expect Test passed
+client screenshot {"name":"pair-tape-second-half-exhaustion"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[4.5,149.45,0.05]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 3 149 0 {packed:1b} if data block 4 149 0 {packed:1b}
+expect Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}]
+expect Found no elements matching Inventory
+client screenshot {"name":"pair-tape-consumed-next-use"}
+client assert_no_render_errors
+client disconnect
+stop

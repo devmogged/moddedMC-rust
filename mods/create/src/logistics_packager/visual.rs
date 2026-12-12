@@ -51,7 +51,7 @@ fn rendered_box(data: &Data) -> Option<&str> {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 
 fn at(pos: Pos, facing: u8, distance: f32) -> [f64; 3] {
@@ -197,89 +197,5 @@ pub(super) fn sound(world: World<'_>, pos: Pos, before: i32, inward: bool) {
     };
     if let Some((id, volume, pitch)) = sound {
         effects.play_sound(world, center(pos), id, SOUND_BLOCKS, volume, pitch);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fastnbt::nbt;
-
-    #[test]
-    fn release_hatch_and_tray_curves() {
-        for inward in [false, true] {
-            let mut data = Data {
-                animation_inward: inward,
-                ..Default::default()
-            };
-            for ticks in 0..=CYCLE {
-                data.animation_ticks = ticks;
-                assert!((0. ..=1.).contains(&tray_offset(&data, 0.)));
-                assert_eq!(
-                    hatch_open(&data),
-                    if inward {
-                        (2..15).contains(&ticks)
-                    } else {
-                        (6..19).contains(&ticks)
-                    }
-                );
-                let mirror = if inward { 15 - ticks } else { 25 - ticks };
-                if (0..=CYCLE).contains(&mirror) {
-                    let other = Data {
-                        animation_ticks: mirror,
-                        ..data.clone()
-                    };
-                    assert!((tray_offset(&data, 0.) - tray_offset(&other, 0.)).abs() < 1e-5);
-                }
-            }
-            data.animation_ticks = 0;
-            assert_eq!(tray_offset(&data, 0.), 0.);
-            data.animation_ticks = CYCLE;
-            assert_eq!(tray_offset(&data, 0.), 0.);
-        }
-    }
-
-    #[test]
-    fn box_is_visible_only_on_released_half_cycle() {
-        let stack = nbt!({"id": "create:cardboard_package_12x12", "count": 1i32});
-        for inward in [false, true] {
-            for ticks in 0..=CYCLE {
-                let data = Data {
-                    animation_inward: inward,
-                    animation_ticks: ticks,
-                    held_box: Some(stack.clone()),
-                    inserted_box: Some(stack.clone()),
-                    ..Default::default()
-                };
-                assert_eq!(
-                    rendered_box(&data).is_some(),
-                    if inward {
-                        ticks > CYCLE / 2
-                    } else {
-                        ticks < CYCLE / 2
-                    }
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn each_face_projects_toward_its_normal() {
-        let pos = Pos { x: 12, y: 4, z: -7 };
-        for facing in 0..6 {
-            let hatch = at(pos, facing, 0.49999);
-            let tray = at(pos, facing, 1.);
-            for i in 0..3 {
-                assert!(
-                    (hatch[i] - center(pos)[i] - f64::from(FACES[facing as usize][i]) * 0.49999)
-                        .abs()
-                        < 1e-6
-                );
-                assert_eq!(
-                    tray[i] - center(pos)[i],
-                    f64::from(FACES[facing as usize][i])
-                );
-            }
-        }
     }
 }

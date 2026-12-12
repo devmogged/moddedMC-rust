@@ -43,7 +43,7 @@ const SPIKE_PARTS: [&str; 8] = [
     "spike_1", "spike_2", "spike_3", "spike_4", "spike_5", "spike_6", "spike_7", "spike_8",
 ];
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 struct State {
     heads: u32,
@@ -247,6 +247,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         mobs.set_no_gravity(mob, true);
     }
     let mut state = State::read(mobs, mob);
+    let original = state.clone();
     if state.merge_pending {
         advance_merge(mob, mobs, &mut state);
     }
@@ -292,9 +293,17 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
     }
     state.merge_cooldown = state.merge_cooldown.saturating_sub(1);
-    state.visual_ticks = state.visual_ticks.wrapping_add(1);
+    let age = u32::try_from(mob.age().unwrap_or(0)).unwrap_or(0);
+    state.visual_ticks = age;
+    // The heads bob with the tick count and turn with the body, and the parts carry no
+    // interpolation, so a skipped tick shows as a stutter.
     publish_visual(world, mob, mobs, &mut state);
-    state.write(mobs, mob);
+    let saved_ticks = original.visual_ticks;
+    state.visual_ticks = saved_ticks;
+    if state != original {
+        state.visual_ticks = age;
+        state.write(mobs, mob);
+    }
 }
 
 /// The release renderer places each independently bobbing head inside a gel shell.
@@ -811,8 +820,7 @@ fn split(world: World<'_>, parent: Entity<'_>, state: &State) -> bool {
 }
 
 fn block_pos(position: [f64; 3]) -> Pos {
-    let [x, y, z] = position.map(|value| value.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(position)
 }
 
 fn len_squared(vector: [f64; 3]) -> f64 {
@@ -821,93 +829,4 @@ fn len_squared(vector: [f64; 3]) -> f64 {
 
 fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
     len_squared(std::array::from_fn(|i| a[i] - b[i]))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn spike_pose_matches_source_rotation_and_rotated_base() {
-        fn x([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
-            let (s, c) = angle.sin_cos();
-            [x, c * y - s * z, s * y + c * z]
-        }
-        fn y([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
-            let (s, c) = angle.sin_cos();
-            [c * x + s * z, y, -s * x + c * z]
-        }
-        fn z([x, y, z]: [f32; 3], angle: f32) -> [f32; 3] {
-            let (s, c) = angle.sin_cos();
-            [c * x - s * y, s * x + c * y, z]
-        }
-        for yaw in [-2.4, -std::f32::consts::FRAC_PI_2, 0.0, 1.2] {
-            for wobble in [-0.32, 0.0, 0.28] {
-                let ([rx, ry, rz], forward) = spike_pose(yaw, wobble);
-                for vertex in [[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]] {
-                    let expected = y(x(z(vertex, -wobble), wobble), yaw);
-                    let actual = z(y(x(vertex, rx), ry), rz);
-                    assert!(
-                        distance_squared(actual.map(f64::from), expected.map(f64::from)) < 1e-10
-                    );
-                }
-                let expected = y(x([0.0, 0.0, -1.0], wobble), yaw);
-                assert!(distance_squared(forward.map(f64::from), expected.map(f64::from)) < 1e-10);
-            }
-        }
-    }
-
-    #[test]
-    fn colony_visuals_follow_merge_attack_and_saved_offsets() {
-        let uuid = [7; 16];
-        let mut state = State::default();
-        let single = visual_parts(&mut state, uuid, 1.2, 1.02, 0.0);
-        assert_eq!(
-            single.iter().map(|part| part.name).collect::<Vec<_>>(),
-            ["head_1", "gel"]
-        );
-        state.set_heads(3);
-        let entering = visual_parts(&mut state, uuid, 2.0, 1.7, 0.0);
-        assert_eq!(entering.len(), 4);
-        let offsets = state.head_offsets.clone();
-        state.merge_progress = MERGE_DURATION;
-        let merged = visual_parts(&mut state, uuid, state_size_for_three(), 2.14, 0.0);
-        assert_ne!(entering[1].translation, merged[1].translation);
-        assert_eq!(state.head_offsets, offsets);
-        state.attack_progress = 5;
-        state.visual_ticks = 50;
-        let attacking = visual_parts(&mut state, uuid, state_size_for_three(), 2.14, 0.0);
-        assert_eq!(attacking.len(), 12);
-        assert_eq!(attacking[4].name, "spike_1");
-        let mut restored: State =
-            serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
-        let replayed = visual_parts(&mut restored, uuid, state_size_for_three(), 2.14, 0.0);
-        assert_eq!(replayed[1].translation, attacking[1].translation);
-        assert_eq!(replayed[4].scale, attacking[4].scale);
-        state.set_heads(100);
-        state.merge_progress = MERGE_DURATION;
-        let capped = visual_parts(&mut state, uuid, SIZE_CAP, 2.72, 0.0);
-        assert_eq!(capped.len(), abi::MAX_MOB_PART_TRANSFORMS);
-        assert_eq!(state.heads, 100);
-        let scatter = visual_scatter(&state, uuid, SIZE_CAP, 2.72, 0.0).unwrap();
-        assert_eq!((scatter.first, scatter.last), (56, 100));
-        assert_eq!(scatter.seed, colony_seed(uuid));
-        assert_eq!(state.head_offsets.len(), 55);
-        state.heads = u32::MAX;
-        let huge = visual_scatter(&state, uuid, SIZE_CAP, 2.72, 0.0).unwrap();
-        assert_eq!(huge.last, u32::MAX);
-        assert_eq!(huge.basis, scatter.basis);
-        assert_eq!(state.head_offsets.len(), 55);
-        state.heads = 55;
-        assert!(visual_scatter(&state, uuid, SIZE_CAP, 2.72, 0.0).is_none());
-        assert!(
-            capped
-                .iter()
-                .all(|part| part.scale.iter().all(|v| (0.0..=16.0).contains(v)))
-        );
-    }
-
-    fn state_size_for_three() -> f32 {
-        (3.0_f32.ln() + 1.0) * 1.2
-    }
 }

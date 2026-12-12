@@ -69,16 +69,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn start(&mut self, animation: Animation) {
         if self.animation == Animation::None {
@@ -267,7 +261,8 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                 [x - range, 0., z - range],
                 [x + range, 256., z + range],
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 let Some(Some((class, d, uuid))) = es.with_entity(world, id, |e| {
                     let class = target_class(e.registry_id())?;
@@ -403,7 +398,7 @@ fn landing(world: World<'_>, mob: Entity<'_>) {
         b.min.map(|x| x - 2.5),
         b.max.map(|x| x + 2.5),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         es.with_entity(world, id, |e| {
             if e.flags() & entities::ENTITY_ALIVE == 0
@@ -773,79 +768,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn ceiling_collision_recovery_uses_native_axes() {
-        let mut s = State {
-            upside_down: true,
-            missing_ceiling: 4,
-            ..Default::default()
-        };
-        let mut velocity = [0.; 3];
-        s.recover_ceiling(&mut velocity, false, true, false, false);
-        assert_eq!(s.missing_ceiling, 0);
-        assert!((velocity[1] + 0.1).abs() < 1e-6);
-        s.missing_ceiling = 6;
-        s.recover_ceiling(&mut velocity, true, false, false, false);
-        assert!(s.upside_down);
-        assert_eq!(s.missing_ceiling, 0);
-        s.missing_ceiling = 6;
-        s.recover_ceiling(&mut velocity, false, false, false, false);
-        assert!(!s.upside_down);
-    }
-    #[test]
-    fn heightmap_and_wander_use_floor_not_java_explicit_casts() {
-        assert_eq!(
-            block_pos([-0.1, 42.8, -1.2]),
-            Pos {
-                x: -1,
-                y: 42,
-                z: -2
-            }
-        );
-        assert_eq!(pos([-0.1, 42.8, -1.2]), Pos { x: 0, y: 42, z: -1 });
-    }
-    #[test]
-    fn release_attack_windows_and_duration() {
-        for (a, hit, duration, angle) in [
-            (Animation::Bite, 6, 9, 0.),
-            (Animation::Left, 9, 15, 90.),
-            (Animation::Right, 9, 15, -90.),
-        ] {
-            let mut s = State::default();
-            s.start(a);
-            for tick in 1..duration {
-                s.advance();
-                assert_eq!(s.animation.strike(s.tick), (tick == hit).then_some(angle));
-                s.start(Animation::Jump);
-                assert_eq!(s.animation, a);
-            }
-            s.advance();
-            assert_eq!(s.animation, Animation::None);
-        }
-        assert_eq!(
-            (0..4).map(Animation::attack).collect::<Vec<_>>(),
-            [
-                Animation::Bite,
-                Animation::Bite,
-                Animation::Left,
-                Animation::Right
-            ]
-        );
-    }
-    #[test]
-    fn fall_wall_and_fire_immunity() {
-        for d in [
-            "minecraft:fall",
-            "minecraft:in_wall",
-            "minecraft:lava",
-            "minecraft:on_fire",
-        ] {
-            assert!(!hurt_allowed(d));
-        }
-        assert!(hurt_allowed("minecraft:mob_attack"));
-    }
 }

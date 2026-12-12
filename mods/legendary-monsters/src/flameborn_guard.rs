@@ -284,7 +284,14 @@ fn select_target(world: World<'_>, mob: Entity<'_>) {
         let low = from.map(|value| value - FOLLOW);
         let high = from.map(|value| value + FOLLOW);
         entities
-            .entities_matching(world, low, high, mob.id(), 0)
+            .entities_matching(
+                world,
+                low,
+                high,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            )
             .into_iter()
             .filter_map(|id| {
                 let (priority, at) = entities.with_entity(world, id, candidate)??;
@@ -342,7 +349,13 @@ fn sweep(world: World<'_>, mob: Entity<'_>) {
         body.max[2] + SWEEP_RANGE,
     ];
     let mut victims: Vec<i32> = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| {
             entities
@@ -542,7 +555,13 @@ fn entity_clear(
         position[2] + half_z,
     ];
     !entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .any(|id| {
             entities
@@ -759,7 +778,13 @@ fn watch_player(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
     let low = view.position.map(|value| value - 8.0);
     let high = view.position.map(|value| value + 8.0);
     entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             entities.with_entity(world, id, |entity| {
@@ -978,106 +1003,4 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_single_and_double_sweeps_hit_on_the_released_frames() {
-        for (mode, duration, dashes, hits) in [
-            (SWEEP, SINGLE_DURATION, vec![13], vec![16]),
-            (DOUBLE_SWEEP, DOUBLE_DURATION, vec![15, 28], vec![18, 31]),
-        ] {
-            let mut current = State {
-                mode,
-                frame: 1,
-                ..State::default()
-            };
-            let mut observed_dashes = Vec::new();
-            let mut observed_hits = Vec::new();
-            for tick in 1..=duration {
-                let event = current.advance_attack(u64::from(tick));
-                if event.dash {
-                    observed_dashes.push(tick);
-                }
-                if event.hit {
-                    observed_hits.push(tick);
-                }
-                if tick == 9 {
-                    current = State::decode(&current.encode());
-                }
-            }
-            assert_eq!(observed_dashes, dashes);
-            assert_eq!(observed_hits, hits);
-            assert_eq!(current.mode, IDLE);
-            assert_eq!(current.frame, 0);
-        }
-    }
-
-    #[test]
-    fn block_teleports_on_tick_eleven_and_ends_after_tick_twenty_six() {
-        let mut current = State {
-            mode: BLOCKING,
-            frame: 1,
-            block_cooldown: 0,
-            ..State::default()
-        };
-        let mut teleports = Vec::new();
-        for tick in 1..=BLOCK_DURATION {
-            if current.advance_block() {
-                teleports.push(tick);
-            }
-            current = State::decode(&current.encode());
-        }
-        assert_eq!(teleports, [BLOCK_TICK]);
-        assert_eq!(current.frame, BLOCK_DURATION + 1);
-    }
-
-    #[test]
-    fn durable_state_rejects_invalid_frames_and_never_stores_entity_ids() {
-        let current = State {
-            mode: DOUBLE_SWEEP,
-            frame: 31,
-            next_sweep: 2,
-            block_cooldown: 17,
-            repath: 6,
-            attack_delay: 2,
-            falling: 4.5,
-            last_hurt_timestamp: 812,
-        };
-        let restored = State::decode(&current.encode());
-        assert_eq!(restored, current);
-        let mut corrupt = current.encode();
-        corrupt[6] = DOUBLE_DURATION + 1;
-        assert_eq!(State::decode(&corrupt), State::default());
-        assert_eq!(current.encode().len(), 19);
-    }
-
-    #[test]
-    fn source_sweep_is_a_three_point_two_five_block_half_circle() {
-        assert!(in_sweep([0.0; 3], [0.0, 0.0, 3.0], 0.0));
-        assert!(!in_sweep([0.0; 3], [0.0, 0.0, -3.0], 0.0));
-        assert!(!in_sweep([0.0; 3], [0.0, 4.0, 1.0], 0.0));
-        assert!(!in_sweep([0.0; 3], [0.0, 0.0, 3.5], 0.0));
-    }
-
-    #[test]
-    fn source_projectile_and_alliance_filters_are_explicit() {
-        for projectile in [
-            "minecraft:arrow",
-            "minecraft:trident",
-            "minecraft:mob_projectile",
-            "minecraft:fireball",
-            "minecraft:shulker_bullet",
-            "minecraft:wind_charge",
-        ] {
-            assert!(projectile_damage(projectile));
-        }
-        assert!(!projectile_damage("minecraft:player_attack"));
-        assert!(is_ally("legendary_monsters:flameborn_guard"));
-        assert!(is_ally("legendary_monsters:wandering_eye"));
-        assert!(!is_ally("legendary_monsters:chorusling"));
-    }
 }

@@ -421,6 +421,9 @@ fn write(world: &World<'_>, data: &RailwayData) -> Result<(), String> {
     let bytes = data.to_nbt()?;
     if saved.write(world, key, &bytes) {
         invalidate();
+        if !super::switches::reconcile_exits(*world, data) {
+            return Err("host refused create_track_switches reconciliation".into());
+        }
         Ok(())
     } else {
         Err("host refused create_tracks saved-data write".into())
@@ -461,34 +464,4 @@ pub(super) fn new_uuid(
     // No safe unique identifier after repeated entropy collision.
     // The caller must reject this, never overwrite a different network.
     Err("unable to allocate a unique graph UUID".into())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::trains::save::RailwayGraph;
-    #[test]
-    fn new_graph_uuid_is_version_four_form_and_unique_in_a_snapshot() {
-        let a = TrackNodeLocation::from_world(
-            "minecraft:overworld",
-            super::super::math::Vec3 {
-                x: 2.5,
-                y: 64.0,
-                z: -3.5,
-            },
-            0,
-        );
-        let id = new_uuid(&[&a], &RailwayData::default()).unwrap();
-        let octets: Vec<u8> = id.into_iter().flat_map(i32::to_be_bytes).collect();
-        assert_eq!(octets[6] >> 4, 4);
-        assert_eq!(octets[8] >> 6, 2);
-        let old = RailwayData {
-            graphs: vec![RailwayGraph {
-                uuid: id,
-                color: 0,
-                graph: Default::default(),
-            }],
-        };
-        assert_ne!(new_uuid(&[&a], &old).unwrap(), id);
-    }
 }

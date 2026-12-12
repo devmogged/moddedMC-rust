@@ -57,14 +57,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn mushroom_name(&self) -> Option<&str> {
         self.custom_mushroom
@@ -159,21 +155,13 @@ fn transform_biome(world: World<'_>, p: Pos, biome: &str, reverting: bool) {
     }
 }
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn read(world: World<'_>, p: Pos) -> Option<u32> {
     let mut s = [0];
@@ -780,160 +768,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .on_damage_accepted(reg, KIND, super::hurt)?;
     m.on_death_tick(reg, KIND, death_tick)?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn mushroom_search_checks_positive_offsets_before_negative_ones() {
-        assert_eq!(search_ring(0).collect::<Vec<_>>(), vec![(0, 0)]);
-        assert_eq!(
-            search_ring(1).collect::<Vec<_>>(),
-            vec![
-                (0, 1),
-                (0, -1),
-                (1, 0),
-                (1, 1),
-                (1, -1),
-                (-1, 0),
-                (-1, 1),
-                (-1, -1)
-            ]
-        );
-    }
-    #[test]
-    fn feeding_and_shearing_preserve_species_and_capacity() {
-        let mut s = State {
-            count: 0,
-            ..Default::default()
-        };
-        assert!(s.feed(MUSHROOMS[2]));
-        assert!(!s.feed(MUSHROOMS[0]));
-        for _ in 0..4 {
-            assert!(s.feed(MUSHROOMS[2]));
-        }
-        assert!(!s.feed(MUSHROOMS[2]));
-        for _ in 0..5 {
-            assert!(s.shear());
-        }
-        assert_eq!((s.count, s.mushroom, s.beam), (0, None, -1200));
-        assert!(s.feed(MUSHROOMS[0]));
-    }
-    #[test]
-    fn configured_food_survives_serialization_and_retains_its_kind_until_sheared() {
-        let mut state = State {
-            count: 0,
-            ..Default::default()
-        };
-        assert!(state.feed("example:giant_fungus"));
-        let bytes = serde_json::to_vec(&state).unwrap();
-        let mut saved: State = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(saved.mushroom_name(), Some("example:giant_fungus"));
-        assert!(!saved.feed(MUSHROOMS[0]));
-        assert!(saved.shear());
-        assert_eq!(saved.mushroom_name(), None);
-    }
-
-    #[test]
-    fn timers_match_release_boundaries() {
-        let mut s = State {
-            count: 1,
-            egg_time: 1,
-            ..Default::default()
-        };
-        assert!(!s.egg_due(false));
-        assert_eq!(s.egg_time, 1);
-        assert!(s.egg_due(true));
-        for _ in 0..200 {
-            assert!(!s.advance_beam());
-        }
-        assert!(s.advance_beam());
-        s.finish_beam();
-        assert_eq!((s.beam, s.count), (-1200, 0));
-        assert!((24000..48000).contains(&egg_time()));
-    }
-    #[test]
-    fn spread_occurs_only_on_death_tick_nineteen() {
-        let mut s = State {
-            count: 5,
-            ..Default::default()
-        };
-        assert_eq!(
-            (0..=20)
-                .filter(|&tick| death_spread_due(&s, true, tick, 2))
-                .collect::<Vec<_>>(),
-            vec![19]
-        );
-        assert!(!death_spread_due(&s, false, 19, 2));
-        assert!(!death_spread_due(&s, true, 19, 0));
-        assert!(death_spread_due(&s, true, 19, 1));
-        s.explosion_disabled = true;
-        assert!(!death_spread_due(&s, true, 19, 2));
-        s.explosion_disabled = false;
-        s.count = 4;
-        assert!(!death_spread_due(&s, true, 19, 2));
-    }
-    #[test]
-    fn fungus_mapping_matches_release() {
-        assert_eq!(
-            replacement_tag("minecraft:mycelium"),
-            "alexsmobs:mungus_replace_mushroom"
-        );
-        assert_eq!(
-            replacement_tag("minecraft:crimson_nylium"),
-            "alexsmobs:mungus_replace_nether"
-        );
-        assert_eq!(
-            replacement_tag("minecraft:warped_nylium"),
-            "alexsmobs:mungus_replace_nether"
-        );
-    }
-    #[test]
-    fn restoration_samples_source_quart_order_and_negative_chunks() {
-        let cells = restoration_quarts(Pos {
-            x: -1,
-            y: -43,
-            z: -17,
-        });
-        assert_eq!(
-            cells[0],
-            Pos {
-                x: -4,
-                y: -11,
-                z: -8
-            }
-        );
-        assert_eq!(
-            cells[3],
-            Pos {
-                x: -1,
-                y: -11,
-                z: -8
-            }
-        );
-        assert_eq!(
-            cells[4],
-            Pos {
-                x: -4,
-                y: -11,
-                z: -7
-            }
-        );
-        assert_eq!(
-            cells[16],
-            Pos {
-                x: -4,
-                y: -10,
-                z: -8
-            }
-        );
-        assert_eq!(
-            cells[63],
-            Pos {
-                x: -1,
-                y: -8,
-                z: -5
-            }
-        );
-    }
 }

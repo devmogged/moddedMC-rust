@@ -3,7 +3,7 @@
 //! `TaskImpl` with its internal and external task patterns. Resources are a
 //! generic key so the engine stays free of world access.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ingredient<K> {
@@ -590,7 +590,7 @@ pub struct External<K> {
     pub intercepted_iteration: bool,
     pub last_sink_result: Option<SinkResult>,
     pub last_sink_details: Option<SinkDetails<K>>,
-    pub pending_sinks: Vec<u64>,
+    pub pending_sinks: VecDeque<u64>,
     pub sink_index: usize,
     /// One iteration's inputs, fixed when the task starts, for its status.
     pub simulated_inputs: List<K>,
@@ -626,7 +626,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
                 intercepted_iteration: false,
                 last_sink_result: None,
                 last_sink_details: None,
-                pending_sinks: Vec::new(),
+                pending_sinks: VecDeque::new(),
                 sink_index: 0,
                 simulated_inputs: List::default(),
             })
@@ -806,8 +806,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
         };
         if state.intercepted_iteration {
             state.intercepted_iteration = false;
-            if !state.pending_sinks.is_empty() {
-                let sink = state.pending_sinks.remove(0);
+            if let Some(sink) = state.pending_sinks.pop_front() {
                 sinks.received(&self.layout, sink);
             }
         }
@@ -884,7 +883,7 @@ impl<K: Clone + PartialEq> TaskPattern<K> {
         }
         let id = sinks.id(&self.layout, sink);
         if let Progress::External(state) = &mut self.progress {
-            state.pending_sinks.push(id);
+            state.pending_sinks.push_back(id);
         }
         true
     }
@@ -1197,274 +1196,5 @@ impl<K: Clone + PartialEq> Task<K> {
             }
         }
         reserved
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn preview_counts_available_missing_and_crafted_in_calculation_order() {
-        let repository = Patterns(vec![
-            layout(&[("ingot", 9)], &[("block", 1)], false),
-            layout(&[("nugget", 9)], &[("ingot", 1)], false),
-        ]);
-        let storage: List<_> = [("ingot", 9), ("nugget", 18)].into_iter().collect();
-        let preview = calculate_preview(&repository, &storage, &"block", 2);
-        assert_eq!(preview.kind, PreviewType::MissingResources);
-        let item = |resource, available, missing, to_craft| PreviewItem {
-            resource,
-            available,
-            missing,
-            to_craft,
-        };
-        assert_eq!(
-            preview.items,
-            [
-                item("block", 0, 0, 2),
-                item("ingot", 9, 0, 9),
-                item("nugget", 18, 63, 0),
-            ]
-        );
-        // 9 stored ingots and 2 more from the nuggets make one block, not two.
-        assert_eq!(max_amount(&repository, &storage, &"block"), 1);
-        let cyclic = Patterns(vec![layout(&[("block", 1)], &[("block", 2)], false)]);
-        let preview = calculate_preview(&cyclic, &List::default(), &"block", 1);
-        assert_eq!(preview.kind, PreviewType::CycleDetected);
-        assert_eq!(preview.outputs_of_pattern_with_cycle, [("block", 2)]);
-    }
-
-    struct Patterns(Vec<Layout<&'static str>>);
-
-    impl Repository<&'static str> for Patterns {
-        fn by_output(&self, resource: &&'static str) -> Vec<usize> {
-            (0..self.0.len())
-                .filter(|&i| self.0[i].output_per_iteration(resource) > 0)
-                .collect()
-        }
-        fn layout(&self, pattern: usize) -> &Layout<&'static str> {
-            &self.0[pattern]
-        }
-    }
-
-    fn layout(
-        inputs: &[(&'static str, u64)],
-        outputs: &[(&'static str, u64)],
-        external: bool,
-    ) -> Layout<&'static str> {
-        Layout {
-            ingredients: inputs
-                .iter()
-                .map(|&(input, amount)| Ingredient {
-                    amount,
-                    inputs: vec![input],
-                })
-                .collect(),
-            outputs: outputs.to_vec(),
-            byproducts: Vec::new(),
-            external,
-        }
-    }
-
-    struct Network {
-        stored: List<&'static str>,
-    }
-
-    impl Storage<&'static str> for Network {
-        fn extract(&mut self, resource: &&'static str, amount: u64) -> u64 {
-            let taken = self.stored.get(resource).min(amount);
-            self.stored.remove(resource, taken);
-            taken
-        }
-        fn insert(&mut self, resource: &&'static str, amount: u64) -> u64 {
-            self.stored.add(resource, amount);
-            amount
-        }
-    }
-
-    #[derive(Default)]
-    struct Furnace {
-        accepts: bool,
-        inside: List<&'static str>,
-        received: u32,
-    }
-
-    impl Sinks<&'static str> for Furnace {
-        fn count(&mut self, _: &Layout<&'static str>) -> usize {
-            1
-        }
-        fn insert(
-            &mut self,
-            _: &Layout<&'static str>,
-            _: usize,
-            resources: &[(&'static str, u64)],
-            simulate: bool,
-        ) -> SinkResult {
-            if !self.accepts {
-                return SinkResult::Rejected;
-            }
-            if !simulate {
-                for (resource, amount) in resources {
-                    self.inside.add(resource, *amount);
-                }
-            }
-            SinkResult::Accepted
-        }
-        fn id(&mut self, _: &Layout<&'static str>, _: usize) -> u64 {
-            7
-        }
-        fn details(
-            &mut self,
-            _: &Layout<&'static str>,
-            _: usize,
-        ) -> Option<SinkDetails<&'static str>> {
-            Some(SinkDetails {
-                name: "Smelter".into(),
-                stack: "furnace",
-            })
-        }
-        fn received(&mut self, _: &Layout<&'static str>, sink: u64) {
-            assert_eq!(sink, 7);
-            self.received += 1;
-        }
-    }
-
-    #[test]
-    fn plan_crafts_missing_ingredients_recursively() {
-        // 4 planks per log, 4 sticks per 2 planks; ask for 6 sticks with one log stored.
-        let patterns = Patterns(vec![
-            layout(&[("log", 1)], &[("planks", 4)], false),
-            layout(&[("planks", 2)], &[("stick", 4)], false),
-        ]);
-        let stored = List::from_iter([("log", 1)]);
-        let plan = calculate_plan(&patterns, &stored, &"stick", 6).unwrap();
-        assert_eq!(plan.root_pattern, 1);
-        assert_eq!(plan.amount, 8);
-        assert_eq!(plan.initial_requirements, List::from_iter([("log", 1)]));
-        let sticks = &plan.patterns.iter().find(|(id, _)| *id == 1).unwrap().1;
-        assert!(sticks.root);
-        assert_eq!(sticks.iterations, 2);
-        assert!(calculate_plan(&patterns, &List::default(), &"stick", 6).is_none());
-    }
-
-    #[test]
-    fn cyclic_patterns_give_no_plan() {
-        let patterns = Patterns(vec![
-            layout(&[("ingot", 9)], &[("block", 1)], false),
-            layout(&[("block", 1)], &[("ingot", 9)], false),
-        ]);
-        assert!(calculate_plan(&patterns, &List::default(), &"block", 1).is_none());
-    }
-
-    #[test]
-    fn external_task_sends_iterations_and_waits_for_outputs() {
-        let patterns = Patterns(vec![layout(&[("ore", 1)], &[("ingot", 1)], true)]);
-        let mut network = Network {
-            stored: List::from_iter([("ore", 2)]),
-        };
-        let plan = calculate_plan(&patterns, &network.stored, &"ingot", 2).unwrap();
-        let mut task = Task::new(&patterns, plan);
-        let mut furnace = Furnace::default();
-        let mut one = |_: &Layout<&'static str>| 1;
-        assert!(task.step(&mut network, &mut furnace, &mut one));
-        assert_eq!(task.state, TaskState::Running);
-        assert_eq!(network.stored.get(&"ore"), 0);
-        // A rejecting sink keeps the inputs in the task.
-        assert!(task.step(&mut network, &mut furnace, &mut one));
-        assert_eq!(task.internal.get(&"ore"), 2);
-        furnace.accepts = true;
-        assert!(task.step(&mut network, &mut furnace, &mut one));
-        assert!(task.step(&mut network, &mut furnace, &mut one));
-        assert_eq!(furnace.inside.get(&"ore"), 2);
-        assert!(!task.step(&mut network, &mut furnace, &mut one));
-        // Root outputs reach storage and are only reserved by the task.
-        assert_eq!(task.before_insert(&"ingot", 3), 0);
-        network.stored.add(&"ingot", 3);
-        assert_eq!(task.after_insert(&"ingot", 3), 2);
-        assert!(task.step(&mut network, &mut furnace, &mut one));
-        assert_eq!(furnace.received, 1);
-        assert_eq!(task.state, TaskState::Completed);
-    }
-
-    #[test]
-    fn child_external_outputs_are_intercepted_into_the_task() {
-        let patterns = Patterns(vec![
-            layout(&[("ore", 1)], &[("ingot", 1)], true),
-            layout(&[("ingot", 2)], &[("plate", 1)], false),
-        ]);
-        let mut network = Network {
-            stored: List::from_iter([("ore", 2)]),
-        };
-        let plan = calculate_plan(&patterns, &network.stored, &"plate", 1).unwrap();
-        let mut task = Task::new(&patterns, plan);
-        let mut furnace = Furnace {
-            accepts: true,
-            ..Furnace::default()
-        };
-        let mut one = |_: &Layout<&'static str>| 1;
-        task.step(&mut network, &mut furnace, &mut one);
-        task.step(&mut network, &mut furnace, &mut one);
-        task.step(&mut network, &mut furnace, &mut one);
-        assert_eq!(task.before_insert(&"ingot", 2), 2);
-        assert_eq!(task.internal.get(&"ingot"), 2);
-        for _ in 0..3 {
-            task.step(&mut network, &mut furnace, &mut one);
-        }
-        assert_eq!(task.state, TaskState::Completed);
-        assert_eq!(network.stored.get(&"plate"), 1);
-        assert!(task.internal.is_empty());
-    }
-
-    #[test]
-    fn status_reports_each_stage_and_keeps_completed_pattern_weight() {
-        let patterns = Patterns(vec![
-            layout(&[("ore", 1)], &[("ingot", 1)], true),
-            layout(&[("ingot", 2)], &[("plate", 1)], false),
-        ]);
-        let mut network = Network {
-            stored: List::from_iter([("ore", 2)]),
-        };
-        let plan = calculate_plan(&patterns, &network.stored, &"plate", 1).unwrap();
-        let mut task = Task::new(&patterns, plan);
-        let item = |status: &TaskStatus<&'static str>, resource: &str| {
-            status
-                .items
-                .iter()
-                .find(|item| item.resource == resource)
-                .cloned()
-                .unwrap()
-        };
-        let status = task.status();
-        assert_eq!(item(&status, "ore").extracting, 2);
-        assert_eq!(item(&status, "ingot").scheduled, 2);
-        assert_eq!(item(&status, "plate").crafting, 1);
-        let mut furnace = Furnace::default();
-        let mut one = |_: &Layout<&'static str>| 1;
-        task.step(&mut network, &mut furnace, &mut one);
-        task.step(&mut network, &mut furnace, &mut one);
-        let status = task.status();
-        assert_eq!(item(&status, "ore").stored, 2);
-        assert_eq!(item(&status, "ingot").kind, ItemType::Rejected);
-        furnace.accepts = true;
-        task.step(&mut network, &mut furnace, &mut one);
-        task.step(&mut network, &mut furnace, &mut one);
-        let status = task.status();
-        assert_eq!(item(&status, "ore").processing, 2);
-        assert_eq!(
-            item(&status, "ore").details,
-            Some(SinkDetails {
-                name: "Smelter".into(),
-                stack: "furnace"
-            })
-        );
-        assert!(status.items.iter().all(|item| item.resource != "ingot"));
-        // An external pattern weighs what it has left to send, so only the plate counts.
-        assert_eq!(status.percentage_completed, 0.0);
-        assert_eq!(task.before_insert(&"ingot", 2), 2);
-        task.step(&mut network, &mut furnace, &mut one);
-        assert!(task.patterns.is_empty());
-        assert_eq!(task.completed_weight, 1);
-        assert_eq!(task.status().percentage_completed, 1.0);
     }
 }

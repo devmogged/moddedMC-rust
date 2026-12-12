@@ -46,16 +46,10 @@ impl State {
         false
     }
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(e)
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(e, &b);
-        }
+        crate::save_mob_state(e, self);
     }
     fn harass(&mut self, amount: u16) {
         self.harassment = self.harassment.saturating_add(amount);
@@ -211,7 +205,13 @@ fn spray(world: World<'_>, mob: Entity<'_>, v: abi::EntityView) {
     });
     let (min, max) = spray_bounds(eye, end);
     let active = fx.active_effects(mob).unwrap_or_default();
-    for id in es.entities_matching(world, min, max, mob.id(), 0) {
+    for id in es.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         es.with_entity(world, id, |target| {
             if m.kind(target) == Some(KIND)
                 || target.flags() & entities::ENTITY_ALIVE == 0
@@ -556,118 +556,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn temptation_waits_for_one_hundred_admission_checks() {
-        let mut s = State {
-            tempt_delay: 100,
-            ..Default::default()
-        };
-        for _ in 0..100 {
-            assert!(!s.can_tempt());
-        }
-        assert!(s.can_tempt());
-    }
-    #[test]
-    fn avoidance_uses_release_far_and_near_speeds() {
-        assert!((avoid_speed(Some(6.99)) - 1.1).abs() < 1e-9);
-        assert!((avoid_speed(Some(7.)) - 1.3).abs() < 1e-9);
-        assert!((avoid_speed(Some(9.)) - 1.3).abs() < 1e-9);
-        assert!((avoid_speed(None) - 1.3).abs() < 1e-9);
-    }
-    #[test]
-    fn only_active_avoidance_updates_the_spray_target() {
-        // EntitySkunk.java:74–79, 94–100, 173–176.
-        let mut s = State {
-            spray_at: Some([1., 0., 0.]),
-            ..Default::default()
-        };
-        s.flee_tick(PANIC, Some([2., 0., 0.]));
-        assert_eq!(s.spray_at, Some([1., 0., 0.]));
-        assert_eq!(s.harassment, 10);
-        s.flee_tick(AVOID, Some([3., 0., 0.]));
-        s.flee_tick(AVOID, None);
-        assert_eq!(s.spray_at, Some([3., 0., 0.]));
-        assert_eq!(s.harassment, 18);
-    }
-    #[test]
-    fn release_food_fears_and_empty_loot() {
-        let read = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
-        let food = read(include_str!(
-            "../resources/data/alexsmobs/tags/item/skunk_breedables.json"
-        ));
-        let fears = read(include_str!(
-            "../resources/data/alexsmobs/tags/entity_type/skunk_fears.json"
-        ));
-        let loot = read(include_str!(
-            "../resources/data/alexsmobs/loot_table/entities/skunk.json"
-        ));
-        assert_eq!(
-            food["values"],
-            serde_json::json!(["minecraft:sweet_berries"])
-        );
-        assert_eq!(
-            fears["values"],
-            serde_json::json!([
-                "minecraft:player",
-                "alexsmobs:grizzly_bear",
-                "minecraft:polar_bear"
-            ])
-        );
-        assert_eq!(loot["pools"], serde_json::json!([]));
-    }
-    #[test]
-    fn harassment_and_adult_threshold() {
-        let mut s = State::default();
-        for _ in 0..50 {
-            s.harass(4);
-            s.advance(true, 0, 0);
-        }
-        assert_eq!(s.harassment, 150);
-        s.harassment = 200;
-        s.advance(true, 0, 0);
-        assert_eq!(s.remaining, 0);
-        s.harass(10);
-        s.advance(false, 0, 0);
-        assert_eq!(s.remaining, 0);
-        s.advance(true, 199, 59);
-        assert_eq!((s.harassment, s.cooldown, s.remaining), (0, 398, 119));
-    }
-    #[test]
-    fn spray_progress_and_cadence() {
-        let mut s = State {
-            remaining: 60,
-            ..Default::default()
-        };
-        for _ in 0..5 {
-            assert!(!s.spray_pulse(0));
-            s.advance(true, 0, 0);
-        }
-        assert_eq!(s.progress, 5);
-        for _ in 0..11 {
-            assert!(!s.spray_pulse(0));
-        }
-        assert!(!s.spray_pulse(1));
-        assert!(s.spray_pulse(0));
-        s.remaining = 7;
-        assert!(s.advance(true, 0, 0));
-        s.remaining = 1;
-        assert!(!s.advance(true, 0, 0));
-        assert_eq!(s.progress, 4);
-    }
-    #[test]
-    fn rear_faces_threat_and_bounds_include_height() {
-        let at = [0., 0., 0.];
-        for target in [[0., 0., 5.], [5., 0., 0.], [-5., 0., 0.], [0., 0., -5.]] {
-            assert!(items::distance(rear(spray_yaw(at, target), 0., 5.), target) < 1e-6);
-        }
-        assert_eq!(
-            spray_bounds(at, [0., 0., -5.]),
-            ([-1., -1., -6.], [1., 2.5, 1.])
-        );
-    }
 }

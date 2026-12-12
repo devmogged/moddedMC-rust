@@ -1,0 +1,36 @@
+# Automatic packing excludes only the two tape recipes from the loaded datapack.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-auto-packed/common.json sophisticated-storage/common.json
+start
+await 15 moddedmc: loaded sophisticated-storage
+botstart alice
+await 20 \[bot\] joined as alice
+cmd recipe give alice sophisticatedstorage:packing_tape
+await 5 Unknown recipe
+cmd recipe give alice sophisticatedstorage:super_packing_tape
+await 5 Unknown recipe
+cmd recipe give alice sophisticatedstorage:upgrade_base
+await 5 Unlocked 1 recipe
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:packing_tape
+cmd item replace entity alice hotbar.1 with sophisticatedstorage:super_packing_tape
+await-cmd 10 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape"}] if data entity alice Inventory[{Slot:1b,id:"sophisticatedstorage:super_packing_tape"}]
+cmd reload
+wait 3
+cmd recipe give alice sophisticatedstorage:packing_tape
+await 5 Unknown recipe
+cmd recipe give alice sophisticatedstorage:super_packing_tape
+await 5 Unknown recipe
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+botstart alice
+await 20 \[bot\] joined as alice
+cmd recipe give alice sophisticatedstorage:packing_tape
+await 5 Unknown recipe
+cmd recipe give alice sophisticatedstorage:super_packing_tape
+await 5 Unknown recipe
+await-cmd 10 ^Test passed$ && execute if data entity alice Inventory[{Slot:0b,id:"sophisticatedstorage:packing_tape"}] if data entity alice Inventory[{Slot:1b,id:"sophisticatedstorage:super_packing_tape"}]
+bot quit
+stop

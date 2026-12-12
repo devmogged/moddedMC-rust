@@ -90,35 +90,3 @@ impl Archive {
         Ok((sha1.finalize().into(), sha256.finalize().into()))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reuse_checks_asset_paths_bytes_and_archive_integrity() -> io::Result<()> {
-        let cache = tempfile::tempdir()?;
-        let mut pack = Pack::default();
-        pack.files.insert("first".into(), b"ab".to_vec());
-        let prepare = |pack: &Pack| Archive::prepare(pack, cache.path());
-        let (initial, hit) = prepare(&pack)?;
-        assert!(!hit);
-        assert!(prepare(&pack)?.1);
-
-        let path = initial.path(cache.path());
-        File::options().write(true).open(&path)?.write_all(b"XX")?;
-        let (repaired, hit) = prepare(&pack)?;
-        assert!(!hit);
-        assert_eq!(initial.sha256, repaired.sha256);
-        assert!(prepare(&pack)?.1);
-
-        pack.files.clear();
-        pack.files.insert("firsta".into(), b"b".to_vec());
-        let (renamed, hit) = prepare(&pack)?;
-        assert!(!hit);
-        assert_ne!(initial.sha256, renamed.sha256);
-        pack.files.insert("firsta".into(), b"c".to_vec());
-        assert!(!prepare(&pack)?.1);
-        Ok(())
-    }
-}

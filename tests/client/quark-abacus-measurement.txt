@@ -24,7 +24,7 @@ client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":-14.5}
 client assert_pick {"expected":{"type":"block","block_pos":[0,151,4]}}
 client assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
 client-step 10 use {"ticks":1}
-client-step 10 assert_measurement {"expected":{"label":"1","model":"quark:moddedmc/measurement/abacus/0","outline":true},"held_model":"quark:moddedmc/measurement/abacus/0"}
+client-step 10 assert_measurement {"expected":{"label":"1","model":"quark:moddedmc/measurement/abacus/0","outline":true,"outline_argb":1711276032},"held_model":"quark:moddedmc/measurement/abacus/0"}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
 expect \[I;\s*0,\s*151,\s*4\]
 client look_at {"pos":[2.5,151.5,4.5]}

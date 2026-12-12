@@ -13,7 +13,8 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [x] Construction blocks, stairs, slabs and walls for all six caves
 - [ ] Cave Codex acquisition
 - [ ] Primordial Caves generation and creatures
-- [ ] Toxic Caves generation, radiation and nuclear machines
+- [x] Radiation and the Hazmat suit
+- [ ] Toxic Caves generation and nuclear machines
 - [ ] Abyssal Chasm generation and creatures
 - [ ] Forlorn Hollows generation and creatures
 - [ ] Candy Cavity generation and creatures
@@ -52,6 +53,8 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [x] Real-client checks
 
 ## Create
+- [x] Crushing wheels crush living entities
+- [x] Deployers act as a native survival player
 - [x] Kinetics: shafts, cogs, gearboxes, motors
 - [x] Belts and item processing (press, mixer, millstone, saw, fans)
 - [x] Contraptions
@@ -64,6 +67,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Client parity: models, ponder, sounds
 
 ## Create More Recipes
+- [x] Snow golem capture with the empty cooler
 - [x] Snowman cooler, block spout and smithing press
 - [ ] Fan processing integration
 - [ ] All 9 recipes checked against the release
@@ -75,9 +79,10 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Real-client checks
 
 ## Create: Central Kitchen
-- [x] Mechanical Arm deposits onto Farmer's Delight cutting boards
-- [ ] Unpacking planner and other arm points
-- [ ] Deployers and transport interactions
+- [x] Cooking Pot package planning and delivery; Mechanical Arm transfers and food portions
+- [x] Cutting Board recipe conversion for Deployers and Saws, and stripping byproducts
+- [x] Direct and conducted burner heat, active cooking, and release presentation controls
+- [x] All five Ponder guides and related guide navigation; Survival/restart and real-client checks ([#2102](https://github.com/devmogged/moddedMC-rust/issues/2102))
 
 ## Create: Copper and Zinc
 - [x] All six mixing, crushing and milling recipes
@@ -107,15 +112,16 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [x] Electric motor and alternator
 - [x] Wires and energy storage
 - [x] Tesla coil and liquid burner
-- [ ] Native fluids and bioethanol
-- [ ] Food and stuck integration
-- [ ] Advancements
-- [ ] Client parity: effect icons, mechanical crafting
+- [x] Native fluids and bioethanol
+- [x] Food and stuck integration
+- [x] Advancements
+- [x] Client parity: effect icons, mechanical crafting
 
 ## Curios API
 - [x] Wearing accessories in Curios slots
 - [ ] Curios screen and slot configuration
-- [ ] Accessory effects and the API other ports call
+- [x] Service other ports use to read and swap worn accessories (#2900)
+- [ ] Accessory effects
 
 ## Easy Villagers
 - [x] Villager pick-up and release
@@ -139,6 +145,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [x] Authorized landing
 
 ## Farmer's Delight
+- [x] Cooking pot recipe book and food effect tooltips
 - [x] Cutting board
 - [x] Cooking pot and stove
 - [x] Skillet, placed and handheld
@@ -193,6 +200,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Graphical checklist
 
 ## Quark
+- [x] Spawner replacement, obsidian pressure plate and ambient discs
 - [x] Building blocks: compressed, wood, stone palettes and variants
 - [x] Biome-scoped generation
 - [x] Utility item overrides and recipe unlocks
@@ -253,6 +261,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Client parity
 
 ## Sophisticated Storage
+- [x] Magnet upgrade
 - [x] Barrels, chests and shulker boxes in all tiers
 - [x] Limited Barrels
 - [x] Controllers and storage I/O
@@ -265,6 +274,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Full client screens
 
 ## Steam 'n' Rails
+- [x] Handcars
 - [x] Fifteen track materials with crossings
 - [x] Locometal blocks and recipes
 - [x] Conductor's Cap

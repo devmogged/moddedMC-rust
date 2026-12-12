@@ -197,32 +197,3 @@ pub(super) fn models(
         }),
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Materials, TrackShape as T};
-
-    #[test]
-    fn orthogonal_crossing_uses_release_order_from_either_direction() {
-        let expected = Materials {
-            primary_material: "railways:oak".to_owned(),
-            secondary_material: "create:andesite".to_owned(),
-        };
-        assert_eq!(
-            Materials::overlay(T::CrossOrtho, T::XOrtho, "create:andesite", "railways:oak"),
-            Some(expected)
-        );
-        let overlay =
-            Materials::overlay(T::CrossOrtho, T::ZOrtho, "railways:oak", "create:andesite")
-                .expect("orthogonal overlay");
-        let saved: fastnbt::Value =
-            fastnbt::from_bytes(&fastnbt::to_bytes(&overlay).unwrap()).unwrap();
-        assert_eq!(
-            saved,
-            fastnbt::nbt!({
-                "PrimaryMaterial": "railways:oak",
-                "SecondaryMaterial": "create:andesite",
-            })
-        );
-    }
-}

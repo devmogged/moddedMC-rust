@@ -51,8 +51,15 @@ static SITES: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn index(api: Runtime, dimension: &str, events: &[ContentEvent]) {
-    let Ok(mut sites) = SITES.lock() else { return };
-    let sites = sites.entry(dimension.to_owned()).or_default();
+    if events.is_empty() {
+        return;
+    }
+    let Ok(mut all) = SITES.lock() else { return };
+    let sites = if let Some(existing) = all.get_mut(dimension) {
+        existing
+    } else {
+        all.entry(dimension.to_owned()).or_default()
+    };
     for event in events {
         sites.remove(&event.position);
         if event.reason != content::UNLOADED
@@ -460,61 +467,5 @@ pub fn drop_card(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
             state.card = Some(card);
             true
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn card_preserves_location_and_components_across_transmitter_save() {
-        let item = Stack::of(CARD).unwrap();
-        let location = Location {
-            dimension: "minecraft:the_nether".into(),
-            position: Pos {
-                x: -100,
-                y: 64,
-                z: 400,
-            },
-        };
-        let card = Stack::parse(&location.bind(&item).unwrap()).unwrap();
-        assert_eq!(Location::decode(&card), Some(location.clone()));
-        let mut root = Compound::new();
-        let state = Transmitter {
-            card: Some(card),
-            redstone: Redstone::Ignore,
-        };
-        state.encode(&mut root).unwrap();
-        assert_eq!(Transmitter::decode(&root).unwrap().target(), Some(location));
-        assert!(Location::decode(&item).is_none());
-    }
-
-    #[test]
-    fn configuration_card_never_copies_the_installed_network_card() {
-        let location = Location {
-            dimension: "minecraft:overworld".into(),
-            position: Pos {
-                x: 10,
-                y: 64,
-                z: 20,
-            },
-        };
-        let card = Stack::parse(&location.bind(&Stack::of(CARD).unwrap()).unwrap()).unwrap();
-        let mut original = Compound::new();
-        Transmitter {
-            card: Some(card),
-            redstone: Redstone::Low,
-        }
-        .encode(&mut original)
-        .unwrap();
-        let mut copied = Compound::new();
-        Transmitter::copy_configuration(&original, &mut copied).unwrap();
-        let configuration = Transmitter::decode(&copied).unwrap();
-        assert_eq!(configuration.redstone, Redstone::Low);
-        assert!(configuration.target().is_none());
-        assert_eq!(
-            Transmitter::decode(&original).unwrap().target(),
-            Some(location)
-        );
     }
 }

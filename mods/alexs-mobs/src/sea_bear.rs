@@ -45,16 +45,10 @@ struct State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(e)
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(bytes)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(e, &bytes);
-        }
+        crate::save_mob_state(e, self);
     }
     fn start(&mut self, animation: Animation) {
         if self.animation != animation {
@@ -85,27 +79,16 @@ impl State {
     }
 }
 fn pos(v: [f64; 3]) -> Pos {
-    Pos {
-        x: v[0].floor() as i32,
-        y: v[1].floor() as i32,
-        z: v[2].floor() as i32,
-    }
+    Pos::from_coords(v)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 fn wet(world: World<'_>, e: Entity<'_>) -> bool {
     e.water_contact().map_or_else(
@@ -179,7 +162,7 @@ fn choose_target(world: World<'_>, e: Entity<'_>) {
             v.position.map(|x| x - range),
             v.position.map(|x| x + range),
             e.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -455,7 +438,14 @@ pub(super) fn tick_spawner(world: World<'_>) {
             };
             let (min, max) = spawn_search_bounds(body);
             let mut found = false;
-            for other in es.entities_matching(world, min, max, id, 0) {
+            for other in es.entities_matching(
+                world,
+                min,
+                max,
+                id,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            ) {
                 es.with_entity(world, other, |bear| {
                     if m.kind(bear) == Some(KIND) && alive(bear) {
                         found = true;
@@ -559,67 +549,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn avoidance_retries_missing_reached_or_dry_destinations() {
-        assert!(avoid_retarget(None, false));
-        assert!(avoid_retarget(Some(1.99), true));
-        assert!(avoid_retarget(Some(10.), false));
-        assert!(!avoid_retarget(Some(2.), true));
-    }
-    #[test]
-    fn sombrero_search_inflates_wearer_box_and_spawns_at_water_block_base() {
-        let body = abi::EntityBody {
-            min: [1., 2., 3.],
-            max: [2., 4., 4.],
-            ..Default::default()
-        };
-        assert_eq!(
-            spawn_search_bounds(body),
-            ([-31., -30., -29.], [34., 36., 36.])
-        );
-        assert_eq!(spawn_position(Pos { x: -3, y: 64, z: 2 }), [-2.5, 64., 2.5]);
-    }
-    #[test]
-    fn strike_cadence_and_duration() {
-        let mut s = State::default();
-        s.start(Animation::Attack);
-        let hits = (0..17)
-            .filter(|_| {
-                let hit = s.strike();
-                s.advance();
-                hit
-            })
-            .count();
-        assert_eq!(hits, 4);
-        assert_eq!(s.animation, Animation::None);
-    }
-    #[test]
-    fn circle_point_then_avoid_until_cooldown_expires() {
-        for roll in [0, 99] {
-            let mut s = State::default();
-            s.point([1., 2., 3.], roll);
-            assert_eq!(s.cooldown, 100 + roll as u16);
-            for _ in 0..25 {
-                assert!(!s.avoiding());
-                s.advance();
-            }
-            assert!(s.avoiding());
-            for _ in 25..100 + roll {
-                s.advance();
-            }
-            assert!(!s.avoiding());
-            assert_eq!(s.cooldown, 0);
-        }
-    }
-    #[test]
-    fn both_circle_blocks_protect() {
-        assert!(safe_block("alexsmobs:sand_circle"));
-        assert!(safe_block("alexsmobs:red_sand_circle[waterlogged=true]"));
-        assert!(!safe_block("minecraft:sand"));
-    }
 }

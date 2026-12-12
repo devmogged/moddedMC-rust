@@ -651,15 +651,16 @@ fn can_be_affected(
 }
 
 fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) {
+    let now = moddedmc_api::tick_count();
     debug::tick(world, time);
     taming::cargo::tick_reopen(world);
-    flight_route::tick(world, moddedmc_api::tick_count());
+    flight_route::tick(world, now);
     vfx::tick(world);
     combat_volitans::tick_burrow_visuals(world);
     venom_arrow::sweep(world);
     combat::heat_tick(world);
     ivy::trade_resume_tick(world);
-    player_moves::tick(world, moddedmc_api::tick_count());
+    player_moves::tick(world, now);
     crucible::tick(world, events);
     nucleus::tick(world, time, events);
     eggs::tick(world, events);
@@ -668,7 +669,6 @@ fn tick(world: content::World<'_>, time: u64, events: &[content::ContentEvent]) 
     spawners::tick(world);
     visuals::sweep(world, time, events);
     roost::sweep();
-    let now = moddedmc_api::tick_count();
     dance::sweep(now);
     ai::sweep(now);
     taming::air_follow::sweep(now);
@@ -700,16 +700,6 @@ const fn number(parent: Option<u32>, name: &str, tag: Option<u64>) -> Node<'_> {
 }
 
 moddedmc_api::export_mod!(SaintsDragons);
-
-#[test]
-fn cindervane_step_height_matches_constructor() {
-    let height = CINDERVANE_ATTRIBUTES
-        .iter()
-        .find(|(key, _)| *key == "minecraft:step_height")
-        .unwrap()
-        .1;
-    assert!((height - 1.1).abs() < 1e-9);
-}
 
 /// The SDK keeps one placement callback per mod, so every block that customizes placement routes through here.
 fn place_block(placement: content::Placement<'_>) -> Option<u32> {

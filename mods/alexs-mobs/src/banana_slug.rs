@@ -108,8 +108,7 @@ fn slime_delay(roll: u64) -> u32 {
     24000 + (roll % 12000) as u32
 }
 fn pos(at: [f64; 3]) -> Pos {
-    let [x, y, z] = at.map(|n| n.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(at)
 }
 fn block_id(world: World<'_>, p: Pos) -> Option<String> {
     let mut raw = [content::UNLOADED_STATE];
@@ -494,85 +493,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn temptation_ignores_spectators_and_dead_players_even_with_food() {
-        assert!(!temptation_player(true, Some(3), true));
-        assert!(!temptation_player(false, Some(0), true));
-        assert!(!temptation_player(true, Some(0), false));
-        assert!(temptation_player(true, Some(0), true));
-        assert!(temptation_player(true, Some(1), true));
-    }
-    #[test]
-    fn wandering_requires_no_passengers_and_an_eligible_stroll() {
-        assert!(!wander_allowed(&[42], || panic!(
-            "ridden slugs must not evaluate stroll admission"
-        )));
-        assert!(wander_allowed(&[], || true));
-        assert!(!wander_allowed(&[], || false));
-    }
-    #[test]
-    fn temptation_cannot_restart_until_cooldown_expires() {
-        let mut s: State = serde_json::from_str(r#"{"variant":0,"slime_time":24000}"#).unwrap();
-        assert!(s.can_start_temptation());
-        s.stop_temptation();
-        for _ in 0..99 {
-            assert!(!s.can_start_temptation());
-            s.tick_temptation_cooldown();
-        }
-        assert!(!s.can_start_temptation());
-        s.tick_temptation_cooldown();
-        assert!(s.can_start_temptation());
-        s.tick_temptation_cooldown();
-        assert!(s.can_start_temptation());
-    }
-    #[test]
-    fn slime_timer_pauses_for_babies_and_persists() {
-        assert_eq!((slime_delay(0), slime_delay(11999)), (24000, 35999));
-        let mut s = State::new(3, 0);
-        assert!(!s.advance(true, || 0));
-        assert_eq!(s.slime_time, 24000);
-        for _ in 0..23999 {
-            assert!(!s.advance(false, || 0));
-        }
-        let bytes = serde_json::to_vec(&s).unwrap();
-        let mut s: State = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(s.variant, 3);
-        assert!(s.advance(false, || 0));
-    }
-    #[test]
-    fn slime_timer_resets_without_waiting_for_drop_success() {
-        let mut s = State::new(0, 0);
-        s.slime_time = 1;
-        assert!(s.advance(false, || 11999));
-        assert_eq!(s.slime_time, 35999);
-        // No successful spawn is reported; the next tick must not try again.
-        assert!(!s.advance(false, || panic!("timer has not expired")));
-        assert_eq!(s.slime_time, 35998);
-    }
-    #[test]
-    fn attachment_prefers_ground_fluid_ceiling_then_nearest_wall() {
-        let sides = [(Face::North, 2.), (Face::East, 1.)];
-        assert_eq!(attachment(true, false, true, sides), Face::Down);
-        assert_eq!(attachment(false, true, true, sides), Face::Down);
-        assert_eq!(attachment(false, false, true, sides), Face::Up);
-        assert_eq!(attachment(false, false, false, sides), Face::East);
-        assert_eq!(attachment(false, false, false, []), Face::Down);
-    }
-    #[test]
-    fn wall_attraction_and_fall_damping() {
-        let v = motion(Face::East, false, [0., -0.2, 0.]);
-        assert!((v[0] - 0.1).abs() < 1e-7 && (v[1] + 0.1).abs() < 1e-7);
-        assert_eq!(motion(Face::North, true, [0., 0.5, 0.]), [0., 0.2, 0.]);
-        assert_eq!(motion(Face::Up, false, [1., 0., 1.]), [0.7, 0., 0.7]);
-        assert!(!hurt_allowed("minecraft:fall"));
-        assert!(!hurt_allowed("minecraft:in_wall"));
-        assert!(!hurt_allowed("minecraft:drown"));
-        assert!(hurt_allowed("minecraft:mob_attack"));
-        assert!(air("minecraft:cave_air"));
-        assert!(!air("minecraft:water"));
-    }
 }

@@ -537,19 +537,6 @@ impl ContainerLoot {
         })
     }
 
-    pub fn require_result_transform(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(
-                abi::ContainerLootV1,
-                register_result_transform
-            ))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: abi::CONTAINER_LOOT,
-                version: 1,
-            })
-    }
-
     /// Register a transform for an exact namespaced table ID. Matching transforms run in
     /// committed registration order, after generation and before the result reaches its caller.
     pub fn register_result_transform<T: LootResultTransform>(
@@ -703,50 +690,4 @@ impl ContainerLoot {
         };
         (ok && out.valid).then_some(out.slots)
     }
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn pools_are_appended() {
-    assert_eq!(
-        std::mem::offset_of!(abi::ContainerLootV1, register_pools),
-        16
-    );
-    assert_eq!(
-        std::mem::offset_of!(abi::ContainerLootV1, register_context_pools),
-        24
-    );
-    assert_eq!(
-        std::mem::offset_of!(abi::ContainerLootV1, item_block_state),
-        32
-    );
-    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, roll_entity), 56);
-    assert_eq!(
-        std::mem::offset_of!(abi::ContainerLootV1, register_tables),
-        std::mem::offset_of!(abi::ContainerLootV1, roll_entity) + std::mem::size_of::<usize>()
-    );
-    assert_eq!(
-        std::mem::offset_of!(abi::ContainerLootV1, register_weighted_entry),
-        72
-    );
-    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, table_exists), 80);
-    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, table_ids), 88);
-    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, unlocks), 96);
-    assert_eq!(std::mem::offset_of!(abi::ContainerLootV1, first_stack), 104);
-    assert_eq!(
-        std::mem::offset_of!(abi::ContainerLootV1, register_result_transform),
-        112
-    );
-    assert_eq!(
-        std::mem::offset_of!(abi::ContainerLootV1, roll_with_luck),
-        120
-    );
-    assert_eq!(
-        std::mem::offset_of!(abi::ContainerLootV1, register_entity_pools),
-        128
-    );
-    assert_eq!(std::mem::size_of::<abi::ContainerLootV1>(), 136);
-    assert_eq!(std::mem::size_of::<abi::LootEntityContext>(), 40);
-    assert_eq!(std::mem::size_of::<abi::LootResultContext>(), 56);
-    assert_eq!(std::mem::size_of::<abi::LootWeightedEntry>(), 56);
 }

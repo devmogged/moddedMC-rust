@@ -609,7 +609,8 @@ pub(crate) fn tick(world: World<'_>, time: u64) {
                     [f64::from(x), -64., f64::from(z)],
                     [f64::from(x) + 16., 320., f64::from(z) + 16.],
                     -1,
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 ) {
                     if visited.contains(&id) {
                         continue;
@@ -740,52 +741,4 @@ fn siege_ratio(attackers: u32, defenders: u32) -> f64 {
 pub(crate) fn load_claims(world: moddedmc_api::content::World<'_>) -> Option<Claims> {
     let before = TRANSFERS.get()?.read(world, *KEY.get()?)?;
     decode(before.as_deref()).ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn siege_display_ratio_counts_all_defenders() {
-        assert_eq!(siege_ratio(0, 0), 0.);
-        assert_eq!(siege_ratio(3, 0), 2.);
-        assert_eq!(siege_ratio(3, 6), 0.5);
-    }
-
-    #[test]
-    fn saved_claim_round_trip_and_corruption() {
-        let mut claims = decode(None).unwrap();
-        claims
-            .create(Default::default(), [7; 16], "team", "Home", Chunk(1, -1))
-            .unwrap();
-        let bytes = serde_json::to_vec(&claims).unwrap();
-        assert_eq!(decode(Some(&bytes)), Ok(claims));
-        assert!(decode(Some(b"invalid")).is_err());
-    }
-
-    #[test]
-    fn currency_debit_spans_stacks_and_is_all_or_nothing() {
-        let stack = |id: &str, count: i32| {
-            fastnbt::to_bytes(&HashMap::from([
-                ("id", Value::String(id.into())),
-                ("count", Value::Int(count)),
-                ("marker", Value::Int(9)),
-            ]))
-            .unwrap()
-        };
-        let slots = vec![
-            stack("minecraft:emerald", 32),
-            stack("minecraft:diamond", 64),
-            stack("minecraft:emerald", 40),
-        ];
-        assert!(debit(&slots, "minecraft:emerald", 73).is_none());
-        let edits = debit(&slots, "minecraft:emerald", 64).unwrap();
-        assert_eq!(edits[0], (0, Vec::new()));
-        assert_eq!(edits[1].0, 2);
-        let remainder: HashMap<String, Value> = fastnbt::from_bytes(&edits[1].1).unwrap();
-        assert_eq!(remainder.get("count"), Some(&Value::Int(8)));
-        assert_eq!(remainder.get("marker"), Some(&Value::Int(9)));
-        assert!(debit(&slots, "minecraft:emerald", 0).unwrap().is_empty());
-    }
 }

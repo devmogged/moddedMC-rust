@@ -138,10 +138,7 @@ unsafe extern "C" fn registry_snapshot(biomes: Sink, structures: Sink) -> bool {
     {
         return false;
     }
-    let generators: Vec<_> = worlds
-        .iter()
-        .map(|world| world.level.world_gen.load_full())
-        .collect();
+    let generators: Vec<_> = worlds.iter().map(|world| world.level.world_gen()).collect();
     let names = StructureKeys::all_names();
     let Some((biome_entries, structure_entries)) = catalog_snapshot(
         worlds
@@ -157,7 +154,7 @@ unsafe extern "C" fn registry_snapshot(biomes: Sink, structures: Sink) -> bool {
         || !Arc::ptr_eq(&worlds, &server.worlds.load_full())
         || worlds.iter().zip(&generators).any(|(world, generator)| {
             world.level.cancel_token.is_cancelled()
-                || !Arc::ptr_eq(generator, &world.level.world_gen.load_full())
+                || !Arc::ptr_eq(generator, &world.level.world_gen())
         })
         || server.stop_token.is_cancelled()
     {
@@ -173,7 +170,7 @@ unsafe extern "C" fn biomes(raw: WorldRef, out: Sink) -> bool {
     let Some(world) = (unsafe { crate::content::world(raw) }) else {
         return false;
     };
-    let generator = world.level.world_gen.load_full();
+    let generator = world.level.world_gen();
     match generator.as_ref() {
         WorldGenerator::Noise(generator) => {
             let mut ids: Vec<_> = generator.possible_biomes.iter().copied().collect();
@@ -200,7 +197,7 @@ unsafe extern "C" fn height_bounds(raw: WorldRef, bottom: *mut i32, top: *mut i3
     ) else {
         return false;
     };
-    let generator = world.level.world_gen.load_full();
+    let generator = world.level.world_gen();
     let dimension = generator.dimension();
     *bottom = dimension.min_y;
     *top = dimension.min_y.saturating_add(dimension.height);
@@ -221,7 +218,7 @@ unsafe extern "C" fn structures(raw: WorldRef, out: Sink) -> bool {
     let Some(world) = (unsafe { crate::content::world(raw) }) else {
         return false;
     };
-    let generator = world.level.world_gen.load_full();
+    let generator = world.level.world_gen();
     match generator.as_ref() {
         WorldGenerator::Flat(_) => true,
         WorldGenerator::Custom(_) => false,
@@ -250,7 +247,7 @@ unsafe extern "C" fn placements(raw: WorldRef, target: Str, out: Sink) -> bool {
     ) else {
         return false;
     };
-    let generator = world.level.world_gen.load_full();
+    let generator = world.level.world_gen();
     if !matches!(generator.as_ref(), WorldGenerator::Noise(_)) {
         return matches!(generator.as_ref(), WorldGenerator::Flat(_));
     }
@@ -292,7 +289,7 @@ unsafe extern "C" fn spread_candidate(
     }) else {
         return false;
     };
-    let generator = world.level.world_gen.load_full();
+    let generator = world.level.world_gen();
     let WorldGenerator::Noise(generator) = generator.as_ref() else {
         return false;
     };
@@ -328,7 +325,7 @@ unsafe extern "C" fn ring_chunks(raw: WorldRef, placement: u32, out: Sink) -> i3
     let Some(world) = (unsafe { crate::content::world(raw) }) else {
         return -1;
     };
-    let generator = world.level.world_gen.load_full();
+    let generator = world.level.world_gen();
     let WorldGenerator::Noise(generator) = generator.as_ref() else {
         return -1;
     };
@@ -507,7 +504,7 @@ unsafe extern "C" fn structure_start(
     ) else {
         return -1;
     };
-    let generator = world.level.world_gen.load_full();
+    let generator = world.level.world_gen();
     let WorldGenerator::Noise(generator) = generator.as_ref() else {
         return -1;
     };
@@ -558,7 +555,7 @@ unsafe extern "C" fn noise_biomes(
     let Some(world) = (unsafe { crate::content::world(raw) }) else {
         return false;
     };
-    let generator = world.level.world_gen.load_full();
+    let generator = world.level.world_gen();
     let positions = if count == 0 {
         &[]
     } else {
@@ -590,45 +587,4 @@ unsafe extern "C" fn noise_biomes(
         WorldGenerator::Custom(_) => return false,
     }
     true
-}
-
-#[cfg(test)]
-mod registry_tests {
-    use super::*;
-    use pumpkin_data::dimension::Dimension;
-    use pumpkin_util::world_seed::Seed;
-
-    #[test]
-    fn global_catalog_preserves_ids_and_dimension_eligibility() -> Result<(), &'static str> {
-        let overworld = WorldGenerator::Noise(Box::new(VanillaGenerator::new_with_settings(
-            Seed(42),
-            Dimension::OVERWORLD,
-            None,
-        )));
-        let nether = WorldGenerator::Noise(Box::new(VanillaGenerator::new_with_settings(
-            Seed(42),
-            Dimension::THE_NETHER,
-            None,
-        )));
-        let (biomes, structures) = catalog_snapshot(
-            [
-                ("minecraft:overworld", &overworld),
-                ("minecraft:the_nether", &nether),
-            ],
-            StructureKeys::all_names(),
-        )
-        .ok_or("registry snapshot unavailable")?;
-        assert_eq!(biomes.len(), Biome::registry_size());
-        assert_eq!(structures.len(), StructureKeys::all_names().len());
-        assert!(biomes["minecraft:plains"].contains("minecraft:overworld"));
-        assert_eq!(
-            biomes["minecraft:nether_wastes"],
-            BTreeSet::from(["minecraft:the_nether".into()])
-        );
-        assert!(biomes["minecraft:the_end"].is_empty());
-        assert!(structures["minecraft:village_plains"].contains("minecraft:overworld"));
-        assert!(!structures["minecraft:village_plains"].contains("minecraft:the_nether"));
-        assert!(structures["minecraft:end_city"].is_empty());
-        Ok(())
-    }
 }

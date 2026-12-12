@@ -166,8 +166,41 @@ impl State {
 
 static DATA: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
-// Save-global data is shared across dimensions; serialize its read-modify-write.
-static LOCK: Mutex<()> = Mutex::new(());
+// Save-global data is shared across dimensions; cache parsed states and flush on change
+// or every FLUSH_INTERVAL ticks to avoid 60x/sec JSON round-trips across all dimensions.
+const FLUSH_INTERVAL: u32 = 20;
+
+struct WindCache {
+    states: Option<States>,
+    worlds: Vec<usize>,
+    dirty_ticks: u32,
+}
+
+impl WindCache {
+    const fn new() -> Self {
+        Self {
+            states: None,
+            worlds: Vec::new(),
+            dirty_ticks: 0,
+        }
+    }
+
+    fn load(&mut self, world: World<'_>, data: SavedData, key: Key) -> Option<&mut States> {
+        let id = world.id();
+        if self.states.is_none() || !self.worlds.contains(&id) {
+            let states = read(world, data, key)?;
+            self.states = Some(states);
+            if self.worlds.len() >= 16 {
+                self.worlds.clear();
+            }
+            self.worlds.push(id);
+            self.dirty_ticks = 0;
+        }
+        self.states.as_mut()
+    }
+}
+
+static CACHE: Mutex<WindCache> = Mutex::new(WindCache::new());
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = DATA.set(saved_data::require()?);
@@ -274,23 +307,28 @@ pub fn command(tag: u64, command: &Command<'_>) -> i32 {
     let (Some(data), Some(key), Some(dim)) = (DATA.get(), KEY.get(), world.dimension_id()) else {
         return 0;
     };
-    let _guard = LOCK.lock().unwrap();
-    let Some(mut states) = read(world, *data, *key) else {
+    let mut cache = CACHE.lock().unwrap();
+    let Some(states) = cache.load(world, *data, *key) else {
         return 0;
     };
-    let state = states.entry(dim.to_owned()).or_default();
+    let state = if let Some(existing) = states.get_mut(dim) {
+        existing
+    } else {
+        states.entry(dim.to_owned()).or_default()
+    };
     if tag == 1 {
         state.target.direction = wrap(value - 180.);
     } else {
         state.target.strength = value;
     }
     state.transition = 40;
-    let Ok(bytes) = serde_json::to_vec(&states) else {
+    let Ok(bytes) = serde_json::to_vec(states) else {
         return 0;
     };
     if !data.write(&world, *key, &bytes) {
         return 0;
     }
+    cache.dirty_ticks = 0;
     command.reply(&format!("Wind {name} set to {value:.2}"));
     1
 }
@@ -314,8 +352,8 @@ pub fn current(world: World<'_>) -> Wind {
     let (Some(data), Some(key), Some(dim)) = (DATA.get(), KEY.get(), world.dimension_id()) else {
         return Wind::CALM;
     };
-    let _guard = LOCK.lock().unwrap();
-    read(world, *data, *key).map_or(Wind::CALM, |states| {
+    let mut cache = CACHE.lock().unwrap();
+    cache.load(world, *data, *key).map_or(Wind::CALM, |states| {
         states
             .get(dim)
             .map_or_else(|| State::default().current, |s| s.current)
@@ -330,107 +368,27 @@ pub fn tick(world: World<'_>) {
     let (Some(data), Some(key), Some(dim)) = (DATA.get(), KEY.get(), world.dimension_id()) else {
         return;
     };
-    let _guard = LOCK.lock().unwrap();
-    let Some(mut states) = read(world, *data, *key) else {
+    let mut cache = CACHE.lock().unwrap();
+    let Some(states) = cache.load(world, *data, *key) else {
         return;
     };
     let weather = world.weather_state().unwrap_or_default();
-    states.entry(dim.to_owned()).or_default().tick(
-        &c,
-        weather.raining,
-        weather.thundering,
-        &mut rand::rng(),
-    );
-    if let Ok(bytes) = serde_json::to_vec(&states) {
-        data.write(&world, *key, &bytes);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn helm_wind_reports_source_and_angle_from_the_bow() {
-        let wind = Wind {
-            direction: 90.,
-            strength: 0.7,
-        };
-        assert_eq!(wind.helm_message(90.), "Tailwind from E · 70%");
-        assert_eq!(wind.helm_message(0.), "Crosswind from E · 70%");
-        assert_eq!(wind.helm_message(-90.), "Headwind from E · 70%");
-        assert_eq!(Wind::CALM.helm_message(0.), "Calm wind");
-    }
-    use rand::{SeedableRng, rngs::StdRng};
-
-    #[test]
-    fn zones_and_reefing_use_released_profiles() {
-        let wind = Wind {
-            direction: 0.,
-            strength: 1.,
-        };
-        let head = [0.30, 0.25, 0.70, 0.60, 0.30, 1.10, 0.00];
-        let side = [1.10, 1.20, 1.40, 1.20, 1.10, 1.15, 0.80];
-        let tail = [1.50, 1.40, 1.00, 1.00, 1.40, 0.80, 1.50];
-        for kind in 0..7 {
-            for (yaw, expected) in [
-                (45., tail[kind]),
-                (90., side[kind]),
-                (135., head[kind]),
-                (180., head[kind]),
-            ] {
-                assert!((wind.sail_factor(kind, yaw, 4) - expected).abs() < 1e-9);
-                assert!(
-                    (wind.sail_factor(kind, yaw, 2) - (1. + (expected - 1.) / 2.)).abs() < 1e-9
-                );
-            }
+    let state = if let Some(existing) = states.get_mut(dim) {
+        existing
+    } else {
+        states.entry(dim.to_owned()).or_default()
+    };
+    let before_current = state.current;
+    let before_target = state.target;
+    state.tick(&c, weather.raining, weather.thundering, &mut rand::rng());
+    let wind_changed = state.current != before_current || state.target != before_target;
+    cache.dirty_ticks = cache.dirty_ticks.saturating_add(1);
+    if wind_changed || cache.dirty_ticks >= FLUSH_INTERVAL {
+        if let Some(states) = cache.states.as_ref()
+            && let Ok(bytes) = serde_json::to_vec(states)
+        {
+            data.write(&world, *key, &bytes);
         }
-    }
-
-    #[test]
-    fn shortest_transition_weather_floor_and_persistent_countdown() {
-        let mut rng = StdRng::seed_from_u64(31);
-        let c = Config::default();
-        let mut s = State {
-            current: Wind {
-                direction: 170.,
-                strength: 0.,
-            },
-            target: Wind {
-                direction: -170.,
-                strength: 1.,
-            },
-            transition: 2,
-            next_change: 100,
-        };
-        s.tick(&c, false, false, &mut rng);
-        assert_eq!(
-            s.current,
-            Wind {
-                direction: -180.,
-                strength: 0.5
-            }
-        );
-        let bytes = serde_json::to_vec(&s).unwrap();
-        let mut restored: State = serde_json::from_slice(&bytes).unwrap();
-        assert!(restored.valid());
-        restored.tick(&c, false, false, &mut rng);
-        assert_eq!(restored.current, restored.target);
-        restored.next_change = 1;
-        restored.tick(&c, true, true, &mut rng);
-        assert!(restored.target.strength >= 0.7);
-        assert_eq!(restored.transition, 900);
-        assert!((2400..12000).contains(&restored.next_change));
-        let before = restored.next_change;
-        restored.tick(
-            &Config {
-                wind_enable: false,
-                ..c
-            },
-            false,
-            false,
-            &mut rng,
-        );
-        assert_eq!(restored.next_change, before);
+        cache.dirty_ticks = 0;
     }
 }

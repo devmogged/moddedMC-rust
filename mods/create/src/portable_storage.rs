@@ -156,6 +156,60 @@ fn take_slot(
     }
 }
 
+/// The exposed mounted-storage fuel wrapper excludes vaults (fuel blacklist)
+/// and internal dispensers. Internal stores have no portable slots here.
+fn fuel_storage(entry: &PaletteEntry) -> bool {
+    entry.name != crate::item_vault::ID && slot_count(entry) != 0
+}
+
+type Fuel = (u32, Option<(Value, i32)>);
+
+/// Consume at most one furnace fuel item from this carriage, returning its
+/// crafting remainder to the same eligible mounted inventories.
+pub(crate) fn burn_fuel(body: &mut Blocks) -> u32 {
+    let Some(stacks) = STACKS.get() else { return 0 };
+    consume_fuel(body, |item| {
+        let (ticks, remainder) = stacks.fuel(&fastnbt::to_bytes(item).ok()?)?;
+        let remainder = if remainder.is_empty() {
+            None
+        } else {
+            let max = stacks.info(&remainder)?.max_count as i32;
+            Some((fastnbt::from_bytes(&remainder).ok()?, max))
+        };
+        Some((ticks, remainder))
+    })
+}
+
+fn consume_fuel(body: &mut Blocks, lookup: impl Fn(&Value) -> Option<Fuel>) -> u32 {
+    let fuel = body.block_list.iter_mut().find_map(|block| {
+        let entry = body.palette.get(block.palette_index())?;
+        if !fuel_storage(entry) {
+            return None;
+        }
+        let tag = block.nbt.as_mut()?;
+        for slot in 0..slot_count(entry) {
+            let Some(sample) = take_slot(entry, tag, slot, 1, true, |_| true) else {
+                continue;
+            };
+            let Some((ticks, remainder)) = lookup(&sample).filter(|(ticks, _)| *ticks > 0) else {
+                continue;
+            };
+            if take_slot(entry, tag, slot, 1, false, |_| true).is_some() {
+                return Some((ticks, remainder));
+            }
+        }
+        None
+    });
+    let Some((ticks, remainder)) = fuel else {
+        return 0;
+    };
+    if let Some((item, max)) = remainder {
+        // Create inserts the crafting remainder in the same fuel wrapper.
+        body.insert_mounted_items_where(&item, max, false, fuel_storage);
+    }
+    ticks
+}
+
 pub(crate) fn extract(
     world: World<'_>,
     kinetics: &mut Kinetics,

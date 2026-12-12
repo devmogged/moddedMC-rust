@@ -22,6 +22,7 @@ pub(crate) mod portable;
 mod propagate;
 mod railway;
 mod reconcile;
+pub(crate) mod relocation;
 mod runtime;
 mod save;
 pub(super) mod schedule;

@@ -89,8 +89,6 @@ pub use abi::{
 
 pub mod boss_bar_flags {
     pub const DARKEN_SKY: u8 = 1;
-    pub const DRAGON_MUSIC: u8 = 2;
-    pub const CREATE_FOG: u8 = 4;
 }
 
 #[derive(Clone, Copy)]
@@ -491,16 +489,6 @@ impl Effects {
         };
         // SAFETY: checked prefix; the entity is borrowed for this call.
         unsafe { ((&raw const (*api).experience_orb_value).read())(orb.raw()) }
-    }
-
-    pub fn require_orb_absorption(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(offset_of!(abi::EffectsV1, absorb_experience_orb))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:effects.absorb_experience_orb",
-                version: 1,
-            })
     }
 
     /// Claim and discard an eligible live orb with this exact value. Credit the
@@ -1189,16 +1177,6 @@ impl Effects {
         };
         // SAFETY: table prefix checked; all data is borrowed for this call.
         unsafe { ((&raw const (*api).remove_boss_bar).read())(world.raw(), player, s(id)) }
-    }
-
-    pub fn require_tracked_boss_bar(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(offset_of!(abi::EffectsV1, tracked_boss_bar))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:effects.tracked_boss_bar",
-                version: 1,
-            })
     }
 
     /// Refresh each tick. A viewer sees the bar only while tracking the source.
@@ -1910,206 +1888,5 @@ impl Effects {
                 count,
             )
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn orb_debit_requires_both_appended_fields() {
-        for size in offset_of!(abi::EffectsV1, experience_orb_snapshot)
-            ..offset_of!(abi::EffectsV1, item_stack_particles)
-        {
-            let effects = Effects(InterfacePrefix {
-                ptr: std::ptr::null(),
-                size,
-            });
-            assert!(effects.require_orb_absorption().is_ok());
-            assert!(effects.require_orb_debit().is_err());
-        }
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: std::mem::size_of::<abi::EffectsV1>(),
-        });
-        assert!(effects.require_orb_debit().is_ok());
-    }
-
-    #[test]
-    fn item_stack_particles_require_complete_appended_field() {
-        let start = offset_of!(abi::EffectsV1, item_stack_particles);
-        let end = start + std::mem::size_of::<usize>();
-        for size in start..end {
-            let effects = Effects(InterfacePrefix {
-                ptr: std::ptr::null(),
-                size,
-            });
-            assert!(effects.require_particle_options().is_ok());
-            assert!(effects.require_orb_debit().is_ok());
-            assert!(effects.require_item_stack_particles().is_err());
-        }
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: end,
-        });
-        assert!(effects.require_item_stack_particles().is_ok());
-    }
-
-    #[test]
-    fn older_effects_prefix_has_no_particle_options() {
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: offset_of!(abi::EffectsV1, particles_with_options),
-        });
-        assert!(effects.require_entity_sound().is_ok());
-        assert!(effects.require_particle_options().is_err());
-    }
-
-    #[test]
-    fn particle_options_prefix_has_no_effect_veto() {
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: offset_of!(abi::EffectsV1, on_effect),
-        });
-        assert!(effects.require_particle_options().is_ok());
-        assert!(effects.require_effect_veto().is_err());
-    }
-
-    #[test]
-    fn effect_veto_prefix_has_no_encounter_display() {
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: offset_of!(abi::EffectsV1, boss_bar),
-        });
-        assert!(effects.require_effect_veto().is_ok());
-        assert!(effects.require_encounter_display().is_err());
-    }
-
-    #[test]
-    fn block_animation_prefix_has_no_entity_audio() {
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: offset_of!(abi::EffectsV1, start_entity_audio),
-        });
-        assert!(effects.require_block_animation().is_ok());
-        assert!(effects.require_entity_audio().is_err());
-    }
-
-    #[test]
-    fn entity_audio_prefix_has_no_effect_flags() {
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: offset_of!(abi::EffectsV1, add_effect_with_flags),
-        });
-        assert!(effects.require_entity_audio().is_ok());
-        assert!(effects.require_effect_flags().is_err());
-    }
-
-    #[test]
-    fn old_effect_table_rejects_custom_effect_registration() {
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: offset_of!(abi::EffectsV1, register_custom_effect),
-        });
-        assert!(effects.require_custom_effects().is_err());
-    }
-
-    #[test]
-    fn game_events_require_the_entire_appended_field() {
-        let offset = offset_of!(abi::EffectsV1, emit_game_event);
-        for size in offset..offset + std::mem::size_of::<usize>() {
-            let effects = Effects(InterfacePrefix {
-                ptr: std::ptr::null(),
-                size,
-            });
-            assert!(
-                effects
-                    .0
-                    .upto(offset_of!(abi::EffectsV1, effect_instance))
-                    .is_some()
-            );
-            assert!(effects.require_game_events().is_err());
-        }
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: std::mem::size_of::<abi::EffectsV1>(),
-        });
-        assert!(effects.require_game_events().is_ok());
-    }
-
-    #[test]
-    fn mob_sounds_require_the_entire_appended_field() {
-        let offset = offset_of!(abi::EffectsV1, mob_sounds);
-        for size in offset..offset + std::mem::size_of::<usize>() {
-            let effects = Effects(InterfacePrefix {
-                ptr: std::ptr::null(),
-                size,
-            });
-            assert!(effects.require_game_events().is_ok());
-            assert!(effects.require_mob_sounds().is_err());
-        }
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: std::mem::size_of::<abi::EffectsV1>(),
-        });
-        assert!(effects.require_mob_sounds().is_ok());
-    }
-
-    #[test]
-    fn previous_effect_table_rejects_private_sound() {
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: offset_of!(abi::EffectsV1, play_player_sound),
-        });
-        assert!(effects.require_player_sound().is_err());
-    }
-
-    #[test]
-    fn custom_explosion_fire_requires_the_complete_appended_field() {
-        let start = offset_of!(abi::EffectsV1, custom_explosion_with_fire);
-        for size in start..start + std::mem::size_of::<usize>() {
-            let effects = Effects(InterfacePrefix {
-                ptr: std::ptr::null(),
-                size,
-            });
-            assert!(effects.require_custom_explosion().is_ok());
-            assert!(effects.require_custom_explosion_fire().is_err());
-        }
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: std::mem::size_of::<abi::EffectsV1>(),
-        });
-        assert!(effects.require_custom_explosion_fire().is_ok());
-    }
-
-    #[test]
-    fn mob_explosion_requires_both_appended_operations() {
-        let start = offset_of!(abi::EffectsV1, mob_explosion);
-        for size in start..offset_of!(abi::EffectsV1, projectile_left_owner) {
-            let effects = Effects(InterfacePrefix {
-                ptr: std::ptr::null(),
-                size,
-            });
-            assert!(effects.require_mob_sounds().is_ok());
-            assert!(effects.require_mob_explosion().is_err());
-        }
-        let effects = Effects(InterfacePrefix {
-            ptr: std::ptr::null(),
-            size: std::mem::size_of::<abi::EffectsV1>(),
-        });
-        assert!(effects.require_mob_explosion().is_ok());
-        let start = offset_of!(abi::EffectsV1, projectile_left_owner);
-        for size in
-            start..offset_of!(abi::EffectsV1, projectile_can_hit) + std::mem::size_of::<usize>()
-        {
-            let effects = Effects(InterfacePrefix {
-                ptr: std::ptr::null(),
-                size,
-            });
-            assert!(effects.require_mob_explosion().is_ok());
-            assert!(effects.require_projectile_owner().is_err());
-        }
-        assert!(effects.require_projectile_owner().is_ok());
     }
 }

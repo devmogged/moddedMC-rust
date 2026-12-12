@@ -14,7 +14,8 @@ cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:diamond",count
 botstart alice
 await 20 \[bot\] joined as alice
 cmd gamemode survival alice
-cmd tp alice 1025.5 100 1023.5
+# Mine from beyond pickup range so each loose stack can be counted before collection.
+cmd tp alice 1025.5 100 1022.0
 await Teleported alice
 cmd item replace entity alice hotbar.0 with sophisticatedstorage:packing_tape
 cmd item replace entity alice hotbar.1 with minecraft:netherite_axe
@@ -46,7 +47,7 @@ bot look 0 40
 bot place 1025 99 1025 up
 await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 {Items:[{id:"minecraft:diamond",count:41,components:{"minecraft:custom_data":{auto_probe:1}}}],UpgradeItems:[{id:"sophisticatedstorage:magnet_upgrade"}]}
 await-cmd 5 ^Found no elements matching packed$ && data get block 1025 100 1025 packed
-cmd tp alice 1029.5 100 1023.5
+cmd tp alice 1029.5 100 1022.0
 await Teleported alice
 cmd item replace entity alice hotbar.3 with sophisticatedstorage:chest[minecraft:custom_data={"sophisticatedstorage:wood":"spruce"}] 2
 bot hotbar 3
@@ -83,7 +84,7 @@ bot hotbar 3
 bot look 0 40
 bot place 1030 99 1025 up
 await-cmd 10 ^Test passed$ && execute if block 1029 100 1025 sophisticatedstorage:chest[type=left,wood=spruce] if block 1030 100 1025 sophisticatedstorage:chest[type=right,wood=spruce] if data block 1029 100 1025 Items[{id:"minecraft:emerald",count:13}] if data block 1030 100 1025 Items[{id:"minecraft:gold_ingot",count:7}]
-cmd tp alice 1034.5 100 1023.5
+cmd tp alice 1034.5 100 1022.0
 await Teleported alice
 cmd item replace entity alice hotbar.3 with sophisticatedstorage:tank 3
 bot hotbar 3
@@ -116,7 +117,7 @@ bot place 1034 99 1025 up
 await-cmd 10 ^Test passed$ && execute if block 1034 100 1025 sophisticatedstorage:tank[form=bottom] if block 1034 101 1025 sophisticatedstorage:tank[form=middle] if block 1034 102 1025 sophisticatedstorage:tank[form=top] if data block 1034 100 1025 {tankFluid:{id:"minecraft:water",amount:8000},UpgradeItems:[{id:"sophisticatedstorage:xp_pump_upgrade"}]} if data block 1034 101 1025 {tankFluid:{id:"minecraft:water",amount:1250}}
 cmd setblock 1038 100 1025 sophisticatedstorage:tank[facing=north]
 cmd data merge block 1038 100 1025 {tankFluid:{id:"minecraft:water",amount:500},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:void_upgrade",count:1}]}
-cmd tp alice 1038.5 100 1023.5
+cmd tp alice 1038.5 100 1022.0
 await Teleported alice
 bot hotbar 2
 wait 1
