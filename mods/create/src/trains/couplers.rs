@@ -557,6 +557,15 @@ fn apply(
             }
             let front_id = front.id;
             let carriages = front.carriages.split_off(split);
+            let rear_wheels: usize = carriages.iter().map(|c| c.wheels.len() * 2).sum();
+            let mut rear_gaps = Vec::new();
+            if super::relocation::valid_gaps(&front.wheel_gaps, front.wheel_count() + rear_wheels) {
+                let front_gaps = front.wheel_gaps.split_off(rear_wheels);
+                rear_gaps = std::mem::replace(&mut front.wheel_gaps, front_gaps);
+                rear_gaps.pop();
+            } else {
+                front.wheel_gaps.clear();
+            }
             let schedule = super::schedule::Schedule::transfer_to_rear(&mut front.schedule, split);
             let operator = if schedule.is_some() {
                 front.operator.take()
@@ -578,6 +587,7 @@ fn apply(
                 stopped_at: None,
                 fuel_ticks: 0,
                 carriages,
+                wheel_gaps: rear_gaps,
                 schedule,
             };
             data.append_train(rear)?;
@@ -595,6 +605,22 @@ fn apply(
             let mut rear = data.trains.remove(rear);
             let front = data.trains.iter_mut().find(|train| train.id == front_id)?;
             let split = front.carriages.len();
+            let network = super::railway::read(&world).ok()?;
+            front.remember_wheel_gaps(&network);
+            rear.remember_wheel_gaps(&network);
+            let gap = front.graph(&network).and_then(|graph| {
+                super::relocation::gap(graph, rear.end_wheel(true)?, front.end_wheel(false)?)
+            });
+            if let Some(gap) = gap
+                && super::relocation::valid_gaps(&front.wheel_gaps, front.wheel_count())
+                && super::relocation::valid_gaps(&rear.wheel_gaps, rear.wheel_count())
+            {
+                rear.wheel_gaps.push(gap);
+                rear.wheel_gaps.append(&mut front.wheel_gaps);
+                front.wheel_gaps = std::mem::take(&mut rear.wheel_gaps);
+            } else {
+                front.wheel_gaps.clear();
+            }
             front.carriages.append(&mut rear.carriages);
             if let Some(mut schedule) = rear.schedule.take() {
                 if front
