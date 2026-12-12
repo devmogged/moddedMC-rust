@@ -9,12 +9,15 @@ import org.lwjgl.sdl.SDLVideo;
 public final class Observations {
     public interface CustomParticle {
         Identifier moddedmc$effectId();
+        default net.minecraft.world.entity.Entity moddedmc$target() { return null; }
     }
 
     private Observations() {}
     public static final boolean ENABLED = System.getenv("MODDEDMC_TESTKIT_TOKEN") != null
         && System.getenv("MODDEDMC_TESTKIT_RUN_DIR") != null;
     private static long tick;
+    private record AmbientSample(long tick, int count) {}
+    private static final Map<net.minecraft.world.entity.Entity, AmbientSample> ambient = new IdentityHashMap<>();
     private static boolean sawWindow, unsafeFocus;
     private static final int HISTORY_TICKS = 6000;
     private record EventKey(String kind, String id) {}
@@ -32,6 +35,7 @@ public final class Observations {
     public static synchronized void tick() {
         if (!ENABLED) return;
         tick++;
+        ambient.entrySet().removeIf(entry -> entry.getValue().tick() < tick - 1 || entry.getKey().isRemoved());
         events.headMap(tick - HISTORY_TICKS, false).clear();
     }
     public static synchronized long clientTick() { return tick; }
@@ -70,6 +74,17 @@ public final class Observations {
     static synchronized void stopFrames() { intervals = null; frameStart = 0; }
     private static double percentile(long[] sorted, int percentile) {
         return sorted[(int)Math.ceil(sorted.length * percentile / 100.0) - 1] / 1e6;
+    }
+
+    public static synchronized void ambientParticle(net.minecraft.world.entity.Entity entity) {
+        if (!ENABLED || entity == null || entity.isRemoved()) return;
+        var prior = ambient.get(entity);
+        ambient.put(entity, new AmbientSample(tick, prior != null && prior.tick() == tick ? prior.count() + 1 : 1));
+    }
+
+    static synchronized int ambientParticleCount(net.minecraft.world.entity.Entity entity) {
+        var sample = ambient.get(entity);
+        return entity.isRemoved() || sample == null || sample.tick() != tick ? 0 : sample.count();
     }
 
     public static synchronized void event(String kind, String id) {

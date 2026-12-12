@@ -42,6 +42,7 @@ public final class MobModels {
     private static final int MAX_PARTS = 256;
     private static final int MAX_SCATTER_INSTANCES = 512;
     private static volatile Map<Identifier, Definition> definitions = Map.of();
+    private static volatile boolean hasAmbientEmitters;
 
     public interface Holder {
         Frame moddedmc$mobFrame();
@@ -103,7 +104,8 @@ public final class MobModels {
     public record Definition(NativeModel model, Identifier texture, Map<String, Identifier> variants,
                              Map<String, Identifier> overlays,
                              float scale, List<String> hidden, Map<String, List<String>> variantHidden,
-                             Set<String> baseParts, Map<String, Material> materials, ScatterModel scatter, Map<String, List<Attachment>> overlayAttachments) {}
+                             Set<String> baseParts, Map<String, Material> materials, ScatterModel scatter,
+                             Map<String, List<Attachment>> overlayAttachments, Float shadowRadius, MobAmbientEmitter ambientParticles) {}
     public record ScatterModel(String part, String prefix, long first, int limit, float[] frequency, float[] phase) {}
     public enum MaterialMode { TRANSLUCENT, EMISSIVE, CUTOUT }
     public record Material(Identifier texture, MaterialMode mode, Set<String> parts, String uvScalePart,
@@ -151,6 +153,24 @@ public final class MobModels {
             }
         }
         definitions = Map.copyOf(next);
+        hasAmbientEmitters = next.values().stream().anyMatch(definition -> definition.ambientParticles() != null);
+    }
+
+    /** Called once after an actual local entity tick, never on packet receipt or render. */
+    public static void emitAmbient(net.minecraft.world.entity.Entity entity) {
+        if (!hasAmbientEmitters || !Companion.negotiated()
+                || !(entity instanceof net.minecraft.world.entity.LivingEntity living) || !living.isAlive()) return;
+        var presentation = MobPresentation.state(entity);
+        if (presentation == null) return;
+        var definition = definitions.get(presentation.kind());
+        if (definition == null || definition.ambientParticles() == null) return;
+        var emitter = definition.ambientParticles();
+        var part = presentation.parts().get(emitter.sizePart());
+        if (part == null) return;
+        float size = emitter.size(part.uvScale().x());
+        int count = emitter.count(size);
+        if (count > 0) CustomParticles.emitTracked(Minecraft.getInstance(), emitter.particle(), entity,
+                count, emitter.width(size));
     }
 
     public static Frame frame(MobPresentation.State presentation, LivingEntityRenderState state, float delta) {
@@ -263,6 +283,15 @@ public final class MobModels {
         var base = texture(textures.get(0).getAsString());
         float scale = json.has("scale") ? finite(json.get("scale").getAsFloat()) : 1;
         if (scale <= 0 || scale > 16) throw new IllegalArgumentException("model scale");
+        Float shadowRadius = null;
+        if (json.has("shadow_radius")) {
+            var value = json.get("shadow_radius");
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException("model shadow radius");
+            shadowRadius = value.getAsFloat();
+            if (!Float.isFinite(shadowRadius) || shadowRadius < 0 || shadowRadius > 32)
+                throw new IllegalArgumentException("model shadow radius");
+        }
         var parts = new LinkedHashMap<String, Part>();
         var entries = json.getAsJsonArray("parts");
         if (entries.isEmpty() || entries.size() > MAX_PARTS) throw new IllegalArgumentException("part count");
@@ -480,10 +509,12 @@ public final class MobModels {
                 overlayAttachments.put(name(entry.getKey()), List.copyOf(parsed));
             }
         }
+        var ambient = json.has("ambient_particles")
+                ? MobAmbientEmitter.parse(json.getAsJsonObject("ambient_particles"), parts.keySet()) : null;
         return new Definition(new NativeModel(root, models, animations, holdFinal, parents), base,
                 textureKeys(json, textures, "variant_textures"), textureKeys(json, textures, "overlay_textures"),
                 scale, hidden, Map.copyOf(variantHidden), baseParts,
-                java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments));
+                java.util.Collections.unmodifiableMap(materials), scatter, Map.copyOf(overlayAttachments), shadowRadius, ambient);
     }
 
     /** A triangle is emitted as a quad with one degenerate edge in the native model pipeline. */
