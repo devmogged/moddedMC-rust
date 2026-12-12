@@ -6270,6 +6270,44 @@ pub type HopperEntityOutputFn =
 
 pub const BLOCK_PHYSICS: &str = "moddedmc:block_physics";
 
+pub const BLOCK_STATE_PROPERTIES: &str = "moddedmc:block_state_properties";
+
+/// Immutable registry data for a single valid runtime block state.
+#[repr(C)]
+pub struct BlockStateProperties {
+    /// Static UTF-8 vanilla instrument key.
+    pub instrument: Str,
+    /// Effective base map color, including a registered state override.
+    pub map_color: u8,
+    /// One bit per sturdy face in vanilla direction order, starting with down.
+    pub sturdy_faces: u8,
+    /// Air or a replaceable block.
+    pub replaceable: bool,
+    /// Whether the state contains fluid, including waterlogged states.
+    pub liquid: bool,
+}
+
+/// Read-only block properties available without a live world.
+#[repr(C)]
+pub struct BlockStatePropertiesV1 {
+    /// Size of this interface table in bytes.
+    pub size: usize,
+    /// Fill the output only for a valid runtime state and non-null output.
+    pub read: unsafe extern "C" fn(u32, *mut BlockStateProperties) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(BlockStatePropertiesV1, read) == word);
+    assert!(std::mem::size_of::<BlockStatePropertiesV1>() == 2 * word);
+    assert!(std::mem::offset_of!(BlockStateProperties, instrument) == 0);
+    assert!(std::mem::offset_of!(BlockStateProperties, map_color) == 2 * word);
+    assert!(std::mem::offset_of!(BlockStateProperties, sturdy_faces) == 2 * word + 1);
+    assert!(std::mem::offset_of!(BlockStateProperties, replaceable) == 2 * word + 2);
+    assert!(std::mem::offset_of!(BlockStateProperties, liquid) == 2 * word + 3);
+    assert!(std::mem::size_of::<BlockStateProperties>() == 3 * word);
+};
+
 pub const BLOCK_BREAK_PROGRESS: &str = "moddedmc:block_break_progress";
 
 /// Transient block damage overlays for independent non-player miners.
