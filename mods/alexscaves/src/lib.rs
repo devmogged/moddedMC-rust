@@ -144,6 +144,9 @@ impl Mod for AlexsCaves {
         let _ = CONFIGURED_FEATURES.set(worldgen_configured_features::require()?);
         let structures = worldgen_procedural_structures::require()?;
         structures.require_biome_sections()?;
+        structures.require_block_entities()?;
+        structures.require_terrain()?;
+        moddedmc_api::structure_cells::require()?;
         let _ = STRUCTURES.set(structures);
         Ok(())
     }

@@ -77,7 +77,7 @@ const SOURCES: &[Source] = &[
     },
 ];
 
-const CABIN_PREFIX: &str = "alexscaves:chests/underground_cabin_";
+pub(crate) const CABIN_PREFIX: &str = "alexscaves:chests/underground_cabin_";
 
 struct Cabin;
 
@@ -89,7 +89,7 @@ struct Tablet {
 
 static TABLETS: OnceLock<HashMap<&'static str, Tablet>> = OnceLock::new();
 
-fn disabled(biome: &str) -> bool {
+pub(crate) fn disabled(biome: &str) -> bool {
     let path = format!("config/alexscaves_biome_generation/{biome}.json");
     let Ok(file) = File::open(path) else {
         return false;

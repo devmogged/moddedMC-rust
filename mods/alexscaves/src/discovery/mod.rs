@@ -5,6 +5,7 @@ mod map_search;
 mod map_stack;
 pub(crate) mod spelunkery;
 mod tablets;
+pub(crate) use tablets::{CABIN_PREFIX, disabled};
 
 use std::{
     collections::{HashMap, VecDeque},

@@ -1,0 +1,41 @@
+# Alex's Caves 2.0.2, seed fixed for all seven cabin layouts. -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd execute positioned 800 12 592 run locate structure alexscaves:underground_cabin
+await 30 alexscaves:underground_cabin is at \[800, ~, 592\]
+cmd forceload add 800 592
+await-cmd 45 Test passed && execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel if block 805 13 599 minecraft:cave_air
+await-cmd 10 alexscaves:chests/underground_cabin_abyssal_chasm && data get block 805 12 599 LootTable
+cmd forceload add 1648 992
+await-cmd 30 Test passed && execute if block 1649 -54 998 alexscaves:spelunkery_table if block 1654 -54 995 minecraft:barrel if block 1651 -55 995 minecraft:cobbled_deepslate
+cmd forceload add 1296 960 1327 975
+await-cmd 30 Test passed && execute if block 1310 -8 965 alexscaves:spelunkery_table if block 1311 -7 961 minecraft:barrel if block 1311 -9 963 minecraft:cobbled_deepslate if block 1312 -9 963 minecraft:cobbled_deepslate
+cmd forceload add 1520 512 1535 543
+await-cmd 30 Test passed && execute if block 1521 -12 523 alexscaves:spelunkery_table if block 1524 -11 522 minecraft:barrel
+cmd forceload add 864 1056
+await-cmd 30 Test passed && execute if block 865 -39 1061 alexscaves:spelunkery_table if block 866 -34 1062 minecraft:barrel
+cmd forceload add 1280 512
+await-cmd 30 Test passed && execute if block 1287 -32 519 alexscaves:spelunkery_table if block 1284 -32 519 minecraft:barrel
+cmd forceload add 752 976
+await-cmd 30 Test passed && execute if block 759 -5 979 alexscaves:spelunkery_table if block 760 -5 982 minecraft:barrel
+reject (?i)Unknown cabin|panicked|trapped|failed to register
+stop
+
+start
+cmd forceload add 1296 960 1327 975
+await-cmd 45 Test passed && execute if block 1311 -9 963 minecraft:cobbled_deepslate if block 1312 -9 963 minecraft:cobbled_deepslate
+await-cmd 10 alexscaves:chests/underground_cabin_forlorn_hollows && data get block 1311 -7 961 LootTable
+cmd forceload add 800 592
+await-cmd 45 Test passed && execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel
+await-cmd 10 alexscaves:chests/underground_cabin_abyssal_chasm && data get block 805 12 599 LootTable
+botstart explorer
+await 30 \[bot\] joined as explorer
+cmd tp explorer 804.5 12 596.5
+cmd gamemode survival explorer
+wait 0.5
+bot use 805 12 599 north
+await-cmd 10 CaveBiome: "alexscaves:abyssal_chasm".*alexscaves:cave_tablet && data get block 805 12 599 Items
+bot inventory-close
+reject (?i)Unknown cabin|panicked|trapped|failed to register|\[bot\] error
+stop

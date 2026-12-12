@@ -1,0 +1,30 @@
+# Seed 12345, natural cabin 4. Open the still-sealed barrel and the nearby table in survival.
+seed 12345
+area 800 10 592 808 19 600
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel
+expect ^Test passed
+cmd data get block 805 12 599 LootTable
+expect alexscaves:chests/underground_cabin_abyssal_chasm
+cmd setblock 804 14 596 minecraft:light[level=15]
+client camera {"pos":[804.5,12,596.5],"yaw":0,"pitch":10}
+client wait_chunks
+client look_at {"pos":[805.5,12.5,599.1]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+cmd data get block 805 12 599 Items
+expect alexscaves:cave_tablet
+client-step 8 close_screen
+client look_at {"pos":[801.8,12.5,596.5]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.TranslationScreen"}
+client-step 8 close_screen
+client assert_no_render_errors
+client disconnect
+stop

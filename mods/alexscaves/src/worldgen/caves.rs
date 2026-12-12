@@ -4,7 +4,9 @@ use moddedmc_api::{
     worldgen_procedural_structures::{Piece, PieceContext, Start, Structures},
 };
 
-use super::{dino_bowl, ferrocave};
+use super::{cabins, dino_bowl, ferrocave};
+
+const CABIN_TAG: u64 = 2;
 
 const DINO_BOWL_TAG: u64 = 1;
 pub(super) const CHUNK_SIZE: i32 = 16;
@@ -24,22 +26,23 @@ pub(crate) fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     structures.register(registry, ferrocave::ID, 0, start, carve)?;
-    structures.register(registry, dino_bowl::ID, DINO_BOWL_TAG, start, carve)
+    structures.register(registry, dino_bowl::ID, DINO_BOWL_TAG, start, carve)?;
+    structures.register(registry, cabins::ID, CABIN_TAG, start, carve)
 }
 
 fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Pos> {
-    if context.tag == DINO_BOWL_TAG {
-        dino_bowl::start(region, context)
-    } else {
-        ferrocave::start(region, context)
+    match context.tag {
+        DINO_BOWL_TAG => dino_bowl::start(region, context),
+        CABIN_TAG => cabins::start(region, context),
+        _ => ferrocave::start(region, context),
     }
 }
 
 fn carve(region: &mut Piece<'_>, context: PieceContext<'_>) {
-    if context.tag == DINO_BOWL_TAG {
-        dino_bowl::carve(region, context);
-    } else {
-        ferrocave::carve(region, context);
+    match context.tag {
+        DINO_BOWL_TAG => dino_bowl::carve(region, context),
+        CABIN_TAG => cabins::place(region, context),
+        _ => ferrocave::carve(region, context),
     }
 }
 
