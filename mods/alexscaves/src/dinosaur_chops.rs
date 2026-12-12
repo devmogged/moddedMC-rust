@@ -29,7 +29,6 @@ static FOOD: OnceLock<PlayerFood> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    content.require_comparator_output()?;
     content.require_extension(WorldExtension::CompareTransition)?;
     let _ = FOOD.set(interaction::require_player_food()?);
     let _ = TAGS.set(tags::require()?);
@@ -132,7 +131,7 @@ pub(crate) fn register(
             )?;
         }
     }
-    content.on_comparator_output(registry, &[RAW, COOKED], comparator)
+    Ok(())
 }
 
 fn describe(state: u32) -> Option<(bool, usize, u8, bool)> {
@@ -151,7 +150,7 @@ fn describe(state: u32) -> Option<(bool, usize, u8, bool)> {
     Some((cooked, face, bites, wet))
 }
 
-fn comparator(_: World<'_>, _: Pos, state: u32) -> u8 {
+pub(crate) fn comparator(state: u32) -> u8 {
     describe(state).map_or(0, |(_, _, bites, _)| (7 - bites) * 2)
 }
 
