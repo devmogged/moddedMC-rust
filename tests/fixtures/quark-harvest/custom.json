@@ -1,6 +1,7 @@
 {
   "emptyHandHarvest": false,
   "regularHoeRadius": 1,
+  "rightClickableBlocks": ["lever"],
   "doHarvestingSearch": false,
   "harvestableBlocks": [
     "minecraft:wheat[age=7]",

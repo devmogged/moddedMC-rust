@@ -1,11 +1,10 @@
 use std::{collections::HashMap, fs, io::ErrorKind, sync::OnceLock};
 
 use moddedmc_api::{
-    InterfaceUnavailable, Pos,
-    abi::UNLOADED_STATE,
-    content::{Content, World, WorldExtension},
+    InterfaceUnavailable,
+    content::{Content, WorldExtension},
     equipment::{self, HandWear},
-    interaction::PreUseRay,
+    interaction::{self, PreUseRay, SecondaryBlockUse},
     resources::{self, Resources},
     stacks::{self, ItemStacks, StacksExtension},
     tags::{self, Tags},
@@ -36,6 +35,7 @@ struct Config {
     costs_durability: bool,
     search: bool,
     blocks: Option<Vec<String>>,
+    clickable: Vec<String>,
     empty_hand_harvest: bool,
     regular_hoe_radius: i32,
     high_tier_hoe_radius: i32,
@@ -48,6 +48,10 @@ impl Default for Config {
             costs_durability: false,
             search: true,
             blocks: None,
+            clickable: vec![
+                "minecraft:sweet_berry_bush".into(),
+                "minecraft:cave_vines".into(),
+            ],
             empty_hand_harvest: true,
             regular_hoe_radius: 2,
             high_tier_hoe_radius: 3,
@@ -70,6 +74,16 @@ impl Config {
                 "doHarvestingSearch" => result.search = value.as_bool()?,
                 "harvestableBlocks" => {
                     result.blocks = Some(serde_json::from_value(value.clone()).ok()?);
+                }
+                "rightClickableBlocks" => {
+                    let mut blocks: Vec<String> = serde_json::from_value(value.clone()).ok()?;
+                    for block in &mut blocks {
+                        if !block.contains(':') {
+                            block.insert_str(0, "minecraft:");
+                        }
+                    }
+                    blocks.retain(|block| block != "minecraft:air");
+                    result.clickable = blocks;
                 }
                 "emptyHandHarvest" => result.empty_hand_harvest = value.as_bool()?,
                 "regularHoeRadius" => result.regular_hoe_radius = radius()?,
@@ -102,6 +116,7 @@ struct Api {
     stacks: ItemStacks,
     tags: Tags,
     wear: HandWear,
+    secondary: SecondaryBlockUse,
     resources: Resources,
 }
 
@@ -110,11 +125,13 @@ static CROPS: OnceLock<HashMap<u32, Crop>> = OnceLock::new();
 
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::HarvestReplant)?;
+    content.require_extension(WorldExtension::DescribeState)?;
     let stacks = stacks::require()?;
     stacks.require_extension(StacksExtension::Match)?;
     let _ = API.set(Api {
         config: Config::load(),
         wear: equipment::require_hand_wear()?,
+        secondary: interaction::require_secondary_block_use()?,
         resources: resources::require()?,
         stacks,
         tags: tags::require()?,
@@ -195,9 +212,30 @@ pub fn click(ray: &PreUseRay<'_>) -> bool {
     if !api.config.empty_hand_harvest && !is_hoe {
         return false;
     }
+    let action_at = |pos, allow_click| {
+        let state = ray.world.block_state(pos)?;
+        let crop = crops.get(&state);
+        let selector;
+        let block = if let Some(crop) = crop {
+            crop.block.as_str()
+        } else if allow_click && !api.config.clickable.is_empty() {
+            selector = content.describe_state(state)?;
+            selector.split('[').next()?
+        } else {
+            return None;
+        };
+        let action = if allow_click && api.config.clickable.iter().any(|id| id == block) {
+            Action::Click(state)
+        } else {
+            Action::Harvest(state, crop?.replant)
+        };
+        (!api
+            .tags
+            .contains("block", "quark:simple_harvest_blacklisted", block))
+        .then_some(action)
+    };
     let range = if is_hoe {
-        if crop_at(ray.world, clicked, crops, api.tags).is_none()
-            && crop_at(ray.world, offset(clicked, 0, 1, 0), crops, api.tags).is_none()
+        if action_at(clicked, true).is_none() && action_at(clicked.offset(0, 1, 0), true).is_none()
         {
             return false;
         }
@@ -214,13 +252,19 @@ pub fn click(ray: &PreUseRay<'_>) -> bool {
         1
     };
 
+    let harvest = |pos| match action_at(pos, range > 1) {
+        Some(Action::Click(state)) => api.secondary.use_at(ray, pos, state),
+        Some(Action::Harvest(state, reset)) => {
+            ray.world
+                .harvest_replant(ray.player, pos, state, reset, ray.main_hand)
+        }
+        None => false,
+    };
     let mut harvested = false;
     for x in 1 - range..range {
         for z in 1 - range..range {
-            let position = offset(clicked, x, 0, z);
-            if harvest(ray, api, crops, position)
-                || harvest(ray, api, crops, offset(position, 0, 1, 0))
-            {
+            let position = clicked.offset(x, 0, z);
+            if harvest(position) || harvest(position.offset(0, 1, 0)) {
                 harvested = true;
             }
         }
@@ -231,29 +275,7 @@ pub fn click(ray: &PreUseRay<'_>) -> bool {
     harvested
 }
 
-fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
-    pos.offset(x, y, z)
-}
-
-fn crop_at<'a>(
-    world: World<'_>,
-    pos: Pos,
-    crops: &'a HashMap<u32, Crop>,
-    tags: Tags,
-) -> Option<(u32, &'a Crop)> {
-    let mut state = [UNLOADED_STATE];
-    if !world.read(&[pos], &mut state) {
-        return None;
-    }
-    let crop = crops.get(&state[0])?;
-    (!tags.contains("block", "quark:simple_harvest_blacklisted", &crop.block))
-        .then_some((state[0], crop))
-}
-
-fn harvest(ray: &PreUseRay<'_>, api: &Api, crops: &HashMap<u32, Crop>, pos: Pos) -> bool {
-    let Some((mature, crop)) = crop_at(ray.world, pos, crops, api.tags) else {
-        return false;
-    };
-    ray.world
-        .harvest_replant(ray.player, pos, mature, crop.replant, ray.main_hand)
+enum Action {
+    Click(u32),
+    Harvest(u32, u32),
 }

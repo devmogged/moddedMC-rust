@@ -33,6 +33,22 @@ cmd tp tester 1024.5 105 1023.5 0 0
 wait 0.5
 bot use 1024 106 1026 north
 await-cmd 5 ^Test passed$ && execute if block 1024 106 1026 minecraft:cocoa[age=1,facing=south]
+# A configured click list replaces the default targets. A single-cell hoe
+# leaves the adjacent lever alone, a high-tier hoe flips it exactly once.
+cmd setblock 1024 106 1026 air
+cmd setblock 1024 105 1026 minecraft:lever[face=floor,facing=north,powered=false]
+cmd setblock 1025 104 1027 minecraft:dirt
+cmd setblock 1025 105 1027 minecraft:sweet_berry_bush[age=3]
+cmd tp tester 1025.5 105 1023.5 0 32
+cmd setblock 1025 105 1026 minecraft:wheat[age=7]
+wait 0.5
+bot use 1025 105 1026 north
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1026 minecraft:wheat[age=0] if block 1024 105 1026 minecraft:lever[powered=false]
+cmd item replace entity tester hotbar.0 with minecraft:diamond_hoe
+cmd setblock 1025 105 1026 minecraft:wheat[age=7]
+wait 0.5
+bot use 1025 105 1026 north
+await-cmd 5 ^Test passed$ && execute if block 1025 105 1026 minecraft:wheat[age=0] if block 1024 105 1026 minecraft:lever[powered=true] if block 1025 105 1027 minecraft:sweet_berry_bush[age=3]
 bot quit
 stop
 start
