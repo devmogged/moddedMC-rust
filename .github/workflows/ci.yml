@@ -209,6 +209,7 @@ jobs:
           sparse-checkout: |
             .github
             scripts
+            site
             api/src
             docs
       - run: node --test .github/scripts/*.test.mjs scripts/*.test.mjs

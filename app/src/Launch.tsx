@@ -1,15 +1,12 @@
 import "@fontsource/pixelify-sans/latin-500.css";
 import "@fontsource/pixelify-sans/latin-700.css";
 import { useEffect, useRef, useState } from "react";
-import banner from "~/assets/intro-banner.png";
-import pumpkin from "~/assets/intro-pumpkin.svg";
+import logo from "~/assets/logo.png";
 import { api } from "~/api";
 import { formatBytes } from "~/lib/hooks";
 import { getSettings } from "~/settings";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
-/** Long enough for the intro to play once, short enough not to get in the way. */
-const MIN_INTRO_MS = 2100;
 
 export type LaunchResult = { runtime: string | null; notice: string | null };
 
@@ -26,10 +23,8 @@ export function Launch({ onDone }: { onDone: (result: LaunchResult) => void }) {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const intro = new Promise((r) => setTimeout(r, getSettings().reduceMotion ? 0 : MIN_INTRO_MS));
     (async () => {
       const result = await run(setStep, setProgress);
-      await intro;
       setLeaving(true);
       setTimeout(() => onDone(result), getSettings().reduceMotion ? 0 : 280);
     })();
@@ -41,28 +36,17 @@ export function Launch({ onDone }: { onDone: (result: LaunchResult) => void }) {
       className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-background font-pixel transition-opacity duration-300 ${leaving ? "opacity-0" : ""}`}
     >
       <div data-tauri-drag-region className="flex flex-col items-center gap-5">
-        {/* The pumpkin lands, then the MODDED banner slams onto it and the pumpkin takes the hit. */}
-        <div className="relative size-44">
-          <div className="absolute inset-0 animate-[launch-glow_2.4s_ease-in-out_infinite] rounded-full bg-primary/30 blur-3xl" />
-          <div className="absolute inset-0 animate-[launch-shake_320ms_ease-out_1100ms_both]">
-            <img
-              src={pumpkin}
-              alt=""
-              draggable={false}
-              className="absolute inset-0 size-full animate-[launch-drop_700ms_cubic-bezier(0.34,1.56,0.64,1)_both]"
-            />
-            <div className="absolute inset-x-6 bottom-6 h-6 animate-[launch-dust_500ms_ease-out_1100ms_both] rounded-full bg-white/50 blur-md" />
-            <img
-              src={banner}
-              alt="moddedMC"
-              draggable={false}
-              className="absolute inset-0 size-full animate-[launch-slam_380ms_cubic-bezier(0.5,0,0.75,0)_720ms_both]"
-            />
+        <img
+          src={logo}
+          alt=""
+          draggable={false}
+          className="pointer-events-none size-36 animate-[launch-drop_500ms_cubic-bezier(0.34,1.56,0.64,1)_both] [image-rendering:pixelated]"
+        />
+        <div className="animate-[launch-fade_320ms_ease-out_both] text-center">
+          <div className="font-bold text-3xl dark:[text-shadow:3px_3px_0_rgb(0_0_0/0.5)]">
+            moddedMC<span className="text-primary">-rust</span>
           </div>
-        </div>
-        <div className="animate-[launch-fade_600ms_ease-out_1300ms_both] text-center">
-          <div className="font-bold text-3xl dark:[text-shadow:3px_3px_0_rgb(0_0_0/0.5)]">moddedMC</div>
-          <div className="text-muted-foreground text-sm">Modded Minecraft, fast.</div>
+          <div className="text-muted-foreground text-sm">Modded Minecraft with friends.</div>
         </div>
         <BlockBar step={step} progress={progress} />
       </div>
@@ -77,7 +61,7 @@ function BlockBar({ step, progress }: { step: string; progress: number | null })
   const lit = progress === null ? 0 : Math.floor(progress * BLOCKS);
   return (
     <div
-      className="mt-6 flex w-[min(440px,calc(100vw-32px))] animate-[launch-fade_600ms_ease-out_1300ms_both] flex-col gap-2 font-medium text-base dark:[text-shadow:2px_2px_0_rgb(0_0_0/0.45)]"
+      className="mt-6 flex w-[min(440px,calc(100vw-32px))] animate-[launch-fade_320ms_ease-out_both] flex-col gap-2 font-medium text-base dark:[text-shadow:2px_2px_0_rgb(0_0_0/0.45)]"
       role="progressbar"
       aria-label={step}
       aria-valuenow={progress === null ? undefined : Math.round(progress * 100)}
