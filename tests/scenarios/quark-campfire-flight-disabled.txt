@@ -1,0 +1,25 @@
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-thatch/disabled.json quark/campfires-boost-elytra.json
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival tester
+cmd tp tester 3008.5 280 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3008 260 3008
+cmd fill 3007 257 3007 3009 281 3009 minecraft:air
+cmd setblock 3008 263 3008 minecraft:hay_block
+cmd setblock 3008 264 3008 minecraft:campfire[lit=true,signal_fire=true]
+cmd item replace entity tester armor.chest with minecraft:elytra
+bot glide
+await 10 \[bot\] did: glide
+await-cmd 5 entity data: 1b$ && data get entity tester FallFlying
+# Without the lift impulse the server continues applying gravity.
+wait 0.3
+await-cmd 4 entity data: -[0-9.]+d$ && data get entity tester Motion[1]
+bot quit
+stop

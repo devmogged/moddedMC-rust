@@ -231,6 +231,7 @@ async fn main() -> Result<(), String> {
                 Err("use physics manual in a frozen harness scenario".into())
             }
             "physics" => player.lock().await.set_mode(rest),
+            "glide" if rest.is_empty() => movement::control(&player, &writer, verb, rest).await,
             "input" | "fly" => movement::control(&player, &writer, verb, rest).await,
             "physics-tick" => manual_ticks(&player, &writer, &actions, rest).await,
             "particles-clear" if rest.is_empty() => {

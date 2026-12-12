@@ -17,6 +17,7 @@ mod back_key;
 mod bamboo_mats;
 mod bookshelves;
 mod bottled_cloud;
+mod campfire_flight;
 mod catalog_items;
 mod celebratory_lamps;
 mod chains_connect_blocks;
@@ -457,6 +458,7 @@ impl Mod for Quark {
         }
         pig_litters::require()?;
         poison_potato::require(content)?;
+        campfire_flight::require(content)?;
         safer_creatures::require()?;
         slabs_to_blocks::require()?;
         mixed_exclusion::require()?;
@@ -736,6 +738,7 @@ impl Mod for Quark {
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         let tick: content::Tick = |world, tick, events| {
+            campfire_flight::tick(world);
             wood_signs::tick(world, events);
             oddities::tiny_potato::tick(world, tick, events);
             oddities::totem::tick(world, tick);
