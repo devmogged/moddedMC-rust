@@ -1,0 +1,20 @@
+# Natural swamp hut with -Seed 20261120
+# A biome veto wins even at a guaranteed roll. A zero chance leaves its table intact.
+mods target/mods/alexscaves.mmc
+config-file ../fixtures/alexscaves-tablets/zero.toml alexscaves-general.toml
+config-file ../fixtures/alexscaves-tablets/disabled.json alexscaves_biome_generation/primordial_caves.json
+start
+cmd difficulty peaceful
+botstart tester
+await 35 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd loot give tester loot minecraft:chests/jungle_temple
+cmd loot give tester loot minecraft:archaeology/desert_well
+await-cmd 5 No items were found && clear tester alexscaves:cave_tablet 0
+await-cmd 5 following entity data: "minecraft: && data get entity tester Inventory[0].id
+cmd forceload add 2096 -4080
+await-cmd 35 ^Test passed$ && execute if block 2098 66 -4077 minecraft:crafting_table
+await-cmd 8 ^Test passed$ && execute if block 2098 66 -4078 minecraft:air
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
