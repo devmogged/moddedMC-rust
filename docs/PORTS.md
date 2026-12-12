@@ -28,7 +28,6 @@ Read the original's source next to this table. Keep its ids, block state propert
 | Block entity class and its `saveAdditional`/`load` | The `entity` id on the block, plus `World::entity` and `World::set_entity`, which copy the block entity's NBT. Keep the original field names. |
 | `tick`, `neighborChanged`, `onPlace`, `onRemove` | `content.on_tick`. It runs once per dimension per tick with the queued state, neighbor and chunk load or unload events. |
 | `level.setBlock` and reads | Batched `read` and `write` on `World`, which never load chunks. Each write picks its neighbor and client updates. |
-| `CropBlock` subclasses | List fully qualified mature states in a JSON array under `data/<namespace>/moddedmc/crops/*.json` for Quark Simple Harvest. Use `set_block_entityless` for crops without block entities and `set_block_itemless` when a separate planting item represents the block. See Farmer's Delight for an example. |
 | Recipes, loot tables and tags | Copy `data/` unchanged (step 3 above). |
 | Brigadier commands | `moddedmc:commands`. |
 | Server stopping and save hooks | `moddedmc:lifecycle`. |
