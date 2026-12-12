@@ -22,6 +22,8 @@ const MAGNETIC_ENTITIES: &str = "alexscaves:ferromagnetic_entities";
 const MAGNETIZING: &str = "alexscaves:magnetizing";
 const PULL_STRENGTH: f64 = 0.2_f32 as f64;
 const SPECTATOR: i32 = 3;
+/// The host rejects block reads of more than this many positions at once.
+const READ_BATCH: usize = 4096;
 
 struct Api {
     entities: Entities,
@@ -82,31 +84,33 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             active.remove(&event.position);
         }
     }
-    if !active.is_empty() {
-        let positions: Vec<Pos> = active.iter().copied().collect();
-        let mut block_states = vec![UNLOADED_STATE; positions.len()];
-        if world.read(&positions, &mut block_states) {
-            for (pos, block_state) in positions.into_iter().zip(block_states) {
-                let Some((color, direction)) = decode(block_state) else {
-                    active.remove(&pos);
-                    continue;
-                };
-                if block_state != states[color][direction][1] {
-                    active.remove(&pos);
-                    continue;
-                }
-                if let Some(upgrades) = world
-                    .block_entity(pos)
-                    .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
-                    .and_then(|nbt| Upgrades::read(&nbt))
-                {
-                    let azure = color == 0;
-                    let range = upgrades.range() + i32::from(!azure);
-                    push_entities(world, api, pos, direction, range, azure);
-                }
+    let positions: Vec<Pos> = active.iter().copied().collect();
+    for batch in positions.chunks(READ_BATCH) {
+        let mut block_states = vec![UNLOADED_STATE; batch.len()];
+        if !world.read(batch, &mut block_states) {
+            for pos in batch {
+                active.remove(pos);
             }
-        } else {
-            active.clear();
+            continue;
+        }
+        for (&pos, block_state) in batch.iter().zip(block_states) {
+            let Some((color, direction)) = decode(block_state) else {
+                active.remove(&pos);
+                continue;
+            };
+            if block_state != states[color][direction][1] {
+                active.remove(&pos);
+                continue;
+            }
+            if let Some(upgrades) = world
+                .block_entity(pos)
+                .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
+                .and_then(|nbt| Upgrades::read(&nbt))
+            {
+                let azure = color == 0;
+                let range = upgrades.range() + i32::from(!azure);
+                push_entities(world, api, pos, direction, range, azure);
+            }
         }
     }
     if !active.is_empty() {
