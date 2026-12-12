@@ -945,7 +945,7 @@ fn restore(restored: snapshot::Restored, started: Instant) -> PackOutput {
         reused: true,
         display_models: restored.display_models,
         visibility_tags: restored.visibility_tags,
-        catalog: None,
+        catalog: restored.catalog,
         preparation: started.elapsed(),
         build: Duration::ZERO,
         archive: Duration::ZERO,
@@ -1001,18 +1001,15 @@ fn build_and_snapshot(
         snapshot::record_warnings(|| pack.catalog(&hex(&resource.sha256)));
     let catalog = catalog?;
     warnings.extend(catalog_warnings);
-    // A pack small enough for the companion catalog rebuilds quickly and needs its files, so
-    // only larger packs are snapshotted.
-    if catalog.is_none() {
-        snapshot::save(
-            cache,
-            snapshot_key,
-            &resource,
-            &display_models,
-            &visibility_tags,
-            &warnings,
-        );
-    }
+    snapshot::save(
+        cache,
+        snapshot_key,
+        &resource,
+        &display_models,
+        &visibility_tags,
+        catalog.as_ref(),
+        &warnings,
+    );
     Ok(Some(PackOutput {
         resource,
         reused,
