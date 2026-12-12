@@ -136,6 +136,7 @@ fn assert_screen_state_click(
         access: access.clone(),
         policies: vec![0; 9],
         controls: 0,
+        return_slots: 0,
         wide: None,
     })));
     let accepts: Arc<Rule> = Arc::new(|_, _| true);
