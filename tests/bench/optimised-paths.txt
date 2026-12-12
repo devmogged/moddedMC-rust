@@ -116,9 +116,13 @@ engine/pumpkin/crates/pumpkin-core/src/world/scoreboard/persistence.rs
 engine/pumpkin/crates/pumpkin-data/src/block_state.rs
 engine/pumpkin/crates/pumpkin-data/src/content.rs
 engine/pumpkin/crates/pumpkin-data/src/content/fluids.rs
+engine/pumpkin/crates/pumpkin-data/src/generated/biome.rs
+engine/pumpkin/crates/pumpkin-data/src/generated/structure_metadata.rs
+engine/pumpkin/crates/pumpkin-data/src/generated/structure_template.rs
 engine/pumpkin/crates/pumpkin-protocol/src/codec/item_stack_seralizer.rs
 engine/pumpkin/crates/pumpkin-protocol/src/java/packet_decoder.rs
 engine/pumpkin/crates/pumpkin-protocol/src/java/packet_encoder.rs
+engine/pumpkin/crates/pumpkin-world/src/biome/multi_noise.rs
 engine/pumpkin/crates/pumpkin-world/src/chunk/format/mod.rs
 engine/pumpkin/crates/pumpkin-world/src/chunk/format/pump.rs
 engine/pumpkin/crates/pumpkin-world/src/chunk/format/pump_v2.rs
@@ -132,6 +136,7 @@ engine/pumpkin/crates/pumpkin-world/src/generation/noise/router/density_volume.r
 engine/pumpkin/crates/pumpkin-world/src/generation/proto_chunk.rs
 engine/pumpkin/crates/pumpkin-world/src/generation/structure/structures/jigsaw.rs
 engine/pumpkin/crates/pumpkin-world/src/generation/structure/structures/template_layout.rs
+engine/pumpkin/crates/pumpkin-world/src/generation/structure/template/structure_template.rs
 engine/pumpkin/crates/pumpkin-world/src/lighting/runtime.rs
 engine/pumpkin/crates/pumpkin-world/src/poi/mod.rs
 engine/pumpkin/crates/pumpkin-world/src/tick/scheduler.rs
