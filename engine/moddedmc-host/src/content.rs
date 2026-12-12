@@ -2593,6 +2593,7 @@ struct Overlay {
     phase: f32,
     state: BlockStateId,
     moving: bool,
+    last_interval: i32,
     clip: String,
     static_offset: f32,
 }
@@ -10001,6 +10002,7 @@ fn spawn_overlay(
         phase: 0.0,
         state,
         moving: true,
+        last_interval: -1,
         clip: String::new(),
         static_offset: 0.0,
     };
@@ -10070,10 +10072,14 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
             let (sin, cos) = f32::midpoint(overlay.phase, delta * interval as f32).sin_cos();
             let mut spin = [0.0, 0.0, 0.0, cos];
             spin[usize::from(axis)] = sin;
-            overlay
-                .entity
-                .display
-                .set_interpolation_duration(interval as i32);
+            let interval_i32 = interval as i32;
+            if overlay.last_interval != interval_i32 {
+                overlay
+                    .entity
+                    .display
+                    .set_interpolation_duration(interval_i32);
+                overlay.last_interval = interval_i32;
+            }
             overlay.entity.display.set_left_rotation(spin);
             overlay
                 .entity
