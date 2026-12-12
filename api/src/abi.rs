@@ -7412,6 +7412,24 @@ pub type SpawnCheckFn = unsafe extern "C" fn(world: WorldRef, check: *const Spaw
 /// Size of the mobs table before `on_death` was appended.
 pub const MOBS_V1_BASE_SIZE: usize = std::mem::offset_of!(MobsV1, on_death);
 
+pub const JUVENILE_RETENTION: &str = "moddedmc:juvenile_retention";
+
+/// Mark eligible young mobs for persistent growth resets.
+#[repr(C)]
+pub struct JuvenileRetentionV1 {
+    pub size: usize,
+    pub enable: unsafe extern "C" fn(Reg),
+    pub retain: unsafe extern "C" fn(EntityRef, bool) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(JuvenileRetentionV1, size) == 0);
+    assert!(std::mem::offset_of!(JuvenileRetentionV1, enable) == word);
+    assert!(std::mem::offset_of!(JuvenileRetentionV1, retain) == 2 * word);
+    assert!(size_of::<JuvenileRetentionV1>() == 3 * word);
+};
+
 pub const PIG_LITTERS: &str = "moddedmc:pig_litters";
 
 /// Register inclusive litter and golden carrot bonus ranges for native pigs.

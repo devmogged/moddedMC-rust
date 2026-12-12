@@ -277,6 +277,7 @@ pub struct Staging<'a> {
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     loot_result_transforms: Vec<container_loot::result_transform::Registration>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
+    juvenile_retention: bool,
     pig_litter: Option<pumpkin_core::entity::passive::pig::PigLitter>,
     stand_arms: bool,
     equine_lift: Option<f64>,
@@ -876,6 +877,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         loot_weighted_entries,
         loot_result_transforms,
         crafting_finishers,
+        juvenile_retention,
         pig_litter,
         stand_arms,
         equine_lift,
@@ -960,6 +962,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             loot_weighted_entries: Vec::new(),
             loot_result_transforms: Vec::new(),
             crafting_finishers: Vec::new(),
+            juvenile_retention: false,
             pig_litter: None,
             stand_arms: false,
             equine_lift: None,
@@ -1040,6 +1043,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.loot_weighted_entries,
             staging.loot_result_transforms,
             staging.crafting_finishers,
+            staging.juvenile_retention,
             staging.pig_litter,
             staging.stand_arms,
             staging.equine_lift,
@@ -1148,6 +1152,9 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     container_loot::commit_weighted_entries(loot_weighted_entries);
     container_loot::result_transform::commit(loot_result_transforms);
     crafting::register_finishers(module.id, crafting_finishers);
+    if juvenile_retention {
+        pumpkin_core::entity::ageable::enable_juvenile_retention();
+    }
     if let Some(rule) = pig_litter {
         pumpkin_core::entity::passive::pig::set_pig_litter(rule);
     }
