@@ -4,7 +4,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
-use moddedmc_api::abi::{self, Pos, Str, WorldMeshQuad, WorldRef};
+use moddedmc_api::abi::{self, Pos, PrivateMeshQuad, Str, WorldMeshQuad, WorldRef};
 use pumpkin_core::{server::Server, world::World};
 use pumpkin_protocol::java::client::play::CCustomPayload;
 use pumpkin_util::math::position::BlockPos;
@@ -18,6 +18,11 @@ const MAX_LOCAL: f64 = 256.;
 pub static TABLE: abi::WorldMeshV1 = abi::WorldMeshV1 {
     size: size_of::<abi::WorldMeshV1>(),
     publish,
+    clear,
+};
+pub static TABLE_V2: abi::WorldMeshV2 = abi::WorldMeshV2 {
+    size: size_of::<abi::WorldMeshV2>(),
+    publish: publish_v2,
     clear,
 };
 
@@ -38,12 +43,12 @@ struct Entry {
 type Meshes = HashMap<(Uuid, String), Entry>;
 static ACTIVE: LazyLock<Mutex<Meshes>> = LazyLock::new(Mutex::default);
 
-fn header(key: &str, dimension: &str, show: bool) -> Option<Vec<u8>> {
+fn header(key: &str, dimension: &str, show: bool, version: u8) -> Option<Vec<u8>> {
     if !crate::private_mesh::valid_id(key) || !crate::private_mesh::valid_id(dimension) {
         return None;
     }
     let mut bytes = Vec::with_capacity(6 + key.len() + dimension.len());
-    bytes.push(1);
+    bytes.push(version);
     put_id(&mut bytes, key)?;
     put_id(&mut bytes, dimension)?;
     bytes.push(u8::from(show));
@@ -56,6 +61,33 @@ fn put_id(bytes: &mut Vec<u8>, id: &str) -> Option<()> {
     Some(())
 }
 
+enum Geometry<'a> {
+    Weighted(u8, &'a [WorldMeshQuad]),
+    Sampled(&'a [PrivateMeshQuad], &'a [[f64; 3]]),
+}
+
+impl Geometry<'_> {
+    fn contract(&self) -> Option<(u8, u8, usize, usize)> {
+        match self {
+            Self::Weighted(lighting, quads) => (*lighting <= abi::WORLD_MESH_BLOCK_FULLBRIGHT
+                && quads.iter().all(|q| {
+                    crate::private_mesh::valid_quad(&q.quad)
+                        && q.light_weights
+                            .iter()
+                            .all(|w| w.is_finite() && (0. ..=1.).contains(w))
+                }))
+            .then_some((1, *lighting, quads.len(), 96)),
+            Self::Sampled(quads, samples) => (quads.len() == samples.len()
+                && quads.iter().all(crate::private_mesh::valid_quad)
+                && samples
+                    .iter()
+                    .flatten()
+                    .all(|v| v.is_finite() && v.abs() <= MAX_LOCAL))
+            .then_some((2, abi::WORLD_MESH_QUAD_LIGHT, quads.len(), 104)),
+        }
+    }
+}
+
 struct Mesh<'a> {
     key: &'a str,
     dimension: &'a str,
@@ -64,8 +96,7 @@ struct Mesh<'a> {
     texture: &'a str,
     origin: [f64; 3],
     color: u32,
-    lighting: u8,
-    quads: &'a [WorldMeshQuad],
+    geometry: Geometry<'a>,
 }
 
 #[expect(
@@ -73,15 +104,15 @@ struct Mesh<'a> {
     reason = "Minecraft resource identifiers are lowercase"
 )]
 fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
+    let (version, lighting, count, stride) = mesh.geometry.contract()?;
     if !(1..=MAX_DISTANCE).contains(&mesh.distance)
-        || mesh.quads.is_empty()
-        || mesh.quads.len() > MAX_QUADS
+        || count == 0
+        || count > MAX_QUADS
         || !crate::private_mesh::valid_id(mesh.texture)
         || !mesh
             .texture
             .split_once(':')
             .is_some_and(|(_, path)| path.starts_with("textures/") && path.ends_with(".png"))
-        || mesh.lighting > abi::WORLD_MESH_BLOCK_FULLBRIGHT
         || !mesh
             .origin
             .iter()
@@ -92,32 +123,40 @@ fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
                 .zip(mesh.origin)
                 .all(|(a, o)| (f64::from(a) - o).abs() <= MAX_LOCAL)
         })
-        || !mesh.quads.iter().all(|q| {
-            crate::private_mesh::valid_quad(&q.quad)
-                && q.light_weights
-                    .iter()
-                    .all(|w| w.is_finite() && (0. ..=1.).contains(w))
-        })
     {
         return None;
     }
-    let mut bytes = header(mesh.key, mesh.dimension, true)?;
-    bytes.reserve(56 + mesh.texture.len() + mesh.quads.len() * 96);
+    let mut bytes = header(mesh.key, mesh.dimension, true, version)?;
+    bytes.reserve(56 + mesh.texture.len() + count * stride);
     put_id(&mut bytes, mesh.texture)?;
     bytes.extend_from_slice(&mesh.color.to_be_bytes());
     for coord in mesh.origin {
         bytes.extend_from_slice(&coord.to_be_bytes());
     }
-    bytes.push(mesh.lighting);
+    bytes.push(lighting);
     for anchor in mesh.anchors {
         for coord in [anchor.x, anchor.y, anchor.z] {
             bytes.extend_from_slice(&coord.to_be_bytes());
         }
     }
-    bytes.extend_from_slice(&u16::try_from(mesh.quads.len()).ok()?.to_be_bytes());
-    for q in mesh.quads {
-        for value in q.quad.vertices.iter().flatten().chain(&q.light_weights) {
-            bytes.extend_from_slice(&value.to_be_bytes());
+    bytes.extend_from_slice(&u16::try_from(count).ok()?.to_be_bytes());
+    match &mesh.geometry {
+        Geometry::Weighted(_, quads) => {
+            for q in *quads {
+                for value in q.quad.vertices.iter().flatten().chain(&q.light_weights) {
+                    bytes.extend_from_slice(&value.to_be_bytes());
+                }
+            }
+        }
+        Geometry::Sampled(quads, samples) => {
+            for (q, sample) in quads.iter().zip(*samples) {
+                for value in q.vertices.iter().flatten() {
+                    bytes.extend_from_slice(&value.to_be_bytes());
+                }
+                for value in sample {
+                    bytes.extend_from_slice(&value.to_be_bytes());
+                }
+            }
         }
     }
     Some(bytes)
@@ -142,10 +181,75 @@ unsafe extern "C" fn publish(
     quads: *const WorldMeshQuad,
     count: usize,
 ) -> bool {
-    if count == 0
-        || count > MAX_QUADS
-        || quads.is_null()
-        || key.len == 0
+    if count == 0 || count > MAX_QUADS || quads.is_null() {
+        return false;
+    }
+    // SAFETY: the caller lends count quads for this synchronous call.
+    let geometry = Geometry::Weighted(lighting, unsafe {
+        std::slice::from_raw_parts(quads, count)
+    });
+    publish_geometry(
+        raw,
+        key,
+        [first, second],
+        distance,
+        texture,
+        origin,
+        color,
+        geometry,
+    )
+}
+
+unsafe extern "C" fn publish_v2(
+    raw: WorldRef,
+    key: Str,
+    first: Pos,
+    second: Pos,
+    distance: u16,
+    texture: Str,
+    origin: abi::Vec3,
+    color: u32,
+    quads: *const PrivateMeshQuad,
+    samples: *const [f64; 3],
+    count: usize,
+) -> bool {
+    if count == 0 || count > MAX_QUADS || quads.is_null() || samples.is_null() {
+        return false;
+    }
+    // SAFETY: the caller lends two arrays of exactly count elements for this call.
+    let geometry = unsafe {
+        Geometry::Sampled(
+            std::slice::from_raw_parts(quads, count),
+            std::slice::from_raw_parts(samples, count),
+        )
+    };
+    publish_geometry(
+        raw,
+        key,
+        [first, second],
+        distance,
+        texture,
+        origin,
+        color,
+        geometry,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared FFI publication parameters"
+)]
+fn publish_geometry(
+    raw: WorldRef,
+    key: Str,
+    positions: [Pos; 2],
+    distance: u16,
+    texture: Str,
+    origin: abi::Vec3,
+    color: u32,
+    geometry: Geometry<'_>,
+) -> bool {
+    if key.len == 0
         || key.len > 256
         || key.ptr.is_null()
         || texture.len == 0
@@ -159,14 +263,8 @@ unsafe extern "C" fn publish(
         return false;
     };
     // SAFETY: the caller lends the buffers and their lengths were bounded above.
-    let (key, texture, quads) = unsafe {
-        (
-            key.str(),
-            texture.str(),
-            std::slice::from_raw_parts(quads, count),
-        )
-    };
-    let anchors = [first, second].map(crate::content::block_pos);
+    let (key, texture) = unsafe { (key.str(), texture.str()) };
+    let anchors = positions.map(crate::content::block_pos);
     if !loaded(world, &anchors) {
         return false;
     }
@@ -174,17 +272,16 @@ unsafe extern "C" fn publish(
     let Some(packet) = encode(&Mesh {
         key,
         dimension,
-        anchors: [first, second],
+        anchors: positions,
         distance,
         texture,
         origin: origin.0,
         color,
-        lighting,
-        quads,
+        geometry,
     }) else {
         return false;
     };
-    let Some(clear_packet) = header(key, dimension, false) else {
+    let Some(clear_packet) = header(key, dimension, false, 1) else {
         return false;
     };
     let descriptor = Descriptor {
@@ -291,5 +388,73 @@ pub fn tick(server: &Server) {
     });
     if active.capacity() > 64 && active.len().saturating_mul(4) < active.capacity() {
         active.shrink_to_fit();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const QUAD: PrivateMeshQuad = PrivateMeshQuad {
+        vertices: [
+            [0., -0.1, 0., 0., 1.],
+            [0., 0.1, 0., 0., 0.],
+            [1., 0.1, 0., 1., 0.],
+            [1., -0.1, 0., 1., 1.],
+        ],
+    };
+
+    fn mesh(geometry: Geometry<'_>) -> Mesh<'_> {
+        Mesh {
+            key: "test:wire",
+            dimension: "minecraft:overworld",
+            anchors: [Pos { x: 0, y: 0, z: 0 }, Pos { x: 1, y: 0, z: 0 }],
+            distance: 32,
+            texture: "test:textures/wire.png",
+            origin: [0.5, 0.5, 0.5],
+            color: 0xffffffff,
+            geometry,
+        }
+    }
+
+    #[test]
+    fn sampled_packet_has_exact_double_precision_coordinates() -> Result<(), &'static str> {
+        let sample = [1.0 + f64::EPSILON, -0.2, 0.3];
+        let packet =
+            encode(&mesh(Geometry::Sampled(&[QUAD], &[sample]))).ok_or("valid sampled packet")?;
+        assert_eq!(packet[0], 2);
+        let suffix = &packet[packet.len() - 24..];
+        for (encoded, value) in suffix.as_chunks::<8>().0.iter().zip(sample) {
+            assert_eq!(*encoded, value.to_be_bytes());
+        }
+        let weighted = encode(&mesh(Geometry::Weighted(
+            abi::WORLD_MESH_ANCHOR_LIGHT,
+            &[WorldMeshQuad {
+                quad: QUAD,
+                light_weights: [0., 0., 1., 1.],
+            }],
+        )))
+        .ok_or("valid weighted packet")?;
+        assert_eq!(weighted[0], 1);
+        assert_eq!(packet.len(), weighted.len() + 8);
+        Ok(())
+    }
+
+    #[test]
+    fn sampled_packet_rejects_malformed_or_unbounded_samples() {
+        assert!(encode(&mesh(Geometry::Sampled(&[QUAD], &[]))).is_none());
+        for sample in [[f64::NAN, 0., 0.], [0., f64::INFINITY, 0.], [0., 0., -257.]] {
+            assert!(encode(&mesh(Geometry::Sampled(&[QUAD], &[sample]))).is_none());
+        }
+        assert!(
+            encode(&mesh(Geometry::Weighted(
+                abi::WORLD_MESH_QUAD_LIGHT,
+                &[WorldMeshQuad {
+                    quad: QUAD,
+                    light_weights: [0.; 4]
+                }],
+            )))
+            .is_none()
+        );
     }
 }

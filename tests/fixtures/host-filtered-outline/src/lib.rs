@@ -48,6 +48,46 @@ fn world_mesh_command(world: content::World<'_>, tag: u64) -> bool {
         return false;
     };
     let key = "abi_outline:world";
+    if matches!(tag, 15 | 16) {
+        let Ok(sampled) = world_mesh::require_v2() else {
+            return false;
+        };
+        // Both perpendicular quads in each section use the same explicit
+        // sample, independent of their vertex positions.
+        let mut quads = [QUAD, CROSSED_QUAD, QUAD, CROSSED_QUAD];
+        for (i, quad) in quads.iter_mut().enumerate() {
+            for vertex in &mut quad.vertices {
+                vertex[0] = vertex[0] * 4. + if i < 2 { 4. } else { 12. };
+            }
+        }
+        let samples = [[0., 0., 0.], [0., 0., 0.], [16., 0., 0.], [16., 0., 0.]];
+        let mut mesh = world_mesh::SampledMesh {
+            anchors: [Pos { x: 0, y: 150, z: 0 }, Pos { x: 16, y: 150, z: 0 }],
+            distance: 32,
+            texture: "minecraft:textures/block/white_wool.png",
+            origin: [0.5, 150.62, 0.5],
+            color: 0xffffffff,
+            quads: &quads,
+            light_samples: &samples,
+        };
+        if tag == 15 {
+            return sampled.publish(world, key, &mesh);
+        }
+        mesh.light_samples = &samples[..3];
+        if sampled.publish(world, key, &mesh) {
+            return false;
+        }
+        let mut invalid = samples;
+        invalid[0][0] = f64::NAN;
+        mesh.light_samples = &invalid;
+        if sampled.publish(world, key, &mesh) {
+            return false;
+        }
+        let mut outside = samples;
+        outside[0][0] = 257.;
+        mesh.light_samples = &outside;
+        return !sampled.publish(world, key, &mesh);
+    }
     if tag == 13 {
         return meshes.clear(world, key);
     }
@@ -200,11 +240,13 @@ impl Mod for Fixture {
             "Reject invalid tracked geometry",
             14,
         )?;
+        reg.add_command("abi_world_mesh_sampled", "Publish section-lit geometry", 15)?;
+        reg.add_command("abi_world_mesh_sampled_invalid", "Reject invalid light samples", 16)?;
         content::require().unwrap().on_tick(reg, tick)
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
-        if (11..=14).contains(&tag) {
+        if (11..=16).contains(&tag) {
             let result = content::require()
                 .ok()
                 .and_then(|api| api.command_world(&command))

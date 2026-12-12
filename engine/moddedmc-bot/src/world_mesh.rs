@@ -42,7 +42,8 @@ impl Meshes {
     }
 
     pub fn observe(&mut self, mut bytes: &[u8]) -> Result<String, String> {
-        if byte(&mut bytes)? != 1 {
+        let version = byte(&mut bytes)?;
+        if !matches!(version, 1 | 2) {
             return Err("unknown world mesh version".into());
         }
         let key = id(&mut bytes)?;
@@ -61,8 +62,9 @@ impl Meshes {
                 take(&mut bytes, 24)?; // anchors
                 let quads = short(&mut bytes)?;
                 if !(1..=128).contains(&quads)
-                    || lighting > 3
-                    || bytes.len() != usize::from(quads) * 96
+                    || (version == 1 && lighting > 3)
+                    || (version == 2 && lighting != 4)
+                    || bytes.len() != usize::from(quads) * if version == 1 { 96 } else { 104 }
                 {
                     return Err("invalid world mesh descriptor".into());
                 }

@@ -285,7 +285,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
 | [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
-| [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1 | `publish`, `clear` |
+| [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1, v2 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | [moddedmc:worldgen_block_entities](#generation-block-entities-moddedmcworldgen_block_entities-v1) | v1 | `replace_generated`, `spawner_target`, `replace_spawner_target` |
@@ -460,6 +460,17 @@ and four f32 light weights. The receiver must reject invalid/trailing bytes,
 unknown operations/modes and wrong dimensions, and clear public state on level
 change/disconnect. Public keys are independent of private lease keys and do
 not expire with the private lease timer.
+
+Version 2 retains the same tracking, key, clear, anchor, distance and quad
+limits. Its `publish` replaces the lighting mode and weighted quad array with
+an array of `PrivateMeshQuad` and an equally long array of origin-relative
+`[f64; 3]` light positions. Each coordinate must be finite and within ±256;
+the four vertices of a quad receive the current client world light at that
+single sample. SDK: `world_mesh::require_v2()`, `WorldMeshesV2::publish/clear`,
+`SampledMesh`. The v2 wire header uses version 2 and lighting mode 4; each
+quad contains twenty f32 vertex components followed by three f64 light sample
+coordinates (104 bytes, no weights). A v1 clear removes either version's key.
+The v1 table and wire format remain unchanged.
 
 ### Placement presentation (`moddedmc:placement_presentation` v1)
 
