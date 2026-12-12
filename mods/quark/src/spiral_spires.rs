@@ -22,12 +22,18 @@ struct Config {
 }
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
+static RENEWABLE: OnceLock<bool> = OnceLock::new();
+
+pub(crate) fn renewable() -> bool {
+    RENEWABLE.get() == Some(&true)
+}
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let data = std::fs::read_to_string(moddedmc_api::data_dir().join("spiral-spires.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .unwrap_or_default();
+    let _ = RENEWABLE.set(data["enabled"] != false && data["renewableMyalite"] != false);
     let number = |key: &str, default| {
         data[key]
             .as_i64()

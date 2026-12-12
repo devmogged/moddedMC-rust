@@ -1,0 +1,20 @@
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/no-renewable.json quark/spiral-spires.json
+config-file ../fixtures/quark-thatch/disabled.json quark/chorus-vegetation.json
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 128 128 143 143
+await-cmd 30 ^Test passed$ && execute if loaded 135 24 135
+cmd fill 128 15 128 143 30 143 minecraft:stone
+cmd fill 129 16 129 142 29 142 minecraft:air
+cmd setblock 130 22 130 quark:myalite_crystal
+cmd setblock 130 23 130 quark:red_corundum
+cmd gamerule minecraft:random_tick_speed 1024
+await-cmd 25 ^Test passed$ && execute if block 130 24 130 quark:red_corundum
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if block 130 23 130 quark:red_corundum if block 130 22 130 quark:myalite_crystal
+expect ^Test passed$
+stop

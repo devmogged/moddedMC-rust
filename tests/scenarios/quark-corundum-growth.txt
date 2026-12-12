@@ -1,0 +1,42 @@
+# The unwaxed red block moves up as it renews the myalite underneath.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 128 128 143 143
+await-cmd 30 ^Test passed$ && execute if loaded 135 24 135
+cmd fill 128 15 128 143 30 143 minecraft:stone
+cmd fill 129 16 129 142 29 142 minecraft:air
+cmd setblock 130 18 130 quark:myalite_crystal
+cmd setblock 130 19 130 quark:red_corundum
+cmd setblock 133 23 130 quark:waxed_red_corundum
+cmd fill 136 18 130 136 21 130 quark:orange_corundum
+cmd setblock 139 24 130 quark:green_corundum
+cmd setblock 141 23 130 quark:blue_corundum
+cmd setblock 141 24 130 minecraft:stone
+cmd fill 130 23 134 141 23 141 quark:violet_corundum
+# Leave the central grower isolated so a side cluster cannot occupy its target.
+cmd fill 131 23 135 133 23 137 minecraft:air
+cmd setblock 132 23 136 quark:violet_corundum
+cmd gamerule minecraft:random_tick_speed 1024
+await-cmd 35 ^Test passed$ && execute if block 130 24 130 quark:red_corundum if block 130 23 130 quark:myalite_crystal
+await-cmd 20 ^Test passed$ && execute if block 132 24 136 quark:violet_corundum
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if block 133 24 130 minecraft:air if block 136 22 130 minecraft:air if block 139 25 130 minecraft:air if block 141 24 130 minecraft:stone
+expect ^Test passed$
+cmd execute if block 130 19 130 quark:myalite_crystal if block 130 25 130 minecraft:air
+expect ^Test passed$
+# Only a subset of the open upper faces grow clusters. Check their orientation and persistence.
+cmd clone 130 25 134 141 25 141 130 27 134 filtered quark:violet_corundum_cluster[facing=up,waterlogged=false]
+await 5 Successfully cloned [1-9][0-9]* block\(s\)
+cmd save-all flush
+await 15 Saved the game
+stop
+start
+cmd forceload add 128 128 143 143
+await-cmd 30 ^Test passed$ && execute if loaded 130 24 130 if block 130 23 130 quark:myalite_crystal if block 130 24 130 quark:red_corundum
+cmd clone 130 25 134 141 25 141 130 28 134 filtered quark:violet_corundum_cluster[facing=up,waterlogged=false]
+await 5 Successfully cloned [1-9][0-9]* block\(s\)
+stop

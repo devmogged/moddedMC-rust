@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::OnceLock};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, block_light,
     block_physics::BlockPhysics,
-    content::{Block, Content, State, World, WorldExtension, placement},
+    content::{Block, BlockUpdate, Content, State, UPDATE_ALL, World, WorldExtension, placement},
 };
 
 use crate::{BlockSpec, CONTENT, IDENTITY, configure_block, module_enabled, register_pane};
@@ -36,6 +36,17 @@ static CLUSTER_FACES: OnceLock<HashMap<u32, usize>> = OnceLock::new();
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     if *ENABLED.get_or_init(|| module_enabled("corundum.json")) {
+        let chance = std::fs::read_to_string(moddedmc_api::data_dir().join("corundum.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|v| i32::try_from(v["caveCrystalGrowthChance"].as_i64()?).ok())
+            .unwrap_or(5);
+        if chance > 0 {
+            content.require_random_tick()?;
+            content.require_extension(WorldExtension::Random)?;
+            content.require_extension(WorldExtension::CompareTransition)?;
+            let _ = GROWTH.set(chance);
+        }
         content.require_glass_render()?;
         content.require_beacon_color()?;
         content.require_extension(WorldExtension::FaceSturdy)?;
@@ -220,4 +231,86 @@ pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
         },
         face as u8,
     )
+}
+
+// CorundumBlock.canGrow and randomTick in Quark 4.1-490.
+static GROWTH: OnceLock<i32> = OnceLock::new();
+static GROWERS: OnceLock<HashMap<u32, &'static str>> = OnceLock::new();
+
+fn growers() -> impl Iterator<Item = (&'static str, String)> {
+    COLORS
+        .into_iter()
+        .map(|(color, ..)| (color, format!("quark:{color}_corundum")))
+}
+
+pub(crate) fn random_tick_blocks() -> Vec<String> {
+    if GROWTH.get().is_some() {
+        growers().map(|(_, id)| id).collect()
+    } else {
+        Vec::new()
+    }
+}
+
+pub(crate) fn random_tick(world: World<'_>, pos: Pos, state: u32) {
+    let Some((&chance, content)) = GROWTH.get().zip(CONTENT.get()) else {
+        return;
+    };
+    if pos.y >= 24 {
+        return;
+    }
+    let ids = GROWERS.get_or_init(|| {
+        growers()
+            .filter_map(|(color, id)| Some((content.state(&id)?, color)))
+            .collect()
+    });
+    let Some(&color) = ids.get(&state) else {
+        return;
+    };
+    let air =
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
+    let empty = |at| world.block_state(at).filter(|s| air.contains(&Some(*s)));
+    let above = pos.offset(0, 1, 0);
+    let Some(old) = empty(above) else {
+        return;
+    };
+    if (1..=3).all(|n| world.block_state(pos.offset(0, -n, 0)) == Some(state))
+        || world.block_state(pos) != Some(state)
+        || world.random_int(chance) != Some(0)
+    {
+        return;
+    }
+    let below = world.block_state(pos.offset(0, -1, 0));
+    let place = |position, expected, next| {
+        world.compare_transition(
+            BlockUpdate {
+                position,
+                state: next,
+                flags: UPDATE_ALL,
+            },
+            expected,
+            None,
+        )
+    };
+    if !place(above, old, state) {
+        return;
+    }
+    if crate::spiral_spires::renewable()
+        && let Some(crystal) = content.state("quark:myalite_crystal")
+        && below == Some(crystal)
+    {
+        place(pos, state, crystal);
+        return;
+    }
+    // Direction.values order matters. Occupied faces do not draw a roll.
+    for (face, _, _, [x, y, z]) in FACES {
+        let target = above.offset(x, y, z);
+        if let Some(old) = empty(target)
+            && world.random_int(3) == Some(0)
+            && let Some(cluster) = content.state(&format!(
+                "quark:{color}_corundum_cluster[facing={face},waterlogged=false]"
+            ))
+        {
+            place(target, old, cluster);
+        }
+    }
 }
