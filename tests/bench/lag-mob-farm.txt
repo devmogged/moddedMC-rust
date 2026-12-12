@@ -33,5 +33,6 @@ measure 60
 bot bytes
 await 10 \[bot\] bytes received: [0-9]+
 await-cmd 10 count: 200\b && execute if entity @e[tag=perf_mob]
+probe perf_mobs execute if entity @e[tag=perf_mob]
 bot quit
 stop

@@ -136,7 +136,7 @@ pub(crate) fn set_casing(
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5)
+    pos.center()
 }
 
 #[derive(Default)]

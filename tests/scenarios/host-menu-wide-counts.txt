@@ -7,6 +7,8 @@ await 15 \[bot\] joined as tester
 cmd gamemode survival tester
 bot cmd abi_menu_wide
 wait 0.5
+bot expect slot 8 minecraft:bundle 1
+await expect inventory ok slot 8 bundle 1
 bot expect slot 0 minecraft:diamond 64
 await expect inventory ok slot 0 diamond 64
 bot inventory-click 0 left
@@ -24,6 +26,8 @@ botstart tester
 await 15 \[bot\] joined as tester
 bot cmd abi_menu_wide
 wait 0.5
+bot expect slot 8 minecraft:bundle 1
+await expect inventory ok slot 8 bundle 1
 bot expect slot 0 minecraft:diamond 64
 await expect inventory ok slot 0 diamond 64
 bot inventory-click 0 left

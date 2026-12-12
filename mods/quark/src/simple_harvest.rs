@@ -176,11 +176,7 @@ pub fn click(ray: &PreUseRay<'_>) -> bool {
 }
 
 fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 fn crop_at<'a>(

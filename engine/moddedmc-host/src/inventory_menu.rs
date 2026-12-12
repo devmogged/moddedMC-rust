@@ -168,6 +168,16 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMen
     action_quick_move,
 };
 
+pub static RETURN: abi::InventoryMenuReturnV1 = abi::InventoryMenuReturnV1 {
+    size: size_of::<abi::InventoryMenuReturnV1>(),
+    open: managed::open_returning,
+};
+
+pub static RETURN_SLOT: abi::InventoryMenuReturnSlotV1 = abi::InventoryMenuReturnSlotV1 {
+    size: size_of::<abi::InventoryMenuReturnSlotV1>(),
+    slot: Transaction::return_slot,
+};
+
 pub static RECOVERY: abi::InventoryMenuRecoveryV1 = abi::InventoryMenuRecoveryV1 {
     size: size_of::<abi::InventoryMenuRecoveryV1>(),
     open: managed::open_recovery,

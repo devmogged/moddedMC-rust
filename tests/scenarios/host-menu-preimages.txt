@@ -19,6 +19,8 @@ bot inventory-close
 wait 0.5
 bot cmd abi_menu_preimage_managed
 wait 0.5
+bot expect slot 8 minecraft:bundle 1
+await expect inventory ok slot 8 bundle 1
 bot expect slot 0 minecraft:diamond 7
 await expect inventory ok slot 0 diamond 7
 bot inventory-click 0 right
@@ -44,6 +46,8 @@ bot inventory-close
 wait 0.5
 bot cmd abi_menu_preimage_managed
 wait 0.5
+bot expect slot 8 minecraft:bundle 1
+await expect inventory ok slot 8 bundle 1
 bot expect slot 0 minecraft:diamond 3
 await expect inventory ok slot 0 diamond 3
 bot inventory-click 0 shift-left

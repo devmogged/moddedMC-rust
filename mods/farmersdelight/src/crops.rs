@@ -277,11 +277,7 @@ pub(super) fn at(world: World<'_>, position: Pos) -> Option<u32> {
 }
 
 pub(super) fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 pub(super) fn update(position: Pos, state: u32) -> BlockUpdate {

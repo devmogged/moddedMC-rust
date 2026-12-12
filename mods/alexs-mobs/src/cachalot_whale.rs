@@ -249,15 +249,11 @@ impl State {
 }
 
 pub(super) fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 
 pub(super) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -847,10 +843,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
 }
 
 pub(super) fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {

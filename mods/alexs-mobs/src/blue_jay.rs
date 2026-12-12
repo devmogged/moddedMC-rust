@@ -52,14 +52,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn trust(&self) -> bool {
         self.feed > 0 || self.sing > 0 || self.raccoon.is_some() || self.item_target_uuid.is_some()
@@ -107,11 +103,10 @@ impl State {
 }
 
 fn pos(at: [f64; 3]) -> Pos {
-    let [x, y, z] = at.map(|v| v.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn block(world: World<'_>, p: Pos) -> Option<String> {
     let mut raw = [content::UNLOADED_STATE];

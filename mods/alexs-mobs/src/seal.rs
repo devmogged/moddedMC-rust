@@ -66,30 +66,21 @@ impl Default for State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
 }
 
 fn pos(p: [f64; 3]) -> Pos {
-    let [x, y, z] = p.map(|v| v.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(p)
 }
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5]
+    p.center()
 }
 fn water(world: World<'_>, p: Pos) -> bool {
     world

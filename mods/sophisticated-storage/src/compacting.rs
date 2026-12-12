@@ -244,7 +244,10 @@ pub(crate) fn on_insert(
             let Some(id) = filters::item_id(&current) else {
                 break;
             };
-            if !filters::matches_filter(slots, &settings, inventory, &current, id) {
+            if !filters::FilterKind::Items
+                .resolve(&settings)
+                .matches_filter(slots, &settings, inventory, &current, id)
+            {
                 break;
             }
             let Some(recipe) = definition(crafting, world, &current, advanced, &settings) else {
@@ -299,7 +302,10 @@ pub(crate) fn retries(
             continue;
         };
         for &(advanced, slots, settings) in &upgrades {
-            if !filters::matches_filter(slots, settings, inventory, &input, id) {
+            if !filters::FilterKind::Items
+                .resolve(settings)
+                .matches_filter(slots, settings, inventory, &input, id)
+            {
                 continue;
             }
             let Some(recipe) = definition(crafting, world, &input, advanced, settings) else {

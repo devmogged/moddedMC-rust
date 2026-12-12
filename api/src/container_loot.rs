@@ -537,19 +537,6 @@ impl ContainerLoot {
         })
     }
 
-    pub fn require_result_transform(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(
-                abi::ContainerLootV1,
-                register_result_transform
-            ))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: abi::CONTAINER_LOOT,
-                version: 1,
-            })
-    }
-
     /// Register a transform for an exact namespaced table ID. Matching transforms run in
     /// committed registration order, after generation and before the result reaches its caller.
     pub fn register_result_transform<T: LootResultTransform>(

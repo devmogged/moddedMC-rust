@@ -65,6 +65,24 @@ fn states() -> Option<&'static States> {
         .as_ref()
 }
 
+pub(super) fn is_core(state: u32) -> bool {
+    states().is_some_and(|states| states.cores.contains(&state))
+}
+
+pub(super) fn is_critical(world: World<'_>, pos: Pos) -> bool {
+    const MAX_WASTE: i32 = 1_000;
+    #[derive(serde::Deserialize)]
+    struct Waste {
+        #[serde(rename = "Waste", default)]
+        amount: i32,
+    }
+    world.entity_snapshot(pos).is_some_and(|snapshot| {
+        is_core(snapshot.state)
+            && fastnbt::from_bytes::<Waste>(&snapshot.nbt)
+                .is_ok_and(|waste| waste.amount as f32 / MAX_WASTE as f32 >= 0.6)
+    })
+}
+
 fn placed(world: World<'_>, player: Entity<'_>, at: Pos, state: u32) {
     let Some(states) = states().filter(|s| state == s.inactive) else {
         return;

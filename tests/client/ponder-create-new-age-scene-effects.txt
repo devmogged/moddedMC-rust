@@ -1,0 +1,113 @@
+# New Age 1.2.0 Energiser glow bursts and Reactor Creeper, hurt overlays and cloud.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+
+cmd item replace entity TestClient hotbar.0 with create_new_age:basic_energiser
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":325,"max_tick":349,"effect_kinds":["scene_particle"],"effects":[],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":353,"max_tick":357,"effect_kinds":["scene_particle"],"effects":[{"kind":"scene_particle","particle":"minecraft:glow","start":351,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":351,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":351,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":351,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":351,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":351,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":351,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":351,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":352,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":352,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":352,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":352,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":352,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":352,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":352,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":352,"origin":[3.5,1.8,5.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}}],"timeout_ms":30000}
+client screenshot {"name":"ponder-cna-energiser-glow","wait_chunks":false}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":394,"max_tick":419,"effect_kinds":["scene_particle"],"effects":[],"timeout_ms":30000}
+client wait_ticks {"ticks":125,"timeout_ms":60000}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":543,"max_tick":547,"effect_kinds":["scene_particle"],"effects":[{"kind":"scene_particle","particle":"minecraft:glow","start":541,"origin":[3.5,1.8,3.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":541,"origin":[3.5,1.8,3.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":541,"origin":[3.5,1.8,3.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":541,"origin":[3.5,1.8,3.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":542,"origin":[3.5,1.8,3.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":542,"origin":[3.5,1.8,3.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":542,"origin":[3.5,1.8,3.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}},{"kind":"scene_particle","particle":"minecraft:glow","start":542,"origin":[3.5,1.8,3.5],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.07,0.4]}}],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":585,"max_tick":605,"effect_kinds":["scene_particle"],"effects":[],"timeout_ms":30000}
+client screen_key {"key":"escape"}
+client close_screen
+cmd item replace entity TestClient hotbar.0 with create_new_age:reactor_casing
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":162,"timeout_ms":60000}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":535,"max_tick":549,"effect_kinds":["scene_entity","scene_particle"],"effects":[{"kind":"scene_entity","id":"radiation_target","entity":"minecraft:creeper","position":[1,1,4],"red_overlay":false,"ranges":{"hurt_time":[0,0]}}],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":552,"max_tick":556,"effect_kinds":["scene_entity","scene_particle"],"effects":[{"kind":"scene_entity","id":"radiation_target","entity":"minecraft:creeper","position":[1,1,4],"red_overlay":true,"ranges":{"hurt_time":[5,10]}}],"timeout_ms":30000}
+client screenshot {"name":"ponder-cna-reactor-creeper-hurt","wait_chunks":false}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":563,"max_tick":570,"effect_kinds":["scene_entity","scene_particle"],"effects":[{"kind":"scene_entity","id":"radiation_target","entity":"minecraft:creeper","position":[1,1,4],"red_overlay":false,"ranges":{"hurt_time":[0,0]}}],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":572,"max_tick":576,"effect_kinds":["scene_entity","scene_particle"],"effects":[{"kind":"scene_entity","id":"radiation_target","entity":"minecraft:creeper","position":[1,1,4],"red_overlay":true,"ranges":{"hurt_time":[5,10]}}],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":583,"max_tick":590,"effect_kinds":["scene_entity","scene_particle"],"effects":[{"kind":"scene_entity","id":"radiation_target","entity":"minecraft:creeper","position":[1,1,4],"red_overlay":false,"ranges":{"hurt_time":[0,0]}}],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":592,"max_tick":593.99,"effect_kinds":["scene_entity"],"effects":[{"kind":"scene_entity","id":"radiation_target","entity":"minecraft:creeper","position":[1,1,4],"red_overlay":true,"ranges":{"hurt_time":[5,10]}}],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":596,"max_tick":602,"effect_kinds":["scene_entity","scene_particle"],"effects":[{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1,1,4],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1,1,4],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1,1,4],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.2,1.4,4.2],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.2,1.4,4.2],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.2,1.4,4.2],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.4,1.8,4.4],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.4,1.8,4.4],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.4,1.8,4.4],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.6,2.2,4.6],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.6,2.2,4.6],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.6,2.2,4.6],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.8,2.6,4.8],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.8,2.6,4.8],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}},{"kind":"scene_particle","particle":"minecraft:cloud","start":592,"origin":[1.8,2.6,4.8],"atlas":"minecraft:textures/atlas/particles.png","ranges":{"size":[0.04,0.4]}}],"timeout_ms":30000}
+client screenshot {"name":"ponder-cna-reactor-cloud","wait_chunks":false}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":661,"max_tick":681,"effect_kinds":["scene_entity","scene_particle"],"effects":[],"timeout_ms":30000}
+client screen_key {"key":"key.keyboard.r"}
+client assert_ponder_parts {"scene":"create_new_age:reactor","min_tick":0,"max_tick":30,"effect_kinds":["scene_entity","scene_particle"],"effects":[],"timeout_ms":30000}
+client assert_no_render_errors
+stop

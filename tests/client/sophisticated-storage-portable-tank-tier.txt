@@ -1,0 +1,56 @@
+# The actual crafting screen and restored standalone tank retain portable data.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 minecraft:crafting_table
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot 4
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:copper_tank[minecraft:max_stack_size=1,minecraft:item_model="sophisticatedstorage:packed_storage",minecraft:custom_data={"pumpkin:portable_block_entity":{id:"sophisticatedstorage:copper_tank",tankUpgradeSlots:3b,showTier:0b,tankFluid:{id:"minecraft:water",amount:9250},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{tier_probe:7}}}]}}]
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 9 slot_click {"slot":39,"button":0}
+client-step 9 slot_click {"slot":5,"button":0}
+client-step 9 slot_click {"slot":38,"button":0}
+client-step 9 slot_click {"slot":2,"button":1}
+client-step 9 slot_click {"slot":4,"button":1}
+client-step 9 slot_click {"slot":6,"button":1}
+client-step 9 slot_click {"slot":8,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client screenshot {"name":"portable-tank-tier-recipe"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:iron_tank",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{id:"sophisticatedstorage:iron_tank",tankUpgradeSlots:2b,showTier:0b,tankFluid:{id:"minecraft:water",amount:9250},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{tier_probe:7}}}]}}}}]
+expect Test passed
+client close_screen
+client hotbar_select {"slot":8}
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[2.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 2 149 0 sophisticatedstorage:iron_tank[show_tier=false] if data block 2 149 0 {tankUpgradeSlots:2b,showTier:0b,tankFluid:{id:"minecraft:water",amount:9250},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{tier_probe:7}}}]}
+expect Test passed
+client assert_model {"pos":[2,149,0],"expected":"sophisticatedstorage:block/tank"}
+client screenshot {"name":"portable-tank-tier-restored"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 2 149 0 sophisticatedstorage:iron_tank[show_tier=false] if data block 2 149 0 {tankUpgradeSlots:2b,showTier:0b,tankFluid:{id:"minecraft:water",amount:9250},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{tier_probe:7}}}]}
+expect Test passed
+client assert_model {"pos":[2,149,0],"expected":"sophisticatedstorage:block/tank"}
+client assert_no_render_errors
+stop

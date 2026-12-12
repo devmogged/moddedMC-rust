@@ -201,11 +201,7 @@ unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
     let Some(mob) = (unsafe { entity(raw) }).and_then(EntityBase::get_mob) else {
         return false;
     };
-    mob.get_mob_entity()
-        .jump_control
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .jump();
+    mob.get_mob_entity().jump_control.jump();
     true
 }
 

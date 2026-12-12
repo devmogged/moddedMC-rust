@@ -1154,7 +1154,7 @@ fn capture_effects(world: World<'_>, position: [f64; 3], viewer: Option<i32>) {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5)
+    pos.center()
 }
 
 fn projectile_impact(impact: ProjectileImpact<'_>) -> bool {

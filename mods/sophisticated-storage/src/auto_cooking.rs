@@ -60,9 +60,10 @@ pub(crate) fn matches(
         return false;
     };
     // The release's fuel allow-list accepts all fuels until a sample is set.
+    let policy = filters::FilterKind::Items.resolve(config);
     if fuel
-        && filters::flag(config, "is_allow_list")
-        && filters::string(config, "primary_match", "item") != "tags"
+        && policy.list == filters::ListMode::Allow
+        && policy.primary != filters::Primary::Tags
         && !(0..count).any(|slot| {
             filters::compound(config, "filter_items")
                 .and_then(|items| filters::compound(items, &slot.to_string()))
@@ -71,7 +72,7 @@ pub(crate) fn matches(
     {
         return true;
     }
-    filters::matches_filter(count, config, inventory, stack, id)
+    policy.matches_filter(count, config, inventory, stack, id)
 }
 
 fn set_count(slot: &mut Option<Compound>, mut item: Compound, count: u32) {

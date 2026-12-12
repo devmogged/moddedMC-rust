@@ -1,0 +1,44 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "alexscaves:item/cave_tablet",
+    "tints": [
+      {
+        "type": "minecraft:constant",
+        "value": 16777215
+      },
+      {
+        "type": "moddedmc:biome_palette",
+        "biome_key": "CaveBiome",
+        "rainbow_key": "Rainbow",
+        "period_ms": 4000,
+        "colors": [
+          {
+            "biome": "alexscaves:magnetic_caves",
+            "rgb": 3744839
+          },
+          {
+            "biome": "alexscaves:primordial_caves",
+            "rgb": 16562688
+          },
+          {
+            "biome": "alexscaves:toxic_caves",
+            "rgb": 6998532
+          },
+          {
+            "biome": "alexscaves:abyssal_chasm",
+            "rgb": 1644972
+          },
+          {
+            "biome": "alexscaves:forlorn_hollows",
+            "rgb": 7362098
+          },
+          {
+            "biome": "alexscaves:candy_cavity",
+            "rgb": 16735168
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { evaluateGate, formatMarkdown, median } from './perf-gate.mjs';
+import { comparePackets, evaluateGate, formatMarkdown, median } from './perf-gate.mjs';
 
 function makeSummary(overrides = {}) {
   const base = {
@@ -103,6 +103,7 @@ test('CLI exits 0 on pass, writes summary markdown, and exits 1 on regression', 
     const passFile = join(dir, 'pass.json');
     const failFile = join(dir, 'fail.json');
     const summaryOut = join(dir, 'summary.md');
+    const sample = join(dir, 'sample.json');
     writeFileSync(baseFile, JSON.stringify(makeSummary()));
     writeFileSync(passFile, JSON.stringify(makeSummary({ peak_rss_bytes: 195 * 1024 * 1024 })));
     writeFileSync(failFile, JSON.stringify(makeSummary({ peak_rss_bytes: 220 * 1024 * 1024 })));
@@ -111,8 +112,11 @@ test('CLI exits 0 on pass, writes summary markdown, and exits 1 on regression', 
       'scripts/perf-gate.mjs',
       '--base', baseFile,
       '--head', passFile,
-      '--summary-out', summaryOut,
+      '--summary-out', summaryOut, '--json-out', sample,
     ], { encoding: 'utf8' });
+    const result = JSON.parse(readFileSync(sample, 'utf8'));
+    assert.deepEqual(result.metrics.find(row => row.key === 'peak_rss_mb'),
+      { key: 'peak_rss_mb', base: 200, head: 195 });
     assert.match(readFileSync(summaryOut, 'utf8'), /Result: \*\*PASS\*\*/);
 
     assert.throws(() => {
@@ -125,10 +129,60 @@ test('CLI exits 0 on pass, writes summary markdown, and exits 1 on regression', 
 
     // Same build inputs on both sides: metric deltas are noise, so only scenario checks can fail.
     const aa = execFileSync(process.execPath, [
-      'scripts/perf-gate.mjs', '--base', baseFile, '--head', failFile, '--report-only',
+      'scripts/perf-gate.mjs', '--base', baseFile, '--head', failFile, '--report-only', '--json-out', sample,
     ], { encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(readFileSync(sample, 'utf8')), result);
     assert.match(aa, /Result: \*\*REPORT ONLY\*\*/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('--partial compares what a boot-only scenario measured', () => {
+  const bootOnly = (cold, warm) => ({
+    inputs: { mods: ['create'] }, loaded_mod_counts: [1, 1], peak_rss_bytes: 300 * 1024 * 1024,
+    boots: [{ event: 'ready', seconds: cold }, { event: 'ready', seconds: warm }],
+  });
+  const strict = evaluateGate([bootOnly(10, 6)], [bootOnly(10, 3)]);
+  assert.equal(strict.ok, false);
+
+  const report = evaluateGate([bootOnly(10, 6), bootOnly(11, 6)], [bootOnly(10, 3), bootOnly(10, 3)], { partial: true });
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.rows.map((r) => r.key), ['peak_rss_mb', 'boot_s', 'warm_boot_s']);
+  assert.equal(report.rows.find((r) => r.key === 'warm_boot_s').deltaPct, -50);
+
+  const unloaded = evaluateGate([bootOnly(10, 6)], [{ ...bootOnly(10, 3), loaded_mod_counts: [0] }], { partial: true });
+  assert.match(unloaded.errors[0], /loaded_mod_counts/);
+
+  const full = evaluateGate([makeSummary()], [makeSummary()]);
+  assert.equal(full.rows.some((r) => r.key === 'boot_s'), false);
+});
+
+test('game-state probes fail the gate only outside the base runs plus slack', () => {
+  const withProbes = (items) => makeSummary({ probes: { items } });
+  const bases = [withProbes(400), withProbes(410), withProbes(405)];
+  // Slack is 2% of 410 = 8.2, so 418 stays within the base range and 419 leaves it.
+  assert.equal(evaluateGate(bases, [withProbes(418), withProbes(418), withProbes(418)]).ok, true);
+  const changed = evaluateGate(bases, [withProbes(419), withProbes(419), withProbes(419)]);
+  assert.equal(changed.ok, false);
+  assert.equal(changed.probes[0].status, 'DIFFERS');
+  assert.match(formatMarkdown({ ...changed, partial: true, pairs: 3 }), /BEHAVIOUR CHANGED\*\*: items/);
+  assert.equal(evaluateGate(bases, [makeSummary()]).probes[0].status, 'MISSING');
+});
+
+test('top packets rank by KiB/min summed over bots, with custom payload channels', () => {
+  const bots = (chunkBytes, channelBytes) => ({
+    traffic: [
+      { name: 'a', seconds: 60, frames_by_packet_id: [{ packet_id: 39, packet: 'level_chunk_with_light', frames: 4, wire_bytes: chunkBytes }, { packet_id: 112, frames: 1, wire_bytes: 1024 }] },
+      { name: 'b', seconds: 30, frames_by_packet_id: [{ packet_id: 39, packet: 'level_chunk_with_light', frames: 2, wire_bytes: chunkBytes / 2 }], custom_payload_channels: [{ channel: 'create:main', frames: 3, wire_bytes: channelBytes }] },
+    ],
+  });
+  const rows = comparePackets([bots(10240, 512)], [bots(5120, 1024)], 2);
+  assert.deepEqual(rows.map((r) => r.name), ['level_chunk_with_light', 'custom_payload create:main']);
+  assert.equal(rows[0].base, 20);
+  assert.equal(rows[0].head, 10);
+  assert.equal(rows[1].head, 2);
+  assert.deepEqual(comparePackets([bots(0, 0)], [bots(0, 0)]).find((r) => r.name === '0x70'), { name: '0x70', base: 1, head: 1 });
+  const md = formatMarkdown({ ...evaluateGate([makeSummary(bots(10240, 512))], [makeSummary(bots(5120, 512))], { partial: true }), partial: true, pairs: 1 });
+  assert.match(md, /\| level_chunk_with_light \| 20\.0 \| 10\.0 \| -50\.0% \|/);
 });

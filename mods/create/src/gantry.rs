@@ -411,6 +411,7 @@ impl GantryContraption {
     }
 
     pub fn clear_displays(&mut self, world: World<'_>) {
+        self.blocks.clear_break_progress(world);
         self.displays.clear(world);
     }
 

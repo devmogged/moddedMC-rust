@@ -292,11 +292,7 @@ fn above(pos: Pos, dist: i32) -> Pos {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 
 fn sounding(world: World<'_>, pos: Pos, belt: bool, speed: f32) {
@@ -332,14 +328,19 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
         let below = above(pos, -2);
         let is_belt = matches!(kinetics.kind(below), Some(Kind::Belt(_)));
         let processing_space = is_belt || kinetics.depots.contains_key(&below);
-        let mut state = [content::UNLOADED_STATE];
-        let on_basin = world.read(&[below], &mut state) && basin::is_basin(states, state[0]);
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
         let speed = be.get_speed();
         let Some(press) = &mut be.press else { continue };
-        if press.data.running && press.data.mode == BASIN && !on_basin {
+        let check_basin = || {
+            if processing_space {
+                return false;
+            }
+            let mut state = [content::UNLOADED_STATE];
+            world.read(&[below], &mut state) && basin::is_basin(states, state[0])
+        };
+        if press.data.running && press.data.mode == BASIN && !check_basin() {
             press.data = PressingData::EMPTY;
             press.basin_recipe = None;
             be.dirty = true;
@@ -350,7 +351,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
                 press.entity_scan_cooldown = press.entity_scan_cooldown.saturating_sub(1);
                 if press.entity_scan_cooldown == 0 {
                     press.entity_scan_cooldown = ENTITY_SCAN;
-                    if on_basin {
+                    if check_basin() {
                         be.dirty |= start_basin(world, below, press, &recipes);
                     } else if !processing_space
                         && visit_items(world, above(pos, -1), 0.125, |entity| {

@@ -43,11 +43,7 @@ struct State {
 static STATES: LazyLock<Mutex<HashMap<i32, State>>> = LazyLock::new(Mutex::default);
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y),
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 fn relative(pos: Pos, [x, z]: [i32; 2]) -> Pos {
     Pos {

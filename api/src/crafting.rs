@@ -518,20 +518,6 @@ impl Crafting {
         .flatten()
     }
 
-    /// Recompute the result and debit native experience levels only if the caller
-    /// commits the supplied result and ingredient debits. The callback must use
-    /// nonblocking persistence and must not call any experience operation.
-    pub fn anvil_commit(
-        self,
-        player: Player<'_>,
-        base: &[u8],
-        addition: &[u8],
-        name: Option<&str>,
-        commit: impl FnOnce(AnvilResult) -> bool,
-    ) -> bool {
-        self.anvil_call(player, base, addition, name, true, commit)
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn anvil_call<F: FnOnce(AnvilResult) -> bool>(
         self,
@@ -672,10 +658,6 @@ impl Crafting {
         // SAFETY: the size check covers this field.
         let register = unsafe { (&raw const (*table).finish_packaged_recipe).read() };
         register_finishers(registry, recipes, on_finish, register)
-    }
-
-    pub fn require_native_serializers(self) -> Result<(), InterfaceUnavailable> {
-        self.native_serializers().map(|_| ())
     }
 
     fn native_serializers(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {

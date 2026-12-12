@@ -1,0 +1,60 @@
+# A real companion client restores renamed packed groups; the double chest menu uses the new name.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[1.5,149,-3.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:chest[minecraft:max_stack_size=1,minecraft:custom_name="Renamed Pair",minecraft:custom_data={"sophisticatedstorage:packed_group":{wood:"spruce",cells:[{id:"sophisticatedstorage:chest",displayName:"Old Pair",Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]},{id:"sophisticatedstorage:chest",Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]}]}}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if data block 1 149 0 {displayName:"Renamed Pair"}
+expect Test passed
+client assert_model {"pos":[0,149,0],"expected":"sophisticatedstorage:block/spruce_chest_left"}
+client assert_model {"pos":[1,149,0],"expected":"sophisticatedstorage:block/spruce_chest_right"}
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,149.45,0.05]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Renamed Pair (1/2)"}
+client screenshot {"name":"renamed-packed-pair"}
+client close_screen
+client camera {"pos":[4.5,149,-3.5],"yaw":0,"pitch":24.13}
+client-step 20 wait_ticks {"ticks":20}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:copper_tank[minecraft:max_stack_size=1,minecraft:custom_name="Renamed Column",minecraft:custom_data={"sophisticatedstorage:packed_group":{cells:[{id:"sophisticatedstorage:copper_tank",displayName:"Old Column",tankJoints:2b,tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{name_probe:17}}}]},{id:"sophisticatedstorage:copper_tank",tankJoints:1b,tankFluid:{id:"minecraft:water",amount:1250}}]}}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 4 149 0 sophisticatedstorage:copper_tank[form=bottom] if block 4 150 0 sophisticatedstorage:copper_tank[form=top] if data block 4 149 0 {tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{name_probe:17}}}]} if data block 4 150 0 {tankFluid:{id:"minecraft:water",amount:1250}} if data block 4 149 0 {displayName:"Renamed Column"}
+expect Test passed
+client assert_model {"pos":[4,149,0],"expected":"sophisticatedstorage:block/copper_tank_bottom"}
+client assert_model {"pos":[4,150,0],"expected":"sophisticatedstorage:block/copper_tank_top"}
+client screenshot {"name":"renamed-packed-column"}
+cmd data get entity TestClient Inventory[{id:"sophisticatedstorage:copper_tank"}]
+expect Found no elements matching Inventory
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[1.5,149,-3.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd execute if block 0 149 0 sophisticatedstorage:chest[type=left,wood=spruce] if block 1 149 0 sophisticatedstorage:chest[type=right,wood=spruce] if data block 0 149 0 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1 149 0 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if data block 1 149 0 {displayName:"Renamed Pair"} if block 4 149 0 sophisticatedstorage:copper_tank[form=bottom] if block 4 150 0 sophisticatedstorage:copper_tank[form=top] if data block 4 149 0 {tankFluid:{id:"minecraft:water",amount:12000},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{name_probe:17}}}]} if data block 4 150 0 {tankFluid:{id:"minecraft:water",amount:1250}} if data block 4 149 0 {displayName:"Renamed Column"}
+expect Test passed
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,149.45,0.05]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Renamed Pair (1/2)"}
+client close_screen
+client assert_no_render_errors
+stop

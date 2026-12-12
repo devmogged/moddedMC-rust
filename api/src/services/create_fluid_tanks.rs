@@ -32,16 +32,6 @@ pub fn require() -> Result<Tanks, InterfaceUnavailable> {
 }
 
 impl Tanks {
-    pub fn require_multiblock(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(MULTIBLOCK)
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "create:fluid_tanks.declare_multiblock",
-                version: VERSION,
-            })
-    }
-
     /// Declare a family with Create's tank state schema and dimensions.
     ///
     /// # Safety

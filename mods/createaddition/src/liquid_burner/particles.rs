@@ -58,7 +58,7 @@ impl Random {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 fn flame(soul: bool) -> &'static str {
     if soul {

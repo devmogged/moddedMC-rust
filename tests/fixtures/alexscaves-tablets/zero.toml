@@ -1,0 +1,4 @@
+[vanilla-changes]
+toxic_tablet_loot_chance = 0
+primordial_tablet_loot_chance = 1.0
+loot_chest_in_witch_huts = false

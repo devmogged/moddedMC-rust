@@ -169,7 +169,7 @@ fn target_angle(brass: bool, selected: u8, exits: u8) -> f64 {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5)
+    pos.center()
 }
 
 fn yaw_rotation(yaw: f64) -> [f32; 4] {

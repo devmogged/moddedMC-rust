@@ -239,7 +239,9 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
             continue;
         };
         if !admits(settings, id, food.nutrition, hunger, health, max)
-            || !filters::matches_filter(slots, settings, &inventory, &stack, id)
+            || !filters::FilterKind::Items
+                .resolve(settings)
+                .matches_filter(slots, settings, &inventory, &stack, id)
         {
             continue;
         }

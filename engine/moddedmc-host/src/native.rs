@@ -96,12 +96,13 @@ fn register_resources(id: &str, resources: PathBuf) {
 
 /// Loads mods in dependency order. Providers register before their dependents
 /// run `Mod::start`, while standalone mods retain their old startup timing.
+/// Returns the ids of the mods that loaded.
 pub fn load_all(
     dir: &Path,
     mut on_loaded: impl FnMut(Native, bool, Option<&Path>) -> bool,
-) -> usize {
+) -> HashSet<String> {
     let Ok(entries) = fs::read_dir(dir) else {
-        return 0;
+        return HashSet::new();
     };
     let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
     files.sort();
@@ -130,7 +131,6 @@ pub fn load_all(
     let mut seen = HashSet::new();
     let cache = dir.join(".cache");
     let mut package_keys = package_keys(&pending);
-    let mut loaded = 0usize;
     while !pending.is_empty() {
         let Some(index) = crate::load_order::next_ready(&pending, &completed) else {
             for candidate in pending {
@@ -190,12 +190,11 @@ pub fn load_all(
                     register_resources(module.id, resources);
                 }
                 completed.insert(module.id.to_owned());
-                loaded += 1;
             }
             Err(error) => tracing::error!("moddedmc: {}: {error}", path.display()),
         }
     }
-    loaded
+    completed
 }
 
 fn hash(bytes: &[u8]) -> String {

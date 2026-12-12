@@ -165,7 +165,7 @@ impl ManagedScreen {
                     player_save: save.as_ref(),
                 },
                 None,
-                None,
+                super::Operation::Edit { converted: None },
             )
         });
         if committed {

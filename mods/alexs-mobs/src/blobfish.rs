@@ -78,22 +78,15 @@ impl State {
 }
 
 fn pos(v: [f64; 3]) -> Pos {
-    Pos {
-        x: v[0].floor() as i32,
-        y: v[1].floor() as i32,
-        z: v[2].floor() as i32,
-    }
+    Pos::from_coords(v)
 }
 
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 
 fn water(w: World<'_>, p: Pos) -> bool {
-    matches!(
-        w.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    w.is_water(p)
 }
 
 fn wet(e: Entity<'_>) -> bool {

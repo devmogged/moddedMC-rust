@@ -98,6 +98,23 @@ def oriented_element(element, textures, x, y, uvlock):
     return result
 
 
+def bind_sprites(model, jar, files):
+    # Source parts can use the same slot name for different sprites. Bind by
+    # resolved resource ID after combining them so the pack sees every dependency.
+    slots = {model["textures"]["particle"]: "particle"}
+    for element in model["elements"]:
+        for face in element["faces"].values():
+            slot = slots.setdefault(face["texture"], f"face{len(slots)}")
+            face["texture"] = f"#{slot}"
+    for sprite, slot in slots.items():
+        model["textures"][slot] = sprite
+        namespace, path = resource_id(sprite)
+        if namespace == "alexscaves":
+            key = f"assets/{namespace}/textures/{path}.png"
+            if key not in files:
+                files[key] = jar.read(key)
+
+
 def stage(source, client, output, base_pack):
     with source.open("rb") as release:
         if hashlib.file_digest(release, "sha256").hexdigest() != RELEASE_SHA256:
@@ -140,6 +157,7 @@ def stage(source, client, output, base_pack):
                     )
                 if not combined["elements"]:
                     raise ValueError(f"{path} has no model for connections {mask:x}")
+                bind_sprites(combined, jar, files)
                 files[f"assets/alexscaves/models/block/moddedmc/connected/{path}_{mask:x}.json"] = json.dumps(combined)
         for wood in ("pewen", "thornwood"):
             for local, original in (("standing", ""), ("hanging", "hanging/")):

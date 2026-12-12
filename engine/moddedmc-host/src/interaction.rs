@@ -45,6 +45,23 @@ use pumpkin_util::{
 use crate::content::{ItemUseCallback, item_use_callback, use_on_block_callbacks};
 use pumpkin_world::clip::{ClipBlock, ClipContext, ClipFluid};
 
+pub static PLAYER_SWING: abi::PlayerSwingV1 = abi::PlayerSwingV1 {
+    size: size_of::<abi::PlayerSwingV1>(),
+    swing: swing_player_hand,
+};
+
+unsafe extern "C" fn swing_player_hand(raw: abi::PlayerRef, main_hand: bool) -> bool {
+    // SAFETY: the player is borrowed from the active callback.
+    let Some(player) = (unsafe { crate::native::player(raw) }) else {
+        return false;
+    };
+    if player.is_connectionless_actor() {
+        return false;
+    }
+    player.swing_hand(if main_hand { Hand::Right } else { Hand::Left }, true);
+    true
+}
+
 pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     size: size_of::<abi::InteractionV1>(),
     on_use_on_block: crate::content::on_use_on_block,

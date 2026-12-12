@@ -30,6 +30,9 @@ abstract class SoundObservationMixin {
 
     @Inject(method = "stop(Lnet/minecraft/client/resources/sounds/SoundInstance;)V", at = @At("HEAD"))
     private void testkitStopped(SoundInstance sound, CallbackInfo ci) {
-        if (Observations.ENABLED) MovingAudioObservation.stopped(sound);
+        if (Observations.ENABLED) {
+            if (instanceToChannel.containsKey(sound)) Observations.event("sound_stop", sound.getIdentifier().toString());
+            MovingAudioObservation.stopped(sound);
+        }
     }
 }

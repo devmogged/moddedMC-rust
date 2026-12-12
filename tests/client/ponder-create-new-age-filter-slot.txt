@@ -1,0 +1,57 @@
+# New Age 1.2.0 Motor Extension filter-slot outline.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+
+cmd item replace entity TestClient hotbar.0 with create_new_age:advanced_motor_extension
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":156,"timeout_ms":60000}
+client assert_ponder_parts {"scene":"create_new_age:motor_extension","min_tick":174,"max_tick":182,"effects":[],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:motor_extension","min_tick":205,"max_tick":225,"effects":[{"kind":"filter_slot","center":[3.4375,1.5,2.2109375],"extent":[0.09375,0.09375,0.0078125],"alpha":1,"width":0.06666666666666667}],"timeout_ms":30000}
+client screenshot {"name":"ponder-cna-filter-slot","wait_chunks":false}
+client assert_ponder_parts {"scene":"create_new_age:motor_extension","min_tick":268,"max_tick":270,"effects":[{"kind":"filter_slot","center":[3.4375,1.5,2.2109375],"extent":[0.09375,0.09375,0.0078125],"ranges":{"alpha":[0.21,0.56],"width":[0.014,0.038]}}],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:motor_extension","min_tick":274,"max_tick":285,"effects":[],"timeout_ms":30000}
+client assert_no_render_errors
+stop

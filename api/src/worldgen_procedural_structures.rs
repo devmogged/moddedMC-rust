@@ -121,12 +121,6 @@ impl Start<'_> {
         (!name.is_empty()).then_some(name)
     }
 
-    pub fn ocean_floor(&mut self, x: i32, z: i32) -> Option<i32> {
-        // SAFETY: the opaque borrow stays valid throughout start discovery.
-        let y = unsafe { (self.table.start_ocean_floor)(self.raw, x, z) };
-        (y != i32::MIN).then_some(y)
-    }
-
     pub fn next_int(&mut self, exclusive: i32) -> Option<i32> {
         // SAFETY: the opaque borrow stays valid throughout start discovery.
         let value = unsafe { (self.table.start_next_int)(self.raw, exclusive) };

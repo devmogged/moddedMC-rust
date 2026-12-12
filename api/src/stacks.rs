@@ -163,16 +163,6 @@ impl GroundEntities {
         })
     }
 
-    pub fn require_tick_below(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(offset_of!(abi::GroundEntitiesV1, on_tick_below))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:ground_entities.on_tick_below",
-                version: 1,
-            })
-    }
-
     /// Run before the native tick of a dropped item of this ID strictly below `max_y`.
     /// Return true after a successful action to consume the entire dropped stack.
     pub fn on_tick_below(
@@ -253,19 +243,53 @@ impl GroundEntities {
 }
 
 #[derive(Clone, Copy)]
-pub struct JournaledGroundTake(&'static abi::JournaledGroundTakeV1);
-
-#[derive(Clone, Copy)]
-pub struct JournaledGroundArchive(&'static abi::JournaledGroundTakeV1Archive);
-
-#[derive(Clone, Copy)]
-pub struct JournaledGroundExperience(&'static abi::JournaledGroundTakeV1Experience);
-
-#[derive(Clone, Copy)]
 pub struct JournaledGroundCustody(&'static abi::JournaledGroundTakeV1Custody);
 
 #[derive(Clone, Copy)]
 pub struct JournaledGroundItemCustody(&'static abi::JournaledGroundTakeV1ItemCustody);
+
+#[derive(Clone, Copy)]
+pub struct GroundItemCells(&'static abi::GroundItemCellsV1);
+
+pub fn require_ground_item_cells() -> Result<GroundItemCells, InterfaceUnavailable> {
+    // SAFETY: this is the complete v1 table.
+    unsafe { require_interface(abi::GROUND_ITEM_CELLS, 1) }.map(GroundItemCells)
+}
+
+impl GroundItemCells {
+    /// Commit one ground item debit with an archive and all participating block entities.
+    /// Unchanged participants guard the decision. The caller owns item accounting.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let Some(edits) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        // SAFETY: the entity, cell descriptors and their bytes live through this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                entity.raw(),
+                edits.as_ptr(),
+                edits.len(),
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct JournaledGroundPlaced(&'static abi::JournaledGroundTakeV1Placed);
@@ -453,95 +477,6 @@ impl JournaledGroundCustody {
                 abi::Str::new(expected),
                 abi::Str::new(replacement),
                 &raw const custody.token,
-            )
-        }
-    }
-}
-
-pub fn require_journaled_ground_experience()
--> Result<JournaledGroundExperience, InterfaceUnavailable> {
-    // SAFETY: the complete appended experience table is required.
-    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundExperience)
-}
-
-pub fn require_journaled_ground_archive() -> Result<JournaledGroundArchive, InterfaceUnavailable> {
-    // SAFETY: the complete appended table is required.
-    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundArchive)
-}
-
-impl JournaledGroundArchive {
-    /// Commit the exact entity debit and opaque archive credit in one journal.
-    pub fn compare(
-        self,
-        entity: Entity<'_>,
-        key: crate::saved_data::Key,
-        stack: &[u8],
-        count: u32,
-        expected: &[u8],
-        replacement: &[u8],
-    ) -> bool {
-        // SAFETY: the entity and all bytes are borrowed during the call.
-        unsafe {
-            (self.0.compare_archive)(
-                entity.raw(),
-                key.0,
-                abi::Str::new(stack),
-                count,
-                abi::Str::new(expected),
-                abi::Str::new(replacement),
-            )
-        }
-    }
-}
-
-impl JournaledGroundExperience {
-    /// Journal an exact orb debit and the archive replacement together.
-    pub fn compare_experience(
-        self,
-        entity: Entity<'_>,
-        key: crate::saved_data::Key,
-        orb: abi::ExperienceOrbSnapshot,
-        amount: u64,
-        expected: &[u8],
-        replacement: &[u8],
-    ) -> bool {
-        // SAFETY: all borrowed inputs remain valid for this call.
-        unsafe {
-            (self.0.compare_experience)(
-                entity.raw(),
-                key.0,
-                orb,
-                amount,
-                abi::Str::new(expected),
-                abi::Str::new(replacement),
-            )
-        }
-    }
-}
-
-pub fn require_journaled_ground_take() -> Result<JournaledGroundTake, InterfaceUnavailable> {
-    // SAFETY: this is the published complete v1 table.
-    unsafe { require_interface(abi::JOURNALED_GROUND_TAKE, 1) }.map(JournaledGroundTake)
-}
-
-impl JournaledGroundTake {
-    /// Transfer one item into a durable saved-data stack. Empty destination
-    /// bytes mean an initialized empty key. A successful call owns the credit;
-    /// read the key rather than applying a second increment locally.
-    pub fn take_one(
-        self,
-        entity: Entity<'_>,
-        destination: crate::saved_data::Key,
-        expected: &[u8],
-        expected_destination: &[u8],
-    ) -> bool {
-        // SAFETY: the entity and both preimages are borrowed for the call.
-        unsafe {
-            (self.0.take_one)(
-                entity.raw(),
-                destination.0,
-                abi::Str::new(expected),
-                abi::Str::new(expected_destination),
             )
         }
     }

@@ -53,9 +53,10 @@ public final class Testkit implements FabricClientGameTest {
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
+        "assert_display_cycle",
         "assert_item_context", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -840,6 +841,27 @@ public final class Testkit implements FabricClientGameTest {
         return args.has("display_radius") ? Wire.integer(args, "display_radius", 1, 8) : 0;
     }
 
+    private JsonObject assertBreakStage(Wire.Request r) {
+        requireConnected();
+        var args = r.args();
+        BlockPos pos = BlockPos.containing(position(args));
+        int min = Wire.integer(args, "stage", -1, 9);
+        int max = args.has("max_stage") ? Wire.integer(args, "max_stage", min, 9) : min;
+        while (true) {
+            checkActive(r);
+            int stage = ctx.computeOnClient(mc -> {
+                if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+                var entries = mc.level.destructionProgress().get(pos.asLong());
+                return entries == null || entries.isEmpty() ? -1 : entries.last().getProgress();
+            });
+            if (stage >= min && stage <= max) return Wire.object("stage", stage);
+            if (System.nanoTime() >= r.deadline()) {
+                throw fail("ASSERTION", "Expected break stage " + min + ".." + max + " at " + pos + ", observed " + stage);
+            }
+            tick();
+        }
+    }
+
     private JsonObject assertItemDisplays(JsonObject a) {
         requireConnected();
         BlockPos pos = BlockPos.containing(position(a));
@@ -901,6 +923,44 @@ public final class Testkit implements FabricClientGameTest {
             }
         } finally {
             ctx.runOnClient(mc -> WorldTextProbe.stop());
+        }
+    }
+
+    private JsonObject assertDisplayCycle(Wire.Request r) {
+        requireConnected();
+        var args = r.args();
+        BlockPos pos = BlockPos.containing(position(args));
+        String model = Wire.string(args, "model");
+        String alternate = Wire.string(args, "alternate");
+        int period = Wire.integer(args, "period", 2, 100);
+        int visible = Wire.integer(args, "visible_ticks", 1, period - 1);
+        // Allow the first sample to fall anywhere in the cycle, including inside the pulse.
+        var phases = new java.util.BitSet(period);
+        phases.set(0, period);
+        long first = -1;
+        int on = 0;
+        int off = 0;
+        while (true) {
+            checkActive(r);
+            var sample = ctx.computeOnClient(mc -> {
+                if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+                int a = RenderProbes.displayLights(mc, pos, 0, model).size();
+                int b = RenderProbes.displayLights(mc, pos, 0, alternate).size();
+                if (a + b != 1) throw fail("ASSERTION", "Expected exactly one visible display, observed " + a + "/" + b);
+                return new long[] {Observations.clientTick(), a};
+            });
+            if (first < 0) first = sample[0];
+            long elapsed = sample[0] - first;
+            boolean lit = sample[1] == 1;
+            if (lit) on++; else off++;
+            for (int phase = phases.nextSetBit(0); phase >= 0; phase = phases.nextSetBit(phase + 1)) {
+                if (((elapsed + phase) % period < visible) != lit) phases.clear(phase);
+            }
+            if (phases.isEmpty()) throw fail("ASSERTION", "Unexpected display phase after " + elapsed + " ticks");
+            if (elapsed >= 2L * period && on > 0 && off > 0 && phases.cardinality() == 1)
+                return Wire.object("elapsed", elapsed, "visible_samples", on, "alternate_samples", off);
+            if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Insufficient display cycle samples");
+            tick();
         }
     }
 
@@ -1956,7 +2016,9 @@ public final class Testkit implements FabricClientGameTest {
             case "screenshot" -> screenshot(r);
             case "assert_screenshot_pixels" -> assertScreenshotPixels(r);
             case "assert_model" -> model(a);
+            case "assert_break_stage" -> assertBreakStage(r);
             case "assert_item_displays" -> assertItemDisplays(a);
+            case "assert_display_cycle" -> assertDisplayCycle(r);
             case "assert_world_text" -> assertWorldText(r);
             case "assert_item_display_interpolation" -> assertItemDisplayInterpolation(r);
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
@@ -1978,7 +2040,8 @@ public final class Testkit implements FabricClientGameTest {
             case "entity_bounds" -> entityBounds(r);
             case "assert_pick" -> assertPick(r);
             case "assert_render_state_changes" -> assertRenderStateChanges(r);
-            case "assert_sound" -> assertEvent(r, "sound");
+            case "assert_sound" -> assertEvent(r, r.args().has("stopped") && r.args().get("stopped").getAsBoolean()
+                    ? "sound_stop" : "sound");
             case "set_subtitles" -> {
                 boolean enabled = bool(a, "enabled", true);
                 ctx.runOnClient(mc -> mc.options.showSubtitles().set(enabled));

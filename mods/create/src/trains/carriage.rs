@@ -48,6 +48,10 @@ pub(super) struct Train {
     #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
     pub(super) fuel_ticks: u32,
     pub(super) carriages: Vec<Carriage>,
+    /// Nominal wheel distances, ordered from the rearmost point forwards.
+    /// They survive graph removal so a derailed train can be relocated.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) wheel_gaps: Vec<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) schedule: Option<Schedule>,
 }
@@ -294,7 +298,7 @@ impl Train {
         if !forward_controls {
             return Err("Add Train Controls facing the assembly direction");
         }
-        Ok(Self {
+        let mut train = Self {
             station,
             id: 0,
             owner: None,
@@ -303,8 +307,13 @@ impl Train {
             stopped_at: None,
             fuel_ticks: 0,
             carriages,
+            wheel_gaps: Vec::new(),
             schedule: None,
-        })
+        };
+        if !train.remember_wheel_gaps(&network) {
+            return Err("Could not record train wheel spacing");
+        }
+        Ok(train)
     }
 
     pub(super) fn count(&self) -> usize {
@@ -353,6 +362,7 @@ impl Train {
         wheels: [TravellingPoint; 2],
     ) -> Option<Self> {
         let (front, rear) = (wheels[0].location(graph)?, wheels[1].location(graph)?);
+        let spacing = super::relocation::gap(graph, &wheels[1], &wheels[0])?;
         let center = front.plus(rear).scale(0.5);
         let direction = front.minus(rear);
         let yaw = (-direction.z).atan2(direction.x).to_degrees() as f32;
@@ -377,6 +387,7 @@ impl Train {
                 seats: Vec::new(),
                 previous_dock_frame: None,
             }],
+            wheel_gaps: vec![spacing],
             schedule: None,
         })
     }
@@ -443,6 +454,7 @@ impl Train {
         self.stopped_at.clone_from(&source.stopped_at);
         self.schedule.clone_from(&source.schedule);
         self.fuel_ticks = source.fuel_ticks;
+        self.wheel_gaps.clone_from(&source.wheel_gaps);
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
             carriage.wheels.clone_from(&moved.wheels);
             carriage.frame = moved.frame;
@@ -544,6 +556,72 @@ impl Train {
         } else {
             self.carriages.last()?.wheels.last()?.last()
         }
+    }
+
+    /// Upgrade trains assembled before wheel-spacing persistence was added.
+    /// A missing or ambiguous original path fails closed.
+    pub(super) fn remember_wheel_gaps(&mut self, network: &RailwayData) -> bool {
+        if super::relocation::valid_gaps(&self.wheel_gaps, self.wheel_count()) {
+            return false;
+        }
+        let Some(graph) = self.graph(network) else {
+            return false;
+        };
+        let points: Vec<_> = self
+            .carriages
+            .iter()
+            .rev()
+            .flat_map(|c| c.wheels.iter().rev().flat_map(|p| p.iter().rev()))
+            .collect();
+        let Some(gaps) = points
+            .windows(2)
+            .map(|pair| super::relocation::gap(graph, pair[0], pair[1]))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        if !super::relocation::valid_gaps(&gaps, self.wheel_count()) {
+            return false;
+        }
+        self.wheel_gaps = gaps;
+        true
+    }
+
+    /// Install an already validated rear-to-front wheel plan. No world
+    /// entities are touched here: the caller must persist the train first.
+    pub(super) fn install_relocation(
+        &mut self,
+        world: World<'_>,
+        graph: &TrackGraph,
+        mut points: Vec<TravellingPoint>,
+    ) -> Option<()> {
+        if points.len() != self.wheel_count() {
+            return None;
+        }
+        let mut replacements = Vec::with_capacity(self.carriages.len());
+        for carriage in &self.carriages {
+            let mut wheels = Vec::with_capacity(carriage.wheels.len());
+            for _ in &carriage.wheels {
+                wheels.push([points.pop()?, points.pop()?]);
+            }
+            let frame = carriage.relocated_frame(graph, &wheels)?;
+            let anchor = pos(frame.center.map(|coordinate| coordinate.floor() as i32));
+            state_at(world, anchor)?;
+            for wheel in wheels.iter().flatten() {
+                let point = wheel.location(graph)?;
+                state_at(
+                    world,
+                    pos([point.x, point.y, point.z].map(|v| v.floor() as i32)),
+                )?;
+            }
+            replacements.push((wheels, frame));
+        }
+        for (carriage, (wheels, frame)) in self.carriages.iter_mut().zip(replacements) {
+            carriage.wheels = wheels;
+            carriage.frame = Some(frame);
+        }
+        self.stopped_at = None;
+        Some(())
     }
 
     pub(super) fn recover_wheels(
@@ -900,28 +978,48 @@ impl Carriage {
         graph: &TrackGraph,
         wheels: &[[TravellingPoint; 2]],
     ) -> Option<CarriageFrame> {
-        let pose = |wheels: &[[TravellingPoint; 2]]| {
-            let [front, rear] = wheels.first()?;
-            let (front, rear) = (front.location(graph)?, rear.location(graph)?);
-            let center = front.plus(rear).scale(0.5);
-            let direction = if let Some([front, rear]) = wheels.get(1) {
-                center.minus(
-                    front
-                        .location(graph)?
-                        .plus(rear.location(graph)?)
-                        .scale(0.5),
-                )
-            } else {
-                front.minus(rear)
-            };
-            Some((
-                center,
-                (-direction.z).atan2(direction.x).to_degrees() as f32,
-            ))
-        };
-        let (_, previous_yaw) = pose(&self.wheels)?;
-        let (center, next_yaw) = pose(wheels)?;
+        let (_, previous_yaw) = Self::wheel_pose(graph, &self.wheels)?;
+        let (center, next_yaw) = Self::wheel_pose(graph, wheels)?;
         let yaw = next_yaw - previous_yaw + self.frame.map_or(0.0, |frame| frame.yaw);
+        Some(CarriageFrame {
+            center: [center.x, center.y + 1.5, center.z],
+            yaw: (yaw + 180.0).rem_euclid(360.0) - 180.0,
+        })
+    }
+
+    fn wheel_pose(graph: &TrackGraph, wheels: &[[TravellingPoint; 2]]) -> Option<(Vec3, f32)> {
+        let [front, rear] = wheels.first()?;
+        let (front, rear) = (front.location(graph)?, rear.location(graph)?);
+        let center = front.plus(rear).scale(0.5);
+        let direction = if let Some([front, rear]) = wheels.get(1) {
+            center.minus(
+                front
+                    .location(graph)?
+                    .plus(rear.location(graph)?)
+                    .scale(0.5),
+            )
+        } else {
+            front.minus(rear)
+        };
+        Some((
+            center,
+            (-direction.z).atan2(direction.x).to_degrees() as f32,
+        ))
+    }
+
+    fn relocated_frame(
+        &self,
+        graph: &TrackGraph,
+        wheels: &[[TravellingPoint; 2]],
+    ) -> Option<CarriageFrame> {
+        let (center, next_yaw) = Self::wheel_pose(graph, wheels)?;
+        let base_yaw = if self.portable.is_some() {
+            0.0
+        } else {
+            let [x, _, z] = *FACES.get(usize::from(self.assembly_direction?))?;
+            f64::from(z).atan2(-f64::from(x)).to_degrees() as f32
+        };
+        let yaw = next_yaw - base_yaw;
         Some(CarriageFrame {
             center: [center.x, center.y + 1.5, center.z],
             yaw: (yaw + 180.0).rem_euclid(360.0) - 180.0,

@@ -79,11 +79,7 @@ fn is_air(state: u32) -> bool {
 }
 
 fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 fn ignite(world: World<'_>, pos: Pos, sturdy: bool) {

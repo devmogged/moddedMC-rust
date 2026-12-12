@@ -38,6 +38,11 @@ pub struct ComponentTitles(&'static abi::InventoryMenuV1ComponentTitle);
 #[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
+fn return_api() -> Result<&'static abi::InventoryMenuReturnV1, InterfaceUnavailable> {
+    // SAFETY: the host publishes this separate, size-checked v1 table.
+    unsafe { require_interface(abi::INVENTORY_MENU_RETURN, 1) }
+}
+
 fn recovery_api() -> Result<&'static abi::InventoryMenuRecoveryV1, InterfaceUnavailable> {
     // SAFETY: the host publishes this separate, size-checked v1 table.
     unsafe { require_interface(abi::INVENTORY_MENU_RECOVERY, 1) }
@@ -261,6 +266,23 @@ impl ManagedMobTransactions {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ReturnSlot(&'static abi::InventoryMenuReturnSlotV1);
+
+pub fn require_return_slot() -> Result<ReturnSlot, InterfaceUnavailable> {
+    // SAFETY: this is the published managed return slot v1 interface.
+    unsafe { require_interface(abi::INVENTORY_MENU_RETURN_SLOT, 1) }.map(ReturnSlot)
+}
+
+impl ReturnSlot {
+    /// A closing workstation returns one slot at a time, even if a player
+    /// could not normally take that input while the menu was open.
+    pub fn slot(self, change: &ManagedChange<'_>) -> Option<u8> {
+        // SAFETY: the transaction lives for the managed callback.
+        u8::try_from(unsafe { (self.0.slot)(change.change.raw.transaction) }).ok()
+    }
+}
+
 impl ManagedChange<'_> {
     /// Commit block entity data under the menu transaction lock. The snapshot must
     /// belong to this view's original incarnation, and its decoded slots must
@@ -336,12 +358,6 @@ pub fn require_validity() -> Result<Validated, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: require the append-only table including the validity extension.
     unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Validated)
-}
-
-/// Require private held-item ghost editing with immutable owner validation.
-pub fn require_ghost() -> Result<Ghost, InterfaceUnavailable> {
-    // SAFETY: this is the C layout for the size-gated inventory-menu suffix.
-    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(Ghost)
 }
 
 /// Require stock menu opener tracking for a live block entity.
@@ -645,10 +661,6 @@ impl Managed {
             },
         )
     }
-    /// Require the opt-in u32 logical storage extension.
-    pub fn require_wide(self) -> Result<(), InterfaceUnavailable> {
-        self.wide_api().map(|_| ())
-    }
 
     /// Require the separate opt-in saved over-limit recovery interface.
     pub fn require_recovery(self) -> Result<(), InterfaceUnavailable> {
@@ -819,11 +831,6 @@ impl Managed {
                     .map_or(std::ptr::null(), |before| before.as_ptr()),
             )
         }
-    }
-
-    /// Require the append-only durable archive/cell replacement extension.
-    pub fn require_journal_replacement(self) -> Result<(), InterfaceUnavailable> {
-        self.journal_replacement_api().map(|_| ())
     }
 
     fn journal_replacement_api(
@@ -1088,7 +1095,7 @@ impl Managed {
     where
         F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
     {
-        self.open_inner(player, kind, inventory, title, slots, None, None, load)
+        self.open_inner(player, kind, inventory, title, slots, None, None, 0, load)
     }
 
     /// Limits contain one entry per container slot. Zero keeps the native limit.
@@ -1117,6 +1124,46 @@ impl Managed {
             slots,
             Some(limits),
             None,
+            0,
+            load,
+        )
+    }
+
+    /// Require exclusive workstations that return selected slots on close.
+    pub fn require_return(self) -> Result<(), InterfaceUnavailable> {
+        return_api().map(|_| ())
+    }
+
+    /// Open a private workstation. Use a stable inventory id for this player
+    /// and reload any saved slots left by an interrupted or rejected return.
+    /// The host returns each selected takeable stack in ascending slot order.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_returning<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u8],
+        return_slots: u64,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if return_slots == 0 || limits.len() != slots.access.len() {
+            return false;
+        }
+        self.open_inner(
+            player,
+            kind,
+            inventory,
+            title,
+            slots,
+            Some(limits),
+            None,
+            return_slots,
             load,
         )
     }
@@ -1157,6 +1204,7 @@ impl Managed {
             slots,
             Some(limits),
             Some(&encoded),
+            0,
             load,
         )
     }
@@ -1171,6 +1219,7 @@ impl Managed {
         slots: ManagedSlots<'_>,
         limits: Option<&[u8]>,
         encoded: Option<&[u8]>,
+        return_slots: u64,
         load: F,
     ) -> bool
     where
@@ -1211,6 +1260,9 @@ impl Managed {
                         quick_move: dispatch_route,
                     };
                     match limits {
+                        Some(limits) if return_slots != 0 => return_api().is_ok_and(|table| {
+                            (table.open)(&request, limits.as_ptr(), return_slots)
+                        }),
                         Some(limits) => ((*api).open_limited)(&request, limits.as_ptr()),
                         None => ((*api).open_managed)(&request),
                     }
@@ -1231,29 +1283,6 @@ impl Managed {
         persist: F,
     ) -> bool {
         let access: Vec<_> = access.iter().map(encode_access).collect();
-        self.mutate_encoded(world, kind, inventory, &access, stacks, persist)
-    }
-
-    /// Change saved seeds and shared extraction policies in the same guarded write.
-    #[allow(clippy::too_many_arguments)]
-    pub fn mutate_infinite<F: FnOnce() -> bool>(
-        self,
-        world: World<'_>,
-        kind: MenuKind,
-        inventory: u64,
-        access: &[Access],
-        policies: &[Infinity],
-        stacks: &[Option<Vec<u8>>],
-        persist: F,
-    ) -> bool {
-        if self.require_infinity().is_err() || access.len() != policies.len() {
-            return false;
-        }
-        let access: Vec<_> = access
-            .iter()
-            .zip(policies)
-            .map(|(access, policy)| encode_access(access) | policy.bits())
-            .collect();
         self.mutate_encoded(world, kind, inventory, &access, stacks, persist)
     }
 

@@ -1,0 +1,63 @@
+# Create 6.0.10 BlockBreakingKineticBlockEntity and BlockBreakingMovementBehaviour.
+seed 12345
+area 0 148 0 15 157 15
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 149 0 15 149 15 minecraft:stone
+cmd fill 0 150 0 15 157 15 minecraft:air
+cmd setblock 4 150 4 create:creative_motor[facing=east]
+cmd setblock 4 150 7 create:creative_motor[facing=east]
+cmd setblock 5 150 11 create:creative_motor[facing=up]
+tick 5
+cmd kinetics 4 150 4 0
+cmd kinetics 4 150 7 0
+cmd kinetics 5 150 11 0
+cmd setblock 5 150 4 create:mechanical_drill[facing=east]
+cmd setblock 6 150 4 minecraft:stone
+cmd setblock 5 150 7 create:mechanical_saw[facing=east]
+cmd setblock 6 150 7 minecraft:oak_log[axis=y]
+tick 5
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[9.5,150,5.5],"yaw":90,"pitch":18}
+client wait_chunks
+client assert_break_stage {"pos":[6,150,4],"stage":-1}
+cmd kinetics 4 150 4 16
+cmd kinetics 4 150 7 16
+tick 18
+client assert_sound {"id":"minecraft:block.stone.hit","since_tick":0}
+client assert_sound {"id":"minecraft:block.wood.hit","since_tick":0}
+client assert_break_stage {"pos":[6,150,4],"stage":1,"max_stage":2}
+client assert_break_stage {"pos":[6,150,7],"stage":1,"max_stage":2}
+tick 24
+client assert_break_stage {"pos":[6,150,4],"stage":3,"max_stage":5}
+cmd setblock 5 150 4 minecraft:air
+tick 3
+client assert_break_stage {"pos":[6,150,4],"stage":-1}
+client assert_break_stage {"pos":[6,150,7],"stage":3,"max_stage":4}
+cmd kinetics 4 150 7 128
+tick 36
+client assert_break_stage {"pos":[6,150,7],"stage":-1}
+cmd execute if block 6 150 7 minecraft:air if block 6 150 4 minecraft:stone
+expect Test passed
+
+# Mounted drill pauses on the planks, then clears its overlay before moving on.
+cmd setblock 5 151 11 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 2 151 11 4 151 11 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 11 minecraft:slime_block
+cmd setblock 6 152 11 create:mechanical_drill[facing=east]
+cmd setblock 7 152 11 minecraft:oak_planks
+tick 5
+client camera {"pos":[8.5,150,8.5],"yaw":30,"pitch":-15}
+cmd kinetics 5 150 11 -128
+client-step 12 assert_sound {"id":"minecraft:block.wood.hit"}
+client assert_break_stage {"pos":[7,152,11],"stage":1,"max_stage":9}
+tick 100
+client assert_break_stage {"pos":[7,152,11],"stage":-1}
+cmd execute if block 7 152 11 minecraft:air
+expect Test passed
+client assert_no_render_errors
+stop

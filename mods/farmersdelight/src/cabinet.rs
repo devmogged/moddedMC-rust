@@ -264,7 +264,7 @@ pub(super) fn menu_context(context: &[u8]) -> bool {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|value| f64::from(value) + 0.5)
+    pos.center()
 }
 
 pub(super) fn menu_valid(event: Validity<'_>) -> bool {

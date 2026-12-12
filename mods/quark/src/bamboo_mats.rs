@@ -144,11 +144,7 @@ pub(crate) fn register(
 }
 
 fn offset(pos: Pos, dx: i32, dy: i32, dz: i32) -> Pos {
-    Pos {
-        x: pos.x + dx,
-        y: pos.y + dy,
-        z: pos.z + dz,
-    }
+    pos.offset(dx, dy, dz)
 }
 
 fn at(world: World<'_>, pos: Pos) -> Option<u32> {

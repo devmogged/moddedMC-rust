@@ -92,7 +92,7 @@ pub(super) fn collisions(
     removed
 }
 
-fn spans(train: &Train, graph: &TrackGraph) -> Vec<[Vec3; 2]> {
+pub(super) fn spans(train: &Train, graph: &TrackGraph) -> Vec<[Vec3; 2]> {
     let mut span = Vec::new();
     let mut previous = None;
     for carriage in &train.carriages {
@@ -114,7 +114,7 @@ fn spans(train: &Train, graph: &TrackGraph) -> Vec<[Vec3; 2]> {
     span
 }
 
-fn intersect([a, b]: [Vec3; 2], [c, d]: [Vec3; 2]) -> Option<Vec3> {
+pub(super) fn intersect([a, b]: [Vec3; 2], [c, d]: [Vec3; 2]) -> Option<Vec3> {
     if (a.y - c.y).abs() > VERTICAL_CLEARANCE && (b.y - d.y).abs() > VERTICAL_CLEARANCE {
         return None;
     }

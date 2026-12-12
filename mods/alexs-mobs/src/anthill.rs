@@ -160,20 +160,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
+    pos.center()
 }
 
 fn state_at(world: World<'_>, pos: Pos) -> Option<u32> {
-    let mut states = [content::UNLOADED_STATE];
-    (world.read(&[pos], &mut states) && states[0] != content::UNLOADED_STATE).then_some(states[0])
+    world.block_state(pos)
 }
 
 fn replace(world: World<'_>, pos: Pos, expected: u32, state: u32) -> bool {

@@ -274,7 +274,7 @@ fn get_processing_speed(speed: f32) -> i32 {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5)
+    pos.center()
 }
 
 pub fn insert(kinetics: &mut Kinetics, pos: Pos, item: &Value, simulate: bool) -> i32 {

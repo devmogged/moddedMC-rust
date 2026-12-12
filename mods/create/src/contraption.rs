@@ -446,13 +446,19 @@ impl Blocks {
         }
     }
 
+    pub(crate) fn clear_break_progress(&mut self, world: World<'_>) {
+        for actor in &mut self.breakers {
+            actor.clear_overlay(world);
+        }
+    }
+
     pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> (bool, bool) {
         let mut breakers = std::mem::take(&mut self.breakers);
         let (mut stalled, storage_changed) =
             crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
             if self.disabled_actors.disables(actor.block_id()) {
-                actor.disable();
+                actor.disable(world);
                 continue;
             }
             match actor.tick(world, before, after) {
@@ -538,6 +544,16 @@ impl Blocks {
         max_count: i32,
         simulate: bool,
     ) -> i32 {
+        self.insert_mounted_items_where(item, max_count, simulate, |_| true)
+    }
+
+    pub(crate) fn insert_mounted_items_where(
+        &mut self,
+        item: &Value,
+        max_count: i32,
+        simulate: bool,
+        accepts: impl Fn(&PaletteEntry) -> bool,
+    ) -> i32 {
         const CHEST_SIZE: u8 = 27;
         let mut count = belt_inventory::count(item);
         let Value::Compound(offered) = item else {
@@ -546,6 +562,9 @@ impl Blocks {
         for merge in [true, false] {
             for block in &mut self.block_list {
                 let storage = &self.palette[block.palette_index()];
+                if !accepts(storage) {
+                    continue;
+                }
                 let mut simulated;
                 let tag = if simulate {
                     simulated = block.nbt.clone();

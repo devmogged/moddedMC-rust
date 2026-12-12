@@ -1,0 +1,36 @@
+name: Merge Lane review trigger
+
+# Merge Lane can't run on review events (pull_request_target has none), so this re-runs its latest
+# run for the PR head whenever a review is submitted or dismissed. The re-run executes Merge Lane's
+# own file from main and reads the reviews again. Fork PRs get a read-only token here and are
+# skipped; their `reviewed` label re-runs Merge Lane instead.
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            const head_sha = context.payload.pull_request.head.sha;
+            for (let attempt = 0; attempt < 20; attempt++) {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                ...repo, workflow_id: "merge-lane.yml", event: "pull_request_target", head_sha, per_page: 1 });
+              const run = data.workflow_runs[0];
+              if (!run) return core.info("no Merge Lane run for this head yet; its next event decides");
+              if (run.status === "completed") {
+                await github.rest.actions.reRunWorkflow({ ...repo, run_id: run.id });
+                return core.info(`re-ran Merge Lane run ${run.id}`);
+              }
+              await new Promise((done) => setTimeout(done, 10000));
+            }
+            core.setFailed("Merge Lane kept running; re-run it by hand");
