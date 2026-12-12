@@ -436,6 +436,43 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     target_predicates,
 };
 
+pub static MOB_DEATH_RULES: abi::MobDeathRulesV1 = abi::MobDeathRulesV1 {
+    size: size_of::<abi::MobDeathRulesV1>(),
+    vexes_die_with_owner,
+    guaranteed_villager_infection,
+};
+
+#[derive(Default)]
+pub struct MobDeathRules {
+    vexes_die_with_owner: bool,
+    guaranteed_villager_infection: bool,
+}
+
+const unsafe extern "C" fn vexes_die_with_owner(reg: Reg) {
+    // SAFETY: the mod owns this live registration.
+    unsafe { native::staging(reg) }
+        .mob_death_rules
+        .vexes_die_with_owner = true;
+}
+
+const unsafe extern "C" fn guaranteed_villager_infection(reg: Reg) {
+    // SAFETY: the mod owns this live registration.
+    unsafe { native::staging(reg) }
+        .mob_death_rules
+        .guaranteed_villager_infection = true;
+}
+
+impl MobDeathRules {
+    pub fn commit(self) {
+        if self.vexes_die_with_owner {
+            pumpkin_core::entity::mob::vex::enable_death_with_owner();
+        }
+        if self.guaranteed_villager_infection {
+            pumpkin_core::entity::mob::zombie::enable_guaranteed_infection();
+        }
+    }
+}
+
 pub static SLIME_SPLITS: abi::SlimeSplitsV1 = abi::SlimeSplitsV1 {
     size: size_of::<abi::SlimeSplitsV1>(),
     magma_on: stage_magma_split,

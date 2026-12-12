@@ -7412,6 +7412,24 @@ pub type SpawnCheckFn = unsafe extern "C" fn(world: WorldRef, check: *const Spaw
 /// Size of the mobs table before `on_death` was appended.
 pub const MOBS_V1_BASE_SIZE: usize = std::mem::offset_of!(MobsV1, on_death);
 
+pub const MOB_DEATH_RULES: &str = "moddedmc:mob_death_rules";
+
+/// Opt in to native summoner death and villager infection policies.
+#[repr(C)]
+pub struct MobDeathRulesV1 {
+    pub size: usize,
+    pub vexes_die_with_owner: unsafe extern "C" fn(Reg),
+    pub guaranteed_villager_infection: unsafe extern "C" fn(Reg),
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(MobDeathRulesV1, size) == 0);
+    assert!(std::mem::offset_of!(MobDeathRulesV1, vexes_die_with_owner) == word);
+    assert!(std::mem::offset_of!(MobDeathRulesV1, guaranteed_villager_infection) == 2 * word);
+    assert!(size_of::<MobDeathRulesV1>() == 3 * word);
+};
+
 pub const SLIME_SPLITS: &str = "moddedmc:slime_splits";
 
 /// Select magma cube children for slimes killed by registered damage types.
