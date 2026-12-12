@@ -819,7 +819,7 @@ pub fn configure(
                 &format!("/manifest-{}.json", hex(&manifest_hash)),
                 get(move || async move { ([("content-type", "application/json")], manifest) }),
             )
-            .route("/assets/{hash}", asset_route(asset_zip, blob_paths));
+            .route("/assets/{hash}", asset_route(&asset_zip, blob_paths)?);
         Some(manifest_hash)
     } else {
         None
@@ -860,20 +860,24 @@ pub fn configure(
 }
 
 fn asset_route(
-    zip_path: PathBuf,
+    zip_path: &FilePath,
     blob_paths: HashMap<Box<str>, Box<str>>,
-) -> axum::routing::MethodRouter {
-    let zip_path = Arc::new(zip_path);
+) -> io::Result<axum::routing::MethodRouter> {
+    // The generated archive is immutable for the lifetime of the listener.
+    // Keep one parsed central directory rather than reopening and parsing it
+    // for every blob. Waiting for the reader must not occupy blocking threads.
+    let archive = Arc::new(tokio::sync::Mutex::new(open_asset_archive(zip_path)?));
     let blob_paths = Arc::new(blob_paths);
-    get(move |Path(hash): Path<String>| {
+    Ok(get(move |Path(hash): Path<String>| {
         let blob_paths = Arc::clone(&blob_paths);
-        let zip_path = Arc::clone(&zip_path);
+        let archive = Arc::clone(&archive);
         async move {
             let entry_path = blob_paths
                 .get(hash.as_str())
                 .cloned()
                 .ok_or(StatusCode::NOT_FOUND)?;
-            tokio::task::spawn_blocking(move || read_zip_asset(&zip_path, &entry_path))
+            let mut archive = archive.lock_owned().await;
+            tokio::task::spawn_blocking(move || read_zip_asset(&mut archive, &entry_path))
                 .await
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
                 .map_err(|error| {
@@ -881,17 +885,55 @@ fn asset_route(
                     StatusCode::INTERNAL_SERVER_ERROR
                 })
         }
-    })
+    }))
 }
 
-fn read_zip_asset(zip_path: &FilePath, entry_path: &str) -> io::Result<Bytes> {
-    let file = File::open(zip_path)?;
-    let mut archive = ZipArchive::new(file).map_err(io::Error::other)?;
+type AssetArchive = ZipArchive<io::BufReader<File>>;
+
+fn open_asset_archive(zip_path: &FilePath) -> io::Result<AssetArchive> {
+    ZipArchive::new(io::BufReader::new(File::open(zip_path)?)).map_err(io::Error::other)
+}
+
+fn read_zip_asset(archive: &mut AssetArchive, entry_path: &str) -> io::Result<Bytes> {
     let mut entry = archive.by_name(entry_path).map_err(io::Error::other)?;
     let capacity = usize::try_from(entry.size()).unwrap_or(0);
     let mut buf = Vec::with_capacity(capacity);
     entry.read_to_end(&mut buf)?;
     Ok(Bytes::from(buf))
+}
+
+#[cfg(test)]
+#[test]
+fn asset_archive_reuses_reader_for_stored_and_deflated_entries() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("pack.zip");
+    let mut zip = ZipWriter::new(File::create(&path)?);
+    let options = SimpleFileOptions::default();
+    let stored = b"stored asset";
+    let deflated = b"deflated asset".repeat(1024);
+    zip.start_file(
+        "assets/test/stored.png",
+        options.compression_method(zip::CompressionMethod::Stored),
+    )?;
+    zip.write_all(stored)?;
+    zip.start_file(
+        "assets/test/deflated.json",
+        options.compression_method(zip::CompressionMethod::Deflated),
+    )?;
+    zip.write_all(&deflated)?;
+    drop(zip.finish()?);
+
+    let mut archive = open_asset_archive(&path)?;
+    for (name, expected) in [
+        ("assets/test/deflated.json", deflated.as_slice()),
+        ("assets/test/stored.png", stored.as_slice()),
+    ] {
+        let bytes = read_zip_asset(&mut archive, name)?;
+        assert_eq!(bytes.as_ref(), expected);
+        assert!(read_zip_asset(&mut archive, "assets/test/missing").is_err());
+        assert_eq!(read_zip_asset(&mut archive, name)?, bytes);
+    }
+    Ok(())
 }
 
 fn restore(restored: snapshot::Restored, started: Instant) -> PackOutput {

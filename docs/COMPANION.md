@@ -249,7 +249,7 @@ The ping orders the exchange before the pack offer or known packs. When any mod 
 
 ## Asset delivery
 
-The host uses the generated stock pack's file list. A manifest contains `pack_version` (the stock ZIP's SHA-256) and `assets` (objects with `path`, `sha256` and `size` in bytes). Hashes in JSON and URLs are lowercase hex. Only referenced files from the generated pack are served. Create textures are read from the owner's local JAR at startup.
+The host uses the generated stock pack's file list. A manifest contains `pack_version` (the stock ZIP's SHA-256) and `assets` (objects with `path`, `sha256` and `size` in bytes). Hashes in JSON and URLs are lowercase hex. Only referenced files from the generated pack are served. The hashed asset route keeps one buffered reader and parsed central directory for that immutable ZIP; it decodes each requested entry on demand and does not retain a second in-memory copy of the pack. Create textures are read from the owner's local JAR at startup.
 
 The game status JSON advertises `moddedmc: {"protocol": 1, "pack_url": "...", "manifest_sha256": "..."}` when a catalog exists. Replace `{host}` in the URL with the game handshake host, bracketed for IPv6. Fetch `manifest-<sha256>.json` and `assets/<sha256>` relative to the ZIP URL. All three routes use the same pack listener. When `MODDEDMC_PACK_URL` points to a proxy, forward the manifest and blob routes alongside the ZIP. The status request and pack routes need no device-agent access.
 
