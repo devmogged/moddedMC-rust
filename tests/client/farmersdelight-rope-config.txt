@@ -84,7 +84,7 @@ client camera {"pos":[-6.5,100,-2.5],"yaw":-45,"pitch":25}
 cmd item replace block -4 100 1 container.0 with farmersdelight:flint_knife
 cmd setblock -3 100 1 minecraft:redstone_block
 client-step 20 wait_ticks {"ticks":20}
-cmd execute unless data block -4 100 1 Items[0]
+cmd data get block -4 100 1 Items[0]
 expect Found no elements matching Items\[0\]
 cmd execute if entity @e[type=minecraft:item,x=-3.5,y=100,z=0.5,distance=..4,nbt={Item:{id:"farmersdelight:flint_knife"}}]
 expect Test passed
