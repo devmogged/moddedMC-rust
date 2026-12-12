@@ -1,0 +1,36 @@
+# Research through Secrets and retain the extra codex after completion.
+seed 12345
+area -4 148 -4 4 157 4
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+properties difficulty=peaceful
+start
+cmd fill -3 150 -3 3 154 3 minecraft:air
+cmd fill -3 149 -3 3 149 3 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:cave_codex[minecraft:custom_data={CaveBiome:"alexscaves:toxic_caves"}] 6
+client hotbar_select {"slot":0}
+client-step 8 wait_ticks {"ticks":8}
+client-step 10 use {"ticks":1}
+client assert_sound {"id":"minecraft:entity.experience_orb.pickup","since_tick":0}
+client screenshot {"name":"codex-general"}
+cmd clear TestClient alexscaves:cave_codex 0
+expect Found 5 matching item
+client-step 10 use {"ticks":1}
+client-step 10 use {"ticks":1}
+client-step 10 use {"ticks":1}
+client-step 10 use {"ticks":1}
+cmd clear TestClient alexscaves:cave_codex 0
+expect Found 1 matching item
+client screenshot {"name":"codex-secrets"}
+client-step 10 use {"ticks":1}
+cmd clear TestClient alexscaves:cave_codex 0
+expect Found 1 matching item
+client screenshot {"name":"codex-complete"}
+client assert_no_render_errors
+client disconnect
+stop
