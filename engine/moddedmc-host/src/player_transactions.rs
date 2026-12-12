@@ -3229,6 +3229,35 @@ fn plan_hand_exchange(
     Some((edits, remainder))
 }
 
+/// Ordinary Item.use exchanges debit before insertion, so a consumed final
+/// input can release an inventory slot even when every other slot is full.
+fn plan_ordinary_hand_exchange(
+    image: &mut Image,
+    slot: usize,
+    expected: &ItemStack,
+    output: &ItemStack,
+    retain_input: bool,
+) -> Option<(Vec<Edit>, u8)> {
+    if retain_input {
+        return plan_hand_exchange(image, slot, expected, output, true);
+    }
+    if expected.is_empty() || !same(image.slots.get(slot)?, expected) {
+        return None;
+    }
+    image.slots[slot] = expected.copy_with_count(expected.item_count - 1);
+    let (mut edits, remaining) = give_split(image, output)?;
+    if let Some(hand) = edits.iter_mut().find(|edit| edit.slot == slot) {
+        hand.expected = expected.clone();
+    } else {
+        edits.push(Edit {
+            slot,
+            expected: expected.clone(),
+            replacement: image.slots[slot].clone(),
+        });
+    }
+    Some((edits, remaining))
+}
+
 /// # Safety
 /// Both stack descriptors must remain valid for this call.
 pub unsafe fn exchange_hand(
@@ -3237,6 +3266,43 @@ pub unsafe fn exchange_hand(
     hand: pumpkin_util::Hand,
     expected: Str,
     output: Str,
+) -> bool {
+    // SAFETY: the caller lends both saved stack descriptors.
+    unsafe { exchange_hand_with(world, player, hand, expected, output, false, false) }
+}
+
+/// # Safety
+/// Both stack descriptors must remain valid for this call.
+pub unsafe fn exchange_ordinary_hand(
+    world: &World,
+    player: &Player,
+    hand: pumpkin_util::Hand,
+    expected: Str,
+    output: Str,
+    consume_creative: bool,
+) -> bool {
+    // SAFETY: the caller lends both saved stack descriptors.
+    unsafe {
+        exchange_hand_with(
+            world,
+            player,
+            hand,
+            expected,
+            output,
+            consume_creative,
+            true,
+        )
+    }
+}
+
+unsafe fn exchange_hand_with(
+    world: &World,
+    player: &Player,
+    hand: pumpkin_util::Hand,
+    expected: Str,
+    output: Str,
+    consume_creative: bool,
+    debit_first: bool,
 ) -> bool {
     if crate::interaction::has_staged_hand_use(player)
         || saved_data::external_checkpoint().is_some()
@@ -3250,18 +3316,21 @@ pub unsafe fn exchange_hand(
     ) else {
         return false;
     };
-    let creative = player.is_creative();
+    let creative = player.is_creative() && !consume_creative;
     let plan = server
         .player_data_storage
         .with_transfer_save(player, |save| {
-            let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+            let mut image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
             let slot = if hand == pumpkin_util::Hand::Right {
                 usize::from(image.selected)
             } else {
                 PlayerInventory::OFF_HAND_SLOT
             };
-            let (edits, remaining) =
-                plan_hand_exchange(&image, slot, &expected, &output, creative)?;
+            let (edits, remaining) = if debit_first {
+                plan_ordinary_hand_exchange(&mut image, slot, &expected, &output, creative)?
+            } else {
+                plan_hand_exchange(&image, slot, &expected, &output, creative)?
+            };
             Some((edits, remaining, slot))
         });
     let Some((edits, remaining, slot)) = plan else {
@@ -3307,6 +3376,46 @@ fn player_drop(world: &World, player: &Player, stack: ItemStack) -> Option<Trans
     entity.write_nbt(&mut record);
     record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
     publication(&DropPlan { dimension, record })
+}
+
+#[test]
+fn ordinary_exchange_debits_before_insertion_and_preserves_exact_preimages()
+-> Result<(), &'static str> {
+    use pumpkin_data::item::Item;
+
+    let bottle = ItemStack::new(1, &Item::GLASS_BOTTLE);
+    let output = ItemStack::new(1, &Item::DIAMOND);
+    let mut image = Image {
+        player: Uuid::nil(),
+        revision: 0,
+        selected: 5,
+        slots: vec![ItemStack::new(64, &Item::STONE); 41],
+        cursor: ItemStack::EMPTY.clone(),
+    };
+    image.slots[5] = bottle.clone();
+    assert!(plan_ordinary_hand_exchange(&mut image, 4, &bottle, &output, false).is_none());
+    let (edits, remaining) = plan_ordinary_hand_exchange(&mut image, 5, &bottle, &output, false)
+        .ok_or("expected final input to release a slot")?;
+    assert_eq!(remaining, 0);
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].slot, 5);
+    assert!(same(&edits[0].expected, &bottle));
+    assert!(same(&edits[0].replacement, &output));
+
+    let bottles = ItemStack::new(2, &Item::GLASS_BOTTLE);
+    image.slots[5] = bottles.clone();
+    let (edits, remaining) = plan_ordinary_hand_exchange(&mut image, 5, &bottles, &output, false)
+        .ok_or("expected overflow plan")?;
+    assert_eq!(remaining, 1);
+    assert_eq!(edits.len(), 1);
+    assert!(same(&edits[0].expected, &bottles));
+    assert!(same(&edits[0].replacement, &bottle));
+    image.slots[5] = bottles.clone();
+    let (edits, remaining) = plan_ordinary_hand_exchange(&mut image, 5, &bottles, &output, true)
+        .ok_or("expected creative retention plan")?;
+    assert_eq!(remaining, 1);
+    assert!(same(&edits[0].replacement, &bottles));
+    Ok(())
 }
 
 fn give_inventory(
@@ -6300,6 +6409,25 @@ pub unsafe extern "C" fn compare_player_output(
     actor: EntityRef,
     output: *const abi::PlayerCellOutput,
 ) -> bool {
+    // SAFETY: the caller lends the handles and descriptor for this call.
+    unsafe { compare_player_output_impl(raw, actor, output, false) }
+}
+
+pub unsafe extern "C" fn compare_player_cells(
+    raw: WorldRef,
+    actor: EntityRef,
+    output: *const abi::PlayerCellOutput,
+) -> bool {
+    // SAFETY: the caller lends the handles and descriptor for this call.
+    unsafe { compare_player_output_impl(raw, actor, output, true) }
+}
+
+unsafe fn compare_player_output_impl(
+    raw: WorldRef,
+    actor: EntityRef,
+    output: *const abi::PlayerCellOutput,
+    optional_output: bool,
+) -> bool {
     // SAFETY: these handles and the descriptor are borrowed for the call.
     let (Some(world), Some(player), Some(output)) = (unsafe {
         (
@@ -6313,10 +6441,11 @@ pub unsafe extern "C" fn compare_player_output(
     let limit = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
     if !(1..=41).contains(&output.slot_count)
         || !(1..=limit).contains(&output.cell_count)
-        || !(1..=limit).contains(&output.drop_count)
+        || output.drop_count > limit
+        || (!optional_output && output.drop_count == 0)
         || output.slots.is_null()
         || output.cells.is_null()
-        || output.drops.is_null()
+        || (output.drop_count != 0 && output.drops.is_null())
         || !std::ptr::eq(world, player.world().as_ref())
         || !player.may_build()
         || !player.living_entity.is_alive()
@@ -6329,7 +6458,11 @@ pub unsafe extern "C" fn compare_player_output(
         (
             std::slice::from_raw_parts(output.slots, output.slot_count),
             std::slice::from_raw_parts(output.cells, output.cell_count),
-            std::slice::from_raw_parts(output.drops, output.drop_count),
+            if output.drop_count == 0 {
+                &[]
+            } else {
+                std::slice::from_raw_parts(output.drops, output.drop_count)
+            },
         )
     };
     let (Some(edits), Some(cells), Some(drops)) = (
@@ -6345,13 +6478,23 @@ pub unsafe extern "C" fn compare_player_output(
     ) else {
         return false;
     };
-    settle_player_cells(
-        world,
-        player,
-        edits,
-        PlayerCellPlan::Output(cells, drops),
-        None,
-    )
+    let plan = PlayerCellPlan::Output(cells, drops);
+    if optional_output
+        && let Some(hands) = crate::interaction::transaction_ordinary_item_hands(player)
+    {
+        if !edits.iter().any(|edit| edit.slot == hands.held_slot()) {
+            return false;
+        }
+        return settle_player_cells_with_access(
+            world,
+            player,
+            edits,
+            plan,
+            None,
+            &crate::interaction::TransactionAccess::Item(hands),
+        );
+    }
+    settle_player_cells(world, player, edits, plan, None)
 }
 
 /// Commit physical player-slot edits with one validated plain-cell transition.
@@ -6693,7 +6836,10 @@ fn settle_player_cells_with_access(
                 player.menu_checkpoint.store(metadata);
                 prepared.commit(&edits);
                 for edit in &edits {
-                    if !same(&edit.expected, &edit.replacement) {
+                    if !same(&edit.expected, &edit.replacement)
+                        || matches!(staged, crate::interaction::TransactionAccess::Item(hands)
+                            if hands.held_slot() == edit.slot)
+                    {
                         staged.mirror(edit.slot, &edit.replacement);
                     }
                 }

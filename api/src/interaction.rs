@@ -1720,6 +1720,61 @@ pub struct UseBlock<'a> {
 
 pub type UseBlockCallback = fn(&mut UseBlock<'_>) -> BlockUseResult;
 
+#[derive(Clone, Copy)]
+pub struct BlockReplacementSelection(&'static abi::BlockReplacementSelectionV1);
+
+pub struct SelectedBlockReplacement {
+    pub state: u32,
+    pub entity: Option<Vec<u8>>,
+    pub place_sound: String,
+}
+
+pub fn require_block_replacement_selection()
+-> Result<BlockReplacementSelection, InterfaceUnavailable> {
+    // SAFETY: this is the complete published selection table.
+    unsafe { crate::require_interface(abi::BLOCK_REPLACEMENT_SELECTION, 1) }
+        .map(BlockReplacementSelection)
+}
+
+impl BlockReplacementSelection {
+    /// Select against the clicked cell or its face-adjacent cell while checking
+    /// survival at the original click. Does not mutate blocks or inventory.
+    pub fn select(
+        self,
+        event: &UseBlock<'_>,
+        selector: Pos,
+        absolute_hit: [f64; 3],
+    ) -> Option<SelectedBlockReplacement> {
+        if !event.with_item {
+            return None;
+        }
+        let mut state = 0;
+        let mut entity = Vec::new();
+        let mut sound = Vec::new();
+        // SAFETY: this callback owns the borrowed hand and both output sinks.
+        let ok = unsafe {
+            (self.0.select)(
+                event.raw_player,
+                event.stack.raw,
+                selector,
+                event.face,
+                abi::Vec3(absolute_hit),
+                &raw mut state,
+                crate::content::sink(&mut entity),
+                crate::content::sink(&mut sound),
+            )
+        };
+        if !ok {
+            return None;
+        }
+        Some(SelectedBlockReplacement {
+            state,
+            entity: (!entity.is_empty()).then_some(entity),
+            place_sound: String::from_utf8(sound).ok()?,
+        })
+    }
+}
+
 /// A player about to break one of the mod's blocks, valid only during the callback.
 pub struct PlayerWillDestroy<'a> {
     pub world: World<'a>,

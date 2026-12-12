@@ -5,6 +5,83 @@ use crate::{
     entities::Entity,
 };
 
+#[derive(Clone, Copy)]
+pub struct PlayerPairSlots(&'static abi::PlayerPairSlotsV1);
+
+pub fn require_player_pair_slots() -> Result<PlayerPairSlots, InterfaceUnavailable> {
+    // SAFETY: this is the published table for the named interface.
+    unsafe { crate::require_interface(abi::PLAYER_PAIR_SLOTS, 1) }.map(PlayerPairSlots)
+}
+
+impl PlayerPairSlots {
+    /// Commit one exact saved-slot replacement for each of two players in the same world.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        first: Entity<'_>,
+        first_edit: SlotEdit<'_>,
+        second: Entity<'_>,
+        second_edit: SlotEdit<'_>,
+    ) -> bool {
+        // SAFETY: the exact slots and entity handles are borrowed through this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                first.raw(),
+                &first_edit.raw(),
+                second.raw(),
+                &second_edit.raw(),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct CrossWorldPlayerPairSlots(&'static abi::CrossWorldPlayerPairSlotsV1);
+
+pub fn require_cross_world_player_pair_slots()
+-> Result<CrossWorldPlayerPairSlots, InterfaceUnavailable> {
+    // SAFETY: this is the published table for the named interface.
+    unsafe { crate::require_interface(abi::CROSS_WORLD_PLAYER_PAIR_SLOTS, 1) }
+        .map(CrossWorldPlayerPairSlots)
+}
+
+impl CrossWorldPlayerPairSlots {
+    /// Commit two exact main-inventory/offhand replacements atomically, even
+    /// when the live players occupy different loaded dimensions of one save.
+    pub fn compare(
+        self,
+        first_world: World<'_>,
+        first: Entity<'_>,
+        first_edit: SlotEdit<'_>,
+        second_world: World<'_>,
+        second: Entity<'_>,
+        second_edit: SlotEdit<'_>,
+    ) -> bool {
+        // SAFETY: both world and entity handles and exact slot images are borrowed.
+        unsafe {
+            (self.0.compare)(
+                first_world.raw(),
+                first.raw(),
+                &first_edit.raw(),
+                second_world.raw(),
+                second.raw(),
+                &second_edit.raw(),
+            )
+        }
+    }
+}
+
+impl SlotEdit<'_> {
+    fn raw(&self) -> abi::PlayerSlotEdit {
+        abi::PlayerSlotEdit {
+            slot: self.slot,
+            expected: abi::Str::new(self.expected),
+            replacement: abi::Str::new(self.replacement),
+        }
+    }
+}
+
 pub type Pickup = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]) -> bool;
 pub type BlockPick = fn(World<'_>, Entity<'_>, &[u8]) -> bool;
 pub type JournaledBlockPick =
