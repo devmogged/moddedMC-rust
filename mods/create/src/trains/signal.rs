@@ -9,13 +9,14 @@ use super::{
     station,
     targeting::{self, Selection, TargetUse, coords, pos, state_at},
 };
+use crate::display_model::ModelDisplay;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    block_displays::BlockDisplay,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
     interaction::{UseOnBlock, UseResult},
     saved_data::{Key, SavedData},
     services::create_tracks::SignalAspect as Aspect,
+    stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -30,7 +31,8 @@ const PROPERTIES: [&str; 4] = [
     "type=cross_signal,powered=false",
     "type=cross_signal,powered=true",
 ];
-const LIGHT: [f32; 3] = [0.125, 0.125, 0.125];
+const BLINK_PERIOD: i32 = 40;
+const RED_TICKS: i32 = 3;
 static SAVE: OnceLock<(SavedData, Key)> = OnceLock::new();
 static STATES: OnceLock<[Option<u32>; 4]> = OnceLock::new();
 
@@ -49,12 +51,69 @@ struct Signals {
     signals: Vec<Signal>,
 }
 
-const fn light(aspect: Aspect) -> Option<&'static str> {
-    match aspect {
-        Aspect::Invalid => None,
-        Aspect::Red => Some("minecraft:red_concrete"),
-        Aspect::Yellow => Some("minecraft:yellow_concrete"),
-        Aspect::Green => Some("minecraft:lime_concrete"),
+#[derive(Default)]
+struct Indicator {
+    shown: Option<Aspect>,
+    on: ModelDisplay,
+    off: ModelDisplay,
+}
+
+impl Indicator {
+    fn clear(&mut self, world: World<'_>) {
+        self.on.clear(world);
+        self.off.clear(world);
+    }
+
+    fn show(&mut self, world: World<'_>, pos: Pos, aspect: Aspect) {
+        if self.shown == Some(aspect) {
+            return;
+        }
+        self.clear(world);
+        self.shown = Some(aspect);
+        let transform = ItemDisplay {
+            position: coords(pos).map(|n| f64::from(n) + 0.5),
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: 1.0,
+            context: 0,
+            interpolation: 0,
+        };
+        // SignalState.isRedLight selects the same two partials for Entry and Cross signals.
+        for (display, lit, model, window) in [
+            (
+                &mut self.on,
+                true,
+                "create:moddedmc/parts/track_signal/on",
+                [BLINK_PERIOD, 0, RED_TICKS],
+            ),
+            (
+                &mut self.off,
+                false,
+                "create:moddedmc/parts/track_signal/off",
+                [BLINK_PERIOD, RED_TICKS, BLINK_PERIOD],
+            ),
+        ] {
+            if aspect != Aspect::Invalid && (aspect == Aspect::Red) != lit {
+                continue;
+            }
+            let mut custom = HashMap::new();
+            if lit {
+                custom.insert("moddedmc:display_full_block_light", fastnbt::Value::Byte(1));
+            }
+            if aspect == Aspect::Invalid {
+                custom.insert(
+                    "moddedmc:display_tick_window",
+                    fastnbt::Value::IntArray(fastnbt::IntArray::new(window.to_vec())),
+                );
+            }
+            let stack = fastnbt::nbt!({
+                "id": "minecraft:paper",
+                "count": 1i32,
+                "components": {"minecraft:item_model": model, "minecraft:custom_data": custom}
+            });
+            if let Ok(bytes) = fastnbt::to_bytes(&stack) {
+                display.show_stack(world, model, &bytes, &transform);
+            }
+        }
     }
 }
 
@@ -130,6 +189,41 @@ fn same_track(a: &Selection, b: &Selection) -> bool {
     a.dimension == b.dimension && a.target == b.target
 }
 
+impl Signal {
+    fn locate<'a>(
+        &self,
+        world: World<'_>,
+        content: Content,
+        network: &'a RailwayData,
+    ) -> Option<(&'a TrackEdge, f64)> {
+        if state_at(world, pos(self.target.target)).is_some() {
+            targeting::directed_edge(network, world, content, &self.target)
+        } else {
+            let [x, y, z] = self.axis.map(f64::from);
+            targeting::locate(network, &self.target, Vec3 { x, y, z })
+        }
+    }
+}
+
+pub(super) fn overlay_points<'a>(
+    world: World<'_>,
+    network: &'a RailwayData,
+) -> Option<Vec<Cut<'a>>> {
+    let dimension = world.dimension_id()?;
+    let content = *crate::CONTENT.get()?;
+    Some(
+        read(world)?
+            .signals
+            .iter()
+            .filter(|signal| signal.target.dimension == dimension)
+            .filter_map(|signal| {
+                let (edge, distance) = signal.locate(world, content, network)?;
+                Some(Cut { edge, distance })
+            })
+            .collect(),
+    )
+}
+
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
     match targeting::use_target(context, content, |world, selection| {
         !station::claimed(world, selection) && !super::observer::claimed(world, content, selection)
@@ -141,6 +235,7 @@ pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 let result = place(context, content, selection, clicked);
                 if result == UseResult::Success {
                     kinetics.signal_updates.dirty = true;
+                    super::switches::signal_topology_changed();
                 }
                 result
             })
@@ -337,13 +432,7 @@ impl<'a> SignalPlan<'a> {
             .enumerate()
             .filter(|(_, signal)| signal.target.dimension == dimension)
         {
-            let [x, y, z] = signal.axis.map(f64::from);
-            let located = if state_at(world, pos(signal.target.target)).is_some() {
-                targeting::directed_edge(network, world, content, &signal.target)
-            } else {
-                targeting::locate(network, &signal.target, Vec3 { x, y, z })
-            };
-            let Some((edge, distance)) = located else {
+            let Some((edge, distance)) = signal.locate(world, content, network) else {
                 continue;
             };
             if let Some(graph) = network
@@ -471,18 +560,16 @@ fn aspects(world: World<'_>, content: Content, data: &Signals) -> Option<Vec<Asp
 
 #[derive(Default)]
 pub(crate) struct SignalUpdates {
-    loaded: HashSet<Pos>,
-    aspects: HashMap<Pos, Aspect>,
-    lights: HashMap<Pos, (Aspect, i32)>,
+    loaded: HashMap<Pos, Indicator>,
     low_at: HashMap<Pos, u64>,
     dirty: bool,
 }
 
 impl SignalUpdates {
     pub(crate) fn aspect_at(&self, position: Pos) -> Aspect {
-        self.aspects
+        self.loaded
             .get(&position)
-            .copied()
+            .and_then(|indicator| indicator.shown)
             .unwrap_or(Aspect::Invalid)
     }
 
@@ -503,29 +590,29 @@ impl SignalUpdates {
         for event in events {
             let position = event.position;
             match event.reason {
-                content::UNLOADED if self.loaded.remove(&position) => {
-                    self.clear_light(world, position);
-                    self.aspects.remove(&position);
-                    self.low_at.remove(&position);
-                }
+                content::UNLOADED => self.clear_light(world, position),
                 content::LOADED | content::STATE_CHANGED | content::MOVED_STATE_CHANGED
                     if has_state(content, event.state) =>
                 {
-                    self.dirty |= self.loaded.insert(position);
+                    if let std::collections::hash_map::Entry::Vacant(entry) =
+                        self.loaded.entry(position)
+                    {
+                        entry.insert(Indicator::default());
+                        self.dirty = true;
+                    }
                 }
                 content::STATE_CHANGED | content::MOVED_STATE_CHANGED
                     if has_state(content, event.previous) =>
                 {
-                    self.loaded.remove(&position);
-                    self.aspects.remove(&position);
-                    self.low_at.remove(&position);
                     self.clear_light(world, position);
                     if state_at(world, position).is_some_and(|state| !has_state(content, state)) {
                         removed.push(coords(position));
                     }
                     self.dirty = true;
                 }
-                content::NEIGHBOR_CHANGED if self.loaded.contains(&position) => self.dirty = true,
+                content::NEIGHBOR_CHANGED if self.loaded.contains_key(&position) => {
+                    self.dirty = true
+                }
                 _ => {}
             }
         }
@@ -539,14 +626,15 @@ impl SignalUpdates {
         data.signals.retain(|signal| {
             signal.target.dimension != dimension || !removed.contains(&signal.position)
         });
-        let mut persist = count != data.signals.len();
+        let topology_changed = count != data.signals.len();
+        let mut persist = topology_changed;
         for signal in data
             .signals
             .iter_mut()
             .filter(|signal| signal.target.dimension == dimension)
         {
             let position = pos(signal.position);
-            if !self.loaded.contains(&position) {
+            if !self.loaded.contains_key(&position) {
                 continue;
             }
             let powered = world.has_neighbor_signal(position);
@@ -580,56 +668,33 @@ impl SignalUpdates {
         self.dirty = false;
         if persist {
             self.dirty = !write(world, &data);
+            if topology_changed && !self.dirty {
+                super::switches::signal_topology_changed();
+            }
         }
         let Some(aspects) = aspects(world, content, &data) else {
             return;
         };
         for (signal, aspect) in data.signals.iter().zip(aspects) {
             let position = pos(signal.position);
-            if signal.target.dimension == dimension && self.loaded.contains(&position) {
-                self.aspects.insert(position, aspect);
-                self.show_light(world, content, position, aspect);
+            if signal.target.dimension == dimension
+                && let Some(indicator) = self.loaded.get_mut(&position)
+            {
+                indicator.show(world, position, aspect);
+            }
+        }
+        // A placed signal without a saved target starts in SignalState.INVALID.
+        for (&position, indicator) in &mut self.loaded {
+            if indicator.shown.is_none() {
+                indicator.show(world, position, Aspect::Invalid);
             }
         }
     }
 
     fn clear_light(&mut self, world: World<'_>, position: Pos) {
-        if let Some((_, id)) = self.lights.remove(&position)
-            && let Some(displays) = crate::BLOCK_DISPLAYS.get()
-        {
-            displays.remove(world, id);
-        }
-    }
-
-    fn show_light(&mut self, world: World<'_>, content: Content, position: Pos, aspect: Aspect) {
-        if self
-            .lights
-            .get(&position)
-            .is_some_and(|(current, _)| *current == aspect)
-        {
-            return;
-        }
-        self.clear_light(world, position);
-        let (Some(displays), Some(state)) = (
-            crate::BLOCK_DISPLAYS.get(),
-            light(aspect).and_then(|light| content.state(light)),
-        ) else {
-            return;
-        };
-        if let Some(id) = displays.spawn(
-            world,
-            state,
-            &BlockDisplay {
-                position: coords(position).map(f64::from),
-                translation: [0.4375, 1.0, 0.4375],
-                rotation: [0.0, 0.0, 0.0, 1.0],
-                scale: LIGHT,
-                transform_interpolation: 0,
-                position_interpolation: 0,
-                brightness: 15 << 4 | 15 << 20,
-            },
-        ) {
-            self.lights.insert(position, (aspect, id));
+        if let Some(mut light) = self.loaded.remove(&position) {
+            self.low_at.remove(&position);
+            light.clear(world);
         }
     }
 }

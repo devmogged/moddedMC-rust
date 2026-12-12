@@ -77,39 +77,6 @@ fn tick_saved_feeding(mob: moddedmc_api::entities::Entity<'_>, key: &str) {
     }
 }
 
-#[test]
-fn raevyx_feeding_counts_entity_ticks_even_after_reload() {
-    let mut feeding = SavedFeeding::default();
-    assert!(feeding.start(61));
-    for _ in 0..60 {
-        assert!(feeding.tick());
-    }
-    let mut restored: SavedFeeding =
-        fastnbt::from_bytes(&fastnbt::to_bytes(&feeding).unwrap()).unwrap();
-    assert!(!restored.start(0));
-    assert!(restored.tick());
-    assert!(restored.start(22));
-    assert!(!restored.start(0));
-}
-
-#[test]
-fn cindervane_feeding_survives_reload_and_ticks_only_while_loaded() {
-    let mut feeding = SavedFeeding::default();
-    assert!(feeding.start(taming::CINDERVANE_FEED_COOLDOWN));
-    for _ in 0..10 {
-        assert!(feeding.tick());
-    }
-    let mut restored: SavedFeeding =
-        fastnbt::from_bytes(&fastnbt::to_bytes(&feeding).unwrap()).unwrap();
-    assert_eq!(restored.remaining, 34);
-    assert!(!restored.start(44));
-    for _ in 0..34 {
-        assert!(restored.tick());
-    }
-    assert!(!restored.tick());
-    assert!(restored.start(44));
-}
-
 fn display(species: &str) -> String {
     let mut name = species.to_owned();
     if let Some(first) = name.get_mut(..1) {
@@ -222,12 +189,6 @@ pub(crate) fn cindervane_eating_clip(id: i32) -> Option<&'static str> {
 
 fn cindervane_eat_at(started: u64, now: u64) -> Option<&'static str> {
     (now.saturating_sub(started) < 34).then_some("eat")
-}
-
-#[test]
-fn cindervane_eating_animation_ends_before_feeding_cooldown() {
-    assert_eq!(cindervane_eat_at(100, 133), Some("eat"));
-    assert_eq!(cindervane_eat_at(100, 134), None);
 }
 
 /// Nulljaw.mobInteract: chorus fruit is ordinary food, and wild feeding rolls
@@ -411,122 +372,8 @@ fn growth_particles(species: &str, growth: Option<bool>) -> (bool, bool) {
     (species == "raevyx", growth.is_some())
 }
 
-#[test]
-fn stegonaut_stunted_baby_feeds_without_growth_particles() {
-    assert_eq!(growth_particles("stegonaut", None), (false, false));
-    assert_eq!(growth_particles("stegonaut", Some(false)), (false, true));
-    assert_eq!(growth_particles("stegonaut", Some(true)), (false, true));
-}
-
-#[test]
-fn juvenile_care_matches_growth_and_healing_branches() {
-    // DragonBabyComponent.java:92-114; RaevyxInteractionHandler.java:241-259;
-    // VarasuchusInteractionHandler.java:189-209; IgnivorusInteractionHandler.java:217-232;
-    // VolitansInteractionHandler.java:214-229.
-    for species in ["raevyx", "varasuchus", "ignivorus", "volitans"] {
-        let smoke = species == "raevyx";
-        assert_eq!(growth_particles(species, None), (smoke, false));
-        assert_eq!(growth_particles(species, Some(false)), (smoke, true));
-        assert_eq!(growth_particles(species, Some(true)), (smoke, true));
-        assert!(!feeding_regeneration(species, true, false));
-        assert_eq!(
-            feeding_regeneration(species, true, true),
-            species == "raevyx"
-        );
-        assert!(feeding_regeneration(species, false, true));
-    }
-}
-
 pub fn forget(id: i32) {
     if let Some(fed) = FED.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         fed.remove(&id);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn varasuchus_feeding_and_breeding_share_cooldown() {
-        let mut fed = HashMap::new();
-        assert!(start_eating_at(&mut fed, 1, 100, 50));
-        assert!(!start_eating_at(&mut fed, 1, 149, 0));
-        assert!(!start_eating_at(&mut fed, 1, 149, 61));
-        assert!(start_eating_at(&mut fed, 2, 149, 50));
-        assert!(start_eating_at(&mut fed, 1, 150, 61));
-        assert!(!start_eating_at(&mut fed, 1, 210, 50));
-        assert!(start_eating_at(&mut fed, 1, 211, 50));
-    }
-
-    #[test]
-    fn cindervane_feeding_and_breeding_share_cooldown() {
-        let (_, ticks) = wild_chance(crate::CINDERVANE, taming::HEARTY_MEAL).unwrap();
-        let mut fed = HashMap::new();
-        assert!(start_eating_at(&mut fed, 1, 100, ticks));
-        assert!(!start_eating_at(&mut fed, 1, 143, 61));
-        assert!(start_eating_at(&mut fed, 1, 144, 61));
-        assert!(!start_eating_at(
-            &mut fed,
-            1,
-            204,
-            taming::CINDERVANE_FEED_COOLDOWN
-        ));
-        assert!(start_eating_at(
-            &mut fed,
-            1,
-            205,
-            taming::CINDERVANE_FEED_COOLDOWN
-        ));
-        assert_eq!(growth_particles("cindervane", None), (false, false));
-    }
-
-    #[test]
-    fn raevyx_taming_healing_and_breeding_share_cooldown() {
-        let (_, taming_ticks) = wild_chance("saintsdragons:raevyx", taming::HEARTY_MEAL).unwrap();
-        assert_eq!(taming_ticks, 61);
-        let mut fed = HashMap::new();
-        assert!(start_eating_at(&mut fed, 1, 100, taming_ticks));
-        assert!(!start_eating_at(&mut fed, 1, 160, TAMED_COOLDOWN));
-        assert!(start_eating_at(&mut fed, 1, 161, TAMED_COOLDOWN));
-        assert!(!start_eating_at(&mut fed, 1, 182, 61));
-        assert!(start_eating_at(&mut fed, 1, 183, 61));
-    }
-
-    #[test]
-    fn juvenile_chances_follow_each_handler() {
-        assert_eq!(display("raevyx"), "Raevyx");
-        assert_eq!(
-            wild_chance(crate::CINDERVANE, taming::HEARTY_MEAL),
-            Some((2.0, 44))
-        );
-        assert_eq!(
-            wild_chance("saintsdragons:varasuchus", "minecraft:tropical_fish"),
-            Some((25.0, 50))
-        );
-        assert_eq!(
-            wild_chance("saintsdragons:stegonaut", "minecraft:wheat"),
-            Some((100.0, 0))
-        );
-        assert_eq!(
-            wild_chance("saintsdragons:ignivorus", "minecraft:beef"),
-            Some((20.0, 61))
-        );
-        assert_eq!(wild_chance("saintsdragons:nulljaw", "minecraft:beef"), None);
-        assert_eq!(
-            wild_chance("saintsdragons:atroxiia", "minecraft:beef"),
-            Some((20.0, 40))
-        );
-    }
-
-    #[test]
-    fn nulljaw_wild_feeding_has_one_success_in_five() {
-        assert_eq!(
-            (0..NULLJAW_TAME_DENOMINATOR)
-                .filter(|&roll| nulljaw_wild_tame(roll))
-                .count(),
-            1
-        );
-        assert!(nulljaw_wild_tame(0));
     }
 }

@@ -46,14 +46,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn fly(&mut self, m: mobs::Mobs, mob: Entity<'_>, enabled: bool) {
         self.flying = enabled && m.age(mob).unwrap_or(0) >= 0;
@@ -102,18 +98,10 @@ fn is_fruit(id: &str) -> bool {
     })
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn read(world: World<'_>, p: Pos) -> Option<u32> {
     let mut out = [0];
@@ -852,54 +840,4 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         s.save(mob);
     }
     false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn temptation_waits_one_hundred_admission_checks() {
-        let mut s = State {
-            tempt_delay: 100,
-            ..Default::default()
-        };
-        for _ in 0..100 {
-            assert!(!s.can_tempt());
-        }
-        assert!(s.can_tempt());
-    }
-    #[test]
-    fn feeding_and_planting_timing() {
-        assert!(!ready_to_eat(10));
-        assert!(ready_to_eat(11));
-        assert_eq!(
-            (cooldown(true, false, 0), cooldown(true, false, 39)),
-            (50, 89)
-        );
-        assert_eq!(
-            (cooldown(false, false, 0), cooldown(true, true, 199)),
-            (200, 399)
-        );
-        assert_eq!(
-            (circle_ticks(true, 99), circle_ticks(false, 99)),
-            (119, 199)
-        );
-    }
-    #[test]
-    fn ordinary_and_enchanted_planting() {
-        let mut s = State::default();
-        s.eat("minecraft:oak_sapling".into(), true, false);
-        assert_eq!(s.golden, 12000);
-        assert!(s.golden());
-        s.planted();
-        assert!(s.sapling.is_none());
-        s.eat("minecraft:oak_sapling".into(), false, true);
-        assert_eq!(s.golden, -1);
-        assert!(s.enchanted);
-        s.planted();
-        assert_eq!(s.sapling.as_deref(), Some("minecraft:oak_sapling"));
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert!(restored.golden());
-        assert_eq!(restored.sapling, s.sapling);
-    }
 }

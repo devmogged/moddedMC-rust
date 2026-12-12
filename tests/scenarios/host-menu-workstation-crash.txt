@@ -1,0 +1,42 @@
+# A crash during overflow publication leaves unprocessed inputs in the workstation.
+mods target/fixtures/abi_inventory_menu.dll
+start-crash host_after_durable_commit
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd forceload add 1024 1024
+cmd tp tester 1026.5 300 1026.5
+wait 3
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+await 15 Successfully filled 256 block
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1026.5 0 90
+cmd give tester minecraft:cobblestone 2304
+cmd save-all flush
+await 30 Saved the game
+await-cmd 15 ^Test passed$ && execute if block 1026 299 1026 minecraft:stone if block 1032 299 1032 minecraft:stone
+wait 2
+bot cmd abi_workstation
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot inventory-close
+await-crash
+expect injected process termination at host_after_durable_commit
+start
+expect abi_inventory_menu ready
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_workstation
+wait 0.5
+bot expect slot 0 minecraft:air 0
+await 5 expect inventory ok slot 0 air 0
+bot expect slot 2 minecraft:paper 2
+await 5 expect inventory ok slot 2 paper 2
+bot inventory-close
+await 10 abi_workstation remaining=1
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{w7_marker:"exact"}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026.5,y=300,z=1026.5,distance=..8,nbt={Item:{id:"minecraft:paper",count:2}}]
+bot quit
+stop

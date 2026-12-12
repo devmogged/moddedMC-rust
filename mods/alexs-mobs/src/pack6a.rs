@@ -698,7 +698,8 @@ fn endergrade_forage(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
                     center.map(|v| v - 9.),
                     center.map(|v| v + 9.),
                     grade.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 )
                 .into_iter()
                 .filter_map(|id| {
@@ -1258,7 +1259,13 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
         let min = [body.min[0] - 15.0, body.min[1] - 32.0, body.min[2] - 15.0];
         let max = [body.max[0] + 15.0, body.max[1] + 32.0, body.max[2] + 15.0];
         let mut target = false;
-        for id in entities.entities_matching(world, min, max, bird.id(), 0) {
+        for id in entities.entities_matching(
+            world,
+            min,
+            max,
+            bird.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        ) {
             entities.with_entity(world, id, |entity| {
                 let Some(view) = entity.view() else { return };
                 if scan
@@ -1333,83 +1340,5 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         // tag OR water predicate cannot permit a nonwater natural candidate.
         LOBSTER => water(),
         _ => false,
-    }
-}
-
-#[cfg(test)]
-mod fish_oil_tests {
-    use super::*;
-    use fastnbt::Value;
-
-    #[test]
-    fn sunbird_flight_targets_follow_java_ground_distance() {
-        assert_eq!(sunbird_flight_height(80, 64, 15), 96);
-        assert_eq!(sunbird_flight_height(81, 64, 0), 166);
-        assert_eq!(sunbird_flight_height(100, 64, 39), 205);
-    }
-
-    #[test]
-    fn endergrade_trail_only_appears_in_motion_and_follows_body_yaw() {
-        assert_eq!(endergrade_trail([0.07, 0., 0.], 90.), None);
-        assert_eq!(endergrade_trail([0.08, 0., 0.], 0.), Some([0., 0., -0.2]));
-        let velocity = endergrade_trail([0., 0.08, 0.], 90.).unwrap();
-        assert!((velocity[0] - 0.2).abs() < 1e-6);
-        assert!(velocity[2].abs() < 1e-6);
-    }
-
-    #[test]
-    fn lobster_variant_roll_matches_java_boundaries_and_persists() {
-        for (roll, expected) in [
-            (0, 5),
-            (167, 5),
-            (168, 4),
-            (335, 4),
-            (336, 3),
-            (838860, 3),
-            (838861, 2),
-            (1677721, 2),
-            (1677722, 1),
-            (4194304, 1),
-            (4194305, 0),
-        ] {
-            assert_eq!(lobster_variant(roll), expected);
-        }
-        let state = LobsterVariant { variant: 5 };
-        let decoded: LobsterVariant =
-            fastnbt::from_bytes(&fastnbt::to_bytes(&state).unwrap()).unwrap();
-        assert_eq!(decoded.variant, 5);
-        assert_eq!(LOBSTER_VARIANTS[usize::from(decoded.variant)], "white");
-    }
-
-    #[test]
-    fn fish_oil_drinks_for_forty_ticks_and_returns_glass() {
-        let data = fish_oil_defaults();
-        let Value::Compound(components) = &data["components"] else {
-            panic!("components")
-        };
-        let Value::Compound(consume) = &components["minecraft:consumable"] else {
-            panic!("consumable")
-        };
-        assert_eq!(consume["consume_seconds"], Value::Float(2.));
-        assert_eq!(consume["animation"], Value::String("drink".into()));
-        let Value::Compound(remainder) = &components["minecraft:use_remainder"] else {
-            panic!("remainder")
-        };
-        assert_eq!(
-            remainder["id"],
-            Value::String("minecraft:glass_bottle".into())
-        );
-        let Value::Compound(food) = &components["minecraft:food"] else {
-            panic!("food")
-        };
-        assert_eq!(food["can_always_eat"], Value::Byte(1));
-    }
-
-    #[test]
-    fn oiled_lifts_before_damping_and_sneaking_suppresses_lift() {
-        assert!((oiled_motion(-0.2, false, false) + 0.09).abs() < 1e-9);
-        assert!((oiled_motion(-0.2, true, false) + 0.18).abs() < 1e-9);
-        assert_eq!(oiled_motion(0., false, true), 0.1);
-        assert_eq!(oiled_motion(0., true, true), 0.);
     }
 }

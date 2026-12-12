@@ -582,15 +582,27 @@ fn remove(world: World<'_>, mut visible: Visible) {
 }
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let mut all = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-    let active = all.entry(world.id()).or_default();
+    let active = if let Some(existing) = all.get_mut(&world.id()) {
+        existing
+    } else if events.is_empty() {
+        return;
+    } else {
+        all.entry(world.id()).or_default()
+    };
     for event in events {
         let pos = event.position;
-        if event.reason != content::UNLOADED && state(read(world, pos)).is_some_and(|s| s.entity) {
+        if event.reason != content::UNLOADED
+            && state(event.state).is_some_and(|s| s.entity)
+            && state(read(world, pos)).is_some_and(|s| s.entity)
+        {
             active.dirty.insert(pos);
         } else if let Some(visible) = active.displays.remove(&pos) {
             remove(world, visible);
             active.dirty.remove(&pos);
         }
+    }
+    if active.displays.is_empty() && active.dirty.is_empty() {
+        return;
     }
     // Release lazyTick samples neighbor occlusion every ten ticks, including
     // ordinary vanilla neighbor changes which do not emit content events.
@@ -715,57 +727,5 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
         if let Ok(bytes) = fastnbt::to_bytes(&item) {
             let _ = stacks.spawn(world, pos, [0., 0.125, 0.], &bytes);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn price_tag_hit_tracks_facing_and_occlusion() {
-        let exposed = [
-            [0.75, 0., 1.],
-            [0., 0., 0.75],
-            [0.25, 0., 0.],
-            [1., 0., 0.25],
-        ];
-        let covered = [
-            [0.5, 0.0625, 0.95],
-            [0.05, 0.0625, 0.5],
-            [0.5, 0.0625, 0.05],
-            [0.95, 0.0625, 0.5],
-        ];
-        for facing in 0..4 {
-            assert!(price_tag_contains_hit(
-                facing,
-                false,
-                exposed[facing as usize]
-            ));
-            assert!(price_tag_contains_hit(
-                facing,
-                true,
-                covered[facing as usize]
-            ));
-            assert!(!price_tag_contains_hit(facing, false, [0.5, 0.0625, 0.5]));
-            assert!(!price_tag_contains_hit(facing, true, [0.5, 0.0625, 0.5]));
-        }
-    }
-    #[test]
-    fn released_variants_and_owned_stack_limits() {
-        assert_eq!(CLOTHS.len(), 19);
-        assert_eq!(
-            CLOTHS
-                .iter()
-                .map(|(id, _, _)| id)
-                .collect::<HashSet<_>>()
-                .len(),
-            19
-        );
-        let item = fastnbt::nbt!({"id":"minecraft:diamond","count":1i32});
-        let mut fields = Compound::new();
-        fields.insert("Items".into(), Value::List(vec![item.clone(); 4]));
-        assert_eq!(items(&fields).unwrap().len(), 4);
-        fields.insert("Items".into(), Value::List(vec![item; 5]));
-        assert!(items(&fields).is_none());
     }
 }

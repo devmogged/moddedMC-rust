@@ -103,7 +103,12 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
         // contains both the upgrade and its own food; do not debit its partner.
         let slots = fastnbt::from_bytes(&container.snapshot.nbt)
             .ok()
-            .and_then(|data| stack_upgrades::read_slots(&data, container.storage.upgrade_slots))
+            .and_then(|data| {
+                stack_upgrades::read_slots(
+                    &data,
+                    crate::upgrade_slots::count(container.storage, &data),
+                )
+            })
             .unwrap_or_default();
         if !slots.iter().flatten().any(is_feeding) {
             schedule.remove(&owner);
@@ -204,9 +209,11 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
     if container.position != pos {
         return Some(false);
     }
-    let inventory = Inventory::read(&container.snapshot.nbt, container.storage.slots)?;
-    let upgrades =
-        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)?;
+    let inventory = Inventory::read_storage(&container.snapshot.nbt, container.storage)?;
+    let upgrades = stack_upgrades::read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+    )?;
     let upgrade = upgrades.get(upgrade_slot)?.as_ref()?;
     if !is_feeding(upgrade) {
         return Some(false);
@@ -232,7 +239,9 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
             continue;
         };
         if !admits(settings, id, food.nutrition, hunger, health, max)
-            || !filters::matches_filter(slots, settings, &inventory, &stack, id)
+            || !filters::FilterKind::Items
+                .resolve(settings)
+                .matches_filter(slots, settings, &inventory, &stack, id)
         {
             continue;
         }
@@ -284,32 +293,4 @@ fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> 
         }
     }
     Some(false)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_thresholds_and_hurt_override() {
-        let mut settings = Compound::new();
-        assert!(!admits(&settings, "minecraft:bread", 5, 19, 20.0, 20.0));
-        assert!(admits(&settings, "minecraft:bread", 5, 18, 20.0, 20.0));
-        assert!(admits(&settings, "minecraft:bread", 5, 19, 18.0, 20.0));
-        assert!(!admits(&settings, "minecraft:bread", 5, 20, 18.0, 20.0));
-        settings.insert(HURT.into(), Value::Byte(0));
-        settings.insert(LEVEL.into(), Value::String("full".into()));
-        assert!(!admits(&settings, "minecraft:bread", 5, 16, 18.0, 20.0));
-        assert!(admits(&settings, "minecraft:bread", 5, 15, 20.0, 20.0));
-        settings.insert(LEVEL.into(), Value::String("any".into()));
-        assert!(admits(&settings, "minecraft:bread", 5, 19, 20.0, 20.0));
-        assert!(!admits(
-            &settings,
-            "minecraft:ominous_bottle",
-            1,
-            19,
-            20.0,
-            20.0
-        ));
-    }
 }

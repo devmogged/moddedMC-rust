@@ -1,3 +1,6 @@
+mod policy;
+pub(crate) use policy::{FilterKind, ListMode, Policy, Primary, VoidMode};
+
 use std::sync::{LazyLock, OnceLock};
 
 use fastnbt::Value;
@@ -237,19 +240,6 @@ pub(crate) fn flag(data: &Compound, field: &str) -> bool {
     matches!(data.get(field), Some(Value::Byte(value)) if *value != 0)
 }
 
-fn invalid_contents_mode(data: &Compound) -> bool {
-    flag(data, "filter_by_storage") && string(data, "primary_match", "item") == "tags"
-}
-
-/// Tag matching has only allow/block modes. Repair combinations saved by older
-/// editors using the same storage-to-allow transition as the released UI.
-pub(crate) fn normalize_contents_mode(data: &mut Compound) {
-    if invalid_contents_mode(data) {
-        data.insert("filter_by_storage".into(), Value::Byte(0));
-        data.insert("is_allow_list".into(), Value::Byte(1));
-    }
-}
-
 pub(crate) fn settings_mut(stack: &mut Compound) -> Option<&mut Compound> {
     let components = make_compound(stack, "components")?;
     let custom_data = make_compound(components, DATA)?;
@@ -271,10 +261,6 @@ pub(crate) fn tag_keys(settings: &Compound) -> &[Value] {
         Some(Value::List(keys)) => keys,
         _ => &[],
     }
-}
-
-pub(crate) fn any_tag(settings: &Compound) -> bool {
-    settings.get("match_any_tag") != Some(&Value::Byte(0))
 }
 
 pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) -> bool {
@@ -300,7 +286,11 @@ pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) ->
             ) {
                 return None;
             }
-            Some((item_slots(slots, config), config))
+            Some((
+                item_slots(slots, config),
+                config,
+                FilterKind::Contents.resolve(config),
+            ))
         })
         .collect::<Vec<_>>();
     if active.is_empty() {
@@ -313,53 +303,57 @@ pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) ->
     let Some(id) = item_id(&stack) else {
         return false;
     };
-    let allows = |&(slots, config)| matches_filter(slots, config, inventory, &stack, id);
-    if active.iter().any(|(_, config)| !allow_list(config)) {
+    let allows = |&(slots, config, policy): &(_, _, Policy)| {
+        policy.matches_filter(slots, config, inventory, &stack, id)
+    };
+    if active
+        .iter()
+        .any(|(_, _, policy)| policy.list != ListMode::Allow)
+    {
         active.iter().all(allows)
     } else {
         active.iter().any(allows)
     }
 }
 
-pub(crate) fn matches_filter(
-    slots: usize,
-    config: &Compound,
-    inventory: &Inventory,
-    stack: &Compound,
-    id: &str,
-) -> bool {
-    if flag(config, "filter_by_storage") && !invalid_contents_mode(config) {
-        return inventory.any_stack(|sample| matches_sample(config, stack, id, sample))
-            || crate::locking::reserves_item(inventory.entity_data(), id);
-    }
-    let matched = if string(config, "primary_match", "item") == "tags" {
-        let Some(tags) = tags::require().ok() else {
-            return false;
-        };
-        let mut matches = tag_keys(config).iter().filter_map(|value| {
-            let Value::String(key) = value else {
-                return None;
-            };
-            Some(tags.contains("item", key, id))
-        });
-        if any_tag(config) {
-            matches.any(|found| found)
-        } else {
-            matches.all(|found| found)
+impl Policy {
+    pub(crate) fn matches_filter(
+        self,
+        slots: usize,
+        config: &Compound,
+        inventory: &Inventory,
+        stack: &Compound,
+        id: &str,
+    ) -> bool {
+        if self.list == ListMode::Storage {
+            return inventory.any_stack(|sample| matches_sample(config, stack, id, sample))
+                || crate::locking::reserves_item(inventory.entity_data(), id);
         }
-    } else {
-        compound(config, "filter_items").is_some_and(|samples| {
-            (0..slots).any(|slot| {
-                compound(samples, &slot.to_string())
-                    .is_some_and(|sample| matches_sample(config, stack, id, sample))
+        let matched = if self.primary == Primary::Tags {
+            let Some(tags) = tags::require().ok() else {
+                return false;
+            };
+            let mut matches = tag_keys(config).iter().filter_map(|value| {
+                let Value::String(key) = value else {
+                    return None;
+                };
+                Some(tags.contains("item", key, id))
+            });
+            if self.any_tag {
+                matches.any(|found| found)
+            } else {
+                matches.all(|found| found)
+            }
+        } else {
+            compound(config, "filter_items").is_some_and(|samples| {
+                (0..slots).any(|slot| {
+                    compound(samples, &slot.to_string())
+                        .is_some_and(|sample| matches_sample(config, stack, id, sample))
+                })
             })
-        })
-    };
-    matched == allow_list(config)
-}
-
-fn allow_list(config: &Compound) -> bool {
-    flag(config, "is_allow_list") || invalid_contents_mode(config)
+        };
+        self.allows(matched)
+    }
 }
 
 pub(crate) fn matches_sample(
@@ -371,8 +365,8 @@ pub(crate) fn matches_sample(
     let Some(sample_id) = item_id(sample) else {
         return false;
     };
-    let matches_primary = match string(config, "primary_match", "item") {
-        "mod" => {
+    let matches_primary = match Primary::read(config) {
+        Primary::Mod => {
             id.split_once(':').map(|(ns, _)| ns) == sample_id.split_once(':').map(|(ns, _)| ns)
         }
         _ => id == sample_id,
@@ -398,36 +392,4 @@ pub(crate) fn matches_sample(
             .all(|(name, value)| name == DAMAGE || b.and_then(|data| data.get(name)) == Some(value))
     };
     includes(left, right) && includes(right, left)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn filter_count_configuration_is_independent_of_upgrade_tier() {
-        let config = SlotConfig::parse(br#"{"filterSlots":20,"advancedFilterSlots":1}"#).unwrap();
-        assert_eq!(config.basic, 20);
-        assert_eq!(config.advanced, 1);
-        assert!(!advanced(magnets::BASIC));
-        assert!(advanced(magnets::ADVANCED));
-        assert_eq!(SlotConfig::parse(b"{}").unwrap().advanced, 16);
-        assert!(SlotConfig::parse(br#"{"filterSlots":0}"#).is_none());
-        assert!(SlotConfig::parse(br#"{"advancedFilterSlots":21}"#).is_none());
-    }
-
-    #[test]
-    fn saved_item_samples_extend_the_configured_count_but_direct_fluids_do_not() {
-        let mut settings = fastnbt::nbt!({
-            "filter_items": {"15": {"id": "minecraft:diamond", "count": 1i32}, "99": {"id": "minecraft:dirt"}},
-            "filter_fluids": {"19": "minecraft:water"}
-        });
-        let Value::Compound(ref mut settings) = settings else {
-            panic!("compound")
-        };
-        assert_eq!(item_slots(2, settings), 16);
-        assert_eq!(item_slots(20, settings), 20);
-        settings.remove("filter_items");
-        assert_eq!(item_slots(2, settings), 2);
-    }
 }

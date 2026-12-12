@@ -42,7 +42,49 @@ static TABLE: Table = Table {
     coupler_output,
     inspect_coupler,
     declare_portable_pump,
+    submit_seated_controls,
 };
+
+static RELOCATION: services::create_train_relocation::Table =
+    services::create_train_relocation::Table {
+        size: size_of::<services::create_train_relocation::Table>(),
+        configure_railways: configure_railways_relocation,
+    };
+
+extern "C" fn configure_railways_relocation(unlimited_creative: bool) -> bool {
+    super::relocation::configure_railways(unlimited_creative)
+}
+
+static SWITCH_VIEWS: services::create_switch_views::Table = services::create_switch_views::Table {
+    size: std::mem::size_of::<services::create_switch_views::Table>(),
+    revision: switch_revision,
+    visit: visit_switches,
+};
+
+extern "C" fn switch_revision() -> u64 {
+    super::switches::view_revision()
+}
+
+unsafe extern "C" fn visit_switches(
+    world: abi::WorldRef,
+    ctx: *mut std::ffi::c_void,
+    visit: services::create_switch_views::Visit,
+) -> bool {
+    catch_unwind(|| {
+        // SAFETY: world and visitor context are borrowed for this synchronous call.
+        let Some(views) =
+            (unsafe { services::with_borrowed_world(world, super::switches::views) }).flatten()
+        else {
+            return false;
+        };
+        for view in &views {
+            // SAFETY: each snapshot lives until the visitor returns.
+            unsafe { visit(ctx, view) };
+        }
+        true
+    })
+    .unwrap_or(false)
+}
 
 unsafe extern "C" fn enable_automatic_switch(block: abi::Str) -> bool {
     catch_unwind(|| {
@@ -339,6 +381,31 @@ unsafe extern "C" fn dispatch_train(raw: abi::WorldRef, request: *const TrainDis
     .unwrap_or(false)
 }
 
+unsafe extern "C" fn submit_seated_controls(
+    raw: abi::WorldRef,
+    rider: *const [u8; 16],
+    strengths: *const [u8; 6],
+) -> bool {
+    catch_unwind(|| {
+        // SAFETY: the caller borrows the world and both arrays for this synchronous call.
+        unsafe {
+            let (Some(rider), Some(strengths)) = (rider.as_ref(), strengths.as_ref()) else {
+                return false;
+            };
+            services::with_borrowed_world(raw, |world| {
+                crate::with_world(world, |kinetics| {
+                    kinetics
+                        .train_runtime
+                        .submit_seated_controls(world, *rider, *strengths)
+                        .is_some()
+                })
+            })
+            .unwrap_or(false)
+        }
+    })
+    .unwrap_or(false)
+}
+
 static FIXTURE: std::sync::OnceLock<(abi::UseBlockFn, abi::ContentTick)> =
     std::sync::OnceLock::new();
 
@@ -428,8 +495,22 @@ unsafe extern "C" fn add_buffer(id: abi::Str) -> bool {
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
-    // SAFETY: Create owns the immutable process-lifetime table.
-    unsafe { services.publish(registry, NAME, VERSION, (&raw const TABLE).cast()) }
+    // SAFETY: Create owns these immutable process-lifetime tables.
+    unsafe {
+        services.publish(registry, NAME, VERSION, (&raw const TABLE).cast())?;
+        services.publish(
+            registry,
+            services::create_train_relocation::NAME,
+            services::create_train_relocation::VERSION,
+            (&raw const RELOCATION).cast(),
+        )?;
+        services.publish(
+            registry,
+            services::create_switch_views::NAME,
+            services::create_switch_views::VERSION,
+            (&raw const SWITCH_VIEWS).cast(),
+        )
+    }
 }
 
 unsafe extern "C" fn register(

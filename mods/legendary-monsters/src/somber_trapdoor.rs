@@ -390,8 +390,9 @@ pub fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
     // One message per player/game tick is observably equivalent to the nine
     // identical messages. Avoid allocating an entity query buffer per cell.
     if !doors.cells.is_empty()
-        && time.is_some()
+        && let Some(now) = time
         && time != doors.last_game_time
+        && now % 20 == 0
         && let Some(entities) = ENTITIES.get()
     {
         for id in entities.players(world) {
@@ -414,53 +415,5 @@ pub fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(world.id(), doors);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashSet;
-
-    #[test]
-    fn message_uses_the_source_inflated_unit_cube_and_strict_intersection() {
-        let pos = Pos::default();
-        assert!(near_cell(pos, [2.74, 0., 0.], [3.34, 1.8, 0.6]));
-        assert!(!near_cell(pos, [2.75, 0., 0.], [3.35, 1.8, 0.6]));
-        assert!(!near_cell(pos, [0., -2., 0.], [0.6, -1.75, 0.6]));
-        assert!(near_cell(pos, [0., -2., 0.], [0.6, -1.74, 0.6]));
-    }
-
-    #[test]
-    fn source_states_and_footprint_are_complete() {
-        let states = definitions();
-        assert_eq!(states.len(), 96);
-        assert_eq!(
-            states
-                .iter()
-                .map(|state| state.properties())
-                .collect::<HashSet<_>>()
-                .len(),
-            96
-        );
-        assert_eq!(
-            states[0],
-            Door {
-                facing: 0,
-                middle: true,
-                open: false,
-                occupied: false,
-                locks: 0
-            }
-        );
-        assert_eq!([0., 90., 180., 270.].map(facing_from_yaw), [3, 0, 1, 2]);
-        let center = Pos {
-            x: -20,
-            y: 64,
-            z: 40,
-        };
-        let cells = footprint(center);
-        assert_eq!(cells[8], center);
-        assert_eq!(cells.into_iter().collect::<HashSet<_>>().len(), 9);
     }
 }

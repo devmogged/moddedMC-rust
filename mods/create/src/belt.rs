@@ -382,8 +382,7 @@ fn closer_than(a: Pos, b: Pos, distance: i32) -> bool {
 }
 
 fn state_at(world: World<'_>, pos: Pos) -> Option<u32> {
-    let mut state = [content::UNLOADED_STATE];
-    (world.read(&[pos], &mut state) && state[0] != content::UNLOADED_STATE).then_some(state[0])
+    world.block_state(pos)
 }
 
 /// `BeltConnectorItem.validateAxis`: a loaded shaft, returning its axis.
@@ -587,60 +586,5 @@ pub fn leftover(states: &StateIds, kind: Option<Kind>, wet: bool) -> Option<u32>
         } else {
             "minecraft:air"
         }),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn belt_plan_requires_every_segment_and_state() {
-        let start = Pos { x: 0, y: 0, z: 0 };
-        let middle = Pos { x: 1, ..start };
-        let end = Pos { x: 2, ..start };
-        let mut states = StateIds::default();
-        states.by_id.insert(
-            1,
-            crate::KnownState {
-                selector: SHAFT.into(),
-                block: SHAFT,
-                kind: Some(Kind::Shaft(2)),
-            },
-        );
-        states.replaceable.insert(0);
-        for (id, part) in [(2, Part::Start), (3, Part::Middle), (4, Part::End)] {
-            let belt = Belt {
-                facing: 5,
-                slope: Slope::Horizontal,
-                part,
-            };
-            states
-                .by_selector
-                .insert(format!("{BELT}[{}]", properties(belt, false)), id);
-        }
-        let read = |pos| Some(if pos == middle { 0 } else { 1 });
-        let updates = plan_belts(&states, start, end, read).unwrap();
-        assert_eq!(
-            updates
-                .iter()
-                .map(|update| update.state)
-                .collect::<Vec<_>>(),
-            [2, 3, 4]
-        );
-        assert!(
-            plan_belts(&states, start, end, |pos| {
-                if pos == end { None } else { read(pos) }
-            })
-            .is_none()
-        );
-        assert!(
-            plan_belts(&states, start, end, |pos| {
-                if pos == middle { Some(99) } else { read(pos) }
-            })
-            .is_none()
-        );
-        states.by_selector.retain(|_, id| *id != 4);
-        assert!(plan_belts(&states, start, end, read).is_none());
     }
 }

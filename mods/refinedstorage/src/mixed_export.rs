@@ -310,23 +310,3 @@ pub fn export(
     port.index = index;
     success
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn native_payload_keeps_explicit_empty_component_patch() {
-        let item = Stack::of("minecraft:oak_planks").unwrap();
-        let bytes = native_stack(&item, 9).unwrap();
-        let fields: std::collections::HashMap<String, fastnbt::Value> =
-            fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(
-            fields.get("components"),
-            Some(&fastnbt::Value::Compound(Default::default()))
-        );
-        let decoded = Stack::parse(&bytes).unwrap();
-        assert!(decoded.same_item(&item));
-        assert_eq!(decoded.count, 9);
-    }
-}

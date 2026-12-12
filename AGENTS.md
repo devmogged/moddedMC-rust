@@ -15,7 +15,7 @@ What we never compromise on:
 2. **Engine changes are commits in mmc-engine.** `engine/pumpkin` is `devmogged/mmc-engine` (our Pumpkin fork), branch `moddedmc`; in an older clone run `git submodule sync` once. Commit there (conventional commits with a scope), push the branch, open engine PRs on `devmogged/mmc-engine` (base `moddedmc`; never on the old `devmogged/Pumpkin`), then commit the new submodule pointer here. Keep engine changes generic and in the Pumpkin style so upstreamable fixes can go to Pumpkin-MC; that PR is opened by a human (through the old fork `devmogged/Pumpkin`), never an agent.
 3. **The ABI is append-only.** In `api/src/abi.rs`, add new fields at the end of `HostApi` or `ModApi`; never reorder, remove or change existing ones. Update docs/MOD-ABI.md in the same change.
 4. **No game files in git.** Minecraft jars, assets and downloaded mods live in the ignored `cache/`.
-5. **Port the latest release.** The server is Minecraft Java 26.3. Each port follows the mod's newest release on Modrinth or CurseForge, whatever loader or Minecraft version that release targets. Check it before you start, take behaviour, data and assets from that release only (never from an older jar, such as one in a local modpack), and record the version in the crate's `description`. Don't add engine support for an older version's quirks unless a planned port's latest release needs it.
+5. **Port the latest release.** Target Java 26.3. Check Modrinth (`python scripts/port-progress.py --check-releases <crate>`) or CurseForge first, across all loaders and Minecraft versions. Use only that release's behaviour, data and assets. Record its version in the crate's `description`. Support older engine quirks only when a planned port's latest release needs them.
 6. **PowerShell 5.1 gotchas:** a native command's stderr under `$ErrorActionPreference = 'Stop'` becomes a terminating error, so run long builds through `powershell -File` from bash or without stderr redirection; `$PSScriptRoot` is empty inside `param()` defaults.
 7. **Use the execution playbook.** Before coordinating concurrent implementation, builds, validation or delivery, follow [docs/ENGINEERING-EXECUTION.md](docs/ENGINEERING-EXECUTION.md). It defines ownership, build gates, evidence freshness, progress reporting and safe delivery. Never clean or reset a shared/dirty checkout just to satisfy a fresh-main workflow.
 8. **Own delivery blockers.** If a build, test, dependency, or merge gate blocks your assigned work, diagnose and fix the blocker rather than merely reporting it or waiting indefinitely. Coordinate with the affected owner, work from a clean isolated branch, and land unrelated blocker fixes in separate scoped PRs with their own validation. Do not bypass required checks, weaken tests, overwrite another worker's work, or merge unverified changes. Continue independent work while resolving dependencies, then rerun the full gate and finish the original job.
@@ -35,6 +35,7 @@ Read the matching skill in `.agents/skills/` before you start:
 
 - [work-loop](.agents/skills/work-loop/SKILL.md): at the start of every session, between jobs and before a session ends.
 - [port-mod](.agents/skills/port-mod/SKILL.md): porting a mod, or adding the host and engine support a port needs.
+- [optimise](.agents/skills/optimise/SKILL.md): any performance, RAM, network, storage, boot or capacity work, and every PR labelled perf.
 
 ## Verifying
 
@@ -49,4 +50,6 @@ Read the matching skill in `.agents/skills/` before you start:
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or PR. Fill in the PR template (`.github/pull_request_template.md`).
 - Diagnosing a user's broken server: follow [.github/triage/PLAYBOOK.md](.github/triage/PLAYBOOK.md).
 - Never write a bare `@login` in an issue, PR or comment unless you mean to notify that person.
+- A dev's change request blocks merging (Merge Lane fails) until a dev approves the PR or the request is dismissed. Don't merge around it, even with admin rights.
+- PRs labelled `outside-contributor` come from people without write access. Never add `reviewed` to them, enable auto-merge on them or merge them; the coordinator reviews them.
 - Commits are authored by the human you work for. Never add co-author lines, "Generated with" lines or any other agent or model attribution to commits, PRs, issues or comments.

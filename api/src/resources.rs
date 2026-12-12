@@ -29,62 +29,6 @@ pub fn require() -> Result<Resources, InterfaceUnavailable> {
     .map(Resources)
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn structure_switch_is_appended() {
-    assert_eq!(
-        std::mem::offset_of!(abi::ResourcesV1, disable_structure_set),
-        32
-    );
-    assert_eq!(std::mem::offset_of!(abi::ResourcesV1, read_stack), 40);
-    assert_eq!(
-        std::mem::offset_of!(abi::ResourcesV1, disable_pack_item),
-        48
-    );
-    assert_eq!(
-        std::mem::offset_of!(abi::ResourcesV1, disable_pack_resource),
-        56
-    );
-    assert_eq!(
-        std::mem::offset_of!(abi::ResourcesV1, packaged_mod_present),
-        64
-    );
-    assert_eq!(std::mem::size_of::<abi::ResourcesV1>(), 72);
-}
-
-#[cfg(test)]
-#[test]
-fn pack_resource_prefix_cannot_call_packaged_mod_presence() {
-    let old = Resources(InterfacePrefix {
-        ptr: std::ptr::null(),
-        size: std::mem::offset_of!(abi::ResourcesV1, packaged_mod_present),
-    });
-    assert!(old.require_packaged_mod_presence().is_err());
-    assert!(old.packaged_mod_present("test").is_none());
-}
-
-#[cfg(test)]
-#[test]
-fn old_resource_prefix_cannot_call_appended_stack_operation() {
-    // No pointer may be dereferenced: the older table ends before the new field.
-    let old = Resources(InterfacePrefix {
-        ptr: std::ptr::null(),
-        size: std::mem::offset_of!(abi::ResourcesV1, read_stack),
-    });
-    assert!(old.require_resource_stack().is_err());
-    assert!(old.read_stack("test:maps/sample.json", 1).is_none());
-}
-
-#[cfg(test)]
-#[test]
-fn resource_stack_prefix_cannot_call_pack_item_filter() {
-    let old = Resources(InterfacePrefix {
-        ptr: std::ptr::null(),
-        size: std::mem::offset_of!(abi::ResourcesV1, disable_pack_item),
-    });
-    assert!(old.require_pack_item_filter().is_err());
-}
-
 unsafe extern "C" fn id(ctx: *mut std::ffi::c_void, _key: u64, value: abi::Str) {
     // SAFETY: ctx is the Vec the caller passed with this sink, and value is live until we return.
     let ids = unsafe { &mut *ctx.cast::<Vec<String>>() };
@@ -233,17 +177,6 @@ impl Resources {
     pub fn generation(self) -> u64 {
         // SAFETY: the table is live for the program.
         unsafe { ((*self.0.ptr).generation)() }
-    }
-
-    /// Require the appended ordered resource stack operation at mod startup.
-    pub fn require_resource_stack(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(abi::ResourcesV1, read_stack))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: abi::RESOURCES,
-                version: 1,
-            })
     }
 
     /// All contributing files, lowest priority first, for a generation

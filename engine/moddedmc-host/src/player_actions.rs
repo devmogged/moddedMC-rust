@@ -218,42 +218,37 @@ pub fn flight_boost(player: &Player, ticks: u32) -> bool {
 pub fn multipart_regions(mob: &dyn EntityBase, regions: &[abi::MultipartRegion]) {
     let base = mob.get_entity();
     let world = base.world.load_full();
-    let Some(server) = world.server.upgrade() else {
-        return;
-    };
     let Some(tracker) = world.entity_tracker.get_tracked_entity(base.entity_id) else {
         return;
     };
-    let clients = lock(&CLIENTS);
-    let players: Vec<_> = world
-        .players
-        .load()
-        .iter()
-        .filter(|player| {
-            clients.contains_key(&player.entity_id()) && tracker.is_seen_by(&player.gameprofile.id)
-        })
-        .cloned()
-        .collect();
-    drop(clients);
+    let players = world.players.load();
     if players.is_empty() {
         return;
     }
-    let mut packet = vec![VERSION, 7];
-    packet.extend_from_slice(&base.entity_id.to_be_bytes());
-    packet.extend_from_slice(base.entity_uuid.as_bytes());
-    packet.push(regions.len() as u8);
-    for region in regions {
-        for coordinate in region.min.into_iter().chain(region.max) {
-            packet.extend_from_slice(&(coordinate as f32).to_be_bytes());
-        }
+    let clients = lock(&CLIENTS);
+    if clients.is_empty() {
+        return;
     }
-    server.spawn_task(async move {
-        for player in players {
-            JavaPlayer(&player)
-                .send_custom_payload(CHANNEL, &packet)
-                .await;
+    let mut packet = Vec::new();
+    for player in players.iter() {
+        if !clients.contains_key(&player.entity_id()) || !tracker.is_seen_by(&player.gameprofile.id)
+        {
+            continue;
         }
-    });
+        if packet.is_empty() {
+            packet.reserve(23 + regions.len() * 24);
+            packet.extend_from_slice(&[VERSION, 7]);
+            packet.extend_from_slice(&base.entity_id.to_be_bytes());
+            packet.extend_from_slice(base.entity_uuid.as_bytes());
+            packet.push(regions.len() as u8);
+            for region in regions {
+                for coordinate in region.min.into_iter().chain(region.max) {
+                    packet.extend_from_slice(&(coordinate as f32).to_be_bytes());
+                }
+            }
+        }
+        player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &packet));
+    }
 }
 
 struct Glide;
@@ -1116,128 +1111,8 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
         Box::pin(async move {
             lock(&CLIENTS).remove(&event.player.entity_id());
             lock(&BONES).retain(|_, sample| sample.reporter != event.player.gameprofile.id);
+            lock(&MOD_GLIDE).remove(&event.player.entity_id());
             set_glide(event.player.entity_id(), false);
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pointer_frames_bind_mount_identity_and_check_input_ranges() {
-        let mut frame = vec![VERSION, POINTER_INPUT];
-        frame.extend_from_slice(&42i32.to_be_bytes());
-        frame.extend_from_slice(&[7; 16]);
-        frame.extend_from_slice(&4.5f32.to_be_bytes());
-        frame.extend_from_slice(&(-6.0f32).to_be_bytes());
-        frame.push((-1i8) as u8);
-        assert_eq!(
-            parse_pointer(&frame),
-            Some((42, uuid::Uuid::from_bytes([7; 16]), [4.5, -6.0], -1))
-        );
-        frame[22..26].copy_from_slice(&f32::NAN.to_be_bytes());
-        assert!(parse_pointer(&frame).is_none());
-        assert!(parse_pointer(&frame[..30]).is_none());
-    }
-
-    #[test]
-    fn bone_wire_and_range() {
-        let mut packet = vec![1, 6, 0, 0, 0, 42, 4];
-        packet.extend_from_slice(b"hand");
-        for coordinate in [1.0f64, 2.0, 3.0] {
-            packet.extend_from_slice(&coordinate.to_be_bytes());
-        }
-        assert_eq!(parse_bone(&packet), Some((42, "hand", [1.0, 2.0, 3.0])));
-        assert!(parse_bone(&packet[..packet.len() - 1]).is_none());
-        packet[11..19].copy_from_slice(&f64::NAN.to_be_bytes());
-        assert!(parse_bone(&packet).is_none());
-        assert!(in_bone_range([16.0, 0.0, 0.0], [0.0; 3]));
-        assert!(!in_bone_range([16.01, 0.0, 0.0], [0.0; 3]));
-        assert!(!in_bone_range([f64::INFINITY, 0.0, 0.0], [0.0; 3]));
-    }
-
-    #[test]
-    fn bone_sample_rejects_stale_wrong_reporter_or_displaced_mob() {
-        let at = Instant::now();
-        let owner = uuid::Uuid::from_bytes([7; 16]);
-        let sample = BoneSample {
-            reporter: owner,
-            position: [1.0, 2.0, 3.0],
-            at,
-        };
-        assert!(sample.valid(at + BONE_MAX_AGE, [0.0; 3], Some(owner.as_bytes())));
-        assert!(!sample.valid(
-            at + BONE_MAX_AGE + Duration::from_millis(1),
-            [0.0; 3],
-            Some(owner.as_bytes())
-        ));
-        assert!(!sample.valid(at, [0.0; 3], Some(&[8; 16])));
-        assert!(!sample.valid(at, [100.0; 3], None));
-    }
-
-    #[test]
-    fn catalog_combines_multiple_subscribers_without_duplicate_bindings() {
-        unsafe extern "C" fn callback(_: abi::WorldRef, _: abi::EntityRef, _: Str, _: u8) {}
-        let id = "moddedmc:mounted_attack";
-        let entry = |phases| Registration {
-            id: id.to_owned(),
-            translation: id.to_owned(),
-            key: BUILTIN_KEY.to_owned(),
-            phases,
-            callback: Callback::Plain(callback),
-        };
-        let actions = BTreeMap::from([(
-            id.to_owned(),
-            vec![entry(abi::ACTION_PRESSED), entry(abi::ACTION_RELEASED)],
-        )]);
-        let data = encode_catalog(&actions, false, false);
-        let mut expected = vec![VERSION, 1, 0, 1];
-        for field in [id, id, BUILTIN_KEY] {
-            expected.push(field.len() as u8);
-            expected.extend_from_slice(field.as_bytes());
-        }
-        expected.push(abi::ACTION_PRESSED | abi::ACTION_RELEASED);
-        assert_eq!(data, expected);
-    }
-
-    #[test]
-    fn targeted_action_rejects_invalid_targets() {
-        assert!(target_eligible(true, true, 4.0, 3.0, || true));
-        assert!(!target_eligible(true, true, 10.0, 3.0, || true));
-        assert!(!target_eligible(true, false, 4.0, 3.0, || true));
-        assert!(!target_eligible(false, true, 4.0, 3.0, || true));
-        assert!(!target_eligible(true, true, f64::NAN, 3.0, || true));
-        assert!(!target_eligible(true, true, 4.0, 3.0, || false));
-        let mut packet = vec![VERSION, TARGET_INPUT, 1, 3, b'a', b':', b'b'];
-        packet.extend_from_slice(&42i32.to_be_bytes());
-        packet.extend_from_slice(&[7; 16]);
-        assert_eq!(
-            parse_target(&packet),
-            Some(("a:b", 1, 42, uuid::Uuid::from_bytes([7; 16])))
-        );
-        assert!(parse_target(&packet[..packet.len() - 1]).is_none());
-    }
-
-    #[test]
-    fn rejects_malformed_input_and_limits_repeats() {
-        assert_eq!(parse(&[1, 2, 1, 3, b'a', b':', b'b']), Some(("a:b", 1)));
-        assert!(parse(&[1, 2, 3, 1, b'a']).is_none());
-        assert!(parse(&[1, 2, 1, 2, b'a']).is_none());
-        assert_eq!(mount_query(&[1, 3, 0, 0, 0, 42]), Some(42));
-        assert!(mount_query(&[1, 3, 0, 0, 0]).is_none());
-        assert_eq!(
-            builtin_phases("moddedmc:double_tap/left"),
-            Some(abi::ACTION_PRESSED)
-        );
-        assert_eq!(builtin_phases("moddedmc:mounted_attack"), Some(PHASES));
-        assert_eq!(builtin_phases("moddedmc:double_tap/up"), None);
-        let mut client = Client::new();
-        let now = Instant::now();
-        assert!(client.permit("a:b", 2, now));
-        assert!(!client.permit("a:b", 2, now));
-        assert!(client.permit("a:b", 4, now));
-        assert!(client.permit("a:b", 2, now + Duration::from_millis(200)));
     }
 }

@@ -100,12 +100,34 @@ pub(super) fn register(
     physics.set(registry, RUG, 0.2, 0.2, false, "minecraft:grass_block")
 }
 
+fn bale_states(content: Content) -> &'static [u32] {
+    static STATES: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+    STATES.get_or_init(|| {
+        const SELECTORS: [&str; 9] = [
+            "farmersdelight:straw_bale[axis=y]",
+            "farmersdelight:straw_bale[axis=x]",
+            "farmersdelight:straw_bale[axis=z]",
+            "farmersdelight:rice_bale[facing=up]",
+            "farmersdelight:rice_bale[facing=down]",
+            "farmersdelight:rice_bale[facing=north]",
+            "farmersdelight:rice_bale[facing=south]",
+            "farmersdelight:rice_bale[facing=west]",
+            "farmersdelight:rice_bale[facing=east]",
+        ];
+        SELECTORS.iter().filter_map(|s| content.state(s)).collect()
+    })
+}
+
 pub(super) fn update_signal_smoke(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Some(content) = crate::CONTENT.get() else {
         return;
     };
+    let bales = bale_states(*content);
     for event in events {
-        if event.reason == content::UNLOADED {
+        if event.reason == content::UNLOADED || !bales.contains(&event.state) {
             continue;
         }
         let above = Pos {
@@ -114,11 +136,7 @@ pub(super) fn update_signal_smoke(world: World<'_>, events: &[ContentEvent]) {
         };
         let mut states = [content::UNLOADED_STATE; 2];
         world.read(&[event.position, above], &mut states);
-        if states[0] != event.state
-            || !content
-                .describe_state(states[0])
-                .is_some_and(|base| matches!(base.split('[').next(), Some(RICE | STRAW)))
-        {
+        if states[0] != event.state {
             continue;
         }
         let Some(campfire) = content.describe_state(states[1]) else {

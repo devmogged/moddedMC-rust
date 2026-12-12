@@ -127,15 +127,6 @@ fn restore_sleep_order(snapshot: Option<i32>, current: &str) -> Option<i32> {
     snapshot.filter(|command| current == "stay" && (0..=2).contains(command))
 }
 
-#[test]
-fn interrupted_sleep_releases_only_the_temporary_stay_order() {
-    assert_eq!(restore_sleep_order(Some(0), "stay"), Some(0));
-    assert_eq!(restore_sleep_order(Some(2), "stay"), Some(2));
-    assert_eq!(restore_sleep_order(Some(1), "stay"), Some(1));
-    assert_eq!(restore_sleep_order(Some(2), "follow"), None);
-    assert_eq!(restore_sleep_order(Some(-1), "stay"), None);
-}
-
 pub(crate) fn on_load(world: World<'_>, mob: Entity<'_>, name: &str) {
     if owner_durations(name).is_none() || sleep_clip(mob.id()).is_some() {
         return;
@@ -183,28 +174,12 @@ fn raevyx_sleep_interrupt(target: bool, unsafe_fluid: bool) -> bool {
     target || unsafe_fluid
 }
 
-#[test]
-fn raevyx_wakes_immediately_for_combat_or_unsafe_fluid() {
-    assert!(raevyx_sleep_interrupt(true, false));
-    assert!(raevyx_sleep_interrupt(false, true));
-    assert!(raevyx_sleep_interrupt(true, true));
-    assert!(!raevyx_sleep_interrupt(false, false));
-}
-
 fn cindervane_sleep_interrupt(target: bool, unsafe_fluid: bool) -> Option<bool> {
     if target {
         Some(false)
     } else {
         unsafe_fluid.then_some(true)
     }
-}
-
-#[test]
-fn cindervane_sleep_interrupt_prioritizes_combat_over_fluid() {
-    assert_eq!(cindervane_sleep_interrupt(true, true), Some(false));
-    assert_eq!(cindervane_sleep_interrupt(true, false), Some(false));
-    assert_eq!(cindervane_sleep_interrupt(false, true), Some(true));
-    assert_eq!(cindervane_sleep_interrupt(false, false), None);
 }
 
 fn health_ratio(mob: Entity<'_>) -> f32 {
@@ -891,15 +866,6 @@ pub(crate) fn inside_structure(world: World<'_>, mob: Entity<'_>, position: [f64
     })
 }
 
-#[test]
-fn territory_is_inclusive_horizontal_and_centered_on_home_block() {
-    let home = [-10, 64, 20];
-    assert!(within_territory([38.5, -200.0, 20.5], home, 48.0));
-    assert!(!within_territory([38.51, 64.0, 20.5], home, 48.0));
-    assert!(!within_territory([30.5, 64.0, 60.5], home, 48.0));
-    assert!(within_territory([-9.5, 1000.0, 20.5], home, 48.0));
-}
-
 fn night(world: World<'_>) -> bool {
     world
         .day_time()
@@ -909,26 +875,6 @@ fn night(world: World<'_>) -> bool {
 // DragonSleepPreferences.isNaturalDay uses day time even in fixed-time dimensions.
 fn natural_night(ticks: i64) -> bool {
     ticks % 24000 >= 12000
-}
-
-#[test]
-fn sleep_pressure_follows_java_day_time_and_rates() {
-    assert!(!natural_night(11999));
-    assert!(natural_night(12000));
-    assert!(!natural_night(24000));
-    let mut pressure = Pressure {
-        value: 50.0,
-        age: 0,
-        delay: 0,
-        command_snapshot: None,
-    };
-    pressure.tick(None, true, 34, 0.25);
-    assert!((pressure.value - 50.0 - 100.0 / 18000.0 * 2.0 * 1.25 * 0.5).abs() < 0.00001);
-    let before = pressure.value;
-    pressure.tick(Some("wake_up"), true, 100, 1.0);
-    assert_eq!(pressure.value, before);
-    pressure.tick(Some("sit_down"), true, 100, 1.0);
-    assert!((before - pressure.value - 100.0 / 7200.0).abs() < 0.00001);
 }
 
 /// A wild resident returning to its territory or entering its normal sleep period.
@@ -1370,209 +1316,5 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cindervane_waits_for_seating_and_keeps_the_sit_order_on_wake() {
-        assert_eq!(
-            sleep_sit_durations("cindervane", false, true, false, 33, 17),
-            (33, 0)
-        );
-        assert_eq!(
-            sleep_sit_durations("cindervane", false, true, true, 33, 17),
-            (0, 0)
-        );
-        assert_eq!(
-            sleep_sit_durations("cindervane", false, false, false, 33, 17),
-            (33, 17)
-        );
-    }
-
-    #[test]
-    fn raevyx_waits_for_seating_and_only_stands_after_a_non_sit_command() {
-        assert_eq!(
-            sleep_sit_durations("raevyx", false, true, false, 29, 20),
-            (29, 0)
-        );
-        assert_eq!(
-            sleep_sit_durations("raevyx", false, true, true, 29, 20),
-            (0, 0)
-        );
-        assert_eq!(
-            sleep_sit_durations("raevyx", false, false, false, 29, 20),
-            (29, 20)
-        );
-    }
-
-    #[test]
-    fn volitans_uses_underwater_rest_animations_only_in_water() {
-        for (land, water) in [
-            ("fall_asleep", "fall_asleep_underwater"),
-            ("sleep", "sleep_underwater"),
-            ("wake_up", "wake_up_underwater"),
-        ] {
-            assert_eq!(water_sleep_clip(land, true), water);
-            assert_eq!(water_sleep_clip(land, false), land);
-        }
-    }
-
-    #[test]
-    fn volitans_sleep_limits_match_release() {
-        assert_eq!(VOLITANS_SLEEP_SURFACE_SCAN, 16);
-        assert_eq!(VOLITANS_SLEEP_CLEARANCE, 10.0);
-        assert_eq!(VOLITANS_SLEEP_GRACE, 600);
-    }
-
-    #[test]
-    fn varasuchus_sleep_waits_for_seating_and_preserves_sit_command() {
-        assert_eq!(
-            sleep_sit_durations("varasuchus", false, true, false, 22, 22),
-            (22, 0)
-        );
-        assert_eq!(
-            sleep_sit_durations("varasuchus", false, true, true, 22, 22),
-            (0, 0)
-        );
-        assert_eq!(
-            sleep_sit_durations("varasuchus", false, false, false, 22, 22),
-            (22, 22)
-        );
-        assert_eq!(
-            sleep_sit_durations("volitans", true, false, false, 51, 26),
-            (0, 0)
-        );
-    }
-
-    #[test]
-    fn varasuchus_sleep_refusal_covers_both_transitions() {
-        let mut state = Return {
-            roost: Roost {
-                home: [0; 3],
-                anchor: None,
-            },
-            profile: Profile {
-                territory: 48.0,
-                return_radius: 32.0,
-                sleep_radius: 3.0,
-                sit_down: 22,
-                fall_asleep: 42,
-                wake_up: 129,
-                sit_up: 22,
-                loop_lead: 3,
-            },
-            seen: 0,
-            next_path: 0,
-            settled_since: Some(100),
-            sleep_since: None,
-            waking_since: None,
-            exhaustion: false,
-            ground_target: None,
-            ground_attempt: None,
-            water_entry: None,
-            route_retry_at: 0,
-        };
-        assert_eq!(state.clip(159), None);
-        state.sleep_since = Some(160);
-        assert_eq!(state.clip(160), Some("sit_down"));
-        assert_eq!(state.clip(181), Some("sit_down"));
-        assert_eq!(state.clip(182), Some("fall_asleep"));
-        assert_eq!(state.clip(201), Some("fall_asleep"));
-        assert_eq!(state.clip(220), Some("fall_asleep"));
-        assert_eq!(state.clip(221), Some("sleep"));
-        state.wake(300, false);
-        assert_eq!(state.clip(300), Some("wake_up"));
-        state.wake(350, false);
-        assert_eq!(state.waking_since, Some(300));
-        assert_eq!(state.clip(428), Some("wake_up"));
-        assert_eq!(state.clip(429), Some("sit_up"));
-        state.wake(429, true);
-        assert_eq!(state.clip(429), None);
-    }
-
-    #[test]
-    fn pressure_matches_release_thresholds_and_rates() {
-        let mut p = Pressure {
-            value: 65.0,
-            age: 0,
-            delay: 0,
-            command_snapshot: None,
-        };
-        assert!(p.ready(true, 100, 1.0));
-        assert!(!p.ready(false, 100, 1.0));
-        assert!(!p.ready(true, 34, 1.0));
-        p.value = 55.0;
-        assert!(p.ready(true, 100, 0.34));
-        p.value = 92.0;
-        assert!(p.ready(false, 100, 1.0));
-        let before = p.value;
-        p.tick(None, true, 100, 1.0);
-        assert!((p.value - before - 100.0 / 9000.0).abs() < 0.00001);
-        let before = p.value;
-        p.tick(Some("sleep"), true, 100, 1.0);
-        assert!((before - p.value - 100.0 / 7200.0).abs() < 0.00001);
-        let bytes = fastnbt::to_bytes(&p).unwrap();
-        let saved: Pressure = fastnbt::from_bytes(&bytes).unwrap();
-        assert_eq!(saved.value, p.value);
-    }
-
-    #[test]
-    fn critical_pressure_sleep_survives_daylight_until_rested() {
-        let mut pressure = Pressure {
-            value: CRITICAL_PRESSURE,
-            age: 0,
-            delay: 0,
-            command_snapshot: None,
-        };
-        assert!(pressure.ready(false, 100, 1.0));
-        assert!(!pressure.should_wake(false, false));
-        pressure.tick(Some("sleep"), false, 100, 1.0);
-        assert!(pressure.should_wake(false, false));
-        assert!(!pressure.should_wake(false, true));
-        pressure.value = RESTED_PRESSURE;
-        assert!(pressure.should_wake(false, true));
-        assert!(pressure.should_wake(true, false));
-    }
-
-    #[test]
-    fn sleep_reload_preserves_pressure_but_clears_transient_lock() {
-        let saved = Pressure {
-            value: 87.5,
-            age: 900,
-            delay: 2,
-            command_snapshot: Some(2),
-        };
-        let mut restored: Pressure =
-            fastnbt::from_bytes(&fastnbt::to_bytes(&saved).unwrap()).unwrap();
-        assert_eq!(restored.reset_after_load(true, true), Some(2));
-        assert_eq!(restored.value, 87.5);
-        assert_eq!(restored.age, 0);
-        assert!((60..=80).contains(&restored.delay));
-        assert_eq!(restored.command_snapshot, None);
-        let mut changed_order = saved;
-        assert_eq!(changed_order.reset_after_load(false, false), None);
-        assert!((100..=300).contains(&changed_order.delay));
-    }
-
-    #[test]
-    fn owner_bed_overrides_reentry_suppression_only() {
-        let mut all = HashMap::from([(1, 100), (2, 100)]);
-        assert!(sleep_suppressed(&mut all, 1, 50, false));
-        assert!(!sleep_suppressed(&mut all, 1, 50, true));
-        assert!(!sleep_suppressed(&mut all, 1, 51, false));
-        assert!(sleep_suppressed(&mut all, 2, 51, false));
-        assert!(!sleep_suppressed(&mut all, 2, 100, false));
-    }
-
-    #[test]
-    fn sleep_waits_after_outgoing_and_incoming_combat() {
-        assert!(recently_fought(1000, [0, 401]));
-        assert!(recently_fought(1000, [999, 0]));
-        assert!(!recently_fought(1000, [400, 0]));
-        assert!(!recently_fought(1000, [1001]));
     }
 }

@@ -310,7 +310,7 @@ impl RopePulley {
                 return false;
             };
             if kinetics
-                .positions(|kind| matches!(kind, Kind::Elevator(_)))
+                .positions_of(crate::kinetics::KindBucket::Elevator)
                 .into_iter()
                 .any(|other| {
                     kinetics
@@ -498,6 +498,7 @@ impl RopePulley {
     }
 
     pub fn clear_displays(&mut self, world: World<'_>) {
+        self.data.blocks.clear_break_progress(world);
         self.displays.clear(world);
         if let Some(displays) = BLOCK_DISPLAYS.get() {
             for id in self.cable_displays.iter_mut() {
@@ -838,7 +839,10 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
             pulley.data.blocks.drop_contents(world, pos, |item| item);
         }
     }
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::Pulley(_) | Kind::Elevator(_))) {
+    for pos in kinetics.positions_of_two(
+        crate::kinetics::KindBucket::Pulley,
+        crate::kinetics::KindBucket::Elevator,
+    ) {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };

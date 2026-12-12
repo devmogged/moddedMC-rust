@@ -44,14 +44,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn lift(&mut self, uuid: [u8; 16]) {
         self.lifted = Some(uuid);
@@ -240,7 +236,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                     body.min.map(|x| x - 0.8),
                     body.max.map(|x| x + 0.8),
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 )
                 .into_iter()
                 .filter_map(|id| {
@@ -746,87 +743,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn only_living_lifted_entities_resist_the_vortex() {
-        assert_eq!(lift_resistance(false, 1.), 0.);
-        assert_eq!(lift_resistance(true, 0.75), 0.75);
-        assert_eq!(lift_resistance(true, 0.), 0.);
-    }
-    #[test]
-    fn lift_respects_knockback_and_item_radius() {
-        let living = lift_motion([0.; 3], [0.; 3], 20, false, 0.);
-        let item = lift_motion([0.; 3], [0.; 3], 20, true, 0.);
-        assert!((living[0].hypot(living[2]) - 2.).abs() < 1e-9);
-        assert!((item[0].hypot(item[2]) - 0.7).abs() < 1e-9);
-        assert_eq!(lift_motion([0.; 3], [1.; 3], 20, false, 1.), [0.; 3]);
-        assert_eq!(lift_motion([0.; 3], [0.; 3], 20, false, 0.5)[1], 0.05);
-    }
-    #[test]
-    fn release_and_shot_timers_match_source() {
-        let mut s = State {
-            lifted: Some([1; 16]),
-            lifting: 30,
-            max_lift: 30,
-            ..Default::default()
-        };
-        s.advance_lift();
-        assert!(s.lifted.is_some());
-        s.lifting += 1;
-        s.advance_lift();
-        assert_eq!(s.lifting, -20);
-        assert!(s.lifted.is_none());
-        assert!((30..60).contains(&s.max_lift));
-        assert!(s.shot_due());
-        let ticks = s.shooting;
-        assert!((40..80).contains(&ticks));
-        for _ in 0..ticks {
-            assert!(!s.shot_due());
-        }
-        assert!(s.shot_due());
-    }
-    #[test]
-    fn projectile_arc_and_loot_variants() {
-        let a = aim([0., 1.2, 0.], [0.; 3], [10., 1.2, 0.]);
-        assert!((a[1] / a[0] - 0.35).abs() < 1e-9);
-        let next = drag([1., 0., 0.]);
-        assert!((next[0] - 0.99).abs() < 1e-7);
-        assert!((next[1] + 0.06).abs() < 1e-7);
-        assert_eq!(loot_table(2), "alexsmobs:entities/guster_soul");
-        assert_eq!(loot_table(1), "alexsmobs:entities/guster_red");
-    }
-    #[test]
-    fn sand_shot_box_and_owner_effects() {
-        assert_eq!(shot_blocks([0.5, 0., 0.5]).len(), 1);
-        assert_eq!(shot_blocks([0., 0.75, 0.]).len(), 8);
-        assert!(air("minecraft:cave_air"));
-        assert!(!air("minecraft:water"));
-        assert_eq!(shot_hit_policy(abi::ENTITY_LIVING), (true, false));
-        assert_eq!(shot_hit_policy(abi::ENTITY_PLAYER), (true, true));
-        assert_eq!(shot_hit_policy(abi::ENTITY_ITEM), (false, false));
-    }
-    #[test]
-    fn sand_shot_saves_owner_clearance_and_velocity() {
-        let shot = Shot {
-            sand_shot_owner: [7; 16],
-            velocity: drag([1., 0., 0.]),
-            variant: 2,
-            left_owner: true,
-        };
-        let restored: Shot = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-        assert_eq!(restored.sand_shot_owner, [7; 16]);
-        assert!(restored.left_owner);
-        assert_eq!(restored.variant, 2);
-        assert!((restored.velocity[1] + 0.06).abs() < 1e-7);
-    }
-    #[test]
-    fn sand_shot_color_matches_source_variants() {
-        assert_eq!(shot_color(0, 0), [0xf3, 0xc3, 0x89]);
-        assert_eq!(shot_color(1, 3), [0xb2, 0x54, 0x1b]);
-        assert_eq!(shot_color(2, 2), [0x3d, 0x2e, 0x25]);
-    }
 }

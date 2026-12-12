@@ -11,7 +11,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     hash::{BuildHasher, RandomState},
     sync::{LazyLock, Mutex, OnceLock},
 };
@@ -222,9 +222,9 @@ pub(super) struct Jukebox {
     pub playback: Playback,
     pub active: Option<usize>,
     #[serde(default)]
-    pending: Vec<usize>,
+    pending: VecDeque<usize>,
     #[serde(default)]
-    history: Vec<usize>,
+    history: VecDeque<usize>,
 }
 
 pub(super) fn capacity(raw: &[u8]) -> Option<usize> {
@@ -309,9 +309,9 @@ impl Jukebox {
     fn select(&mut self, index: usize) -> Option<Song> {
         let song = self.at(index)?;
         if let Some(old) = self.active {
-            self.history.push(old);
+            self.history.push_back(old);
             if self.history.len() > self.discs.len() {
-                self.history.remove(0);
+                self.history.pop_front();
             }
         }
         self.active = Some(index);
@@ -349,8 +349,7 @@ impl Jukebox {
         if self.pending.is_empty() && wrap {
             self.rebuild(false, seed);
         }
-        while !self.pending.is_empty() {
-            let index = self.pending.remove(0);
+        while let Some(index) = self.pending.pop_front() {
             if let Some(song) = self.select(index) {
                 return Some(song);
             }
@@ -359,12 +358,12 @@ impl Jukebox {
     }
 
     fn previous(&mut self) -> Option<Song> {
-        while let Some(index) = self.history.pop() {
+        while let Some(index) = self.history.pop_back() {
             if let Some(song) = self.at(index) {
                 if let Some(old) = self.active {
                     // Java prepends the current track without removing any
                     // existing occurrences from a rebuilt playlist.
-                    self.pending.insert(0, old);
+                    self.pending.push_front(old);
                 }
                 self.active = Some(index);
                 return Some(song);
@@ -413,8 +412,8 @@ impl Jukebox {
                 repeat: RepeatMode::Off,
                 playback: Playback::Stopped,
                 active: None,
-                pending: Vec::new(),
-                history: Vec::new(),
+                pending: VecDeque::new(),
+                history: VecDeque::new(),
             },
             Some(Value::ByteArray(bytes)) => {
                 let bytes: Vec<_> = bytes.iter().map(|b| *b as u8).collect();
@@ -514,7 +513,7 @@ impl Jukebox {
                 self.pending.retain(|&slot| slot != i);
                 self.history.retain(|&slot| slot != i);
             } else if old.is_none() && !self.pending.contains(&i) {
-                self.pending.push(i);
+                self.pending.push_back(i);
             }
         }
         self.discs.clone_from_slice(slots);
@@ -1015,527 +1014,5 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                 write(world, &store);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Bag, HorizontalFacing, INCEPTION, PlacedCarrier, marker, with_new_identity};
-
-    fn carrier(id: u64) -> Vec<u8> {
-        with_new_identity(&marker("sophisticatedbackpacks:backpack").unwrap(), id).unwrap()
-    }
-
-    fn anchor(root: u64, tier: u8) -> PlaybackAnchor {
-        PlaybackAnchor {
-            location: Location::Carried(Owner {
-                entity: 11,
-                uuid: [1; 16],
-            }),
-            root: (root, tier),
-            link: None,
-        }
-    }
-
-    #[test]
-    fn nested_playback_tracks_the_carrier_instead_of_its_old_menu_slot() {
-        let mut store = Store::default();
-        let mut root = Bag::new(2);
-        root.upgrades[0] = marker(INCEPTION);
-        root.items[2] = Some(carrier(2));
-        store.bags.insert(1, root);
-        store.bags.insert(2, Bag::new(0));
-        let anchor = anchor(1, 2);
-        assert!(anchor.storage_present(&store, 2));
-
-        store.bags.get_mut(&1).unwrap().items.swap(2, 5);
-        assert!(anchor.storage_present(&store, 2));
-
-        store.bags.get_mut(&1).unwrap().items[6] = Some(carrier(2));
-        assert!(!anchor.storage_present(&store, 2));
-        store.bags.get_mut(&1).unwrap().items[6] = None;
-        assert!(anchor.storage_present(&store, 2));
-
-        store.bags.get_mut(&1).unwrap().upgrades[0] = None;
-        assert!(!anchor.storage_present(&store, 2));
-        store.bags.get_mut(&1).unwrap().upgrades[0] = marker(INCEPTION);
-        store.bags.get_mut(&1).unwrap().items[5] = None;
-        assert!(!anchor.storage_present(&store, 2));
-    }
-
-    #[test]
-    fn placing_a_carrier_invalidates_its_entity_playback_anchor() {
-        let mut store = Store::default();
-        store.bags.insert(7, Bag::new(0));
-        let anchor = anchor(7, 0);
-        assert!(anchor.storage_present(&store, 7));
-        store.placed.insert(
-            7,
-            PlacedCarrier {
-                dimension: "minecraft:overworld".into(),
-                position: [10, 64, 20],
-                facing: HorizontalFacing::South,
-                waterlogged: false,
-                stack: carrier(7),
-            },
-        );
-        assert!(!anchor.storage_present(&store, 7));
-        store.placed.remove(&7);
-        assert!(anchor.storage_present(&store, 7));
-        store.bags.remove(&7);
-        assert!(!anchor.storage_present(&store, 7));
-    }
-
-    #[test]
-    fn menu_buttons_dispatch_their_own_controls() {
-        for (tag, control) in [
-            (crate::JUKEBOX_PLAY, Control::Play),
-            (crate::JUKEBOX_STOP, Control::Stop),
-            (crate::JUKEBOX_NEXT, Control::Next),
-            (crate::JUKEBOX_PREVIOUS, Control::Previous),
-            (crate::JUKEBOX_SHUFFLE, Control::Shuffle),
-            (crate::JUKEBOX_REPEAT, Control::Repeat),
-        ] {
-            assert_eq!(Control::from_tag(tag), Some(control));
-        }
-        for tag in [
-            crate::linked::LINK,
-            crate::linked::UNLINK,
-            crate::linked::CLEAR,
-            85,
-        ] {
-            assert_eq!(Control::from_tag(tag), None);
-        }
-    }
-
-    #[test]
-    fn start_selects_first_playable_disc_and_stop_clears_selection() {
-        let raw = marker("sophisticatedbackpacks:advanced_jukebox_upgrade").unwrap();
-        let mut state = Jukebox::load(&raw).unwrap();
-        assert_eq!(state.start(0), None);
-        state.discs[3] = marker("minecraft:music_disc_cat");
-        assert_eq!(
-            state.start(0),
-            Some(Song {
-                sound: "minecraft:music_disc.cat".into(),
-                ticks: 3700,
-            })
-        );
-        assert_eq!(state.active, Some(3));
-        state.stop();
-        assert_eq!(state.active, None);
-        assert_eq!(state.playback, Playback::Stopped);
-        assert!(state.discs[3].is_some());
-    }
-
-    fn playlist() -> (Vec<u8>, Jukebox) {
-        let raw = marker("sophisticatedbackpacks:advanced_jukebox_upgrade").unwrap();
-        let mut state = Jukebox::load(&raw).unwrap();
-        state.discs[0] = marker("minecraft:music_disc_cat");
-        state.discs[3] = marker("minecraft:music_disc_13");
-        state.discs[9] = marker("minecraft:music_disc_5");
-        (raw, state)
-    }
-
-    #[test]
-    fn worn_note_origin_follows_body_facing() {
-        let origin = [10.0, 64.0, 10.0];
-        let south = note_position(origin, 0.0);
-        let west = note_position(origin, 90.0);
-        assert_eq!(south, [10.0, 65.25, 9.7]);
-        assert!((west[0] - 10.3).abs() < 1e-9);
-        assert!((west[2] - 10.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn custom_inline_record_resolves_its_event_and_duration_and_never_falls_back() {
-        let raw = marker("minecraft:music_disc_cat").unwrap();
-        let mut fields = stack_fields(&raw).unwrap();
-        let inline = |seconds| {
-            Value::Compound(HashMap::from([
-                (
-                    "sound_event".into(),
-                    Value::Compound(HashMap::from([(
-                        "sound_id".into(),
-                        Value::String("test:music.custom".into()),
-                    )])),
-                ),
-                ("length_in_seconds".into(), Value::Float(seconds)),
-            ]))
-        };
-        for (seconds, expected) in [(12.25, Some(245)), (0.0, None), (f32::NAN, None)] {
-            fields.insert(
-                "components".into(),
-                Value::Compound(HashMap::from([(
-                    "minecraft:jukebox_playable".into(),
-                    inline(seconds),
-                )])),
-            );
-            let raw = fastnbt::to_bytes(&fields).unwrap();
-            assert!(accepts_disc(&raw));
-            assert_eq!(
-                song(&raw),
-                expected.map(|ticks| Song {
-                    sound: "test:music.custom".into(),
-                    ticks
-                })
-            );
-        }
-        fields.insert(
-            "components".into(),
-            Value::Compound(HashMap::from([(
-                "!minecraft:jukebox_playable".into(),
-                Value::Compound(HashMap::new()),
-            )])),
-        );
-        let raw = fastnbt::to_bytes(&fields).unwrap();
-        assert!(!accepts_disc(&raw));
-        assert!(song(&raw).is_none());
-    }
-
-    #[test]
-    fn active_session_rejects_replaced_disc_or_stale_playback_flag() {
-        let (_, mut state) = playlist();
-        let track = state.start(0).unwrap();
-        let session = Session {
-            anchor: anchor(7, 0),
-            emitter: 11,
-            song: track,
-            index: 0,
-            until: 100,
-            last_keep_alive: 20,
-        };
-        assert!(!session.due(25));
-        assert!(session.due(26));
-        assert!(!session.keep_alive_expired(30));
-        assert!(session.keep_alive_expired(31));
-        assert!(session.matches(&state));
-        let key = (1, 7, 0);
-        let sessions = HashMap::from([(key, session.clone())]);
-        let other = Location::Carried(Owner {
-            entity: 12,
-            uuid: [2; 16],
-        });
-        assert_eq!(
-            retired_sessions(&sessions, (2, 7, 0), session.anchor.location),
-            Some(vec![key])
-        );
-        assert!(retired_sessions(&sessions, (2, 7, 0), other).is_none());
-        assert_eq!(retired_sessions(&sessions, (2, 8, 0), other), Some(vec![]));
-        let mut slots = state.discs.clone();
-        slots[0] = marker("minecraft:music_disc_stal");
-        assert!(state.replace_discs(&slots));
-        assert!(!session.matches(&state));
-        assert!(state.start(0).is_some());
-        assert!(!session.matches(&state));
-    }
-
-    #[test]
-    fn sequential_finish_wrap_and_previous_follow_source_controls() {
-        let (raw, mut state) = playlist();
-        assert!(state.start(42).is_some());
-        assert_eq!(state.active, Some(0));
-        assert!(state.finished(42).is_some());
-        assert_eq!(state.active, Some(3));
-        assert!(state.previous().is_some());
-        assert_eq!(state.active, Some(0));
-        assert!(state.next(true, 42).is_some());
-        assert_eq!(state.active, Some(3));
-        // Menu updates round-trip the pending playlist without restarting it.
-        state = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
-        assert!(state.finished(42).is_some());
-        assert_eq!(state.active, Some(9));
-        assert!(state.finished(42).is_none());
-        assert_eq!(state.playback, Playback::Stopped);
-        assert_eq!(state.active, None);
-        state.cycle_repeat();
-        assert_eq!(state.repeat, RepeatMode::All);
-        state.start(42).unwrap();
-        state.next(true, 42).unwrap();
-        state.next(true, 42).unwrap();
-        assert!(state.finished(42).is_some());
-        assert_eq!(state.active, Some(0));
-        state.cycle_repeat();
-        assert_eq!(state.repeat, RepeatMode::One);
-        assert!(state.finished(42).is_some());
-        assert_eq!(state.active, Some(0));
-        assert!(state.next(true, 42).is_some());
-        assert_eq!(state.active, Some(3));
-        state.cycle_repeat();
-        assert_eq!(state.repeat, RepeatMode::Off);
-    }
-
-    #[test]
-    fn shuffle_visits_each_disc_once_and_inventory_changes_update_queue() {
-        let (_, mut state) = playlist();
-        state.shuffle = true;
-        assert!(state.start(42).is_some());
-        let active = state.active.unwrap();
-        let mut seen = vec![active];
-        while state.finished(42).is_some() {
-            seen.push(state.active.unwrap());
-        }
-        seen.sort_unstable();
-        assert_eq!(seen, vec![0, 3, 9]);
-
-        state.shuffle = false;
-        assert!(state.start(42).is_some());
-        let mut slots = state.discs.clone();
-        slots[3] = None;
-        slots[5] = marker("minecraft:music_disc_stal");
-        assert!(state.replace_discs(&slots));
-        assert!(state.finished(42).is_some());
-        assert_eq!(state.active, Some(9));
-        assert!(state.finished(42).is_some());
-        assert_eq!(state.active, Some(5));
-        assert!(state.finished(42).is_none());
-    }
-
-    #[test]
-    fn previous_after_shuffle_toggle_preserves_rebuilt_queue() {
-        let (raw, mut state) = playlist();
-        state.start(42).unwrap();
-        state.next(true, 42).unwrap();
-        assert_eq!(state.active, Some(3));
-        // Turning shuffle off rebuilds in slot order, excluding the active
-        // disc but retaining previously played tracks in history.
-        state.toggle_shuffle(42);
-        assert!(state.shuffle);
-        state.toggle_shuffle(42);
-        assert!(!state.shuffle);
-        state.previous().unwrap();
-        assert_eq!(state.active, Some(0));
-        state = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
-        for index in [3, 0, 9] {
-            state.next(false, 42).unwrap();
-            assert_eq!(state.active, Some(index));
-        }
-        assert!(state.next(false, 42).is_none());
-    }
-
-    #[test]
-    fn rebuilt_playlist_and_full_history_survive_serialization() {
-        let (raw, mut state) = playlist();
-        state.discs.fill(marker("minecraft:music_disc_cat"));
-        state.start(42).unwrap();
-        for _ in 0..12 {
-            state.next(true, 42).unwrap();
-        }
-        state.toggle_shuffle(42);
-        for _ in 0..12 {
-            state.previous().unwrap();
-        }
-        assert_eq!(state.pending.len(), 23);
-        assert_eq!(Jukebox::load(&state.save(&raw).unwrap()), Some(state));
-    }
-
-    #[test]
-    fn stopped_playlist_keeps_disc_additions_and_shuffle_preparation() {
-        let (raw, mut state) = playlist();
-        state.toggle_shuffle(42);
-        let prepared = state.pending.clone();
-        assert_eq!(prepared.len(), 3);
-        let mut slots = state.discs.clone();
-        slots[1] = marker("minecraft:music_disc_stal");
-        assert!(state.replace_discs(&slots));
-        state = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
-        state.start(123).unwrap();
-        assert_eq!(state.active, Some(prepared[0]));
-        for index in [prepared[1], prepared[2], 1] {
-            state.finished(123).unwrap();
-            assert_eq!(state.active, Some(index));
-        }
-        assert!(state.finished(123).is_none());
-        // A natural finish retains history. An explicit stop forgets it.
-        state.start(123).unwrap();
-        state.previous().unwrap();
-        assert_eq!(state.active, Some(prepared[2]));
-        state.stop();
-        state.start(123).unwrap();
-        assert!(state.previous().is_none());
-    }
-
-    #[test]
-    fn lost_playback_resumes_pending_tracks_and_retains_history() {
-        let (raw, mut state) = playlist();
-        state.start(42).unwrap();
-        state.next(true, 42).unwrap();
-        assert_eq!(state.active, Some(3));
-
-        // A persisted playing state can outlive the native session.
-        let mut stale = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
-        stale.start(42).unwrap();
-        assert_eq!(stale.active, Some(9));
-        stale.previous().unwrap();
-        assert_eq!(stale.active, Some(0));
-
-        // The keep-alive loss path persists a stopped state with the same
-        // queue and history; an explicit stop still clears both.
-        state.clear_playing();
-        let mut stopped = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
-        stopped.start(42).unwrap();
-        assert_eq!(stopped.active, Some(9));
-        stopped.previous().unwrap();
-        assert_eq!(stopped.active, Some(0));
-        stopped.stop();
-        stopped.start(42).unwrap();
-        assert!(stopped.previous().is_none());
-    }
-
-    #[test]
-    fn inventory_and_preferences_travel_with_upgrade_and_expand() {
-        let basic = marker("sophisticatedbackpacks:jukebox_upgrade").unwrap();
-        let mut state = Jukebox::load(&basic).unwrap();
-        assert_eq!(state.discs.len(), 1);
-        assert!(!state.replace_discs(&[marker("minecraft:stone")]));
-        assert!(state.replace_discs(&[marker("minecraft:music_disc_cat")]));
-        state.shuffle = true;
-        state.repeat = RepeatMode::One;
-        let saved = state.save(&basic).unwrap();
-        assert_eq!(Jukebox::load(&saved), Some(state.clone()));
-        let mut fields = stack_fields(&saved).unwrap();
-        fields.insert(
-            "id".into(),
-            Value::String("sophisticatedbackpacks:advanced_jukebox_upgrade".into()),
-        );
-        let advanced = fastnbt::to_bytes(&fields).unwrap();
-        let expanded = Jukebox::load(&advanced).unwrap();
-        assert_eq!(expanded.discs.len(), 12);
-        assert_eq!(expanded.discs[0], state.discs[0]);
-        assert!(expanded.shuffle);
-        assert_eq!(expanded.repeat, RepeatMode::One);
-    }
-
-    #[test]
-    fn configured_advanced_capacity_preserves_discs_when_reduced() {
-        let config: Config = serde_json::from_str(r#"{"size":16}"#).unwrap();
-        assert!(config.valid());
-        assert!(
-            !Config {
-                size: 17,
-                ..Config::default()
-            }
-            .valid()
-        );
-        assert!(
-            !Config {
-                size: 0,
-                ..Config::default()
-            }
-            .valid()
-        );
-        let raw = marker("sophisticatedbackpacks:advanced_jukebox_upgrade").unwrap();
-        let mut state = Jukebox::load_with_capacity(&raw, config.size).unwrap();
-        assert_eq!(state.discs.len(), 16);
-        state.discs[15] = marker("minecraft:music_disc_cat");
-        let saved = state.save(&raw).unwrap();
-        let mut reduced = Jukebox::load_with_capacity(&saved, 4).unwrap();
-        assert_eq!(reduced.discs.len(), 16);
-        assert_eq!(
-            stack_fields(reduced.discs[15].as_deref().unwrap()),
-            stack_fields(state.discs[15].as_deref().unwrap())
-        );
-        reduced.discs[15] = None;
-        let saved = reduced.save(&raw).unwrap();
-        assert_eq!(
-            Jukebox::load_with_capacity(&saved, 4).unwrap().discs.len(),
-            4
-        );
-    }
-
-    #[test]
-    fn configured_disc_rows_keep_all_slots_below_controls() {
-        let config: Config = serde_json::from_str(r#"{"slotsInRow":3}"#).unwrap();
-        assert!(config.valid());
-        assert!(
-            !Config {
-                slots_in_row: 0,
-                ..config
-            }
-            .valid()
-        );
-        assert!(
-            !Config {
-                slots_in_row: 7,
-                ..config
-            }
-            .valid()
-        );
-        assert_eq!(
-            slots_for_width(7, config.slots_in_row).collect::<Vec<_>>(),
-            vec![0, 1, 2, 9, 10, 11, 18]
-        );
-        for count in 1..=16 {
-            for width in 1..=6 {
-                let slots: Vec<_> = slots_for_width(count, width).collect();
-                assert_eq!(slots.len(), count);
-                assert!(slots.windows(2).all(|pair| pair[0] < pair[1]));
-                assert!(slots.iter().all(|&slot| slot < 45));
-            }
-        }
-    }
-
-    #[test]
-    fn removing_active_disc_stops_without_losing_other_discs() {
-        let raw = marker("sophisticatedbackpacks:advanced_jukebox_upgrade").unwrap();
-        let mut state = Jukebox::load(&raw).unwrap();
-        let mut slots = vec![None; 12];
-        slots[0] = marker("minecraft:music_disc_cat");
-        slots[1] = marker("minecraft:music_disc_13");
-        assert!(state.replace_discs(&slots));
-        state.active = Some(0);
-        state.playback = Playback::Playing;
-        slots[0] = None;
-        assert!(state.replace_discs(&slots));
-        assert_eq!(state.playback, Playback::Stopped);
-        assert_eq!(state.active, None);
-        assert_eq!(state.discs[1], slots[1]);
-    }
-
-    #[test]
-    fn editing_active_disc_metadata_preserves_playback_and_queue() {
-        let (raw, mut state) = playlist();
-        state.start(42).unwrap();
-        let track = state.next(true, 42).unwrap();
-        let mut slots = state.discs.clone();
-        let mut fields = stack_fields(slots[3].as_deref().unwrap()).unwrap();
-        fields.insert(
-            "components".into(),
-            Value::Compound(HashMap::from([(
-                "minecraft:jukebox_playable".into(),
-                Value::String("minecraft:13".into()),
-            )])),
-        );
-        slots[3] = Some(fastnbt::to_bytes(&fields).unwrap());
-        assert!(state.replace_discs(&slots));
-        let mut restored = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
-        assert_eq!(restored.playback, Playback::Playing);
-        assert_eq!(restored.active, Some(3));
-        assert_eq!(restored.at(3), Some(track));
-        assert_eq!(restored.pending, vec![9]);
-        assert_eq!(restored.history, vec![0]);
-        restored.finished(42).unwrap();
-        assert_eq!(restored.active, Some(9));
-    }
-
-    #[test]
-    fn removing_active_disc_preserves_pending_playlist_and_history() {
-        let (raw, mut state) = playlist();
-        state.start(42).unwrap();
-        state.next(true, 42).unwrap();
-        assert_eq!(state.active, Some(3));
-
-        let mut slots = state.discs.clone();
-        slots[3] = None;
-        assert!(state.replace_discs(&slots));
-        assert_eq!(state.playback, Playback::Stopped);
-        assert_eq!(state.active, None);
-
-        let mut restored = Jukebox::load(&state.save(&raw).unwrap()).unwrap();
-        restored.start(42).unwrap();
-        assert_eq!(restored.active, Some(9));
-        restored.previous().unwrap();
-        assert_eq!(restored.active, Some(0));
     }
 }

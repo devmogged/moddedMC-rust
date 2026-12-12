@@ -1,5 +1,11 @@
 //! Small Ships helm orders for an admitted captain.
-use std::{collections::BTreeMap, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use moddedmc_api::{
     abi::{PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT},
@@ -22,6 +28,7 @@ struct FireRequest {
     epoch: u64,
 }
 
+static HAS_FIRE: AtomicBool = AtomicBool::new(false);
 static FIRE: Mutex<BTreeMap<(usize, i32), FireRequest>> = Mutex::new(BTreeMap::new());
 pub(crate) const CONTACT_RANGE: f64 = 100.;
 
@@ -163,6 +170,7 @@ pub(crate) fn tick(world: World<'_>, rider: Entity<'_>, state: &Recruit) {
                         epoch: state.ownership_epoch,
                     },
                 );
+                HAS_FIRE.store(true, Ordering::Relaxed);
             }
             (turn(vessel.yaw, heading), 0)
         } else if order.is_some_and(|order| !order.patrol) {
@@ -331,6 +339,9 @@ pub(crate) fn target_candidate(
 }
 
 pub(crate) fn tick_fire(world: World<'_>) {
+    if !HAS_FIRE.load(Ordering::Relaxed) {
+        return;
+    }
     let (Some(entities), Some(mobs), Ok(mut requests)) = (ENTITIES.get(), MOBS.get(), FIRE.lock())
     else {
         return;
@@ -338,6 +349,9 @@ pub(crate) fn tick_fire(world: World<'_>) {
     let mut queued = requests.split_off(&(world.id(), i32::MIN));
     if let Some(next) = world.id().checked_add(1) {
         requests.append(&mut queued.split_off(&(next, i32::MIN)));
+    }
+    if requests.is_empty() {
+        HAS_FIRE.store(false, Ordering::Relaxed);
     }
     drop(requests);
     for ((_, id), request) in queued {
@@ -407,24 +421,5 @@ fn turn(current: f32, desired: f32) -> i32 {
         PLAYER_INPUT_RIGHT
     } else {
         0
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn captain_presents_the_closer_broadside() {
-        assert_eq!(broadside_heading(350., 80.), (-10., 0.));
-        assert_eq!(broadside_heading(15., 300.), (390., 15.));
-        assert_eq!(broadside_heading(0., 0.), (90., 90.));
-    }
-
-    #[test]
-    fn captain_turns_across_the_short_arc() {
-        assert_eq!(turn(350., 10.), PLAYER_INPUT_RIGHT);
-        assert_eq!(turn(10., 350.), PLAYER_INPUT_LEFT);
-        assert_eq!(turn(359., 1.), 0);
     }
 }

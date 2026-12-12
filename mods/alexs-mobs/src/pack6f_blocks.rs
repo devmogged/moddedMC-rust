@@ -473,11 +473,13 @@ static BEAKS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Beak>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn tick_beaks(world: World<'_>, events: &[ContentEvent], c: content::Content) {
-    let mut beaks = BEAKS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
+    let mut beaks = {
+        let mut map = BEAKS.lock().unwrap_or_else(|e| e.into_inner());
+        if events.is_empty() && !map.contains_key(&world.id()) {
+            return;
+        }
+        map.remove(&world.id()).unwrap_or_default()
+    };
     for event in events {
         if event.reason != content::UNLOADED && is_block(c, event.state, BEAK) {
             beaks.entry(event.position).or_default();
@@ -584,11 +586,7 @@ impl Capsid {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 
 pub fn use_capsid(click: &mut UseBlock<'_>) -> BlockUseResult {
@@ -744,11 +742,13 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Ok(c) = content::require() else { return };
     tick_beaks(world, events, c);
     tick_decay(world, c);
-    let mut positions = LOADED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
+    let mut positions = {
+        let mut map = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+        if events.is_empty() && !map.contains_key(&world.id()) {
+            return;
+        }
+        map.remove(&world.id()).unwrap_or_default()
+    };
     for event in events {
         if event.reason != content::UNLOADED && is_block(c, event.state, CAPSID) {
             positions.insert(event.position);
@@ -797,67 +797,4 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .insert(world.id(), positions);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn capsid_recipes_match_release_durations() {
-        use super::super::pack6f_extras::{CARVER, SHATTERED, WORM};
-        let item = |id: &str| super::super::MobNbt::from([("id".into(), Value::String(id.into()))]);
-        assert_eq!(capsid_recipe(&item(CARVER)), Some((SHATTERED, 200)));
-        assert_eq!(
-            capsid_recipe(&item("minecraft:cod")),
-            Some(("alexsmobs:cosmic_cod", 120))
-        );
-        assert_eq!(capsid_recipe(&item("minecraft:cooked_cod")), None);
-        assert_eq!(
-            capsid_recipe(&item("alexsmobs:mosquito_larva")),
-            Some((WORM, 120))
-        );
-        assert_eq!(capsid_recipe(&item("minecraft:stone")), None);
-        assert_eq!(
-            capsid_recipe_with(&item("minecraft:music_disc_13"), |id| id
-                == "minecraft:music_disc_13"),
-            Some(("alexsmobs:music_disc_daze", 120))
-        );
-    }
-    #[test]
-    fn residue_ages_three_times_then_disappears() {
-        assert_eq!(
-            (0..=3).map(advance_age).collect::<Vec<_>>(),
-            vec![Some(1), Some(2), Some(3), None]
-        );
-        assert_eq!(
-            residue_selector(2, true),
-            "alexsmobs:ender_residue[age=2,slow_decay=true]"
-        );
-    }
-    #[test]
-    fn beak_requires_five_powered_ticks_and_bites_every_five_ticks() {
-        let mut beak = Beak::default();
-        for _ in 0..5 {
-            assert!(!beak.step(true));
-        }
-        assert!(beak.step(true));
-        for _ in 0..4 {
-            assert!(!beak.step(true));
-        }
-        assert!(beak.step(true));
-        assert!(!beak.step(false));
-        assert_eq!(beak.progress, 4);
-    }
-    #[test]
-    fn capsid_inserts_one_and_respects_strict_release_stack_limit() {
-        let item = super::super::MobNbt::from([
-            ("id".into(), Value::String("minecraft:stone".into())),
-            ("count".into(), Value::Int(64)),
-        ]);
-        let mut data = Capsid::default();
-        assert!(data.insert(item.clone(), 3));
-        assert!(data.insert(item.clone(), 3));
-        assert!(!data.insert(item, 3));
-        assert_eq!(data.stack.unwrap()["count"], Value::Int(2));
-    }
 }

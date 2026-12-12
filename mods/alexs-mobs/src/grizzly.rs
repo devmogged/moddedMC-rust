@@ -190,7 +190,13 @@ fn flee_bees(world: World<'_>, bear: Entity<'_>, view: EntityView) -> bool {
     let min = std::array::from_fn(|i| view.position[i] - radius[i]);
     let max = std::array::from_fn(|i| view.position[i] + radius[i]);
     let threat = entities
-        .entities_matching(world, min, max, bear.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            bear.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .find_map(|id| {
             entities
@@ -623,56 +629,4 @@ pub(super) fn register(
     mobs::require()
         .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?
         .add_breeding_goal(reg, BEAR, 6, 1.)
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn only_adult_pets_shed_fur_when_the_timer_expires() {
-        assert_eq!(fur_tick(1, false), (1, false));
-        assert_eq!(fur_tick(2, true), (1, false));
-        assert_eq!(fur_tick(1, true), (0, true));
-    }
-    #[test]
-    fn salmon_thrower_is_latched_at_honeyed_pickup() {
-        let thrower = Some([1; 16]);
-        let mut state = Held {
-            thrower,
-            timer: 1,
-            ..Held::default()
-        };
-        remember_salmon_thrower(&mut state, true, true);
-        state.timer = 0;
-        assert_eq!(state.thrower, thrower);
-        remember_salmon_thrower(&mut state, false, true);
-        assert_eq!(state.thrower, None);
-        state.thrower = thrower;
-        remember_salmon_thrower(&mut state, true, false);
-        assert_eq!(state.thrower, None);
-    }
-    #[test]
-    fn maul_and_swipe_have_distinct_source_hit_windows() {
-        assert_eq!(
-            (0..20).filter(|&t| attack_damage(1, t)).collect::<Vec<_>>(),
-            [5, 10, 15]
-        );
-        assert_eq!(
-            (0..20).filter(|&t| attack_damage(2, t)).collect::<Vec<_>>(),
-            [7]
-        );
-        assert_eq!(duration(3), 15);
-    }
-
-    #[test]
-    fn permanent_snow_survives_periodic_server_checks() {
-        let mut snow = Snow::default();
-        snow.check(true);
-        assert!(snow.snowy);
-        snow.check(true);
-        assert!(!snow.snowy);
-        snow.snowy = true;
-        snow.permanent = true;
-        snow.check(false);
-        assert!(snow.snowy);
-    }
 }

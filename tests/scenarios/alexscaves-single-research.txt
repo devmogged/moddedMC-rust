@@ -1,0 +1,23 @@
+# One codex reaches the final available page, including Secrets.
+mods target\mods\alexscaves.mmc
+config-file ../fixtures/alexscaves-research/alexscaves-general.toml alexscaves-general.toml
+start
+cmd difficulty peaceful
+botstart reader
+await 35 \[bot\] joined as reader
+cmd gamemode survival reader
+cmd item replace entity reader hotbar.0 with alexscaves:cave_codex[minecraft:custom_data={CaveBiome:"alexscaves:primordial_caves"}] 2
+bot use-item main
+await 8 item.alexscaves.cave_codex.add_all
+await-cmd 8 Found 1 matching item && clear reader alexscaves:cave_codex 0
+bot quit
+stop
+start
+botstart reader
+await 35 \[bot\] joined as reader
+bot use-item main
+await 8 item.alexscaves.cave_codex.end
+await-cmd 5 Found 1 matching item && clear reader alexscaves:cave_codex 0
+reject (?i)panicked|failed to register|trapped
+bot quit
+stop

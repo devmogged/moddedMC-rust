@@ -576,18 +576,25 @@ pub(crate) fn tick(world: World<'_>, tick: u64) {
     let Some(&runtime) = RUNTIME.get() else {
         return;
     };
-    let active: Vec<_> = LIVE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .iter()
-        .filter(|((w, _), _)| *w == world.id())
-        .map(|((_, id), projection)| (*id, projection.entity))
-        .collect();
-    let hits = HITS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&world.id())
-        .unwrap_or_default();
+    let active: Vec<_> = {
+        let live = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        if live.is_empty() {
+            Vec::new()
+        } else {
+            live.iter()
+                .filter(|((w, _), _)| *w == world.id())
+                .map(|((_, id), projection)| (*id, projection.entity))
+                .collect()
+        }
+    };
+    let hits = {
+        let mut hits = HITS.lock().unwrap_or_else(PoisonError::into_inner);
+        if hits.is_empty() {
+            Vec::new()
+        } else {
+            hits.remove(&world.id()).unwrap_or_default()
+        }
+    };
     if active.is_empty() && hits.is_empty() && !tick.is_multiple_of(20) {
         return;
     }

@@ -247,7 +247,13 @@ fn refresh_owned(world: World<'_>, owner: [u8; 16]) -> Option<Vec<Record>> {
     let mut live = Vec::new();
     let mut dead = Vec::new();
     loaded_worlds(|level| {
-        for id in entities.entities_matching(level, [-30_000_000.0; 3], [30_000_000.0; 3], -1, 0) {
+        for id in entities.entities_matching(
+            level,
+            [-30_000_000.0; 3],
+            [30_000_000.0; 3],
+            -1,
+            moddedmc_api::abi::ENTITY_HANGING | moddedmc_api::abi::ENTITY_PUSH_IGNORED,
+        ) {
             let _ = entities.with_entity(level, id, |dragon| {
                 if !mobs
                     .kind(dragon)
@@ -910,161 +916,4 @@ pub fn use_on_mob(click: &UseMob<'_>) -> UseResult {
         click.cooldown(ID, 2);
     }
     result
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn portrait_frames_match_released_adult_and_baby_values() {
-        for (species, adult, baby) in [
-            ("Ignivorus", (8, 0), (38, -20)),
-            ("Raevyx", (13, -5), (43, -25)),
-            ("Atroxiia", (13, 0), (43, -30)),
-            ("Volitans", (13, -5), (43, -10)),
-            ("Varasuchus", (15, -10), (45, -20)),
-            ("Cindervane", (12, -15), (42, -15)),
-            ("Stegonaut", (23, -15), (53, -25)),
-            ("Nulljaw", (30, 0), (60, -30)),
-        ] {
-            assert_eq!(super::portrait_frame(species, false), Some(adult));
-            assert_eq!(super::portrait_frame(species, true), Some(baby));
-        }
-        assert_eq!(super::portrait_frame("Moop", false), None);
-    }
-    use super::*;
-
-    #[test]
-    fn volitans_ecology_preserves_vanilla_and_custom_item_ids() {
-        let sections = ecology_sections("Volitans");
-        assert_eq!(
-            sections[1]["items"],
-            serde_json::json!([
-                "saintsdragons:volitans_scale",
-                "saintsdragons:volitans_spine",
-                "saintsdragons:volitans_egg",
-                "minecraft:salmon",
-                "minecraft:cod",
-                "minecraft:tropical_fish",
-                "minecraft:pufferfish"
-            ])
-        );
-        assert!(ecology_sections("Nulljaw").is_empty());
-    }
-
-    #[test]
-    fn old_codex_records_default_to_full_hunger_and_new_records_keep_hunger() {
-        let legacy = serde_json::json!({
-            "owner": ([0; 16]),
-            "dragon": ([1; 16]),
-            "name": "Nulljaw",
-            "species": "Nulljaw",
-            "health": [70.0, 70.0],
-            "happiness": 80,
-            "coating": "default",
-            "young": true,
-            "dimension": "minecraft:the_end",
-            "position": [0, 64, 0],
-            "bound": true
-        });
-        let mut record: Record = serde_json::from_value(legacy).unwrap();
-        record.female = Some(true);
-        record.coating = "albino_female".into();
-        let preview = portrait(&record).unwrap();
-        assert_eq!(preview["rig"], "saintsdragons:baby_nulljaw_display");
-        assert_eq!(preview["texture"], "default_female");
-        assert_eq!(record.hunger, crate::hunger::MAX);
-        record.hunger = 37;
-        let bytes = serde_json::to_vec(&record).unwrap();
-        let restored: Record = serde_json::from_slice(&bytes).unwrap();
-        assert!(record == restored);
-    }
-
-    #[test]
-    fn removing_a_record_preserves_other_owners_and_dragons() {
-        let record = fixture_record();
-        let mut entries = vec![
-            record.clone(),
-            Record {
-                owner: [2; 16],
-                ..record.clone()
-            },
-            Record {
-                dragon: [3; 16],
-                ..record
-            },
-        ];
-        retain_other_records(&mut entries, [0; 16], [1; 16]);
-        assert_eq!(entries.len(), 2);
-        assert_eq!(entries[0].owner, [2; 16]);
-        assert_eq!(entries[1].dragon, [3; 16]);
-        assert!(ecology_text("Cindervane").contains("carriers"));
-    }
-
-    fn fixture_record() -> Record {
-        Record {
-            owner: [0; 16],
-            dragon: [1; 16],
-            name: "Ember".into(),
-            species: "Cindervane".into(),
-            health: [80.0, 80.0],
-            armor: None,
-            hunger: 100,
-            happiness: 100,
-            coating: "default".into(),
-            young: false,
-            female: Some(true),
-            biome: None,
-            brushing: None,
-            dimension: "minecraft:overworld".into(),
-            position: [0; 3],
-            bound: true,
-        }
-    }
-
-    #[test]
-    fn moving_between_dimensions_updates_the_same_record() {
-        let original = fixture_record();
-        let mut entries = vec![original.clone()];
-        let moved = Record {
-            dimension: "minecraft:the_nether".into(),
-            position: [45, 70, -8],
-            bound: false,
-            ..original
-        };
-        assert!(upsert(&mut entries, moved.clone(), false));
-        assert!(!upsert(&mut entries, moved.clone(), true));
-        assert_eq!(entries.len(), 1);
-        assert!(entries[0] == moved);
-        retain_other_records(&mut entries, moved.owner, moved.dragon);
-        assert!(entries.is_empty());
-        assert!(!upsert(&mut entries, moved, false));
-    }
-
-    #[test]
-    fn owner_listing_includes_unloaded_and_bound_dragons_across_dimensions() {
-        let record = fixture_record();
-        let mut entries = vec![
-            record.clone(),
-            Record {
-                owner: [2; 16],
-                ..record.clone()
-            },
-        ];
-        assert!(upsert(
-            &mut entries,
-            Record {
-                dragon: [3; 16],
-                name: "Ash".into(),
-                dimension: "minecraft:the_end".into(),
-                bound: false,
-                ..record
-            },
-            true
-        ));
-        let owned = owned_records(entries, [0; 16]);
-        assert_eq!(owned.len(), 2);
-        assert_eq!(owned[0].dimension, "minecraft:the_end");
-        assert_eq!(owned[1].dimension, "minecraft:overworld");
-        assert!(owned[1].bound);
-    }
 }

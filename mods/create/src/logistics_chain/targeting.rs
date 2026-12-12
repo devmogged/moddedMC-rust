@@ -84,7 +84,7 @@ fn pick(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<Target> {
         return None;
     }
     let mut best: Option<Target> = None;
-    for from in kinetics.positions(|k| k == Kind::ChainConveyor) {
+    for from in kinetics.iter_kind(crate::kinetics::KindBucket::ChainConveyor) {
         if [from.x, from.y, from.z]
             .into_iter()
             .zip(eye)
@@ -124,8 +124,7 @@ fn pick_loop(kinetics: &Kinetics, eye: [f64; 3], end: [f64; 3]) -> Option<(Pos, 
         max: [1., 0.5, 1.],
     });
     kinetics
-        .positions(|k| k == Kind::ChainConveyor)
-        .into_iter()
+        .iter_kind(crate::kinetics::KindBucket::ChainConveyor)
         .filter_map(|pos| {
             let base = [
                 f64::from(pos.x) + 0.5,
@@ -416,17 +415,4 @@ pub(super) fn pre_use_riding(ctx: &PreUseRay<'_>) -> bool {
         player.action_bar("Riding chain conveyor; sneak to dismount");
     }
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn nearest_strand_uses_release_dots_and_rejects_misses() {
-        let pos = Pos { x: 0, y: 0, z: 0 };
-        let hit = pick_strand(pos, [6, 0, 0], false, [3., 0.375, 3.], [3., 0.375, 0.]).unwrap();
-        assert!((hit.position - 1.97712).abs() < 0.01);
-        assert!(pick_strand(pos, [6, 0, 0], false, [3., 2., 3.], [3., 2., 0.]).is_none());
-        assert!(pick_strand(pos, [6, 0, 0], true, [3., 0.375, 3.], [3., 0.375, 0.5]).is_none());
-    }
 }

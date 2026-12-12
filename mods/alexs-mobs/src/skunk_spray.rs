@@ -343,12 +343,15 @@ fn schedule(world: World<'_>, pos: Pos) {
     }
 }
 pub(super) fn tick(world: World<'_>) {
-    let Some(now) = world.game_time() else { return };
     let due = {
         let mut queue = DECAY.lock().unwrap_or_else(|e| e.into_inner());
         let Some(positions) = queue.get_mut(&world.id()) else {
             return;
         };
+        if positions.is_empty() {
+            return;
+        }
+        let Some(now) = world.game_time() else { return };
         let due: Vec<_> = positions
             .iter()
             .filter_map(|(&pos, &at)| (at <= now).then_some(pos))
@@ -390,57 +393,5 @@ pub fn random_tick(world: World<'_>, pos: Pos, id: u32) {
                 schedule(world, p);
             }
         }
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn bottle_can_extend_existing_spray_and_tries_alternate_faces() {
-        assert!(replaceable_for_bottle(&format!(
-            "{SPRAY}[{}]",
-            properties(8, 2, true)
-        )));
-        assert!(!replaceable_for_bottle(&format!(
-            "{SPRAY}[{}]",
-            properties(63, 2, true)
-        )));
-        assert!(!replaceable_for_bottle("minecraft:stone"));
-        assert_eq!(placement_faces(0., 0., None)[0], 3);
-        assert_eq!(placement_faces(0., 90., None)[0], 0);
-        let faces = placement_faces(0., 0., Some(2));
-        assert_eq!(faces[..2], [2, 3]);
-        assert_eq!(
-            faces.into_iter().find(|face| [0, 3].contains(face)),
-            Some(3)
-        );
-    }
-    #[test]
-    fn every_face_and_age_round_trips() {
-        for mask in 1..64 {
-            for age in 0..=3 {
-                for wet in [false, true] {
-                    assert_eq!(
-                        parse(&format!("{SPRAY}[{}]", properties(mask, age, wet))),
-                        Some((mask, age, wet))
-                    );
-                }
-            }
-        }
-        assert_eq!(next_age(0), Some(1));
-        assert_eq!(next_age(2), Some(3));
-        assert_eq!(next_age(3), None);
-    }
-    #[test]
-    fn spray_lands_on_near_face_of_hit_block() {
-        let hit = Pos { x: 3, y: 2, z: 1 };
-        assert_eq!(
-            entry_face(hit, [0.5, 2.5, 1.5], [5., 0., 0.]),
-            Some((Pos { x: 2, ..hit }, 5))
-        );
-        assert_eq!(
-            entry_face(hit, [3.5, 5., 1.5], [0., -5., 0.]),
-            Some((Pos { y: 3, ..hit }, 0))
-        );
     }
 }

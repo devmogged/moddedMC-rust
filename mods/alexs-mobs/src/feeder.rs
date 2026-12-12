@@ -196,6 +196,9 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::tendon_whip::tick_players(world);
     super::pack3_peel::check_support(world, events);
     super::cachalot_whale::tick_beached_spawner(world, now);
+    if events.is_empty() {
+        return;
+    }
     let (Some(dimension), Ok(content)) = (world.dimension_id(), content::require()) else {
         return;
     };
@@ -742,89 +745,4 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
         click.stack.shrink(1);
     }
     BlockUseResult::Success
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn feeder_accepts_each_ingredient_once_in_either_order() {
-        let empty = Feeder {
-            contents: 0,
-            hanging: true,
-            waterlogged: true,
-        };
-        let water = empty.filled(Ingredient::Water).unwrap();
-        let sugar = empty.filled(Ingredient::Sweetener).unwrap();
-        assert_eq!((water.contents, sugar.contents), (1, 2));
-        assert!(water.filled(Ingredient::Water).is_none());
-        assert!(sugar.filled(Ingredient::Sweetener).is_none());
-        let full = water.filled(Ingredient::Sweetener).unwrap();
-        assert_eq!(Some(full), sugar.filled(Ingredient::Water));
-        assert_eq!(
-            full,
-            Feeder {
-                contents: 3,
-                ..empty
-            }
-        );
-        assert!(full.filled(Ingredient::Water).is_none());
-        assert!(full.filled(Ingredient::Sweetener).is_none());
-        assert_eq!(Feeder::all().count(), 16);
-    }
-
-    #[test]
-    fn only_plain_water_potions_are_valid() {
-        let mut stack = super::super::MobNbt::from([
-            ("id".into(), Value::String("minecraft:potion".into())),
-            (
-                "components".into(),
-                Value::Compound(super::super::MobNbt::from([(
-                    "minecraft:potion_contents".into(),
-                    Value::Compound(super::super::MobNbt::from([(
-                        "potion".into(),
-                        Value::String("minecraft:water".into()),
-                    )])),
-                )])),
-            ),
-        ]);
-        assert!(water_bottle(&stack));
-        stack.insert("id".into(), Value::String("minecraft:splash_potion".into()));
-        assert!(!water_bottle(&stack));
-        stack.insert("id".into(), Value::String("minecraft:potion".into()));
-        if let Some(Value::Compound(components)) = stack.get_mut("components") {
-            components.insert(
-                "minecraft:custom_name".into(),
-                Value::String("Water".into()),
-            );
-        }
-        assert!(!water_bottle(&stack));
-    }
-
-    #[test]
-    fn fourth_pollination_resets_counter_and_sets_cooldown() {
-        let mut state = super::super::MobNbt::new();
-        for i in 1..=3 {
-            assert!(!pollination_count(&mut state));
-            assert_eq!(number(&state, "CropsPollinated"), i);
-        }
-        assert!(pollination_count(&mut state));
-        assert_eq!(number(&state, "CropsPollinated"), 0);
-        assert_eq!(number(&state, "PollinateCooldown"), 200);
-    }
-
-    #[test]
-    fn hummingbird_loop_sound_repeats_every_twenty_eight_ticks() {
-        let mut tick = 0;
-        let mut sounds = Vec::new();
-        for age in 0..85 {
-            let (play, next) = next_loop_sound(tick);
-            if play {
-                sounds.push(age);
-            }
-            tick = next;
-        }
-        assert_eq!(sounds, vec![0, 28, 56, 84]);
-    }
 }

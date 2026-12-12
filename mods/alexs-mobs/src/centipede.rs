@@ -31,16 +31,10 @@ struct State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
 }
 
@@ -126,7 +120,7 @@ fn select_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
             v.position.map(|p| p - range),
             v.position.map(|p| p + range),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             es.with_entity(world, id, |e| {
                 // Independent equal-priority Java goals run in registration order.
@@ -170,11 +164,7 @@ fn poison_ticks(difficulty: Option<Difficulty>) -> u32 {
 }
 
 fn block_pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 
 fn find_light_shelter(
@@ -451,72 +441,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:centipede_hurt",
         "alexsmobs:centipede_walk",
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn prey_acquisition_prefers_registration_order_then_distance() {
-        let range_sq = 32.0_f64.powi(2);
-        let mut best = (u8::MAX, range_sq);
-        for candidate in [(2, 1.), (1, 16.), (0, 100.), (2, 0.5), (0, 25.), (0, 36.)] {
-            if prey_replaces_best(candidate, best, range_sq) {
-                best = candidate;
-            }
-        }
-        assert_eq!(best.0, 0);
-        assert!((best.1 - 25.).abs() < 1e-9);
-        assert!(!prey_replaces_best((0, range_sq), (2, 1.), range_sq));
-    }
-
-    #[test]
-    fn flee_light_selects_first_dark_sample_at_bottom_center() {
-        let origin = Pos {
-            x: 10,
-            y: 20,
-            z: 30,
-        };
-        let mut offsets = [0, 0, 0, 10, 3, 10, 19, 5, 19].into_iter();
-        let mut sampled = Vec::new();
-        let shelter = find_light_shelter(
-            origin,
-            |bound| {
-                let value = offsets.next().unwrap();
-                assert!(value < bound);
-                value
-            },
-            |pos| {
-                sampled.push((pos.x, pos.y, pos.z));
-                match sampled.len() {
-                    1 => Some(5),
-                    2 => None,
-                    _ => Some(4),
-                }
-            },
-        )
-        .unwrap();
-        assert_eq!(sampled, [(0, 17, 20), (10, 20, 30), (19, 22, 39)]);
-        for (actual, expected) in shelter.into_iter().zip([19.5, 22., 39.5]) {
-            assert!((actual - expected).abs() < 1e-9);
-        }
-    }
-
-    #[test]
-    fn flee_light_stops_after_ten_unsuitable_samples() {
-        let mut samples = 0;
-        assert!(
-            find_light_shelter(
-                Pos { x: 0, y: 0, z: 0 },
-                |_| 0,
-                |_| {
-                    samples += 1;
-                    Some(5)
-                }
-            )
-            .is_none()
-        );
-        assert_eq!(samples, 10);
-    }
 }

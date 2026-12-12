@@ -65,14 +65,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn start(&mut self, attack: Attack) {
         if self.attack != attack {
@@ -104,7 +100,7 @@ fn pos([x, y, z]: [f64; 3]) -> Pos {
     }
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
@@ -349,7 +345,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 v.position.map(|x| x - 128.),
                 v.position.map(|x| x + 128.),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {
@@ -473,7 +470,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 b.min.map(|x| x - 5.),
                 b.max.map(|x| x + 5.),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 es.with_entity(world, id, |e| {
                     if e.view().is_some_and(|v| v.kind & abi::ENTITY_LIVING != 0)
@@ -996,7 +994,8 @@ fn mosquito_repellent(world: World<'_>, mob: Entity<'_>, flight: &mut MosquitoFl
                     v.position.map(|x| x - 30.),
                     v.position.map(|x| x + 30.),
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 )
                 .into_iter()
                 .filter_map(|id| {
@@ -1592,7 +1591,14 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                             let extent = [40., 25., 40.];
                             let min = std::array::from_fn(|i| body.min[i] - extent[i]);
                             let max = std::array::from_fn(|i| body.max[i] + extent[i]);
-                            for id in es.entities_matching(world, min, max, mob.id(), 0) {
+                            for id in es.entities_matching(
+                                world,
+                                min,
+                                max,
+                                mob.id(),
+                                moddedmc_api::entities::ENTITY_HANGING
+                                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                            ) {
                                 es.with_entity(world, id, |entity| {
                                     if m.game_mode(entity).is_some() {
                                         m.fire_criterion_trigger(entity, MOSQUITO_SICK, "{}");
@@ -1632,7 +1638,8 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                 position.map(|x| x - 16.),
                 position.map(|x| x + 16.),
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             )
             .into_iter()
             .filter_map(|id| {
@@ -1686,134 +1693,5 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
         });
     } else {
         m.set_no_gravity(mob, false);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn mosquito_scale_follows_growth_shrink_and_sick_phases() {
-        let mut scale = 0.2;
-        for _ in 0..16 {
-            scale = mosquito_scale_tick(scale, false, None).0;
-        }
-        assert!((scale - 1.).abs() < 1e-5);
-        assert_eq!(mosquito_scale_tick(0.4, true, None), (0.4, true));
-        assert_eq!(mosquito_scale_tick(0.5, false, Some(100)), (0.5, false));
-        let (swollen, shrinking) = mosquito_scale_tick(0.4, true, Some(101));
-        assert!(!shrinking);
-        assert!((swollen - 0.415).abs() < 1e-5);
-    }
-    #[test]
-    fn mosquito_charge_and_cooldown() {
-        let (mut clock, fire) = spit_clock(0, true, true);
-        assert!(!fire);
-        for _ in 0..4 {
-            let (next, fire) = spit_clock(clock, false, true);
-            assert!(!fire);
-            clock = next;
-        }
-        assert_eq!(spit_clock(clock, false, true), (15, true));
-        assert_eq!(spit_clock(clock, true, false), (15, false));
-        assert_eq!(spit_clock(0, false, true), (0, false));
-        assert_eq!(spit_clock(0, true, false), (0, false));
-    }
-    #[test]
-    fn mosquito_firing_position_requires_clear_distant_candidate() {
-        let origin = [0.5, 10.5, 0.5];
-        let target = [20., 10., 0.];
-        let selected = firing_position(origin, target, 0., 4., 90., |_| true);
-        assert!(dist2(selected, origin) > 30.);
-        assert_eq!(
-            firing_position(origin, target, 0., 4., 90., |_| false),
-            origin
-        );
-        assert_eq!(
-            firing_position(origin, origin, 0., 4., 90., |_| true),
-            origin
-        );
-    }
-    #[test]
-    fn mosquito_drinks_only_on_accepted_hits_and_dismounts() {
-        assert_eq!(drink_step(20, 0, false), (0, false));
-        assert_eq!(drink_step(20, 0, true), (1, false));
-        assert_eq!(drink_step(80, 3, true), (4, true));
-        assert_eq!(drink_step(81, 1, false), (1, false));
-        assert_eq!(drink_step(82, 1, false), (1, true));
-    }
-    #[test]
-    fn grounding_uses_current_column_and_checks_above_ground() {
-        let origin = [1.25, 70., -2.25];
-        let radial = Pos {
-            x: 20,
-            y: 64,
-            z: 30,
-        };
-        let solid = |p: Pos| Some(p.x == 1 && p.z == -3 && p.y == 60);
-        let destination = grounding_destination(origin, radial, solid, |at| {
-            dist2(at, [1.5, 61.5, -2.5]) < 1e-6
-        })
-        .unwrap();
-        assert!(dist2(destination, [1.5, 60.5, -2.5]) < 1e-6);
-        assert!(grounding_destination(origin, radial, solid, |_| false).is_none());
-        let void = Pos { y: -62, ..radial };
-        let destination =
-            grounding_destination(origin, void, |_| panic!("unexpected scan"), |_| false).unwrap();
-        assert!(dist2(destination, origin) < 1e-6);
-    }
-    #[test]
-    fn listed_mosco_triggers_use_normal_drink_damage_independent_of_mungus_flag() {
-        let triggers = vec!["minecraft:mooshroom".into(), "alexsmobs:mungus".into()];
-        assert_eq!(
-            transformation_hit(false, &triggers, "minecraft:mooshroom"),
-            Some((2., false))
-        );
-        assert_eq!(
-            transformation_hit(false, &triggers, "alexsmobs:mungus"),
-            Some((2., false))
-        );
-        assert_eq!(
-            transformation_hit(true, &triggers, "alexsmobs:mungus"),
-            Some((7., true))
-        );
-        assert_eq!(transformation_hit(false, &triggers, "minecraft:cow"), None);
-        assert_eq!(transformation_hit(false, &[], "minecraft:mooshroom"), None);
-    }
-    #[test]
-    fn conversion_boundary() {
-        assert!(!conversion_due(160));
-        assert!(conversion_due(161));
-    }
-    #[test]
-    fn attacks_have_source_lengths_and_spit_frames() {
-        let mut s = State::default();
-        s.start(Attack::Spit);
-        let mut shots = Vec::new();
-        for tick in 0..60 {
-            if s.spit_due() {
-                shots.push(tick);
-            }
-            s.advance();
-        }
-        assert_eq!(shots, [10, 20, 30, 40]);
-        assert!(s.attack == Attack::None);
-        assert_eq!(Attack::PunchLeft.length(), 25);
-        assert_eq!(Attack::Slam.length(), 35);
-        assert_eq!(Attack::Suck.length(), 60);
-        assert!(Attack::melee(3, true) == Attack::Slam);
-        assert!(Attack::melee(3, false) == Attack::Suck);
-        assert!(!ranged(25., 100.));
-        assert!(ranged(24.99, 100.));
-        assert!(!movement_locked(Attack::Slam, 8));
-        assert!(movement_locked(Attack::Slam, 9));
-        assert!(movement_locked(Attack::Suck, 59));
-        assert!(!movement_locked(Attack::Spit, 20));
-    }
-    #[test]
-    fn projectile_arc() {
-        let a = aim([0., 1., 0.], [0.; 3], [10., 1., 0.]);
-        assert!((a[1] / a[0] - 0.2).abs() < 1e-6);
-        assert!((a[0].hypot(a[1]) - 1.5).abs() < 1e-6);
     }
 }

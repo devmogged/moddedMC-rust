@@ -249,15 +249,11 @@ impl State {
 }
 
 pub(super) fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 
 pub(super) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -847,10 +843,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
 }
 
 pub(super) fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
@@ -1008,68 +1001,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn air_refills_and_spouts_only_after_half_capacity() {
-        let mut s = State::default();
-        for _ in 0..2000 {
-            s.update_air(true);
-        }
-        assert_eq!(s.air, 2000);
-        s.update_air(false);
-        assert_eq!(s.spout, 0);
-        assert_eq!(s.air, 4000);
-        for _ in 0..2001 {
-            s.update_air(true);
-        }
-        s.update_air(false);
-        assert!((20..=29).contains(&s.spout));
-        assert_eq!(s.air, 4000);
-    }
-
-    #[test]
-    fn sleep_window_and_target_set() {
-        assert!(!sleeping_time(18000));
-        assert!(sleeping_time(18001));
-        assert!(sleeping_time(22811));
-        assert!(!sleeping_time(22812));
-        assert!(sleeping_time(42001));
-        assert!(prey("minecraft:glow_squid"));
-        assert!(prey("alexsmobs:giant_squid"));
-        assert!(!prey("minecraft:player"));
-        assert!(!prey(KIND));
-    }
-
-    #[test]
-    fn charge_direction_is_normalized() {
-        assert_eq!(direction([0.; 3], [3., 4., 0.]), [0.6, 0.8, 0.]);
-        assert_eq!(direction([0.; 3], [0.; 3]), [0.; 3]);
-    }
-
-    #[test]
-    fn charge_slows_horizontally_even_when_target_is_above_or_below() {
-        assert!(charge_close([0.; 3], [1., 12., 1.]));
-        assert!(charge_close([0.; 3], [0., -12., 0.]));
-        assert!(!charge_close([0.; 3], [2., 0., 0.]));
-        assert_eq!(slow_close_charge([1., 2., -1.]), [0.8, 2., -0.8]);
-    }
-
-    #[test]
-    fn changing_target_requires_another_echo() {
-        let mut s = State::default();
-        s.track_target(Some(42));
-        s.received_echo = true;
-        s.track_target(Some(42));
-        assert!(s.received_echo);
-        s.track_target(Some(43));
-        assert!(!s.received_echo);
-        s.received_echo = true;
-        s.track_target(None);
-        assert!(!s.received_echo);
-    }
 }

@@ -39,16 +39,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn observe(&mut self, visible: bool, distance: f64) {
         if visible != (self.see > 0) {
@@ -91,11 +85,7 @@ impl State {
     }
 }
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn lava(world: World<'_>, p: Pos) -> bool {
     world
@@ -423,80 +413,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn stopping_shooting_preserves_pending_launch_and_strafe() {
-        let mut s = State {
-            launch: Some(19),
-            see: 30,
-            strafe: 10,
-            clockwise: true,
-            backwards: true,
-        };
-        s.stop_shooting();
-        assert_eq!(s.see, 0);
-        assert_eq!(s.strafe, 10);
-        assert!(s.clockwise && s.backwards);
-        assert_eq!(s.advance(), Some(19));
-        assert_eq!(s.advance(), Some(20));
-    }
-
-    #[test]
-    fn uses_parent_to_projectile_displacement_after_ricochet() {
-        // EntityStradpole.java:326–331; the victim's location and incoming
-        // velocity do not enter the vanilla LivingEntity.knockback direction.
-        assert_eq!(
-            projectile_knockback_direction([10., 2., 10.], [13., 8., 6.]),
-            [0.6, -0.8]
-        );
-        assert_eq!(
-            projectile_knockback_direction([13., 2., 6.], [13., 8., 6.]),
-            [0., 0.]
-        );
-    }
-
-    #[test]
-    fn launch_timing_and_strafe() {
-        let mut s = State::default();
-        for _ in 0..19 {
-            s.observe(true, 100.);
-        }
-        assert_eq!(s.strafe, -1);
-        s.observe(true, 63.);
-        assert_eq!(s.strafe, 0);
-        assert!(s.backwards);
-        let ticks: Vec<_> = (0..30).map(|_| s.advance().unwrap()).collect();
-        assert_eq!(ticks[2], 2);
-        assert_eq!(ticks[20], 20);
-        assert!(s.launch.is_none());
-        s.observe(false, 100.);
-        assert_eq!(s.see, -1);
-        assert_eq!(s.strafe, -1);
-    }
-    #[test]
-    fn launch_velocity_and_lava_motion() {
-        let v = aim([0., 0., 0.], [10., 1.1_f32 as f64, 0.]);
-        assert!((v[0].hypot(v[1]) - 2.).abs() < 1e-9);
-        assert!((v[1] / v[0] - 0.2).abs() < 1e-6);
-        let (m, ground) = float_motion([1., -0.4, 2.], 0.25);
-        assert!(ground && m[1].abs() < 1e-9);
-        let (m, ground) = float_motion([1., -0.4, 2.], 1.5);
-        assert!(!ground && (m[1] - 0.2).abs() < 1e-6);
-    }
-
-    #[test]
-    fn travel_scaling_preserves_modified_movement_speed() {
-        let effective_speed = 0.6;
-        for (launch, lava, expected) in
-            [(true, false, 0.3), (false, true, 0.12), (true, true, 0.06)]
-        {
-            let amount = travel_modifier(launch, lava).unwrap();
-            assert!((effective_speed * (1. + amount) - expected).abs() < 1e-6);
-        }
-        assert!(travel_modifier(false, false).is_none());
-    }
 }

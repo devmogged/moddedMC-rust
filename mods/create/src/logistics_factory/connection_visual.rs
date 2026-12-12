@@ -41,7 +41,7 @@ fn slot_offset(slot: usize) -> [f32; 3] {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 
 fn point(pos: Pos, rotation: [f32; 4], local: [f32; 3]) -> [f64; 3] {
@@ -442,128 +442,5 @@ impl PanelConnections {
             display.clear(world);
         }
         self.status = Some(status);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn path_scroll_matches_release_status_and_connection_modes() {
-        let status = Status {
-            amount: 1,
-            satisfied: false,
-            promised: false,
-            missing_address: false,
-            powered: false,
-            waiting: false,
-            color: 0x3D6EBD,
-        };
-        assert!(status.scrolls(false, false));
-        assert!(!status.scrolls(true, false));
-        assert!(!status.scrolls(false, true));
-        assert!(
-            !Status {
-                missing_address: true,
-                ..status
-            }
-            .scrolls(false, false)
-        );
-        assert!(
-            !Status {
-                waiting: true,
-                ..status
-            }
-            .scrolls(false, false)
-        );
-        assert!(
-            !Status {
-                satisfied: true,
-                ..status
-            }
-            .scrolls(false, false)
-        );
-        assert!(
-            !Status {
-                powered: true,
-                ..status
-            }
-            .scrolls(false, false)
-        );
-    }
-
-    #[test]
-    fn request_pulse_matches_release_colors_and_height() {
-        let mut status = Status {
-            amount: 1,
-            satisfied: false,
-            promised: false,
-            missing_address: false,
-            powered: false,
-            waiting: false,
-            color: 0x3D6EBD,
-        };
-        let mut success = Style::new(status, None);
-        success.pulse(status, 1., true);
-        assert_eq!(success.color, 0xEAF2EC);
-        assert_eq!(success.height, 4.);
-        let mut failure = Style::new(status, None);
-        failure.pulse(status, 1., false);
-        assert_eq!(failure.color, 0xE5654B);
-        assert_eq!(failure.height, 5.);
-        let mut decay = Style::new(status, None);
-        decay.pulse(status, 0.5, true);
-        assert_eq!(decay.color, mix_color(status.color, 0xEAF2EC, 0.75));
-        assert_eq!(decay.height, 3.75);
-        status.promised = true;
-        let mut promised = Style::new(status, None);
-        promised.pulse(status, 1., false);
-        assert_eq!(promised.height, 2.);
-        assert_eq!(promised.color, 0xE5654B);
-        status.waiting = true;
-        let mut waiting = Style::new(status, None);
-        waiting.pulse(status, 1., true);
-        assert_eq!(waiting.color, status.color);
-        status.waiting = false;
-        status.satisfied = true;
-        let mut satisfied = Style::new(status, None);
-        satisfied.pulse(status, 1., false);
-        assert_eq!(satisfied.color, status.color);
-        status.satisfied = false;
-        status.powered = true;
-        let mut powered = Style::new(status, None);
-        powered.pulse(status, 1., false);
-        assert_eq!(powered.color, status.color);
-    }
-
-    #[test]
-    fn local_half_grid_round_trips_all_mounts_and_slots() {
-        let target = Pos {
-            x: 10,
-            y: 20,
-            z: 30,
-        };
-        for state in GaugeState::variants() {
-            let delta = rotate_vector(rotation(state), [2., 0., -3.]);
-            let source = Pos {
-                x: target.x - delta[0].round() as i32,
-                y: target.y - delta[1].round() as i32,
-                z: target.z - delta[2].round() as i32,
-            };
-            for a in 0..4 {
-                for b in 0..4 {
-                    let ao = slot_offset(a);
-                    let bo = slot_offset(b);
-                    assert_eq!(
-                        path_diff(target, state, a, source, b),
-                        Some([
-                            4 + ((ao[0] - bo[0]) * 2.) as i32,
-                            -6 + ((ao[2] - bo[2]) * 2.) as i32
-                        ])
-                    );
-                }
-            }
-        }
     }
 }

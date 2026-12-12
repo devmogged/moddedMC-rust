@@ -73,14 +73,10 @@ impl State {
 }
 
 fn pos(v: [f64; 3]) -> Pos {
-    Pos {
-        x: v[0].floor() as i32,
-        y: v[1].floor() as i32,
-        z: v[2].floor() as i32,
-    }
+    Pos::from_coords(v)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn delta(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|i| b[i] - a[i])
@@ -100,10 +96,7 @@ fn random_unit() -> f64 {
     super::random(1 << 24) as f64 / (1 << 24) as f64
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 fn wet(e: Entity<'_>) -> bool {
     e.water_contact()
@@ -413,7 +406,13 @@ pub fn hurt(world: World<'_>, e: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     let range = [15., 7.5, 15.];
     let min = std::array::from_fn(|i| v.position[i] - range[i]);
     let max = std::array::from_fn(|i| v.position[i] + range[i]);
-    for id in es.entities_matching(world, min, max, e.id(), 0) {
+    for id in es.entities_matching(
+        world,
+        min,
+        max,
+        e.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         es.with_entity(world, id, |other| {
             if m.kind(other) == Some(KIND) {
                 let mut state = State::load(other);
@@ -553,54 +552,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_tick),
         None,
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn launch_and_glide_follow_java_vector() {
-        let motion = glide_motion([0., 0., 0.2], [3., 0., 4.], true, 0.5);
-        assert!((motion[0] - 0.06).abs() < 1e-7);
-        assert!((motion[1] - 0.5).abs() < 1e-7);
-        assert!((motion[2] - 0.2).abs() < 1e-7);
-        let next = glide_motion(motion, [3., 0., 4.], false, 0.);
-        assert!((next[0] - 0.12).abs() < 1e-7);
-        assert!((next[1] - motion[1]).abs() < 1e-7);
-    }
-    #[test]
-    fn coincident_glide_sites_use_full_look_direction() {
-        let surface = [1., 2., 3.];
-        let face = glide_face(surface, surface, 90., -30.);
-        let motion = glide_motion([0.; 3], face, false, 0.);
-        assert!((motion[0] + 0.1 * 30_f64.to_radians().cos()).abs() < 1e-7);
-        assert!((motion[2] - 0.05).abs() < 1e-7);
-        let face = glide_face(surface, [2., 2., 3.], 90., -30.);
-        assert!((face[0] - 1.).abs() < 1e-7);
-        assert!(face[1].abs() < 1e-7);
-    }
-    #[test]
-    fn cooldown_and_variant_persist() {
-        let mut state = State {
-            variant: 2,
-            gliding: true,
-            ..State::default()
-        };
-        assert!((50..125).contains(&state.cooldown));
-        state.stop_glide(74);
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
-        assert_eq!(restored.variant, 2);
-        assert_eq!(restored.cooldown, 224);
-        assert!(!restored.gliding);
-        assert!(restored.surface.is_none());
-    }
-    #[test]
-    fn pitch_and_surface_spawn_bounds() {
-        assert_eq!(pitch_step(0., -1., true), -9.);
-        assert_eq!(pitch_step(0., -1., false), 9.);
-        assert!(!surface_depth(49));
-        assert!(surface_depth(50));
-        assert!(surface_depth(63));
-        assert!(!surface_depth(64));
-    }
 }

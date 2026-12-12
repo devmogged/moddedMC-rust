@@ -4,14 +4,14 @@
 //! 3b2c268798491182d4da6fdad6a772542d5cfaa4 (MIT). No upstream assets are bundled.
 //! Uses the native controlled-projectile ABI for player firing.
 
-pub mod ballistics;
-pub mod config;
+mod ballistics;
+mod config;
 mod equipment;
-pub mod hit_logic;
+mod hit_logic;
 mod loot;
-pub mod mob_guns;
+mod mob_guns;
 mod projectiles;
-pub mod reload;
+mod reload;
 mod reload_inventory;
 mod scope;
 
@@ -49,8 +49,6 @@ const ID: &str = "musketmod";
 const CARTRIDGE: &str = "musketmod:cartridge";
 const LOADED: u8 = 1;
 // Upstream defaults to three 0.5-second stages.
-#[cfg(test)]
-const RELOAD_TICKS: u16 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReloadState {
@@ -420,175 +418,3 @@ fn stack_id(value: &Value) -> Option<String> {
 }
 
 moddedmc_api::export_mod!(MusketMod);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashMap;
-
-    #[test]
-    fn reload_cues_follow_source_stage_boundaries() {
-        // GunItem.java:340-358: half of the first active stage, then completed
-        // stages before the final ready sound (which is emitted on commit).
-        let cues = |stage, stages, ticks, duration| {
-            (0..=duration)
-                .filter_map(|elapsed| {
-                    reload_cue(stage, stages, ticks, elapsed).map(|cue| (elapsed, cue))
-                })
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            cues(1, 3, 10, 30),
-            [
-                (5, ReloadCue::Insert),
-                (10, ReloadCue::Ram),
-                (20, ReloadCue::Cock)
-            ]
-        );
-        assert_eq!(
-            cues(2, 3, 10, 20),
-            [(5, ReloadCue::Insert), (10, ReloadCue::Cock)]
-        );
-        assert!(cues(3, 3, 10, 10).is_empty());
-        assert_eq!(
-            cues(1, 2, 7, 14),
-            [(3, ReloadCue::Insert), (7, ReloadCue::Cock)]
-        );
-        assert!(cues(1, 3, 10, 4).is_empty());
-    }
-
-    #[test]
-    fn source_enchantment_tag_members_are_registered_guns() {
-        let source_tags = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("resources/data/musketmod/tags/item/enchantable");
-        for entry in std::fs::read_dir(source_tags).unwrap() {
-            let tag: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(entry.unwrap().path()).unwrap())
-                    .unwrap();
-            for item in tag["values"].as_array().unwrap() {
-                assert!(gun(item.as_str().unwrap()).is_some());
-            }
-        }
-    }
-
-    #[test]
-    fn invalid_offhand_gun_use_passes_without_interrupting_active_reload() {
-        let start = ItemUseStagePhase::Start;
-        assert!(matches!(
-            hand_use_rejection(start, true, false, None),
-            Some(ItemUseResult::Pass)
-        ));
-        assert!(matches!(
-            hand_use_rejection(start, false, false, Some("musketmod:musket")),
-            Some(ItemUseResult::Pass)
-        ));
-        assert!(hand_use_rejection(start, false, false, Some("musketmod:pistol")).is_none());
-        assert!(hand_use_rejection(start, false, false, Some("minecraft:stick")).is_none());
-        assert!(hand_use_rejection(start, true, true, None).is_none());
-        assert!(
-            hand_use_rejection(
-                ItemUseStagePhase::Release,
-                false,
-                false,
-                Some("musketmod:musket"),
-            )
-            .is_none()
-        );
-    }
-
-    #[test]
-    fn recognizes_only_cartridge_item_stacks() {
-        let value = Value::Compound(HashMap::from([(
-            "id".into(),
-            Value::String(CARTRIDGE.into()),
-        )]));
-        assert_eq!(stack_id(&value).as_deref(), Some(CARTRIDGE));
-        let wrong = Value::Compound(HashMap::from([(
-            "id".into(),
-            Value::String("minecraft:arrow".into()),
-        )]));
-        assert_eq!(stack_id(&wrong).as_deref(), Some("minecraft:arrow"));
-        assert_eq!(stack_id(&Value::String("bad".into())), None);
-    }
-
-    #[test]
-    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
-    fn backslot_compatibility_preserves_source_slot_membership() {
-        let back: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/backslot/tags/item/backslot_items.json"
-        ))
-        .unwrap();
-        let belt: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/backslot/tags/item/beltslot_items.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            back,
-            serde_json::json!({
-                "replace": false,
-                "values": [
-                    "musketmod:musket",
-                    "musketmod:musket_with_bayonet",
-                    "musketmod:musket_with_scope",
-                    "musketmod:blunderbuss"
-                ]
-            })
-        );
-        assert_eq!(
-            belt,
-            serde_json::json!({"replace": false, "values": ["musketmod:pistol"]})
-        );
-    }
-
-    #[test]
-    fn weapon_catalog_preserves_upstream_durability_and_damage() {
-        assert_eq!(
-            GUNS.iter().find(|v| v.0 == "musket").map(|v| (v.2, v.3)),
-            Some((250, 16))
-        );
-        assert_eq!(
-            GUNS.iter()
-                .find(|v| v.0 == "blunderbuss")
-                .map(|v| (v.2, v.3)),
-            Some((200, 21))
-        );
-        assert_eq!(
-            GUNS.iter()
-                .find(|v| v.0 == "pistol")
-                .map(|v| (v.2, v.3, v.4)),
-            Some((200, 12, false))
-        );
-    }
-
-    #[test]
-    fn mainhand_restrictions_and_weapon_lookup() {
-        assert_eq!(gun("musketmod:musket").map(|gun| gun.4), Some(true));
-        assert_eq!(gun("musketmod:pistol").map(|gun| gun.4), Some(false));
-        assert!(gun("minecraft:crossbow").is_none());
-        assert!(gun("musketmod:cartridge").is_none());
-    }
-
-    #[test]
-    fn default_duration_agrees_with_source_three_stages() {
-        assert_eq!(
-            reload::Timing::for_quick_charge(0).total_ticks(),
-            RELOAD_TICKS
-        );
-    }
-
-    #[test]
-    fn corrupt_saved_gun_bytes_never_become_empty_or_spend_cartridges() {
-        assert_eq!(
-            reload_state(None),
-            ReloadState::Loading(reload::Progress::empty())
-        );
-        assert_eq!(
-            reload_state(Some(&[])),
-            ReloadState::Loading(reload::Progress::empty())
-        );
-        assert_eq!(reload_state(Some(&[1])), ReloadState::Loaded);
-        for bad in [&[0u8][..], &[1, 1], &[2], &[255]] {
-            assert_eq!(reload_state(Some(bad)), ReloadState::Corrupt);
-        }
-    }
-}

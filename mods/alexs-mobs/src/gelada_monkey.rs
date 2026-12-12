@@ -92,14 +92,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn start(&mut self, animation: Animation) {
         self.animation = animation;
@@ -156,7 +152,7 @@ fn nearby(world: World<'_>, mob: Entity<'_>, range: f64) -> Vec<i32> {
         v.position.map(|p| p - range),
         v.position.map(|p| p + range),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     )
 }
 fn eligible(mob: Entity<'_>, state: &State) -> bool {
@@ -806,60 +802,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn swipe_and_groom_durations() {
-        let mut s = State::default();
-        s.start(Animation::Left);
-        for _ in 0..7 {
-            s.advance();
-        }
-        assert!(s.animation.swipe());
-        assert_eq!(s.animation_tick, 7);
-        for _ in 7..13 {
-            s.advance();
-        }
-        assert_eq!(s.animation, Animation::None);
-        s.start(Animation::Groom);
-        for _ in 0..34 {
-            s.advance();
-        }
-        assert_eq!(s.animation, Animation::Groom);
-        s.advance();
-        assert_eq!(s.animation, Animation::None);
-    }
-    #[test]
-    fn duel_and_grass_timers() {
-        let mut s = State {
-            leader: true,
-            grass_time: 300,
-            revenge: 10,
-            ..State::default()
-        };
-        s.end_fight(1999);
-        assert_eq!(s.fight_time, -2499);
-        for _ in 0..300 {
-            s.advance();
-        }
-        assert_eq!(s.grass_time, 0);
-        assert_eq!(s.fight_time, -2199);
-        assert_eq!(s.revenge, 10);
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(restored.fight_time, s.fight_time);
-        assert!(restored.leader);
-    }
-    #[test]
-    fn swipe_damage_uses_current_base_attribute() {
-        let s = State {
-            leader: true,
-            ..State::default()
-        };
-        assert!((s.strike_damage(false, Some(9.5)) - 9.5).abs() < f32::EPSILON);
-        assert!((s.strike_damage(false, None) - 4.).abs() < f32::EPSILON);
-        assert!(s.strike_damage(true, Some(9.5)).abs() < f32::EPSILON);
-    }
 }

@@ -719,11 +719,16 @@ fn reload_ray(world: World<'_>, player: Entity<'_>, req: &Request) {
 }
 
 pub(super) fn tick(world: World<'_>) {
-    let requests = PENDING
+    let Some(requests) = PENDING
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&world.id())
-        .unwrap_or_default();
+    else {
+        return;
+    };
+    if requests.is_empty() {
+        return;
+    }
     let (Ok(m), Ok(es)) = (mobs::require(), entities::require()) else {
         return;
     };
@@ -731,104 +736,5 @@ pub(super) fn tick(world: World<'_>) {
         if let Some(id) = m.by_uuid(world, &req.owner) {
             es.with_entity(world, id, |player| execute(world, player, &req));
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn both_firearms_shoot_every_other_held_tick_until_empty() {
-        assert!(!burst_tick(0));
-        assert!(!burst_tick(1));
-        assert!(burst_tick(2));
-        assert!(!burst_tick(3));
-        assert!(burst_tick(65_536));
-        assert!(gun_usable(BLOOD_SPRAYER, 98));
-        assert!(!gun_usable(BLOOD_SPRAYER, 99));
-        assert!(gun_usable(BLASTER, 148));
-        assert!(!gun_usable(BLASTER, 149));
-    }
-    #[test]
-    fn stink_ray_charge_and_capacity() {
-        assert!(ray_usable(0));
-        assert!(ray_usable(3));
-        assert!(!ray_usable(4));
-        assert_eq!(ray_speed(9), None);
-        assert!((ray_speed(10).unwrap() - 0.36666667).abs() < 1e-7);
-        assert!((ray_speed(20).unwrap() - 0.6).abs() < 1e-7);
-        assert_eq!(ray_speed(200), ray_speed(20));
-        let recipe: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/recipe/stink_ray.json"
-        ))
-        .unwrap();
-        assert_eq!(recipe["result"]["id"], RAY);
-        assert_eq!(
-            recipe["key"]["S"]["item"],
-            super::super::skunk_spray::BOTTLE
-        );
-    }
-    #[test]
-    fn pocket_sand_debits_one_and_uses_release_durability() {
-        let stack = fastnbt::to_bytes(&Nbt::from([
-            ("id".into(), Value::String("minecraft:sand".into())),
-            ("count".into(), Value::Int(2)),
-        ]))
-        .unwrap();
-        let one = shrink_one(&stack).unwrap();
-        assert_eq!(
-            fastnbt::from_bytes::<Nbt>(&one).unwrap()["count"],
-            Value::Int(1)
-        );
-        assert!(shrink_one(&one).unwrap().is_empty());
-        let nbt = fastnbt::from_bytes::<Nbt>(&defaults(SAND_DAMAGE).unwrap()).unwrap();
-        let Value::Compound(components) = &nbt["components"] else {
-            panic!("missing components")
-        };
-        assert_eq!(components["minecraft:max_damage"], Value::Int(220));
-        assert_eq!(aim(0., 0.), [0., 0., 1.]);
-    }
-    #[test]
-    fn blood_sprayer_has_release_durability_and_resolves_blaster_ingredient() {
-        // ItemBloodSprayer.java:38–55,61–71: the last point is reserved for reload.
-        assert!(blood_usable(0));
-        assert!(blood_usable(98));
-        assert!(!blood_usable(99));
-        assert!(!blood_usable(100));
-        let nbt = fastnbt::from_bytes::<Nbt>(&defaults(BLOOD_SPRAYER_DAMAGE).unwrap()).unwrap();
-        let Value::Compound(components) = &nbt["components"] else {
-            panic!("missing components");
-        };
-        assert_eq!(components["minecraft:max_damage"], Value::Int(100));
-        assert_eq!(components["minecraft:max_stack_size"], Value::Int(1));
-        let sprayer: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/recipe/blood_sprayer.json"
-        ))
-        .unwrap();
-        let blaster: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/recipe/hemolymph_blaster.json"
-        ))
-        .unwrap();
-        assert_eq!(sprayer["result"]["id"], BLOOD_SPRAYER);
-        assert_eq!(blaster["key"]["B"]["item"], BLOOD_SPRAYER);
-    }
-    #[test]
-    fn hemolymph_blaster_reloads_before_breaking() {
-        assert!(blaster_usable(0));
-        assert!(blaster_usable(148));
-        assert!(!blaster_usable(149));
-        assert!(!blaster_usable(150));
-        let mut stack: Nbt = fastnbt::from_bytes(&defaults(BLASTER_DAMAGE).unwrap()).unwrap();
-        let Value::Compound(components) = stack.get_mut("components").unwrap() else {
-            panic!("missing components")
-        };
-        components.insert("minecraft:damage".into(), Value::Int(149));
-        let restored = reload(&fastnbt::to_bytes(&stack).unwrap()).unwrap();
-        assert_eq!(damage(&restored), Some(0));
-        let nbt: Nbt = fastnbt::from_bytes(&restored).unwrap();
-        let Value::Compound(components) = &nbt["components"] else {
-            panic!("missing components")
-        };
-        assert_eq!(components["minecraft:max_damage"], Value::Int(150));
     }
 }

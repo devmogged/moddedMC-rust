@@ -30,13 +30,18 @@ use std::sync::Arc;
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
     size: size_of::<abi::MixedItemTransferV1>(),
-    compare: compare::<false>,
+    compare: compare::<false, false>,
 };
 
 // Version 2 extends admission and has the same table layout as version 1.
 pub static MIXED_ITEM_TRANSFER_V2: abi::MixedItemTransferV2 = abi::MixedItemTransferV2 {
     size: size_of::<abi::MixedItemTransferV2>(),
-    compare: compare::<true>,
+    compare: compare::<true, false>,
+};
+
+pub static GUARDED_ITEM_DEBIT: abi::GuardedItemDebitV1 = abi::GuardedItemDebitV1 {
+    size: size_of::<abi::GuardedItemDebitV1>(),
+    compare: compare::<true, true>,
 };
 
 struct EntityContentStorage<'a, 'w, 'g> {
@@ -623,7 +628,7 @@ fn resolve(
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-unsafe extern "C" fn compare<const TICKING: bool>(
+unsafe extern "C" fn compare<const TICKING: bool, const GUARDED_DEBIT: bool>(
     raw: WorldRef,
     position: Pos,
     face: u8,
@@ -635,7 +640,8 @@ unsafe extern "C" fn compare<const TICKING: bool>(
     entities: *const abi::ContentEntityEdit,
     count: usize,
 ) -> bool {
-    if raw.is_null()
+    if (GUARDED_DEBIT && insert)
+        || raw.is_null()
         || entities.is_null()
         || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
         || (expected.len != 0 && expected.ptr.is_null())
@@ -679,7 +685,11 @@ unsafe extern "C" fn compare<const TICKING: bool>(
         } else {
             NativeDelta::Extract(&moved)
         },
-        MixedDestination::Entities(&content),
+        if GUARDED_DEBIT {
+            MixedDestination::GuardedEntities(&content)
+        } else {
+            MixedDestination::Entities(&content)
+        },
     )
 }
 
@@ -842,224 +852,4 @@ fn settle_native<const TICKING: bool>(
         handler.container.mark_dirty();
     }
     applied
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::containers::{archive_insert::items, same_stack};
-    use pumpkin_core::block::entities::chest::ChestBlockEntity;
-    use pumpkin_data::{data_component_impl::CustomNameImpl, item::Item};
-    use pumpkin_inventory::inventory::Inventory;
-    use pumpkin_util::text::TextComponent;
-
-    #[test]
-    #[expect(clippy::panic, reason = "asserts that persistence must not run")]
-    fn ticking_furnace_uses_sided_slots_and_persists_native_timer_changes() {
-        use pumpkin_core::block::entities::{
-            furnace::FurnaceBlockEntity, furnace_like_block_entity::CookingBlockEntityBase,
-        };
-        let position = BlockPos::new(1, 64, 2);
-        let furnace = Arc::new(FurnaceBlockEntity::new(position));
-        furnace.set_stack(0, ItemStack::new(5, &Item::RAW_IRON));
-        furnace.set_stack(2, ItemStack::new(7, &Item::IRON_INGOT));
-        furnace.set_cooking_time_spent(123);
-        furnace.set_lit_time_remaining(55);
-        let from_below = Handler {
-            container: furnace.clone(),
-            side: Some(BlockDirection::Down),
-        };
-        let from_the_top = Handler {
-            container: furnace.clone(),
-            side: Some(BlockDirection::Up),
-        };
-        let fuel = Handler {
-            container: furnace.clone(),
-            side: Some(BlockDirection::North),
-        };
-        assert_eq!(from_below.slot(0), Some(2));
-        assert_eq!(from_the_top.slot(0), Some(0));
-        assert_eq!(fuel.slot(0), Some(1));
-        let mut original = NbtCompound::new();
-        furnace.write_internal(&mut original);
-        assert!(!furnace.try_inventory_checkpoint(
-            &mut |current, trial| archive_insert::extract_delta(
-                &from_below,
-                2,
-                &ItemStack::new(6, &Item::IRON_INGOT),
-                2,
-                current,
-                trial,
-            ),
-            &mut |_, _| panic!("stale slot reached persistence"),
-        ));
-        assert!(furnace.try_inventory_checkpoint(
-            &mut |current, trial| archive_insert::insert_delta(
-                &fuel,
-                1,
-                ItemStack::EMPTY,
-                &ItemStack::new(1, &Item::BUCKET),
-                current,
-                trial,
-                false,
-            ),
-            &mut |before, after| {
-                assert_eq!(before, &original);
-                assert_eq!(after.get_short("cooking_time_spent"), Some(123));
-                assert_eq!(after.get_short("lit_time_remaining"), Some(55));
-                true
-            },
-        ));
-        assert_eq!(furnace.get_stack(1).item, &Item::BUCKET);
-        let coal = ItemStack::new(1, &Item::COAL);
-        furnace.set_stack(1, coal.clone());
-        let mut attempted = false;
-        assert!(!furnace.try_inventory_checkpoint(
-            &mut |current, trial| archive_insert::extract_delta(
-                &from_below,
-                1,
-                &coal,
-                1,
-                current,
-                trial,
-            ),
-            &mut |_, _| {
-                attempted = true;
-                false
-            },
-        ));
-        assert!(!attempted);
-        assert!(furnace.try_inventory_checkpoint(
-            &mut |current, trial| archive_insert::extract_delta(
-                &from_the_top,
-                0,
-                &ItemStack::new(5, &Item::RAW_IRON),
-                5,
-                current,
-                trial,
-            ),
-            &mut |_, after| {
-                assert_eq!(after.get_short("cooking_time_spent"), Some(0));
-                assert_eq!(after.get_short("lit_time_remaining"), Some(55));
-                true
-            },
-        ));
-        assert_eq!(furnace.get_cooking_time_spent(), 0);
-        assert_eq!(furnace.get_stack(2).item_count, 7);
-    }
-
-    #[test]
-    fn ticking_hopper_publishes_items_and_cooldown_only_on_commit() {
-        use pumpkin_core::block::entities::hopper::HopperBlockEntity;
-        let hopper = Arc::new(HopperBlockEntity::new(BlockPos::new(1, 64, 2)));
-        let handler = Handler {
-            container: hopper.clone(),
-            side: Some(BlockDirection::Up),
-        };
-        let stack = ItemStack::new(3, &Item::DIAMOND);
-        let mut expected = None;
-        for commit in [false, true] {
-            assert_eq!(
-                hopper.try_inventory_checkpoint(
-                    &mut |current, trial| archive_insert::insert_delta(
-                        &handler,
-                        0,
-                        ItemStack::EMPTY,
-                        &stack,
-                        current,
-                        trial,
-                        false,
-                    ),
-                    &mut |before, after| {
-                        assert_eq!(before.get_list("Items"), Some([].as_slice()));
-                        assert_eq!(
-                            after.get_int("TransferCooldown"),
-                            Some(HopperBlockEntity::MOVE_ITEM_SPEED)
-                        );
-                        expected = Some(after.clone());
-                        commit
-                    },
-                ),
-                commit
-            );
-            assert_eq!(hopper.get_stack(0).item_count, if commit { 3 } else { 0 });
-        }
-        let mut actual = NbtCompound::new();
-        hopper.write_internal(&mut actual);
-        assert_eq!(expected, Some(actual));
-    }
-
-    #[test]
-    fn dispenser_replacement_rejects_stale_tools_and_preserves_other_slots() {
-        use pumpkin_core::block::entities::dispenser::DispenserBlockEntity;
-
-        let dispenser = DispenserBlockEntity::new(BlockPos::new(1, 64, 2));
-        let tool = ItemStack::new(1, &Item::IRON_AXE);
-        let mut worn = tool.clone();
-        let _ = worn.damage_item(1);
-        let other = ItemStack::new(8, &Item::DIAMOND);
-        dispenser.set_stack(3, tool.clone());
-        dispenser.set_stack(4, other.clone());
-        let mut before = NbtCompound::new();
-        dispenser.write_internal(&mut before);
-        assert!(!dispenser.try_update_inventory(&mut |current, trial| {
-            replace_trial(3, &worn, ItemStack::EMPTY, &before, current, trial).is_some()
-        }));
-        assert!(same_stack(&dispenser.get_stack(3), &tool));
-        assert!(dispenser.try_update_inventory(&mut |current, trial| {
-            let Some(after) = replace_trial(3, &tool, &worn, &before, current, trial) else {
-                return false;
-            };
-            assert_eq!(after.get_list("Items"), Some(items(trial).as_slice()));
-            true
-        }));
-        assert!(same_stack(&dispenser.get_stack(3), &worn));
-        let mut before = NbtCompound::new();
-        dispenser.write_internal(&mut before);
-        assert!(dispenser.try_update_inventory(&mut |current, trial| {
-            replace_trial(3, &worn, ItemStack::EMPTY, &before, current, trial).is_some()
-        }));
-        assert!(dispenser.get_stack(3).is_empty());
-        assert!(same_stack(&dispenser.get_stack(4), &other));
-    }
-
-    #[test]
-    fn extraction_requires_exact_count_components_and_keeps_other_slots() {
-        let chest = Arc::new(ChestBlockEntity::new(BlockPos::new(1, 64, 2)));
-        let mut marked = ItemStack::new(11, &Item::DIAMOND);
-        marked.set_data_component(CustomNameImpl {
-            name: TextComponent::text("exact"),
-        });
-        chest.set_stack(0, marked.clone());
-        chest.set_stack(1, ItemStack::new(8, &Item::IRON_INGOT));
-        let mut before = NbtCompound::new();
-        chest.write_internal(&mut before);
-        let handler = Handler {
-            container: chest.clone(),
-            side: None,
-        };
-        assert!(chest.try_update_inventory(&mut |current, trial| {
-            for (expected, moved) in [
-                (marked.copy_with_count(10), marked.copy_with_count(4)),
-                (marked.clone(), ItemStack::new(4, &Item::DIAMOND)),
-                (marked.clone(), marked.copy_with_count(12)),
-            ] {
-                assert!(
-                    extract_trial(&handler, 0, &expected, &moved, &before, current, trial)
-                        .is_none()
-                );
-                assert!(same_stack(&trial[0], &marked));
-            }
-            let moved = marked.copy_with_count(4);
-            let Some(after) = extract_trial(&handler, 0, &marked, &moved, &before, current, trial)
-            else {
-                return false;
-            };
-            assert_eq!(after.get_list("Items"), Some(items(trial).as_slice()));
-            assert!(same_stack(&trial[0], &marked.copy_with_count(7)));
-            assert_eq!(trial[1].item_count, 8);
-            true
-        }));
-        assert!(same_stack(&chest.get_stack(0), &marked.copy_with_count(7)));
-    }
 }

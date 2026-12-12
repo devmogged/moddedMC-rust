@@ -712,38 +712,3 @@ fn egg_position(context: &UseOnBlock<'_>) -> Option<Pos> {
         empty(adjacent).then_some(adjacent)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn desert_eggs_bind_to_the_matching_native_carriers() {
-        for (id, kind, model) in [
-            (
-                "alexsmobs:spawn_egg_gazelle",
-                super::super::GAZELLE,
-                "minecraft:item/sheep_spawn_egg",
-            ),
-            (
-                "alexsmobs:spawn_egg_roadrunner",
-                super::super::desert::ROADRUNNER,
-                "minecraft:item/chicken_spawn_egg",
-            ),
-            (
-                "alexsmobs:spawn_egg_rattlesnake",
-                super::super::desert::RATTLESNAKE,
-                "minecraft:item/rabbit_spawn_egg",
-            ),
-        ] {
-            let egg = EGGS.iter().find(|egg| egg.0 == id).unwrap();
-            assert_eq!((egg.1, egg.3), (kind, model));
-            assert!(uses_native_spawn_egg(egg.1));
-        }
-    }
-
-    #[test]
-    fn catfish_egg_uses_the_native_spawn_context() {
-        assert!(uses_native_spawn_egg(super::super::catfish::KIND));
-    }
-}

@@ -1,5 +1,11 @@
 {
+  "equipment_overlays": true,
+  "texture_aliases": {
+    "textures/mob_effect/heart_overlay/irradiated.png": "textures/misc/potion_effect_hud_overlays.png"
+  },
   "textures": [
+    "textures/misc/potion_effect_hud_overlays.png",
+    "textures/entity/irradiated.png",
     "textures/misc/map/default_background.png",
     "textures/misc/map/border_background.png",
     "textures/misc/map/water_background.png",
@@ -33,6 +39,14 @@
     "textures/misc/map/cave_map_player.png"
   ],
   "translations": [
+    "item.alexscaves.cave_codex.add",
+    "item.alexscaves.cave_codex.add_all",
+    "item.alexscaves.cave_codex.end",
+    "item.alexscaves.cave_book.general",
+    "item.alexscaves.cave_book.resources",
+    "item.alexscaves.cave_book.mobs",
+    "item.alexscaves.cave_book.utilities",
+    "item.alexscaves.cave_book.secrets",
     "biome.alexscaves.magnetic_caves",
     "biome.alexscaves.primordial_caves",
     "biome.alexscaves.toxic_caves",

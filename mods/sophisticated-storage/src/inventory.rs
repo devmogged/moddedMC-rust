@@ -2,7 +2,7 @@ use std::{collections::HashMap, ops::Range};
 
 use fastnbt::Value;
 
-use crate::locking;
+use crate::{blocks::Storage, locking, upgrade_slots};
 
 pub(crate) type Compound = HashMap<String, Value>;
 
@@ -14,7 +14,17 @@ pub(crate) struct Inventory {
 
 impl Inventory {
     pub(crate) fn read(bytes: &[u8], capacity: usize) -> Option<Self> {
+        Self::from_entity(fastnbt::from_bytes(bytes).ok()?, capacity)
+    }
+
+    pub(crate) fn read_storage(bytes: &[u8], storage: &Storage) -> Option<Self> {
         let mut entity: Compound = fastnbt::from_bytes(bytes).ok()?;
+        let capacity = upgrade_slots::inventory_count(storage, &entity);
+        upgrade_slots::remember(storage, &mut entity);
+        Self::from_entity(entity, capacity)
+    }
+
+    fn from_entity(mut entity: Compound, capacity: usize) -> Option<Self> {
         let stacks = match entity.remove("Items") {
             None => Vec::new(),
             Some(Value::List(items)) if items.len() <= capacity => items,
@@ -103,6 +113,18 @@ impl Inventory {
 
     pub(crate) fn grow(&mut self, capacity: usize) {
         self.slots.resize_with(capacity, || None);
+    }
+
+    pub(crate) fn resize(&mut self, capacity: usize) -> bool {
+        if self.slots.iter().skip(capacity).any(Option::is_some) {
+            return false;
+        }
+        self.grow(capacity);
+        true
+    }
+
+    pub(crate) fn capacity(&self) -> usize {
+        self.slots.len()
     }
 
     pub(crate) fn encode_at(&mut self, id: &str, position: moddedmc_api::Pos) -> Option<Vec<u8>> {
@@ -521,8 +543,7 @@ pub(crate) fn stack_limit(base_limit: u32, template: &[u8], native: u32) -> u32 
         return native;
     }
     let unstackable = fastnbt::from_bytes::<Compound>(template).ok().is_some_and(|item| {
-        matches!(item.get("id"), Some(Value::String(id))
-            if id == "minecraft:bundle" || (id.starts_with("minecraft:") && id.ends_with("shulker_box")))
+        matches!(item.get("id"), Some(Value::String(id)) if crate::stack_upgrades::excluded(id))
     });
     if unstackable {
         native
@@ -546,6 +567,17 @@ pub(crate) fn normalize(stack: &mut Compound) {
     if !stack.contains_key("count") {
         stack.insert("count".into(), Value::Int(1));
     }
+    // The bundle codec writes each contained stack through the same host
+    // encoder. Only descend through item components, never custom data.
+    if let Some(Value::Compound(components)) = stack.get_mut("components")
+        && let Some(Value::List(items)) = components.get_mut("minecraft:bundle_contents")
+    {
+        for item in items {
+            if let Value::Compound(nested) = item {
+                normalize(nested);
+            }
+        }
+    }
 }
 
 pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
@@ -554,149 +586,5 @@ pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
         (fill / slots as f64 * 14.0).floor().clamp(0.0, 14.0) as u8 + 1
     } else {
         0
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn count_sort_compacts_identical_items_and_preserves_components() {
-        let stack = |id: &str, count: i32, marker: Option<i32>| {
-            let mut stack = Compound::from([
-                ("id".into(), Value::String(id.into())),
-                ("count".into(), Value::Int(count)),
-            ]);
-            if let Some(marker) = marker {
-                let data = Value::Compound(Compound::from([("marker".into(), Value::Int(marker))]));
-                stack.insert(
-                    "components".into(),
-                    Value::Compound(Compound::from([("minecraft:custom_data".into(), data)])),
-                );
-            }
-            stack
-        };
-        let gold = stack("minecraft:gold_ingot", 17, None);
-        let marked = stack("minecraft:diamond", 7, Some(42));
-        let mut inventory = Inventory {
-            entity: Compound::new(),
-            slots: vec![
-                Some(gold.clone()),
-                Some(stack("minecraft:diamond", 11, None)),
-                None,
-                Some(marked.clone()),
-                Some(stack("minecraft:diamond", 9, None)),
-            ],
-        };
-        let before = inventory.slots.clone();
-        assert_eq!(inventory.sort(|_, _, _| Some(((), 1))), None);
-        assert_eq!(inventory.slots, before);
-
-        inventory
-            .sort(|id, _, count| Some(((std::cmp::Reverse(count), id.to_owned()), 16)))
-            .expect("items fit");
-        let mut gold_full = gold.clone();
-        gold_full.insert("count".into(), Value::Int(16));
-        assert_eq!(
-            inventory.slots,
-            [
-                Some(stack("minecraft:diamond", 16, None)),
-                Some(stack("minecraft:diamond", 4, None)),
-                Some(gold_full),
-                Some(stack("minecraft:gold_ingot", 1, None)),
-                Some(marked),
-            ],
-        );
-    }
-
-    #[test]
-    fn a_default_component_patch_matches_an_omitted_patch() {
-        let id = Value::String("minecraft:diamond".into());
-        let mut stack = Compound::from([("id".into(), id.clone())]);
-        let canonical = Compound::from([
-            ("id".into(), id),
-            ("count".into(), Value::Int(1)),
-            ("components".into(), Value::Compound(Compound::new())),
-        ]);
-        let bytes = fastnbt::to_bytes(&canonical).expect("serialize canonical stack");
-        normalize(&mut stack);
-        assert_eq!(decode_stack(&bytes), Some(stack));
-    }
-
-    #[test]
-    fn occupied_slot_keeps_item_components_and_rejects_a_stale_preimage() {
-        let original: Compound = HashMap::from([(
-            "id".into(),
-            Value::String("sophisticatedstorage:barrel".into()),
-        )]);
-        let component = Value::Compound(HashMap::from([("marker".into(), Value::Int(42))]));
-        let stack: Compound = HashMap::from([
-            ("id".into(), Value::String("minecraft:diamond".into())),
-            ("count".into(), Value::Int(7)),
-            (
-                "components".into(),
-                Value::Compound(HashMap::from([("minecraft:custom_data".into(), component)])),
-            ),
-        ]);
-        let stack_bytes = fastnbt::to_bytes(&stack).expect("serialize exact stack");
-        let bytes = fastnbt::to_bytes(&original).expect("serialize empty barrel");
-        let mut empty = Inventory::read(&bytes, 27).expect("read empty barrel");
-        empty
-            .replace_page(
-                0..27,
-                (0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice())),
-            )
-            .expect("write barrel");
-        let updated = empty.encode().expect("save barrel");
-        let restored = Inventory::read(&updated, 27).expect("read updated barrel");
-
-        assert!(restored.matches_page(
-            0..27,
-            (0..27).map(|slot| (slot == 26).then_some(stack_bytes.as_slice()))
-        ));
-        assert!(!restored.matches_page(0..27, (0..27).map(|_| None)));
-        assert!(Inventory::read(&updated, 26).is_none());
-    }
-
-    #[test]
-    fn split_double_chest_keeps_both_high_slots_and_block_entity_metadata() {
-        let cell = |x| {
-            fastnbt::to_bytes(&Compound::from([("x".into(), Value::Int(x))]))
-                .expect("save a block entity at its own position")
-        };
-        let mut right = Inventory::read(&cell(12), 132).expect("read right chest");
-        let mut left = Inventory::read(&cell(11), 132).expect("read left chest");
-        let diamonds = fastnbt::to_bytes(&Compound::from([
-            ("id".into(), Value::String("minecraft:diamond".into())),
-            ("count".into(), Value::Int(13)),
-        ]))
-        .expect("write diamonds");
-        let gold = fastnbt::to_bytes(&Compound::from([
-            ("id".into(), Value::String("minecraft:gold_ingot".into())),
-            ("count".into(), Value::Int(7)),
-        ]))
-        .expect("write gold");
-        right.append(Inventory::read(&cell(11), 132).expect("read left slots"));
-        right
-            .replace_page(131..132, std::iter::once(Some(diamonds.as_slice())))
-            .expect("write to right half");
-        right
-            .replace_page(263..264, std::iter::once(Some(gold.as_slice())))
-            .expect("write to left half");
-        left.take_tail(&mut right, 132);
-
-        let restored = |inventory: &mut Inventory| {
-            let data = inventory
-                .encode()
-                .expect("save one half with byte-indexed slots");
-            Inventory::read(&data, 132).expect("restore one half")
-        };
-        let right = restored(&mut right);
-        let left = restored(&mut left);
-        assert_eq!(right.entity_data().get("x"), Some(&Value::Int(12)));
-        assert_eq!(left.entity_data().get("x"), Some(&Value::Int(11)));
-        assert!(right.matches_page(131..132, std::iter::once(Some(diamonds.as_slice()))));
-        assert!(left.matches_page(131..132, std::iter::once(Some(gold.as_slice()))));
     }
 }

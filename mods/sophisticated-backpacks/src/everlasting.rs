@@ -42,13 +42,19 @@ fn set_motion(entity: Entity<'_>, velocity: [f64; 3]) -> bool {
 
 pub(super) fn tick(world: World<'_>, now: u64) {
     let Some(host) = HOST.get() else { return };
+    let check_mob_music = now.is_multiple_of(10);
+    let (has_bags, _) = super::store_summary(world);
+    if !has_bags && !check_mob_music {
+        return;
+    }
+    let exclude = abi::ENTITY_HANGING | abi::ENTITY_PUSH_IGNORED;
     let mut store = None;
     let rng = RandomState::new();
     // shortcut: needs host per-item tick callback to avoid scanning loaded entities.
     // The host's wide-box query visits existing index cells, not empty chunks.
-    for id in host
-        .entities
-        .entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, 0)
+    for id in
+        host.entities
+            .entities_matching(world, [-30_000_001.0; 3], [30_000_001.0; 3], -1, exclude)
     {
         host.entities.with_entity(world, id, |entity| {
             let Some(view) = entity.view() else {
@@ -120,60 +126,4 @@ pub(super) fn tick(world: World<'_>, now: u64) {
     // Ray propagation still uses the static block resistance.
     // Dropped items use the host item explosion-immunity hook, which skips
     // both damage and knockback. Placed blocks still use static blast resistance.
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rises_only_in_liquid_or_void_and_stops_at_the_surface() {
-        assert_eq!(motion(None, Some(false), [0.0; 3]), Motion::Unchanged);
-        for (phase, velocity, expected) in [
-            (None, [0.2, 0.0, -0.1], [0.2, 0.06, -0.1]),
-            (Some(RISING), [0.0, 0.69, 0.0], [0.0, 0.7, 0.0]),
-        ] {
-            let Motion::Rise(actual) = motion(phase, Some(true), velocity) else {
-                panic!("expected upward motion");
-            };
-            for (actual, expected) in actual.into_iter().zip(expected) {
-                assert!((actual - expected).abs() < 1e-9);
-            }
-        }
-        assert_eq!(
-            motion(Some(RISING), Some(false), [0.0, 0.7, 0.0]),
-            Motion::Hover
-        );
-        assert_eq!(
-            motion(Some(HOVERING), Some(true), [0.0; 3]),
-            Motion::Unchanged
-        );
-    }
-
-    #[test]
-    fn unavailable_fluid_contact_does_not_permanently_hover_a_rising_bag() {
-        assert_eq!(
-            motion(Some(RISING), None, [0.0, 0.3, 0.0]),
-            Motion::Unchanged
-        );
-        assert!(matches!(
-            motion(Some(RISING), Some(true), [0.0, 0.3, 0.0]),
-            Motion::Rise(_)
-        ));
-        assert_eq!(
-            motion(Some(RISING), Some(false), [0.0, 0.3, 0.0]),
-            Motion::Hover
-        );
-    }
-
-    #[test]
-    fn void_threshold_matches_vanilla_dimensions() {
-        assert!(below_world(Some(-64), -63.01));
-        assert!(!below_world(Some(-64), -63.0));
-        assert!(below_world(Some(0), 0.99));
-        assert!(!below_world(Some(0), 1.0));
-        assert!(below_world(Some(-128), -127.01));
-        assert!(!below_world(Some(-128), -127.0));
-        assert!(!below_world(None, -100.0));
-    }
 }

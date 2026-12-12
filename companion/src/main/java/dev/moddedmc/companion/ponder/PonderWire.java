@@ -24,11 +24,12 @@ final class PonderWire {
         }
     }
 
-    record Link(Endpoint from, Endpoint to, float distance, Identifier texture) {
+    record Link(Endpoint from, Endpoint to, float distance, Identifier texture, @Nullable Catenary catenary) {
         @Nullable Mesh resolve(Map<Long, Placement> visible) {
             Placement a = visible.get(from.block()), b = visible.get(to.block());
             if (a == null || b == null) return null;
-            return new Mesh(a.tip(from.point()), b.tip(to.point()), distance, texture);
+            Vector3f start = a.tip(from.point()), end = b.tip(to.point());
+            return new Mesh(start, end, catenary == null ? distance : start.distance(end), texture, catenary);
         }
     }
 
@@ -47,7 +48,60 @@ final class PonderWire {
         private static List<Float> xyz(Vector3f v) { return List.of(v.x, v.y, v.z); }
     }
 
-    record Mesh(Vector3f from, Vector3f to, float distance, Identifier texture) {
+    record Catenary(int maxLength, int sectionsPerBlock) {
+        private static final float SAG_FACTOR = 0.9f;
+        private static final float HALF_THICKNESS = 0.015f;
+        private static final int MAX_SECTIONS = 8192;
+
+        Catenary {
+            if (maxLength <= 0 || sectionsPerBlock <= 0 || sectionLimit(maxLength, sectionsPerBlock) > MAX_SECTIONS) {
+                throw new IllegalArgumentException("Invalid Ponder catenary dimensions");
+            }
+        }
+
+        private static int sectionLimit(float length, int density) {
+            return (int) Math.ceil(length * (float) Math.sqrt(3) * density);
+        }
+
+        List<Quad> quads(Vector3f from, Vector3f delta) {
+            float distance = delta.length();
+            int sections = Math.min((int) Math.ceil(distance * sectionsPerBlock), sectionLimit(maxLength, sectionsPerBlock));
+            float step = 1f / sectionsPerBlock;
+            var direction = delta.div(distance);
+            float horizontal = (float) Math.hypot(direction.x, direction.z);
+            var up = Math.abs(direction.x) <= 0.01f && Math.abs(direction.z) <= 0.01f
+                    ? new Vector3f(1, 0, 0)
+                    : new Vector3f(-direction.x * direction.y / horizontal, horizontal,
+                            -direction.z * direction.y / horizontal);
+            var right = new Vector3f(up).cross(direction);
+            var firstSide = new Vector3f(right).mul(HALF_THICKNESS).fma(-HALF_THICKNESS, up);
+            var secondSide = new Vector3f(right).mul(HALF_THICKNESS).fma(HALF_THICKNESS, up);
+            double sag = (double) distance / maxLength * SAG_FACTOR * Math.abs(up.y);
+            List<Quad> result = new ArrayList<>(2 * sections);
+            Vector3f first = from;
+            for (int section = 1; section <= sections; section++) {
+                float height = (float) ((Math.cosh(2.0 * section / sections - 1.0) - Math.cosh(1.0)) * sag);
+                var last = new Vector3f(from).fma(section * step, direction).fma(height, up);
+                float v = section % 2 == 0 ? 0.5f : 0;
+                result.add(strip(first, last, firstSide, v));
+                result.add(strip(first, last, secondSide, v));
+                first = last;
+            }
+            return List.copyOf(result);
+        }
+
+        private static Quad strip(Vector3f first, Vector3f last, Vector3f side, float v) {
+            var left = new Vector3f(first).add(side);
+            var right = new Vector3f(first).sub(side);
+            var endRight = new Vector3f(last).sub(side);
+            var endLeft = new Vector3f(last).add(side);
+            var normal = new Vector3f(right).sub(left).cross(new Vector3f(endRight).sub(left)).normalize();
+            return new Quad(List.of(new Vertex(left, 0, v + 0.5f), new Vertex(right, 0, v),
+                    new Vertex(endRight, 1, v), new Vertex(endLeft, 1, v + 0.5f)), normal);
+        }
+    }
+
+    record Mesh(Vector3f from, Vector3f to, float distance, Identifier texture, @Nullable Catenary catenary) {
         Vector3f center(int section) {
             double t = section / (double) SECTIONS;
             double x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
@@ -60,6 +114,7 @@ final class PonderWire {
         List<Quad> quads() {
             var delta = new Vector3f(to).sub(from);
             if (!delta.isFinite() || delta.lengthSquared() < 1e-12f) return List.of();
+            if (catenary != null) return catenary.quads(from, delta);
             boolean vertical = Math.abs(delta.x) + Math.abs(delta.z) < Math.abs(delta.y);
             double horizontal = Math.hypot(delta.x, delta.z);
             float ox = horizontal > 1e-9 ? (float) (delta.z / horizontal * 0.0125) : 0;

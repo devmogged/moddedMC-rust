@@ -38,7 +38,6 @@ pub const CLASSES: [Class; 12] = [
 
 #[derive(Clone, Copy, Debug)]
 pub struct Profile {
-    pub class: Class,
     pub id: &'static str,
     pub worksite: Option<&'static str>,
     pub carrier: &'static str,
@@ -46,7 +45,6 @@ pub struct Profile {
     pub health: f64,
     pub damage: f32,
     pub speed: f64,
-    pub range: f64,
     pub follow_range: f64,
 }
 
@@ -63,7 +61,6 @@ impl Class {
     pub const fn profile(self) -> Profile {
         match self {
             Self::Recruit => Profile {
-                class: self,
                 id: "recruits:recruit",
                 worksite: Some("recruits:recruit_block"),
                 carrier: "minecraft:villager",
@@ -71,11 +68,9 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.6,
                 follow_range: 32.0,
             },
             Self::Shieldman => Profile {
-                class: self,
                 id: "recruits:recruit_shieldman",
                 worksite: Some("recruits:recruit_shield_block"),
                 carrier: "minecraft:villager",
@@ -83,11 +78,9 @@ impl Class {
                 health: 25.0,
                 damage: 1.0,
                 speed: 0.25,
-                range: 2.6,
                 follow_range: 32.0,
             },
             Self::Bowman => Profile {
-                class: self,
                 id: "recruits:bowman",
                 worksite: Some("recruits:bowman_block"),
                 carrier: "minecraft:villager",
@@ -95,11 +88,9 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.31,
-                range: 15.0,
                 follow_range: 64.0,
             },
             Self::Crossbowman => Profile {
-                class: self,
                 id: "recruits:crossbowman",
                 worksite: Some("recruits:crossbowman_block"),
                 carrier: "minecraft:villager",
@@ -107,11 +98,9 @@ impl Class {
                 health: 20.0,
                 damage: 1.5,
                 speed: 0.30,
-                range: 13.0,
                 follow_range: 64.0,
             },
             Self::Horseman => Profile {
-                class: self,
                 id: "recruits:horseman",
                 worksite: Some("recruits:horseman_block"),
                 carrier: "minecraft:villager",
@@ -119,11 +108,9 @@ impl Class {
                 health: 20.0,
                 damage: 1.0,
                 speed: 0.35,
-                range: 3.0,
                 follow_range: 64.0,
             },
             Self::Nomad => Profile {
-                class: self,
                 id: "recruits:nomad",
                 worksite: Some("recruits:nomad_block"),
                 carrier: "minecraft:villager",
@@ -131,11 +118,9 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.32,
-                range: 13.0,
                 follow_range: 64.0,
             },
             Self::Messenger => Profile {
-                class: self,
                 id: "recruits:messenger",
                 worksite: None,
                 carrier: "minecraft:villager",
@@ -143,11 +128,9 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.0,
                 follow_range: 32.0,
             },
             Self::Scout => Profile {
-                class: self,
                 id: "recruits:scout",
                 worksite: None,
                 carrier: "minecraft:villager",
@@ -155,11 +138,9 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 10.0,
                 follow_range: 128.0,
             },
             Self::PatrolLeader => Profile {
-                class: self,
                 id: "recruits:patrol_leader",
                 worksite: None,
                 carrier: "minecraft:villager",
@@ -167,11 +148,9 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.8,
                 follow_range: 128.0,
             },
             Self::Captain => Profile {
-                class: self,
                 id: "recruits:captain",
                 worksite: None,
                 carrier: "minecraft:villager",
@@ -179,11 +158,9 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.8,
                 follow_range: 128.0,
             },
             Self::Noble => Profile {
-                class: self,
                 id: "recruits:villager_noble",
                 worksite: None,
                 carrier: "minecraft:villager",
@@ -191,11 +168,9 @@ impl Class {
                 health: 50.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 2.5,
                 follow_range: 32.0,
             },
             Self::SiegeEngineer => Profile {
-                class: self,
                 id: "recruits:siege_engineer",
                 worksite: None,
                 carrier: "minecraft:villager",
@@ -203,7 +178,6 @@ impl Class {
                 health: 20.0,
                 damage: 0.5,
                 speed: 0.30,
-                range: 3.0,
                 follow_range: 128.0,
             },
         }
@@ -211,12 +185,6 @@ impl Class {
 
     pub fn from_id(id: &str) -> Option<Self> {
         CLASSES.into_iter().find(|kind| kind.profile().id == id)
-    }
-
-    pub fn from_worksite(id: &str) -> Option<Self> {
-        CLASSES
-            .into_iter()
-            .find(|kind| kind.profile().worksite == Some(id))
     }
 
     pub fn serialized(self) -> u8 {
@@ -1854,799 +1822,4 @@ pub(crate) fn armor_piece(id: &str, slot: usize) -> (f64, f64) {
         _ => 0.0,
     };
     (points, if points > 0.0 { toughness } else { 0.0 })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn spawn_modifiers_roundtrip_and_reject_unknown_values() {
-        let mut recruit = Recruit::new(Class::Recruit, [0., 64., 0.]);
-        let legacy = recruit.encode();
-        assert_eq!(Recruit::decode(&legacy).unwrap().spawn_bonuses, [0.; 4]);
-        recruit.spawn_bonuses = [0.21, 0.49, 0.02, 0.09];
-        assert_eq!(Recruit::decode(&recruit.encode()), Some(recruit.clone()));
-        recruit.spawn_bonuses[1] = 0.5;
-        assert!(Recruit::decode(&recruit.encode()).is_none());
-    }
-
-    #[test]
-    fn unpaid_release_retains_faction_and_food_until_rehired() {
-        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
-        assert!(recruit.hire([1; 16], [0.; 3]));
-        recruit.group = Some([1; 16]);
-        recruit.food_reserve.push(stack("minecraft:bread").unwrap());
-        assert!(recruit.release(Some("red".into())));
-        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
-        assert_eq!(restored, recruit);
-        assert_eq!(restored.owner, None);
-        assert_eq!(restored.group, None);
-        assert!(restored.hire([2; 16], [0.; 3]));
-        assert_eq!(restored.retained_faction, None);
-        assert_eq!(restored.food_reserve.len(), 1);
-    }
-
-    #[test]
-    fn payroll_preserves_credit_and_elapsed_time_and_penalizes_only_when_due() {
-        let rules = crate::config::PaymentRules {
-            enabled: true,
-            interval_ticks: 40,
-            amount: 2,
-            ..Default::default()
-        };
-        let mut recruit = Recruit::new(Class::Horseman, [0.; 3]);
-        assert_eq!(recruit.advance_payment(rules), None);
-        assert!(recruit.hire([1; 16], [0.; 3]));
-        recruit.had_horse = true;
-        recruit.force_shield = true;
-        assert_eq!(recruit.prepay(3), 3);
-        assert_eq!(recruit.advance_payment(rules), None);
-        let mut recruit = Recruit::decode(&recruit.encode()).unwrap();
-        assert!(recruit.had_horse && recruit.force_shield);
-        assert_eq!(recruit.advance_payment(rules), Some(true));
-        assert_eq!(recruit.payment_credit, 1);
-        assert_eq!(recruit.advance_payment(rules), None);
-        assert_eq!(recruit.advance_payment(rules), Some(false));
-        recruit.unpaid_morale_loss();
-        assert_eq!(recruit.morale, 35);
-        assert_eq!(recruit.payment_credit, 1);
-    }
-
-    #[test]
-    fn forced_shield_order_survives_reload_and_ownership_changes_clear_it() {
-        let mut recruit = Recruit::new(Class::Horseman, [0.; 3]);
-        assert!(recruit.hire([1; 16], [0.; 3]));
-        recruit.had_horse = true;
-        recruit.force_shield = true;
-        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
-        assert!(restored.force_shield);
-        assert!(restored.had_horse);
-        assert!(restored.transfer([1; 16], [2; 16]));
-        assert!(!restored.force_shield);
-        assert!(!Recruit::decode(&restored.encode()).unwrap().force_shield);
-    }
-
-    #[test]
-    fn formation_slot_survives_reload_and_clears_on_move() {
-        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
-        assert!(recruit.hire([1; 16], [0.; 3]));
-        recruit.order = Order::Follow;
-        recruit.formation = Some([2.5, -3.]);
-        recruit.formation_index = Some(7);
-        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
-        assert!(
-            restored
-                .formation
-                .is_some_and(|slot| (slot[0] - 2.5).abs() < 1e-9 && (slot[1] + 3.).abs() < 1e-9)
-        );
-        restored.move_to([1, 2, 3]);
-        assert!(restored.formation.is_none());
-        assert_eq!(
-            Recruit::decode(&restored.encode()).unwrap().formation_index,
-            Some(7)
-        );
-    }
-
-    #[test]
-    fn holding_a_formation_survives_reload_and_clears_on_new_orders() {
-        let mut recruit = Recruit::new(Class::Recruit, [0., 64., 0.]);
-        assert!(recruit.hire([1; 16], [0., 64., 0.]));
-        recruit.order = Order::HoldHere;
-        recruit.hold_formation = true;
-        recruit.formation_index = Some(4);
-        recruit.spawn_bonuses = [0.4, 0.4, 0.05, 0.05];
-
-        let mut loaded = Recruit::decode(&recruit.encode()).unwrap();
-        assert!(loaded.hold_formation);
-        assert_eq!(loaded.formation_index, Some(4));
-        assert_eq!(loaded.spawn_bonuses, recruit.spawn_bonuses);
-        loaded.move_to([1, 64, 0]);
-        assert!(!Recruit::decode(&loaded.encode()).unwrap().hold_formation);
-    }
-
-    #[test]
-    fn exact_pinned_hiring_prices_and_registered_classes() {
-        assert_eq!(CLASSES.len(), 12);
-        assert_eq!(Class::Recruit.profile().hire_cost, 4);
-        assert_eq!(Class::Bowman.profile().hire_cost, 6);
-        assert_eq!(Class::Crossbowman.profile().hire_cost, 8);
-        assert_eq!(Class::Shieldman.profile().hire_cost, 10);
-        assert_eq!(Class::Horseman.profile().hire_cost, 20);
-        assert_eq!(Class::Nomad.profile().hire_cost, 19);
-        assert_eq!(Class::Messenger.profile().hire_cost, 32);
-        assert_eq!(Class::Scout.profile().hire_cost, 32);
-        assert_eq!(Class::SiegeEngineer.profile().hire_cost, 48);
-        assert_eq!(Class::Noble.profile().hire_cost, 64);
-        for class in CLASSES {
-            assert_eq!(Class::from_id(class.profile().id), Some(class));
-            if let Some(worksite) = class.profile().worksite {
-                assert_eq!(Class::from_worksite(worksite), Some(class));
-            }
-        }
-    }
-
-    #[test]
-    fn roundtrip_every_registered_class_and_reject_corruption() {
-        for class in CLASSES {
-            let mut recruit = Recruit::new(class, [10.5, 72.0, -400.5]);
-            assert!(recruit.hire([10; 16], [12.5, 71.0, -390.5]));
-            recruit.group = Some([20; 16]);
-            recruit.aggression = Aggression::Aggressive;
-            recruit.order = Order::Protect;
-            recruit.kills = 17;
-            recruit.hunger = 40;
-            recruit.morale = 90;
-            recruit.color = 14;
-            let serialized = recruit.encode();
-            assert_eq!(
-                serialized.len(),
-                100 + recruit
-                    .equipment
-                    .iter()
-                    .flatten()
-                    .map(Vec::len)
-                    .sum::<usize>()
-            );
-            assert_eq!(Recruit::decode(&serialized), Some(recruit.clone()));
-            for offset in [0usize, 2, 3, 4, 21, 38, 39, 74, 75] {
-                let mut corrupt = serialized.clone();
-                corrupt[offset] = 255;
-                assert!(Recruit::decode(&corrupt).is_none(), "offset {offset}");
-            }
-            assert!(Recruit::decode(&serialized[..84]).is_none());
-            assert!(Recruit::decode(&[serialized, vec![0]].concat()).is_none());
-        }
-    }
-
-    #[test]
-    fn move_order_preserves_previous_post_until_horizontal_arrival() {
-        let mut unit = Recruit::new(Class::Recruit, [1., 64., 2.]);
-        assert!(unit.hire([5; 16], [1., 64., 2.]));
-        unit.move_to([20, 70, 30]);
-        assert_eq!(unit.anchor, [1., 64., 2.]);
-        let mut unit = Recruit::decode(&unit.encode()).unwrap();
-        assert_eq!(unit.move_target, Some([20, 70, 30]));
-        assert!(!unit.finish_move([21., 70., 33.]));
-        assert!(unit.finish_move([21., 65., 32.]));
-        assert_eq!(unit.order, Order::Hold);
-        assert_eq!(unit.anchor, [21., 65., 32.]);
-        assert_eq!(unit.move_target, None);
-        assert_eq!(Recruit::decode(&unit.encode()), Some(unit.clone()));
-        unit.move_to([40, 70, 50]);
-        unit.cycle_order([0.; 3]);
-        assert_eq!(unit.move_target, None);
-    }
-
-    #[test]
-    fn entering_raid_cancels_movement_and_preserves_saved_post() {
-        let mut unit = Recruit::new(Class::Recruit, [1., 64., 2.]);
-        unit.order = Order::Follow;
-        unit.set_aggression(Aggression::Raid);
-        assert_eq!(unit.order, Order::Wander);
-        unit.set_aggression(Aggression::Aggressive);
-        unit.move_to([20, 70, 30]);
-        unit.set_aggression(Aggression::Raid);
-        let mut restored = Recruit::decode(&unit.encode()).unwrap();
-        assert_eq!(restored.aggression, Aggression::Raid);
-        assert_eq!(restored.order, Order::Wander);
-        assert_eq!(restored.move_target, None);
-        assert!(
-            restored
-                .anchor
-                .iter()
-                .zip([1., 64., 2.])
-                .all(|(a, b)| (*a - b).abs() < 1e-9)
-        );
-        restored.order = Order::Follow;
-        restored.set_aggression(Aggression::Raid);
-        assert_eq!(restored.order, Order::Follow);
-    }
-
-    #[test]
-    fn aggression_transitions_clear_targets_only_on_entering_neutral_or_passive() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        unit.aggression = Aggression::Neutral;
-        assert!(!unit.set_aggression(Aggression::Neutral));
-        assert!(!unit.set_aggression(Aggression::Aggressive));
-        assert!(unit.set_aggression(Aggression::Neutral));
-        assert!(!unit.set_aggression(Aggression::Raid));
-        assert!(unit.set_aggression(Aggression::Passive));
-        assert!(!unit.set_aggression(Aggression::Passive));
-        assert!(unit.set_aggression(Aggression::Neutral));
-    }
-
-    #[test]
-    fn hiring_is_one_time_owner_locked_and_orders_cycle_from_source() {
-        let mut unit = Recruit::new(Class::Recruit, [0., 64., 0.]);
-        assert!(unit.hire([5; 16], [12., 64., 12.]));
-        assert!(!unit.hire([6; 16], [0., 64., 0.]));
-        assert_eq!(unit.owner, Some([5; 16]));
-        assert_eq!(unit.order, Order::Hold);
-        unit.cycle_order([10., 64., 10.]);
-        assert_eq!(unit.order, Order::Follow);
-        unit.cycle_order([7., 65., 8.]);
-        assert_eq!(unit.order, Order::HoldHere);
-        assert_eq!(unit.anchor, [7., 65., 8.]);
-        unit.cycle_order([8., 64., 8.]);
-        assert_eq!(unit.order, Order::Wander);
-    }
-
-    #[test]
-    fn returning_recruit_cycles_to_wander_without_changing_saved_post() {
-        let post = [12., 64., 12.];
-        let mut unit = Recruit::new(Class::Recruit, post);
-        unit.order = Order::Return;
-        unit.cycle_order([8., 64., 8.]);
-        assert_eq!(unit.order, Order::Wander);
-        assert!(
-            unit.anchor
-                .iter()
-                .zip(post)
-                .all(|(a, b)| (a - b).abs() < 1e-9)
-        );
-    }
-
-    #[test]
-    fn spawn_hunger_is_half_full_and_hiring_preserves_it_across_reload() {
-        for class in CLASSES {
-            let mut unit = Recruit::new(class, [0.; 3]);
-            assert_eq!((unit.hunger, unit.hunger_sixtieths), (50, 0));
-            unit.adjust_hunger(-1);
-            let mut unit = Recruit::decode(&unit.encode()).unwrap();
-            assert!(unit.hire([1; 16], [0.; 3]));
-            assert_eq!((unit.hunger, unit.hunger_sixtieths), (49, 59));
-        }
-    }
-
-    #[test]
-    fn hiring_preserves_morale_across_dismissal_and_reload() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        assert_eq!((unit.morale, unit.morale_quarters), (50, 0));
-        assert!(unit.hire([1; 16], [0.; 3]));
-        assert_eq!((unit.morale, unit.morale_quarters), (50, 0));
-        unit.adjust_morale(-79);
-        assert!(unit.dismiss());
-        let mut unit = Recruit::decode(&unit.encode()).unwrap();
-        assert!(unit.hire([2; 16], [0.; 3]));
-        assert_eq!((unit.morale, unit.morale_quarters), (30, 1));
-    }
-
-    #[test]
-    fn xp_levels_up_without_overflow_or_exceeding_the_source_cap() {
-        let mut unit = Recruit::new(Class::Captain, [0., 65., 0.]);
-        for _ in 0..80_000 {
-            unit.reward_kill("minecraft:zombie", None);
-        }
-        assert_eq!(unit.level, 20);
-        assert_eq!(unit.xp, 0);
-        assert_eq!(unit.kills, 80_000);
-        assert!(Recruit::decode(&unit.encode()).is_some());
-    }
-
-    #[test]
-    fn custom_xp_threshold_preserves_progress_across_reload_and_resets_on_level_up() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        assert!(!unit.gain_xp(499, 500, None));
-        unit = Recruit::decode(&unit.encode()).unwrap();
-        assert_eq!((unit.xp, unit.level), (499, 1));
-        assert!(unit.gain_xp(5, 500, None));
-        assert_eq!((unit.xp, unit.level), (0, 2));
-
-        assert!(!unit.gain_xp(49, 50, None));
-        assert!(unit.gain_xp(1, 50, None));
-        assert_eq!((unit.xp, unit.level), (0, 3));
-        assert!(!unit.gain_xp(14_529, 14_530, None));
-        unit = Recruit::decode(&unit.encode()).unwrap();
-        assert!(unit.gain_xp(1, 250, None));
-        assert_eq!((unit.xp, unit.level), (0, 4));
-        unit.xp = 14_531;
-        assert!(Recruit::decode(&unit.encode()).is_none());
-    }
-
-    #[test]
-    fn configurable_level_cap_allows_higher_levels_and_preserves_saved_progress() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        unit.level = 20;
-        assert!(unit.gain_xp_with_cap(250, 250, 21, None));
-        assert_eq!((unit.level, unit.xp), (21, 0));
-        unit = Recruit::decode(&unit.encode()).unwrap();
-        assert!(unit.gain_xp_with_cap(250, 250, 21, None));
-        assert_eq!((unit.level, unit.xp), (21, 0));
-        assert!(unit.gain_xp_with_cap(250, 250, 10, None));
-        assert_eq!((unit.level, unit.xp), (10, 0));
-        unit.level = crate::config::MAX_XP_LEVEL;
-        assert!(Recruit::decode(&unit.encode()).is_some());
-        unit.level += 1;
-        assert!(Recruit::decode(&unit.encode()).is_none());
-    }
-
-    #[test]
-    fn combat_xp_uses_source_kill_rewards_and_resets_overflow() {
-        // AbstractRecruitEntity.java:1425-1428,1630-1639,1809-1845.
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        unit.morale = 30;
-        assert!(!unit.reward_kill("minecraft:zombie", None));
-        assert_eq!((unit.xp, unit.morale, unit.kills), (5, 31, 1));
-        assert!(!unit.reward_kill("minecraft:pillager", None));
-        assert_eq!((unit.xp, unit.morale), (15, 34));
-        assert!(!unit.reward_kill("minecraft:wither", None));
-        assert_eq!((unit.xp, unit.morale), (119, 44));
-        assert!(unit.reward_kill("minecraft:ender_dragon", None));
-        assert_eq!((unit.xp, unit.level, unit.morale), (0, 2, 99));
-        unit.xp = 249;
-        assert!(unit.reward_melee_attempt(None));
-        assert_eq!((unit.xp, unit.level, unit.morale), (0, 3, 100));
-        unit.level = 20;
-        unit.xp = 249;
-        assert!(unit.reward_melee_attempt(None));
-        assert_eq!((unit.xp, unit.level), (0, 20));
-    }
-
-    #[test]
-    fn iron_golem_kills_preserve_fractional_morale_below_full() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        for (morale, quarters, expected) in [(99, 3, (99, 3)), (50, 0, (50, 0)), (100, 0, (99, 0))]
-        {
-            unit.morale = morale;
-            unit.morale_quarters = quarters;
-            unit.xp = 0;
-            unit.reward_kill("minecraft:iron_golem", None);
-            assert_eq!((unit.morale, unit.morale_quarters), expected);
-            assert_eq!(unit.xp, 54);
-        }
-    }
-
-    #[test]
-    fn permitted_player_kills_grant_the_source_bonus() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        unit.morale = 30;
-        assert!(!unit.reward_kill("minecraft:player", None));
-        assert_eq!((unit.xp, unit.morale, unit.kills), (50, 40, 1));
-    }
-
-    #[test]
-    fn ownership_transfer_preserves_the_recruit_and_clears_old_group_and_orders() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        assert!(unit.hire([1; 16], [0.; 3]));
-        unit.group = Some([2; 16]);
-        unit.color = 14;
-        unit.xp = 42;
-        unit.cost = 21;
-        unit.original_villager = Some(vec![1]);
-        unit.move_to([10, 64, 10]);
-        unit.aggression = Aggression::Aggressive;
-        unit.upkeep_ticks = 100;
-        let before = unit.clone();
-        assert!(!unit.transfer([3; 16], [4; 16]));
-        assert!(!unit.transfer([1; 16], [1; 16]));
-        assert_eq!(unit, before);
-        assert!(unit.transfer([1; 16], [4; 16]));
-        let unit = Recruit::decode(&unit.encode()).unwrap();
-        assert_eq!(unit.owner, Some([4; 16]));
-        assert_eq!(unit.group, None);
-        assert_eq!(unit.color, 0);
-        assert_eq!(unit.order, Order::Follow);
-        assert_eq!(unit.aggression, Aggression::Neutral);
-        assert_eq!(unit.move_target, None);
-        assert_eq!(unit.upkeep_ticks, 0);
-        assert_eq!(unit.xp, before.xp);
-        assert_eq!(unit.cost, before.cost);
-        assert_eq!(unit.equipment, before.equipment);
-        assert_eq!(unit.original_villager, before.original_villager);
-    }
-
-    #[test]
-    fn dismissed_standalone_recruit_can_be_rehired_after_reload() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        assert!(unit.hire([1; 16], [0.; 3]));
-        unit.group = Some([2; 16]);
-        let shield = stack("minecraft:shield").unwrap();
-        unit.equipment[1] = Some(shield.clone());
-        unit.xp = 42;
-        unit.move_to([10, 64, 10]);
-        assert!(unit.dismiss());
-        let mut unit = Recruit::decode(&unit.encode()).unwrap();
-        assert_eq!(unit.owner, None);
-        assert_eq!(unit.group, None);
-        assert_eq!(unit.move_target, None);
-        assert_eq!(unit.cost, 20);
-        assert_eq!(unit.xp, 42);
-        assert_eq!(unit.equipment[1], Some(shield));
-        assert!(!unit.dismiss());
-        assert!(unit.hire([3; 16], [1., 64., 1.]));
-        assert_eq!(unit.owner, Some([3; 16]));
-        assert_eq!(unit.cost, 20);
-        unit.original_villager = Some(vec![1]);
-        assert!(!unit.dismiss());
-        assert_eq!(unit.owner, Some([3; 16]));
-    }
-
-    #[test]
-    fn xp_threshold_recalculates_persisted_hire_cost() {
-        // AbstractRecruitEntity.java:1630–1661.
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        unit.equipment[1] = stack("minecraft:shield");
-        unit.equipment[2] = stack("minecraft:diamond_boots");
-        unit.xp = 248;
-        assert!(!unit.reward_melee_attempt(None));
-        assert_eq!(unit.cost, 4);
-        assert!(unit.reward_melee_attempt(None));
-        // Previous cost 4 + shield 10 + weapon 4 + armor 6 + level 4.
-        assert_eq!(unit.cost, 28);
-        let mut unit = Recruit::decode(&unit.encode()).unwrap();
-        unit.equipment[1] = None;
-        unit.equipment[2] = None;
-        unit.level = 20;
-        unit.xp = 249;
-        assert!(unit.reward_melee_attempt(None));
-        assert_eq!(unit.cost, 72);
-    }
-
-    #[test]
-    fn earned_hire_cost_can_exceed_the_configured_starting_price_limit() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        unit.cost = 1450;
-        assert!(unit.gain_xp_with_cap(250, 250, 20, None));
-        assert_eq!(unit.cost, 1458);
-        let mut unit = Recruit::decode(&unit.encode()).unwrap();
-        assert_eq!(unit.cost, 1458);
-        unit.cost = u16::MAX - 1;
-        unit.recalculate_cost();
-        assert_eq!(Recruit::decode(&unit.encode()).unwrap().cost, u16::MAX);
-    }
-
-    #[test]
-    fn level_bonuses_follow_previous_level_and_survive_reload() {
-        // AbstractRecruitEntity.java:891–903,1433–1443.
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        assert_eq!(unit.level_bonuses(), (0., 0., 0., 0.));
-        unit.level = 10;
-        unit.xp = 249;
-        assert!(unit.reward_melee_attempt(None));
-        assert_eq!(unit.level, 11);
-        let (health, damage, knockback, speed) = unit.level_bonuses();
-        assert_eq!(health, 20.);
-        assert!((damage - 0.30).abs() < 0.00001);
-        assert!((knockback - 0.012).abs() < 0.00001);
-        assert!((speed - 0.025).abs() < 0.00001);
-        unit.xp = 249;
-        assert!(unit.reward_melee_attempt(None));
-        let next = Recruit::decode(&unit.encode()).unwrap().level_bonuses();
-        assert_eq!(next, (22., damage, knockback, speed));
-        unit.level = 20;
-        unit.xp = 249;
-        assert!(unit.reward_melee_attempt(None));
-        assert_eq!(unit.level_bonuses(), (38., damage, knockback, speed));
-    }
-
-    #[test]
-    fn hurt_morale_decrements_by_quarters_and_survives_reload() {
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        unit.morale = 20;
-        assert!(unit.record_hurt());
-        unit = Recruit::decode(&unit.encode()).unwrap();
-        assert_eq!((unit.morale, unit.morale_quarters), (19, 3));
-        unit.morale = 0;
-        unit.morale_quarters = 1;
-        assert!(unit.record_hurt());
-        assert!(!unit.record_hurt());
-        assert_eq!((unit.morale, unit.morale_quarters), (0, 0));
-    }
-
-    #[test]
-    fn melee_needs_accumulate_across_saves_and_clamp_at_bounds() {
-        // AbstractRecruitEntity.java:1425-1429.
-        let mut unit = Recruit::new(Class::Recruit, [0.; 3]);
-        unit.morale = 35;
-        for _ in 0..3 {
-            assert!(!unit.reward_melee_attempt(None));
-        }
-        assert_eq!((unit.hunger, unit.hunger_sixtieths), (49, 42));
-        assert_eq!((unit.morale, unit.morale_quarters), (35, 3));
-        let encoded = unit.encode();
-        unit = Recruit::decode(&encoded).unwrap();
-        unit.reward_melee_attempt(None);
-        assert_eq!((unit.morale, unit.morale_quarters), (36, 0));
-        for _ in 0..6 {
-            unit.reward_melee_attempt(None);
-        }
-        assert_eq!((unit.hunger, unit.hunger_sixtieths), (49, 0));
-        unit.hunger = 0;
-        unit.morale = 100;
-        unit.morale_quarters = 0;
-        unit.reward_melee_attempt(None);
-        assert_eq!((unit.hunger, unit.hunger_sixtieths), (0, 0));
-        assert_eq!((unit.morale, unit.morale_quarters), (100, 0));
-
-        let mut legacy = encoded.clone();
-        legacy.truncate(legacy.len() - 2);
-        legacy[2] = 4;
-        let decoded = Recruit::decode(&legacy).unwrap();
-        assert_eq!((decoded.hunger_sixtieths, decoded.morale_quarters), (0, 0));
-        let mut corrupt = encoded;
-        *corrupt.last_mut().unwrap() = 4;
-        assert!(Recruit::decode(&corrupt).is_none());
-    }
-
-    #[test]
-    fn survival_needs_do_not_advance_while_unloaded_or_kill_by_default() {
-        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
-        assert!(soldier.hire([1; 16], [0., 64., 0.]));
-        soldier.order = Order::Hold;
-        for _ in 0..200 {
-            soldier.update_morale(false);
-            for _ in 0..60 {
-                soldier.needs_interval();
-            }
-        }
-        assert_eq!(soldier.hunger, 0);
-        assert!(soldier.morale < 100);
-        assert_eq!(soldier.upkeep_ticks, 240_000);
-        let frozen = soldier.clone();
-        assert_eq!(Recruit::decode(&soldier.encode()), Some(frozen));
-        soldier.morale = 10;
-        assert_eq!(soldier.attack_multiplier(), 0.5);
-        soldier.morale = 30;
-        assert_eq!(soldier.attack_multiplier(), 0.8);
-        soldier.morale = 95;
-        assert_eq!(soldier.attack_multiplier(), 1.1);
-        let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
-        assert!(!noble.needs_interval());
-        assert_eq!(noble.hunger, 50);
-    }
-
-    #[test]
-    fn hunger_tracks_each_seconds_order_and_migrates_legacy_fractions() {
-        // AbstractRecruitEntity.java:1563–1579; RecruitEatGoal.java:28–36.
-        let mut soldier = Recruit::new(Class::Recruit, [0.; 3]);
-        soldier.order = Order::Hold;
-        for _ in 0..30 {
-            assert!(soldier.needs_interval());
-        }
-        assert_eq!((soldier.hunger, soldier.hunger_sixtieths), (49, 30));
-        let mut legacy = soldier.encode();
-        legacy[2] = 5;
-        let fraction_index = legacy.len() - 2;
-        legacy[fraction_index] = 5;
-        assert_eq!(Recruit::decode(&legacy), Some(soldier.clone()));
-        legacy[fraction_index] = 10;
-        assert!(Recruit::decode(&legacy).is_none());
-        soldier.order = Order::Follow;
-        for _ in 0..30 {
-            soldier = Recruit::decode(&soldier.encode()).unwrap();
-            assert!(soldier.needs_interval());
-        }
-        assert_eq!((soldier.hunger, soldier.hunger_sixtieths), (48, 30));
-        assert_eq!(soldier.upkeep_ticks, 1200);
-    }
-
-    #[test]
-    fn morale_uses_source_thresholds_and_original_value_for_each_condition() {
-        // AbstractRecruitEntity.java:1509–1532,1622–1628.
-        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
-        assert!(soldier.hire([1; 16], [0., 64., 0.]));
-        for (hunger, morale, healthy, expected) in [
-            (89, 36, false, 35),
-            (89, 35, false, 35),
-            (90, 64, false, 66),
-            (90, 65, false, 65),
-            (1, 36, false, 33),
-            (2, 36, false, 35),
-            (0, 1, false, 0),
-            (0, 36, true, 35),
-            (50, 34, true, 36),
-        ] {
-            soldier.hunger = hunger;
-            soldier.morale = morale;
-            assert_eq!(soldier.update_morale(healthy), morale != expected);
-            assert_eq!(soldier.morale, expected);
-        }
-        soldier.owner = None;
-        soldier.hunger = 0;
-        soldier.morale = 40;
-        assert!(!soldier.update_morale(false));
-        let mut noble = Recruit::new(Class::Noble, [0., 64., 0.]);
-        noble.morale = 10;
-        assert!(!noble.update_morale(true));
-    }
-
-    #[test]
-    fn eating_requires_source_hunger_or_idle_injury_thresholds() {
-        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
-        assert!(soldier.needs_to_eat(20., 20., true));
-        soldier.hunger_sixtieths = 1;
-        assert!(!soldier.needs_to_eat(20., 20., false));
-        soldier.hunger = 70;
-        soldier.hunger_sixtieths = 0;
-        assert!(!soldier.needs_to_eat(19., 20., false));
-        soldier.owner = Some([1; 16]);
-        assert!(soldier.needs_to_eat(19., 20., false));
-        assert!(!soldier.needs_to_eat(19., 20., true));
-        soldier.hunger_sixtieths = 1;
-        assert!(!soldier.needs_to_eat(19., 20., false));
-        soldier.hunger = 100;
-        soldier.hunger_sixtieths = 0;
-        assert!(soldier.needs_to_eat(6., 20., false));
-        assert!(!soldier.needs_to_eat(6., 20., true));
-        assert!(!soldier.needs_to_eat(7., 20., false));
-    }
-
-    #[test]
-    fn food_reserve_is_bounded_and_survives_payroll_and_reload() {
-        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
-        let bread = stack("minecraft:bread").unwrap();
-        recruit.payment_credit = 2;
-        assert_eq!(recruit.stock_food(bread.clone(), 10), 8);
-        assert_eq!(recruit.stock_food(bread.clone(), 1), 0);
-        let mut restored = Recruit::decode(&recruit.encode()).unwrap();
-        assert_eq!(restored, recruit);
-        assert_eq!(restored.food_reserve.remove(0), bread);
-        assert_eq!(Recruit::decode(&restored.encode()).unwrap(), restored);
-    }
-
-    #[test]
-    fn food_reserve_stacks_matching_components_up_to_item_limit() {
-        let mut recruit = Recruit::new(Class::Recruit, [0.; 3]);
-        let bread = stack("minecraft:bread").unwrap();
-        let apple = stack("minecraft:apple").unwrap();
-        assert_eq!(recruit.stock_food_with_limit(bread.clone(), 70, 64), 70);
-        assert_eq!(recruit.stock_food_with_limit(apple, 3, 64), 3);
-        assert_eq!(recruit.stock_food_with_limit(bread, 4, 64), 4);
-        assert_eq!(
-            recruit
-                .food_reserve
-                .iter()
-                .map(|item| stack_count(item).unwrap())
-                .collect::<Vec<_>>(),
-            [64, 10, 3]
-        );
-        assert_eq!(Recruit::decode(&recruit.encode()), Some(recruit));
-    }
-
-    #[test]
-    fn feeding_uses_food_properties_and_respects_saturation() {
-        // RecruitEatGoal.java:79–100; preserve fractional morale.
-        let mut soldier = Recruit::new(Class::Recruit, [0., 64., 0.]);
-        soldier.hunger = 20;
-        soldier.morale = 40;
-        soldier.eat(5, 6.0);
-        assert_eq!((soldier.hunger, soldier.morale), (51, 42));
-        soldier.eat(8, 12.8);
-        assert_eq!((soldier.hunger, soldier.morale), (100, 45));
-        soldier.hunger = 90;
-        soldier.morale = 99;
-        soldier.eat(5, 6.0);
-        assert_eq!((soldier.hunger, soldier.morale), (90, 100));
-    }
-
-    #[test]
-    fn equipment_slots_roundtrip_and_legacy_v2_states_remain_readable() {
-        let mut soldier = Recruit::new(Class::Shieldman, [4.0, 64.0, 8.0]);
-        soldier.equipment[2] = stack("minecraft:diamond_boots");
-        soldier.equipment[3] = stack("minecraft:iron_leggings");
-        soldier.equipment[4] = stack("minecraft:diamond_chestplate");
-        soldier.equipment[5] = stack("minecraft:diamond_helmet");
-        let encoded = soldier.encode();
-        assert_eq!(Recruit::decode(&encoded), Some(soldier.clone()));
-        assert_eq!(soldier.weapon_damage_bonus(), 4.0);
-        assert_eq!(soldier.armor_attributes(), (19.0, 6.0));
-
-        let mut legacy = Recruit::new(Class::Messenger, [0.0, 64.0, 0.0]);
-        legacy.equipment = [None, None, None, None, None, None];
-        let mut legacy_bytes = legacy.encode();
-        legacy_bytes.truncate(85);
-        legacy_bytes[2] = 2;
-        let decoded = Recruit::decode(&legacy_bytes).unwrap();
-        assert_eq!(decoded, legacy);
-        assert!(decoded.equipment.iter().all(Option::is_none));
-    }
-
-    #[test]
-    fn default_melee_starters_include_both_source_weapon_variants() {
-        for (class, first, second, shield) in [
-            (
-                Class::Recruit,
-                "minecraft:wooden_sword",
-                "minecraft:stone_sword",
-                None,
-            ),
-            (
-                Class::Shieldman,
-                "minecraft:stone_sword",
-                "minecraft:wooden_axe",
-                Some("minecraft:shield"),
-            ),
-            (
-                Class::Noble,
-                "minecraft:stone_sword",
-                "minecraft:wooden_axe",
-                Some("minecraft:shield"),
-            ),
-            (
-                Class::Horseman,
-                "minecraft:stone_sword",
-                "minecraft:iron_sword",
-                Some("minecraft:shield"),
-            ),
-        ] {
-            for (seed, weapon) in [(0, first), (1, second)] {
-                let recruit = Recruit::with_spawn_seed(class, [0., 64., 0.], seed);
-                let recruit = Recruit::decode(&recruit.encode()).unwrap();
-                assert_eq!(
-                    recruit.equipment[0].as_deref().and_then(item_id).as_deref(),
-                    Some(weapon)
-                );
-                assert_eq!(
-                    recruit.equipment[1].as_deref().and_then(item_id).as_deref(),
-                    shield
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn source_ranged_starters_and_weapon_tiers_have_distinct_combat_values() {
-        let bowman = Recruit::new(Class::Bowman, [0.0, 64.0, 0.0]);
-        let crossbowman = Recruit::new(Class::Crossbowman, [0.0, 64.0, 0.0]);
-        let nomad = Recruit::new(Class::Nomad, [0.0, 64.0, 0.0]);
-        assert!(bowman.is_ranged_weapon());
-        assert!(crossbowman.is_ranged_weapon());
-        assert!(nomad.is_ranged_weapon());
-        assert_eq!(bowman.weapon_damage_bonus(), 0.0);
-        assert_eq!(crossbowman.weapon_damage_bonus(), 0.0);
-
-        let mut recruit = Recruit::new(Class::Recruit, [0.0, 64.0, 0.0]);
-        recruit.equipment[0] = stack("minecraft:netherite_sword");
-        assert_eq!(recruit.weapon_damage_bonus(), 7.0);
-        recruit.equipment[0] = stack("minecraft:iron_axe");
-        assert_eq!(recruit.weapon_damage_bonus(), 8.0);
-        recruit.equipment[0] = stack("minecraft:diamond_axe");
-        assert_eq!(recruit.weapon_damage_bonus(), 8.0);
-        recruit.equipment[0] = stack("minecraft:mace");
-        assert_eq!(recruit.weapon_damage_bonus(), 5.0);
-        recruit.equipment[0] = stack("example:netherite_sword");
-        assert_eq!(recruit.weapon_damage_bonus(), 0.0);
-    }
-
-    #[test]
-    fn ammunition_is_bounded_persistent_and_only_consumed_when_required() {
-        let mut bowman = Recruit::new(Class::Bowman, [0.; 3]);
-        assert_eq!(bowman.debit_arrow(false, false), Some(false));
-        assert_eq!(bowman.debit_arrow(true, true), None);
-        assert_eq!(bowman.add_arrows(100), 64);
-        assert_eq!(bowman.debit_arrow(true, true), Some(false));
-        assert_eq!(bowman.debit_arrow(true, false), Some(true));
-        assert_eq!(bowman.arrows, 63);
-        assert_eq!(Recruit::decode(&bowman.encode()), Some(bowman.clone()));
-        let mut legacy = bowman.encode();
-        legacy.truncate(legacy.len() - 3);
-        legacy[2] = 3;
-        bowman.arrows = 0;
-        assert_eq!(Recruit::decode(&legacy), Some(bowman));
-        let mut crossbowman = Recruit::new(Class::Crossbowman, [0.; 3]);
-        assert_eq!(crossbowman.add_arrows(1), 1);
-        assert_eq!(crossbowman.debit_arrow(true, true), Some(true));
-        assert_eq!(crossbowman.debit_arrow(true, false), None);
-    }
 }

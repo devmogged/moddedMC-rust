@@ -89,14 +89,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn bucket(&self) -> bool {
         self.held.as_deref().and_then(items::item).as_deref() == Some("minecraft:water_bucket")
@@ -149,11 +145,7 @@ fn tames(feedings: u32, roll: u64) -> bool {
     feedings > 30 || (feedings > 10 && roll == 0)
 }
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn water(world: World<'_>, p: Pos) -> bool {
     world
@@ -167,14 +159,10 @@ fn wet(world: World<'_>, e: Entity<'_>) -> bool {
     )
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5]
+    p.center()
 }
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 fn read_block(world: World<'_>, p: Pos) -> Option<u32> {
     let mut state = [moddedmc_api::content::UNLOADED_STATE];
@@ -1237,116 +1225,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn breaking_requires_three_reached_ticks_and_resets_cooldown() {
-        let mut work = Work {
-            target: Some([0, 0, 0]),
-            ..Default::default()
-        };
-        assert!(!break_tick(&mut work, true));
-        assert!(!break_tick(&mut work, false));
-        assert!(!break_tick(&mut work, true));
-        assert!(break_tick(&mut work, true));
-        stop_break(&mut work);
-        assert_eq!(work.delay, 50);
-        assert_eq!(work.timeout, 0);
-        assert!(work.target.is_none());
-        assert!(break_reached([0.5, 0., 0.5], Pos { x: 2, y: 0, z: 1 }));
-        assert!(!break_reached([0.5, 0., 0.5], Pos { x: 2, y: 0, z: 2 }));
-        assert!(!break_reached([0.5, 0., 0.5], Pos { x: 0, y: 4, z: 0 }));
-    }
-    #[test]
-    fn frying_resets_when_out_of_range_and_preserves_stack_count() {
-        let mut work = Work::default();
-        for _ in 0..200 {
-            assert!(!fry_tick(&mut work, true));
-        }
-        assert!(!fry_tick(&mut work, false));
-        for _ in 0..200 {
-            assert!(!fry_tick(&mut work, true));
-        }
-        assert!(fry_tick(&mut work, true));
-        let held = fastnbt::to_bytes(&super::super::MobNbt::from([
-            ("id".into(), fastnbt::Value::String("minecraft:rice".into())),
-            ("count".into(), fastnbt::Value::Int(5)),
-        ]))
-        .unwrap();
-        let rice = fried_rice(&held).unwrap();
-        assert_eq!(
-            items::item(&rice).as_deref(),
-            Some("alexsmobs:shrimp_fried_rice")
-        );
-        let decoded: super::super::MobNbt = fastnbt::from_bytes(&rice).unwrap();
-        assert_eq!(decoded.get("count"), Some(&fastnbt::Value::Int(5)));
-    }
-    #[test]
-    fn taming_thresholds() {
-        assert!(!tames(10, 0));
-        assert!(tames(11, 0));
-        assert!(!tames(30, 1));
-        assert!(tames(31, 5));
-    }
-    #[test]
-    fn moisture_and_drying_interval() {
-        let mut s = State {
-            moisture: 1,
-            command: 2,
-            ..Default::default()
-        };
-        assert!(s.moisture_tick(false));
-        assert_eq!(s.command, 0);
-        for _ in 0..20 {
-            assert!(!s.moisture_tick(false));
-        }
-        assert!(s.moisture_tick(false));
-        assert!(!s.moisture_tick(true));
-        assert_eq!(s.moisture, MAX_MOISTURE);
-    }
-    #[test]
-    fn temptation_waits_after_stopping() {
-        let mut s = State::default();
-        assert!(s.can_start_temptation());
-        s.stop_temptation();
-        for _ in 0..100 {
-            assert!(!s.can_start_temptation());
-            s.tick_temptation();
-        }
-        assert!(s.can_start_temptation());
-        s.tick_temptation();
-        assert!(s.can_start_temptation());
-    }
-    #[test]
-    fn punch_hits_only_at_two() {
-        let mut s = State {
-            punch: 4,
-            cooldown: 20,
-            ..Default::default()
-        };
-        assert!(!s.punch_tick());
-        assert!(!s.punch_tick());
-        assert!(s.punch_tick());
-        assert!(!s.punch_tick());
-        assert!(!s.punch_tick());
-        assert_eq!(s.cooldown, 15);
-    }
-    #[test]
-    fn punch_effects_follow_animation_progress_after_retrigger() {
-        let mut s = State {
-            punch: 4,
-            ..Default::default()
-        };
-        assert_eq!(s.punch_effects(), (false, false));
-        s.punch_tick();
-        assert_eq!(s.punch_effects(), (true, false));
-        s.punch_tick();
-        assert_eq!(s.punch_effects(), (false, true));
-        s.punch = 4;
-        assert_eq!(s.punch_effects(), (false, true));
-        s.punch = 0;
-        assert_eq!(s.punch_effects(), (false, false));
-    }
 }

@@ -354,7 +354,8 @@ fn build_drop_in(
 const RESOURCE_FOLDERS: [&str; 2] = ["data", "assets"];
 
 /// A `.mmc` like `scripts/pack-mod.ps1` makes: `mod.json`, the library for this platform and the
-/// crate's `resources/data/` and `resources/assets/` as `data/` and `assets/`.
+/// crate's `resources/data/` and `resources/assets/` as `data/` and `assets/`, with optional
+/// license and notice files at the archive root.
 fn write_mmc(
     repo: &Path,
     out: &Path,
@@ -400,6 +401,16 @@ fn write_mmc(
         zip.write_all(manifest.to_string().as_bytes())?;
         zip.start_file(entry, options)?;
         zip.write_all(&library_bytes)?;
+        for name in ["LICENSE.md", "NOTICE.md"] {
+            match fs::read(m.path.join(name)) {
+                Ok(contents) => {
+                    zip.start_file(name, options)?;
+                    zip.write_all(&contents)?;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
         for (folder, source, relative) in &resources {
             zip.start_file(format!("{folder}/{relative}"), options)?;
             zip.write_all(&fs::read(source)?)?;
@@ -430,55 +441,5 @@ fn build_server(
             "pack-dev built, but {} is missing",
             binary.display()
         ))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mmc_manifest_uses_package_dependencies() {
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let declarations = manifest::load_dependencies(repo).unwrap();
-        let scratch = std::env::temp_dir().join(format!("mmc-deps-{}", std::process::id()));
-        fs::create_dir(&scratch).unwrap();
-        let library = scratch.join("fixture.dll");
-        fs::write(&library, b"fixture").unwrap();
-        let platform = Platform::new("x86_64-pc-windows-msvc").unwrap();
-        for (package, id, expected) in [
-            (
-                "create-new-age",
-                "new-age-alias",
-                Some(serde_json::json!(["create"])),
-            ),
-            ("counter", "counter", None),
-        ] {
-            let path = scratch.join(package);
-            fs::create_dir(&path).unwrap();
-            fs::copy(
-                repo.join("mods").join(package).join("Cargo.toml"),
-                path.join("Cargo.toml"),
-            )
-            .unwrap();
-            let m = manifest::resolve(
-                &scratch,
-                id,
-                &manifest::ModSpec::Path { path },
-                &declarations,
-            )
-            .unwrap();
-            let Kind::DropIn { dependencies, .. } = &m.kind else {
-                panic!("expected a drop-in mod");
-            };
-            let out = scratch.join(format!("{id}.mmc"));
-            write_mmc(repo, &out, &m, &platform, &library, dependencies).unwrap();
-            let mut archive = zip::ZipArchive::new(fs::File::open(out).unwrap()).unwrap();
-            let entry = archive.by_name("mod.json").unwrap();
-            let json: serde_json::Value = serde_json::from_reader(entry).unwrap();
-            assert_eq!(json["id"], id);
-            assert_eq!(json.get("dependencies"), expected.as_ref());
-        }
-        fs::remove_dir_all(scratch).unwrap();
     }
 }

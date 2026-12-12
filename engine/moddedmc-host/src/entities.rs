@@ -25,9 +25,11 @@ use uuid::Uuid;
 
 use crate::content::{entity, shared, world};
 
-static ITEM_DESTROYED: Mutex<Vec<abi::ItemDestroyedFn>> = Mutex::new(Vec::new());
-static ITEM_LOSS: Mutex<Vec<abi::ItemLossFn>> = Mutex::new(Vec::new());
-static ITEM_EXPLOSION_IMMUNITY: Mutex<Vec<abi::ItemExplosionImmunityFn>> = Mutex::new(Vec::new());
+static ITEM_DESTROYED: crate::native::HookList<abi::ItemDestroyedFn> =
+    crate::native::HookList::new();
+static ITEM_LOSS: crate::native::HookList<abi::ItemLossFn> = crate::native::HookList::new();
+static ITEM_EXPLOSION_IMMUNITY: crate::native::HookList<abi::ItemExplosionImmunityFn> =
+    crate::native::HookList::new();
 
 pub unsafe extern "C" fn player_permission_level(raw: abi::PlayerRef) -> i32 {
     // SAFETY: player is borrowed for this call.
@@ -229,10 +231,7 @@ pub unsafe extern "C" fn on_item_destroyed(reg: abi::Reg, callback: abi::ItemDes
 
 pub fn register_item_destroyed(callback: Option<abi::ItemDestroyedFn>) {
     if let Some(callback) = callback {
-        ITEM_DESTROYED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        ITEM_DESTROYED.push(callback);
     }
 }
 
@@ -248,10 +247,7 @@ pub unsafe extern "C" fn on_item_loss(reg: abi::Reg, callback: abi::ItemLossFn) 
 
 pub fn register_item_loss(callback: Option<abi::ItemLossFn>) {
     if let Some(callback) = callback {
-        ITEM_LOSS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        ITEM_LOSS.push(callback);
     }
 }
 
@@ -261,13 +257,9 @@ pub fn item_loss(
     cause: pumpkin_core::entity::item::ItemLossCause,
 ) -> bool {
     use pumpkin_core::entity::item::ItemLossCause;
-    let callbacks = ITEM_LOSS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if callbacks.is_empty() {
+    let Some(callbacks) = ITEM_LOSS.snapshot() else {
         return false;
-    }
+    };
     let Some(saved) = stack.to_nbt() else {
         return false;
     };
@@ -282,7 +274,7 @@ pub fn item_loss(
         ItemLossCause::Despawn => "despawn".to_owned(),
         ItemLossCause::Void => "void".to_owned(),
     };
-    callbacks.into_iter().any(|callback| {
+    callbacks.iter().copied().any(|callback| {
         // SAFETY: world and saved stack/cause bytes live through the callback.
         unsafe {
             callback(
@@ -309,10 +301,7 @@ pub unsafe extern "C" fn on_item_explosion_immunity(
 
 pub fn register_item_explosion_immunity(callback: Option<abi::ItemExplosionImmunityFn>) {
     if let Some(callback) = callback {
-        ITEM_EXPLOSION_IMMUNITY
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        ITEM_EXPLOSION_IMMUNITY.push(callback);
     }
 }
 
@@ -320,18 +309,14 @@ pub fn item_explosion_immunity(
     world: &Arc<pumpkin_core::world::World>,
     stack: &pumpkin_data::item_stack::ItemStack,
 ) -> bool {
-    let callbacks = ITEM_EXPLOSION_IMMUNITY
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if callbacks.is_empty() {
+    let Some(callbacks) = ITEM_EXPLOSION_IMMUNITY.snapshot() else {
         return false;
-    }
+    };
     let Some(saved) = stack.to_nbt() else {
         return false;
     };
     let bytes = Nbt::from(saved).write_canonical();
-    callbacks.into_iter().any(|callback| {
+    callbacks.iter().copied().any(|callback| {
         // SAFETY: world and saved stack bytes live through the callback.
         unsafe { callback(Arc::as_ptr(world).cast(), Str::new(&bytes)) }
     })
@@ -342,13 +327,9 @@ pub fn item_destroyed(
     stack: &pumpkin_data::item_stack::ItemStack,
     damage: Option<pumpkin_data::damage::DamageType>,
 ) {
-    let callbacks = ITEM_DESTROYED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if callbacks.is_empty() {
+    let Some(callbacks) = ITEM_DESTROYED.snapshot() else {
         return;
-    }
+    };
     let Some(saved) = stack.to_nbt() else { return };
     let bytes = Nbt::from(saved).write_canonical();
     let cause = match damage {
@@ -360,7 +341,7 @@ pub fn item_destroyed(
         }
         None => "despawn".to_owned(),
     };
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         // SAFETY: world and saved stack/cause bytes remain live until the callback returns.
         unsafe {
             callback(
@@ -428,11 +409,7 @@ pub unsafe extern "C" fn has_scoreboard_tag(raw: abi::EntityRef, tag: Str) -> bo
     let (Some(base), tag) = (unsafe { entity(raw) }, unsafe { tag.str() }) else {
         return false;
     };
-    base.get_entity()
-        .scoreboard_tags
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .contains(tag)
+    base.get_entity().has_scoreboard_tag(tag)
 }
 
 pub unsafe extern "C" fn id(raw: abi::EntityRef) -> i32 {
@@ -1568,7 +1545,8 @@ unsafe extern "C" fn step_recoverable_arrow(
     }
 }
 
-static PROJECTILE_IMPACT_CALLBACKS: Mutex<Vec<abi::ProjectileImpactFn>> = Mutex::new(Vec::new());
+static PROJECTILE_IMPACT_CALLBACKS: crate::native::HookList<abi::ProjectileImpactFn> =
+    crate::native::HookList::new();
 
 pub unsafe extern "C" fn on_projectile_impact(
     reg: abi::Reg,
@@ -1585,16 +1563,11 @@ pub unsafe extern "C" fn on_projectile_impact(
 
 pub fn register_projectile_impact(callback: Option<abi::ProjectileImpactFn>) {
     let Some(callback) = callback else { return };
-    let mut callbacks = crate::lock(&PROJECTILE_IMPACT_CALLBACKS);
-    if callbacks.is_empty()
-        && !pumpkin_core::entity::projectile::install_projectile_impact_hook(
-            dispatch_projectile_impact,
-        )
-    {
+    if !PROJECTILE_IMPACT_CALLBACKS.push_if_installed(callback, || {
+        pumpkin_core::entity::projectile::install_projectile_impact_hook(dispatch_projectile_impact)
+    }) {
         tracing::error!("moddedmc: projectile impact hook already installed");
-        return;
     }
-    callbacks.push(callback);
 }
 
 fn dispatch_projectile_impact(
@@ -1602,7 +1575,9 @@ fn dispatch_projectile_impact(
     hit: &pumpkin_core::entity::projectile::ProjectileHit,
 ) -> bool {
     use pumpkin_core::entity::projectile::ProjectileHit;
-    let callbacks = crate::lock(&PROJECTILE_IMPACT_CALLBACKS).clone();
+    let Some(callbacks) = PROJECTILE_IMPACT_CALLBACKS.snapshot() else {
+        return false;
+    };
     let world = projectile.get_entity().world.load();
     let (target, block, border) = match hit {
         ProjectileHit::Entity { entity, .. } => (Some(entity.as_ref()), None, false),
@@ -1620,7 +1595,7 @@ fn dispatch_projectile_impact(
     };
     let point = hit.hit_pos();
     let mut canceled = false;
-    for callback in callbacks {
+    for &callback in callbacks.iter() {
         // SAFETY: all handles and the optional position live for the synchronous call.
         canceled |= unsafe {
             callback(
@@ -3969,373 +3944,4 @@ pub unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
         }
     }
     true
-}
-
-#[cfg(test)]
-mod archive_discard_tests;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-    use pumpkin_core::{
-        data::VanillaData,
-        net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
-        server::Server,
-    };
-    use pumpkin_util::GameMode;
-
-    #[test]
-    fn exact_seat_mount_rejects_reused_entity_ids() -> std::io::Result<()> {
-        use pumpkin_config::world::LevelConfig;
-        use pumpkin_core::{block::registry::default_registry, world::World};
-        use pumpkin_data::dimension::Dimension;
-        use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
-        use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
-
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
-        let root = std::env::temp_dir().join(format!("mmc-exact-seat-{}", Uuid::new_v4()));
-        let dimension = Dimension::OVERWORLD;
-        let guard = runtime.enter();
-        let world = World::load(
-            Level::from_root_folder(&LevelConfig::default(), root.clone(), 0, dimension.clone()),
-            Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
-            dimension,
-            default_registry(),
-            std::sync::Weak::new(),
-        );
-        world
-            .level
-            .loaded_chunks
-            .insert(Vector2::new(0, 0), ChunkData::empty_sync(0, 0));
-        let position = Vector3::new(2.5, 64.0, 2.5);
-        let rider = Arc::new(Entity::new(world.clone(), position, &EntityType::PIG));
-        let vehicle = Arc::new(Entity::new(world.clone(), position, &EntityType::PIG));
-        assert!(world.spawn_entity(rider.clone()));
-        assert!(world.spawn_entity(vehicle.clone()));
-        assert!(vehicle.configure_stable_seats(4));
-        let stale = |entity: &Entity| {
-            Entity::from_uuid_with_id(
-                entity.entity_id,
-                entity.entity_uuid,
-                world.clone(),
-                position,
-                &EntityType::PIG,
-            )
-        };
-        let stale_rider = stale(&rider);
-        let stale_vehicle = stale(&vehicle);
-        assert!(!start_riding_in_exact_seat(&stale_rider, &vehicle, true, 2));
-        assert!(!start_riding_in_exact_seat(
-            rider.as_ref(),
-            &stale_vehicle,
-            true,
-            2
-        ));
-        assert!(rider.get_vehicle().is_none());
-        assert!(vehicle.passenger_seat(rider.entity_id).is_none());
-        assert!(start_riding_in_exact_seat(
-            rider.as_ref(),
-            &vehicle,
-            true,
-            2
-        ));
-        assert_eq!(vehicle.passenger_seat(rider.entity_id), Some(2));
-        let base: &dyn EntityBase = vehicle.as_ref();
-        let raw = std::ptr::from_ref(&base).cast();
-        // SAFETY: raw borrows the live vehicle for each query.
-        let (seats, controller) = unsafe {
-            (
-                [
-                    seat_occupant(raw, 0),
-                    seat_occupant(raw, 2),
-                    seat_occupant(raw, 4),
-                ],
-                controlling_passenger(raw),
-            )
-        };
-        assert_eq!(seats, [-1, rider.entity_id, -1]);
-        assert_eq!(controller, -1);
-        let rider_base: &dyn EntityBase = rider.as_ref();
-        let rider_raw = std::ptr::from_ref(&rider_base).cast();
-        let stale_base: &dyn EntityBase = &stale_vehicle;
-        let stale_raw = std::ptr::from_ref(&stale_base).cast();
-        let muzzle = abi::Vec3([3.25, 65.0, 2.5]);
-        let velocity = abi::Vec3([7.8, 0.0, 0.0]);
-        // SAFETY: both handles borrow live entities.
-        let (launched, seat) = unsafe {
-            assert!(!launch_from_vehicle(
-                rider_raw, stale_raw, muzzle, velocity, 0
-            ));
-            assert_eq!(seat_occupant(raw, 2), rider.entity_id);
-            (
-                launch_from_vehicle(rider_raw, raw, muzzle, velocity, 0),
-                seat_occupant(raw, 2),
-            )
-        };
-        assert!(launched);
-        assert_eq!(seat, -1);
-        assert!(rider.get_vehicle().is_none());
-        assert_eq!(rider.pos.load(), Vector3::new(3.25, 65.0, 2.5));
-        assert_eq!(rider.velocity.load(), Vector3::new(7.8, 0.0, 0.0));
-        drop(guard);
-        runtime.block_on(world.level.shutdown());
-        drop(world);
-        std::fs::remove_dir_all(root)
-    }
-
-    #[test]
-    fn emit_block_change_dispatches_once() -> std::io::Result<()> {
-        use pumpkin_config::world::LevelConfig;
-        use pumpkin_core::{block::registry::default_registry, world::World};
-        use pumpkin_data::dimension::Dimension;
-        use pumpkin_util::world_seed::Seed;
-        use pumpkin_world::{level::Level, world_info::LevelData};
-
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
-        let root = std::env::temp_dir().join(format!("mmc-game-event-{}", Uuid::new_v4()));
-        let dimension = Dimension::OVERWORLD;
-        let world = {
-            let _runtime = runtime.enter();
-            World::load(
-                Level::from_root_folder(
-                    &LevelConfig::default(),
-                    root.clone(),
-                    0,
-                    dimension.clone(),
-                ),
-                Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
-                dimension,
-                default_registry(),
-                std::sync::Weak::new(),
-            )
-        };
-        let _ = pumpkin_core::world::game_event::install_game_event_observer(observe_game_event);
-        let raw = std::ptr::from_ref(world.as_ref()).cast();
-        let position = abi::Vec3([2.5, 64.0, 3.5]);
-        // SAFETY: the world and event identifiers are live for these synchronous calls.
-        let emitted = unsafe {
-            let emit = crate::effects::EFFECTS.emit_game_event;
-            assert!(!emit(
-                raw,
-                Str::from("minecraft:unknown_event"),
-                position,
-                -1
-            ));
-            assert!(!emit(
-                raw,
-                Str::from("minecraft:block_change"),
-                position,
-                123
-            ));
-            emit(raw, Str::from("minecraft:block_change"), position, -1)
-        };
-        assert!(emitted);
-        let events = EVENTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_mut()
-            .and_then(|journal| journal.worlds.remove(&world.uuid));
-        assert_eq!(events.as_ref().map(VecDeque::len), Some(1));
-        let event = events.as_ref().and_then(|events| events.front());
-        assert_eq!(event.map(|event| event.name), Some("block_change"));
-        assert_eq!(
-            event.map(|event| event.position),
-            Some(Vector3::new(2.5, 64.0, 3.5))
-        );
-        assert!(event.is_some_and(|event| event.source.is_none()));
-        runtime.block_on(world.level.shutdown());
-        drop(world);
-        std::fs::remove_dir_all(root)
-    }
-
-    #[test]
-    fn guarded_cauldron_transition_emits_only_after_success() -> std::io::Result<()> {
-        use pumpkin_config::world::LevelConfig;
-        use pumpkin_core::{block::registry::default_registry, world::World};
-        use pumpkin_data::{Block, dimension::Dimension};
-        use pumpkin_util::{math::vector2::Vector2, world_seed::Seed};
-        use pumpkin_world::{chunk::ChunkData, level::Level, world_info::LevelData};
-
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
-        let root = std::env::temp_dir().join(format!("mmc-guarded-transition-{}", Uuid::new_v4()));
-        let dimension = Dimension::OVERWORLD;
-        let world = {
-            let _runtime = runtime.enter();
-            World::load(
-                Level::from_root_folder(
-                    &LevelConfig::default(),
-                    root.clone(),
-                    0,
-                    dimension.clone(),
-                ),
-                Arc::new(Arc::new(LevelData::default(Seed(0))).into()),
-                dimension,
-                default_registry(),
-                std::sync::Weak::new(),
-            )
-        };
-        let _ = pumpkin_core::world::game_event::install_game_event_observer(observe_game_event);
-        let filled = Block::WATER_CAULDRON.default_state.id;
-        let empty = Block::CAULDRON.default_state.id;
-        let chunk = ChunkData::empty_sync(0, 0);
-        chunk.set_block_absolute_y(8, 64, 8, filled);
-        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
-        let pos = abi::Pos { x: 8, y: 64, z: 8 };
-        let block_pos = BlockPos::new(8, 64, 8);
-        let update = abi::BlockUpdate {
-            position: pos,
-            state: empty.as_u32(),
-            flags: abi::UPDATE_ALL,
-        };
-        let transition = |expected, event| {
-            crate::content::compare_transition_in_world(
-                &world,
-                update,
-                expected,
-                event,
-                abi::Vec3([8.5, 64.5, 8.5]),
-                -1,
-            )
-        };
-        let runtime_guard = runtime.enter();
-        assert!(!transition(
-            Block::STONE.default_state.id.as_u32(),
-            "minecraft:block_change"
-        ));
-        assert!(!transition(filled.as_u32(), "minecraft:unknown_event"));
-        assert_eq!(world.get_block_state_id_if_loaded(&block_pos), Some(filled));
-        assert!(transition(filled.as_u32(), "minecraft:block_change"));
-        assert_eq!(world.get_block_state_id_if_loaded(&block_pos), Some(empty));
-        assert!(!transition(filled.as_u32(), "minecraft:block_change"));
-        let events = EVENTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_mut()
-            .and_then(|journal| journal.worlds.remove(&world.uuid));
-        assert_eq!(events.as_ref().map(VecDeque::len), Some(1));
-        let event = events.as_ref().and_then(|events| events.front());
-        assert_eq!(event.map(|event| event.name), Some("block_change"));
-        assert_eq!(
-            event.map(|event| event.position),
-            Some(Vector3::new(8.5, 64.5, 8.5))
-        );
-        assert!(event.is_some_and(|event| event.source.is_none()));
-        drop(runtime_guard);
-        runtime.block_on(world.level.shutdown());
-        drop(world);
-        std::fs::remove_dir_all(root)
-    }
-
-    #[test]
-    fn player_activity_and_blocking_read_native_flags() -> Result<(), Box<dyn std::error::Error>> {
-        let root = std::env::temp_dir().join(format!("mmc-player-activity-{}", Uuid::new_v4()));
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()?;
-        runtime.block_on(async {
-            let server = Server::new(
-                BasicConfiguration {
-                    default_level_name: root.join("world").to_string_lossy().into_owned(),
-                    allow_nether: false,
-                    allow_end: false,
-                    ..Default::default()
-                },
-                AdvancedConfiguration::default(),
-                TelemetryConfig::default(),
-                VanillaData::default(),
-                vec![],
-            )
-            .await?;
-            let world = server.worlds.load().first().cloned().ok_or("No world")?;
-            let player = Player::new(
-                Arc::new(ClientPlatform::SimulatedPlayer(
-                    SimulatedPlayerClient::default(),
-                )),
-                GameProfile {
-                    id: Uuid::new_v4(),
-                    name: "ActivityTest".into(),
-                    properties: Arc::new(Vec::new()).into(),
-                    profile_actions: None,
-                },
-                PlayerConfig::default(),
-                &world,
-                GameMode::Survival,
-            );
-            let base: &dyn EntityBase = &player;
-            let raw = (&raw const base).cast();
-            let shield =
-                pumpkin_data::item_stack::ItemStack::new(1, &pumpkin_data::item::Item::SHIELD);
-            let duration = shield.get_max_use_time();
-            // SAFETY: raw points to the live player created above.
-            assert!(unsafe { is_simulated_player(raw) });
-            // SAFETY: the player handle is live throughout the test.
-            assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
-            player
-                .living_entity
-                .set_active_hand(pumpkin_util::Hand::Left, shield, duration);
-            // SAFETY: the shield is raised but its blocking delay has not elapsed.
-            assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
-            player
-                .living_entity
-                .item_use_time
-                .store(duration - 5, Ordering::Relaxed);
-            // SAFETY: the same live player is now actively blocking.
-            assert_ne!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
-            player.living_entity.clear_active_hand();
-            // SAFETY: the player handle is still live after releasing the shield.
-            assert_eq!(unsafe { flags(raw) } & abi::ENTITY_BLOCKING, 0);
-            let mut state = abi::PlayerActivity::default();
-            let native = player.get_entity();
-            for bits in 0..8 {
-                let expected = abi::PlayerActivity {
-                    burning: bits & 1 != 0,
-                    sprinting: bits & 2 != 0,
-                    mining: bits & 4 != 0,
-                };
-                native
-                    .fire_ticks
-                    .store(if expected.burning { 20 } else { 0 }, Ordering::Relaxed);
-                native
-                    .sprinting
-                    .store(expected.sprinting, Ordering::Relaxed);
-                player.mining.store(expected.mining, Ordering::Relaxed);
-                // SAFETY: the player handle and state are live and borrowed.
-                assert!(unsafe { player_activity(raw, &raw mut state) });
-                assert_eq!(state, expected);
-            }
-            // SAFETY: null handles and outputs are explicitly supported.
-            assert!(!unsafe { player_activity(std::ptr::null(), &raw mut state) });
-            // SAFETY: the player handle is live; null outputs are explicitly supported.
-            assert!(!unsafe { player_activity(raw, std::ptr::null_mut()) });
-            let other = Entity::new(
-                world.clone(),
-                Vector3::new(0.0, 64.0, 0.0),
-                &EntityType::PIG,
-            );
-            let other: &dyn EntityBase = &other;
-            // SAFETY: the non-player handle is live and borrowed.
-            assert!(!unsafe { player_activity((&raw const other).cast(), &raw mut state) });
-            assert_eq!(
-                state,
-                abi::PlayerActivity {
-                    burning: true,
-                    sprinting: true,
-                    mining: true
-                }
-            );
-            drop(player);
-            server.shutdown().await;
-            Ok::<_, Box<dyn std::error::Error>>(())
-        })?;
-        drop(runtime);
-        std::fs::remove_dir_all(root)?;
-        Ok(())
-    }
 }

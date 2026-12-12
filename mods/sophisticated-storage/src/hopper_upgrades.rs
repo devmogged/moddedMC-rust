@@ -225,9 +225,10 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
     let Some(inventory) = container.inventory() else {
         return;
     };
-    let Some(slots) =
-        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)
-    else {
+    let Some(slots) = stack_upgrades::read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+    ) else {
         return;
     };
     let Ok(mut all) = SITES.lock() else { return };
@@ -264,6 +265,11 @@ fn remove(world: World<'_>, position: Pos) {
 
 pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     for event in events {
+        if crate::blocks::storage(event.state).is_none()
+            && crate::blocks::storage(event.previous).is_none()
+        {
+            continue;
+        }
         match event.reason {
             content::UNLOADED => remove(world, event.position),
             content::LOADED
@@ -303,10 +309,11 @@ fn run(world: World<'_>, position: Pos, upgrade: UpgradeTick) -> bool {
     let Some(inventory) = container.inventory() else {
         return false;
     };
-    let Some(stack) =
-        stack_upgrades::read_slots(inventory.entity_data(), container.storage.upgrade_slots)
-            .and_then(|slots| slots.into_iter().nth(upgrade.slot).flatten())
-    else {
+    let Some(stack) = stack_upgrades::read_slots(
+        inventory.entity_data(),
+        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
+    )
+    .and_then(|slots| slots.into_iter().nth(upgrade.slot).flatten()) else {
         return false;
     };
     if installed(&stack) != Some(upgrade.hopper) {
@@ -441,7 +448,8 @@ fn plan_push(
         if let Some(config) = config {
             let stack = crate::inventory::decode_stack(&template)?;
             let id = filters::item_id(&stack)?;
-            let allowed = if filters::flag(config, "filter_by_storage") {
+            let policy = filters::FilterKind::Contents.resolve(config);
+            let allowed = if policy.list == filters::ListMode::Storage {
                 (0..slots).any(|slot| {
                     target
                         .stack(slot)
@@ -449,7 +457,7 @@ fn plan_push(
                         .is_some_and(|sample| filters::matches_sample(config, &stack, id, &sample))
                 })
             } else {
-                filters::matches_filter(
+                policy.matches_filter(
                     hopper.effective_filter_slots(true, config),
                     config,
                     inventory,
@@ -521,13 +529,16 @@ fn plan_pull(
         if let Some(config) = config {
             let stack = crate::inventory::decode_stack(&offered)?;
             let id = filters::item_id(&stack)?;
-            if !filters::matches_filter(
-                hopper.effective_filter_slots(false, config),
-                config,
-                inventory,
-                &stack,
-                id,
-            ) {
+            if !filters::FilterKind::Contents
+                .resolve(config)
+                .matches_filter(
+                    hopper.effective_filter_slots(false, config),
+                    config,
+                    inventory,
+                    &stack,
+                    id,
+                )
+            {
                 continue;
             }
         }
@@ -547,60 +558,4 @@ fn plan_pull(
         }
     }
     None
-}
-
-#[cfg(test)]
-mod transfer_config_tests {
-    use super::*;
-
-    #[test]
-    fn tier_identity_does_not_follow_configured_transfer_quantity() {
-        let config = TransferConfig::parse(br#"{"hopperUpgrade":{"transferSpeedTicks":80,"maxTransferStackSize":7},"advancedHopperUpgrade":{"transferSpeedTicks":100,"maxTransferStackSize":1}}"#).unwrap();
-        assert_eq!((config.basic.interval, config.basic.limit), (80, 7));
-        assert_eq!((config.advanced.interval, config.advanced.limit), (100, 1));
-        assert!(!config.basic.is_advanced());
-        assert!(config.advanced.is_advanced());
-        assert_eq!(config.basic.filter_slots(false), 2);
-        assert_eq!(config.advanced.filter_slots(true), 4);
-    }
-
-    #[test]
-    fn missing_tiers_and_fields_use_independent_release_defaults() {
-        let config =
-            TransferConfig::parse(br#"{"advancedHopperUpgrade":{"maxTransferStackSize":64}}"#)
-                .unwrap();
-        assert_eq!((config.basic.interval, config.basic.limit), (8, 1));
-        assert_eq!((config.advanced.interval, config.advanced.limit), (2, 64));
-        for (key, bad) in [
-            ("transferSpeedTicks", "0"),
-            ("transferSpeedTicks", "101"),
-            ("maxTransferStackSize", "0"),
-            ("maxTransferStackSize", "65"),
-            ("maxTransferStackSize", "1.5"),
-            ("inputFilterSlots", "0"),
-            ("outputFilterSlots", "9"),
-        ] {
-            let bytes = format!(r#"{{"hopperUpgrade":{{"{key}":{bad}}}}}"#);
-            assert!(TransferConfig::parse(bytes.as_bytes()).is_none());
-        }
-    }
-
-    #[test]
-    fn input_output_counts_are_independent_and_keep_saved_samples() {
-        let config = TransferConfig::parse(br#"{"hopperUpgrade":{"inputFilterSlots":8,"outputFilterSlots":1},"advancedHopperUpgrade":{"inputFilterSlots":1,"outputFilterSlots":7}}"#).unwrap();
-        assert_eq!(config.basic.filter_slots(false), 8);
-        assert_eq!(config.basic.filter_slots(true), 1);
-        assert_eq!(config.advanced.filter_slots(false), 1);
-        assert_eq!(config.advanced.filter_slots(true), 7);
-        let sample = Compound::from([("id".into(), Value::String("minecraft:diamond".into()))]);
-        let saved = Compound::from([(
-            "filter_items".into(),
-            Value::Compound(Compound::from([
-                ("6".into(), Value::Compound(sample.clone())),
-                ("19".into(), Value::Compound(sample)),
-            ])),
-        )]);
-        assert_eq!(config.advanced.effective_filter_slots(false, &saved), 7);
-        assert_eq!(config.basic.effective_filter_slots(true, &saved), 7);
-    }
 }

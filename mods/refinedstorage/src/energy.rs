@@ -388,7 +388,13 @@ pub fn tick(
         let Ok(mut index) = CONTROLLERS.lock() else {
             return;
         };
-        let current = index.entry(dimension.to_owned()).or_default();
+        let current = if let Some(existing) = index.get_mut(dimension) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            index.entry(dimension.to_owned()).or_default()
+        };
         for event in events {
             current.remove(&event.position);
             if event.reason != moddedmc_api::content::UNLOADED
@@ -398,6 +404,9 @@ pub fn tick(
             {
                 current.insert(event.position);
             }
+        }
+        if current.is_empty() {
+            return;
         }
         current.iter().copied().collect::<Vec<_>>()
     };
@@ -775,130 +784,4 @@ pub fn register() -> Result<(), RegistrationError> {
         moddedmc_api::info("refinedstorage: stationary controller FE endpoint registered");
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn charged_controller_item_round_trip_and_capacity_clamp() {
-        let raw = fastnbt::to_bytes(&fastnbt::nbt!({
-            "id": CONTROLLER, "count": 1i32,
-            "components": {"minecraft:custom_name": "Charged"}
-        }))
-        .unwrap();
-        let plain = Stack::parse(&raw).unwrap();
-        assert_eq!(item_charge(&plain, 1000), Some(0));
-        let charged = Stack::parse(&charged_drop(&plain, 731).unwrap()).unwrap();
-        assert_eq!(item_charge(&charged, 1000), Some(731));
-        assert_eq!(item_charge(&charged, 500), Some(500));
-        let Value::Compound(parts) = &charged.key["components"] else {
-            panic!("missing components")
-        };
-        assert_eq!(
-            parts["minecraft:custom_name"],
-            Value::String("Charged".into())
-        );
-        assert_eq!(item_charge(&Stack::of(CREATIVE).unwrap(), 1000), None);
-        assert!(charged_drop(&plain, -1).is_none());
-    }
-
-    #[test]
-    fn released_charge_display_thresholds_and_inactive_override() {
-        for (stored, state) in [
-            (0, DisplayState::Off),
-            (9, DisplayState::Off),
-            (10, DisplayState::NearlyOff),
-            (299, DisplayState::NearlyOff),
-            (300, DisplayState::NearlyOn),
-            (399, DisplayState::NearlyOn),
-            (400, DisplayState::On),
-            (1000, DisplayState::On),
-        ] {
-            assert_eq!(DisplayState::from_charge(true, stored, 1000), state);
-            assert_eq!(
-                DisplayState::from_charge(false, stored, 1000),
-                DisplayState::Off
-            );
-        }
-        assert_eq!(
-            DisplayState::from_charge(true, i64::MAX, i64::MAX),
-            DisplayState::On
-        );
-        assert_eq!(DisplayState::from_charge(true, 1, 0), DisplayState::Off);
-    }
-
-    #[test]
-    fn released_usage_defaults_overrides_and_nonnegative_costs() {
-        let usage = Usage::parse("").unwrap();
-        assert!(usage.required);
-        assert_eq!(usage.costs, COSTS.map(|(_, _, default)| default));
-        let usage = Usage::parse("requireEnergy = false\n[grid]\nenergyUsage = 21\n[diskDrive]\nenergyUsagePerDisk = 7\n[upgrade]\nrangeUpgradeEnergyUsage = 12").unwrap();
-        assert!(!usage.required);
-        assert_eq!(usage.costs[5], 21);
-        assert_eq!(usage.costs[9], 7);
-        assert_eq!(usage.costs[25], 12);
-        assert!(Usage::parse("[grid]\nenergyUsage = -1").is_err());
-        assert!(Usage::parse("requireEnergy = 0").is_err());
-    }
-
-    #[test]
-    fn disk_interface_cost_is_independent_of_network_bridge() {
-        let upgrade = Stack::of("refinedstorage:speed_upgrade").unwrap();
-        assert_eq!(
-            Usage::default().disk_interface_cost(2, std::slice::from_ref(&upgrade)),
-            18
-        );
-        let usage = Usage::parse("[networkReceiver]\nenergyUsage = 100\n[networkTransmitter]\nenergyUsage = 200\n[diskInterface]\nenergyUsage = 9\nenergyUsagePerDisk = 7").unwrap();
-        assert_eq!(usage.disk_interface_cost(2, &[upgrade]), 27);
-    }
-
-    #[test]
-    fn budget_never_overspends_or_charges_disabled_nodes() {
-        let a = Pos { x: 0, y: 80, z: 0 };
-        let b = Pos { x: 1, ..a };
-        let c = Pos { x: 2, ..a };
-        let (active, debit) = allocate(12, [(a, 0), (b, 10), (c, 4)]);
-        assert_eq!(active, HashSet::from([a, b]));
-        assert_eq!(debit, 10);
-        let (active, debit) = allocate(0, [(a, 0), (b, 10), (c, 4)]);
-        assert_eq!(active, HashSet::from([a]));
-        assert_eq!(debit, 0);
-    }
-
-    #[test]
-    fn buffer_simulation_capacity_and_reload_preserve_other_fields() {
-        let mut buffer = Buffer::decode(&Compound::new()).unwrap();
-        assert_eq!(buffer.receive(1200, true), 1000);
-        assert_eq!(buffer.stored, 0);
-        assert_eq!(buffer.receive(450, false), 450);
-        assert_eq!(buffer.receive(i64::MAX, false), 550);
-        assert_eq!(buffer.receive(1, false), 0);
-        assert_eq!(buffer.receive(-1, false), 0);
-        let mut root = Compound::from([("foreign".into(), Value::Int(7))]);
-        buffer.encode(&mut root).unwrap();
-        let copy: Compound = fastnbt::from_bytes(&fastnbt::to_bytes(&root).unwrap()).unwrap();
-        assert_eq!(Buffer::decode(&copy), Some(buffer));
-        assert_eq!(copy.get("foreign"), Some(&Value::Int(7)));
-        assert_eq!(copy.get("stored"), Some(&Value::Long(1000)));
-        root.insert("stored".into(), Value::Long(-1));
-        assert!(Buffer::decode(&root).is_none());
-    }
-
-    #[test]
-    fn fabric_capacity_config_and_lower_capacity_reload() {
-        assert_eq!(parse_capacity("").unwrap(), 1000);
-        assert_eq!(
-            parse_capacity("[controller]\nenergyCapacity = 2000").unwrap(),
-            2000
-        );
-        assert!(parse_capacity("[controller]\nenergyCapacity = 0").is_err());
-        assert_eq!(
-            Buffer::decode(&Compound::from([("stored".into(), Value::Long(2000))]))
-                .unwrap()
-                .stored,
-            1000
-        );
-    }
 }

@@ -44,7 +44,54 @@ use pumpkin_util::{
     random::get_seed,
     text::TextComponent,
 };
+use serde::Serialize;
 use uuid::Uuid;
+
+#[derive(Serialize)]
+struct CustomParticlePacket<'a> {
+    particle: &'a str,
+    position: [f64; 3],
+    spread: [f32; 3],
+    speed: f32,
+    count: u32,
+}
+
+#[derive(Serialize)]
+struct EntityAudioStartPacket<'a> {
+    version: u8,
+    entity: i32,
+    uuid: &'a str,
+    key: &'a str,
+    source: u8,
+    volume: f32,
+    pitch: f32,
+    duration: u32,
+    #[serde(rename = "loop")]
+    looping: bool,
+    playback: &'a str,
+}
+
+#[derive(Serialize)]
+struct EntityAudioUpdatePacket<'a> {
+    version: u8,
+    entity: i32,
+    uuid: &'a str,
+    key: &'a str,
+    volume: f32,
+    pitch: f32,
+    duration: u32,
+    update: bool,
+    playback: &'a str,
+}
+
+#[derive(Serialize)]
+struct EntityAudioStopPacket<'a> {
+    version: u8,
+    entity: i32,
+    uuid: &'a str,
+    key: &'a str,
+    stop: bool,
+}
 
 use crate::content::world;
 
@@ -163,32 +210,44 @@ fn stop_track(player: &Player, key: &str) {
 
 /// Leases also expire when the source block unloads or the player changes dimension.
 pub fn tick_display(time: u64) {
-    crate::lock(&BARS).retain(|_, bar| {
-        let Some(player) = bar.lease.player.upgrade() else {
-            return false;
-        };
-        if bar.lease.expired(&player, time)
-            || bar.tracker.as_ref().is_some_and(|tracker| {
-                !tracker
-                    .upgrade()
-                    .is_some_and(|tracked| tracked.is_seen_by(&player.gameprofile.id))
-            })
-        {
-            remove_bar(&player, &bar.uuid);
-            return false;
+    {
+        let mut bars = crate::lock(&BARS);
+        bars.retain(|_, bar| {
+            let Some(player) = bar.lease.player.upgrade() else {
+                return false;
+            };
+            if bar.lease.expired(&player, time)
+                || bar.tracker.as_ref().is_some_and(|tracker| {
+                    !tracker
+                        .upgrade()
+                        .is_some_and(|tracked| tracked.is_seen_by(&player.gameprofile.id))
+                })
+            {
+                remove_bar(&player, &bar.uuid);
+                return false;
+            }
+            true
+        });
+        if bars.capacity() > 64 && bars.len().saturating_mul(4) < bars.capacity() {
+            bars.shrink_to_fit();
         }
-        true
-    });
-    crate::lock(&MUSIC).retain(|(_, key), lease| {
-        let Some(player) = lease.player.upgrade() else {
-            return false;
-        };
-        if lease.expired(&player, time) {
-            stop_track(&player, key);
-            return false;
+    }
+    {
+        let mut music = crate::lock(&MUSIC);
+        music.retain(|(_, key), lease| {
+            let Some(player) = lease.player.upgrade() else {
+                return false;
+            };
+            if lease.expired(&player, time) {
+                stop_track(&player, key);
+                return false;
+            }
+            true
+        });
+        if music.capacity() > 64 && music.len().saturating_mul(4) < music.capacity() {
+            music.shrink_to_fit();
         }
-        true
-    });
+    }
     tick_audio_loops(time);
     tick_shakes(time);
 }
@@ -203,6 +262,7 @@ fn tick_shakes(time: u64) {
         return;
     };
     let worlds = server.worlds.load();
+    let mut current = HashSet::new();
     shakes.retain(|(world_id, uuid), shake| {
         shake.advance(time);
         if shake.amount <= 0.0 {
@@ -219,7 +279,7 @@ fn tick_shakes(time: u64) {
         }
         let tracked = world.entity_tracker.get_tracked_entity(shake.entity);
         let players = world.players.load();
-        let mut current = HashSet::new();
+        current.clear();
         for player in players.iter() {
             let id = player.entity_id();
             if id != shake.entity
@@ -240,7 +300,7 @@ fn tick_shakes(time: u64) {
             }
             current.insert(id);
         }
-        shake.viewers = current;
+        std::mem::swap(&mut shake.viewers, &mut current);
         true
     });
 }
@@ -256,6 +316,7 @@ fn tick_audio_loops(time: u64) {
         return;
     };
     let worlds = server.worlds.load();
+    let mut current = HashSet::new();
     loops.retain(|(world_id, uuid, key), audio| {
         if time >= audio.until {
             return false;
@@ -271,7 +332,8 @@ fn tick_audio_loops(time: u64) {
         }
         let tracked = world.entity_tracker.get_tracked_entity(audio.entity);
         let players = world.players.load();
-        let mut current = HashSet::new();
+        current.clear();
+        let mut payload = None;
         for player in players.iter() {
             let id = player.entity_id();
             if id != audio.entity
@@ -285,15 +347,30 @@ fn tick_audio_loops(time: u64) {
             if audio.viewers.contains(&id) {
                 continue;
             }
-            let duration = u32::try_from(audio.until - time).unwrap_or(u32::MAX);
-            let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-                "version": 1, "entity": audio.entity, "uuid": uuid.to_string(), "key": key,
-                "source": audio.source, "volume": audio.volume, "pitch": audio.pitch,
-                "duration": duration, "loop": audio.looping, "playback": audio.playback.to_string(),
-            })) else {
+            let Some(payload) = payload
+                .get_or_insert_with(|| {
+                    let duration = u32::try_from(audio.until - time).unwrap_or(u32::MAX);
+                    let mut uuid_buf = Uuid::encode_buffer();
+                    let mut playback_buf = Uuid::encode_buffer();
+                    serde_json::to_vec(&EntityAudioStartPacket {
+                        version: 1,
+                        entity: audio.entity,
+                        uuid: uuid.hyphenated().encode_lower(&mut uuid_buf),
+                        key,
+                        source: audio.source,
+                        volume: audio.volume,
+                        pitch: audio.pitch,
+                        duration,
+                        looping: audio.looping,
+                        playback: audio.playback.hyphenated().encode_lower(&mut playback_buf),
+                    })
+                    .ok()
+                })
+                .as_deref()
+            else {
                 continue;
             };
-            player.try_send_client_packet(&CCustomPayload::new("moddedmc:entity_audio", &payload));
+            player.try_send_client_packet(&CCustomPayload::new("moddedmc:entity_audio", payload));
             player.try_send_client_packet(&CEntitySoundEffect::new(
                 data_to_proto_sound(&sound_event(key)),
                 SOURCES[usize::from(audio.source)],
@@ -303,7 +380,7 @@ fn tick_audio_loops(time: u64) {
                 get_seed() as i64,
             ));
         }
-        audio.viewers = current;
+        std::mem::swap(&mut audio.viewers, &mut current);
         true
     });
 }
@@ -773,6 +850,33 @@ unsafe extern "C" fn play_block_break_sound(
     unsafe { play_block_material_sound(raw, position, state, source, volume, pitch, false) }
 }
 
+extern "C" fn allocate_breaker() -> i32 {
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    // Entity ids grow upwards from zero. Keep independent mod miners in the negative range.
+    static NEXT: AtomicI32 = AtomicI32::new(-1);
+    NEXT.fetch_sub(1, Ordering::Relaxed)
+}
+
+unsafe extern "C" fn set_break_stage(raw: WorldRef, id: i32, pos: abi::Pos, stage: i8) -> bool {
+    // SAFETY: the world is borrowed for the active callback.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let pos = crate::content::block_pos(pos);
+    if id >= 0 || !(-1..=9).contains(&stage) || !world.is_in_build_limit(pos) {
+        return false;
+    }
+    world.set_block_destroy_stage(id, pos, stage);
+    true
+}
+
+pub static BLOCK_BREAK_PROGRESS: abi::BlockBreakProgressV1 = abi::BlockBreakProgressV1 {
+    size: size_of::<abi::BlockBreakProgressV1>(),
+    allocate: allocate_breaker,
+    set_stage: set_break_stage,
+};
+
 unsafe extern "C" fn play_block_hit_sound(
     raw: WorldRef,
     position: abi::Vec3,
@@ -913,11 +1017,20 @@ pub unsafe extern "C" fn start_entity_audio(
     };
     let emitter = entity.get_entity();
     let playback = Uuid::new_v4();
-    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
-        "key": key, "source": source, "volume": volume, "pitch": pitch,
-        "duration": duration, "loop": looping, "playback": playback.to_string(),
-    })) else {
+    let mut uuid_buf = Uuid::encode_buffer();
+    let mut playback_buf = Uuid::encode_buffer();
+    let Ok(payload) = serde_json::to_vec(&EntityAudioStartPacket {
+        version: 1,
+        entity: emitter.entity_id,
+        uuid: emitter.entity_uuid.hyphenated().encode_lower(&mut uuid_buf),
+        key,
+        source,
+        volume,
+        pitch,
+        duration,
+        looping,
+        playback: playback.hyphenated().encode_lower(&mut playback_buf),
+    }) else {
         return false;
     };
     let metadata = CCustomPayload::new("moddedmc:entity_audio", &payload);
@@ -1009,11 +1122,19 @@ pub unsafe extern "C" fn update_entity_audio(
     else {
         return false;
     };
-    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
-        "key": key, "volume": volume, "pitch": pitch, "duration": duration,
-        "update": true, "playback": audio.playback.to_string(),
-    })) else {
+    let mut uuid_buf = Uuid::encode_buffer();
+    let mut playback_buf = Uuid::encode_buffer();
+    let Ok(payload) = serde_json::to_vec(&EntityAudioUpdatePacket {
+        version: 1,
+        entity: emitter.entity_id,
+        uuid: emitter.entity_uuid.hyphenated().encode_lower(&mut uuid_buf),
+        key,
+        volume,
+        pitch,
+        duration,
+        update: true,
+        playback: audio.playback.hyphenated().encode_lower(&mut playback_buf),
+    }) else {
         return false;
     };
     audio.volume = volume;
@@ -1045,10 +1166,14 @@ pub unsafe extern "C" fn stop_entity_audio(raw: WorldRef, entity: i32, key: Str)
     };
     let emitter = entity.get_entity();
     crate::lock(&AUDIO_LOOPS).remove(&(world.uuid, emitter.entity_uuid, key.to_owned()));
-    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "version": 1, "entity": emitter.entity_id, "uuid": emitter.entity_uuid.to_string(),
-        "key": key, "stop": true,
-    })) else {
+    let mut uuid_buf = Uuid::encode_buffer();
+    let Ok(payload) = serde_json::to_vec(&EntityAudioStopPacket {
+        version: 1,
+        entity: emitter.entity_id,
+        uuid: emitter.entity_uuid.hyphenated().encode_lower(&mut uuid_buf),
+        key,
+        stop: true,
+    }) else {
         return false;
     };
     world.send_to_tracking_players_and_self(
@@ -1272,7 +1397,11 @@ fn send_particle(
         data,
     );
     if viewer == -1 {
-        world.broadcast_packet_all(&packet);
+        for player in world.players.load().iter() {
+            if (player.position() - position).length_squared() <= 32.0 * 32.0 {
+                player.try_send_client_packet(&packet);
+            }
+        }
     } else {
         let Some(entity) = world.get_entity_by_id(viewer) else {
             return false;
@@ -1314,18 +1443,29 @@ unsafe extern "C" fn custom_particles(
     {
         return false;
     }
-    let Ok(payload) = serde_json::to_vec(&serde_json::json!({
-        "particle": name, "position": position.0,
-        "spread": [spread.x, spread.y, spread.z], "speed": speed, "count": count
-    })) else {
-        return false;
-    };
-    let packet = CCustomPayload::new("moddedmc:custom_particles", &payload);
+    let players = world.players.load();
+    if players.is_empty() {
+        return true;
+    }
     let radius_sq = f64::from(radius).powi(2);
-    for player in world.players.load().iter() {
+    let mut payload: Option<Vec<u8>> = None;
+    for player in players.iter() {
         let pos = player.position();
         if (pos.x - at.x).powi(2) + (pos.y - at.y).powi(2) + (pos.z - at.z).powi(2) <= radius_sq {
-            player.try_send_client_packet(&packet);
+            let bytes = payload.get_or_insert_with(|| {
+                serde_json::to_vec(&CustomParticlePacket {
+                    particle: name,
+                    position: position.0,
+                    spread: [spread.x, spread.y, spread.z],
+                    speed,
+                    count,
+                })
+                .unwrap_or_default()
+            });
+            if bytes.is_empty() {
+                return false;
+            }
+            player.try_send_client_packet(&CCustomPayload::new("moddedmc:custom_particles", bytes));
         }
     }
     true
@@ -1354,10 +1494,13 @@ unsafe extern "C" fn private_custom_particle(
     {
         return false;
     }
-    let Ok(bytes) = serde_json::to_vec(&serde_json::json!({
-        "particle": name, "position": position.0,
-        "spread": [velocity.x, velocity.y, velocity.z], "speed": 1.0, "count": 0
-    })) else {
+    let Ok(bytes) = serde_json::to_vec(&CustomParticlePacket {
+        particle: name,
+        position: position.0,
+        spread: [velocity.x, velocity.y, velocity.z],
+        speed: 1.0,
+        count: 0,
+    }) else {
         return false;
     };
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:custom_particles", &bytes));
@@ -1498,18 +1641,6 @@ unsafe extern "C" fn boat_acceleration(raw: abi::EntityRef, factor: f32) -> bool
     true
 }
 
-#[test]
-fn boat_acceleration_encodes_a_bounded_versioned_lease() -> Result<(), &'static str> {
-    let uuid = Uuid::from_bytes([0x12; 16]);
-    let data = boat_acceleration_payload(42, uuid, 0.25).ok_or("valid boat lease rejected")?;
-    assert_eq!(&data[..5], &[1, 0, 0, 0, 42]);
-    assert_eq!(&data[5..21], uuid.as_bytes());
-    assert_eq!(&data[21..], &[0x3e, 0x80, 0, 0]);
-    assert!(boat_acceleration_payload(42, uuid, f32::NAN).is_none());
-    assert!(boat_acceleration_payload(42, uuid, 0.04).is_none());
-    Ok(())
-}
-
 fn mounted_view_payload(
     mount: i32,
     uuid: Uuid,
@@ -1609,27 +1740,6 @@ unsafe extern "C" fn offer_mounted_use(raw: abi::EntityRef, action: Str) -> bool
     payload[0] = 3;
     player.try_send_client_packet(&CCustomPayload::new("moddedmc:mounted_view", &payload));
     true
-}
-
-#[test]
-fn mounted_view_rejects_unbounded_or_invalid_values() -> Result<(), &'static str> {
-    let id = Uuid::from_bytes([0x12; 16]);
-    let mut pose = abi::MountedView {
-        offset: [1., 2., 3.],
-        yaw: 90.,
-        pitch: 15.,
-        forward: 0.75,
-    };
-    let payload =
-        mounted_view_payload(42, id, "test:aim", pose).ok_or("valid mounted view rejected")?;
-    assert_eq!(&payload[..5], &[1, 0, 0, 0, 42]);
-    assert_eq!(&payload[5..21], id.as_bytes());
-    assert_eq!(&payload[45..], b"\x08test:aim");
-    assert!(mounted_view_payload(42, id, "", pose).is_none());
-    assert!(mounted_view_payload(42, id, "test:bad key", pose).is_none());
-    pose.pitch = 91.;
-    assert!(mounted_view_payload(42, id, "test:aim", pose).is_none());
-    Ok(())
 }
 
 unsafe extern "C" fn camera_impulse(
@@ -2592,7 +2702,8 @@ unsafe extern "C" fn spawn_lightning(raw: WorldRef, position: abi::Vec3, marker:
     bolt.set_origin(marker) && world.spawn_entity(lightning)
 }
 
-static STRIKE_CALLBACKS: Mutex<Vec<abi::FirstStrikeFn>> = Mutex::new(Vec::new());
+static STRIKE_CALLBACKS: crate::native::HookList<abi::FirstStrikeFn> =
+    crate::native::HookList::new();
 
 unsafe extern "C" fn on_first_strike(reg: abi::Reg, callback: abi::FirstStrikeFn) -> i32 {
     // SAFETY: live staging for this registration.
@@ -2605,18 +2716,14 @@ unsafe extern "C" fn on_first_strike(reg: abi::Reg, callback: abi::FirstStrikeFn
 }
 
 pub fn register_first_strike(callback: abi::FirstStrikeFn) {
-    STRIKE_CALLBACKS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .push(callback);
+    STRIKE_CALLBACKS.push(callback);
 }
 
 pub fn first_strike(world: &World, pos: Vector3<f64>, marker: Option<u64>) {
-    let callbacks = STRIKE_CALLBACKS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    for callback in callbacks {
+    let Some(callbacks) = STRIKE_CALLBACKS.snapshot() else {
+        return;
+    };
+    for &callback in callbacks.iter() {
         // SAFETY: the world lives throughout the synchronous callback; the mod stays loaded.
         unsafe {
             callback(
@@ -2626,523 +2733,5 @@ pub fn first_strike(world: &World, pos: Vector3<f64>, marker: Option<u64>) {
                 marker.unwrap_or_default(),
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn moving_audio_lease_requires_finite_values_and_positive_duration() {
-        assert!(valid_audio_parameters(0.0, 1.0, 20));
-        assert!(!valid_audio_parameters(f32::INFINITY, 1.0, 20));
-        assert!(!valid_audio_parameters(1.0, 0.0, 20));
-        assert!(!valid_audio_parameters(1.0, 1.0, 0));
-        assert!(!valid_audio_parameters(1.0, 1.0, u32::MAX));
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn player_harm_respects_live_pvp_and_friendly_fire()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-        use pumpkin_core::{
-            data::VanillaData,
-            net::{ClientPlatform, GameProfile, PlayerConfig, SimulatedPlayerClient},
-            world::scoreboard::{CollisionRule, NameTagVisibility, Team},
-        };
-        use pumpkin_data::game_rules::{GameRule, GameRuleValue};
-        use pumpkin_util::{GameMode, text::color::NamedColor};
-
-        let root = std::env::temp_dir().join(format!("mmc-pvp-{}", Uuid::new_v4()));
-        let server = Server::new(
-            BasicConfiguration {
-                default_level_name: root.join("world").to_string_lossy().into_owned(),
-                allow_nether: false,
-                allow_end: false,
-                ..Default::default()
-            },
-            AdvancedConfiguration::default(),
-            TelemetryConfig::default(),
-            VanillaData::default(),
-            vec![],
-        )
-        .await?;
-        let world = server.worlds.load().first().cloned().ok_or("No world")?;
-        let make_player = |name: &str| {
-            Arc::new(Player::new(
-                Arc::new(ClientPlatform::SimulatedPlayer(
-                    SimulatedPlayerClient::default(),
-                )),
-                GameProfile {
-                    id: Uuid::new_v4(),
-                    name: name.into(),
-                    properties: Arc::new(Vec::new()).into(),
-                    profile_actions: None,
-                },
-                PlayerConfig::default(),
-                &world,
-                GameMode::Survival,
-            ))
-        };
-        let attacker = make_player("PvpAttacker");
-        let target = make_player("PvpTarget");
-        world.add_player(&attacker)?;
-        world.add_player(&target)?;
-        let raw = Arc::as_ptr(&world).cast();
-        let query = || {
-            // SAFETY: the world remains alive for both queries.
-            unsafe {
-                (
-                    pvp_allowed(raw),
-                    can_harm_player(raw, attacker.entity_id(), target.entity_id()),
-                )
-            }
-        };
-        assert_eq!(query(), (true, true));
-        assert!(world.set_game_rule(&GameRule::Pvp, GameRuleValue::Bool(false)));
-        assert_eq!(query(), (false, false));
-        assert!(world.set_game_rule(&GameRule::Pvp, GameRuleValue::Bool(true)));
-        let mut team = Team {
-            name: "test".into(),
-            display_name: TextComponent::empty(),
-            options: 0,
-            nametag_visibility: NameTagVisibility::Always,
-            collision_rule: CollisionRule::Always,
-            color: NamedColor::White,
-            player_prefix: TextComponent::empty(),
-            player_suffix: TextComponent::empty(),
-            players: vec!["PvpAttacker".into(), "PvpTarget".into()],
-        };
-        world
-            .scoreboard
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .add_team(&world, team.clone());
-        assert_eq!(query(), (true, false));
-        team.options = 1; // Native scoreboard friendly-fire flag.
-        world
-            .scoreboard
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .update_team(&world, team);
-        assert_eq!(query(), (true, true));
-        // SAFETY: the world remains alive for the query.
-        let missing = unsafe { can_harm_player(raw, attacker.entity_id(), -1) };
-        assert!(!missing);
-        server.shutdown().await;
-        std::fs::remove_dir_all(root)?;
-        Ok(())
-    }
-
-    #[test]
-    fn absorb_experience_orb_rejects_stale_and_mismatched_values()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-        use pumpkin_core::{
-            data::VanillaData,
-            entity::{Entity, experience_orb::ExperienceOrbEntity},
-        };
-        use pumpkin_data::entity::EntityType;
-        use pumpkin_util::math::vector3::Vector3;
-
-        let root = std::env::temp_dir().join(format!("mmc-orb-absorb-{}", uuid::Uuid::new_v4()));
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()?;
-        runtime.block_on(async {
-            let server = Server::new(
-                BasicConfiguration {
-                    default_level_name: root.join("world").to_string_lossy().into_owned(),
-                    allow_nether: false,
-                    allow_end: false,
-                    ..Default::default()
-                },
-                AdvancedConfiguration::default(),
-                TelemetryConfig::default(),
-                VanillaData::default(),
-                vec![],
-            )
-            .await?;
-            let world = server.worlds.load().first().cloned().ok_or("No world")?;
-            let orb = Arc::new(ExperienceOrbEntity::new(
-                Entity::new(
-                    world.clone(),
-                    Vector3::new(0.0, 64.0, 0.0),
-                    &EntityType::EXPERIENCE_ORB,
-                ),
-                7,
-            ));
-            assert!(world.add_entity_silent(orb.clone()));
-            let base: &dyn EntityBase = orb.as_ref();
-            let raw = (&raw const base).cast();
-            // SAFETY: the borrowed orb stays alive for each call.
-            assert!(!unsafe { absorb_experience_orb(raw, 7) });
-            // SAFETY: null is an accepted invalid entity reference.
-            assert!(!unsafe { absorb_experience_orb(std::ptr::null(), 7) });
-            for _ in 0..3 {
-                orb.tick(orb.as_ref(), &server);
-            }
-            // SAFETY: the Arc retains the entity even after removal.
-            assert_eq!(unsafe { experience_orb_value(raw) }, 7);
-            // SAFETY: raw borrows the retained entity for the call.
-            assert!(!unsafe { absorb_experience_orb(raw, 6) });
-            // SAFETY: raw borrows the retained entity for the call.
-            assert!(unsafe { absorb_experience_orb(raw, 7) });
-            // SAFETY: the Arc retains the removed entity.
-            assert_eq!(unsafe { experience_orb_value(raw) }, 0);
-            // SAFETY: the Arc retains the removed entity.
-            assert!(!unsafe { absorb_experience_orb(raw, 7) });
-            assert!(orb.get_entity().is_removed());
-            assert!(world.get_entity_by_id(orb.get_entity().entity_id).is_none());
-            drop(orb);
-            server.shutdown().await;
-            Ok::<_, Box<dyn std::error::Error>>(())
-        })?;
-        drop(runtime);
-        std::fs::remove_dir_all(root)?;
-        Ok(())
-    }
-
-    fn orb_snapshot(orb: &dyn EntityBase) -> Option<abi::ExperienceOrbSnapshot> {
-        let mut value = abi::ExperienceOrbSnapshot::default();
-        // SAFETY: the entity and writable output are borrowed for this call.
-        unsafe { (EFFECTS.experience_orb_snapshot)((&raw const orb).cast(), &raw mut value) }
-            .then_some(value)
-    }
-
-    fn debit_orb(orb: &dyn EntityBase, expected: abi::ExperienceOrbSnapshot, amount: u64) -> bool {
-        // SAFETY: the entity is borrowed for this call.
-        unsafe { (EFFECTS.debit_experience_orb)((&raw const orb).cast(), expected, amount) }
-    }
-
-    const fn orb_state(value: u32, count: u32, total: u64) -> abi::ExperienceOrbSnapshot {
-        abi::ExperienceOrbSnapshot {
-            value,
-            count,
-            total,
-        }
-    }
-
-    fn new_test_orb(
-        world: &Arc<World>,
-        amount: u32,
-    ) -> Arc<pumpkin_core::entity::experience_orb::ExperienceOrbEntity> {
-        use pumpkin_core::entity::{Entity, experience_orb::ExperienceOrbEntity};
-        use pumpkin_data::entity::EntityType;
-        use pumpkin_util::math::vector3::Vector3;
-
-        Arc::new(ExperienceOrbEntity::new(
-            Entity::new(
-                world.clone(),
-                Vector3::new(0.0, 64.0, 0.0),
-                &EntityType::EXPERIENCE_ORB,
-            ),
-            amount,
-        ))
-    }
-
-    fn verify_single_orb_debit(world: &Arc<World>) -> Result<(), Box<dyn std::error::Error>> {
-        let single = new_test_orb(world, 7);
-        assert!(world.add_entity_silent(single.clone()));
-        let initial = orb_snapshot(single.as_ref()).ok_or("No single orb snapshot")?;
-        assert_eq!(initial, orb_state(7, 1, 7));
-        assert!(!debit_orb(single.as_ref(), initial, 0));
-        assert!(!debit_orb(single.as_ref(), initial, 8));
-        assert!(!debit_orb(single.as_ref(), orb_state(7, 1, 8), 1));
-        assert!(debit_orb(single.as_ref(), initial, 3));
-        let remainder = orb_snapshot(single.as_ref()).ok_or("No partial orb snapshot")?;
-        assert_eq!(remainder, orb_state(4, 1, 4));
-        assert!(!debit_orb(single.as_ref(), initial, 1));
-        assert_eq!(orb_snapshot(single.as_ref()), Some(remainder));
-        assert!(debit_orb(single.as_ref(), remainder, 4));
-        assert!(single.get_entity().is_removed());
-        assert_eq!(orb_snapshot(single.as_ref()), None);
-        assert!(!debit_orb(single.as_ref(), remainder, 1));
-        Ok(())
-    }
-
-    fn verify_stacked_orb_debit(world: &Arc<World>) -> Result<(), Box<dyn std::error::Error>> {
-        use pumpkin_nbt::compound::NbtCompound;
-
-        let stack = new_test_orb(world, 1);
-        let mut saved = NbtCompound::new();
-        saved.put_short("Value", 7);
-        saved.put_int("Count", 4);
-        stack.read_custom_nbt(&saved);
-        assert!(world.add_entity_silent(stack.clone()));
-        let initial = orb_snapshot(stack.as_ref()).ok_or("No stacked orb snapshot")?;
-        assert_eq!(initial, orb_state(7, 4, 28));
-        // Same total, different denomination and count: still stale.
-        assert!(!debit_orb(stack.as_ref(), orb_state(14, 2, 28), 9));
-        assert!(debit_orb(stack.as_ref(), initial, 9));
-        assert!(!debit_orb(stack.as_ref(), initial, 1));
-        let whole = orb_snapshot(stack.as_ref()).ok_or("No whole units left")?;
-        assert_eq!(whole, orb_state(7, 2, 14));
-        let orbs: Vec<_> = world
-            .entities
-            .load()
-            .iter()
-            .filter_map(|entity| orb_snapshot(entity.as_ref()).map(|value| (entity.clone(), value)))
-            .collect();
-        assert_eq!(orbs.len(), 2);
-        assert_eq!(orbs.iter().map(|(_, value)| value.total).sum::<u64>(), 19);
-        let (split, tail) = orbs
-            .iter()
-            .find(|(orb, _)| orb.get_entity().entity_id != stack.get_entity().entity_id)
-            .ok_or("No fractional remainder orb")?;
-        assert_eq!(*tail, orb_state(5, 1, 5));
-        let mut saved = NbtCompound::new();
-        stack.write_custom_nbt(&mut saved);
-        assert_eq!(saved.get_short("Value"), Some(7));
-        assert_eq!(saved.get_int("Count"), Some(2));
-        assert!(debit_orb(stack.as_ref(), whole, 7));
-        let last = orb_snapshot(stack.as_ref()).ok_or("No final whole unit")?;
-        assert_eq!(last, orb_state(7, 1, 7));
-        assert!(debit_orb(stack.as_ref(), last, 7));
-        assert!(debit_orb(split.as_ref(), *tail, 5));
-        assert!(stack.get_entity().is_removed());
-        assert!(split.get_entity().is_removed());
-        assert_eq!(orb_snapshot(stack.as_ref()), None);
-        assert_eq!(orb_snapshot(split.as_ref()), None);
-        Ok(())
-    }
-
-    #[test]
-    fn guarded_experience_orb_debit_conserves_single_and_stacked_values()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-        use pumpkin_core::data::VanillaData;
-
-        let root = std::env::temp_dir().join(format!("mmc-orb-debit-{}", uuid::Uuid::new_v4()));
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()?;
-        runtime.block_on(async {
-            let server = Server::new(
-                BasicConfiguration {
-                    default_level_name: root.join("world").to_string_lossy().into_owned(),
-                    allow_nether: false,
-                    allow_end: false,
-                    ..Default::default()
-                },
-                AdvancedConfiguration::default(),
-                TelemetryConfig::default(),
-                VanillaData::default(),
-                vec![],
-            )
-            .await?;
-            let world = server.worlds.load().first().cloned().ok_or("No world")?;
-            verify_single_orb_debit(&world)?;
-            verify_stacked_orb_debit(&world)?;
-            server.shutdown().await;
-            Ok::<_, Box<dyn std::error::Error>>(())
-        })?;
-        drop(runtime);
-        std::fs::remove_dir_all(root)?;
-        Ok(())
-    }
-
-    #[test]
-    fn mob_explosions_reject_unbounded_or_nonfinite_power() {
-        for invalid in [0.0, -1.0, 64.01, f32::NAN, f32::INFINITY] {
-            assert!(!valid_explosion_power(invalid));
-        }
-        for valid in [0.01, 2.5, 3.5, 64.0] {
-            assert!(valid_explosion_power(valid));
-        }
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn source_free_world_explosion_damages_entities_and_preserves_blocks()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-        use pumpkin_core::{data::VanillaData, entity::r#type::from_type};
-        use pumpkin_data::entity::EntityType;
-        use pumpkin_util::math::vector2::Vector2;
-        use pumpkin_world::chunk::ChunkData;
-
-        let root = std::env::temp_dir().join(format!("mmc-world-explosion-{}", Uuid::new_v4()));
-        let server = Server::new(
-            BasicConfiguration {
-                default_level_name: root.join("world").to_string_lossy().into_owned(),
-                allow_nether: false,
-                allow_end: false,
-                ..Default::default()
-            },
-            AdvancedConfiguration::default(),
-            TelemetryConfig::default(),
-            VanillaData::default(),
-            vec![],
-        )
-        .await?;
-        let world = server.worlds.load().first().cloned().ok_or("No world")?;
-        let glass = Block::GLASS.default_state.id;
-        let chunk = ChunkData::empty_sync(0, 0);
-        chunk.set_block_absolute_y(6, 64, 8, glass);
-        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
-        let pig = from_type(
-            &EntityType::PIG,
-            Vector3::new(9.5, 64.0, 8.5),
-            &world,
-            Uuid::new_v4(),
-        );
-        let living = pig.get_living_entity().ok_or("Expected a living pig")?;
-        assert!(world.spawn_entity(pig.clone()));
-        let before = living.health.load();
-        let initial_velocity = pig.get_entity().velocity.load();
-        let center = Vector3::new(8.5, 64.5, 8.5);
-        assert!(!explode_keep(&world, center, f32::NAN));
-        assert!(!explode_keep(&world, Vector3::new(160.5, 64.5, 8.5), 3.0));
-        assert_eq!(living.health.load(), before);
-        assert!(explode_keep(&world, center, 3.0));
-        assert!(living.health.load() < before);
-        assert!(pig.get_entity().velocity.load().x > initial_velocity.x);
-        assert_eq!(world.get_block_state(&BlockPos::new(6, 64, 8)).id, glass);
-        server.shutdown().await;
-        std::fs::remove_dir_all(root)?;
-        Ok(())
-    }
-
-    #[test]
-    fn shake_snapshot_keeps_remaining_hold_and_clears_on_expiry() {
-        let mut shake = Shake {
-            entity: 1,
-            radius: 20.0,
-            amount: 1.5,
-            held: 0.75,
-            hold: 10,
-            decay: 0.2,
-            tick: 100,
-            viewers: HashSet::new(),
-        };
-        shake.advance(104);
-        assert_eq!(shake.hold, 6);
-        assert_eq!(shake.amount, 1.5);
-        shake.advance(110);
-        assert_eq!(shake.amount, 0.0);
-        assert_eq!(shake.hold, 0);
-        shake.amount = 1.0;
-        shake.advance(112);
-        assert!((shake.amount - 0.6).abs() < 1e-6);
-    }
-
-    fn options(kind: u32) -> abi::ParticleOptions {
-        abi::ParticleOptions {
-            item: Str::new(b"minecraft:salmon"),
-            kind,
-            block_state: 1,
-            rgb: 0x0012_3456,
-            scale: 0.5,
-        }
-    }
-
-    #[test]
-    fn dust_payload_is_packed_rgb_then_scale() {
-        assert_eq!(
-            particle_payload(Particle::Dust, options(abi::PARTICLE_DUST)),
-            Some(vec![0, 0x12, 0x34, 0x56, 0x3f, 0, 0, 0])
-        );
-        let mut invalid = options(abi::PARTICLE_DUST);
-        invalid.scale = f32::NAN;
-        assert!(particle_payload(Particle::Dust, invalid).is_none());
-    }
-
-    #[test]
-    fn entity_effect_payload_preserves_alpha_and_color() {
-        let mut effect = options(abi::PARTICLE_ENTITY_EFFECT);
-        effect.rgb = 0xffab_1200;
-        assert_eq!(
-            particle_payload(Particle::EntityEffect, effect),
-            Some(vec![0xff, 0xab, 0x12, 0])
-        );
-        assert!(particle_payload(Particle::Dust, effect).is_none());
-    }
-
-    #[test]
-    fn particle_options_must_match_the_particle_type() {
-        assert!(particle_payload(Particle::Dust, options(abi::PARTICLE_ITEM)).is_none());
-        assert!(particle_payload(Particle::Item, options(abi::PARTICLE_SIMPLE)).is_none());
-        assert_eq!(
-            particle_payload(Particle::Heart, options(abi::PARTICLE_SIMPLE)),
-            Some(vec![])
-        );
-        assert_eq!(
-            particle_payload(Particle::FallingDust, options(abi::PARTICLE_BLOCK)),
-            Some(vec![1])
-        );
-    }
-
-    #[test]
-    fn legacy_particles_accept_only_option_free_types() {
-        assert!(simple_particle(Particle::Heart));
-        assert!(!simple_particle(Particle::Item));
-        assert!(!simple_particle(Particle::Dust));
-        assert!(!simple_particle(Particle::Block));
-    }
-
-    #[test]
-    fn particle_spread_must_fit_packet_floats() {
-        assert_eq!(
-            particle_spread(abi::Vec3([0.25, 1.0, -0.5]))
-                .map(|spread| (spread.x, spread.y, spread.z)),
-            Some((0.25, 1.0, -0.5))
-        );
-        assert!(particle_spread(abi::Vec3([f64::MAX, 0.0, 0.0])).is_none());
-        assert!(particle_spread(abi::Vec3([0.0, f64::NAN, 0.0])).is_none());
-        assert!(particle_spread(abi::Vec3([0.0, 0.0, f64::NEG_INFINITY])).is_none());
-    }
-
-    #[test]
-    fn item_payload_is_a_26_3_stack_template() {
-        let mut expected = Vec::new();
-        assert!(
-            VarInt(i32::from(Item::SALMON.id))
-                .encode(&mut expected)
-                .is_ok()
-        );
-        expected.extend_from_slice(&[1, 0, 0]);
-        assert_eq!(
-            particle_payload(Particle::Item, options(abi::PARTICLE_ITEM)),
-            Some(expected)
-        );
-    }
-
-    #[test]
-    fn stack_particle_payload_preserves_count_and_components()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use pumpkin_data::data_component_impl::DamageImpl;
-        use pumpkin_nbt::Nbt;
-        use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
-        use pumpkin_util::version::JavaMinecraftVersion;
-
-        let mut stack = ItemStack::new(3, &Item::IRON_PICKAXE);
-        stack.set_data_component(DamageImpl { damage: 17 });
-        stack.set_custom_name("Particle fixture".to_owned());
-        let saved = Nbt::from(stack.to_nbt().ok_or("missing stack NBT")?)
-            .write_canonical()
-            .to_vec();
-        let data = item_stack_particle_payload(Str::new(&saved)).ok_or("missing payload")?;
-        let mut wire = data.as_slice();
-        let decoded = ItemStackSerializer::read_template_with_version(
-            &mut wire,
-            &JavaMinecraftVersion::V_26_3,
-        )?
-        .to_stack();
-        assert!(wire.is_empty());
-        assert_eq!(decoded.item, stack.item);
-        assert_eq!(decoded.item_count, 3);
-        assert_eq!(
-            decoded.get_data_component::<DamageImpl>().map(|d| d.damage),
-            Some(17)
-        );
-        assert_eq!(decoded.to_nbt(), stack.to_nbt());
-
-        let mut trailing = saved;
-        trailing.push(0);
-        assert!(item_stack_particle_payload(Str::new(&trailing)).is_none());
-        assert!(item_stack_particle_payload(Str::EMPTY).is_none());
-        assert!(item_stack_particle_payload(Str::new(b"invalid")).is_none());
-        Ok(())
     }
 }

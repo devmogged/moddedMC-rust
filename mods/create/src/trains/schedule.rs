@@ -49,6 +49,10 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Schedule {
+    // The carriage holding the schedule survives coupling and decoupling.
+    // Older archives held every schedule on the first carriage.
+    #[serde(rename = "ScheduleHolderIndex", default)]
+    holder: usize,
     stops: [Selection; 2],
     next: usize,
     waiting: u16,
@@ -244,6 +248,7 @@ impl Schedule {
                 .is_some()
             });
         Some(Self {
+            holder: train.cab().unwrap_or(0),
             stops: [start, destination],
             next: 1,
             waiting: DEFAULT_WAIT,
@@ -270,6 +275,7 @@ impl Schedule {
         train.graph(&network)?;
         let delivery = program.retrieve.is_none();
         Some(Self {
+            holder: train.cab().unwrap_or(0),
             stops: [start.clone(), start],
             next: 0,
             waiting: DEFAULT_WAIT,
@@ -307,6 +313,30 @@ impl Schedule {
 
     pub(super) fn active(&self) -> bool {
         !self.finished
+    }
+
+    /// Add the front train's carriage count when adopting a rear schedule.
+    pub(super) fn prepend_carriages(&mut self, count: usize) -> Option<()> {
+        self.holder = self.holder.checked_add(count)?;
+        Some(())
+    }
+
+    /// The holder follows its carriage into the rear train, with a local index.
+    pub(super) fn transfer_to_rear(schedule: &mut Option<Self>, split: usize) -> Option<Self> {
+        if schedule
+            .as_ref()
+            .is_some_and(|schedule| schedule.holder >= split)
+        {
+            let mut rear = schedule.take()?;
+            rear.holder -= split;
+            Some(rear)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn holder(&self) -> usize {
+        self.holder
     }
 
     pub(super) fn destination(&self) -> Option<&Selection> {

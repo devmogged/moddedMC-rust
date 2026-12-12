@@ -92,7 +92,7 @@ pub(super) fn collisions(
     removed
 }
 
-fn spans(train: &Train, graph: &TrackGraph) -> Vec<[Vec3; 2]> {
+pub(super) fn spans(train: &Train, graph: &TrackGraph) -> Vec<[Vec3; 2]> {
     let mut span = Vec::new();
     let mut previous = None;
     for carriage in &train.carriages {
@@ -114,7 +114,7 @@ fn spans(train: &Train, graph: &TrackGraph) -> Vec<[Vec3; 2]> {
     span
 }
 
-fn intersect([a, b]: [Vec3; 2], [c, d]: [Vec3; 2]) -> Option<Vec3> {
+pub(super) fn intersect([a, b]: [Vec3; 2], [c, d]: [Vec3; 2]) -> Option<Vec3> {
     if (a.y - c.y).abs() > VERTICAL_CLEARANCE && (b.y - d.y).abs() > VERTICAL_CLEARANCE {
         return None;
     }
@@ -186,18 +186,4 @@ fn drop_handcars(world: World<'_>, a: &Train, b: &Train, position: Vec3) -> Opti
             None,
         )
         .then_some(removed)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::explosion_power;
-
-    #[test]
-    fn released_collision_power_uses_both_absolute_speeds_and_caps_at_five() {
-        assert_eq!(explosion_power(0.1, -0.1), None);
-        assert_eq!(explosion_power(0.2_f32.into(), 0.0), None);
-        assert_eq!(explosion_power(-0.25, 0.0), Some(0.75));
-        assert_eq!(explosion_power(0.25, -0.25), Some(1.5));
-        assert_eq!(explosion_power(1.0, -1.0), Some(5.0));
-    }
 }

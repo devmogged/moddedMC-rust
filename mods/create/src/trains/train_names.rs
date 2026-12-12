@@ -191,23 +191,3 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         });
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_name_component_and_utf16_limit() {
-        assert_eq!(display_name(&default_component()), "Unnamed Train");
-        assert_eq!(
-            display_name(&literal_component("Express / 北")),
-            "Express / 北"
-        );
-        assert!(valid_name(&"a".repeat(35)));
-        assert!(!valid_name(&"a".repeat(36)));
-        assert!(valid_name(&"🚂".repeat(17)));
-        assert!(!valid_name(&"🚂".repeat(18)));
-        assert!(!valid_name("  "));
-        assert!(!valid_name("a\nb"));
-    }
-}

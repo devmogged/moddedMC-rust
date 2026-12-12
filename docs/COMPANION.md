@@ -41,6 +41,9 @@ Mods can declare PNG paths and localization keys in
 `assets/<namespace>/moddedmc/local_client_assets.json`. The `textures` and
 `translations` arrays accept up to 2048 textures and 256 translation keys.
 Texture paths start with `textures/` and are relative to the mod namespace.
+For localized word puzzles, `word_lists` accepts up to 256 explicit namespace-relative
+`.txt` paths such as `words/en_us/treasure.txt`. Each file must be UTF-8 and at most
+64 KiB. The host skips missing or invalid files so the screen can fall back to another locale.
 Translation keys use the `<kind>.<namespace>.<name>` or
 `<namespace>.<name>` form. Optional `atlas_sprites` maps a supported atlas
 name (`blocks`, `chests`, `shulker_boxes`, `decorated_pot`, or `gui`)
@@ -124,6 +127,14 @@ linear growth. Fields are `lifetime_floor`, `velocity_jitter`, `launch_speed`
 `end_size`, multiplied by a uniformly sampled size factor. The billboard
 grows to that size over the first `1/grow_rate` of its lifetime and keeps
 its opacity until expiry. It cannot combine with the other motion modes.
+
+A standalone item layer can use a `moddedmc:biome_palette` tint. Set
+`biome_key` and `rainbow_key` to the custom data field names, `period_ms` to
+1-60000 milliseconds, and `colors` to an ordered list of 1-64 objects with a
+`biome` identifier and a 24-bit `rgb` integer. The first matching entry wins.
+An unassigned stack cycles through the list. A true rainbow flag takes
+precedence and cycles through hues. Other registered biomes use grass color
+for ordinary overworld fog or a brighter version of their own fog color.
 
 Standalone item definitions may use `minecraft:special` with a
 `moddedmc:layered_shield` renderer. Its base is an ordinary item model that
@@ -943,6 +954,10 @@ tool before the offhand tool, renders the inclusive distance and the joined
 X/Y/Z outline, and locally substitutes the model for the capped raw distance.
 Air, misses, entities and unbound items fall back to their normal presentation.
 The capped label has a plus suffix; the outline still spans the actual endpoints.
+Players can set `<item>.highlightColor=r,g,b,a` in their local
+`config/<namespace>-client.properties`, using four values between zero and one.
+The default is the normal black outline at 40 percent opacity. Invalid values
+fall back to the default, and non-measurement block outlines are unaffected.
 The calculation uses the current dimension and stack on every frame. No packets,
 inventory mutation, world entities or mod ABI extensions are needed; the
 nonlocal item model remains unchanged.

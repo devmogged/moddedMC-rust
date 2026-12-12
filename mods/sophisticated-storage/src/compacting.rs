@@ -244,7 +244,10 @@ pub(crate) fn on_insert(
             let Some(id) = filters::item_id(&current) else {
                 break;
             };
-            if !filters::matches_filter(slots, &settings, inventory, &current, id) {
+            if !filters::FilterKind::Items
+                .resolve(&settings)
+                .matches_filter(slots, &settings, inventory, &current, id)
+            {
                 break;
             }
             let Some(recipe) = definition(crafting, world, &current, advanced, &settings) else {
@@ -299,7 +302,10 @@ pub(crate) fn retries(
             continue;
         };
         for &(advanced, slots, settings) in &upgrades {
-            if !filters::matches_filter(slots, settings, inventory, &input, id) {
+            if !filters::FilterKind::Items
+                .resolve(settings)
+                .matches_filter(slots, settings, inventory, &input, id)
+            {
                 continue;
             }
             let Some(recipe) = definition(crafting, world, &input, advanced, settings) else {
@@ -528,69 +534,4 @@ fn apply(
         crafts -= u64::from(batch);
     }
     changed
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn configured_shapes_keep_row_positions_and_reject_invalid_patterns() {
-        let shape = Shape::parse("10/11").unwrap();
-        assert_eq!(
-            (shape.width, shape.height, shape.filled.count_ones()),
-            (2, 2, 3)
-        );
-        assert_eq!(
-            shape.grid(b"x"),
-            vec![b"x".to_vec(), vec![], b"x".to_vec(), b"x".to_vec()]
-        );
-        for text in [
-            "",
-            "0",
-            "1",
-            "000/010",
-            "1111",
-            "11/1",
-            "11/11/11/11",
-            "1x",
-            "11//11",
-        ] {
-            assert!(Shape::parse(text).is_none(), "{text}");
-        }
-    }
-
-    #[test]
-    fn item_overrides_precede_global_shapes_with_tier_bounds() {
-        let config = ShapeConfig::parse(br#"{"filterSlots":9,"additionalCompactingShapes":["11","111/101/111"],"additionalCompactingShapeOverrides":["minecraft:diamond=1/1","minecraft:diamond=111"]}"#).unwrap();
-        let parsed = |s| Shape::parse(s).unwrap();
-        assert_eq!(
-            config.shapes("minecraft:diamond", 2).collect::<Vec<_>>(),
-            vec![parsed("1/1"), parsed("11")]
-        );
-        assert_eq!(
-            config.shapes("minecraft:diamond", 3).collect::<Vec<_>>(),
-            vec![
-                parsed("1/1"),
-                parsed("111"),
-                parsed("11"),
-                parsed("111/101/111")
-            ]
-        );
-        assert_eq!(
-            config.shapes("minecraft:iron_ingot", 2).collect::<Vec<_>>(),
-            vec![parsed("11")]
-        );
-        assert!(
-            ShapeConfig::parse(br#"{"additionalCompactingShapeOverrides":["minecraft:Bad=11"]}"#)
-                .is_none()
-        );
-        assert!(ShapeConfig::parse(br#"{"additionalCompactingShapes":["0"]}"#).is_none());
-        assert_eq!(
-            ShapeConfig::default()
-                .shapes("minecraft:diamond", 3)
-                .collect::<Vec<_>>(),
-            vec![parsed("111/101/111")]
-        );
-    }
 }

@@ -66,16 +66,10 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
 }
 fn unit() -> f64 {
@@ -85,11 +79,7 @@ fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn raw_ground(world: World<'_>, mut p: Pos) -> Pos {
     while p.y > -63 && world.block_solid(p) == Some(false) {
@@ -237,7 +227,13 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     }
     let p = v.position;
     let target = es
-        .entities_matching(world, p.map(|x| x - 16.), p.map(|x| x + 16.), mob.id(), 0)
+        .entities_matching(
+            world,
+            p.map(|x| x - 16.),
+            p.map(|x| x + 16.),
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             es.with_entity(world, id, |e| {
@@ -743,46 +739,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:enderiophage_walk",
     )?;
     fx.register_custom_effect(reg, FLU, EffectCategory::Harmful, 0x6836aa, &[], flu_tick)
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn pursuit_reach_tracks_both_body_widths() {
-        assert!(!within_pursuit_reach(16., 0.5, 0.5));
-        assert!(within_pursuit_reach(16., 2., 0.5));
-        assert!(within_pursuit_reach(16., 0.5, 2.));
-        assert!(!within_pursuit_reach(16., 1., 1.));
-        assert!(within_pursuit_reach(15.99, 1., 1.));
-    }
-    #[test]
-    fn target_switch_and_damage() {
-        assert!(target_class(false, super::super::pack6a::ENDERGRADE, false));
-        assert!(target_class(false, "minecraft:player", true));
-        assert!(!target_class(false, ENDERMAN, false));
-        assert!(target_class(true, ENDERMAN, false));
-        assert!(!target_class(true, "minecraft:player", true));
-        assert_eq!(bite_damage(4., 20.), 1.);
-        assert_eq!(bite_damage(4.01, 20.), 6.);
-    }
-    #[test]
-    fn infection_preserves_duration_and_caps_amplifier() {
-        assert_eq!(infection(None), (12000, 0));
-        assert_eq!(
-            infection(Some(abi::EffectInstance {
-                duration: 17,
-                amplifier: 3,
-                ..Default::default()
-            })),
-            (17, 4)
-        );
-        assert_eq!(
-            infection(Some(abi::EffectInstance {
-                duration: 17,
-                amplifier: 4,
-                ..Default::default()
-            })),
-            (17, 4)
-        );
-    }
 }

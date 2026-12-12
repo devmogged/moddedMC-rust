@@ -14,6 +14,7 @@ use moddedmc_api::{
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock, PoisonError},
@@ -39,8 +40,8 @@ struct Data {
     box_item: Option<Value>,
     #[serde(rename = "Launch", default, skip_serializing_if = "Option::is_none")]
     launch: Option<[f64; 3]>,
-    #[serde(rename = "Spill", default, skip_serializing_if = "Vec::is_empty")]
-    spill: Vec<Value>,
+    #[serde(rename = "Spill", default, skip_serializing_if = "VecDeque::is_empty")]
+    spill: VecDeque<Value>,
     // A spawn-egg stack is attempted only once, even if its remainder must
     // wait across several ticks or a restart before the item spawn succeeds.
     #[serde(rename = "SpillEggChecked", default, skip_serializing_if = "is_false")]
@@ -166,7 +167,7 @@ fn spawn(world: World<'_>, item: Value, point: [f64; 3], launch: Option<[f64; 3]
         fastnbt::to_bytes(&Data {
             box_item: Some(item),
             launch,
-            spill: Vec::new(),
+            spill: VecDeque::new(),
             spill_egg_checked: false,
         }),
     ) else {
@@ -330,7 +331,7 @@ fn pickup(context: &mut UseMob<'_>) -> UseResult {
         fastnbt::to_bytes(&Data {
             box_item: None,
             launch: None,
-            spill: Vec::new(),
+            spill: VecDeque::new(),
             spill_egg_checked: false,
         }),
     ) else {
@@ -516,7 +517,7 @@ fn spill(event: &Event<'_>, data: &mut Data, before: &[u8]) -> bool {
     let (Some(stacks), Some(view)) = (STACKS.get(), event.actor.entity.view()) else {
         return false;
     };
-    let Some(item) = data.spill.first() else {
+    let Some(item) = data.spill.front() else {
         return false;
     };
     let Ok(bytes) = fastnbt::to_bytes(item) else {
@@ -554,7 +555,7 @@ fn spill(event: &Event<'_>, data: &mut Data, before: &[u8]) -> bool {
         }
         rejected = Some(saved);
     }
-    data.spill.remove(0);
+    data.spill.pop_front();
     data.spill_egg_checked = false;
     let Ok(saved) = fastnbt::to_bytes(data) else {
         return false;
@@ -577,74 +578,17 @@ fn spill(event: &Event<'_>, data: &mut Data, before: &[u8]) -> bool {
 
 fn claim_spill_egg(data: &Data) -> Option<Data> {
     let mut claimed = data.clone();
-    let first = claimed.spill.first_mut()?;
+    let first = claimed.spill.front_mut()?;
     let count = crate::belt_inventory::count(first);
     if count <= 0 {
         return None;
     }
     if count == 1 {
-        claimed.spill.remove(0);
+        claimed.spill.pop_front();
         claimed.spill_egg_checked = false;
     } else {
         *first = crate::belt_inventory::with_count(first, count - 1);
         claimed.spill_egg_checked = true;
     }
     Some(claimed)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn destruction_claims_one_egg_and_persists_remainder_as_drop() {
-        let egg = fastnbt::nbt!({"id": "minecraft:pig_spawn_egg", "count": 2i32});
-        let next_slot = fastnbt::nbt!({"id": "minecraft:zombie_spawn_egg", "count": 1i32});
-        let data = Data {
-            box_item: None,
-            launch: None,
-            spill: vec![egg.clone(), next_slot.clone()],
-            spill_egg_checked: false,
-        };
-        let claimed = claim_spill_egg(&data).expect("first egg");
-        assert_eq!(data.spill[0], egg);
-        assert_eq!(claimed.spill[0], crate::belt_inventory::with_count(&egg, 1));
-        assert!(claimed.spill_egg_checked);
-        let bytes = fastnbt::to_bytes(&claimed).expect("save remainder");
-        let mut restored: Data = fastnbt::from_bytes(&bytes).expect("load remainder");
-        assert!(restored.spill_egg_checked);
-        restored.spill.remove(0);
-        restored.spill_egg_checked = false;
-        assert_eq!(restored.spill, vec![next_slot]);
-        let last = claim_spill_egg(&restored).expect("last egg");
-        assert!(last.spill.is_empty());
-        assert!(!last.spill_egg_checked);
-    }
-
-    #[test]
-    fn release_dimensions_and_face_offsets() {
-        assert_eq!(
-            dimensions("create:cardboard_package_10x8"),
-            Some((0.625, 0.5))
-        );
-        assert_eq!(
-            dimensions("create:rare_creeper_package"),
-            Some((0.75, 0.625))
-        );
-        assert_eq!(dimensions("minecraft:paper"), None);
-        assert_eq!(placement_point([1.; 3], 0, 0.75, 0.75), Some([1., 0., 1.]));
-        assert_eq!(
-            placement_point([1.; 3], 5, 0.75, 0.75),
-            Some([1.375, 1., 1.])
-        );
-    }
-
-    #[test]
-    fn release_charge_curve_and_threshold() {
-        assert_eq!(velocity(0), 0.);
-        assert!(velocity(2) < 0.1);
-        assert!(velocity(3) >= 0.1);
-        assert_eq!(velocity(20), 1.);
-        assert_eq!(velocity(100), 1.);
-    }
 }

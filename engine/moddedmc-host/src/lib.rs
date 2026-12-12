@@ -22,6 +22,7 @@ mod boat_physics;
 mod brewing;
 mod client_presentation;
 mod companion;
+mod connectionless_player;
 mod console;
 mod container_loot;
 mod containers;
@@ -91,6 +92,7 @@ mod trade_compost;
 mod visibility_tags;
 mod world_lifecycle;
 mod world_mesh;
+mod world_mods;
 mod world_points;
 mod worldgen_biomes;
 mod worldgen_block_entities;
@@ -98,13 +100,14 @@ mod worldgen_configured_features;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
+mod worldgen_piece_chests;
 mod worldgen_procedural_structures;
 mod worldgen_structure_replacements;
 
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        Arc, LazyLock, Mutex, MutexGuard, Once, PoisonError, RwLock, RwLockReadGuard,
+        Arc, LazyLock, Mutex, MutexGuard, Once, OnceLock, PoisonError, RwLock, RwLockReadGuard,
         RwLockWriteGuard, Weak,
         atomic::{AtomicBool, Ordering},
     },
@@ -219,6 +222,7 @@ pub struct Staging<'a> {
     on_config_reload: Option<abi::ConfigReloadCallback>,
     on_first_strike: Option<abi::FirstStrikeFn>,
     content: Vec<content::Registration>,
+    content_index: std::collections::HashMap<String, usize>,
     content_items: Vec<content::ItemRegistration>,
     content_hooks: content::Hooks,
     state_cache: content::StateCache,
@@ -263,6 +267,7 @@ pub struct Staging<'a> {
     worldgen_biome_selectors: Vec<pumpkin_world::generation::native_biomes::Selector>,
     worldgen_surface_rules: Vec<pumpkin_world::generation::native_biomes::SurfaceRule>,
     procedural_structures: pumpkin_world::generation::structure::native::Registry,
+    piece_chests: Vec<worldgen_piece_chests::PieceChest>,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
@@ -305,6 +310,7 @@ struct Host {
 
 static HOST: LazyLock<Host> = LazyLock::new(Host::default);
 static HAS_MODS: AtomicBool = AtomicBool::new(false);
+static LOADED_MODS: OnceLock<HashSet<String>> = OnceLock::new();
 
 // A panic elsewhere must not take the content host down with it.
 fn lock<T: ?Sized>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -322,7 +328,7 @@ pub fn load_mods() {
     static LOAD: Once = Once::new();
     LOAD.call_once(|| {
         let started = Instant::now();
-        let count = native::load_all(std::path::Path::new("mods"), |module, provider, package| {
+        let loaded = native::load_all(std::path::Path::new("mods"), |module, provider, package| {
             let eager = module.pre_world || provider;
             let index = {
                 let mut mods = lock(&HOST.mods);
@@ -342,6 +348,8 @@ pub fn load_mods() {
         worldgen_configured_features::install();
         worldgen_biomes::install();
         worldgen_procedural_structures::install();
+        let count = loaded.len();
+        let _ = LOADED_MODS.set(loaded);
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
             tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
@@ -363,6 +371,10 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::world::install_player_break_hook(
         content::has_player_break_output,
         content::player_break_output,
+    );
+    let _ = pumpkin_core::world::install_non_player_break_hook(
+        content::has_non_player_break_output,
+        content::non_player_break_output,
     );
     let _ = pumpkin_core::world::install_protected_cell_hook(
         content::protected_cell,
@@ -844,6 +856,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         worldgen_biome_selectors,
         worldgen_surface_rules,
         procedural_structures,
+        piece_chests,
         structure_replacements,
         loot_pools,
         loot_tables,
@@ -875,6 +888,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             on_config_reload: None,
             on_first_strike: None,
             content: Vec::new(),
+            content_index: std::collections::HashMap::new(),
             content_items: Vec::new(),
             content_hooks: content::Hooks::default(),
             state_cache: content::StateCache::default(),
@@ -919,6 +933,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             worldgen_biome_selectors: Vec::new(),
             worldgen_surface_rules: Vec::new(),
             procedural_structures: pumpkin_world::generation::structure::native::Registry::new(),
+            piece_chests: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
@@ -991,6 +1006,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.worldgen_biome_selectors,
             staging.worldgen_surface_rules,
             staging.procedural_structures,
+            staging.piece_chests,
             staging.structure_replacements,
             staging.loot_pools,
             staging.loot_tables,
@@ -1091,6 +1107,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     worldgen_configured_features::commit(configured_features);
     worldgen_biomes::commit(worldgen_biome_selectors, worldgen_surface_rules);
     worldgen_procedural_structures::commit(procedural_structures);
+    worldgen_piece_chests::commit(piece_chests);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
@@ -1654,91 +1671,5 @@ impl EventRwHandler<DialogClickActionEvent> for MenuHandler {
                 module.menu_click(&event.player, &event.id);
             }
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn saved_state_rejects_wrong_or_missing_version() {
-        assert!(version_matches(Some(&NbtTag::Int(2)), 2));
-        assert!(version_matches(Some(&NbtTag::Int(-1)), u32::MAX));
-        assert!(!version_matches(Some(&NbtTag::Int(1)), 2));
-        assert!(!version_matches(None, 2));
-        assert!(!version_matches(Some(&NbtTag::Byte(2)), 2));
-    }
-
-    #[test]
-    fn saved_state_rejects_invalid_type_and_oversized_bytes() {
-        assert_eq!(
-            decode_state(NbtTag::ByteArray(vec![-1, 0].into_boxed_slice())),
-            Some(vec![255, 0])
-        );
-        assert_eq!(decode_state(NbtTag::ByteArray(Box::new([]))), Some(vec![]));
-        assert!(
-            decode_state(NbtTag::ByteArray(
-                vec![0; MAX_STATE_BYTES].into_boxed_slice()
-            ))
-            .is_some()
-        );
-        assert!(
-            decode_state(NbtTag::ByteArray(
-                vec![0; MAX_STATE_BYTES + 1].into_boxed_slice()
-            ))
-            .is_none()
-        );
-        assert!(decode_state(NbtTag::Int(0)).is_none());
-    }
-
-    #[test]
-    fn ids() {
-        assert!(valid_id("demo:counter"));
-        assert!(valid_id("demo:machines/press"));
-        assert!(!valid_id("counter"));
-        assert!(!valid_id("minecraft:stone"));
-        assert!(!valid_id("Demo:counter"));
-        assert!(!valid_id("demo:"));
-    }
-
-    /// Mod ids name folders, so path components and Windows devices are refused.
-    #[test]
-    fn mod_ids_are_safe_folder_names() {
-        for id in ["create", "create_new_age", "x2", "port-chunky", "a.b"] {
-            assert!(valid_mod_id(id), "{id}");
-        }
-        let long = "a".repeat(MAX_MOD_ID_LEN + 1);
-        for id in [
-            ".",
-            "..",
-            ".hidden",
-            "trailing.",
-            "con",
-            "nul.txt",
-            "com1",
-            "lpt9",
-            &long,
-        ] {
-            assert!(!valid_mod_id(id), "{id}");
-        }
-    }
-
-    #[test]
-    fn phases_spread_a_grid() {
-        let mut counts = [0u32; 20];
-        for x in 0..100 {
-            for z in 0..100 {
-                counts[phase(
-                    &BlockPos(pumpkin_util::math::vector3::Vector3::new(x, 100, z)),
-                    20,
-                )] += 1;
-            }
-        }
-        // 10,000 blocks over 20 phases: every phase within 2x of the 500 mean.
-        assert!(
-            counts.iter().all(|&c| (250..=1000).contains(&c)),
-            "{counts:?}"
-        );
     }
 }

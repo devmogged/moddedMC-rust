@@ -1,53 +1,62 @@
-# moddedMC-rust
+<h1 align="center"><a href="https://devmogged.github.io/moddedMC-rust/"><img src="site/assets/banner.png" width="100%" alt="moddedMC-rust — two friends watch a train cross the valley to a windmill workshop"></a></h1>
 
-Modded Minecraft Java 26.3 on a fast, light Rust server. Popular Forge and Fabric mods are ported to Rust and run entirely on the server, which aims to play exactly like the original mods while starting in under a second and using a fraction of the RAM.
+<p align="center">
+  <a href="#join-a-server"><img src="site/assets/pack.png" alt="" width="24" align="absmiddle"> Join a server</a> &nbsp; &nbsp;
+  <a href="#host-on-windows"><img src="site/assets/server.png" alt="" width="24" align="absmiddle"> Host on Windows</a> &nbsp; &nbsp;
+  <a href="#progress"><img src="site/assets/ports.png" alt="" width="24" align="absmiddle"> Mod progress</a> &nbsp; &nbsp;
+  <a href="#performance"><img src="site/assets/watch.png" alt="" width="24" align="absmiddle"> Performance</a> &nbsp; &nbsp;
+  <a href="#build-from-source"><img src="site/assets/rail.png" alt="" width="24" align="absmiddle"> Build from source</a>
+</p>
 
-The server is [mmc-engine](https://github.com/devmogged/mmc-engine), our fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin). Players join with a Fabric 26.3 client and the one [moddedMC companion](docs/COMPANION.md) mod, which gets every server mod's items, models, sounds, screens and keybinds from the server, so nobody installs the mods themselves.
+**Modded Minecraft Java 26.3 with friends, running on a Rust server.** The host picks the mods. Everyone else installs one Fabric companion. When you switch servers, the companion gets the new pack’s models, sounds, screens and controls as you join.
+
+Ports are in development. Before building a world around a particular machine or mob, [check what works and what’s missing](https://devmogged.github.io/moddedMC-rust/#progress).
+
+<a id="play"></a>
+
+## Join a server
+
+1. Install [Fabric Loader](https://fabricmc.net/use/installer/) **0.20.1 or newer** for **Minecraft 26.3** using Java 25 or newer.
+2. Put [moddedmc-companion.jar](https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar) in that profile's `mods/` folder. Leave the server's individual mods off your client.
+3. Launch the Fabric profile, open **Multiplayer** and join the address your host gives you.
+
+A vanilla client can join only when the server has no mods loaded. See the [companion guide](docs/COMPANION.md) for details.
+
+<a id="host-a-server"></a>
+
+## Host on Windows
+
+1. Run the **setup .exe** from [Releases](https://github.com/devmogged/moddedMC-rust/releases/latest) on an x86-64 PC. The app downloads the server on first launch.
+2. Choose **New server**. With the server stopped, open **Mods → Add mod** and select a trusted `.mmc` built for Windows x86-64. Repeat for the other mods in your pack.
+3. Start the server and check the console for the loaded mods. On the same PC, join using the **This PC** address. Click **LAN** for friends on your network, or copy your configured tunnel address for remote players. **Players need the companion** copies the download link.
+
+Mods run as native code. The app accepts `.mmc` files. The [Fabric converter](recompiler/README.md) supports only a subset of JARs, and most mods that use Mixins cannot be converted. Forge and NeoForge mods need ports. Check [world and mod removal rules](docs/MOD-ABI.md#for-server-owners) before changing an existing pack.
 
 ## Performance
 
-| | Before | moddedMC |
-| --- | ---: | ---: |
-| Restart to ready | 8.22 s, vanilla with no mods | **1.5 s** with 32 mods (warm candidate: 1.3–1.4 s)<br>**95 ms** with none |
-| Memory while exploring, steady / peak | 1.69 / 1.70 GB, vanilla with no mods | **671 / 684 MB** with 32 mods |
-| Memory at idle | 732 MB, vanilla with no mods | **357 MB** with 32 mods |
-| Memory at idle on a Raspberry Pi 5 | 576 to 629 MB, moddedMC before the startup heap trim | **362 to 366 MB** with 31 mods |
-| Exploring network traffic | 4.44 MB/min, vanilla with no mods | **2.43 MB/min** with 32 mods (45.3% less) |
-| Stationary network traffic | 841 KB/min, earlier moddedMC | **75.8 KB/min** (9.01% of baseline) |
-| Active Create factory network traffic | 3.81 MB/min, earlier moddedMC | **356 KB/min** (9.35% of baseline) |
-| Item-flood lag machine (10k items, 1k XP) | 1.93 TPS (301.7 ms mean), vanilla | **20.00 TPS** (15.4 ms mean, 23.7 ms p99); later run **20.01 TPS** (16.5 ms mean, 23.0 ms p99); 120k items + 12k XP at **18.41 TPS** (76.3 ms p99) |
-| Mob-farm lag machine | 5x limit (1,000 mobs), vanilla | **20,000 mobs at 20.04 TPS** (100x fixture, 20x vanilla limit; 73.7 ms p99) |
-| Villager-hall lag machine | 2x limit (200 villagers), vanilla | **2,500 villagers at 20.01 TPS** (44.8 ms p99); **5,000 at 20.01 TPS** (67.6 ms p99) |
-| Redstone-clock lag machine | 1x limit (2x p99 64.7 ms), vanilla | **100x at 20.01 TPS** (32.2 ms mean, 49.7 ms p99) |
-| Piston / flying-machine lag machine | 5x limit (10x p99 55.1 ms), vanilla | **50x at 20.00 TPS** (36.8 ms p99), **100x at 19.99 TPS** |
-| Memory in five 1x lag-machine benchmarks | 0.99 to 1.58 GB, vanilla | **234 to 314 MB** (best recorded results across engine revisions) |
-| 10,000 simultaneous TNT | 13,003 ms worst tick, earlier moddedMC | **248 ms** worst tick (52.4x faster) |
-| 8,192 active hoppers | Not measured | **2.44 to 3.20 ms/tick** (4.12 to 7.13 ms p99) |
-| World save size | 7.85 MB, Anvil | **757 KB** (9.65% of Anvil); lossless export, 1,697/1,697 records match |
-| Mod resource pack download | 56.2 MB, stock pack | **28.7 MB**, nothing on reconnect |
+[![Paired CI measurements for the base and tested candidate, with the date and source PR](https://devmogged.github.io/moddedMC-rust/perf-latest.svg)](https://devmogged.github.io/moddedMC-rust/#performance)
 
-Best recorded benchmark results, not a single run or a guarantee for every world. Vanilla is the official Java 26.3 server on Temurin 25 with `-Xmx4G`. The 32-archive BUJA networking and memory runs use the companion's optimized protocol (Windows 11, Core i9-13900HX, seed `20261126`, view/simulation distance 10); the stationary/factory percentages compare against earlier moddedMC, not vanilla. The five lag-machine benchmarks use no mods on an i7-12700H; newer scaled results are from [#2811](https://github.com/devmogged/moddedMC-rust/pull/2811), measured on [mmc-engine#144](https://github.com/devmogged/mmc-engine/pull/144). A strict capacity pass requires approximately 20 TPS and median p99 below 50 ms. The Pi, TNT, hopper and storage figures are separate workloads. Wave 5 measurements and artifact identities are in [docs/perf/BASELINE.md](docs/perf/BASELINE.md#wave-5-measurements-intel-core-i9-13900hx-32-logical-cpus); see [docs/perf/STATUS.md](docs/perf/STATUS.md) for targets and caveats, [mmc-engine#127](https://github.com/devmogged/mmc-engine/pull/127) for the implementation, and [#2507](https://github.com/devmogged/moddedMC-rust/issues/2507) for startup work.
+The [CI workload](tests/bench/ci-perf-gate.txt) joins a server and drops 10,000 items and 1,000 XP orbs. Each row compares the same test on two builds. The chart refreshes with Pages and labels historical data when the CI feed has no usable run. [Open the run, check the commits or choose another workload](https://devmogged.github.io/moddedMC-rust/#performance).
+
+For a modded world, see the [32-archive exploration, idle and factory runs](docs/perf/BASELINE.md#post-join-network-and-ram-32-buja-archives-companion-flags-4095). The [vanilla Java reference](docs/perf/BASELINE.md#wave-5-measurements-intel-core-i9-13900hx-32-logical-cpus) used no mods. These are separate measurements.
+
+[Historical benchmark table](https://github.com/devmogged/moddedMC-rust/blob/fb563a6df17a8c00ed0b7c313e16ecfa3951f61f/README.md#performance) · [Workloads and hardware](docs/perf/STATUS.md) · [Benchmark archive](docs/perf.json)
 
 ## Progress
 
-[![How much of each original mod its port has](https://devmogged.github.io/moddedMC-rust/progress.svg)](https://devmogged.github.io/moddedMC-rust/)
+[Search the ports](https://devmogged.github.io/moddedMC-rust/#progress) by mod name or missing ID. **Content** counts registered blocks, items and mobs, or recipes for recipe-only add-ons. **Mechanics** counts checked items in the [gameplay checklist](docs/MECHANICS.md). A machine can have a registered block while its recipes still need work.
 
-Each port has two bars. The first is the share of the original mod's blocks, items and mobs that the Rust port registers; add-ons that only add recipes are counted by recipe. The second is the share of the port's mechanics checklist in [docs/MECHANICS.md](docs/MECHANICS.md) that is ticked. Colour is the port's status in [docs/BACKLOG.md](docs/BACKLOG.md), which also lists what each port still lacks; a port turns green on its own once both bars are full.
+[![Content and mechanics coverage by mod, generated from the release files and project checklists](https://devmogged.github.io/moddedMC-rust/progress.svg)](https://devmogged.github.io/moddedMC-rust/#progress)
 
-The chart redraws itself on every push to `main` and every hour, from the code on `main` and `docs/BACKLOG.md`. Click it for the full [progress site](https://devmogged.github.io/moddedMC-rust/). To draw it locally, run `python scripts/port-progress.py`.
+[Known gaps](docs/BACKLOG.md) · [Recent work and open PRs](https://devmogged.github.io/moddedMC-rust/#activity)
 
 ## How it works
 
-Each mod is a native library packaged as a `.mmc` file. Server owners drop it into `mods/` and restart. Mods talk to the server through a small, stable C ABI, so a mod built once keeps working across server updates. Large ports such as Create and Saints Dragons ask for named, versioned interfaces for the engine operations they need, and keep their own mechanics.
+[mmc-engine](https://github.com/devmogged/mmc-engine), our fork of [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin), runs the world. Each `.mmc` packages a native library with its mod's mechanics. The host loads it through a stable C ABI. A port can keep its existing binary across upgrades while the server provides the interface versions it requests.
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the server, host and mods fit together.
-- [docs/MOD-ABI.md](docs/MOD-ABI.md): the ABI, for server owners and mod authors. Its [interface index](docs/MOD-ABI.md#interface-index) lists every engine interface a mod can use and the calls in each.
-- [docs/PORTS.md](docs/PORTS.md): how to port a mod.
-- [docs/ROADMAP.md](docs/ROADMAP.md): where the project is going.
+[Architecture](docs/ARCHITECTURE.md) · [Mod ABI](docs/MOD-ABI.md) · [Porting guide](docs/PORTS.md) · [Roadmap](docs/ROADMAP.md)
 
 ### Engine interfaces mods can use
-
-Every named interface the server offers mods today, with the calls in each. [docs/MOD-ABI.md](docs/MOD-ABI.md) explains them.
 
 <details>
 <summary>Show all interfaces</summary>
@@ -64,6 +73,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:actor_projectile_contact](docs/MOD-ABI.md#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](docs/MOD-ABI.md#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
+| [moddedmc:admitted_cell_placement](docs/MOD-ABI.md#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1 | `place_player` |
 | [moddedmc:anvil_rules](docs/MOD-ABI.md#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
 | [moddedmc:archive_drops](docs/MOD-ABI.md#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
@@ -72,6 +82,8 @@ Calls are the functions in the newest version's table.
 | [moddedmc:arrow_recovery](docs/MOD-ABI.md#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
 | [moddedmc:attribute_modifiers](docs/MOD-ABI.md#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
+| [moddedmc:block_break_output](docs/MOD-ABI.md#grouped-block-removal-moddedmcblock_break_output-v1) | v1 | `break_cells`, `on_non_player_break` |
+| [moddedmc:block_break_progress](docs/MOD-ABI.md#block-break-progress-moddedmcblock_break_progress) | v1 | `allocate`, `set_stage` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](docs/MOD-ABI.md#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
 | `moddedmc:block_fire` | v1 | `set` |
@@ -89,6 +101,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:client_presentation](docs/MOD-ABI.md#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint`, `set_mount_choices` |
 | `moddedmc:commands` | v1 | `add`, `integer`, `feedback`, `string`, `select`, `online_player`, `failure`, `add_branches`, `float`, `add_tree`, `uuid`, `cached_player_uuid`, `origin`, `cached_player_name` |
 | `moddedmc:compostability` | v1 | `register` |
+| [moddedmc:connectionless_player](docs/MOD-ABI.md#connectionless-player-moddedmcconnectionless_player-v1) | v1 | `create`, `release`, `perform` |
 | `moddedmc:container_archive_insert` | v1, v2, v3 | `checkpointable`, `extract` |
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded`, `convert_populated`, `queue_populated` |
@@ -117,12 +130,16 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
+| [moddedmc:ground_item_cells](docs/MOD-ABI.md#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1 | `compare` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
+| [moddedmc:guarded_item_debit](docs/MOD-ABI.md#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1 | `compare` |
 | [moddedmc:hotbar_placement](docs/MOD-ABI.md#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](docs/MOD-ABI.md#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](docs/MOD-ABI.md#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
 | [moddedmc:inventory_menu_recovery](docs/MOD-ABI.md#managed-wide-capacity-recovery-moddedmcinventory_menu_recovery-v1) | v1 | `open`, `mutate` |
+| [moddedmc:inventory_menu_return](docs/MOD-ABI.md#managed-workstation-returns-moddedmcinventory_menu_return-v1) | v1 | `open` |
+| [moddedmc:inventory_menu_return_slot](docs/MOD-ABI.md#workstation-return-slot-moddedmcinventory_menu_return_slot-v1) | v1 | `slot` |
 | [moddedmc:item_custody_audit](docs/MOD-ABI.md#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](docs/MOD-ABI.md#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | [moddedmc:item_display_alternatives](docs/MOD-ABI.md#item-display-alternatives-moddedmcitem_display_alternatives-v1) | v1 | `decorate` |
@@ -180,6 +197,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | [moddedmc:player_pair_slots](docs/MOD-ABI.md#paired-player-slots-moddedmcplayer_pair_slots-v1) | v1 | `compare` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
+| [moddedmc:player_swing](docs/MOD-ABI.md#player-hand-swings-moddedmcplayer_swing-v1) | v1 | `swing` |
 | [moddedmc:portal_travel](docs/MOD-ABI.md#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
 | [moddedmc:private_containers](docs/MOD-ABI.md#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
 | [moddedmc:private_mesh](docs/MOD-ABI.md#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
@@ -216,6 +234,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:worldgen_configured_features](docs/MOD-ABI.md#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
+| [moddedmc:worldgen_piece_chests](docs/MOD-ABI.md#piece-loot-chests-moddedmcworldgen_piece_chests-v1) | v1 | `register` |
 | [moddedmc:worldgen_procedural_structures](docs/MOD-ABI.md#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1 | `register`, `start_biome`, `start_ocean_floor`, `start_next_int`, `add_piece`, `read`, `replace`, `has_fluid`, `next_int` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
@@ -224,11 +243,22 @@ Calls are the functions in the newest version's table.
 
 </details>
 
-## Play
+## Build from source
 
-Install [Fabric](https://fabricmc.net/) for Minecraft 26.3 and put [moddedmc-companion.jar](https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar) in its `mods/` folder. Then join a moddedMC server like any other.
+Start with the [Windows prerequisites](CONTRIBUTING.md#setup). From the repository root in PowerShell, build the server and run the counter mod's smoke test.
 
-## Host a server
+```powershell
+git submodule update --init
+$env:PUMPKIN_MINECRAFT_SERVER_JAR = "<path to the 26.3 server.jar>"
+scripts\engine.ps1 build
+scripts\pack-mod.ps1 -Crate counter
+scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt -RunDir run\m1 -Fresh
+```
+
+The server is `engine\target\pack\pack-dev.exe`. The example mod is `target\mods\counter.mmc`. For a deployment build, use `scripts\engine.ps1 build -Profile release`.
+
+<details>
+<summary>Command-line hosting and desktop development</summary>
 
 ```powershell
 cargo build -p moddedmc --release
@@ -238,7 +268,7 @@ target\release\moddedmc.exe run --dir myserver --server engine\target\pack\pack-
 
 Mods go in `myserver\mods`. `--tunnel playit` uses a linked playit agent (run `playit` once to link it); `--tunnel tailscale` prints this machine's tailnet address. A new server folder has telemetry off.
 
-The desktop app in `app/` manages devices, servers, mods and backups, and each hosting machine runs `agent/` ([docs/DEVICES.md](docs/DEVICES.md)):
+The desktop app in `app/` manages devices, servers, mods and backups, and each hosting machine runs an [agent](docs/DEVICES.md).
 
 ```powershell
 cargo build -p moddedmc-agent --release
@@ -246,20 +276,13 @@ target\release\moddedmc-agent.exe
 cd app; npm install; npm run tauri dev   # npm run dev previews the UI in a browser with sample data
 ```
 
-## Build from source
-
-```powershell
-git submodule update --init
-# The engine build reads vanilla data from Mojang's 26.3 server jar.
-$env:PUMPKIN_MINECRAFT_SERVER_JAR = "<path to the 26.3 server.jar>"
-scripts\engine.ps1 build                    # engine\target\pack\pack-dev.exe + test bot (first build ~12 min, then seconds)
-scripts\pack-mod.ps1 -Crate counter         # build a mod -> target\mods\counter.mmc
-scripts\scenario.ps1 -Scenario tests\scenarios\m1-counter.txt -RunDir run\m1 -Fresh
-```
+</details>
 
 ## Contributing
 
-Bug reports, bug fixes and new ports are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: features and changes to the mod ABI or the engine start as an issue. Engine changes go to [devmogged/mmc-engine](https://github.com/devmogged/mmc-engine).
+Check [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or proposing a change. Engine changes go to [devmogged/mmc-engine](https://github.com/devmogged/mmc-engine).
+
+Before porting, run `python scripts/port-progress.py --check-releases alexscaves` to compare the release used by the progress chart with the newest stable Modrinth release across all loaders and Minecraft versions. Omit the crate to scan the roster or add `--json` for release IDs, links and file hashes. This reads metadata only. Check ambiguous pins by version ID and non-Modrinth projects at their source. Run `python scripts/port-progress.py` to draw the progress chart locally.
 
 ## Acknowledgements
 

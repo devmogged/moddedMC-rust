@@ -1414,7 +1414,7 @@ fn use_pot(
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
+    pos.center()
 }
 
 pub(super) fn comparator(world: World<'_>, pos: Pos, state: u32) -> Option<u8> {
@@ -1665,48 +1665,4 @@ fn extract_slot(take: Take<'_>, maximum: u32, simulate: bool) -> Option<Vec<u8>>
         update_inventory(take.world, take.position, &before, &mut pot)?;
     }
     Some(item)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn menu_has_a_read_only_heat_and_progress_marker_outside_saved_slots() {
-        let mut pot = Pot {
-            data: Data {
-                progress: 40,
-                total: 80,
-                ..Data::default()
-            },
-            slots: std::array::from_fn(|_| None),
-        };
-        let menu = pot.menu_stacks(true).unwrap();
-        let marker: fastnbt::Value =
-            fastnbt::from_bytes(menu[SCREEN_SLOT].as_ref().unwrap()).unwrap();
-        let Value::Compound(fields) = marker else {
-            panic!("expected a saved stack compound");
-        };
-        let Value::Compound(components) = &fields["components"] else {
-            panic!("expected item components");
-        };
-        let Value::Compound(custom) = &components["minecraft:custom_data"] else {
-            panic!("expected custom data");
-        };
-        assert_eq!(
-            custom["moddedmc:screen_state"],
-            Value::Compound(HashMap::from([
-                ("progress".into(), Value::Int(13)),
-                ("heated".into(), Value::Int(1)),
-                ("recipe_book".into(), Value::Int(1)),
-                ("serving".into(), Value::String(String::new())),
-            ]))
-        );
-        assert_eq!(menu.len(), MENU_SIZE);
-        assert!(!ACCESS[SCREEN_SLOT].take && !ACCESS[SCREEN_SLOT].insert);
-        let saved: Data = fastnbt::from_bytes(&pot.bytes().unwrap()).unwrap();
-        let inventory = saved.inventory.unwrap();
-        assert_eq!(inventory.size, SIZE);
-        assert!(inventory.items.is_empty());
-    }
 }

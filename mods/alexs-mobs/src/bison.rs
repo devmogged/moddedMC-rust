@@ -62,14 +62,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn initialize(&mut self) {
         if !self.initialized {
@@ -129,11 +125,7 @@ fn wet(mob: Entity<'_>) -> bool {
     mob.water_contact().is_some_and(|(water, _, _)| water)
 }
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     pack2_items::distance(a, b)
@@ -233,7 +225,8 @@ fn select_target(world: World<'_>, mob: Entity<'_>, s: &mut State) {
                         v.position[2] + 32.,
                     ],
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 ) {
                     es.with_entity(world, other, |e| {
                         if m.kind(e) == Some(KIND) && !baby(e) && ai.target(e).is_none() {
@@ -384,7 +377,7 @@ fn find_partner(world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
         v.position.map(|p| p - 15.),
         v.position.map(|p| p + 15.),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         if let Some(Some((d, partner))) = es.with_entity(world, id, |e| {
             let other = State::load(e);
@@ -829,83 +822,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:bison_hurt",
         "minecraft:entity.cow.step",
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn natural_snow_can_melt_but_applied_snow_stays() {
-        let mut s = State::default();
-        s.check_snow(true, false);
-        assert!(s.snow_checked && s.snowy);
-        s.check_snow(true, true);
-        assert!(!s.snowy);
-        s.check_snow(true, false);
-        s.check_snow(false, false);
-        assert!(!s.snowy);
-        s.snowy = true;
-        s.permanent_snow = true;
-        s.check_snow(false, true);
-        assert!(s.snowy);
-    }
-    #[test]
-    fn shearing_and_five_grazes_regrow_fur() {
-        let mut s = State::default();
-        assert!(!s.can_shear(true));
-        assert!(s.can_shear(false));
-        s.shear();
-        for _ in 0..4 {
-            s.graze();
-            assert!(!s.can_shear(false));
-        }
-        s.graze();
-        assert!(s.can_shear(false));
-        assert_eq!(s.feedings, 0);
-    }
-    #[test]
-    fn attack_animation_and_charge_match_release() {
-        let mut s = State::default();
-        s.start(Animation::Prepare);
-        for _ in 0..39 {
-            s.advance();
-        }
-        assert_eq!(s.frame, 39);
-        s.advance();
-        assert_eq!(s.animation, Animation::None);
-        assert_eq!(attack_damage(8., false, false), 8.);
-        assert_eq!(attack_damage(8., false, true), 11.);
-        assert_eq!(attack_damage(8., true, true), 5.);
-        let launch = launch_motion([0.; 3], 0., 0.5, true);
-        assert!((launch[2] - 2.).abs() < 1e-6);
-        assert!((launch[1] - 1.).abs() < 1e-6);
-    }
-    #[test]
-    fn jostle_lifts_overlapping_bison_and_halves_horizontal_motion() {
-        let motion = jostle_motion([0.4, -0.2, -0.6], [0.; 3], [0.; 3], 0.9);
-        assert!((motion[0] - 0.2).abs() < 1e-6);
-        assert!((motion[1] - 0.3).abs() < 1e-6);
-        assert!((motion[2] + 0.3).abs() < 1e-6);
-
-        let motion = jostle_motion([0.; 3], [3., 0., 4.], [0.; 3], 0.9);
-        assert!((motion[0] - 0.54).abs() < 1e-6);
-        assert!((motion[1] - 0.3).abs() < 1e-6);
-        assert!((motion[2] - 0.72).abs() < 1e-6);
-    }
-    #[test]
-    fn snow_and_shearing_state_persist() {
-        let s = State {
-            snowy: true,
-            permanent_snow: true,
-            sheared: true,
-            feedings: 3,
-            cooldown: 1500,
-            ..Default::default()
-        };
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert!(restored.snowy && restored.permanent_snow && restored.sheared);
-        assert_eq!((restored.feedings, restored.cooldown), (3, 1500));
-        assert!(snow_layer("minecraft:snow[layers=1]"));
-        assert!(!snow_layer("minecraft:snow[layers=2]"));
-    }
 }

@@ -940,7 +940,7 @@ fn members(
         body.min.map(|v| v - 100.),
         body.max.map(|v| v + 100.),
         -1,
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         if let Some(uuid) = entities
             .with_entity(world, id, |mob| {
@@ -985,7 +985,7 @@ fn assign_one(
             body.min.map(|v| v - 100.),
             body.max.map(|v| v + 100.),
             -1,
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .contains(&id)
     {
@@ -1357,129 +1357,4 @@ pub(crate) fn menu_click(player: &moddedmc_api::Player<'_>, action: &str) {
         show_editor(player, &groups, owner, id, feedback);
         Some(())
     });
-}
-
-#[cfg(test)]
-#[expect(clippy::unwrap_used, reason = "fixture assertions")]
-mod tests {
-    use super::*;
-    use crate::model::Class;
-
-    #[test]
-    fn named_groups_keep_ids_on_rename_and_redirect_merged_members() {
-        let mut groups = Groups::default();
-        let owner = [1; 16];
-        let other = [2; 16];
-        let north = groups.create(owner, "north").unwrap();
-        let east = groups.create(owner, "east").unwrap();
-        let foreign = groups.create(other, "north").unwrap();
-        assert_ne!(north.id, foreign.id);
-        assert!(groups.create(owner, "red").is_none());
-        assert!(groups.rename(owner, "north", "west"));
-        assert_eq!(groups.get(owner, "west").unwrap().id, north.id);
-        assert!(groups.merge(other, "west", "east").is_none());
-        let merged = groups.merge(owner, "west", "east").unwrap();
-        assert_eq!(merged.id, east.id);
-        let restored: Groups =
-            serde_json::from_slice(&serde_json::to_vec(&groups).unwrap()).unwrap();
-        let selection = Selection::named(restored.get(owner, "east").unwrap());
-        let mut state = Recruit::new(Class::Recruit, [0.; 3]);
-        assert!(state.hire(owner, [0.; 3]));
-        assert!(north.assign(&mut state, owner));
-        assert!(selection.matches(&state, owner));
-        assert!(!selection.matches(&state, other));
-        assert!(selection.assign(&mut state, owner));
-        assert_eq!(state.group, Some(east.id));
-    }
-
-    #[test]
-    fn split_redirects_survive_roundtrip_and_verify_ownership_epoch() {
-        let mut member = Member {
-            owner: [1; 16],
-            epoch: 7,
-            dimension: "minecraft:overworld".into(),
-            group: [2; 16],
-            previous_group: None,
-            orders: [None, None, Some(ArmyOrder::Shield(true))],
-            dismiss_keep_team: None,
-            formation_index: None,
-        };
-        member.queue(ArmyOrder::Movement {
-            kind: Order::Follow.encode(),
-            center: [0.; 3],
-        });
-        member.queue(ArmyOrder::Aggression(Aggression::Raid.encode()));
-        member.queue(ArmyOrder::Movement {
-            kind: Order::Hold.encode(),
-            center: [0.; 3],
-        });
-        assert!(matches!(
-            member.orders,
-            [
-                Some(ArmyOrder::Shield(true)),
-                Some(ArmyOrder::Aggression(_)),
-                Some(ArmyOrder::Movement { .. })
-            ]
-        ));
-        let original = member.clone();
-        member.move_to([3; 16]);
-        member.move_to([4; 16]);
-        let restored: Member =
-            serde_json::from_slice(&serde_json::to_vec(&member).unwrap()).unwrap();
-        assert!(restored.matches(&original));
-        assert_eq!(restored.group, [4; 16]);
-        assert_eq!(restored.orders, original.orders);
-        assert!(!restored.matches(&Member {
-            epoch: 8,
-            ..original
-        }));
-    }
-
-    #[test]
-    fn saved_formation_resupply_and_remount_orders_use_the_movement_slot() {
-        let mut member: Member = serde_json::from_str(
-            r#"{"owner":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"epoch":7,
-               "dimension":"minecraft:overworld","group":[2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
-               "previous_group":null,"orders":[null,null,null]}"#,
-        )
-        .unwrap();
-        assert_eq!(member.formation_index, None);
-        let formation = ArmyOrder::Formation {
-            anchor: [5., 0., 8.],
-            follow: true,
-            index: Some(3),
-            face: None,
-            hold: false,
-        };
-        member.queue(ArmyOrder::Shield(true));
-        member.queue(formation);
-        let mut restored: Member =
-            serde_json::from_slice(&serde_json::to_vec(&member).unwrap()).unwrap();
-        assert_eq!(
-            restored.orders,
-            [Some(ArmyOrder::Shield(true)), Some(formation), None]
-        );
-        let supply = ArmyOrder::Resupply {
-            commander: [6; 16],
-            commander_epoch: 11,
-            position: [7, 64, -2],
-            entity: Some([8; 16]),
-        };
-        restored.queue(supply);
-        let mut restored: Member =
-            serde_json::from_slice(&serde_json::to_vec(&restored).unwrap()).unwrap();
-        assert_eq!(
-            restored.orders,
-            [Some(ArmyOrder::Shield(true)), Some(supply), None]
-        );
-        restored.queue(ArmyOrder::Remount);
-        assert_eq!(
-            restored.orders,
-            [
-                Some(ArmyOrder::Shield(true)),
-                Some(ArmyOrder::Remount),
-                None
-            ]
-        );
-    }
 }

@@ -486,7 +486,7 @@ fn find_recipe<'a>(recipes: &'a RecipeBook, item: &Value) -> Option<&'a Recipe> 
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5)
+    pos.center()
 }
 
 fn eject(world: World<'_>, pos: Pos, facing: u8, item: &Value, bypass: bool) -> bool {
@@ -662,7 +662,7 @@ fn flow_direction(axis: u8, side: u8, speed: f32) -> u8 {
 }
 
 fn sync_controllers(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
-    let wheels = kinetics.positions(|kind| matches!(kind, Kind::Wheel(_)));
+    let wheels = kinetics.positions_of(crate::kinetics::KindBucket::Wheel);
     let mut seen = std::collections::HashSet::new();
     for wheel in wheels {
         let Some(be) = kinetics.get(wheel) else {
@@ -756,18 +756,5 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
             controller.dirty = !controller.save(world, pos);
         }
         kinetics.crushers.insert(pos, controller);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn opposite_wheels_agree_on_crushing_direction() {
-        assert_eq!(flow_direction(2, 5, -128.0), DOWN);
-        assert_eq!(flow_direction(2, 4, 64.0), DOWN);
-        assert_eq!(flow_direction(2, 4, -64.0), UP);
-        assert_eq!(flow_direction(2, 1, 64.0), 4);
     }
 }

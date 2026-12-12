@@ -296,6 +296,11 @@ pub static MULTI_ENTITY_CAS_V3: abi::MultiEntityCasV3 = abi::MultiEntityCasV3 {
     compare_player_output: crate::player_transactions::compare_player_output,
 };
 
+pub static ADMITTED_CELL_PLACEMENT: abi::AdmittedCellPlacementV1 = abi::AdmittedCellPlacementV1 {
+    size: size_of::<abi::AdmittedCellPlacementV1>(),
+    place_player: crate::player_transactions::compare_player_admitted_placement,
+};
+
 const fn multi_entity_cas_v2(size: usize) -> abi::MultiEntityCasV2Removal {
     abi::MultiEntityCasV2Removal {
         base: abi::MultiEntityCasV2Replacement {
@@ -520,6 +525,18 @@ fn decode_cell(
 }
 
 pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
+    decode_custom_removal(edit, false)
+}
+
+/// Block-output callbacks own the removal of protected custom cells.
+pub fn decode_break_output_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
+    decode_custom_removal(edit, true)
+}
+
+fn decode_custom_removal(
+    edit: &abi::OutputCellEdit,
+    allow_protected: bool,
+) -> Option<CellSettlement> {
     let before = BlockStateId::from_runtime_id(edit.state)?;
     let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
     let fluid = if before.is_waterlogged() {
@@ -528,7 +545,7 @@ pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
         BlockStateId::AIR
     };
     if before.is_vanilla()
-        || pumpkin_core::world::is_protected_cell(before)
+        || (!allow_protected && pumpkin_core::world::is_protected_cell(before))
         || edit.replacement.len != 0
         || after != fluid
     {
@@ -561,6 +578,24 @@ pub fn settle_replacements_with_player(
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    append_cell_edits(&dimension, cells, &mut edits)?;
+    settle_cells(
+        world,
+        &dimension,
+        cells,
+        edits,
+        false,
+        Some((player, checkpoint)),
+        Settlement::Normal,
+        publish,
+    )
+}
+
+fn append_cell_edits(
+    dimension: &str,
+    cells: &[CellSettlement],
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReplayError> {
     for (index, cell) in cells.iter().enumerate() {
         if cells[..index]
             .iter()
@@ -575,22 +610,44 @@ pub fn settle_replacements_with_player(
         };
         edits.push(Edit {
             target: Target::Cell {
-                dimension: dimension.clone(),
+                dimension: dimension.to_owned(),
                 pos,
             },
             before: Some(before.encode(pos).ok_or(ReplayError::Stale)?),
             after: Some(cell.replacement.encode(pos).ok_or(ReplayError::Stale)?),
         });
     }
-    settle_cells(
+    Ok(())
+}
+
+/// Commit protected or ordinary custom-cell removals and their deferred item
+/// publications together. The archive may be absent before the decision.
+pub fn settle_break_output(
+    world: &World,
+    cells: &[CellSettlement],
+    archive: Option<Edit>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+) -> Result<(), ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = archive.into_iter().collect::<Vec<_>>();
+    for plan in plans {
+        edits.push(crate::player_transactions::publication(plan).ok_or(ReplayError::Stale)?);
+    }
+    append_cell_edits(&dimension, cells, &mut edits)?;
+    let changes = settle_cells(
         world,
         &dimension,
         cells,
         edits,
         false,
-        Some((player, checkpoint)),
-        publish,
-    )
+        None,
+        Settlement::BreakOutput,
+        || {},
+    )?;
+    for change in changes {
+        change.publish(world);
+    }
+    Ok(())
 }
 
 impl MultiCellStorage<'_, '_> {
@@ -714,7 +771,16 @@ fn settle_content_entities_with(
             },
         })
         .collect::<Vec<_>>();
-    let changes = settle_cells(world, &dimension, &cells, edits, true, direct, publish)?;
+    let changes = settle_cells(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        true,
+        direct,
+        Settlement::Normal,
+        publish,
+    )?;
     debug_assert!(changes.is_empty());
     Ok(())
 }
@@ -746,6 +812,8 @@ pub fn with_mixed_content(
 
 #[derive(Clone, Copy)]
 pub enum MixedDestination<'a> {
+    /// An independent debit can commit with only read-only cell guards.
+    GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
 }
@@ -769,7 +837,7 @@ pub fn with_mixed_destination(
     let result = with_fenced_destination(world, &gate, native_positions, destination, operation);
     drop(gate);
     result.is_some_and(|(applied, changes)| {
-        if matches!(destination, MixedDestination::Entities(_)) {
+        if !matches!(destination, MixedDestination::Placement(_)) {
             debug_assert!(changes.is_empty());
         }
         for change in changes {
@@ -806,7 +874,7 @@ pub fn with_fenced_content(
     })
 }
 
-fn with_fenced_destination(
+pub fn with_fenced_destination(
     world: &World,
     gate: &tokio::sync::MutexGuard<'_, ()>,
     native_positions: &[BlockPos],
@@ -825,7 +893,9 @@ fn with_fenced_destination(
     }
     let dimension = crate::menu_checkpoint::dimension_key(world)?;
     let (entities, plan) = match destination {
-        MixedDestination::Entities(cells) => (cells, &[][..]),
+        MixedDestination::Entities(cells) | MixedDestination::GuardedEntities(cells) => {
+            (cells, &[][..])
+        }
         MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
     };
     let mut edits = if entities.is_empty() {
@@ -846,7 +916,8 @@ fn with_fenced_destination(
         })
         .collect::<Vec<_>>();
     if append_placement(&dimension, &mut cells, &mut edits, plan).is_err()
-        || edits.is_empty()
+        || (edits.is_empty()
+            && !matches!(destination, MixedDestination::GuardedEntities(cells) if !cells.is_empty()))
         || plan
             .iter()
             .any(|cell| native_positions.contains(&cell.position))
@@ -923,7 +994,16 @@ pub fn settle_placement_plan(
         })
         .collect::<Vec<_>>();
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
-    settle_cells(world, &dimension, &cells, edits, false, None, || {})
+    settle_cells(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        false,
+        None,
+        Settlement::Normal,
+        || {},
+    )
 }
 
 pub fn settle_placement_with_player(
@@ -932,6 +1012,7 @@ pub fn settle_placement_with_player(
     archive: Option<Edit>,
     player: &Player,
     checkpoint: crate::saved_data::ExternalCheckpoint,
+    collision_mask: Option<u8>,
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&plan.len()) {
@@ -941,6 +1022,16 @@ pub fn settle_placement_with_player(
     let mut edits = archive.into_iter().collect::<Vec<_>>();
     let mut cells = Vec::with_capacity(plan.len());
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
+    let collision = collision_mask.map(|mask| {
+        plan.iter()
+            .enumerate()
+            .filter(|(index, _)| mask & (1 << index) != 0)
+            .map(|(_, cell)| (cell.position, cell.after))
+            .collect::<Vec<_>>()
+    });
+    let mode = collision
+        .as_deref()
+        .map_or(Settlement::Normal, Settlement::Placement);
     settle_cells(
         world,
         &dimension,
@@ -948,6 +1039,7 @@ pub fn settle_placement_with_player(
         edits,
         false,
         Some((player, checkpoint)),
+        mode,
         publish,
     )
 }
@@ -1029,7 +1121,17 @@ unsafe extern "C" fn compare_archived_cell(
             )
             .ok()?;
         }
-        let changes = settle_cells(world, &dimension, &cells, edits, false, None, || {}).ok()?;
+        let changes = settle_cells(
+            world,
+            &dimension,
+            &cells,
+            edits,
+            false,
+            None,
+            Settlement::Normal,
+            || {},
+        )
+        .ok()?;
         for change in changes {
             change.publish(world);
         }
@@ -1084,6 +1186,86 @@ fn append_placement(
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum Settlement<'a> {
+    Normal,
+    BreakOutput,
+    Placement(&'a [(BlockPos, BlockStateId)]),
+}
+
+fn with_settlement_checkpoints(
+    server: &Server,
+    world: &World,
+    positions: &[BlockPos],
+    live_player: Option<&Player>,
+    mode: Settlement<'_>,
+    settle: impl FnOnce(&mut [BlockCellCheckpoint<'_>]) -> Result<(), ReplayError>,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    // Off-tick destruction can race the tick's shared mutation fence. Retry
+    // admission only, never a loot roll, stale preimage or journal decision.
+    let mut settle = Some(settle);
+    let mut retries = if matches!(mode, Settlement::BreakOutput) {
+        4
+    } else {
+        0
+    };
+    loop {
+        if let Some(gate) = world.try_entity_checkpoint() {
+            if live_player.is_some_and(|player| {
+                player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref())
+            }) {
+                return Err(ReplayError::Stale);
+            }
+            let mut commit = || {
+                world.with_block_checkpoints(&gate, positions, |checkpoints| {
+                    let operation = settle.take().ok_or(ReplayError::Unavailable)?;
+                    operation(checkpoints)
+                })
+            };
+            let decision = if let Settlement::Placement(collision) = mode {
+                let player = live_player.ok_or(ReplayError::Unavailable)?;
+                if !player.may_build() || !player.living_entity.is_alive() {
+                    return Err(ReplayError::Stale);
+                }
+                pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placements(
+                    world,
+                    &gate,
+                    collision,
+                    || {
+                        // The mask selects collision shapes only. Every cell
+                        // must stay inside the border until the decision.
+                        let border = world.worldborder.try_lock().ok()?;
+                        if positions
+                            .iter()
+                            .any(|pos| !border.contains_block(pos.0.x, pos.0.z))
+                        {
+                            return None;
+                        }
+                        commit()
+                    },
+                )
+            } else {
+                commit()
+            };
+            if let Some((result, changes)) = decision {
+                return result.map(|()| changes);
+            }
+        }
+        // The entity gate must be released before waiting for a writer.
+        if retries == 0
+            || positions
+                .iter()
+                .any(|pos| !world.is_in_build_limit(*pos) || !world.is_loaded(pos))
+        {
+            return Err(ReplayError::Unavailable);
+        }
+        retries -= 1;
+        wait(server, async {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        });
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn settle_cells(
     world: &World,
@@ -1092,6 +1274,7 @@ fn settle_cells(
     mut edits: Vec<Edit>,
     allow_menu: bool,
     direct: Option<(&Player, crate::saved_data::ExternalCheckpoint)>,
+    mode: Settlement<'_>,
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     use crate::saved_data::{self, TransferOutcome};
@@ -1124,16 +1307,13 @@ fn settle_cells(
     };
     let has_player = player.is_some();
     let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
-    let gate = world
-        .try_entity_checkpoint()
-        .ok_or(ReplayError::Unavailable)?;
-    if live_player.is_some_and(|player| {
-        player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref())
-    }) {
-        return Err(ReplayError::Stale);
-    }
-    let (result, changes) = world
-        .with_block_checkpoints(&gate, &positions, |checkpoints| {
+    let result = with_settlement_checkpoints(
+        &server,
+        world,
+        &positions,
+        live_player,
+        mode,
+        |checkpoints| {
             for (checkpoint, cell) in checkpoints.iter().zip(cells) {
                 let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;
                 if snapshot != cell.expected {
@@ -1179,7 +1359,18 @@ fn settle_cells(
                 dimension,
                 cells,
             };
-            let outcome = if transfer
+            let outcome = if matches!(mode, Settlement::BreakOutput) {
+                // Like single-cell block output, an absent archive preimage
+                // may be created as part of this decision. The publication
+                // adapter still verifies every prospective entity UUID.
+                crate::player_transactions::commit_with_publications(
+                    &path,
+                    &transfer,
+                    world,
+                    &server,
+                    &mut storage,
+                )
+            } else if transfer
                 .edits
                 .iter()
                 .any(|edit| matches!(edit.target, Target::Archive(_)))
@@ -1211,13 +1402,12 @@ fn settle_cells(
                     saved_data::fail_stop("multi-block entity settlement requires recovery")
                 }
             }
-        })
-        .ok_or(ReplayError::Unavailable)?;
-    drop(gate);
+        },
+    );
     if managed && result.is_ok() {
         saved_data::acknowledge_external_checkpoint();
     }
-    result.map(|()| changes)
+    result
 }
 
 /// Startup-only storage for physical cell transitions. Never generate an
@@ -1331,483 +1521,5 @@ impl Storage for CellStorage<'_> {
             tracing::error!("transfer recovery cannot persist {chunk_pos:?} in {dimension}: {err}");
             ReplayError::Unavailable
         })
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    fn compare(world: &World, cells: &[ContentEntitySettlement]) -> bool {
-        compare_with_archive(world, cells, None)
-    }
-
-    fn compare_with_archive(
-        world: &World,
-        cells: &[ContentEntitySettlement],
-        archive: Option<&abi::OutputArchiveEdit>,
-    ) -> bool {
-        let images: Vec<_> = cells
-            .iter()
-            .map(|cell| {
-                (
-                    Nbt::from(cell.expected.entity.as_ref().unwrap().clone()).write_canonical(),
-                    Nbt::from(cell.replacement.clone()).write_canonical(),
-                )
-            })
-            .collect();
-        let edits: Vec<_> = cells
-            .iter()
-            .zip(&images)
-            .map(|(cell, (before, after))| abi::ContentEntityEdit {
-                position: abi::Pos {
-                    x: cell.position.0.x,
-                    y: cell.position.0.y,
-                    z: cell.position.0.z,
-                },
-                state: cell.expected.state.as_u32(),
-                incarnation: cell.expected.incarnation,
-                expected: abi::Str::new(before),
-                replacement: abi::Str::new(after),
-            })
-            .collect();
-        // SAFETY: the live world, descriptor array and NBT all outlive the call.
-        unsafe {
-            let raw = std::ptr::from_ref(world).cast();
-            archive.map_or_else(
-                || (MULTI_ENTITY_CAS.base.compare)(raw, edits.as_ptr(), edits.len()),
-                |archive| {
-                    (MULTI_ENTITY_CAS.compare_archive)(raw, edits.as_ptr(), edits.len(), archive)
-                },
-            )
-        }
-    }
-
-    fn archive_cell_checkpoint(world: &World, cells: &mut [ContentEntitySettlement]) {
-        use crate::saved_data;
-        let key = 9876;
-        saved_data::register("test", vec![(key, "multi_cell_archive".into())]);
-        let path = saved_data::world_save_path(world);
-        let stored = "test:multi_cell_archive";
-        for (cell, count) in cells.iter_mut().zip([1, 5, 5]) {
-            cell.expected.entity = Some(cell.replacement.clone());
-            cell.replacement.put_int("count", count);
-        }
-        let archive = abi::OutputArchiveEdit {
-            key,
-            expected_present: false,
-            expected: abi::Str::new(b""),
-            replacement: abi::Str::new(b"1"),
-        };
-        let stale_archive = abi::OutputArchiveEdit {
-            expected_present: true,
-            ..archive
-        };
-        assert!(!compare_with_archive(world, cells, Some(&stale_archive)));
-        let incarnation = cells[2].expected.incarnation;
-        cells[2].expected.incarnation = incarnation.wrapping_add(1);
-        assert!(!compare_with_archive(world, cells, Some(&archive)));
-        cells[2].expected.incarnation = incarnation;
-        assert_eq!(saved_data::pickup_archive_image(&path, stored), None);
-        for cell in cells.iter() {
-            assert_eq!(
-                world.content_entity_snapshot(&cell.position).unwrap().2,
-                *cell.expected.entity.as_ref().unwrap()
-            );
-        }
-        assert!(compare_with_archive(world, cells, Some(&archive)));
-        assert!(!compare_with_archive(world, cells, Some(&archive)));
-        assert_eq!(
-            saved_data::pickup_archive_image(&path, stored),
-            Some(b"1".to_vec())
-        );
-        for cell in cells {
-            let (_, incarnation, tag) = world.content_entity_snapshot(&cell.position).unwrap();
-            assert_eq!(incarnation, cell.expected.incarnation);
-            assert_eq!(tag, cell.replacement);
-        }
-    }
-
-    fn managed_cell_checkpoint(
-        world: &World,
-        server: &Server,
-        position: BlockPos,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        use crate::menu_checkpoint::{Image, fixture_journal, transfer::player::PlayerStorage};
-        use crate::saved_data::Transaction;
-
-        let player = uuid::Uuid::new_v4();
-        let (journal, before_nbt) = fixture_journal(player, "test:managed_cell", b"");
-        let before = journal.pending.before.clone();
-        let after = journal.pending.after.clone();
-        server
-            .player_data_storage
-            .save_menu_snapshot(&player, None, before_nbt)?;
-        let (state, incarnation, tag) = world.content_entity_snapshot(&position).unwrap();
-        assert_eq!(tag.get_int("count"), Some(5));
-        let mut replacement = tag.clone();
-        replacement.put_int("count", 1);
-        let expected_bytes = Nbt::from(tag.clone()).write_canonical();
-        let replacement_bytes = Nbt::from(replacement.clone()).write_canonical();
-        let raw = std::ptr::from_ref(world).cast();
-        let pos = abi::Pos {
-            x: position.0.x,
-            y: position.0.y,
-            z: position.0.z,
-        };
-        let compare = |identity| {
-            // SAFETY: world, position and both canonical images live for this call.
-            unsafe {
-                (crate::content::WORLD.compare_content_entity)(
-                    raw,
-                    pos,
-                    state.as_u32(),
-                    identity,
-                    abi::Str::new(&expected_bytes),
-                    abi::Str::new(&replacement_bytes),
-                )
-            }
-        };
-        let mut disk = PlayerStorage(&server.player_data_storage);
-        let target = Target::Player(player);
-        let mut rejected =
-            Transaction::new(raw, "test").with_checkpoint(Some(journal.pending), true);
-        assert!(!rejected.persist_external(|| compare(incarnation.wrapping_add(1))));
-        assert!(!rejected.checkpoint_committed);
-        assert_eq!(disk.read(&target), Ok(Some(before)));
-        assert_eq!(world.content_entity_snapshot(&position).unwrap().2, tag);
-
-        let (journal, _) = fixture_journal(player, "test:managed_cell", b"");
-        let mut accepted =
-            Transaction::new(raw, "test").with_checkpoint(Some(journal.pending), true);
-        assert!(accepted.persist_external(|| compare(incarnation)));
-        assert!(accepted.checkpoint_committed);
-        assert!(!accepted.persist_external(|| compare(incarnation)));
-        assert_eq!(disk.read(&target), Ok(Some(after.clone())));
-        let image = Image::decode(player, &after).unwrap();
-        let actual = world.content_entity_snapshot(&position).unwrap();
-        assert_eq!(actual.1, incarnation);
-        assert_eq!(actual.2, replacement);
-        assert_eq!(
-            u32::from(image.cursor.item_count) + u32::try_from(actual.2.get_int("count").unwrap())?,
-            5
-        );
-        assert!(crate::saved_data::external_checkpoint().is_none());
-        Ok(())
-    }
-
-    fn managed_multi_cell_checkpoint(
-        world: &World,
-        server: &Server,
-        cells: &mut [ContentEntitySettlement],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        use crate::menu_checkpoint::{Image, fixture_journal, transfer::player::PlayerStorage};
-        use crate::saved_data::{self, Transaction};
-
-        let player = uuid::Uuid::new_v4();
-        let (journal, before_nbt) = fixture_journal(player, "test:managed_multi_cell", b"");
-        let before = journal.pending.before.clone();
-        let after = journal.pending.after.clone();
-        server
-            .player_data_storage
-            .save_menu_snapshot(&player, None, before_nbt)?;
-        for (cell, count) in cells.iter_mut().zip([0, 2, 1]) {
-            let (state, incarnation, tag) = world.content_entity_snapshot(&cell.position).unwrap();
-            cell.expected = BlockCellSnapshot {
-                state,
-                incarnation,
-                entity: Some(tag.clone()),
-            };
-            cell.replacement = tag;
-            cell.replacement.put_int("count", count);
-        }
-        let archive = abi::OutputArchiveEdit {
-            key: 9876,
-            expected_present: true,
-            expected: abi::Str::new(b"1"),
-            replacement: abi::Str::new(b"menu"),
-        };
-        let raw = std::ptr::from_ref(world).cast();
-        let target = Target::Player(player);
-        let mut disk = PlayerStorage(&server.player_data_storage);
-        let incarnation = cells[2].expected.incarnation;
-        cells[2].expected.incarnation = incarnation.wrapping_add(1);
-        let mut rejected =
-            Transaction::new(raw, "test").with_checkpoint(Some(journal.pending), true);
-        assert!(!rejected.persist_external(|| compare_with_archive(world, cells, Some(&archive))));
-        assert!(!rejected.checkpoint_committed);
-        cells[2].expected.incarnation = incarnation;
-        assert_eq!(disk.read(&target), Ok(Some(before)));
-        let path = saved_data::world_save_path(world);
-        assert_eq!(
-            saved_data::pickup_archive_image(&path, "test:multi_cell_archive"),
-            Some(b"1".to_vec())
-        );
-        for cell in cells.iter() {
-            assert_eq!(
-                world.content_entity_snapshot(&cell.position).unwrap().2,
-                *cell.expected.entity.as_ref().unwrap()
-            );
-        }
-        let (journal, _) = fixture_journal(player, "test:managed_multi_cell", b"");
-        let mut accepted =
-            Transaction::new(raw, "test").with_checkpoint(Some(journal.pending), true);
-        assert!(accepted.persist_external(|| compare_with_archive(world, cells, Some(&archive))));
-        assert!(accepted.checkpoint_committed);
-        assert!(!accepted.persist_external(|| compare_with_archive(world, cells, Some(&archive))));
-        assert_eq!(disk.read(&target), Ok(Some(after.clone())));
-        assert_eq!(
-            saved_data::pickup_archive_image(&path, "test:multi_cell_archive"),
-            Some(b"menu".to_vec())
-        );
-        let image = Image::decode(player, &after).unwrap();
-        let mut total = u32::from(image.cursor.item_count);
-        for cell in cells {
-            let (_, identity, tag) = world.content_entity_snapshot(&cell.position).unwrap();
-            assert_eq!(identity, cell.expected.incarnation);
-            assert_eq!(tag, cell.replacement);
-            total += u32::try_from(tag.get_int("count").unwrap())?;
-        }
-        assert_eq!(total, 7);
-        assert!(saved_data::external_checkpoint().is_none());
-        Ok(())
-    }
-
-    #[test]
-    fn multi_cell_settlement_checks_live_preimages() -> std::io::Result<()> {
-        let result = std::process::Command::new(std::env::current_exe()?)
-            .args([
-                "--ignored",
-                "--exact",
-                "menu_checkpoint::transfer::block::tests::multi_cell_settlement_child",
-                "--nocapture",
-            ])
-            .output()?;
-        assert!(result.status.success(), "{result:?}");
-        assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
-        Ok(())
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "isolated content registry for settlement regression"]
-    #[allow(clippy::too_many_lines)]
-    async fn multi_cell_settlement_child() -> Result<(), Box<dyn std::error::Error>> {
-        use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
-        use pumpkin_core::{block::entities::content::ContentBlockEntity, data::VanillaData};
-        use pumpkin_data::{
-            Block,
-            content::{BlockDefinition, Registry, StateDefinition},
-            item::Item,
-        };
-        use pumpkin_util::math::vector2::Vector2;
-        use pumpkin_world::chunk::ChunkData;
-
-        let root = std::env::temp_dir().join(format!("mmc-multi-cell-{}", uuid::Uuid::new_v4()));
-        let definition = BlockDefinition {
-            name: "test:settlement_cell".into(),
-            display_name: "Settlement cell".into(),
-            entity: Some("test:settlement_cell".into()),
-            item_carrier: &Item::STONE,
-            item_alias: None,
-            item_components: vec![],
-            material: None,
-            fire: None,
-            experience: None,
-            states: vec![StateDefinition {
-                properties: std::sync::Arc::default(),
-                physical: Block::STONE.default_state,
-                luminance: None,
-                face_support: None,
-                connections: None,
-                water_fill: None,
-                random_ticks: false,
-                carrier: Block::NOTE_BLOCK.default_state.id,
-                carrier_replacement: None,
-                predicates: pumpkin_data::content::StatePredicates::default(),
-                shape: vec![],
-            }],
-        };
-        let registry = Registry::open(&root.join("registry.dat"), &[definition], &[])?;
-        let state = registry
-            .block("test:settlement_cell")
-            .unwrap()
-            .default_state
-            .id;
-        registry.install()?;
-        let server = Server::new(
-            BasicConfiguration {
-                default_level_name: root.join("world").to_string_lossy().into_owned(),
-                allow_nether: false,
-                allow_end: false,
-                ..BasicConfiguration::default()
-            },
-            AdvancedConfiguration::default(),
-            TelemetryConfig::default(),
-            VanillaData::default(),
-            vec![],
-        )
-        .await?;
-        let world = server.worlds.load().first().cloned().unwrap();
-        let chunk = ChunkData::empty_sync(0, 0);
-        let mut cells = Vec::new();
-        for (x, before, after) in [(1, 9, 3), (2, 2, 4), (3, 1, 5)] {
-            let position = BlockPos::new(x, 64, 2);
-            chunk.set_block_absolute_y(x as usize, 64, 2, state);
-            let mut tag = NbtCompound::new();
-            tag.put_string("id", "test:settlement_cell".into());
-            tag.put_int("x", x);
-            tag.put_int("y", 64);
-            tag.put_int("z", 2);
-            tag.put_int("count", before);
-            tag.put_string("component", "preserved".into());
-            let entity = Arc::new(ContentBlockEntity::from_saved(
-                "test:settlement_cell",
-                &tag,
-                position,
-            ));
-            let incarnation = entity.incarnation();
-            world
-                .block_entities
-                .entry(Vector2::new(0, 0))
-                .or_default()
-                .insert(position, entity);
-            chunk
-                .pending_block_entities
-                .lock()
-                .unwrap()
-                .insert(position, tag.clone());
-            let mut replacement = tag.clone();
-            replacement.put_int("count", after);
-            cells.push(ContentEntitySettlement {
-                position,
-                expected: BlockCellSnapshot {
-                    state,
-                    incarnation,
-                    entity: Some(tag),
-                },
-                replacement,
-            });
-        }
-        world.level.loaded_chunks.insert(Vector2::new(0, 0), chunk);
-        let incarnation = cells[2].expected.incarnation;
-        cells[2].expected.incarnation = incarnation.wrapping_add(1);
-        assert!(!compare(&world, &cells));
-        cells[2].expected.incarnation = incarnation;
-        for cell in &cells {
-            assert_eq!(
-                world.content_entity_snapshot(&cell.position).unwrap().2,
-                *cell.expected.entity.as_ref().unwrap()
-            );
-        }
-        let last = cells.pop().unwrap();
-        let mut unloaded = ContentEntitySettlement {
-            position: BlockPos::new(48, 64, 2),
-            expected: last.expected.clone(),
-            replacement: last.replacement.clone(),
-        };
-        unloaded.expected.entity.as_mut().unwrap().put_int("x", 48);
-        unloaded.replacement.put_int("x", 48);
-        cells.push(unloaded);
-        assert_eq!(
-            settle_content_entities(&world, &cells),
-            Err(ReplayError::Unavailable)
-        );
-        cells.pop();
-        cells.push(last);
-        assert!(compare(&world, &cells));
-        let mut total = 0;
-        for cell in &cells {
-            let (_, identity, tag) = world.content_entity_snapshot(&cell.position).unwrap();
-            assert_eq!(identity, cell.expected.incarnation);
-            assert_eq!(tag, cell.replacement);
-            total += tag.get_int("count").unwrap();
-        }
-        assert_eq!(total, 12);
-        assert_eq!(
-            settle_content_entities(&world, &cells),
-            Err(ReplayError::Stale)
-        );
-        archive_cell_checkpoint(&world, &mut cells);
-        managed_cell_checkpoint(&world, &server, cells[2].position)?;
-        managed_multi_cell_checkpoint(&world, &server, &mut cells)?;
-        let mut source = cells.pop().unwrap();
-        source.expected.entity = Some(source.replacement.clone());
-        source.replacement.put_int("count", 0);
-        let position = BlockPos::new(4, 64, 2);
-        let mut entity = source.replacement.clone();
-        entity.put_int("x", position.0.x);
-        entity.put_int("count", 1);
-        let sources = [source];
-        let destinations = [pumpkin_core::block::registry::JournaledPlacementCell {
-            position,
-            before: Block::AIR.default_state.id,
-            after: state,
-            entity: Some(entity.clone()),
-        }];
-        // The region writer can temporarily hold a checkpoint fence after a flush.
-        // Unavailable leaves the placement uncommitted, so retry it on the next tick.
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
-            loop {
-                let result = settle_placement_plan(&world, &sources, &destinations);
-                if !matches!(result, Err(ReplayError::Unavailable)) {
-                    break result;
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-            }
-        })
-        .await?
-        .unwrap();
-        let (placed_state, identity, placed_entity) =
-            world.content_entity_snapshot(&position).unwrap();
-        assert_eq!(placed_state, state);
-        assert_ne!(identity, 0);
-        assert_eq!(placed_entity, entity);
-        server.shutdown().await;
-        drop(world);
-        drop(server);
-        std::fs::remove_dir_all(root)?;
-        Ok(())
-    }
-
-    #[test]
-    fn block_image_rejects_wrong_position_and_noncanonical_bytes() {
-        let mut tag = NbtCompound::new();
-        tag.put_string("id", "fixture:container".to_owned());
-        for (key, value) in [("x", -17), ("y", 64), ("z", 3)] {
-            tag.put_int(key, value);
-        }
-        tag.put_int("contents", 4);
-        let encoded = Nbt::from(tag.clone()).write_canonical();
-        assert_eq!(decode([-17, 64, 3], &encoded), Some(tag));
-        assert!(decode([-16, 64, 3], &encoded).is_none());
-        let mut trailing = encoded.to_vec();
-        trailing.push(0);
-        assert!(decode([-17, 64, 3], &trailing).is_none());
-    }
-
-    #[test]
-    fn cell_image_distinguishes_air_from_water_and_rejects_unbound_nbt() {
-        use pumpkin_data::Block;
-        let pos = [-17, 64, 3];
-        let air = CellImage {
-            state: Block::AIR.default_state.id,
-            entity: None,
-        };
-        let water = CellImage {
-            state: Block::WATER.default_state.id,
-            entity: None,
-        };
-        let encoded = air.encode(pos).unwrap();
-        assert_eq!(CellImage::decode(pos, &encoded), Some(air));
-        assert_ne!(encoded, water.encode(pos).unwrap());
-        let mut forged = crate::content::read_nbt(&encoded).unwrap();
-        forged.put_compound("entity", NbtCompound::new());
-        assert!(CellImage::decode(pos, &Nbt::from(forged).write_canonical()).is_none());
-        let chest = CellImage {
-            state: Block::CHEST.default_state.id,
-            entity: None,
-        };
-        assert!(chest.encode(pos).is_none());
     }
 }

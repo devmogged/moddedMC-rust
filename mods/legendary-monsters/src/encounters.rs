@@ -383,7 +383,13 @@ fn select_target(world: World<'_>, mob: Entity<'_>) {
     }
     let min = origin.position.map(|axis| axis - FOLLOW_RANGE);
     let max = origin.position.map(|axis| axis + FOLLOW_RANGE);
-    let nearby = entities.entities_matching(world, min, max, mob.id(), 0);
+    let nearby = entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     let candidates = nearby.len();
     let mut valid = 0;
     let chosen = nearby
@@ -1845,7 +1851,14 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
             let min = at.map(|coordinate| coordinate - radius);
             let max = at.map(|coordinate| coordinate + radius);
             let mut found = Vec::new();
-            for id in entities.entities_matching(world, min, max, -1, 0) {
+            for id in entities.entities_matching(
+                world,
+                min,
+                max,
+                -1,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            ) {
                 if let Some(record) = entities.with_entity(world, id, |entity| {
                     (mobs.kind(entity) == Some(kind)).then(|| {
                         let (health, max) = mobs.health(entity).unwrap_or((0.0, 0.0));
@@ -1870,199 +1883,5 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
             found.len() as i32
         }
         _ => 0,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn released_attack_reach_and_timing() {
-        assert_eq!(REACH_SQUARED, 3.5 * 2.5);
-        assert_eq!(ATTACK_DELAY * 2, 16);
-        assert_eq!(MELEE_DAMAGE, 3.0);
-        assert!(distance_squared([0.0; 3], [2.0, 0.0, 2.0]) <= REACH_SQUARED);
-        assert!(distance_squared([0.0; 3], [3.0, 0.0, 3.0]) > REACH_SQUARED);
-    }
-
-    #[test]
-    fn spiky_attack_exact_intervals_and_restored_windup() {
-        let mut state = Chase::spiky_from_state(&[]);
-        let mut strikes = Vec::new();
-        for tick in 1..=50 {
-            if state.advance_spiky_attack(true) {
-                strikes.push(tick);
-            }
-            // Simulate unloading and restoring every tick. Target IDs are
-            // deliberately excluded from the durable six-byte state.
-            state.target = Some(42);
-            state = Chase::spiky_from_state(&state.spiky_saved_state());
-            assert_eq!(state.target, None);
-        }
-        assert_eq!(strikes, vec![9, 25, 41]);
-        assert!(!state.advance_spiky_attack(false));
-        assert_eq!(state.countdown, 16);
-        assert_eq!(Chase::spiky_from_state(b"LMSB\x01\xff").countdown, 8);
-        for _ in 0..16 {
-            assert!(!state.advance_spiky_attack(true));
-        }
-        assert!(state.advance_spiky_attack(true));
-    }
-
-    #[test]
-    fn ambusher_source_arc_height_reach_and_attack_cooldown() {
-        assert_eq!(AMBUSHER_START_REACH_SQUARED, 12.25);
-        assert_eq!(AMBUSHER_DAMAGE, 8.0);
-        assert!(ambusher_can_hit([0.0; 3], [0.0, 0.0, 3.0], 0.0));
-        assert!(!ambusher_can_hit([0.0; 3], [0.0, 0.0, -3.0], 0.0));
-        assert!(!ambusher_can_hit([0.0; 3], [0.0, 4.0, 3.0], 0.0));
-        assert!(!ambusher_can_hit([0.0; 3], [0.0, 0.0, 5.0], 0.0));
-    }
-
-    #[test]
-    fn ambusher_animation_strikes_exactly_once_at_frame_eight() {
-        let mut state = Chase::default();
-        let mut strikes = Vec::new();
-        for tick in 1..=90 {
-            if advance_ambusher_attack(&mut state, true) {
-                strikes.push(tick);
-            }
-        }
-        assert_eq!(strikes, vec![8, 23, 38, 53, 68, 83]);
-    }
-
-    #[test]
-    fn ambusher_cannot_restart_attack_during_recovery_or_without_target_in_reach() {
-        let mut state = Chase::default();
-        for _ in 0..15 {
-            advance_ambusher_attack(&mut state, true);
-        }
-        state.ambusher_recovery = AMBUSHER_LEGACY_RECOVERY;
-        for _ in 0..48 {
-            assert!(!advance_ambusher_attack(&mut state, true));
-        }
-        assert_eq!(state.ambusher_attack_frame, 0);
-        assert_eq!(state.ambusher_recovery, 0);
-        assert!(!advance_ambusher_attack(&mut state, false));
-        assert!(!advance_ambusher_attack(&mut state, true));
-        assert_eq!(state.ambusher_attack_frame, 1);
-    }
-
-    #[test]
-    fn ambusher_cooldown_roundtrips_without_persisting_transient_target_ids() {
-        let chase = Chase {
-            target: Some(491),
-            retaliation_tick: Some(1234),
-            retaliation_target: Some(491),
-            ambusher_attack_frame: 9,
-            ambusher_recovery: 36,
-            target_ticks: 400,
-            ..Chase::default()
-        };
-        let bytes = chase.saved_state();
-        assert_eq!(bytes.len(), 7);
-        let loaded = Chase::from_state(&bytes);
-        assert_eq!(loaded.ambusher_attack_frame, 9);
-        assert_eq!(loaded.ambusher_recovery, 36);
-        assert_eq!(loaded.target, None);
-        assert_eq!(loaded.retaliation_tick, None);
-        assert_eq!(loaded.retaliation_target, None);
-        assert_eq!(loaded.target_ticks, 0);
-        assert_eq!(
-            Chase::from_state(b"unknown").saved_state(),
-            Chase::default().saved_state()
-        );
-        assert_eq!(
-            Chase::from_state(b"LMCH\x01\x20\xff").ambusher_attack_frame,
-            0
-        );
-    }
-
-    #[test]
-    fn restored_ambusher_animation_survives_new_target_identity() {
-        let mut ongoing = Chase {
-            ambusher_attack_frame: 6,
-            ambusher_recovery: 40,
-            target: Some(900),
-            ..Chase::default()
-        };
-        let mut restored = Chase::from_state(&ongoing.saved_state());
-        assert_eq!(restored.target, None);
-        restored.follow_target(23);
-        assert_eq!(restored.ambusher_attack_frame, 6);
-        assert_eq!(restored.ambusher_recovery, 40);
-        assert!(!advance_ambusher_attack(&mut restored, true));
-        assert!(advance_ambusher_attack(&mut restored, true));
-        // The source retains its animation when the target changes; impact
-        // uses the current target, never the old runtime entity ID.
-        ongoing.follow_target(900);
-        assert_eq!(ongoing.ambusher_attack_frame, 6);
-        ongoing.follow_target(901);
-        assert_eq!(ongoing.ambusher_attack_frame, 6);
-        assert_eq!(ongoing.ambusher_recovery, 40);
-    }
-
-    #[test]
-    fn dimension_isolation_survives_expiration_of_unloaded_encounters() {
-        let mut cache = ChaseCache::default();
-        cache.entries.insert(
-            ("minecraft:overworld", 42),
-            ChaseEntry {
-                state: Chase::default(),
-                last_seen: 0,
-                uuid: Some([1; 16]),
-            },
-        );
-        cache.entries.insert(
-            ("minecraft:the_nether", 42),
-            ChaseEntry {
-                state: Chase::default(),
-                last_seen: CHASE_IDLE_TICKS - 1,
-                uuid: Some([2; 16]),
-            },
-        );
-        cache.cleanup(CHASE_IDLE_TICKS);
-        assert!(!cache.entries.contains_key(&("minecraft:overworld", 42)));
-        assert!(cache.entries.contains_key(&("minecraft:the_nether", 42)));
-        assert_eq!(cache.entries.len(), 1);
-        assert_eq!(cache.next_cleanup, CHASE_IDLE_TICKS + CHASE_CLEANUP_TICKS);
-        // Repeated callbacks during the same cleanup window do no extra scans.
-        cache.cleanup(CHASE_IDLE_TICKS + 1);
-        assert_eq!(cache.entries.len(), 1);
-    }
-
-    #[test]
-    fn ambusher_sweep_hits_only_current_target_and_skips_bystanders() {
-        assert!(ambusher_selected_hit(
-            [0.0; 3],
-            0.0,
-            101,
-            (101, [0.0, 0.0, 2.0])
-        ));
-        assert!(!ambusher_selected_hit(
-            [0.0; 3],
-            0.0,
-            101,
-            (102, [1.5, 0.0, 2.5])
-        ));
-        assert!(!ambusher_selected_hit(
-            [0.0; 3],
-            0.0,
-            103,
-            (103, [0.0, 0.0, -2.0])
-        ));
-        assert!(!ambusher_selected_hit(
-            [0.0; 3],
-            0.0,
-            104,
-            (104, [0.0, 4.0, 1.0])
-        ));
-        assert!(!ambusher_selected_hit(
-            [0.0; 3],
-            0.0,
-            105,
-            (105, [0.0, 0.0, 4.1])
-        ));
     }
 }

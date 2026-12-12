@@ -18,7 +18,8 @@ use crate::{
 };
 
 use super::{
-    BUCKET, FLUID, Tank, bucket_effects, columns, fluid_effects, is_id, is_state, targets, tier,
+    BUCKET, FLUID, MAX_AMOUNT, Tank, UPGRADE_SLOTS, bucket_effects, columns, fluid_effects, is_id,
+    is_state, partitions, targets, tier,
 };
 
 const NEXT: &str = "next_mode";
@@ -155,7 +156,9 @@ pub(super) fn transfer(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         } else {
             (
                 present,
-                amount.min(BUCKET).min(carried.capacity - carried.amount),
+                amount
+                    .min(BUCKET)
+                    .min(carried.capacity.saturating_sub(carried.amount)),
             )
         };
         if quote == 0 || (!dispense && carried.amount != 0 && carried.fluid != fluid) {
@@ -215,7 +218,10 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
         root.fluid.clear();
         for cell in &cells {
             let segment = Tank::read(&fastnbt::to_bytes(cell).ok()?)?;
-            root.amount += segment.amount;
+            root.amount = root
+                .amount
+                .checked_add(segment.amount)
+                .filter(|&sum| sum <= MAX_AMOUNT)?;
             if segment.amount != 0 {
                 root.fluid = segment.fluid;
             }
@@ -224,7 +230,7 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
             one,
             Carried {
                 tank: root,
-                capacity: tier.capacity * cells.len() as u32,
+                capacity: tier.capacity(cells.len()),
                 group: Some(cells),
             },
         ));
@@ -243,7 +249,7 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
         one,
         Carried {
             tank: carried,
-            capacity: tier.capacity,
+            capacity: tier.capacity(1),
             group: None,
         },
     ))
@@ -339,7 +345,7 @@ fn transfer_provider(ctx: &PreUseRay<'_>, held: &Compound, (pos, face): (Pos, u8
             let limit = available.min(BUCKET).min(if dispense {
                 carried.amount
             } else {
-                carried.capacity - carried.amount
+                carried.capacity.saturating_sub(carried.amount)
             });
             let quote = if dispense {
                 handlers.insert(ctx.world, pos, face, &fluid.id, limit, true)
@@ -515,17 +521,24 @@ fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
     if let Some(mut cells) = carried.group {
         let root = carried.tank;
         cells[0] = root.data;
-        let mut amount = root.amount;
+        let amount = root.amount;
         let fluid = root.fluid;
         let height = cells.len();
-        for offset in 0..height {
-            let index = if columns::rises(&fluid) {
-                height - offset - 1
-            } else {
-                offset
-            };
-            let portion = amount.min(root.tier.capacity);
-            amount -= portion;
+        let mut order: Vec<_> = (0..height).collect();
+        if columns::rises(&fluid) {
+            order.reverse();
+        }
+        let previous = order
+            .iter()
+            .map(|&index| {
+                Tank::read(&fastnbt::to_bytes(&cells[index]).ok()?).map(|tank| tank.amount)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        for (index, portion) in
+            order
+                .into_iter()
+                .zip(partitions(amount, root.tier.capacity(1), &previous)?)
+        {
             let segment = Tank {
                 data: std::mem::take(&mut cells[index]),
                 fluid: fluid.clone(),
@@ -539,7 +552,13 @@ fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
         return (result.len() <= moddedmc_api::stacks::MAX_STACK_BYTES).then_some(result);
     }
     let carried = carried.tank;
-    if carried.amount == 0 && carried.data.keys().all(|key| key == "id" || key == FLUID) {
+    if carried.amount == 0
+        && carried.tier.slots(&carried.data) <= carried.tier.config().upgrade_slots
+        && carried
+            .data
+            .keys()
+            .all(|key| key == "id" || key == FLUID || key == UPGRADE_SLOTS)
+    {
         filters::make_compound(&mut one, "components")?.remove("minecraft:max_stack_size");
         fastnbt::to_bytes(&one).ok()
     } else {

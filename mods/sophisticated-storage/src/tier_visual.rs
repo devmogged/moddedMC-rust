@@ -31,10 +31,6 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
-pub(crate) fn supports(storage: &Storage) -> bool {
-    matches!(storage.family, Family::Chest | Family::Barrel)
-}
-
 fn model(storage: &Storage, description: &str) -> Option<String> {
     let (_, properties) = description.strip_suffix(']')?.split_once('[')?;
     let property = |key: &str| {
@@ -51,7 +47,7 @@ fn model(storage: &Storage, description: &str) -> Option<String> {
             "right" => "chest_right",
             _ => return None,
         },
-        Family::Shulker => return None,
+        Family::Shulker => "shulker_box",
     };
     // Limited barrels have one to four slots regardless of their tier.
     let id = storage.id.strip_prefix("sophisticatedstorage:")?;
@@ -75,9 +71,7 @@ fn model(storage: &Storage, description: &str) -> Option<String> {
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     for event in events {
-        if !storage(event.state).is_some_and(supports)
-            && !storage(event.previous).is_some_and(supports)
-        {
+        if storage(event.state).is_none() && storage(event.previous).is_none() {
             continue;
         }
         if event.reason == content::UNLOADED {
@@ -102,9 +96,6 @@ pub(crate) fn refresh(world: World<'_>, position: Pos) {
     let placement = || {
         let snapshot = world.entity_snapshot(position)?;
         let storage = storage(snapshot.state)?;
-        if !supports(storage) {
-            return None;
-        }
         let data: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
         if !locking::shows_tier(&data) {
             return None;

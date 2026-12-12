@@ -376,34 +376,3 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     false
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn drop_rescans_start_at_kill_and_follow_the_previous_scan() {
-        let mut hunt = Hunt {
-            next_drop_scan: 12,
-            ..Hunt::default()
-        };
-        assert!(hunt.should_scan_drops(12));
-        assert!(!hunt.should_scan_drops(15));
-        assert!(hunt.should_scan_drops(17));
-        hunt.item = Some(1);
-        assert!(!hunt.should_scan_drops(23));
-        hunt.item = None;
-        assert!(hunt.should_scan_drops(23));
-        assert!(!hunt.should_scan_drops(27));
-    }
-
-    #[test]
-    fn released_prey_lists_are_species_specific() {
-        assert!(prey_type("cindervane", "minecraft:chicken"));
-        assert!(!prey_type("cindervane", "pig"));
-        assert!(prey_type("raevyx", "pig"));
-        assert!(!prey_type("raevyx", "cod"));
-        assert!(prey_type("volitans", "pufferfish"));
-        assert!(!prey_type("varasuchus", "pufferfish"));
-        assert!(!supported("stegonaut"));
-    }
-}

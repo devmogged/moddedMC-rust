@@ -1,0 +1,19 @@
+[package]
+name = "host-non-player-break-output-fixture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+moddedmc-api = { path = "../../../api" }
+
+[profile.pack]
+inherits = "release"
+lto = false
+codegen-units = 256
+incremental = true

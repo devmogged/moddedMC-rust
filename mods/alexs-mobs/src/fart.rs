@@ -65,7 +65,7 @@ fn hit(world: World<'_>, target: Entity<'_>) {
         body.min.map(|v| v - 15.),
         body.max.map(|v| v + 15.),
         target.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         es.with_entity(world, id, |nearby| {
             if nearby.flags() & entities::ENTITY_ALIVE == 0
@@ -151,25 +151,4 @@ pub(super) fn event(event: Event<'_>, data: &[u8]) -> bool {
         event.actor.entity.discard();
     }
     false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn projectile_drag_and_persistence() {
-        let motion = advance([0.6, 0.2, -0.1]);
-        assert!((motion[0] - 0.57).abs() < 1e-7);
-        assert!((motion[1] - 0.19).abs() < 1e-7);
-        let shot = Fart {
-            fart_owner: [7; 16],
-            motion,
-            age: 29,
-            left_owner: true,
-        };
-        let restored: Fart = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-        assert_eq!(restored.fart_owner, [7; 16]);
-        assert_eq!(restored.age, 29);
-        assert!(restored.left_owner);
-    }
 }

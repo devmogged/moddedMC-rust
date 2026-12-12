@@ -1,0 +1,59 @@
+# Observe the release effect icon, Hazmat equipment and real consumption input.
+seed 12345
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 107 8 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient armor.head with alexscaves:hazmat_mask
+cmd item replace entity TestClient armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity TestClient armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity TestClient armor.feet with alexscaves:hazmat_boots
+cmd item replace entity TestClient weapon.offhand with alexscaves:waste_drum 64
+client-step 80 wait_ticks {"ticks":80}
+cmd execute if entity @a[name=TestClient,nbt=!{active_effects:[{id:"alexscaves:irradiated"}]}]
+expect Test passed
+client open_screen {"screen":"inventory"}
+client screenshot {"name":"hazmat-equipped","hide_hud":false}
+client close_screen
+cmd item replace entity TestClient armor.feet with minecraft:air
+client-step 160 wait_ticks {"ticks":160,"timeout_ms":30000}
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+cmd item replace entity TestClient armor.head with minecraft:air
+cmd item replace entity TestClient armor.chest with minecraft:air
+cmd item replace entity TestClient armor.legs with minecraft:air
+client screenshot {"name":"irradiated-hud","hide_hud":false}
+cmd damage TestClient 10 minecraft:generic
+cmd data get entity TestClient Health
+expect following entity data: 10f$
+cmd item replace entity TestClient hotbar.0 with alexscaves:green_soylent
+client hotbar_select {"slot":0}
+client screenshot {"name":"green-soylent-held","hide_hud":false}
+client-step 40 use {"ticks":36}
+cmd clear TestClient alexscaves:green_soylent 0
+expect No items were found
+cmd data get entity TestClient Health
+expect following entity data: 16f$
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+client screenshot {"name":"irradiated-after-drinking","hide_hud":false}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get entity TestClient active_effects
+expect alexscaves:irradiated
+client screenshot {"name":"irradiated-after-restart","hide_hud":false}
+client assert_no_render_errors
+stop

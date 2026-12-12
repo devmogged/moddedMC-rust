@@ -2,9 +2,7 @@
 
 use std::ffi::c_void;
 
-use crate::{
-    InterfacePrefix, InterfaceUnavailable, RegistrationError, Registry, abi, require_interface,
-};
+use crate::{InterfaceUnavailable, RegistrationError, Registry, abi, require_interface};
 
 pub mod carried_energy;
 pub mod carried_storage;
@@ -34,8 +32,10 @@ pub mod create_potato_cannon;
 pub mod create_recipe_conversion;
 pub mod create_schedule_conditions;
 pub mod create_signal_displays;
+pub mod create_switch_views;
 pub mod create_threshold_observables;
 pub mod create_tracks;
+pub mod create_train_relocation;
 pub mod create_transport;
 pub mod create_value_settings;
 pub mod create_wireless_inputs;
@@ -151,19 +151,4 @@ pub unsafe fn require<T>(
 ) -> Result<&'static T, InterfaceUnavailable> {
     // SAFETY: the caller identifies the published table and requires all fields.
     unsafe { require_interface(name, version) }
-}
-
-/// Require only the published prefix, returning its raw pointer and advertised byte size.
-/// Check each field's complete extent before reading it using a raw field pointer.
-/// # Safety
-/// T must be the exact repr(C) type for the named service, beginning with a usize size.
-/// Do not create a reference to T unless the returned size covers all of T.
-pub unsafe fn require_prefix<T>(
-    name: &'static str,
-    version: u32,
-    min_size: usize,
-) -> Result<(*const T, usize), InterfaceUnavailable> {
-    // SAFETY: the caller promises T matches the published service ABI.
-    let table = unsafe { InterfacePrefix::<T>::require(name, version, min_size)? };
-    Ok((table.ptr, table.size))
 }

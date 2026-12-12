@@ -1,10 +1,10 @@
-//! Add-on liquid fuel supplies the same persisted burn counter as Create trains.
+//! Solid and add-on liquid fuel share Create's persisted train burn counter.
 use std::sync::OnceLock;
 
 use moddedmc_api::services::create_tracks::FuelTicks;
 
 use super::carriage::Train;
-use crate::fluids::mounted_tank;
+use crate::{fluids::mounted_tank, portable_storage};
 
 struct Policy {
     family: String,
@@ -37,26 +37,33 @@ pub(super) fn burn(train: &mut Train, backwards: bool) {
     if train.portable_definition().is_some() {
         return;
     }
-    let Some(policy) = POLICY.get() else {
-        return;
-    };
     if train.fuel_ticks > 0 {
         train.fuel_ticks -= 1;
         return;
     }
     let count = train.carriages.len();
-    for index in 0..count {
-        let at = if backwards { count - index - 1 } else { index };
-        let ticks = mounted_tank::burn_fuel(
-            &mut train.carriages[at].blocks,
-            &policy.family,
-            policy.amount,
-            |fluid| {
-                // SAFETY: the declared callback borrows this ID for only the call.
-                unsafe { (policy.ticks)(fluid.into()) }
-            },
-        );
-        train.fuel_ticks = train.fuel_ticks.saturating_add(ticks).min(i32::MAX as u32);
+    let order = (0..count).map(|index| if backwards { count - index - 1 } else { index });
+    // Railways injects its liquid-fuel pass before Create's ordinary item scan.
+    if let Some(policy) = POLICY.get() {
+        for at in order.clone() {
+            let ticks = mounted_tank::burn_fuel(
+                &mut train.carriages[at].blocks,
+                &policy.family,
+                policy.amount,
+                |fluid| {
+                    // SAFETY: the declared callback borrows this ID for only the call.
+                    unsafe { (policy.ticks)(fluid.into()) }
+                },
+            );
+            train.fuel_ticks = train.fuel_ticks.saturating_add(ticks).min(i32::MAX as u32);
+        }
+    }
+    for at in order {
+        let ticks = portable_storage::burn_fuel(&mut train.carriages[at].blocks);
+        if ticks > 0 {
+            train.fuel_ticks = train.fuel_ticks.saturating_add(ticks).min(i32::MAX as u32);
+            break;
+        }
     }
 }
 

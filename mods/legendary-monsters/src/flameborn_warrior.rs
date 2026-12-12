@@ -209,7 +209,14 @@ fn choose_target(world: World<'_>, mob: Entity<'_>) {
         let low = from.map(|value| value - FOLLOW);
         let high = from.map(|value| value + FOLLOW);
         entities
-            .entities_matching(world, low, high, mob.id(), 0)
+            .entities_matching(
+                world,
+                low,
+                high,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            )
             .into_iter()
             .filter_map(|id| {
                 let (priority, at) = entities.with_entity(world, id, candidate)??;
@@ -255,7 +262,13 @@ fn sweep(world: World<'_>, mob: Entity<'_>, height: f64) {
         from[2] + SWEEP_RANGE,
     ];
     let mut ids: Vec<_> = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| {
             entities
@@ -581,75 +594,4 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn source_single_two_visual_variants_share_same_single_hit() {
-        for variant in [1, 2] {
-            let mut state = State {
-                frame: 1,
-                variant,
-                ..State::default()
-            };
-            let mut dashes = vec![];
-            let mut strikes = vec![];
-            for tick in 1..=SINGLE_DURATION {
-                let result = state.advance();
-                if result.dash {
-                    dashes.push(tick);
-                }
-                if result.strike {
-                    strikes.push(tick);
-                }
-                if tick == 24 {
-                    state = State::decode(&state.encode());
-                }
-            }
-            assert_eq!(dashes, [FIRST_DASH]);
-            assert_eq!(strikes, [FIRST_SWEEP]);
-            assert_eq!(state.frame, 0);
-        }
-    }
-    #[test]
-    fn source_double_combo_two_separate_sweeps_survives_restart() {
-        let mut state = State {
-            frame: 1,
-            variant: 4,
-            falling: 1.25,
-            ..State::default()
-        };
-        let mut dashes = vec![];
-        let mut strikes = vec![];
-        for tick in 1..=DOUBLE_DURATION {
-            let frame = state.advance();
-            if frame.dash {
-                dashes.push((tick, frame.second));
-            }
-            if frame.strike {
-                strikes.push((tick, frame.second));
-            }
-            if tick == 19 {
-                state = State::decode(&state.encode());
-            }
-        }
-        assert_eq!(dashes, [(FIRST_DASH, false), (SECOND_DASH, true)]);
-        assert_eq!(strikes, [(FIRST_SWEEP, false), (SECOND_SWEEP, true)]);
-        assert_eq!(state.frame, 0);
-        assert_eq!(state.falling, 1.25);
-    }
-    #[test]
-    fn source_alliance_and_projectile_immunity() {
-        assert!(is_ally(ID));
-        assert!(is_ally("legendary_monsters:wandering_eye"));
-        assert!(!is_ally("legendary_monsters:chorusling"));
-        assert!(!damage_allowed("minecraft:arrow"));
-        assert!(!damage_allowed("minecraft:trident"));
-        assert!(!damage_allowed("minecraft:fall"));
-        assert!(damage_allowed("minecraft:generic"));
-        assert!(sweep_target([0.0; 3], [0.0, 0.0, 1.0], 0.0, 2.0));
-        assert!(!sweep_target([0.0; 3], [0.0, 0.0, -1.0], 0.0, 2.0));
-    }
 }

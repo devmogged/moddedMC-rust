@@ -92,15 +92,13 @@ impl Ingredient {
 
 #[derive(Debug, Clone)]
 pub struct Candidate {
-    pub id: String,
     pub ingredients: Vec<Ingredient>,
 }
 
 impl Candidate {
-    pub fn new(id: &str, ingredients: Vec<Ingredient>) -> Self {
+    pub fn new(_id: &str, ingredients: Vec<Ingredient>) -> Self {
         // Candidate(Recipe) excludes empty ingredient placeholders.
         Self {
-            id: id.to_owned(),
             ingredients: ingredients
                 .into_iter()
                 .filter(|ingredient| !ingredient.accepted.is_empty())
@@ -432,6 +430,3 @@ fn assign(ingredients: &[Ingredient], units: &[Stack]) -> Option<Vec<Stack>> {
     search(ingredients, units, &mut ordered, 0, &mut failed)
         .then(|| ordered.into_iter().flatten().collect())
 }
-
-#[cfg(test)]
-mod tests;

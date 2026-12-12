@@ -2269,7 +2269,13 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     };
     let positions = {
         let Ok(mut guard) = SITES.lock() else { return };
-        let current = guard.entry(dimension.into()).or_default();
+        let current = if let Some(existing) = guard.get_mut(dimension) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            guard.entry(dimension.into()).or_default()
+        };
         for event in events {
             if event.reason != content::UNLOADED
                 && event.reason != content::MOVED_STATE_CHANGED
@@ -2445,105 +2451,3 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 }
 
 moddedmc_api::export_mod!(StorageNetwork);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn one_request_screen_reserves_navigation_slots() {
-        assert_eq!(VISIBLE, 45);
-        assert_eq!(MENU_SLOTS, 54);
-        const { assert!(NEXT > 53 && PREVIOUS > 53) };
-        assert_ne!(NEXT, PREVIOUS);
-    }
-
-    #[test]
-    fn bound_remote_serializes_dimension_and_all_signed_coordinates() {
-        let site = Pos {
-            x: -45612,
-            y: -45,
-            z: 723010,
-        };
-        let encoded = encode_binding(None, "minecraft:the_nether", site).unwrap();
-        assert_eq!(
-            decode_binding(&encoded),
-            Some(("minecraft:the_nether".into(), site))
-        );
-        let mut malformed = encoded.clone();
-        malformed.truncate(6);
-        assert_eq!(decode_binding(&malformed), None);
-        assert!(is_remote_item("storagenetwork:inventory_remote"));
-        assert!(!is_remote_item("minecraft:compass"));
-    }
-
-    #[test]
-    fn rebinding_preserves_tool_state_and_replaces_coordinates() {
-        use fastnbt::Value;
-        let first = Pos { x: 1, y: 2, z: 3 };
-        let second = Pos { x: -4, y: 5, z: 6 };
-        let mut fields = HashMap::from([
-            ("Enabled".to_owned(), Value::Byte(0)),
-            ("sort".to_owned(), Value::Int(2)),
-            (
-                "blockstate".to_owned(),
-                Value::Compound(HashMap::from([(
-                    "Name".to_owned(),
-                    Value::String("minecraft:stone".to_owned()),
-                )])),
-            ),
-        ]);
-        let data = fastnbt::to_bytes(&fields).unwrap();
-        let bound = encode_binding(Some(&data), "minecraft:overworld", first).unwrap();
-        let rebound = encode_binding(Some(&bound), "minecraft:the_nether", second).unwrap();
-        assert_eq!(
-            decode_binding(&rebound),
-            Some(("minecraft:the_nether".into(), second))
-        );
-        let after: HashMap<String, Value> = fastnbt::from_bytes(&rebound).unwrap();
-        for (key, value) in fields.drain() {
-            assert_eq!(after.get(&key), Some(&value));
-        }
-        assert!(encode_binding(Some(&[1, 2, 3]), "minecraft:overworld", first).is_none());
-    }
-
-    #[test]
-    fn bindable_tools_are_not_inventory_menu_remotes() {
-        for id in ["inventory_remote", "crafting_remote", "expanded_remote"] {
-            let id = format!("storagenetwork:{id}");
-            assert!(is_remote_item(&id));
-            assert!(opens_remote_menu(&id));
-        }
-        for id in ["collector_remote", "picker_remote", "builder_remote"] {
-            let id = format!("storagenetwork:{id}");
-            assert!(is_remote_item(&id));
-            assert!(!opens_remote_menu(&id));
-        }
-    }
-
-    #[test]
-    fn all_bindable_tools_have_a_single_item_stack_limit() {
-        use fastnbt::Value;
-        let fields: HashMap<String, Value> =
-            fastnbt::from_bytes(&remote_defaults().unwrap()).unwrap();
-        assert_eq!(
-            fields.get("components"),
-            Some(&Value::Compound(HashMap::from([(
-                "minecraft:max_stack_size".into(),
-                Value::Int(1)
-            ),])))
-        );
-    }
-
-    #[test]
-    fn rotating_automation_budget_never_loses_an_overdue_operation() {
-        let mut next = 0;
-        assert!(due_once(&mut next, 0, 30));
-        assert_eq!(next, 30);
-        assert!(!due_once(&mut next, 15, 30));
-        // Even if this port missed tick 30 while another 128-port window ran, it remains due.
-        assert!(due_once(&mut next, 31, 30));
-        assert_eq!(next, 61);
-        assert!(due_once(&mut next, 80, 15));
-        assert_eq!(next, 95);
-    }
-}

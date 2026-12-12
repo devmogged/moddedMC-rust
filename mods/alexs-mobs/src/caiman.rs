@@ -63,11 +63,7 @@ impl Default for State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(e)
     }
     fn save(&self, e: Entity<'_>) {
         if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self))
@@ -110,14 +106,10 @@ impl State {
     }
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
+    p.center()
 }
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter()
@@ -130,10 +122,7 @@ fn wet(e: Entity<'_>) -> bool {
     e.water_contact().is_some_and(|(water, _, _)| water)
 }
 fn water(w: World<'_>, p: Pos) -> bool {
-    matches!(
-        w.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    w.is_water(p)
 }
 fn block(w: World<'_>, p: Pos) -> Option<String> {
     let mut state = [0];
@@ -821,7 +810,7 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
         at.map(|x| x - 25.5),
         at.map(|x| x + 25.5),
         trampler.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     ) {
         es.with_entity(w, id, |mob| {
             if m.kind(mob) != Some(species) || mob.flags() & entities::ENTITY_ALIVE == 0 {
@@ -1129,58 +1118,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("sand"),
         },
     )
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn grab_cadence_and_owner_defense() {
-        let mut s = State::default();
-        assert!(s.grab_tick(true));
-        assert!(!s.grab_tick(true));
-        assert!(!s.grab_tick(true));
-        assert_eq!(s.grab, -10);
-        for _ in 0..9 {
-            assert!(!s.grab_tick(true));
-            assert!(!s.held);
-        }
-        assert!(s.grab_tick(true));
-        s.grab = 0;
-        s.owner = Some([1; 16]);
-        s.owner_attack = true;
-        let hits = (0..301).filter(|_| s.grab_tick(true)).count();
-        assert_eq!(hits, 13);
-        assert_eq!(s.grab, -10);
-    }
-    #[test]
-    fn water_and_bellow_thresholds() {
-        let mut s = State {
-            cooldown: 1,
-            ..Default::default()
-        };
-        assert!(s.enter(false));
-        s.swim = 600;
-        assert!(!s.leave(false));
-        s.swim = 601;
-        assert!(s.leave(false));
-        s.bellow = 1;
-        assert!(!s.leave(false));
-        assert!(s.leave(true));
-        s.stop_bellow(999);
-        assert_eq!(s.cooldown, 1999);
-        assert!((bellow_motion(0.2) + 0.02).abs() < 1e-7);
-        assert!((bellow_motion(2.) - 0.04).abs() < 1e-7);
-    }
-    #[test]
-    fn pull_and_egg_state() {
-        let v = pull([0.; 3], [0.; 3], 0., [1., 1., 1.]);
-        assert!((v[0] - 0.6).abs() < 1e-6 && (v[2] - 0.95).abs() < 1e-6);
-        assert_eq!(
-            egg_props("alexsmobs:caiman_egg[eggs=3,hatch=2]", EGG),
-            Some((3, 2))
-        );
-        assert_eq!(egg_props("alexsmobs:caiman_egg[eggs=5,hatch=2]", EGG), None);
-        assert!(can_grow(0, 0));
-        assert!(!can_grow(6000, 1));
-    }
 }

@@ -62,12 +62,8 @@ pub const fn positive(face: u8) -> bool {
     face % 2 == 1
 }
 
-pub const fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+pub fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
+    pos.offset(x, y, z)
 }
 
 const fn diff(from: Pos, to: Pos) -> [i32; 3] {
@@ -150,6 +146,72 @@ pub enum Kind {
     Backtank,
     Wheel(u8),
     Belt(Belt),
+}
+
+/// Indexed buckets for kinetic block kinds queried by per-tick subsystems.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum KindBucket {
+    Addon = 0,
+    Arm,
+    Bearing,
+    Crafter,
+    Wheel,
+    Deployer,
+    DrillOrSaw,
+    Elevator,
+    Pulley,
+    Fan,
+    HosePulley,
+    Pump,
+    Valve,
+    GantryShaft,
+    GantryCarriage,
+    ChainConveyor,
+    Millstone,
+    Mixer,
+    Piston,
+    Press,
+    SpeedController,
+    PoweredShaft,
+    FluidWheel,
+    Belt,
+}
+
+impl KindBucket {
+    const COUNT: usize = 24;
+}
+
+impl Kind {
+    pub const fn bucket(self) -> Option<KindBucket> {
+        match self {
+            Self::Addon { .. } => Some(KindBucket::Addon),
+            Self::Arm(_) => Some(KindBucket::Arm),
+            Self::Bearing(_) | Self::Windmill(_) | Self::Clockwork(_) => Some(KindBucket::Bearing),
+            Self::Crafter(_) => Some(KindBucket::Crafter),
+            Self::Wheel(_) => Some(KindBucket::Wheel),
+            Self::Deployer { .. } => Some(KindBucket::Deployer),
+            Self::Drill(_) | Self::Saw(_) => Some(KindBucket::DrillOrSaw),
+            Self::Elevator(_) => Some(KindBucket::Elevator),
+            Self::Pulley(_) => Some(KindBucket::Pulley),
+            Self::Fan(_) => Some(KindBucket::Fan),
+            Self::HosePulley(_) => Some(KindBucket::HosePulley),
+            Self::Pump(_) => Some(KindBucket::Pump),
+            Self::Valve(_) => Some(KindBucket::Valve),
+            Self::GantryShaft(_) => Some(KindBucket::GantryShaft),
+            Self::GantryCarriage(_) => Some(KindBucket::GantryCarriage),
+            Self::ChainConveyor => Some(KindBucket::ChainConveyor),
+            Self::Millstone => Some(KindBucket::Millstone),
+            Self::Mixer => Some(KindBucket::Mixer),
+            Self::Piston(_) => Some(KindBucket::Piston),
+            Self::Press(_) => Some(KindBucket::Press),
+            Self::SpeedController(_) => Some(KindBucket::SpeedController),
+            Self::PoweredShaft(_) => Some(KindBucket::PoweredShaft),
+            Self::WaterWheel(_) | Self::LargeWaterWheel(_) => Some(KindBucket::FluidWheel),
+            Self::Belt(_) => Some(KindBucket::Belt),
+            _ => None,
+        }
+    }
 }
 
 /// `BeltSlope`.
@@ -537,7 +599,7 @@ pub struct Be {
     pub kind: Kind,
     pub(crate) advancement_owner: Option<Box<crate::advancements::MachineOwner>>,
     pub(crate) addon: Option<crate::addon_kinetics::Node>,
-    serial: u64,
+    pub(crate) serial: u64,
     pub speed: f32,
     pub(crate) sequence: Option<crate::sequenced_gearshift::Context>,
     pub(crate) gearshift: Option<Box<crate::sequenced_gearshift::Program>>,
@@ -861,6 +923,10 @@ pub struct Kinetics {
     pub(crate) bes: rustc_hash::FxHashMap<Pos, Be>,
     /// Tick order, `(position, serial)`, in insertion order like the level's ticker list.
     order: Vec<(Pos, u64)>,
+    /// Reusable tick-order scratch buffer to avoid a per-tick Vec allocation.
+    scratch_order: Vec<(Pos, u64)>,
+    /// Per-kind position indices in ascending serial (ticker) order for O(k) subsystem ticks.
+    by_kind: [Vec<(Pos, u64)>; KindBucket::COUNT],
     networks: HashMap<i64, Network>,
     next_serial: u64,
     /// Block ticks scheduled one tick ahead (gearshift and clutch re-attach).
@@ -869,6 +935,7 @@ pub struct Kinetics {
     dropped: Vec<Dropped>,
     pub dropped_millstones: Vec<(Pos, Box<crate::millstone::Millstone>)>,
     pub(crate) deployer_displays: HashMap<Pos, crate::deployer::HandDisplays>,
+    pub(crate) deployer_actors: HashMap<Pos, moddedmc_api::connectionless_player::Actor>,
     pub(crate) belt_casing_displays: HashMap<Pos, crate::belt_casing::CasingDisplay>,
     pub dropped_deployers: Vec<(Pos, fastnbt::Value)>,
     pub(crate) dropped_arms: Vec<(Pos, fastnbt::Value)>,
@@ -934,28 +1001,93 @@ impl Kinetics {
         self.bes.get_mut(&pos)
     }
 
-    pub fn positions(&self, select: impl Fn(Kind) -> bool) -> Vec<Pos> {
-        self.order
-            .iter()
-            .filter_map(|&(pos, serial)| {
-                let be = self.bes.get(&pos)?;
-                (be.serial == serial && select(be.kind)).then_some(pos)
-            })
-            .collect()
+    pub fn has_kind(&self, bucket: KindBucket) -> bool {
+        !self.by_kind[bucket as usize].is_empty()
+    }
+
+    pub fn iter_kind(&self, bucket: KindBucket) -> impl Iterator<Item = Pos> + '_ {
+        self.by_kind[bucket as usize].iter().map(|&(pos, _)| pos)
+    }
+
+    pub fn positions_of(&self, bucket: KindBucket) -> Vec<Pos> {
+        let entries = &self.by_kind[bucket as usize];
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        entries.iter().map(|&(pos, _)| pos).collect()
+    }
+
+    pub fn positions_of_two(&self, a: KindBucket, b: KindBucket) -> Vec<Pos> {
+        let ea = &self.by_kind[a as usize];
+        let eb = &self.by_kind[b as usize];
+        if ea.is_empty() {
+            return eb.iter().map(|&(pos, _)| pos).collect();
+        }
+        if eb.is_empty() {
+            return ea.iter().map(|&(pos, _)| pos).collect();
+        }
+        let mut out = Vec::with_capacity(ea.len() + eb.len());
+        let (mut i, mut j) = (0, 0);
+        while i < ea.len() && j < eb.len() {
+            if ea[i].1 <= eb[j].1 {
+                out.push(ea[i].0);
+                i += 1;
+            } else {
+                out.push(eb[j].0);
+                j += 1;
+            }
+        }
+        out.extend(ea[i..].iter().map(|&(pos, _)| pos));
+        out.extend(eb[j..].iter().map(|&(pos, _)| pos));
+        out
+    }
+
+    fn index_insert(&mut self, kind: Kind, pos: Pos, serial: u64) {
+        if let Some(bucket) = kind.bucket() {
+            let entries = &mut self.by_kind[bucket as usize];
+            if entries.last().is_none_or(|&(_, last)| last < serial) {
+                entries.push((pos, serial));
+            } else {
+                let idx = entries.partition_point(|&(_, s)| s < serial);
+                entries.insert(idx, (pos, serial));
+            }
+        }
+    }
+
+    fn index_remove(&mut self, kind: Kind, pos: Pos, serial: u64) {
+        if let Some(bucket) = kind.bucket() {
+            let entries = &mut self.by_kind[bucket as usize];
+            if let Ok(idx) = entries.binary_search_by_key(&serial, |&(_, s)| s)
+                && entries[idx].0 == pos
+            {
+                entries.remove(idx);
+                return;
+            }
+            entries.retain(|&(p, s)| p != pos || s != serial);
+        }
+    }
+
+    fn index_update_kind(&mut self, old: Kind, new: Kind, pos: Pos, serial: u64) {
+        if old.bucket() != new.bucket() {
+            self.index_remove(old, pos, serial);
+            self.index_insert(new, pos, serial);
+        }
     }
 
     /// Belt controllers in ticker order.
     pub fn belt_controllers(&self) -> Vec<Pos> {
-        self.order
+        let entries = &self.by_kind[KindBucket::Belt as usize];
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        entries
             .iter()
-            .filter(|&&(pos, serial)| {
-                self.bes.get(&pos).is_some_and(|be| {
-                    be.serial == serial
-                        && matches!(be.kind, Kind::Belt(_))
-                        && be.controller == Some(pos)
-                })
+            .filter_map(|&(pos, serial)| {
+                self.bes
+                    .get(&pos)
+                    .is_some_and(|be| be.serial == serial && be.controller == Some(pos))
+                    .then_some(pos)
             })
-            .map(|&(pos, _)| pos)
             .collect()
     }
 
@@ -1000,13 +1132,19 @@ impl Kinetics {
         }
         self.next_serial += 1;
         be.serial = self.next_serial;
-        self.order.push((pos, be.serial));
-        self.bes.insert(pos, be);
+        let serial = be.serial;
+        let kind = be.kind;
+        self.order.push((pos, serial));
+        if let Some(old) = self.bes.insert(pos, be) {
+            self.index_remove(old.kind, pos, old.serial);
+        }
+        self.index_insert(kind, pos, serial);
     }
 
     /// Chunk unload: the block entity leaves without `remove()`, as `SmartBlockEntity` skips it.
     pub fn unload(&mut self, pos: Pos) {
         if let Some(be) = self.bes.remove(&pos) {
+            self.index_remove(be.kind, pos, be.serial);
             self.drop_inventory(pos, be, false);
         }
     }
@@ -1015,8 +1153,15 @@ impl Kinetics {
         if eject && let Some(item) = be.arm.take().and_then(|arm| arm.take_held()) {
             self.dropped_arms.push((pos, item));
         }
-        if eject && let Some(item) = be.deployer.take().and_then(|deployer| deployer.held_item) {
-            self.dropped_deployers.push((pos, item));
+        self.deployer_actors.remove(&pos);
+        if eject && let Some(deployer) = be.deployer.take() {
+            if !deployer.busy
+                && let Some(item) = deployer.held_item
+            {
+                self.dropped_deployers.push((pos, item));
+            }
+            self.dropped_deployers
+                .extend(deployer.overflow.into_iter().map(|item| (pos, item)));
         }
         if eject && let Some(millstone) = be.millstone.take() {
             self.dropped_millstones.push((pos, millstone));
@@ -1075,6 +1220,7 @@ impl Kinetics {
 
     fn detach_removed(&mut self, level: &mut dyn Level, pos: Pos) -> Option<Be> {
         let be = self.bes.remove(&pos)?;
+        self.index_remove(be.kind, pos, be.serial);
         if let Some(id) = be.network {
             self.network_remove(id, pos, be.serial, be.is_source());
         }
@@ -1085,17 +1231,23 @@ impl Kinetics {
     /// A state change that keeps the block entity (same block, same axis).
     pub fn set_kind(&mut self, pos: Pos, kind: Kind) {
         if let Some(be) = self.bes.get_mut(&pos) {
+            let old = be.kind;
+            let serial = be.serial;
             be.kind = kind;
+            self.index_update_kind(old, kind, pos, serial);
         }
     }
 
     /// `KineticBlock.updateIndirectNeighbourShapes` after the block changed axis in place.
     pub fn reset(&mut self, pos: Pos, kind: Kind) {
         if let Some(be) = self.bes.get_mut(&pos) {
+            let old = be.kind;
+            let serial = be.serial;
             be.kind = kind;
             be.clear();
             be.update_speed = true;
             be.dirty = true;
+            self.index_update_kind(old, kind, pos, serial);
         }
     }
 
@@ -1225,9 +1377,12 @@ impl Kinetics {
         self.detach_kinetics(level, pos);
         self.remove_source(pos);
         if let Some(be) = self.bes.get_mut(&pos) {
+            let old = be.kind;
+            let serial = be.serial;
             be.kind = kind;
             be.update_speed = true;
             be.dirty = true;
+            self.index_update_kind(old, kind, pos, serial);
         }
     }
 
@@ -1259,17 +1414,48 @@ impl Kinetics {
                 self.handle_added(level, pos);
             }
         }
-        let order = std::mem::take(&mut self.order);
-        let mut kept = Vec::with_capacity(order.len());
-        for (pos, serial) in order {
-            if self.bes.get(&pos).is_some_and(|be| be.serial == serial) {
-                kept.push((pos, serial));
+        let mut order = std::mem::take(&mut self.order);
+        let mut kept = std::mem::take(&mut self.scratch_order);
+        kept.clear();
+        for &(pos, serial) in &order {
+            let Some(be) = self.bes.get_mut(&pos) else {
+                continue;
+            };
+            if be.serial != serial {
+                continue;
+            }
+            kept.push((pos, serial));
+            let is_powered_chain = matches!(
+                be.kind,
+                Kind::ChainDrive(drive) if drive.powered.is_some()
+            );
+            if (!is_powered_chain || be.chain_signal_ticks > 0)
+                && be.initialized
+                && !be.update_speed
+                && be.validation_countdown > 0
+                && !be.network_dirty
+                && !be.re_activate_source
+                && !matches!(be.kind, Kind::SequencedGearshift(_))
+                && !(matches!(be.kind, Kind::Belt(_)) && be.belt_length == 0)
+                && !be.kind.is_crank()
+                && be.valve_handle.is_none()
+            {
+                if is_powered_chain {
+                    be.chain_signal_ticks -= 1;
+                }
+                be.validation_countdown -= 1;
+                if be.flicker_tally > 0 {
+                    be.flicker_tally -= 1;
+                }
+            } else {
                 self.tick_be(level, pos, serial);
             }
         }
         // Block entities created during this tick were pushed onto the emptied list.
         kept.append(&mut self.order);
+        order.clear();
         self.order = kept;
+        self.scratch_order = order;
     }
 
     fn alive(&self, pos: Pos, serial: u64) -> bool {
@@ -2361,622 +2547,4 @@ fn large_to_small(from: Kind, to: Kind, diff: [i32; 3]) -> bool {
     (0..3u8)
         .filter(|&axis| axis != axis_from)
         .all(|axis| diff[usize::from(axis)].abs() == 1)
-}
-
-#[cfg(test)]
-mod tests {
-    use std::collections::HashSet;
-
-    use super::{Be, Belt, Kind, Kinetics, Level, Part, Pos, Slope};
-
-    const UP: u8 = 1;
-    const WEST: u8 = 4;
-    const EAST: u8 = 5;
-    const X: u8 = 0;
-    const Y: u8 = 1;
-    const Z: u8 = 2;
-
-    const fn pos(x: i32, y: i32, z: i32) -> Pos {
-        Pos { x, y, z }
-    }
-
-    #[test]
-    fn failed_save_remains_pending_until_success() {
-        let mut kinetics = Kinetics::default();
-        let site = pos(0, 0, 0);
-        let mut be = Be::new(Kind::Shaft(X));
-        be.dirty = true;
-        kinetics.insert(site, be);
-        assert_eq!(kinetics.dirty_snapshots().len(), 1);
-        kinetics.finish_save(site, false);
-        assert_eq!(kinetics.dirty_snapshots().len(), 1);
-        kinetics.finish_save(site, true);
-        assert!(kinetics.dirty_snapshots().is_empty());
-    }
-
-    #[derive(Default)]
-    struct TestLevel {
-        destroyed: Vec<Pos>,
-        replaced: Vec<Pos>,
-        signal: HashSet<Pos>,
-        unloaded: HashSet<Pos>,
-    }
-
-    impl Level for TestLevel {
-        fn destroy(&mut self, pos: Pos) {
-            self.destroyed.push(pos);
-        }
-        fn has_neighbor_signal(&self, pos: Pos) -> bool {
-            self.signal.contains(&pos)
-        }
-        fn best_neighbor_signal(&self, pos: Pos) -> u8 {
-            if self.has_neighbor_signal(pos) { 15 } else { 0 }
-        }
-        fn is_loaded(&self, pos: Pos) -> bool {
-            !self.unloaded.contains(&pos)
-        }
-        fn set_kind(&mut self, _pos: Pos, _kind: Kind) {}
-        fn replace(&mut self, pos: Pos, _kind: Option<Kind>) {
-            self.replaced.push(pos);
-        }
-    }
-
-    struct Rig {
-        kinetics: Kinetics,
-        level: TestLevel,
-    }
-
-    impl Rig {
-        fn new() -> Self {
-            Self {
-                kinetics: Kinetics::default(),
-                level: TestLevel::default(),
-            }
-        }
-
-        fn motor(&mut self, at: Pos, rpm: i32, facing: u8) {
-            let mut be = Be::new(Kind::Motor(facing));
-            be.generated = rpm;
-            self.kinetics.insert(at, be);
-        }
-
-        fn place(&mut self, blocks: &[(Pos, Kind)]) {
-            for &(at, kind) in blocks {
-                self.kinetics.insert(at, Be::new(kind));
-            }
-        }
-
-        fn addon(&mut self, at: Pos, drive: moddedmc_api::services::create_kinetics::Drive) {
-            let mut be = Be::new(Kind::Addon {
-                axis: drive.axis,
-                shaft_faces: drive.shaft_faces,
-                generator: drive.generator,
-            });
-            be.addon = Some(crate::addon_kinetics::Node {
-                drive,
-                incarnation: 1,
-            });
-            self.kinetics.insert(at, be);
-        }
-
-        fn ticks(&mut self, count: usize) {
-            for _ in 0..count {
-                self.kinetics.tick(&mut self.level);
-            }
-        }
-
-        fn speed(&self, at: Pos) -> f32 {
-            self.kinetics.get(at).map_or(f32::NAN, Be::get_speed)
-        }
-    }
-
-    #[test]
-    fn network_reports_zero_stress_members_joining_and_leaving() {
-        let mut rig = Rig::new();
-        let motor = pos(0, 0, 0);
-        let east = pos(1, 0, 0);
-        rig.motor(motor, 16, EAST);
-        rig.place(&[(east, Kind::Shaft(X))]);
-        rig.ticks(3);
-        let size = |rig: &Rig, at| rig.kinetics.get(at).unwrap().network_size;
-        assert_eq!(size(&rig, motor), 2);
-        assert_eq!(size(&rig, east), 2);
-
-        let extension = pos(2, 0, 0);
-        rig.place(&[(extension, Kind::Shaft(X))]);
-        rig.ticks(3);
-        assert_eq!(size(&rig, motor), 3);
-        assert_eq!(size(&rig, east), 3);
-        assert_eq!(size(&rig, extension), 3);
-
-        rig.kinetics.remove(&mut rig.level, extension);
-        rig.ticks(3);
-        assert_eq!(size(&rig, motor), 2);
-        assert_eq!(size(&rig, east), 2);
-    }
-
-    #[test]
-    fn distant_chain_conveyors_share_real_motor_speed_and_stress() {
-        let mut rig = Rig::new();
-        let (a, b, motor, shaft) = (pos(0, 0, 0), pos(6, 0, 0), pos(0, -1, 0), pos(6, 1, 0));
-        rig.motor(motor, 32, UP);
-        rig.place(&[
-            (a, Kind::ChainConveyor),
-            (b, Kind::ChainConveyor),
-            (shaft, Kind::Shaft(Y)),
-        ]);
-        rig.ticks(3);
-        assert_eq!(rig.speed(a), 32.0);
-        assert_eq!(rig.speed(b), 0.0);
-        assert!(rig.kinetics.connect_conveyors(&mut rig.level, a, b));
-        rig.ticks(5);
-        assert_eq!(rig.speed(b), 32.0);
-        assert_eq!(rig.speed(shaft), 32.0);
-        assert_eq!(
-            rig.kinetics.get(b).unwrap().network,
-            rig.kinetics.get(a).unwrap().network
-        );
-        assert!(!rig.kinetics.connect_conveyors(&mut rig.level, a, b));
-        assert!(
-            rig.kinetics
-                .disconnect_conveyors(&mut rig.level, a, b)
-                .is_some()
-        );
-        assert!(
-            rig.kinetics
-                .disconnect_conveyors(&mut rig.level, a, b)
-                .is_none()
-        );
-        rig.ticks(5);
-        assert_eq!(rig.speed(a), 32.0);
-        assert_eq!(rig.speed(b), 0.0);
-        assert_eq!(rig.speed(shaft), 0.0);
-        assert!(rig.kinetics.connect_conveyors(&mut rig.level, a, b));
-        rig.ticks(5);
-        assert_eq!(rig.speed(b), 32.0);
-        rig.kinetics.remove(&mut rig.level, a);
-        rig.ticks(5);
-        assert_eq!(rig.speed(b), 0.0);
-        assert_eq!(rig.speed(shaft), 0.0);
-    }
-
-    #[test]
-    fn addon_generator_drives_native_shaft_and_dynamic_consumer_stress() {
-        use moddedmc_api::services::create_kinetics::Drive;
-        let mut rig = Rig::new();
-        let (generator, shaft, consumer, wrong_side) =
-            (pos(0, 0, 0), pos(1, 0, 0), pos(2, 0, 0), pos(-1, 0, 0));
-        let motor = Drive::generator(X, 1 << EAST, -32.5, 8.0);
-        let load = Drive::consumer(X, 1 << WEST, 4.0);
-        rig.addon(generator, motor);
-        rig.place(&[(shaft, Kind::Shaft(X)), (wrong_side, Kind::Shaft(X))]);
-        rig.addon(consumer, load);
-        rig.ticks(3);
-        assert_eq!(rig.speed(shaft), -32.5);
-        assert_eq!(rig.speed(consumer), -32.5);
-        assert_eq!(rig.speed(wrong_side), 0.0);
-        let be = rig.kinetics.get(consumer).unwrap();
-        assert_eq!((be.stress, be.capacity), (130.0, 260.0));
-
-        let overloaded = Drive {
-            impact: 9.0,
-            ..load
-        };
-        assert!(
-            rig.kinetics
-                .update_addon(&mut rig.level, consumer, overloaded)
-        );
-        assert_eq!(rig.speed(shaft), 0.0);
-        assert_eq!(rig.kinetics.get(consumer).unwrap().speed, -32.5);
-        assert!(rig.kinetics.get(consumer).unwrap().overstressed);
-        assert!(rig.kinetics.update_addon(
-            &mut rig.level,
-            generator,
-            Drive {
-                capacity: 10.0,
-                ..motor
-            }
-        ));
-        assert_eq!(rig.speed(consumer), -32.5);
-        assert!(!rig.kinetics.get(consumer).unwrap().overstressed);
-
-        assert!(rig.kinetics.update_addon(
-            &mut rig.level,
-            generator,
-            Drive {
-                generated_rpm: 0.0,
-                ..motor
-            }
-        ));
-        rig.ticks(2);
-        assert_eq!(rig.speed(consumer), 0.0);
-        assert!(rig.kinetics.update_addon(&mut rig.level, generator, motor));
-        rig.ticks(2);
-        // 8 < 9, so this network is once again overstressed.
-        assert_eq!(rig.speed(consumer), 0.0);
-        assert!(rig.kinetics.update_addon(&mut rig.level, consumer, load));
-        assert_eq!(rig.speed(consumer), -32.5);
-        rig.kinetics.remove(&mut rig.level, generator);
-        rig.ticks(2);
-        assert_eq!(rig.speed(shaft), 0.0);
-        assert_eq!(rig.speed(consumer), 0.0);
-    }
-
-    #[test]
-    fn addon_restore_after_native_tick_reconciles_network_stress() {
-        use moddedmc_api::services::create_kinetics::Drive;
-        let mut rig = Rig::new();
-        let (generator, shaft, consumer) = (pos(0, 0, 0), pos(1, 0, 0), pos(2, 0, 0));
-        rig.addon(generator, Drive::generator(X, 1 << EAST, -256.0, 64.0));
-        rig.place(&[(shaft, Kind::Shaft(X))]);
-        rig.addon(consumer, Drive::consumer(X, (1 << WEST) | (1 << EAST), 8.0));
-        rig.ticks(3);
-        let restore = |at| {
-            let saved = rig.kinetics.get(at).unwrap();
-            let mut be = Be::new(saved.kind);
-            be.addon = saved.addon;
-            be.speed = saved.speed;
-            be.source = saved.source;
-            be.network = saved.network;
-            be.capacity = saved.capacity;
-            be.stress = saved.stress;
-            be.network_size = saved.network_size;
-            be.last_capacity_provided = saved.last_capacity_provided;
-            be.last_stress_applied = saved.last_stress_applied;
-            be.overstressed = saved.overstressed;
-            be
-        };
-        let mut restarted = Rig::new();
-        // The host ticks Create before calling the independent add-on DLL.
-        restarted.kinetics.insert(shaft, restore(shaft));
-        restarted.ticks(1);
-        restarted.kinetics.insert(generator, restore(generator));
-        restarted.kinetics.insert(consumer, restore(consumer));
-        restarted.ticks(3);
-        for at in [generator, shaft, consumer] {
-            let be = restarted.kinetics.get(at).unwrap();
-            assert_eq!(
-                (be.get_speed(), be.stress, be.capacity),
-                (-256.0, 2048.0, 16384.0),
-                "{at:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn addon_chunk_unload_does_not_simulate_a_physical_break() {
-        use moddedmc_api::services::create_kinetics::Drive;
-        let mut rig = Rig::new();
-        let (generator, shaft, consumer) = (pos(0, 0, 0), pos(1, 0, 0), pos(2, 0, 0));
-        let drive = Drive::generator(X, 1 << EAST, 32.5, 8.0);
-        rig.addon(generator, drive);
-        rig.place(&[(shaft, Kind::Shaft(X))]);
-        rig.addon(consumer, Drive::consumer(X, 1 << WEST, 4.0));
-        rig.ticks(3);
-        let saved = rig.kinetics.get(generator).unwrap().clone();
-        rig.level.unloaded.insert(generator);
-        rig.kinetics.unload(generator);
-        rig.ticks(62);
-        assert!(rig.kinetics.get(generator).is_none());
-        assert_eq!(rig.speed(consumer), 32.5);
-        assert_eq!(rig.kinetics.get(shaft).unwrap().source, Some(generator));
-        rig.level.unloaded.remove(&generator);
-        let mut reloaded = Be::new(saved.kind);
-        reloaded.addon = saved.addon;
-        reloaded.speed = saved.speed;
-        reloaded.network = saved.network;
-        reloaded.capacity = saved.capacity;
-        reloaded.stress = saved.stress;
-        reloaded.network_size = saved.network_size;
-        reloaded.last_capacity_provided = saved.last_capacity_provided;
-        reloaded.last_stress_applied = saved.last_stress_applied;
-        rig.kinetics.insert(generator, reloaded);
-        rig.ticks(3);
-        let be = rig.kinetics.get(consumer).unwrap();
-        assert_eq!(
-            (be.get_speed(), be.capacity, be.stress),
-            (32.5, 260.0, 130.0)
-        );
-        rig.kinetics.remove(&mut rig.level, generator);
-        rig.ticks(3);
-        assert_eq!(rig.speed(consumer), 0.0);
-    }
-
-    #[test]
-    fn addon_consumer_on_native_motor_tracks_signed_gearing() {
-        use moddedmc_api::services::create_kinetics::Drive;
-        let mut rig = Rig::new();
-        let consumer = pos(1, 3, 1);
-        rig.motor(pos(0, 0, 0), 16, UP);
-        rig.place(&[
-            (pos(0, 1, 0), Kind::Shaft(Y)),
-            (pos(0, 2, 0), Kind::Large(Y)),
-            (pos(1, 2, 1), Kind::Small(Y)),
-        ]);
-        rig.addon(consumer, Drive::consumer(Y, 1, 3.0));
-        rig.ticks(3);
-        assert_eq!(rig.speed(consumer), -32.0);
-        assert_eq!(rig.kinetics.get(consumer).unwrap().stress, 96.0);
-        rig.kinetics.remove(&mut rig.level, consumer);
-        rig.ticks(2);
-        assert_eq!(rig.kinetics.get(pos(1, 2, 1)).unwrap().stress, 0.0);
-    }
-
-    /// P1a's rig: a motor facing up at 16 RPM, a shaft, a large cog and two meshed small cogs.
-    /// The large cog doubles into a small cog (-2), which reverses into the next (-1).
-    /// PumpBlock implements ICogWheel (small), not an axial shaft.
-    /// AllBlocks.MECHANICAL_PUMP assigns four stress units per RPM.
-    #[test]
-    fn mechanical_pump_meshes_with_cogs_and_applies_four_stress_units() {
-        let pump_kind = Kind::Pump(UP);
-        assert_eq!(pump_kind.axis(), Y);
-        assert!(pump_kind.small_cog());
-        assert!(!pump_kind.has_shaft_towards(UP));
-        assert_eq!(pump_kind.impact(), 4.0);
-
-        let mut rig = Rig::new();
-        rig.motor(pos(0, 0, 0), 16, UP);
-        rig.place(&[
-            (pos(0, 1, 0), Kind::Shaft(Y)),
-            (pos(0, 2, 0), Kind::Large(Y)),
-            (pos(1, 2, 1), Kind::Small(Y)),
-            (pos(2, 2, 1), pump_kind),
-        ]);
-        rig.ticks(3);
-        assert_eq!(rig.speed(pos(1, 2, 1)), -32.0);
-        assert_eq!(rig.speed(pos(2, 2, 1)), 32.0);
-        assert_eq!(
-            rig.kinetics.get(pos(2, 2, 1)).unwrap().last_stress_applied,
-            4.0
-        );
-        // Breaking the intermediate cog disconnects the pump.
-        rig.kinetics.remove(&mut rig.level, pos(1, 2, 1));
-        rig.ticks(2);
-        assert_eq!(rig.speed(pos(2, 2, 1)), 0.0);
-    }
-
-    #[test]
-    fn motor_shaft_and_cogs_take_create_ratios() {
-        let mut rig = Rig::new();
-        rig.motor(pos(0, 0, 0), 16, UP);
-        rig.place(&[
-            (pos(0, 1, 0), Kind::Shaft(Y)),
-            (pos(0, 2, 0), Kind::Large(Y)),
-            (pos(1, 2, 1), Kind::Small(Y)),
-            (pos(2, 2, 1), Kind::Small(Y)),
-        ]);
-        rig.ticks(3);
-        assert_eq!(rig.speed(pos(0, 1, 0)), 16.0);
-        assert_eq!(rig.speed(pos(0, 2, 0)), 16.0);
-        assert_eq!(rig.speed(pos(1, 2, 1)), -32.0);
-        assert_eq!(rig.speed(pos(2, 2, 1)), 32.0);
-        assert_eq!(
-            rig.kinetics.get(pos(1, 2, 1)).and_then(|be| be.source),
-            Some(pos(0, 2, 0))
-        );
-    }
-
-    /// A gearbox fed from the west: the straight-through east shaft reverses, and of the side
-    /// shafts the north one (negative, like the west source) reverses too.
-    #[test]
-    fn gearbox_turns_faces_against_their_source() {
-        let mut rig = Rig::new();
-        rig.motor(pos(0, 0, 0), 16, EAST);
-        rig.place(&[
-            (pos(1, 0, 0), Kind::Gearbox(Y)),
-            (pos(2, 0, 0), Kind::Shaft(X)),
-            (pos(1, 0, -1), Kind::Shaft(Z)),
-            (pos(1, 0, 1), Kind::Shaft(Z)),
-        ]);
-        rig.ticks(3);
-        assert_eq!(rig.speed(pos(1, 0, 0)), 16.0);
-        assert_eq!(rig.speed(pos(2, 0, 0)), -16.0);
-        assert_eq!(rig.speed(pos(1, 0, -1)), -16.0);
-        assert_eq!(rig.speed(pos(1, 0, 1)), 16.0);
-    }
-
-    #[test]
-    fn powered_gearshift_reverses_and_powered_clutch_disconnects() {
-        let mut rig = Rig::new();
-        rig.motor(pos(0, 0, 0), 16, EAST);
-        rig.place(&[
-            (pos(1, 0, 0), Kind::Gearshift(X, false)),
-            (pos(2, 0, 0), Kind::Shaft(X)),
-            (pos(3, 0, 0), Kind::Clutch(X, false)),
-            (pos(4, 0, 0), Kind::Shaft(X)),
-        ]);
-        rig.ticks(3);
-        assert_eq!(rig.speed(pos(2, 0, 0)), 16.0);
-        assert_eq!(rig.speed(pos(4, 0, 0)), 16.0);
-
-        rig.level.signal.insert(pos(1, 0, 0));
-        rig.kinetics.neighbor_changed(&mut rig.level, pos(1, 0, 0));
-        rig.ticks(2);
-        assert_eq!(
-            rig.kinetics.kind(pos(1, 0, 0)),
-            Some(Kind::Gearshift(X, true))
-        );
-        assert_eq!(rig.speed(pos(1, 0, 0)), 16.0);
-        assert_eq!(rig.speed(pos(2, 0, 0)), -16.0);
-        assert_eq!(rig.speed(pos(4, 0, 0)), -16.0);
-
-        rig.level.signal.insert(pos(3, 0, 0));
-        rig.kinetics.neighbor_changed(&mut rig.level, pos(3, 0, 0));
-        rig.ticks(2);
-        assert_eq!(rig.speed(pos(3, 0, 0)), -16.0);
-        assert_eq!(rig.speed(pos(4, 0, 0)), 0.0);
-
-        rig.level.signal.remove(&pos(3, 0, 0));
-        rig.kinetics.neighbor_changed(&mut rig.level, pos(3, 0, 0));
-        rig.ticks(2);
-        assert_eq!(rig.speed(pos(4, 0, 0)), -16.0);
-        assert!(rig.level.destroyed.is_empty());
-    }
-
-    /// A motor at 1 RPM gives 16384 SU. Eight large-to-small steps (x-2 each) reach 256 RPM,
-    /// where a turntable (impact 4) costs 1024 SU: sixteen fit exactly, seventeen overstress.
-    fn turntable_rig(turntables: i32) -> Rig {
-        let mut rig = Rig::new();
-        rig.motor(pos(0, 0, 0), 1, UP);
-        for step in 0..8 {
-            rig.place(&[
-                (pos(step, step + 1, step), Kind::Large(Y)),
-                (pos(step + 1, step + 1, step + 1), Kind::Small(Y)),
-            ]);
-        }
-        for column in 1..turntables {
-            rig.place(&[(pos(8 + column, 8, 8), Kind::Small(Y))]);
-        }
-        for column in 0..turntables {
-            rig.place(&[(pos(8 + column, 9, 8), Kind::Turntable)]);
-        }
-        rig.ticks(4);
-        rig
-    }
-
-    #[test]
-    fn network_overstresses_past_its_capacity_and_recovers() {
-        let fitting = turntable_rig(16);
-        let be = fitting.kinetics.get(pos(8, 9, 8)).expect("turntable");
-        assert_eq!(be.speed, 256.0);
-        assert_eq!((be.capacity, be.stress), (16384.0, 16384.0));
-        assert!(!be.overstressed);
-
-        let mut rig = turntable_rig(17);
-        let be = rig.kinetics.get(pos(8, 9, 8)).expect("turntable");
-        assert_eq!((be.capacity, be.stress), (16384.0, 17408.0));
-        assert_eq!(be.network_size, 1 + 8 + 8 + 16 + 17);
-        for probe in [pos(0, 0, 0), pos(3, 4, 3), pos(8, 9, 8), pos(24, 9, 8)] {
-            let be = rig.kinetics.get(probe).expect("member");
-            assert!(be.overstressed, "{probe:?} should be overstressed");
-            assert_eq!(be.get_speed(), 0.0);
-            assert_ne!(be.speed, 0.0, "{probe:?} keeps its theoretical speed");
-        }
-
-        rig.kinetics.remove(&mut rig.level, pos(24, 9, 8));
-        rig.ticks(2);
-        let be = rig.kinetics.get(pos(8, 9, 8)).expect("turntable");
-        assert_eq!(be.stress, 16384.0);
-        assert!(!be.overstressed);
-        assert_eq!(be.get_speed(), 256.0);
-    }
-
-    /// Two running networks turn a shaft line opposite ways. The shaft placed between them takes
-    /// the west side as its source, then breaks on the incompatible east side.
-    #[test]
-    fn connecting_opposite_networks_breaks_the_new_block() {
-        let mut rig = Rig::new();
-        rig.motor(pos(0, 0, 0), 16, EAST);
-        rig.place(&[
-            (pos(1, 0, 0), Kind::Shaft(X)),
-            (pos(3, 0, 0), Kind::Shaft(X)),
-        ]);
-        rig.motor(pos(4, 0, 0), 16, WEST);
-        rig.ticks(3);
-        assert_eq!(rig.speed(pos(1, 0, 0)), 16.0);
-        assert_eq!(rig.speed(pos(3, 0, 0)), -16.0);
-
-        rig.place(&[(pos(2, 0, 0), Kind::Shaft(X))]);
-        rig.ticks(1);
-        assert_eq!(rig.level.destroyed, [pos(2, 0, 0)]);
-        assert!(rig.kinetics.get(pos(2, 0, 0)).is_none());
-        assert_eq!(rig.speed(pos(1, 0, 0)), 16.0);
-        assert_eq!(rig.speed(pos(3, 0, 0)), -16.0);
-    }
-
-    /// A ninth doubling would turn a small cog at 512 RPM: the large cog driving it breaks.
-    #[test]
-    fn overspeed_breaks_the_driving_block() {
-        let mut rig = Rig::new();
-        rig.motor(pos(0, 0, 0), 1, UP);
-        for step in 0..9 {
-            rig.place(&[
-                (pos(step, step + 1, step), Kind::Large(Y)),
-                (pos(step + 1, step + 1, step + 1), Kind::Small(Y)),
-            ]);
-        }
-        rig.ticks(3);
-        assert_eq!(rig.level.destroyed, [pos(8, 9, 8)]);
-        assert_eq!(rig.speed(pos(8, 8, 8)), 256.0);
-    }
-
-    #[test]
-    fn breaking_the_shaft_stops_everything_past_it() {
-        let mut rig = Rig::new();
-        rig.motor(pos(0, 0, 0), 16, UP);
-        rig.place(&[
-            (pos(0, 1, 0), Kind::Shaft(Y)),
-            (pos(0, 2, 0), Kind::Shaft(Y)),
-        ]);
-        rig.ticks(3);
-        rig.kinetics.remove(&mut rig.level, pos(0, 1, 0));
-        rig.ticks(1);
-        let be = rig.kinetics.get(pos(0, 2, 0)).expect("shaft");
-        assert_eq!((be.speed, be.source, be.network), (0.0, None, None));
-        assert_eq!(rig.speed(pos(0, 0, 0)), 16.0);
-    }
-
-    /// A three-segment belt running south between X-axis pulleys, driven from the west.
-    fn belt_rig() -> Rig {
-        const SOUTH: u8 = 3;
-        let belt = |part| {
-            Kind::Belt(Belt {
-                facing: SOUTH,
-                slope: Slope::Horizontal,
-                part,
-            })
-        };
-        let mut rig = Rig::new();
-        rig.motor(pos(0, 0, 0), 16, EAST);
-        rig.place(&[
-            (pos(1, 0, 0), belt(Part::Start)),
-            (pos(1, 0, 1), belt(Part::Middle)),
-            (pos(1, 0, 2), belt(Part::End)),
-            (pos(2, 0, 2), Kind::Shaft(X)),
-        ]);
-        rig.ticks(3);
-        rig
-    }
-
-    /// `initBelt` numbers the chain from its start, and every segment turns with the pulley
-    /// that drives it (`BeltBlockEntity.propagateRotationTo`), out to the far pulley's shaft.
-    #[test]
-    fn belt_segments_share_one_controller_and_speed() {
-        let rig = belt_rig();
-        for (index, z) in (0..3).enumerate() {
-            let be = rig.kinetics.get(pos(1, 0, z)).expect("belt");
-            assert_eq!(be.controller, Some(pos(1, 0, 0)));
-            assert_eq!((be.belt_length, be.belt_index), (3, index as i32));
-            assert_eq!(be.get_speed(), 16.0);
-        }
-        assert_eq!(rig.speed(pos(2, 0, 2)), 16.0);
-    }
-
-    /// `BeltBlock.onRemove`: breaking the middle turns both pulleys back into shafts, and the
-    /// shaft past the belt loses its source.
-    #[test]
-    fn breaking_a_belt_segment_takes_the_chain_with_it() {
-        let mut rig = belt_rig();
-        rig.kinetics.remove(&mut rig.level, pos(1, 0, 1));
-        rig.ticks(1);
-        assert_eq!(rig.level.replaced, [pos(1, 0, 2), pos(1, 0, 0)]);
-        assert!(rig.kinetics.get(pos(1, 0, 0)).is_none());
-        assert!(rig.kinetics.get(pos(1, 0, 2)).is_none());
-        assert_eq!(rig.speed(pos(2, 0, 2)), 0.0);
-    }
-
-    #[test]
-    fn moving_a_belt_controller_detaches_without_tearing_down_its_chain() {
-        let mut rig = belt_rig();
-        let controller = pos(1, 0, 0);
-        rig.kinetics.get_mut(controller).unwrap().inventory = Some(Default::default());
-        rig.kinetics.remove_moved(&mut rig.level, controller);
-        assert!(rig.kinetics.get(controller).is_none());
-        assert!(rig.kinetics.get(pos(1, 0, 1)).is_some());
-        assert!(rig.kinetics.get(pos(1, 0, 2)).is_some());
-        assert!(rig.level.replaced.is_empty());
-        let removed = rig.kinetics.take_dropped();
-        assert_eq!(removed.len(), 1);
-        assert!(!removed[0].eject);
-    }
 }

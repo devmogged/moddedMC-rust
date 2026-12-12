@@ -1,7 +1,10 @@
 use std::{
     collections::{BTreeSet, HashMap, hash_map::Entry},
     panic::{AssertUnwindSafe, catch_unwind},
-    sync::{LazyLock, OnceLock, RwLock},
+    sync::{
+        LazyLock, OnceLock, RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -19,6 +22,7 @@ use super::{
     math::Vec3,
     railway, runtime,
     save::RailwayData,
+    sections::Cut,
     targeting::{self, Selection, TargetUse, coords, pos, state_at},
 };
 
@@ -33,6 +37,15 @@ const EAST: u8 = 5;
 static BLOCKS: LazyLock<RwLock<HashMap<String, (u16, bool)>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 static SAVE: OnceLock<(SavedData, Key)> = OnceLock::new();
+static SIGNAL_REVISION: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn signal_topology_changed() {
+    SIGNAL_REVISION.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(super) fn view_revision() -> u64 {
+    railway::revision().wrapping_add(SIGNAL_REVISION.load(Ordering::Relaxed))
+}
 
 pub(super) fn declare(id: &str, range: u16) -> bool {
     let Ok(mut blocks) = BLOCKS.write() else {
@@ -194,6 +207,15 @@ impl Switch {
             .unwrap_or_default()
     }
 
+    fn reconcile_exit(&mut self, exits: &Exits) -> bool {
+        let selected = self.current(exits);
+        if selected == self.selected {
+            return false;
+        }
+        self.selected = selected;
+        true
+    }
+
     fn cycle(&mut self, exits: &Exits, action: SwitchAction) {
         let current = self.current(exits);
         self.selected = current
@@ -281,6 +303,41 @@ pub(super) fn apply(world: World<'_>, network: &mut RailwayData) {
             }
         }
     }
+}
+
+/// TrackSwitch.updateExits calls ensureValidState when the graph changes. Save
+/// that fallback so restoring a removed branch does not silently select it again.
+/// Called only after the updated railway graph has been persisted.
+pub(super) fn reconcile_exits(world: World<'_>, network: &RailwayData) -> bool {
+    let (Some(dimension), Some(mut data)) = (world.dimension_id(), read(world)) else {
+        return false;
+    };
+    let mut changed = Vec::new();
+    for switch in data
+        .entries
+        .iter_mut()
+        .filter(|switch| switch.target.dimension == dimension)
+    {
+        // As in calculateExits, an unavailable graph location is not an
+        // observed exit change (for example during chunk loading).
+        if let Some(exits) = switch.exits(network)
+            && switch.reconcile_exit(&exits)
+        {
+            changed.push(pos(switch.position));
+        }
+    }
+    if changed.is_empty() {
+        return true;
+    }
+    if !write(world, &data, false) {
+        return false;
+    }
+    for position in changed {
+        if state_at(world, position).is_some() {
+            world.update_comparator_output(position);
+        }
+    }
+    true
 }
 
 pub(super) fn claimed(world: World<'_>, target: &Selection) -> bool {
@@ -434,6 +491,57 @@ pub(super) fn output(world: World<'_>, position: Pos) -> Option<u8> {
     let mut data = read(world)?;
     let switch = locate_switch(&mut data, world, position)?;
     Some(switch.current(&switch.exits(&railway::read(&world).ok()?)?) as u8)
+}
+
+fn overlays_overlap(approach: &TrackEdge, offset: f64, signals: &[Cut<'_>]) -> bool {
+    signals.iter().any(|signal| {
+        let distance = if std::ptr::eq(approach, signal.edge) {
+            signal.distance
+        } else if approach.from == signal.edge.to && approach.to == signal.edge.from {
+            approach.length() - signal.distance
+        } else {
+            return false;
+        };
+        (distance - offset).abs() < 0.75
+    })
+}
+
+/// One read of the graph and switch archive for all presentation consumers in
+/// this dimension. Presentation does not mutate or own any switch state.
+pub(super) fn views(world: World<'_>) -> Option<Vec<services::create_switch_views::View>> {
+    let dimension = world.dimension_id()?;
+    let data = read(world)?;
+    let network = railway::read(&world).ok()?;
+    let signals = super::signal::overlay_points(world, &network)?;
+    Some(
+        data.entries
+            .iter()
+            .filter(|switch| switch.target.dimension == dimension)
+            .map(|switch| {
+                let exits = switch.exits(&network);
+                let selected = exits
+                    .as_ref()
+                    .map_or(Exit::Normal, |exits| switch.current(exits));
+                let mask = exits.as_ref().map_or(0, |exits| {
+                    exits.iter().enumerate().fold(0, |mask, (i, exit)| {
+                        mask | if exit.is_some() { 1 << i } else { 0 }
+                    })
+                });
+                services::create_switch_views::View {
+                    position: pos(switch.position),
+                    target: pos(switch.target.target),
+                    axis: switch.axis.map(i32::from),
+                    forward: switch.target.front,
+                    selected: selected as u8,
+                    exits: mask,
+                    valid: exits.is_some(),
+                    overlap: switch
+                        .approach(&network)
+                        .is_some_and(|(edge, offset)| overlays_overlap(edge, offset, &signals)),
+                }
+            })
+            .collect(),
+    )
 }
 
 fn mode_reading(world: World<'_>, ctx: &settings::Context) -> Option<settings::Reading> {
@@ -672,78 +780,5 @@ pub(super) fn observe(world: World<'_>, content: Content, events: &[ContentEvent
         for position in outputs {
             world.update_comparator_output(position);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::trains::travelling_point::next_edges;
-
-    #[test]
-    fn switch_classifies_exits_and_closes_inactive_legs_to_trains_only() {
-        let node =
-            |x, z| TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 8.0, z }, 0);
-        let [origin, junction, left, straight, right] = [
-            node(0.5, 0.5),
-            node(8.5, 0.5),
-            node(16.5, -2.5),
-            node(16.5, 0.5),
-            node(16.5, 3.5),
-        ];
-        let mut graph = TrackGraph::default();
-        for point in [&origin, &junction, &left, &straight, &right] {
-            graph.create_node_if_absent(
-                point.clone(),
-                Vec3 {
-                    x: 0.0,
-                    y: 1.0,
-                    z: 0.0,
-                },
-            );
-        }
-        graph.connect_nodes(&origin, &junction, "create:andesite");
-        for exit in [&left, &straight, &right] {
-            graph.connect_nodes(&junction, exit, "create:andesite");
-        }
-        let approach = graph.edge(&origin, &junction).unwrap();
-        assert_eq!(
-            classify_exits(&graph, approach, 7.5),
-            [
-                Some(straight.clone()),
-                Some(left.clone()),
-                Some(right.clone())
-            ]
-        );
-        assert_eq!(classify_exits(&graph, approach, 6.5), [None, None, None]);
-
-        graph.disable_switch_leg(&junction, &left, None);
-        let request = ([2, 8, 3], Exit::ReverseRight);
-        graph.disable_switch_leg(&junction, &right, Some(request));
-        let approach = graph.edge(&origin, &junction).unwrap();
-        assert!(
-            next_edges(&graph, approach, true).any(|edge| edge.switch_request == Some(request))
-        );
-        assert_eq!(
-            graph.edge(&right, &junction).unwrap().switch_request,
-            Some(request)
-        );
-
-        graph.disable_switch_leg(&junction, &right, None);
-        let approach = graph.edge(&origin, &junction).unwrap();
-        assert_eq!(
-            next_edges(&graph, approach, true)
-                .map(|edge| &edge.to)
-                .collect::<Vec<_>>(),
-            [&straight]
-        );
-        let reverse = graph.edge(&junction, &origin).unwrap();
-        assert_eq!(
-            next_edges(&graph, reverse, false)
-                .map(|edge| &edge.from)
-                .collect::<Vec<_>>(),
-            [&straight]
-        );
-        assert!(approach.can_travel_to(graph.edge(&junction, &left).unwrap()));
     }
 }

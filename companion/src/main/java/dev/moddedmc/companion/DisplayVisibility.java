@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipFile;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
@@ -63,7 +64,18 @@ public record DisplayVisibility(Map<Identifier, Set<Identifier>> revealItems,
         return Map.copyOf(rules);
     }
 
+    private static long animationTicks;
+
+    public static boolean inWindow(int[] window) {
+        if (window.length != 3 || window[1] < 0 || window[1] >= window[2] || window[2] > window[0]) return true;
+        long phase = animationTicks % window[0];
+        return phase >= window[1] && phase < window[2];
+    }
+
     static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.level != null && !client.isPaused()) animationTicks++;
+        });
         PayloadTypeRegistry.clientboundPlay().register(Packet.TYPE, Packet.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE, Request.CODEC);
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> {
@@ -78,7 +90,10 @@ public record DisplayVisibility(Map<Identifier, Set<Identifier>> revealItems,
         }
     }
 
-    static void clear() { membership = new Membership(0, Map.of()); }
+    static void clear() {
+        animationTicks = 0;
+        membership = new Membership(0, Map.of());
+    }
 
     static void apply(byte[] bytes) {
         if (bytes.length == 0 || bytes.length > MAX_BYTES) return;

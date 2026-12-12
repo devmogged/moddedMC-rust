@@ -368,8 +368,7 @@ fn neighbor(pos: Pos, face: Face) -> Pos {
 }
 
 fn state_at(world: World<'_>, pos: Pos) -> Option<u32> {
-    let mut state = [abi::UNLOADED_STATE];
-    (world.read(&[pos], &mut state) && state[0] != abi::UNLOADED_STATE).then_some(state[0])
+    world.block_state(pos)
 }
 
 fn topology(host: &Host, world: World<'_>, pos: Pos) -> [Connection; 6] {
@@ -639,11 +638,7 @@ pub(crate) fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 
 fn capture_opening(host: &Host, world: World<'_>, pos: Pos, face: Face, time: i64) {
@@ -1437,17 +1432,24 @@ fn tick_one(host: &Host, world: World<'_>, pos: Pos, time: i64, visual: &mut Vis
     }
     let snapshot = world.entity_snapshot(pos)?;
     let pipe = PipeState::read(&snapshot.nbt)?;
+    let mut mutated = false;
     if pipe.overloaded(host.settings.max_items) {
         break_pipe(host, world, pos, &snapshot, &pipe, true, true);
-    } else {
+        mutated = true;
+    } else if !pipe.items.is_empty() {
         for index in (0..pipe.items.len()).rev() {
             settle_item(host, world, pos, index, time);
         }
+        mutated = true;
     }
-    if let Some(pipe) = world
-        .entity_snapshot(pos)
-        .and_then(|s| PipeState::read(&s.nbt))
-    {
+    let rendered = if mutated {
+        world
+            .entity_snapshot(pos)
+            .and_then(|s| PipeState::read(&s.nbt))
+    } else {
+        Some(pipe)
+    };
+    if let Some(pipe) = rendered {
         render(host, world, pos, &pipe, visual);
         render_flares(host, world, pos, topology, id == ENCASED, visual);
     }

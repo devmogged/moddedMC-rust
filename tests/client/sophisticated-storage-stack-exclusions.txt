@@ -1,0 +1,94 @@
+# Install the actual upgrade and deposit into the storage menu with the configured exclusion list.
+# Unrelated deposits and withdrawals must preserve both empty and filled bundles.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-stack-exclusions/stack.json sophisticated-storage/stack.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:barrel[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:stack_upgrade_tier_1
+client hotbar_select {"slot":0}
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1"}]
+expect Test passed
+cmd data merge block 0 149 0 {Items:[{Slot:4b,id:"minecraft:bundle",count:1},{Slot:5b,id:"minecraft:blue_bundle",count:1,components:{"minecraft:bundle_contents":[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{batch:19}}},{id:"minecraft:amethyst_shard",count:4}]}}]}
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond 64
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot 64
+cmd item replace entity TestClient hotbar.3 with minecraft:shulker_box 1
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond 1
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_ingot 1
+cmd item replace entity TestClient hotbar.6 with minecraft:shulker_box 1
+client-step 16 wait_ticks {"ticks":8}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:bundle"}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:blue_bundle"}
+client scroll {"slot":5,"amount":1}
+client-step 8 wait_ticks {"ticks":4}
+client scroll {"slot":5,"amount":1}
+client-step 16 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":65,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":66,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:shulker_box",count:1}]}
+expect Test passed
+client-step 16 slot_click {"slot":67,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":68,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":69,"button":0,"mode":"quick_move"}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:65},{Slot:2b,id:"minecraft:shulker_box",count:2},{Slot:3b,id:"minecraft:diamond",count:1},{Slot:4b,id:"minecraft:bundle",count:1},{Slot:5b,id:"minecraft:blue_bundle",count:1,components:{"minecraft:bundle_contents":[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{batch:19}}},{id:"minecraft:amethyst_shard",count:4}]}}]}
+expect Test passed
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:shulker_box"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client screenshot {"name":"storage-stack-exclusions"}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 32 wait_ticks {"ticks":24}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+cmd execute if data block 0 149 0 {Items:[{Slot:0b,id:"minecraft:diamond",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:65},{Slot:2b,id:"minecraft:shulker_box",count:2},{Slot:3b,id:"minecraft:diamond",count:1},{Slot:4b,id:"minecraft:bundle",count:1},{Slot:5b,id:"minecraft:blue_bundle",count:1,components:{"minecraft:bundle_contents":[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{batch:19}}},{id:"minecraft:amethyst_shard",count:4}]}}]}
+expect Test passed
+client-step 16 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:1}]
+expect Test passed
+cmd data get block 0 149 0 Items[{Slot:3b}]
+expect Found no elements matching
+client-step 16 slot_click {"slot":4,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bundle"}
+client-step 16 slot_click {"slot":3,"button":0}
+cmd execute if data block 0 149 0 Items[{Slot:3b,id:"minecraft:bundle",count:1}]
+expect Test passed
+client-step 16 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":5,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:bundle",count:1}] if data entity TestClient Inventory[{id:"minecraft:blue_bundle",count:1,components:{"minecraft:bundle_contents":[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{batch:19}}},{id:"minecraft:amethyst_shard",count:4}]}}]
+expect Test passed
+cmd data get block 0 149 0 Items[{id:"minecraft:bundle"}]
+expect Found no elements matching
+cmd data get block 0 149 0 Items[{id:"minecraft:blue_bundle"}]
+expect Found no elements matching
+client screenshot {"name":"storage-stack-exclusions-restart"}
+client assert_no_render_errors
+client disconnect
+stop

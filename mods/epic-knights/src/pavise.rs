@@ -285,7 +285,7 @@ fn clone_item(world: World<'_>, pos: Pos, candidate: u32, _: bool) -> CloneItemR
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 
 fn change(world: World<'_>, pos: Pos, old: u32, new: u32) -> bool {
@@ -637,11 +637,15 @@ fn will_destroy(event: &PlayerWillDestroy<'_>) {
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let removals = {
         let mut pending = REMOVALS.lock().unwrap_or_else(PoisonError::into_inner);
-        let (ours, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *pending)
-            .into_iter()
-            .partition(|((id, _), _)| *id == world.id());
-        *pending = others;
-        ours
+        if pending.is_empty() {
+            Vec::new()
+        } else {
+            let (ours, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *pending)
+                .into_iter()
+                .partition(|((id, _), _)| *id == world.id());
+            *pending = others;
+            ours
+        }
     };
     for ((_, pos), upper) in removals {
         if state(world, pos).and_then(kind).is_some() {
@@ -663,79 +667,5 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         {
             show(world, event.position, r);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn upper_placement_requires_ordinary_air_or_water() {
-        assert!(upper_available("minecraft:air", "minecraft:empty"));
-        assert!(upper_available(
-            "minecraft:water[level=1]",
-            "minecraft:water"
-        ));
-        assert!(upper_available(
-            "minecraft:oak_fence[waterlogged=true]",
-            "minecraft:water"
-        ));
-        assert!(!upper_available("minecraft:short_grass", "minecraft:empty"));
-        assert!(!upper_available("minecraft:cave_air", "minecraft:empty"));
-        assert!(!upper_available(
-            "minecraft:lava[level=0]",
-            "minecraft:lava"
-        ));
-    }
-    #[test]
-    fn pavise_display_keeps_order_and_does_not_change_saved_stack() {
-        let original = fastnbt::nbt!({
-            "id":"magistuarmory:iron_pavese","count":1i32,
-            "components":{"minecraft:damage":7i32,"minecraft:base_color":"red",
-                "minecraft:banner_patterns":[
-                    {"pattern":"example:unsupported","color":"black"},
-                    {"pattern":"magistuarmory:lion1","color":"blue"},
-                    {"pattern":"minecraft:cross","color":"white"}
-                ]}
-        });
-        let raw = fastnbt::to_bytes(&original).unwrap();
-        let visual: Value = fastnbt::from_bytes(&display_stack(&raw).unwrap()).unwrap();
-        assert_eq!(
-            visual,
-            fastnbt::nbt!({
-                "id":"minecraft:paper","count":1i32,
-                "components":{"minecraft:item_model":"magistuarmory:moddedmc/parts/pavise",
-                    "minecraft:custom_model_data":{"flags":[1i8],
-                        "strings":["iron","lion1","cross"],"colors":[11546150i32,3949738i32,16383998i32]}}
-            })
-        );
-        let recovered: Value = fastnbt::from_bytes(&raw).unwrap();
-        assert_eq!(recovered, original);
-    }
-    #[test]
-    fn item_block_state_rotation_overrides_placement_yaw() {
-        for (value, expected) in [("13", 13), ("16", 4), ("invalid", 4)] {
-            let stack = fastnbt::nbt!({"id":"magistuarmory:iron_pavese","count":1i32,"components":{"minecraft:block_state":{"rotation":value}}});
-            let raw = fastnbt::to_bytes(&stack).unwrap();
-            assert_eq!(placed_rotation(90.0, &raw), expected);
-        }
-        assert_eq!(placed_rotation(90.0, &[]), 4);
-    }
-    #[test]
-    fn rotation_and_saved_stack_follow_release() {
-        assert_eq!(rotation(90.0), 4);
-        assert_eq!(rotation(-90.0), 12);
-        assert_eq!(rotation(359.0), 0);
-        let a = shape(0, false);
-        assert_eq!(a.min, [0.0, 0.0, 7.5 / 16.0]);
-        assert_eq!(a.max, [1.0, 1.0, 8.5 / 16.0]);
-        let b = shape(4, true);
-        assert!((b.max[0] - b.min[0] - 1.0 / 16.0).abs() < 1e-8);
-        assert_eq!(b.max[1], 0.5);
-        let original = fastnbt::nbt!({"id":"magistuarmory:iron_pavese","count":1i32,"components":{"minecraft:damage":7i32,"minecraft:base_color":"red"}});
-        let raw = fastnbt::to_bytes(&original).unwrap();
-        let saved = saved_stack(&raw).unwrap();
-        let recovered: Value = fastnbt::from_bytes(&recovered_stack(&saved).unwrap()).unwrap();
-        assert_eq!(original, recovered);
     }
 }

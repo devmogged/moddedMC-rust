@@ -1,8 +1,9 @@
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS,
+    containers,
     content::{EntitySnapshot, World},
-    item_input::{self, Offer, OutputQuery, Take},
+    item_input::{self, HopperTransfer, Offer, OutputQuery, Take},
 };
 
 use crate::{
@@ -19,6 +20,9 @@ use crate::{
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let input = item_input::require()?;
+    input.require_hopper_transfer()?;
+    containers::require_ticking_mixed_item_transfer()?;
+    containers::require_guarded_item_debit()?;
     input.require_output()?;
     input.require_output_candidates()?;
     input.require_output_view()
@@ -41,15 +45,24 @@ pub(crate) fn register(
         .chain([controller::ID])
         .chain(storage_io::OUTPUTS)
         .collect::<Vec<_>>();
-    input.register(registry, &input_blocks, receive)?;
+    input.register(registry, &input_blocks, |offer| receive(offer, None))?;
+    // Opt both sides of native transfers into the serial checkpoint phase.
+    let mut endpoints = input_blocks.clone();
+    endpoints.push(storage_io::OUTPUT);
+    input.register_hopper_transfer(registry, &endpoints, transfer_hopper)?;
     input.register_outputs(
         registry,
         STORAGE
             .iter()
-            .map(|storage| (storage.id, storage.slots as u32))
+            .map(|storage| {
+                (
+                    storage.id,
+                    crate::upgrade_slots::configured_inventory(storage) as u32,
+                )
+            })
             .chain([(controller::ID, 1)])
             .chain(storage_io::OUTPUTS.map(|port| (port, 1))),
-        extract,
+        |take| extract(take, None),
     )?;
     input.register_output_candidates(registry, &output_blocks, candidates)?;
     let output_views: Vec<_> = STORAGE
@@ -79,7 +92,7 @@ fn plan_inventory(
     if crate::double_chests::is_double(state) || crate::packing::is_packed_bytes(entity) {
         return None;
     }
-    let inventory = Inventory::read(entity, storage.slots)?;
+    let inventory = Inventory::read_storage(entity, storage)?;
     // Compaction needs world recipe lookup and follow-up scheduling. Do not
     // silently omit those effects in a pure single-cell provider.
     if crate::stack_upgrades::installed(inventory.entity_data())
@@ -137,9 +150,38 @@ fn container(world: World<'_>, pos: Pos, state: u32) -> Option<Container> {
     (container.state_at(pos) == Some(state)).then_some(container)
 }
 
-fn receive(offer: Offer<'_>) -> u32 {
+fn transfer_hopper(request: HopperTransfer<'_>) -> bool {
+    if let Some(slot) = request.output_slot {
+        extract(
+            Take {
+                world: request.world,
+                position: request.position,
+                state: request.state,
+                face: request.face,
+                slot,
+                expected: Some(request.item),
+            },
+            Some(&request),
+        )
+        .is_some()
+    } else {
+        receive(
+            Offer {
+                world: request.world,
+                position: request.position,
+                state: request.state,
+                face: request.face,
+                stack: request.item,
+                simulate: false,
+            },
+            Some(&request),
+        ) == 1
+    }
+}
+
+fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     if is_routed(offer.state) {
-        return controller_insert(offer);
+        return controller_insert(offer, hopper);
     }
     let accept = || {
         let api = API.get()?;
@@ -161,13 +203,20 @@ fn receive(offer: Offer<'_>) -> u32 {
         let insertion = voiding::insert(&mut inventory, storage, offer.stack, limit)?;
         Some(
             offer.simulate
-                || persist_insert(offer.world, &container, inventory, insertion, offer.stack)?,
+                || persist_insert(
+                    offer.world,
+                    &container,
+                    inventory,
+                    insertion,
+                    offer.stack,
+                    hopper,
+                )?,
         )
     };
     u32::from(accept().unwrap_or(false))
 }
 
-fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8>> {
     let slot = usize::try_from(take.slot).ok()?;
     let (container, slot) = if is_routed(take.state) {
         controller_slot(take.world, take.position, take.state, slot)?
@@ -191,7 +240,7 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     };
     let item = inventory.take_one(slot, take.expected)?;
     if take.expected.is_some() {
-        if !persist(take.world, &container, inventory, slot)? {
+        if !persist(take.world, &container, inventory, slot, hopper, false)? {
             return None;
         }
         crate::compacting::schedule(take.world, retries);
@@ -331,7 +380,7 @@ fn controller_page(
     Some(base.min(MAX_SPARSE_ITEM_OUTPUT_SLOTS))
 }
 
-fn controller_insert(offer: Offer<'_>) -> u32 {
+fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     let insert = || {
         let stack: Compound = fastnbt::from_bytes(offer.stack).ok()?;
         let fastnbt::Value::String(id) = stack.get("id")? else {
@@ -382,7 +431,15 @@ fn controller_insert(offer: Offer<'_>) -> u32 {
             }
         }
         let (_, container, inventory, insertion) = best?;
-        persist_insert(offer.world, &container, inventory, insertion, offer.stack)?.then_some(())
+        persist_insert(
+            offer.world,
+            &container,
+            inventory,
+            insertion,
+            offer.stack,
+            hopper,
+        )?
+        .then_some(())
     };
     u32::from(insert().is_some())
 }
@@ -393,6 +450,7 @@ fn persist_insert(
     mut inventory: Inventory,
     insertion: Insertion,
     incoming: &[u8],
+    hopper: Option<&HopperTransfer<'_>>,
 ) -> Option<bool> {
     let refresh = match insertion {
         Insertion::Stored(_) => {
@@ -400,7 +458,14 @@ fn persist_insert(
         }
         Insertion::Voided => true,
     };
-    let saved = persist(world, container, inventory, insertion.slot())?;
+    let saved = persist(
+        world,
+        container,
+        inventory,
+        insertion.slot(),
+        hopper,
+        matches!(insertion, Insertion::Voided),
+    )?;
     if saved && refresh {
         crate::pages::schedule_refresh(world, container.position);
     }
@@ -412,9 +477,33 @@ fn persist(
     container: &Container,
     inventory: Inventory,
     slot: usize,
+    hopper: Option<&HopperTransfer<'_>>,
+    voided: bool,
 ) -> Option<bool> {
     persist_inventory(world, container, inventory, slot, |inventory| {
-        container.commit(world, inventory)
+        let Some(request) = hopper else {
+            return container.commit(world, inventory);
+        };
+        let api = if voided {
+            containers::require_guarded_item_debit()
+        } else {
+            containers::require_ticking_mixed_item_transfer()
+        };
+        container.commit_with(inventory, |cells| {
+            api.is_ok_and(|transfer| {
+                transfer.compare_at(
+                    world,
+                    request.hopper,
+                    containers::NO_FACE,
+                    request.hopper_slot,
+                    request.hopper_state,
+                    request.expected,
+                    request.item,
+                    request.output_slot.is_some(),
+                    cells,
+                )
+            })
+        })
     })
 }
 
@@ -427,19 +516,21 @@ pub(crate) fn persist_inventory(
 ) -> Option<bool> {
     let page = Page::containing(
         container.slots(),
-        container.storage.upgrade_slots,
+        crate::upgrade_slots::count(container.storage, inventory.entity_data()),
         !container.storage.is_limited(),
         slot,
     )?;
     let view = container.view(page);
     let stacks = view.menu_stacks(page, &inventory)?;
-    let before = if container.storage.is_limited() {
-        Some(view.menu_stacks(page, &container.inventory()?)?)
-    } else {
-        None
-    };
-    let recovery = before.as_deref().map_or(Recovery::Strict, Recovery::Before);
-    let ok = refresh_page(world, view, page, &stacks, recovery, || commit(inventory))?;
+    let before = view.menu_stacks(page, &container.inventory()?)?;
+    let ok = refresh_page(
+        world,
+        view,
+        page,
+        &stacks,
+        Recovery::Before(&before),
+        || commit(inventory),
+    )?;
     if ok {
         container.update_comparators(world);
         if container.storage.is_limited() {
@@ -458,9 +549,10 @@ pub(crate) fn persist_with(
     commit: impl FnOnce(&[u8]) -> bool,
 ) -> Option<bool> {
     let storage = storage(snapshot.state)?;
+    let upgrade_slots = crate::upgrade_slots::count(storage, inventory.entity_data());
     let page = Page::containing(
-        storage.slots,
-        storage.upgrade_slots,
+        inventory.capacity(),
+        upgrade_slots,
         !storage.is_limited(),
         slot,
     )?;
@@ -471,19 +563,23 @@ pub(crate) fn persist_with(
         page: page.index,
         reject_shulkers: storage.family == Family::Shulker,
         upgrade_start: page.item_count() as u8,
-        upgrade_slots: storage.upgrade_slots as u8,
+        upgrade_slots: upgrade_slots as u8,
+        primary_slots: inventory.capacity() as u8,
+        secondary_slots: 0,
         base_limit: crate::stack_upgrades::base_limit(storage, inventory.entity_data()),
     };
     let stacks = view.menu_stacks(page, &inventory)?;
     let saved = inventory.encode()?;
     // Refresh the live menu under the same lock used for player clicks.
-    let before = if storage.is_limited() {
-        Some(view.menu_stacks(page, &Inventory::read(&snapshot.nbt, storage.slots)?)?)
-    } else {
-        None
-    };
-    let recovery = before.as_deref().map_or(Recovery::Strict, Recovery::Before);
-    let ok = refresh_page(world, view, page, &stacks, recovery, || commit(&saved))?;
+    let before = view.menu_stacks(page, &Inventory::read_storage(&snapshot.nbt, storage)?)?;
+    let ok = refresh_page(
+        world,
+        view,
+        page,
+        &stacks,
+        Recovery::Before(&before),
+        || commit(&saved),
+    )?;
     if ok {
         world.update_comparator_output(pos);
         if storage.is_limited() {
@@ -495,7 +591,6 @@ pub(crate) fn persist_with(
 
 #[derive(Clone, Copy)]
 pub(crate) enum Recovery<'a> {
-    Strict,
     Before(&'a [Option<Vec<u8>>]),
     Refresh,
 }
@@ -510,40 +605,26 @@ pub(crate) fn refresh_page(
 ) -> Option<bool> {
     let (api, &menu) = (API.get()?, MENU.get()?);
     let access = view.access(page);
-    Some(if view.upgrade_slots != 0 {
-        let limits = view.limits(page);
-        match recovery {
-            Recovery::Strict => api.menus.mutate_wide(
-                world,
-                menu,
-                view.menu_id(),
-                &access,
-                stacks,
-                &limits,
-                persist,
-            ),
-            Recovery::Before(before) => api.menus.mutate_wide_recovery(
-                world,
-                menu,
-                view.menu_id(),
-                &access,
-                before,
-                stacks,
-                &limits,
-                persist,
-            ),
-            Recovery::Refresh => api.menus.refresh_wide_recovery(
-                world,
-                menu,
-                view.menu_id(),
-                &access,
-                stacks,
-                &limits,
-                persist,
-            ),
-        }
-    } else {
-        api.menus
-            .mutate(world, menu, view.menu_id(), &access, stacks, persist)
+    let limits = view.limits(page);
+    Some(match recovery {
+        Recovery::Before(before) => api.menus.mutate_wide_recovery(
+            world,
+            menu,
+            view.menu_id(),
+            &access,
+            before,
+            stacks,
+            &limits,
+            persist,
+        ),
+        Recovery::Refresh => api.menus.refresh_wide_recovery(
+            world,
+            menu,
+            view.menu_id(),
+            &access,
+            stacks,
+            &limits,
+            persist,
+        ),
     })
 }

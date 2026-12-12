@@ -5,90 +5,11 @@ use crate::{
     entities::Entity,
 };
 
-#[derive(Clone, Copy)]
-pub struct PlayerPairSlots(&'static abi::PlayerPairSlotsV1);
-
-pub fn require_player_pair_slots() -> Result<PlayerPairSlots, InterfaceUnavailable> {
-    // SAFETY: this is the published table for the named interface.
-    unsafe { crate::require_interface(abi::PLAYER_PAIR_SLOTS, 1) }.map(PlayerPairSlots)
-}
-
-impl PlayerPairSlots {
-    /// Commit one exact saved-slot replacement for each of two players in the same world.
-    pub fn compare(
-        self,
-        world: World<'_>,
-        first: Entity<'_>,
-        first_edit: SlotEdit<'_>,
-        second: Entity<'_>,
-        second_edit: SlotEdit<'_>,
-    ) -> bool {
-        let raw = |edit: SlotEdit<'_>| abi::PlayerSlotEdit {
-            slot: edit.slot,
-            expected: abi::Str::new(edit.expected),
-            replacement: abi::Str::new(edit.replacement),
-        };
-        // SAFETY: the exact slots and entity handles are borrowed through this call.
-        unsafe {
-            (self.0.compare)(
-                world.raw(),
-                first.raw(),
-                &raw(first_edit),
-                second.raw(),
-                &raw(second_edit),
-            )
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct CrossWorldPlayerPairSlots(&'static abi::CrossWorldPlayerPairSlotsV1);
-
-pub fn require_cross_world_player_pair_slots()
--> Result<CrossWorldPlayerPairSlots, InterfaceUnavailable> {
-    // SAFETY: this is the published table for the named interface.
-    unsafe { crate::require_interface(abi::CROSS_WORLD_PLAYER_PAIR_SLOTS, 1) }
-        .map(CrossWorldPlayerPairSlots)
-}
-
-impl CrossWorldPlayerPairSlots {
-    /// Commit two exact main-inventory/offhand replacements atomically, even
-    /// when the live players occupy different loaded dimensions of one save.
-    pub fn compare(
-        self,
-        first_world: World<'_>,
-        first: Entity<'_>,
-        first_edit: SlotEdit<'_>,
-        second_world: World<'_>,
-        second: Entity<'_>,
-        second_edit: SlotEdit<'_>,
-    ) -> bool {
-        let raw = |edit: SlotEdit<'_>| abi::PlayerSlotEdit {
-            slot: edit.slot,
-            expected: abi::Str::new(edit.expected),
-            replacement: abi::Str::new(edit.replacement),
-        };
-        // SAFETY: both world and entity handles and exact slot images are borrowed.
-        unsafe {
-            (self.0.compare)(
-                first_world.raw(),
-                first.raw(),
-                &raw(first_edit),
-                second_world.raw(),
-                second.raw(),
-                &raw(second_edit),
-            )
-        }
-    }
-}
-
 pub type Pickup = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]) -> bool;
-pub type JournaledPickup = fn(World<'_>, Entity<'_>, &[u8]) -> Option<crate::saved_data::Key>;
 pub type BlockPick = fn(World<'_>, Entity<'_>, &[u8]) -> bool;
 pub type JournaledBlockPick =
     for<'a> fn(World<'a>, Entity<'a>, &'a [u8], BlockPickTransaction<'a>) -> bool;
 static PICKUP: std::sync::OnceLock<Pickup> = std::sync::OnceLock::new();
-static JOURNALED_PICKUP: std::sync::OnceLock<JournaledPickup> = std::sync::OnceLock::new();
 static BLOCK_PICK: std::sync::OnceLock<BlockPick> = std::sync::OnceLock::new();
 static JOURNALED_BLOCK_PICK: std::sync::OnceLock<JournaledBlockPick> = std::sync::OnceLock::new();
 
@@ -127,66 +48,6 @@ impl BlockPickTransaction<'_> {
             unsafe { (self.commit)(self.context, raw) }
         })
     }
-}
-
-#[derive(Clone, Copy)]
-pub struct JournaledPickupHooks(InterfacePrefix<abi::ItemTransferHooksV1Journaled>);
-
-pub fn require_journaled_pickup_hooks() -> Result<JournaledPickupHooks, InterfaceUnavailable> {
-    crate::content::require()?;
-    crate::entities::require()?;
-    // SAFETY: require the published journaled pickup prefix, before block pick.
-    unsafe {
-        InterfacePrefix::require(
-            abi::ITEM_TRANSFER_HOOKS,
-            1,
-            std::mem::offset_of!(abi::ItemTransferHooksV1Journaled, on_block_pick_journaled),
-        )
-    }
-    .map(JournaledPickupHooks)
-}
-
-impl JournaledPickupHooks {
-    /// Register a read-only proposal. Return an initialized, durably saved
-    /// stack key (empty bytes for an empty slot) or decline with None.
-    /// The host owns both the debit and credit. Never write either separately.
-    pub fn on_pickup(
-        self,
-        reg: &mut crate::Registry<'_>,
-        callback: JournaledPickup,
-    ) -> Result<(), crate::RegistrationError> {
-        if !std::ptr::fn_addr_eq(*JOURNALED_PICKUP.get_or_init(|| callback), callback) {
-            return Err(crate::RegistrationError::InvalidDefinition);
-        }
-        let Some(table) = self.0.upto(std::mem::offset_of!(
-            abi::ItemTransferHooksV1Journaled,
-            on_journaled_pickup
-        )) else {
-            return Err(crate::RegistrationError::InvalidDefinition);
-        };
-        // SAFETY: the checked prefix includes the pickup pointer; registration is live.
-        crate::RegistrationError::from_code(unsafe {
-            ((&raw const (*table).on_journaled_pickup).read())(reg.reg, journaled_pickup)
-        })
-    }
-}
-
-unsafe extern "C" fn journaled_pickup(
-    world: abi::WorldRef,
-    player: abi::EntityRef,
-    stack: abi::Str,
-) -> u64 {
-    crate::guard("journaled item pickup proposal", 0, || {
-        let (Some(world), Some(player), Some(callback)) = (
-            World::borrowed(world),
-            Entity::borrowed(player),
-            JOURNALED_PICKUP.get(),
-        ) else {
-            return 0;
-        };
-        // SAFETY: stack bytes are borrowed for the callback.
-        callback(world, player, unsafe { stack.bytes() }).map_or(0, |key| key.0)
-    })
 }
 
 #[derive(Clone, Copy)]
@@ -317,55 +178,6 @@ impl ArchivePlacementTransfers {
 pub struct PlayerCustody(&'static abi::ArchiveItemTransferV3);
 
 #[derive(Clone, Copy)]
-pub struct MagnetTransfers(&'static abi::ArchiveItemTransferV4);
-
-#[derive(Clone, Copy)]
-pub struct LevelTransfers(ArchiveLevelTransfers);
-
-pub fn require_level_transfers() -> Result<LevelTransfers, InterfaceUnavailable> {
-    require_archive_level_transfers().map(LevelTransfers)
-}
-
-impl LevelTransfers {
-    /// Settle exact slots, the mod archive and the level cost in one journaled
-    /// transfer. Creative can spend down to zero. Zero levels leaves XP alone.
-    pub fn compare(
-        self,
-        world: World<'_>,
-        player: Entity<'_>,
-        edit: ArchiveEdit<'_>,
-        levels: u32,
-    ) -> bool {
-        i32::try_from(levels).is_ok_and(|levels| self.0.compare(world, player, edit, None, levels))
-    }
-}
-
-pub fn require_magnet_transfers() -> Result<MagnetTransfers, InterfaceUnavailable> {
-    // SAFETY: the entire published v4 table is required.
-    unsafe { crate::require_interface(abi::ARCHIVE_ITEM_TRANSFER, 4) }.map(MagnetTransfers)
-}
-
-impl MagnetTransfers {
-    /// Journal an archive transfer with optional admission of a finite pickup delay.
-    /// Never admits a never-pickup item. The caller must respect thrower-specific
-    /// pickup restrictions before opting in.
-    pub fn compare(
-        self,
-        world: World<'_>,
-        player: Entity<'_>,
-        edit: ArchiveEdit<'_>,
-        allow_finite_delay: bool,
-    ) -> bool {
-        with_raw_archive(edit, |raw| {
-            // SAFETY: the request and every borrowed descriptor are live for the call.
-            unsafe {
-                (self.0.compare_with_delay)(world.raw(), player.raw(), raw, allow_finite_delay)
-            }
-        })
-    }
-}
-
-#[derive(Clone, Copy)]
 pub struct ArchiveLevelTransfers(&'static abi::ArchiveItemTransferV6);
 
 pub fn require_archive_level_transfers() -> Result<ArchiveLevelTransfers, InterfaceUnavailable> {
@@ -438,9 +250,6 @@ impl ArchiveLevelTransfers {
 }
 
 #[derive(Clone, Copy)]
-pub struct ItemCustodyAudit(&'static abi::ItemCustodyAuditV1);
-
-#[derive(Clone, Copy)]
 pub struct ExternalItemCustodyAudit(&'static abi::ItemCustodyAuditV2);
 
 pub fn require_external_item_custody_audit()
@@ -467,32 +276,6 @@ impl ExternalItemCustodyAudit {
                 custody_conflict::<F>,
             )
         }
-    }
-}
-
-pub fn require_item_custody_audit() -> Result<ItemCustodyAudit, InterfaceUnavailable> {
-    // SAFETY: this is the complete published v1 table.
-    unsafe { crate::require_interface(abi::ITEM_CUSTODY_AUDIT, 1) }.map(ItemCustodyAudit)
-}
-
-impl ItemCustodyAudit {
-    /// Reserve for explicit recovery operations. The predicate only inspects borrowed stack NBT.
-    pub fn clear(self, world: World<'_>, conflicts: impl FnMut(&[u8]) -> bool) -> bool {
-        fn call<F: FnMut(&[u8]) -> bool>(
-            audit: ItemCustodyAudit,
-            world: World<'_>,
-            mut conflicts: F,
-        ) -> bool {
-            // SAFETY: the host borrows the predicate and world until return.
-            unsafe {
-                (audit.0.clear)(
-                    world.raw(),
-                    (&raw mut conflicts).cast(),
-                    custody_conflict::<F>,
-                )
-            }
-        }
-        call(self, world, conflicts)
     }
 }
 
@@ -734,53 +517,6 @@ fn with_raw_archive(
         item: item.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
     };
     call(&raw)
-}
-
-#[cfg(test)]
-mod archive_cell_layout {
-    #[test]
-    fn v2_preserves_the_complete_v1_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV2, compare_cell),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV1>(),
-        );
-    }
-
-    #[test]
-    fn v3_preserves_the_complete_v2_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV3, foreign_player_clear),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV2>(),
-        );
-    }
-
-    #[test]
-    fn v5_preserves_the_complete_v4_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV5, compare_placement),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV4>(),
-        );
-    }
-
-    #[test]
-    fn v6_preserves_the_placement_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV6, compare_levels),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV5>()
-        );
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV6, compare_points),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV5>() + std::mem::size_of::<usize>()
-        );
-    }
-
-    #[test]
-    fn v4_preserves_the_complete_v3_table() {
-        assert_eq!(
-            std::mem::offset_of!(crate::abi::ArchiveItemTransferV4, compare_with_delay),
-            std::mem::size_of::<crate::abi::ArchiveItemTransferV3>(),
-        );
-    }
 }
 
 impl TransferHooks {

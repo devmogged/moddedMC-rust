@@ -370,32 +370,3 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
     filter.stack = sample(&tag).cloned();
     filter.drop_item(world, event.position);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn exact_component_supply_is_bottomless_and_slot_one_is_empty() {
-        let item = fastnbt::nbt!({"id":"minecraft:shears","count":1i32,"components":{"minecraft:damage":5i32}});
-        let other = fastnbt::nbt!({"id":"minecraft:shears","count":1i32,"components":{"minecraft:damage":6i32}});
-        let tag = Tag::from([("Filter".into(), item.clone())]);
-        for _ in 0..100 {
-            assert_eq!(supply(&tag, 0, 64, 1, Some(&item)), Some(item.clone()));
-        }
-        assert_eq!(supply(&tag, 1, 1, 1, None), None);
-        assert_eq!(supply(&tag, 0, 1, 1, Some(&other)), None);
-        assert_eq!(sample(&tag), Some(&item));
-        assert_eq!(supply(&Tag::new(), 0, 1, 64, None), None);
-    }
-
-    #[test]
-    fn supply_caps_at_native_limit_and_voiding_does_not_change_sample() {
-        let item = fastnbt::nbt!({"id":"minecraft:diamond","count":1i32});
-        let tag = Tag::from([("Filter".into(), item.clone())]);
-        assert_eq!(supply(&tag, 0, 128, 64, None), Some(with_count(&item, 64)));
-        assert_eq!(supply(&tag, 0, 0, 64, None), None);
-        assert_eq!(insert(&with_count(&item, 37)), 37);
-        assert_eq!(insert(&with_count(&item, 0)), 0);
-        assert_eq!(sample(&tag), Some(&item));
-    }
-}

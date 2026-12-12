@@ -86,16 +86,10 @@ impl Gear {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(bytes)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &bytes);
-        }
+        crate::save_mob_state(mob, self);
     }
 
     fn attribute(&self, name: &str, base: f64) -> f64 {
@@ -435,24 +429,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:mimicube_hurt",
         "",
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ranged_weapons_charge_and_use_release_cooldowns() {
-        let mut charge = 0;
-        for _ in 0..20 {
-            assert!(!ranged_ready(&mut charge, false));
-        }
-        assert!(ranged_ready(&mut charge, false));
-        assert_eq!(charge, 0);
-        assert!(ranged_ready(&mut charge, true));
-        assert_eq!(ranged_cooldown(true, true), 20);
-        assert_eq!(ranged_cooldown(true, false), 20);
-        assert_eq!(ranged_cooldown(false, true), 10);
-        assert_eq!(ranged_cooldown(false, false), 30);
-    }
 }

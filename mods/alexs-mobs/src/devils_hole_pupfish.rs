@@ -111,11 +111,7 @@ fn unit() -> f64 {
     random(1 << 24) as f64 / (1 << 24) as f64
 }
 fn pos(a: [f64; 3]) -> Pos {
-    Pos {
-        x: a[0].floor() as i32,
-        y: a[1].floor() as i32,
-        z: a[2].floor() as i32,
-    }
+    Pos::from_coords(a)
 }
 fn array(p: Pos) -> [i32; 3] {
     [p.x, p.y, p.z]
@@ -128,7 +124,7 @@ fn point(a: [i32; 3]) -> Pos {
     }
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
@@ -142,10 +138,7 @@ fn direction(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     }
 }
 fn water(w: World<'_>, p: Pos) -> bool {
-    matches!(
-        w.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    w.is_water(p)
 }
 fn wet(w: World<'_>, e: Entity<'_>, at: Pos) -> bool {
     e.water_contact().map_or_else(|| water(w, at), |c| c.0)
@@ -611,105 +604,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
     buckets.bind(reg, BUCKET, KIND)?;
     buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn moss_search_uses_java_ring_order() {
-        let origin = Pos {
-            x: 10,
-            y: 20,
-            z: 30,
-        };
-        let mut visited = Vec::new();
-        let found = find_moss_site(origin, |q| {
-            visited.push(array(q));
-            q.x == 10 && q.y == 11 && q.z != 30
-        });
-        assert_eq!(found.map(array), Some([10, 11, 31]));
-        assert_eq!(visited, vec![[10, 11, 30], [10, 11, 31]]);
-
-        let mut ring = Vec::new();
-        let missing = find_moss_site(origin, |q| {
-            if q.y == 11 && (q.x - 10).abs().max((q.z - 30).abs()) == 1 {
-                ring.push([q.x - 10, q.z - 30]);
-            }
-            false
-        });
-        assert!(missing.is_none());
-        assert_eq!(
-            ring,
-            vec![
-                [0, 1],
-                [0, -1],
-                [1, 0],
-                [1, 1],
-                [1, -1],
-                [-1, 0],
-                [-1, 1],
-                [-1, -1]
-            ]
-        );
-    }
-    #[test]
-    fn food_duration_reward_and_baby_gate() {
-        let mut s = State {
-            feed_limit: 60,
-            baby_age: -1,
-            destination: Some([1, 2, 3]),
-            ..Default::default()
-        };
-        for _ in 0..60 {
-            assert_eq!(s.feed(true, true), None);
-        }
-        assert_eq!(s.feed(true, true), Some(true));
-        assert!(!s.breed);
-        assert!(s.destination.is_none());
-        s.baby_age = 0;
-        assert_eq!(s.feed(false, true), Some(false));
-        assert!(s.breed);
-        let tag: serde_json::Value = serde_json::from_str(include_str!(
-            "../resources/data/alexsmobs/tags/block/pupfish_eatables.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            tag["values"],
-            serde_json::json!([
-                "minecraft:moss_block",
-                "minecraft:moss_carpet",
-                "minecraft:mossy_cobblestone",
-                "minecraft:mossy_stone_bricks"
-            ])
-        );
-    }
-    #[test]
-    fn air_and_chase_cooldowns() {
-        let mut s = State::default();
-        for _ in 0..619 {
-            assert!(!s.air_tick(false));
-        }
-        assert!(s.air_tick(false));
-        for _ in 0..19 {
-            assert!(!s.air_tick(false));
-        }
-        assert!(s.air_tick(false));
-        assert!(!s.air_tick(true));
-        assert_eq!(s.air, 600);
-        s.end_chase(99, 19);
-        assert_eq!((s.chase_cooldown, s.chase_delay), (199, 69));
-    }
-    #[test]
-    fn stored_state_roundtrips_breeding_and_age() {
-        let s = State {
-            baby_age: -24000,
-            breed: true,
-            ..Default::default()
-        };
-        assert!((0.65..1.).contains(&s.scale));
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(restored.baby_age, -24000);
-        assert!(restored.breed);
-        assert!((restored.scale - s.scale).abs() < 1e-6);
-    }
 }

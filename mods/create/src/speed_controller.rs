@@ -151,7 +151,7 @@ pub(crate) fn is_pair(wheel_pos: Pos, wheel: Kind, pos: Pos, controller: Kind) -
 }
 
 pub(crate) fn award_running(world: World<'_>, kinetics: &mut crate::kinetics::Kinetics) {
-    for pos in kinetics.positions(|kind| matches!(kind, Kind::SpeedController(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::SpeedController) {
         if matches!(
             kinetics.kind(offset(pos, FACES[1])),
             Some(Kind::Large(0 | 2))

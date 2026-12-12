@@ -134,7 +134,7 @@ fn sound(world: World<'_>, pos: Pos, id: &str, volume: f32, pitch: f32) {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
+    pos.center()
 }
 
 fn eligible(entity: Entity<'_>) -> bool {
@@ -306,7 +306,14 @@ impl ScheduledBlock for AxeTicks {
             if age % 30 == 0 {
                 sound(world, pos, AXE_SWING, 1.0, 0.7);
             }
-            for id in entities.entities_matching(world, min, max, -1, 0) {
+            for id in entities.entities_matching(
+                world,
+                min,
+                max,
+                -1,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            ) {
                 entities.with_entity(world, id, |entity| {
                     if eligible(entity) && entity.hurt(CUT, 13.0) {
                         sound(world, pos, AXE_HIT, 3.0, 1.0);

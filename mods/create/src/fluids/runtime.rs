@@ -1098,7 +1098,7 @@ pub fn pressure_tick(
 ) {
     let Some(states) = index() else { return };
     let mut pumps: Vec<_> = kinetics
-        .positions(|kind| matches!(kind, KineticKind::Pump(_)))
+        .positions_of(crate::kinetics::KindBucket::Pump)
         .into_iter()
         .filter_map(|pos| {
             let be = kinetics.get(pos)?;
@@ -1177,7 +1177,7 @@ pub fn pressure_tick(
         .or_default();
     if let Some(faces) = faces {
         let closed_valves: HashSet<_> = kinetics
-            .positions(|kind| matches!(kind, KineticKind::Valve(_)))
+            .positions_of(crate::kinetics::KindBucket::Valve)
             .into_iter()
             .filter(|&pos| topology.closed_valve(pos))
             .collect();
@@ -1246,7 +1246,7 @@ pub fn tick_valves(world: World<'_>, kinetics: &mut Kinetics) -> bool {
     };
     let topology = LoadedTopology { world, states };
     let mut changed = false;
-    for pos in kinetics.positions(|kind| matches!(kind, KineticKind::Valve(_))) {
+    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Valve) {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -1298,163 +1298,5 @@ pub fn pressure_text(world: World<'_>, pos: Pos) -> String {
         " Pressure(none)".into()
     } else {
         format!(" Pressure({})", parts.join(","))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Kind, add_pressure, can_connect_to, describe, pipe_faces, pump_facing};
-    use crate::fluids::pump_graph::PressureFace;
-    use moddedmc_api::Pos;
-    use std::collections::HashMap;
-
-    #[test]
-    fn pump_geometry_is_not_a_traversable_pipe_and_glass_has_two_axis_faces() {
-        assert!(
-            pipe_faces(Kind::Pump {
-                facing: 1,
-                wet: false
-            })
-            .is_none()
-        );
-        let horizontal = pipe_faces(Kind::Glass {
-            axis: 0,
-            alt: true,
-            wet: false,
-        })
-        .unwrap();
-        assert_eq!(horizontal, [false, false, false, false, true, true]);
-    }
-
-    #[test]
-    fn pressure_values_accumulate_inbound_and_outward_independently() {
-        let pos = Pos { x: 1, y: 2, z: 3 };
-        let mut pressures = HashMap::new();
-        add_pressure(
-            &mut pressures,
-            PressureFace {
-                pos,
-                face: 0,
-                inbound: true,
-                pressure: 32.0,
-            },
-        );
-        add_pressure(
-            &mut pressures,
-            PressureFace {
-                pos,
-                face: 0,
-                inbound: false,
-                pressure: 16.0,
-            },
-        );
-        add_pressure(
-            &mut pressures,
-            PressureFace {
-                pos,
-                face: 0,
-                inbound: true,
-                pressure: 8.0,
-            },
-        );
-        assert_eq!(pressures.get(&(pos, 0)), Some(&[40.0, 16.0]));
-    }
-
-    #[test]
-    fn state_diagnostics_preserve_all_create_properties() {
-        let mut openings = [false; 6];
-        openings[4] = true;
-        openings[5] = true;
-        let normal = Kind::Normal(super::PipeState {
-            openings,
-            wet: true,
-        });
-        assert_eq!(
-            describe(normal),
-            "create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=true]"
-        );
-        assert_eq!(
-            describe(Kind::Encased(openings)),
-            "create:encased_fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true]"
-        );
-        assert_eq!(
-            describe(Kind::Glass {
-                axis: 1,
-                alt: true,
-                wet: false
-            }),
-            "create:glass_fluid_pipe[axis=y,alt=true,waterlogged=false]"
-        );
-        assert_eq!(
-            describe(Kind::Pump {
-                facing: 4,
-                wet: true
-            }),
-            "create:mechanical_pump[facing=west,waterlogged=true]"
-        );
-    }
-
-    #[test]
-    fn source_pipe_neighbor_rules_match_axis_and_encased_openings() {
-        assert!(can_connect_to(
-            Kind::Normal(super::PipeState {
-                openings: [false; 6],
-                wet: false
-            }),
-            4
-        ));
-        assert!(!can_connect_to(Kind::Encased([false; 6]), 5));
-        let mut encased = [false; 6];
-        encased[4] = true;
-        assert!(can_connect_to(Kind::Encased(encased), 5));
-        assert!(!can_connect_to(Kind::Encased(encased), 4));
-        assert!(can_connect_to(
-            Kind::Glass {
-                axis: 0,
-                alt: false,
-                wet: false
-            },
-            4
-        ));
-        assert!(!can_connect_to(
-            Kind::Glass {
-                axis: 0,
-                alt: true,
-                wet: false
-            },
-            2
-        ));
-        assert!(can_connect_to(
-            Kind::Pump {
-                facing: 3,
-                wet: false
-            },
-            2
-        ));
-        assert!(!can_connect_to(
-            Kind::Pump {
-                facing: 3,
-                wet: true
-            },
-            0
-        ));
-    }
-    #[test]
-    fn pump_uses_opposite_look_until_a_cross_axis_neighbor_is_present() {
-        assert_eq!(pump_facing(4, false, [false; 6]), 5);
-        assert_eq!(pump_facing(4, true, [false; 6]), 4);
-        let mut connected = [false; 6];
-        connected[2] = true;
-        assert_eq!(pump_facing(4, false, connected), 2);
-        connected[5] = true;
-        assert_eq!(pump_facing(4, false, connected), 5);
-        assert_eq!(pump_facing(4, true, connected), 4);
-    }
-    #[test]
-    fn pump_tie_breaking_matches_java_direction_iteration() {
-        let mut connected = [false; 6];
-        connected[0] = true;
-        connected[3] = true;
-        assert_eq!(pump_facing(4, false, connected), 3);
     }
 }

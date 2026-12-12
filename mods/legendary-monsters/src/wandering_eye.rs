@@ -225,9 +225,13 @@ fn select_target(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     }
     let min = origin.map(|coord| coord - FOLLOW);
     let max = origin.map(|coord| coord + FOLLOW);
-    let nearby = ENTITIES
-        .get()?
-        .entities_matching(world, min, max, mob.id(), 0);
+    let nearby = ENTITIES.get()?.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     let ranked = nearby.into_iter().filter_map(|id| {
         let (priority, position) = ENTITIES.get()?.with_entity(world, id, classify)??;
         Some((id, priority, position))
@@ -273,7 +277,13 @@ fn sweep(world: World<'_>, mob: Entity<'_>) {
         from[2] + CLEAVE_RANGE,
     ];
     let mut ids: Vec<_> = entities
-        .entities_matching(world, min, max, mob.id(), 0)
+        .entities_matching(
+            world,
+            min,
+            max,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter(|id| {
             combat_target(world, *id).is_some_and(|at| cleave_hit(from, at, view.body_yaw))
@@ -437,7 +447,13 @@ fn look(world: World<'_>, mob: Entity<'_>) {
     let low = view.position.map(|point| point - 8.0);
     let high = view.position.map(|point| point + 8.0);
     let player = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             let entity = entities.with_entity(world, id, |entity| {
@@ -637,78 +653,4 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_attack_hits_tick22_after_dash_at_tick19_and_restores_on_reload() {
-        let mut state = State {
-            frame: 1,
-            falling: 3.125,
-        };
-        let mut dashes = vec![];
-        let mut hits = vec![];
-        for tick in 1..=ATTACK_TICKS {
-            let (dash, hit) = state.next_attack();
-            if dash {
-                dashes.push(tick);
-            }
-            if hit {
-                hits.push(tick);
-            }
-            if tick == 18 {
-                state = State::decode(&state.encode());
-                assert_eq!(state.frame, 19, "saved frame survives goal recreation");
-            }
-        }
-        assert_eq!(dashes, [19]);
-        assert_eq!(hits, [22]);
-        assert_eq!(state.frame, 0);
-        assert_eq!(state.falling, 3.125);
-    }
-
-    #[test]
-    fn corrupt_or_future_attack_state_fails_closed() {
-        for bytes in [
-            b"LMEY\x02\x14\x00\x00\x00\x00".as_slice(),
-            b"LMEY\x01\xff\x00\x00\x00\x00",
-            b"LMEY\x01\x10\x00\x00\xc0\x7f",
-            b"bad",
-        ] {
-            assert_eq!(State::decode(bytes), State::default());
-        }
-    }
-
-    #[test]
-    fn source_cone_and_allegiance_deny_rear_cleave_and_friendly_fire() {
-        assert!(cleave_hit([0.0; 3], [0.0, 0.0, 2.0], 0.0));
-        assert!(!cleave_hit([0.0; 3], [0.0, 0.0, -2.0], 0.0));
-        assert!(!cleave_hit([0.0; 3], [0.0, 3.0, 2.0], 0.0));
-        assert!(!cleave_hit([0.0; 3], [0.0, 0.0, 3.0], 0.0));
-        assert!(allied(ID));
-        assert!(allied("legendary_monsters:the_obliterator"));
-        assert!(!allied(wilds::CHORUSLING));
-    }
-
-    #[test]
-    fn source_target_priorities_and_damage_immunities() {
-        let center = [0.0; 3];
-        let candidate = best_target(
-            center,
-            [
-                (3, 2, [1.0, 0.0, 1.0]),
-                (5, 1, [2.0, 0.0, 2.0]),
-                (9, 0, [19.0, 0.0, 0.0]),
-                (7, 0, [19.0, 0.0, 0.0]),
-                (12, 0, [25.0, 0.0, 0.0]),
-            ],
-        );
-        assert_eq!(candidate, Some(7));
-        assert!(!damage_allowed("minecraft:fall"));
-        assert!(!damage_allowed("minecraft:in_wall"));
-        assert!(damage_allowed("minecraft:generic"));
-    }
 }

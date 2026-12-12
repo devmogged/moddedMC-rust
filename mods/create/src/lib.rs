@@ -54,7 +54,7 @@ mod arm_display;
 mod attribute_filter;
 mod basin;
 mod basin_heat;
-pub mod basin_inventory;
+mod basin_inventory;
 mod bearing;
 mod belt;
 mod belt_casing;
@@ -118,7 +118,7 @@ mod wireless_inputs;
 mod addon_polishing;
 mod addon_recipe_conversion;
 mod backtank;
-pub mod fluids;
+mod fluids;
 mod flywheel;
 mod gantry;
 mod glue;
@@ -307,6 +307,8 @@ impl Mod for Create {
         content.require_extension(WorldExtension::Destroy)?;
         content.require_extension(WorldExtension::FaceSturdy)?;
         content.require_extension(WorldExtension::CollisionShape)?;
+        content.require_extension(WorldExtension::Outline)?;
+        content.require_state_shapes()?;
         content.require_extension(WorldExtension::MovementProperties)?;
         content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::FluidId)?;
@@ -365,6 +367,8 @@ impl Mod for Create {
         let _ = INTERACTION.set(interaction);
         let effects = effects::require()?;
         effects.require_entity_sound()?;
+        effects.require_block_hit_sound()?;
+        let _ = drill::BREAK_PROGRESS.set(moddedmc_api::block_break_progress::require()?);
         effects.require_entity_audio()?;
         effects.require_block_explosion()?;
         effects.require_item_stack_particles()?;
@@ -384,6 +388,7 @@ impl Mod for Create {
         let _ = DISPLAYS.set(stacks::require_displays()?);
         display_model::start()?;
         deployer::start_display_alternatives();
+        deployer::require()?;
         belt_inventory::start()?;
         let _ = BLOCK_DISPLAYS.set(block_displays::require()?);
         let _ = CONTAINERS.set(containers::require()?);
@@ -699,7 +704,9 @@ impl Mod for Create {
         interaction.on_pre_use_living(registry, logistics_stock::use_seated_keeper)?;
         interaction.on_block_attack_start(registry, clipboard::attack_start)?;
         interaction.on_pre_use_ray(registry, |context| {
-            logistics_chain::pre_use_ray(context) || trains::portable::pre_use_ray(context)
+            logistics_chain::pre_use_ray(context)
+                || trains::relocation::pre_use_ray(context)
+                || trains::portable::pre_use_ray(context)
         })?;
         interaction.on_item_use(registry, item_use)?;
         sandpaper::register(registry)?;
@@ -2478,7 +2485,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
-    let (surprises, coupler_changes) = with_world(world, |kinetics| {
+    let (surprises, coupler_changes, deployer_actions) = with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;
         for event in events {
@@ -2606,6 +2613,14 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 kinetics.contraption_control_views.clear_at(world, pos);
             }
             let (before, after) = (states.kind(event.previous), states.kind(event.state));
+            if (event.reason == content::UNLOADED
+                || before.is_some_and(|kind| after.is_none_or(|next| !kind.equivalent(next))))
+                && let Some(breaker) = kinetics
+                    .get_mut(pos)
+                    .and_then(|be| be.block_breaking.as_mut())
+            {
+                breaker.overlay.clear(world);
+            }
             kinetics
                 .encased_cogwheel_visuals
                 .event(world, pos, before, after);
@@ -2716,7 +2731,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                             bearing.clear_displays(world);
                         }
                         if let Some(piston) = &mut be.piston {
-                            piston.displays.clear(world);
+                            piston.clear_displays(world);
                         }
                         for gantry in &mut be.gantries {
                             gantry.clear_displays(world);
@@ -2849,7 +2864,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         funnel::update_states(world, states, kinetics);
         belt_tunnel::update(world, states, kinetics, events);
         press::tick(world, states, kinetics);
-        deployer::tick(world, time, kinetics);
+        let deployer_actions = deployer::tick(world, time, kinetics);
         drill::tick(world, kinetics, time);
         crafter::tick(world, kinetics, time);
         blaze_burner::tick(world, &mut kinetics.blaze_burners);
@@ -2913,8 +2928,12 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         (
             surprises,
             kinetics.train_runtime.coupler_changes(world, time),
+            deployer_actions,
         )
     });
+    // Native player actions can synchronously call Create's block/item handlers.
+    // Never execute them while the world-state mutex is held.
+    deployer::run_actions(world, deployer_actions);
     for pos in surprises {
         cuckoo_clock::detonate(world, states, pos);
     }

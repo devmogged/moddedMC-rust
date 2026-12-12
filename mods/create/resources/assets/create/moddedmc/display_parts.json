@@ -1,4 +1,6 @@
 {
+  "track_signal/on": "create:block/track_signal/indicator_on",
+  "track_signal/off": "create:block/track_signal/indicator_off",
   "nixie/body": "moddedmc:block/empty",
   "nixie/signal_panel": "create:block/track_signal/panel",
   "nixie/signal_red_x": "moddedmc:block/empty",
@@ -223,6 +225,7 @@
   "deployer/pole": "create:block/deployer/pole",
   "deployer/pointing": "create:block/deployer/hand_pointing",
   "deployer/holding": "create:block/deployer/hand_holding",
+  "deployer/punching": "create:block/deployer/hand_punching",
   "belt_casing/andesite/diagonal_end": "create:block/belt_casing/andesite/diagonal_end",
   "belt_casing/brass/diagonal_end": "create:block/belt_casing/diagonal_end",
   "belt_casing/andesite/diagonal_middle": "create:block/belt_casing/andesite/diagonal_middle",

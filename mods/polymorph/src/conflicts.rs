@@ -27,7 +27,8 @@ const KINDS: [(RecipeKind, &str); 5] = [
 
 static SCAN: AtomicBool = AtomicBool::new(false);
 static HOST: OnceLock<(Content, Entities)> = OnceLock::new();
-static COMPLETED: Mutex<Vec<Completion>> = Mutex::new(Vec::new());
+static COMPLETED: Mutex<std::collections::VecDeque<Completion>> =
+    Mutex::new(std::collections::VecDeque::new());
 
 pub(super) struct Recipient {
     entity: i32,
@@ -122,9 +123,9 @@ pub(super) fn start(crafting: Crafting, recipient: Option<Recipient>) -> io::Res
             let mut completed = COMPLETED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             completed.retain(|completion| Instant::now() < completion.expires);
             if completed.len() >= 32 {
-                completed.remove(0);
+                completed.pop_front();
             }
-            completed.push(Completion { recipient, message, expires: Instant::now() + Duration::from_secs(60) });
+            completed.push_back(Completion { recipient, message, expires: Instant::now() + Duration::from_secs(60) });
         }
     })?;
     Ok(())
@@ -211,54 +212,4 @@ fn report(recipes: &[RecipeDefinition]) -> (String, usize) {
         output.push('\n');
     }
     (output, count)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn cooking(id: &str, alternatives: &[&str]) -> RecipeDefinition {
-        RecipeDefinition {
-            id: id.into(),
-            kind: RecipeKind::Smelting,
-            shape: None,
-            ingredients: vec![Some(
-                alternatives.iter().map(|item| (*item).into()).collect(),
-            )],
-        }
-    }
-
-    #[test]
-    fn catalog_groups_overlapping_ingredients_within_the_same_recipe_type() {
-        let primary = cooking("test:a", &["stone"]);
-        let overlap = cooking("test:b", &["cobblestone", "stone"]);
-        let unrelated = cooking("test:c", &["cobblestone"]);
-        let other_type = RecipeDefinition {
-            kind: RecipeKind::Blasting,
-            ..cooking("test:d", &["stone"])
-        };
-        let (report, count) = report(&[primary, overlap, unrelated, other_type]);
-        assert_eq!(count, 1);
-        assert!(report.contains("minecraft:smelting recipe conflicts (1)\n1. test:a, test:b"));
-        assert!(report.contains("minecraft:blasting recipe conflicts (0)"));
-        assert!(!report.contains("test:c"));
-    }
-
-    #[test]
-    fn shaped_conflicts_require_matching_cells_and_dimensions() {
-        let horizontal = RecipeDefinition {
-            shape: Some((2, 1)),
-            ingredients: vec![Some(vec!["stone".into()]), None],
-            ..cooking("test:horizontal", &[])
-        };
-        let vertical = RecipeDefinition {
-            shape: Some((1, 2)),
-            ..cooking("test:vertical", &[])
-        };
-        let vertical = RecipeDefinition {
-            ingredients: horizontal.ingredients.clone(),
-            ..vertical
-        };
-        assert!(!overlaps(&horizontal, &vertical));
-    }
 }

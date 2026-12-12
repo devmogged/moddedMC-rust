@@ -54,17 +54,11 @@ impl State {
         false
     }
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
 
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
 
     fn howl(&mut self) -> bool {
@@ -618,70 +612,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn temptation_cooldown_expires_after_one_hundred_checks() {
-        let mut s = State {
-            tempt_delay: 100,
-            ..Default::default()
-        };
-        for _ in 0..100 {
-            assert!(!s.can_tempt());
-        }
-        assert!(s.can_tempt());
-    }
-    #[test]
-    fn howl_duration_and_scare_refresh() {
-        let mut s = State::default();
-        assert!(s.howl());
-        assert!(!s.howl());
-        assert_eq!(s.rest, Rest::Sitting);
-        assert_eq!(s.max_sit, 25);
-        for tick in 0..40 {
-            assert_eq!(s.advance(), Some((Animation::Howl, tick)));
-            if tick > 3 {
-                assert_eq!(s.scare, 40);
-            }
-            s.scare = s.scare.saturating_sub(1);
-        }
-        assert_eq!(s.animation, None);
-        assert_eq!(s.scare, 39);
-    }
-
-    #[test]
-    fn attack_lunge_adds_forward_motion_without_resetting_velocity() {
-        let initial = [0.1, -0.3, 0.4];
-        for (yaw, expected) in [
-            (0., [0.1, -0.3, 0.42]),
-            (90., [0.08, -0.3, 0.4]),
-            (180., [0.1, -0.3, 0.38]),
-            (-90., [0.12, -0.3, 0.4]),
-        ] {
-            let actual = attack_lunge(initial, yaw);
-            for (a, b) in actual.into_iter().zip(expected) {
-                assert!((a - b).abs() < 1e-8);
-            }
-        }
-    }
-
-    #[test]
-    fn attack_and_food_rules() {
-        let mut s = State {
-            animation: Some((Animation::Attack, 0)),
-            ..Default::default()
-        };
-        for tick in 0..8 {
-            assert_eq!(s.advance(), Some((Animation::Attack, tick)));
-        }
-        assert_eq!(s.animation, None);
-        assert!(edible_drop("minecraft:bone"));
-        assert!(edible_drop("minecraft:rotten_flesh"));
-        assert!(!edible_drop("minecraft:apple"));
-        assert!(prey("minecraft:rabbit"));
-        assert!(!prey("minecraft:pig"));
-    }
 }

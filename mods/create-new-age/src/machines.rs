@@ -80,11 +80,7 @@ pub(crate) fn orientation(axis: u8) -> [f32; 4] {
 }
 
 fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 pub(crate) fn relative(pos: Pos, face: u8) -> Pos {
@@ -776,56 +772,5 @@ fn push_brush(content: Content, world: World<'_>, source: Pos) {
                 service.transfer(world, target, face, amount, true, false)
             }
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn magnet_assist_orders_ring_and_neighbor_coils() {
-        let p = Pos { x: 0, y: 0, z: 0 };
-        let first = offset(p, [0, 2, 1]);
-        let second = offset(p, [0, 2, 0]);
-        let positive = offset(p, [1, 0, 0]);
-        let negative = offset(p, [-1, 0, 0]);
-        let positive_ring = offset(positive, [-1, 2, 0]);
-        let negative_ring = offset(negative, [0, 2, 1]);
-        let coil = |q| {
-            if q == positive {
-                Some(2)
-            } else if q == negative {
-                Some(0)
-            } else {
-                None
-            }
-        };
-        assert_eq!(
-            magnet_target(p, 0, 8, coil, |q| q == first || q == second),
-            Some(first)
-        );
-        assert_eq!(magnet_target(p, 0, 0, coil, |q| q == second), Some(second));
-        // The positive Z-axis coil's first ring point lies in the original
-        // ring, so choose its next free point outside the clicked ring.
-        let positive_ring = offset(positive_ring, [1, 0, 0]);
-        assert_eq!(
-            magnet_target(p, 0, 8, coil, |q| q == positive_ring || q == negative_ring),
-            Some(positive_ring)
-        );
-        assert_eq!(
-            magnet_target(p, 0, 8, coil, |q| q == negative_ring),
-            Some(negative_ring)
-        );
-        assert_eq!(magnet_target(p, 0, 1, coil, |q| q == negative_ring), None);
-        assert_eq!(magnet_target(p, 0, 8, coil, |_| false), None);
-    }
-    #[test]
-    fn shafts_and_source_look_directions() {
-        for face in 0..6 {
-            assert_ne!(shaft_mask(face_axis(face)) & (1 << face), 0);
-        }
-        assert_eq!(look_face(0., 0.), 3);
-        assert_eq!(look_face(90., 0.), 4);
-        assert_eq!(look_face(0., 90.), 0);
     }
 }

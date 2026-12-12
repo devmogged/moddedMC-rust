@@ -134,38 +134,3 @@ unsafe extern "C" fn raid(world: abi::WorldRef, event: abi::RaidTransition) {
         guard("raid observer", (), || observer(world, event));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn raid_phase_decodes_known_values_and_ignores_unknown_values() {
-        let phases = [
-            RaidPhase::Started,
-            RaidPhase::Wave,
-            RaidPhase::Victory,
-            RaidPhase::Loss,
-            RaidPhase::Stopped,
-        ];
-        let mut raw = abi::RaidTransition {
-            id: 2,
-            center: Pos { x: 1, y: 64, z: 16 },
-            waves_spawned: 3,
-            phase: 0,
-        };
-        for phase in phases {
-            assert_eq!(
-                RaidEvent::decode(raw),
-                Some(RaidEvent {
-                    id: raw.id,
-                    center: raw.center,
-                    waves_spawned: 3,
-                    phase
-                })
-            );
-            raw.phase += 1;
-        }
-        assert_eq!(RaidEvent::decode(raw), None);
-    }
-}

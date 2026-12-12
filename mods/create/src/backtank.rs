@@ -484,7 +484,7 @@ fn charge(world: World<'_>, pos: Pos, wet: bool, speed: f32, speed_changed: bool
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5)
+    pos.center()
 }
 
 pub(crate) fn remove_taken(world: World<'_>, pos: Pos) -> bool {

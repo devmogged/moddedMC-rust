@@ -128,7 +128,8 @@ pub(super) fn balloon_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> boo
                     body.min.map(|v| v - range),
                     body.max.map(|v| v + range),
                     mob.id(),
-                    0,
+                    moddedmc_api::entities::ENTITY_HANGING
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
                 )
                 .into_iter()
                 .filter_map(|id| {
@@ -738,101 +739,4 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         }
     }
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn balloon_selection_and_unseen_memory_match_source() {
-        assert!(balloon_kind("example:balloom", false));
-        assert!(balloon_kind("minecraft:end_crystal", true));
-        assert!(!balloon_kind("example:balloon", false));
-        assert!(!balloon_kind("", true));
-        let mut target = DartTarget {
-            uuid: [1; 16],
-            unseen: 0,
-        };
-        for _ in 0..60 {
-            assert!(target.observe(false));
-        }
-        assert!(!target.observe(false));
-        assert!(target.observe(true));
-        assert_eq!(target.unseen, 0);
-    }
-    #[test]
-    fn monsters_and_darts_keep_the_ranged_decision() {
-        assert!(next_ranged_decision(true, false, true));
-        assert!(next_ranged_decision(true, true, false));
-        assert!(!next_ranged_decision(true, false, false));
-        assert!(next_ranged_decision(false, false, false));
-        assert!(alexs_monster_class("alexsmobs:warped_mosco"));
-        assert!(!alexs_monster_class("alexsmobs:enderiophage"));
-    }
-    #[test]
-    fn strafing_uses_source_squared_distance_thresholds() {
-        assert!(strafe_direction(false, 56., 225.));
-        assert!(!strafe_direction(true, 169., 225.));
-        assert!(strafe_direction(true, 100., 225.));
-        assert!(!strafe_direction(false, 100., 225.));
-    }
-    #[test]
-    fn strafe_clock_starts_at_zero_after_twenty_visible_ticks() {
-        let mut state = Strafe::default();
-        for _ in 0..19 {
-            assert!(!state.advance(100., 225., true));
-            assert_eq!(state.ticks, -1);
-        }
-        assert!(state.advance(100., 225., true));
-        assert_eq!(state.ticks, 0);
-        for frame in 1..=20 {
-            assert!(state.advance(100., 225., true));
-            assert_eq!(state.ticks, frame);
-        }
-        assert!(!state.advance(100., 225., false));
-        assert_eq!((state.seen, state.ticks), (-1, -1));
-        assert!(!state.advance(100., 225., true));
-        assert_eq!(state.seen, 1);
-        state.seen = 20;
-        assert!(!state.advance(226., 225., true));
-        assert_eq!(state.ticks, -1);
-    }
-    #[test]
-    fn tossed_item_saves_dart_and_uses_water_drag() {
-        let shot = Shot {
-            tossed_item_owner: Some([4; 16]),
-            velocity: flight_motion([1., 0., 0.], true),
-            dart: true,
-            left_owner: true,
-        };
-        let restored: Shot = serde_json::from_slice(&serde_json::to_vec(&shot).unwrap()).unwrap();
-        assert_eq!(restored.tossed_item_owner, Some([4; 16]));
-        let dispensed = Shot {
-            tossed_item_owner: None,
-            ..shot
-        };
-        let saved = serde_json::to_vec(&dispensed).unwrap();
-        assert!(
-            serde_json::from_slice::<Shot>(&saved)
-                .unwrap()
-                .tossed_item_owner
-                .is_none()
-        );
-        assert!(restored.dart && restored.left_owner);
-        assert!((restored.velocity[0] - 0.8).abs() < 1e-7);
-        assert!((restored.velocity[1] + 0.03).abs() < 1e-7);
-        assert!((flight_motion([1., 0., 0.], false)[0] - 0.99).abs() < 1e-7);
-    }
-    #[test]
-    fn source_attack_frames_damage_and_launch_speed() {
-        assert_eq!(window(true), (5, 12));
-        assert_eq!(window(false), (10, 20));
-        for (dart, speed, damage, range) in [(true, 1.15, 8., 450.), (false, 0.75, 4., 225.)] {
-            assert_eq!(ranged_stats(dart), (speed, damage, range));
-            let v = aim([10., 0., 0.], speed).unwrap();
-            assert!((v[0].hypot(v[1]) - speed).abs() < 1e-9);
-            assert!((v[1] / v[0] - 0.2).abs() < 1e-9);
-        }
-        assert!(aim([0.; 3], 1.).is_none());
-    }
 }

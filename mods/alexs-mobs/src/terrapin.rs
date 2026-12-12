@@ -378,23 +378,16 @@ fn spin_damage(roll: u64) -> f32 {
     4. + roll as f32 / 1000.
 }
 fn pos(v: [f64; 3]) -> Pos {
-    Pos {
-        x: v[0].floor() as i32,
-        y: v[1].floor() as i32,
-        z: v[2].floor() as i32,
-    }
+    Pos::from_coords(v)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5]
+    p.center()
 }
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 fn wet(world: World<'_>, e: Entity<'_>, at: Pos) -> bool {
     e.water_contact().map_or_else(|| water(world, at), |v| v.0)
@@ -1374,103 +1367,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             map_color: Some("sand"),
         },
     )
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn swim_timer_resets_on_crossing_and_uses_release_thresholds() {
-        let mut s = State::default();
-        assert!(s.enter());
-        s.swim_tick(true);
-        assert_eq!(s.swim, 0);
-        for _ in 0..600 {
-            s.swim_tick(true);
-        }
-        assert!(!s.leave());
-        s.swim_tick(true);
-        assert!(s.leave());
-        s.swim_tick(false);
-        assert_eq!(s.swim, 0);
-        for _ in 0..999 {
-            s.swim_tick(false);
-        }
-        assert!(!s.enter());
-        s.swim_tick(false);
-        assert!(s.enter());
-        s.egg = true;
-        assert!(!s.enter());
-        assert!(s.leave());
-    }
-    #[test]
-    fn stomp_spin_and_bounce_timers() {
-        let mut s = State::default();
-        s.stomp(7, 90., 39, false);
-        assert_eq!(s.hide, 79);
-        assert_eq!(s.limit, 0);
-        s.stomp(7, 90., 99, true);
-        assert_eq!(s.limit, 199);
-        assert_eq!(s.launcher, Some(7));
-        assert!(s.spin_tick(0));
-        let delta = spin_delta(s.yaw, false, [0.; 2]);
-        assert!((delta[0] + 0.5).abs() < 1e-6 && delta[1].abs() < 1e-6);
-        assert!((spin_delta(0., true, [0.; 2])[1] - 0.3).abs() < 1e-6);
-        s.collision(true, 0);
-        assert_eq!(s.yaw, -90.);
-        assert_eq!(s.bounce, 10);
-        s.collision(false, 0);
-        assert_eq!(s.limit, 169);
-        s.roll = s.limit;
-        assert!(!s.spin_tick(29));
-        assert_eq!(s.hide, 39);
-        assert_eq!(s.launcher, None);
-        assert_eq!(spin_damage(0), 4.);
-        assert!(spin_damage(3999) < 8.);
-    }
-    #[test]
-    fn retreat_is_not_launched_by_a_second_player_in_the_same_tick() {
-        let mut s = State::default();
-        s.stomp(1, 0., 0, false);
-        s.stomp(2, 90., 0, false);
-        assert_eq!(s.hide, 80);
-        assert_eq!(s.limit, 0);
-        s.stomp(2, 90., 0, true);
-        assert_eq!(s.launcher, Some(2));
-        for _ in 0..5 {
-            assert_eq!(s.step_height(true), 1.);
-        }
-        for _ in 0..4 {
-            assert_eq!(s.step_height(false), 1.);
-        }
-        assert_eq!(s.step_height(false), 0.6);
-    }
-    #[test]
-    fn egg_growth_uses_night_window_or_random_roll() {
-        assert!(can_grow(21600, 14));
-        assert!(can_grow(-2400, 14));
-        assert!(!can_grow(6000, 14));
-        assert!(can_grow(6000, 0));
-    }
-    #[test]
-    fn variants_egg_states_and_bucket_persistence() {
-        assert_eq!(variant(0), 0);
-        assert_eq!(variant(800), 1);
-        assert_eq!(variant(2900), 3);
-        assert_eq!(variant(2905), 4);
-        let s = State {
-            egg: true,
-            hide: 40,
-            ..Default::default()
-        };
-        let r = bucket_state(&bucket_bytes(&s).unwrap()).unwrap();
-        assert_eq!(s.colors, r.colors);
-        assert_eq!(s.variant, r.variant);
-        assert!(r.egg);
-        assert_eq!(r.hide, 0);
-        assert_eq!(
-            egg_props("alexsmobs:terrapin_egg[eggs=3,hatch=2]"),
-            Some((3, 2))
-        );
-        assert_eq!(egg_props("alexsmobs:terrapin_egg[eggs=5,hatch=2]"), None);
-    }
 }

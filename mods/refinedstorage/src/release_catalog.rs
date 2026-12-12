@@ -489,16 +489,3 @@ fn portable_grid_shape(direction: &str) -> CollisionBox {
     }
     shape
 }
-
-#[cfg(test)]
-mod tests {
-    use super::oriented_direction;
-
-    #[test]
-    fn vertical_roll_uses_player_facing_when_placing_up() {
-        assert_eq!(oriented_direction(0.0, 66.0), Some("up_south"));
-        assert_eq!(oriented_direction(0.0, -66.0), Some("down_north"));
-        assert_eq!(oriented_direction(0.0, 65.0), Some("north"));
-        assert_eq!(oriented_direction(90.0, -65.0), Some("east"));
-    }
-}

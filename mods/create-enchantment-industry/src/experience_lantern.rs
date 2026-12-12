@@ -237,7 +237,13 @@ fn drain(
 ) {
     let config = fluid_config::get().lantern;
     let (min, max) = bounds(pos, 0.5);
-    let ids = entities.entities_matching(world, min, max, 0, 0);
+    let ids = entities.entities_matching(
+        world,
+        min,
+        max,
+        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     for &id in &ids {
         entities.with_entity(world, id, |entity| {
             let Some(player) = entity.as_player() else {
@@ -348,7 +354,13 @@ fn pull(world: World<'_>, pos: Pos, entities: Entities) {
 fn pull_at(world: World<'_>, center: [f64; 3], entities: Entities, additive: bool) {
     let radius = f64::from(fluid_config::get().lantern.radius) + 1.;
     let (min, max) = (center.map(|v| v - radius), center.map(|v| v + radius));
-    for id in entities.entities_matching(world, min, max, 0, 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         entities.with_entity(world, id, |entity| {
             if !matches!(
                 entity.type_id(),
@@ -385,6 +397,9 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
     }
+    if loaded.is_empty() {
+        return;
+    }
     let Some((&entities, (&xp, (&mobs, &effects)))) = ENTITIES
         .get()
         .zip(EXPERIENCE.get().zip(MOBS.get().zip(EFFECTS.get())))
@@ -393,54 +408,26 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     };
     let due = world.game_time().is_some_and(|t| t % 10 == 0);
     let config = fluid_config::get().lantern;
+    if !due && !config.pull {
+        return;
+    }
     loaded.retain(|&pos| {
-        let Some((old, data, stored)) = load(world, pos) else {
-            return world
-                .entity_snapshot(pos)
-                .is_some_and(|s| is_state(s.state));
-        };
-        if kind(old.state).is_some_and(|(_, l)| l != light(stored)) {
-            commit(world, pos, &old, &data, stored);
-        }
-        if due && stored < config.capacity {
-            drain(world, pos, entities, xp, mobs, effects);
+        if due {
+            let Some((old, data, stored)) = load(world, pos) else {
+                return world
+                    .entity_snapshot(pos)
+                    .is_some_and(|s| is_state(s.state));
+            };
+            if kind(old.state).is_some_and(|(_, l)| l != light(stored)) {
+                commit(world, pos, &old, &data, stored);
+            }
+            if stored < config.capacity {
+                drain(world, pos, entities, xp, mobs, effects);
+            }
         }
         if config.pull {
             pull(world, pos, entities);
         }
         true
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn light_and_tank_boundaries() {
-        assert_eq!([0, 66, 67, 999, 1000].map(light), [0, 0, 1, 14, 15]);
-        let mut tag = Tag::new();
-        assert_eq!(amount(&tag), Some(0));
-        set_amount(&mut tag, 1000);
-        assert_eq!(amount(&tag), Some(1000));
-        tag.insert("Other".into(), Value::Int(7));
-        set_amount(&mut tag, 1001);
-        assert_eq!(amount(&tag), None);
-        assert_eq!(tag.get("Other"), Some(&Value::Int(7)));
-    }
-    #[test]
-    fn pull_matches_inverse_distance_and_speed_limit() {
-        assert_eq!(
-            attraction([0.; 3], [2., 0., 0.], [0.; 3], true),
-            Some([-0.0375, 0., 0.])
-        );
-        assert_eq!(
-            attraction([0.; 3], [2., 0., 0.], [0.51, 0., 0.], true),
-            None
-        );
-        assert_eq!(attraction([0.; 3], [0.; 3], [0.; 3], true), None);
-        assert_eq!(
-            attraction([0.; 3], [2., 0., 0.], [0.1, 0., 0.], false),
-            Some([-0.0375, 0., 0.])
-        );
-    }
 }

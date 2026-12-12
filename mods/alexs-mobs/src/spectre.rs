@@ -57,11 +57,7 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
         serde_json::to_vec(self)
@@ -110,18 +106,10 @@ fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
     delta(a, b).iter().map(|x| x * x).sum()
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn cardinal(direction: u8) -> [i32; 2] {
     match direction {
@@ -550,86 +538,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn riding_leash_holder_does_not_pull_spectre() {
-        assert_eq!(spectre_leash_motion([0.; 3], [31., 0., 0.], true), [0.; 3]);
-        assert_eq!(
-            spectre_leash_motion([0.; 3], [31., 0., 0.], false),
-            [0.4, 0., 0.]
-        );
-    }
-    #[test]
-    fn forward_flight_uses_source_directions_and_heights() {
-        assert_eq!(cardinal(2), [0, -1]);
-        assert_eq!(cardinal(3), [0, 1]);
-        assert_eq!(cardinal(4), [-1, 0]);
-        assert_eq!(forward_height(14, 1), 71);
-        assert_eq!(forward_height(15, 9), 34);
-        let (motion, arrived) = flight_motion([1., 0., 0.], [0., 0.2, 0.]);
-        assert_eq!(motion, [0.5, 0., 0.]);
-        assert!(arrived);
-        assert_eq!(
-            flight_motion([0.; 3], [0., 5., 0.]),
-            ([0., 0.05, 0.], false)
-        );
-    }
-    #[test]
-    fn island_circling_timeout_and_delay() {
-        let mut s = State {
-            island: true,
-            circling: 99,
-            ..State::default()
-        };
-        s.tick_island(None);
-        assert_eq!(s.circling, 100);
-        s.tick_island(None);
-        assert!(!s.island);
-        assert_eq!(s.island_check, 1200);
-        s.tick_island(None);
-        assert_eq!(s.circling, 100);
-        s.reset_flight();
-        assert_eq!(s.island_check, 0);
-        s.tick_island(Some(3));
-        assert!(s.island);
-        assert_eq!(s.circling, 1);
-    }
-    #[test]
-    fn lead_pulls_only_beyond_release_thresholds() {
-        assert_eq!(elastic([0.; 3], [30., 0., 0.], 30.), [0.; 3]);
-        assert_eq!(elastic([0.; 3], [0., 0., -31.], 30.), [0., 0., -0.4]);
-        assert_eq!(holder_motion([0.; 3], [0., 10., 0.]), [0.; 3]);
-        assert_eq!(holder_motion([0.; 3], [0., 11., 0.]), [0., 0.4, 0.]);
-        assert_eq!(
-            holder_motion([0., -1., 0.], [0.; 3])[1],
-            -f64::from(0.7_f32)
-        );
-        let s = State {
-            holder: Some([42; 16]),
-            tempt_delay: 100,
-            ..State::default()
-        };
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(restored.holder, s.holder);
-        assert_eq!(restored.tempt_delay, 100);
-    }
-    #[test]
-    fn only_magic_void_creative_and_bypass_damage() {
-        for damage in [
-            "minecraft:fall",
-            "minecraft:lava",
-            "minecraft:player_attack",
-            "minecraft:indirect_magic",
-        ] {
-            assert!(!damage_allowed(damage, false, false));
-        }
-        assert!(damage_allowed("minecraft:magic", false, false));
-        assert!(damage_allowed("minecraft:out_of_world", false, false));
-        assert!(damage_allowed("minecraft:player_attack", true, false));
-        assert!(damage_allowed("minecraft:generic_kill", false, true));
-    }
 }

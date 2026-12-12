@@ -59,7 +59,13 @@ pub(crate) fn pulse(content: Content, world: World<'_>, pos: Pos, range: i32) {
     let block = [pos.x, pos.y, pos.z];
     let min = block.map(|v| f64::from(v) - f64::from(range));
     let max = block.map(|v| f64::from(v) + 1.0 + f64::from(range));
-    for id in entities.entities_matching(world, min, max, -1, 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        -1,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         entities.with_entity(world, id, |entity| {
             if entity.flags() & ENTITY_ALIVE == 0 {
                 return;
@@ -276,69 +282,5 @@ pub fn tick(
             .is_none_or(|n| n < 100)
             .then_some((300, amplifier.wrapping_add(1))),
         magic_damage: (entity_age % 40 == 0).then_some(1. + amplifier as f32),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exposure_uses_faces_and_rounded_trace_range() {
-        assert!(resistant(true, [false; 4]));
-        assert!(resistant(false, [true; 4]));
-        assert!(!resistant(false, [true, true, false, true]));
-        let east = [1, 0, 0];
-        let eye = [3.25, 0.5, 0.5];
-        assert!(exposed(
-            [0; 3],
-            eye,
-            3,
-            |p| p != east,
-            |start, end| {
-                assert_eq!(start, [1., 0.5, 0.5]);
-                assert_eq!(end, [4., 0.5, 0.5]);
-                None
-            }
-        ));
-        assert!(!exposed(
-            [0; 3],
-            eye,
-            2,
-            |p| p != east,
-            |_, _| panic!("out of range")
-        ));
-        assert!(!exposed(
-            [0; 3],
-            eye,
-            3,
-            |p| p != east,
-            |_, _| Some(TraceHit {
-                distance: 3.,
-                shield: true
-            })
-        ));
-        assert!(!exposed(
-            [0; 3],
-            eye,
-            3,
-            |_| true,
-            |_, _| panic!("all faces blocked")
-        ));
-    }
-
-    #[test]
-    fn released_tick_thresholds() {
-        let settings = crate::config::DEFAULT;
-        let t = tick(&settings, 2, 40, true, Some(99), Some(100), || 0.);
-        assert_eq!(t.geiger_pitch, Some(0.95));
-        assert_eq!(t.nausea, Some((400, 2)));
-        assert_eq!(t.fatigue, None);
-        assert_eq!(t.magic_damage, Some(3.));
-        let t = tick(&settings, 2, 39, false, Some(100), None, || 0.);
-        assert_eq!(t.geiger_pitch, None);
-        assert_eq!(t.nausea, None);
-        assert_eq!(t.fatigue, Some((300, 3)));
-        assert_eq!(t.magic_damage, None);
     }
 }

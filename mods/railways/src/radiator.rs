@@ -1,12 +1,12 @@
 //! The radiator's rotor chases 32 RPM when stationary and reacts to body speed.
 use std::{
     collections::HashMap,
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, OnceLock, PoisonError},
 };
 
 use moddedmc_api::{
     Pos, RegistrationError,
-    content::{self, ContentEvent, World},
+    content::{self, Content, ContentEvent, World},
     services::create_contraption::{self, RotorPose},
     stacks::{self, Displays, ItemDisplay},
 };
@@ -23,9 +23,36 @@ struct Fan {
     entity: Option<i32>,
     rpm: Option<f32>,
     angle: f32,
+    ticks: u8,
+    settled: bool,
 }
 
 static FANS: Mutex<Option<HashMap<usize, HashMap<Pos, Fan>>>> = Mutex::new(None);
+static STATES: OnceLock<HashMap<u32, RotorPose>> = OnceLock::new();
+
+fn state_pose(content: Content, state: u32) -> Option<RotorPose> {
+    let map = STATES.get_or_init(|| {
+        let mut out = HashMap::new();
+        for facing in ["up", "down", "north", "south", "west", "east"] {
+            for enabled in ["true", "false"] {
+                for powered in ["true", "false"] {
+                    for wet in ["true", "false"] {
+                        let selector = format!(
+                            "{ID}[facing={facing},enabled={enabled},powered={powered},waterlogged={wet}]"
+                        );
+                        if let Some(id) = content.state(&selector)
+                            && let Some(p) = pose(&selector, IDLE_RPM)
+                        {
+                            out.insert(id, p);
+                        }
+                    }
+                }
+            }
+        }
+        out
+    });
+    map.get(&state).copied()
+}
 
 pub(super) fn register() -> Result<(), RegistrationError> {
     let hooks = create_contraption::require().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -89,22 +116,18 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         ) {
             continue;
         }
-        if event.reason != content::UNLOADED
-            && content
-                .describe_state(event.state)
-                .as_deref()
-                .and_then(|selector| pose(selector, IDLE_RPM))
-                .is_some()
-        {
-            fans.entry(event.position).or_default();
+        if event.reason != content::UNLOADED && state_pose(content, event.state).is_some() {
+            let fan = fans.entry(event.position).or_default();
+            fan.settled = false;
         } else if let Some(mut fan) = fans.remove(&event.position) {
             remove(&mut fan, world, displays);
         }
     }
+    if fans.is_empty() {
+        return;
+    }
     fans.retain(|&position, fan| {
-        let Some(target) = state_at(world, position)
-            .and_then(|state| content.describe_state(state))
-            .and_then(|selector| pose(&selector, IDLE_RPM))
+        let Some(target) = state_at(world, position).and_then(|state| state_pose(content, state))
         else {
             remove(fan, world, displays);
             return false;
@@ -121,7 +144,16 @@ impl Fan {
         if (*rpm - target.rpm).abs() < 0.01 {
             *rpm = target.rpm;
         }
+        let stationary = *rpm == 0.0 && target.rpm == 0.0;
+        if stationary && self.settled && self.entity.is_some() {
+            return;
+        }
         self.angle = (self.angle + *rpm * 0.3).rem_euclid(360.0);
+        self.ticks = self.ticks.wrapping_add(1);
+        if self.entity.is_some() && !stationary && !self.ticks.is_multiple_of(4) {
+            return;
+        }
+        self.settled = stationary;
         let (sin, cos) = (self.angle.to_radians() * 0.5).sin_cos();
         let [x, y, z, w] = target.rotation;
         let pose = ItemDisplay {
@@ -134,7 +166,7 @@ impl Fan {
             ],
             scale: 1.0,
             context: 0,
-            interpolation: 1,
+            interpolation: if stationary { 1 } else { 4 },
         };
         if self
             .entity

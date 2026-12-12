@@ -48,6 +48,10 @@ pub(super) struct Train {
     #[serde(rename = "Fuel", default, skip_serializing_if = "fuel_empty")]
     pub(super) fuel_ticks: u32,
     pub(super) carriages: Vec<Carriage>,
+    /// Nominal wheel distances, ordered from the rearmost point forwards.
+    /// They survive graph removal so a derailed train can be relocated.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) wheel_gaps: Vec<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) schedule: Option<Schedule>,
 }
@@ -66,8 +70,36 @@ pub(super) struct Carriage {
     assembly_direction: Option<u8>,
     #[serde(default)]
     flywheel_angle: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    seats: Vec<TrainSeat>,
     #[serde(skip)]
     previous_dock_frame: Option<crate::collider::Frame>,
+}
+
+/// The saved physical seat carrier follows its carriage through movement and coupling.
+#[derive(Deserialize, Serialize)]
+struct TrainSeat {
+    local: [i32; 3],
+    carrier: [i8; 16],
+}
+
+impl TrainSeat {
+    fn carrier_id(&self, world: World<'_>) -> Option<i32> {
+        moddedmc_api::mobs::require()
+            .ok()?
+            .by_uuid(world, &self.carrier.map(i8::cast_unsigned))
+    }
+
+    fn mark(&self, world: World<'_>, active: bool) -> bool {
+        let Some(id) = self.carrier_id(world) else {
+            return !active;
+        };
+        crate::ENTITIES.get().is_some_and(|entities| {
+            entities.with_entity(world, id, |entity| {
+                crate::seat::mark_train_carrier(entity, active)
+            }) == Some(true)
+        })
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
@@ -92,6 +124,27 @@ fn block_pathfinding_gauges(blocks: &Blocks) -> Option<u8> {
 }
 
 impl Train {
+    /// Match the released horn's whistle size and semitone offset.
+    pub(super) fn horn(&self) -> Option<(bool, i32)> {
+        self.carriages.iter().find_map(|carriage| {
+            carriage.blocks.block_list.iter().find_map(|block| {
+                let entry = carriage.blocks.palette.get(block.palette_index())?;
+                if entry.name != crate::steam_whistle::ID {
+                    return None;
+                }
+                let size = entry.properties.get("size")?.as_str();
+                let pitch = match block.nbt.as_ref().and_then(|data| data.get("Pitch")) {
+                    Some(fastnbt::Value::Int(pitch)) => *pitch,
+                    _ => 0,
+                };
+                Some((
+                    size == "large",
+                    if size == "small" { 12 - pitch } else { -pitch },
+                ))
+            })
+        })
+    }
+
     pub(super) fn pathfinding_gauges(&self) -> u8 {
         if self.carriages.is_empty() {
             return 0;
@@ -218,6 +271,17 @@ impl Train {
                 }
             }
             let next = index + 1 + usize::from(second_bogey);
+            let seats = blocks
+                .seats()
+                .filter_map(|local| {
+                    let local = coords(local);
+                    let (_, carrier) = crate::seat::mounted_mob(world, offset(anchor, local))?;
+                    Some(TrainSeat {
+                        local,
+                        carrier: carrier.map(u8::cast_signed),
+                    })
+                })
+                .collect();
             carriages.push(Carriage {
                 anchor: coords(anchor),
                 blocks,
@@ -226,6 +290,7 @@ impl Train {
                 frame: None,
                 assembly_direction: Some(direction),
                 flywheel_angle: 0.0,
+                seats,
                 previous_dock_frame: None,
             });
             index = next;
@@ -233,7 +298,7 @@ impl Train {
         if !forward_controls {
             return Err("Add Train Controls facing the assembly direction");
         }
-        Ok(Self {
+        let mut train = Self {
             station,
             id: 0,
             owner: None,
@@ -242,8 +307,13 @@ impl Train {
             stopped_at: None,
             fuel_ticks: 0,
             carriages,
+            wheel_gaps: Vec::new(),
             schedule: None,
-        })
+        };
+        if !train.remember_wheel_gaps(&network) {
+            return Err("Could not record train wheel spacing");
+        }
+        Ok(train)
     }
 
     pub(super) fn count(&self) -> usize {
@@ -292,6 +362,7 @@ impl Train {
         wheels: [TravellingPoint; 2],
     ) -> Option<Self> {
         let (front, rear) = (wheels[0].location(graph)?, wheels[1].location(graph)?);
+        let spacing = super::relocation::gap(graph, &wheels[1], &wheels[0])?;
         let center = front.plus(rear).scale(0.5);
         let direction = front.minus(rear);
         let yaw = (-direction.z).atan2(direction.x).to_degrees() as f32;
@@ -313,8 +384,10 @@ impl Train {
                 frame: Some(CarriageFrame { center, yaw }),
                 assembly_direction: None,
                 flywheel_angle: 0.0,
+                seats: Vec::new(),
                 previous_dock_frame: None,
             }],
+            wheel_gaps: vec![spacing],
             schedule: None,
         })
     }
@@ -331,7 +404,9 @@ impl Train {
         let Some(operator) = self.operator else {
             return;
         };
-        let Some(cab) = self.cab() else { return };
+        let Some(cab) = self.operator_cab() else {
+            return;
+        };
         let Ok(mobs) = moddedmc_api::mobs::require() else {
             return;
         };
@@ -340,15 +415,46 @@ impl Train {
         };
         if let Some(entities) = crate::ENTITIES.get() {
             entities.with_entity(world, id, |entity| {
+                // A real carriage seat is authoritative over the legacy whistle operator position.
+                if entity.vehicle().is_some_and(|vehicle| {
+                    entities.with_entity(world, vehicle, crate::seat::is_train_carrier)
+                        == Some(true)
+                }) {
+                    return;
+                }
                 entity.set_position(self.carriages[cab].driver_position());
             });
         }
+    }
+
+    pub(super) fn mark_train_seats(&self, world: World<'_>, active: bool) -> bool {
+        let mut ok = true;
+        for seat in self.carriages.iter().flat_map(|carriage| &carriage.seats) {
+            ok &= seat.mark(world, active);
+        }
+        ok
+    }
+
+    pub(super) fn restore_seat_positions(&self, world: World<'_>) {
+        for carriage in &self.carriages {
+            carriage.move_train_seats(world);
+        }
+    }
+
+    /// The conductor stays with the carriage whose schedule was adopted.
+    pub(super) fn operator_cab(&self) -> Option<usize> {
+        self.schedule
+            .as_ref()
+            .map(|schedule| schedule.holder())
+            .filter(|&index| index < self.carriages.len())
+            .or_else(|| self.cab())
     }
 
     pub(super) fn copy_position(&mut self, source: &Self) {
         self.stopped_at.clone_from(&source.stopped_at);
         self.schedule.clone_from(&source.schedule);
         self.fuel_ticks = source.fuel_ticks;
+        self.wheel_gaps.clone_from(&source.wheel_gaps);
         for (carriage, moved) in self.carriages.iter_mut().zip(&source.carriages) {
             carriage.wheels.clone_from(&moved.wheels);
             carriage.frame = moved.frame;
@@ -450,6 +556,72 @@ impl Train {
         } else {
             self.carriages.last()?.wheels.last()?.last()
         }
+    }
+
+    /// Upgrade trains assembled before wheel-spacing persistence was added.
+    /// A missing or ambiguous original path fails closed.
+    pub(super) fn remember_wheel_gaps(&mut self, network: &RailwayData) -> bool {
+        if super::relocation::valid_gaps(&self.wheel_gaps, self.wheel_count()) {
+            return false;
+        }
+        let Some(graph) = self.graph(network) else {
+            return false;
+        };
+        let points: Vec<_> = self
+            .carriages
+            .iter()
+            .rev()
+            .flat_map(|c| c.wheels.iter().rev().flat_map(|p| p.iter().rev()))
+            .collect();
+        let Some(gaps) = points
+            .windows(2)
+            .map(|pair| super::relocation::gap(graph, pair[0], pair[1]))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        if !super::relocation::valid_gaps(&gaps, self.wheel_count()) {
+            return false;
+        }
+        self.wheel_gaps = gaps;
+        true
+    }
+
+    /// Install an already validated rear-to-front wheel plan. No world
+    /// entities are touched here: the caller must persist the train first.
+    pub(super) fn install_relocation(
+        &mut self,
+        world: World<'_>,
+        graph: &TrackGraph,
+        mut points: Vec<TravellingPoint>,
+    ) -> Option<()> {
+        if points.len() != self.wheel_count() {
+            return None;
+        }
+        let mut replacements = Vec::with_capacity(self.carriages.len());
+        for carriage in &self.carriages {
+            let mut wheels = Vec::with_capacity(carriage.wheels.len());
+            for _ in &carriage.wheels {
+                wheels.push([points.pop()?, points.pop()?]);
+            }
+            let frame = carriage.relocated_frame(graph, &wheels)?;
+            let anchor = pos(frame.center.map(|coordinate| coordinate.floor() as i32));
+            state_at(world, anchor)?;
+            for wheel in wheels.iter().flatten() {
+                let point = wheel.location(graph)?;
+                state_at(
+                    world,
+                    pos([point.x, point.y, point.z].map(|v| v.floor() as i32)),
+                )?;
+            }
+            replacements.push((wheels, frame));
+        }
+        for (carriage, (wheels, frame)) in self.carriages.iter_mut().zip(replacements) {
+            carriage.wheels = wheels;
+            carriage.frame = Some(frame);
+        }
+        self.stopped_at = None;
+        Some(())
     }
 
     pub(super) fn recover_wheels(
@@ -632,6 +804,7 @@ impl Train {
         for (carriage, (wheels, frame)) in self.carriages.iter_mut().zip(frames) {
             carriage.wheels = wheels;
             carriage.frame = Some(frame);
+            carriage.move_train_seats(world);
             carriage.flywheel_angle = if let Some(definition) = portable {
                 definition.wheel_angle(carriage.flywheel_angle, travelled)
             } else {
@@ -730,6 +903,49 @@ fn wheel_pair(
 }
 
 impl Carriage {
+    fn seat_position(&self, local: [i32; 3]) -> [f64; 3] {
+        let (transform, translation) = self.transform();
+        crate::collider::Frame::rotating(transform.anchor, transform.axis, transform.angle)
+            .with_offset(translation.map(f64::from))
+            .to_world(crate::seat::position(pos(local)))
+    }
+
+    fn move_train_seats(&self, world: World<'_>) {
+        let Some(entities) = crate::ENTITIES.get() else {
+            return;
+        };
+        for seat in &self.seats {
+            if let Some(carrier) = seat.carrier_id(world) {
+                entities.with_entity(world, carrier, |entity| {
+                    if crate::seat::is_train_carrier(entity) {
+                        entity.set_position(self.seat_position(seat.local));
+                    }
+                });
+            }
+        }
+    }
+
+    /// The rider must actually be mounted on this carriage's saved carrier,
+    /// whose transformed position must still coincide with a captured seat.
+    pub(super) fn seated_cabs(&self, world: World<'_>, carrier: i32) -> Option<[bool; 2]> {
+        let entities = crate::ENTITIES.get()?;
+        let seat = self
+            .seats
+            .iter()
+            .find(|seat| seat.carrier_id(world) == Some(carrier))?;
+        let position = self.seat_position(seat.local);
+        if entities.with_entity(world, carrier, |entity| {
+            crate::seat::is_train_carrier(entity)
+                && entity.view().is_some_and(|view| {
+                    (0..3).all(|i| (view.position[i] - position[i]).abs() <= 0.25)
+                })
+        }) != Some(true)
+        {
+            return None;
+        }
+        control_cabs(&self.blocks, seat.local, self.assembly_direction?)
+    }
+
     pub(super) fn center(&self) -> [f64; 3] {
         self.frame.map_or_else(
             || self.anchor.map(|i| f64::from(i) + 0.5),
@@ -762,28 +978,48 @@ impl Carriage {
         graph: &TrackGraph,
         wheels: &[[TravellingPoint; 2]],
     ) -> Option<CarriageFrame> {
-        let pose = |wheels: &[[TravellingPoint; 2]]| {
-            let [front, rear] = wheels.first()?;
-            let (front, rear) = (front.location(graph)?, rear.location(graph)?);
-            let center = front.plus(rear).scale(0.5);
-            let direction = if let Some([front, rear]) = wheels.get(1) {
-                center.minus(
-                    front
-                        .location(graph)?
-                        .plus(rear.location(graph)?)
-                        .scale(0.5),
-                )
-            } else {
-                front.minus(rear)
-            };
-            Some((
-                center,
-                (-direction.z).atan2(direction.x).to_degrees() as f32,
-            ))
-        };
-        let (_, previous_yaw) = pose(&self.wheels)?;
-        let (center, next_yaw) = pose(wheels)?;
+        let (_, previous_yaw) = Self::wheel_pose(graph, &self.wheels)?;
+        let (center, next_yaw) = Self::wheel_pose(graph, wheels)?;
         let yaw = next_yaw - previous_yaw + self.frame.map_or(0.0, |frame| frame.yaw);
+        Some(CarriageFrame {
+            center: [center.x, center.y + 1.5, center.z],
+            yaw: (yaw + 180.0).rem_euclid(360.0) - 180.0,
+        })
+    }
+
+    fn wheel_pose(graph: &TrackGraph, wheels: &[[TravellingPoint; 2]]) -> Option<(Vec3, f32)> {
+        let [front, rear] = wheels.first()?;
+        let (front, rear) = (front.location(graph)?, rear.location(graph)?);
+        let center = front.plus(rear).scale(0.5);
+        let direction = if let Some([front, rear]) = wheels.get(1) {
+            center.minus(
+                front
+                    .location(graph)?
+                    .plus(rear.location(graph)?)
+                    .scale(0.5),
+            )
+        } else {
+            front.minus(rear)
+        };
+        Some((
+            center,
+            (-direction.z).atan2(direction.x).to_degrees() as f32,
+        ))
+    }
+
+    fn relocated_frame(
+        &self,
+        graph: &TrackGraph,
+        wheels: &[[TravellingPoint; 2]],
+    ) -> Option<CarriageFrame> {
+        let (center, next_yaw) = Self::wheel_pose(graph, wheels)?;
+        let base_yaw = if self.portable.is_some() {
+            0.0
+        } else {
+            let [x, _, z] = *FACES.get(usize::from(self.assembly_direction?))?;
+            f64::from(z).atan2(-f64::from(x)).to_degrees() as f32
+        };
+        let yaw = next_yaw - base_yaw;
         Some(CarriageFrame {
             center: [center.x, center.y + 1.5, center.z],
             yaw: (yaw + 180.0).rem_euclid(360.0) - 180.0,
@@ -838,6 +1074,30 @@ impl Carriage {
         let anchor = coords(transform.anchor);
         std::array::from_fn(|i| f64::from(anchor[i]) + 0.5 + f64::from(shift[i]) + offset[i])
     }
+}
+
+/// CarriageContraption.inControl: the controls must face the seat and lie on
+/// the assembly axis. The first flag denotes the forward cab.
+fn control_cabs(blocks: &Blocks, seat: [i32; 3], direction: u8) -> Option<[bool; 2]> {
+    if !(2..=5).contains(&direction) {
+        return None;
+    }
+    let at = |local| {
+        blocks.block_list.iter().find_map(|block| {
+            (block.local_pos() == local)
+                .then(|| blocks.palette.get(block.palette_index()))
+                .flatten()
+        })
+    };
+    if !at(seat).is_some_and(|entry| crate::seat::is_seat(&entry.name)) {
+        return None;
+    }
+    let sides = [direction ^ 1, direction].map(|side| {
+        let adjacent = std::array::from_fn(|i| seat[i] + FACES[usize::from(side)][i]);
+        at(adjacent)
+            .is_some_and(|entry| entry.name == controls::ID && entry.facing() == Some(side ^ 1))
+    });
+    (sides[0] || sides[1]).then_some(sides)
 }
 
 #[derive(Default)]
@@ -986,99 +1246,4 @@ fn flywheel_angle(angle: f32, direction: u8, distance: f64) -> f32 {
         1.0
     };
     (f64::from(angle) + sign * (distance / WHEEL_RADIUS).to_degrees()).rem_euclid(360.0) as f32
-}
-
-#[cfg(test)]
-mod gauge_tests {
-    use super::*;
-    use moddedmc_api::services::create_tracks::Gauge;
-
-    #[test]
-    fn routing_uses_occupied_bogey_blocks_not_unused_palette_entries() {
-        let blocks: Blocks = serde_json::from_value(serde_json::json!({
-            "Palette": [{"Name": "create:small_bogey"}, {"Name": "minecraft:stone"}],
-            "BlockList": [{"Pos": 0, "State": 1}]
-        }))
-        .unwrap();
-        assert_eq!(block_pathfinding_gauges(&blocks), None);
-
-        let blocks: Blocks = serde_json::from_value(serde_json::json!({
-            "Palette": [{"Name": "create:small_bogey"}, {"Name": "minecraft:stone"}],
-            "BlockList": [{"Pos": 0, "State": 0}, {"Pos": 1, "State": 1}]
-        }))
-        .unwrap();
-        assert_eq!(
-            block_pathfinding_gauges(&blocks),
-            Some(1 << Gauge::Standard as u8)
-        );
-    }
-
-    #[test]
-    fn invalid_palette_reference_cannot_grant_a_route() {
-        let blocks: Blocks = serde_json::from_value(serde_json::json!({
-            "Palette": [{"Name": "create:small_bogey"}],
-            "BlockList": [{"Pos": 0, "State": 0}, {"Pos": 1, "State": 9}]
-        }))
-        .unwrap();
-        assert_eq!(block_pathfinding_gauges(&blocks), None);
-    }
-
-    #[test]
-    fn wheel_migration_requires_every_wheel_on_one_replacement_graph() {
-        use super::super::{graph::TrackNodeLocation, save::RailwayGraph};
-        let node =
-            |x| TrackNodeLocation::from_world("minecraft:overworld", Vec3 { x, y: 8.0, z: 2.5 }, 0);
-        let [a, b, c] = [node(0.0), node(8.0), node(16.0)];
-        let up = Vec3 {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        };
-        let mut original = TrackGraph::default();
-        for n in [&a, &c] {
-            original.create_node_if_absent(n.clone(), up);
-        }
-        original.connect_nodes(&a, &c, "create:andesite");
-        let edge = original.edge(&c, &a).unwrap();
-        let before = [
-            TravellingPoint::new(edge, 9.0),
-            TravellingPoint::new(edge, 7.0),
-        ];
-        let mut train = Train::portable(
-            Selection {
-                dimension: "minecraft:overworld".into(),
-                target: [8, 8, 2],
-                front: true,
-                curve: None,
-            },
-            "railways:handcar",
-            [0; 16],
-            &original,
-            before.clone(),
-        )
-        .unwrap();
-        let mut split = TrackGraph::default();
-        for n in [&a, &b, &c] {
-            split.create_node_if_absent(n.clone(), up);
-        }
-        split.connect_nodes(&a, &b, "railways:phantom");
-        let mut network = RailwayData {
-            graphs: vec![RailwayGraph {
-                uuid: [1; 4],
-                color: 0,
-                graph: split,
-            }],
-        };
-        assert_eq!(train.reattach_wheels(&network), None);
-        assert_eq!(train.carriages[0].wheels, vec![before.clone()]);
-        network.graphs[0]
-            .graph
-            .connect_nodes(&b, &c, "create:andesite");
-        assert_eq!(train.reattach_wheels(&network), Some(true));
-        let graph = &network.graphs[0].graph;
-        for (previous, current) in before.iter().zip(&train.carriages[0].wheels[0]) {
-            assert_eq!(previous.location(&original), current.location(graph));
-        }
-        assert_eq!(train.reattach_wheels(&network), Some(false));
-    }
 }

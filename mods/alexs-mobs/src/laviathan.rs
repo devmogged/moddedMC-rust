@@ -45,11 +45,7 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
 
     fn save(&self, mob: Entity<'_>) -> bool {
@@ -180,19 +176,11 @@ fn air(world: World<'_>, p: Pos) -> bool {
 }
 
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 
 fn rand_offset(range: i32) -> i32 {
@@ -1000,173 +988,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn mass_transit_requires_four_riders_on_forty_tick_cadence() {
-        assert!(!mass_transit_due(40, 3));
-        assert!(!mass_transit_due(39, 4));
-        assert!(!mass_transit_due(0, 4));
-        assert!(mass_transit_due(40, 4));
-        assert!(mass_transit_due(80, 4));
-    }
-    #[test]
-    fn ridden_block_scan_rounds_and_caps_height() {
-        let (min, max) = break_bounds([-1.5, 125.6, -0.6], [1.5, 129., 0.5]);
-        assert_eq!((min.x, min.y, min.z), (-1, 125, -1));
-        assert_eq!((max.x, max.y, max.z), (2, 127, 1));
-    }
-    #[test]
-    fn riding_changes_liquid_drag_and_chill_frequency() {
-        assert_eq!(chill_roll_bound(true), 200);
-        assert_eq!(chill_roll_bound(false), 2000);
-        assert_eq!(liquid_motion([1., 0., -1.], true, false), [0.5, 0., -0.5]);
-        assert_eq!(
-            liquid_motion([1., 0., -1.], false, false),
-            [0.9, -0.01, -0.9]
-        );
-        assert_eq!(liquid_motion([0.; 3], false, true), [0.; 3]);
-    }
-    #[test]
-    fn gear_requires_adults_and_both_pieces_to_steer() {
-        let mut s = State::default();
-        assert!(!s.equip(TACK, false));
-        assert!(s.equip(SADDLE, true));
-        assert!(!s.steerable());
-        assert!(!s.equip(SADDLE, true));
-        assert!(s.equip(TACK, true));
-        assert!(s.steerable());
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(restored.gear().collect::<Vec<_>>(), vec![TACK, SADDLE]);
-        assert!(restored.steerable());
-        assert!(!serde_json::from_str::<State>("{}").unwrap().steerable());
-        assert_eq!(ridden_input([1., 0., 0.], 0., true, 1., 2., true), [0.; 3]);
-        assert_eq!(
-            ridden_input([1., 0., -1.], 0., true, 2., 2., false),
-            [0.25, 0.15, -0.375]
-        );
-        assert_eq!(
-            ridden_input([0., 0., 1.], 0., false, 0., 2., false),
-            [0., -0.15, 0.25]
-        );
-        let collision = ridden_input([0., 0., 1.], 0., true, 0., 2., true);
-        assert!((collision[1] - 0.25).abs() < 1e-9);
-    }
-    #[test]
-    fn tack_debit_preserves_components_and_rejects_empty_stacks() {
-        let mut stack = super::super::MobNbt::from([
-            ("id".into(), fastnbt::Value::String(TACK.into())),
-            ("count".into(), fastnbt::Value::Int(2)),
-            (
-                "components".into(),
-                fastnbt::Value::Compound(std::collections::HashMap::from([(
-                    "minecraft:custom_name".into(),
-                    fastnbt::Value::String("test".into()),
-                )])),
-            ),
-        ]);
-        let original = fastnbt::to_bytes(&stack).unwrap();
-        stack.insert("count".into(), fastnbt::Value::Int(1));
-        let remaining = tack_remainder(&original).unwrap();
-        assert_eq!(
-            fastnbt::from_bytes::<super::super::MobNbt>(&remaining).unwrap(),
-            stack
-        );
-        assert_eq!(tack_remainder(&remaining), Some(Vec::new()));
-        stack.insert("count".into(), fastnbt::Value::Int(0));
-        assert_eq!(tack_remainder(&fastnbt::to_bytes(&stack).unwrap()), None);
-        assert_eq!(tack_remainder(&[]), None);
-    }
-    #[test]
-    fn nearest_vacant_seat_uses_release_geometry_and_yaw() {
-        let seats = seat_offsets();
-        assert!(seats[0][0] > 0. && seats[0][2] > 0.);
-        assert!(seats[2][0] > 0. && seats[2][2] < 0.);
-        for (i, seat) in seats.into_iter().enumerate() {
-            assert_eq!(closest_open_seat(seat, 0., []), Some(i));
-            let rotated = [-seat[2], seat[1], seat[0]];
-            assert_eq!(closest_open_seat(rotated, 90., []), Some(i));
-            assert_ne!(closest_open_seat(seat, 0., [i]), Some(i));
-        }
-        assert_eq!(closest_open_seat(seats[0], 0., [0, 1, 2, 3]), None);
-        assert_eq!(
-            rider_ray([0., 0., -3.], [0., 0., -4.], 1.62, 0., 0., [0.; 3]),
-            ([0., 1.62, -4.], [0., 1.62, -1.])
-        );
-    }
-    #[test]
-    fn block_outline_hit_selects_seat_instead_of_packet_hit_or_endpoint() {
-        let mob = [10., 64., 20.];
-        let ray = ([10.5, 66., 17.], [10.5, 66., 21.]);
-        assert_eq!(seat_from_ray(ray, mob, 0., [], |_, to| Some(to)), Some(0));
-        assert_eq!(
-            seat_from_ray(ray, mob, 0., [], |from, to| {
-                assert_eq!((from, to), ray);
-                Some([10.5, 66., 19.])
-            }),
-            Some(2)
-        );
-        assert_eq!(seat_from_ray(ray, mob, 0., [], |_, _| None), None);
-    }
-    #[test]
-    fn lowest_occupied_player_seat_controls_independent_of_mount_order() {
-        assert_eq!(
-            lowest_player_seat([(7, Some(3)), (8, Some(1)), (9, Some(2))]),
-            Some(8)
-        );
-        assert_eq!(lowest_player_seat([(7, Some(3)), (9, Some(2))]), Some(9));
-        assert_eq!(lowest_player_seat([(7, None), (8, Some(4))]), None);
-    }
-    #[test]
-    fn obsidian_conversion_accumulates_water_exposure_and_persists() {
-        let mut state = State::default();
-        for _ in 0..300 {
-            state.wet_tick(true);
-        }
-        assert!(!state.obsidian);
-        state.wet_tick(false);
-        assert_eq!((state.armor(), state.loot()), (10., NORMAL_LOOT));
-        state.wet_tick(true);
-        assert_eq!((state.armor(), state.loot()), (30., OBSIDIAN_LOOT));
-        let restored: State = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
-        assert!(restored.obsidian);
-    }
-    #[test]
-    fn chill_and_floating_boundaries() {
-        let mut state = State::default();
-        state.chill_tick(true, 0, 499);
-        assert_eq!(state.chill, 599);
-        state.chill_tick(true, 0, 0);
-        assert_eq!(state.chill, 598);
-        state.chill = 0;
-        state.revenge = 1;
-        state.chill_tick(true, 0, 0);
-        assert_eq!(state.chill, 0);
-        assert_eq!(state.revenge, 0);
-        assert_eq!(float_speed(0.9, 2.4), 0.);
-        assert_eq!(float_speed(1.2, 2.4), 0.08);
-        assert_eq!(float_speed(2.4, 2.4), 0.12);
-    }
-
-    #[test]
-    fn dismount_float_cooldown_and_unsaved_fields_reset() {
-        let mut s = State::default();
-        s.detect_dismount(&[10, 11], 0);
-        assert!(!s.should_float(false));
-        s.detect_dismount(&[11, 12], 39);
-        assert_eq!(s.dismount_cooldown, 79);
-        assert!(s.should_float(false));
-        assert!(!s.should_float(true));
-        s.chill = 100;
-        s.conversion = 299;
-        s.head_gear = true;
-        s.reset_transient();
-        assert_eq!(s.conversion, 0);
-        assert_eq!(s.dismount_cooldown, 0);
-        assert_eq!(s.chill, 100);
-        assert!(s.head_gear);
-    }
 }

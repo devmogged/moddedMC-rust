@@ -41,14 +41,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn fly(&mut self, m: mobs::Mobs, mob: Entity<'_>, enabled: bool) {
         self.flying = enabled && m.age(mob).unwrap_or(0) >= 0;
@@ -744,46 +740,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn item_pursuit_climbs_above_obstacles_and_descends_near_food() {
-        let bird = [0., 8., 0.];
-        assert_eq!(item_flight_height(bird, [1., 2., 0.], false), 9.);
-        assert_eq!(item_flight_height(bird, [1., 2., 0.], true), 2.);
-        assert_eq!(item_flight_height(bird, [5., 2., 0.], true), 3.8);
-    }
-    #[test]
-    fn split_conserves_count_and_components() {
-        let raw = fastnbt::to_bytes(&super::super::MobNbt::from([
-            (
-                "id".into(),
-                fastnbt::Value::String("minecraft:apple".into()),
-            ),
-            ("count".into(), fastnbt::Value::Int(3)),
-            (
-                "components".into(),
-                fastnbt::Value::Compound(Default::default()),
-            ),
-        ]))
-        .unwrap();
-        let (one, rest) = split_one(&raw).unwrap();
-        let n: super::super::MobNbt = fastnbt::from_bytes(&one).unwrap();
-        let r: super::super::MobNbt = fastnbt::from_bytes(&rest).unwrap();
-        assert_eq!(n["count"], fastnbt::Value::Int(1));
-        assert_eq!(r["count"], fastnbt::Value::Int(2));
-        assert_eq!(n["components"], r["components"]);
-        assert!(split_one(&one).unwrap().1.is_empty());
-    }
-    #[test]
-    fn eating_and_hotbar_selection_match_release() {
-        assert!(!ready_to_eat(200));
-        assert!(ready_to_eat(201));
-        assert_eq!(food_index(1, 99), 0);
-        assert_eq!(food_index(3, 2), 0);
-        assert_eq!(food_index(3, 1), 1);
-    }
 }

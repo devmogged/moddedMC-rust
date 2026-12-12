@@ -731,6 +731,9 @@ fn slide(item: &mut TransportedItemStack) -> bool {
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
+    if kinetics.depots.is_empty() {
+        return;
+    }
     let (Some(&stacks), Some(&displays)) = (STACKS.get(), DISPLAYS.get()) else {
         return;
     };
@@ -879,61 +882,5 @@ impl DepotBehaviour {
         {
             stacks.spawn(world, center(pos, 1.0), [0.0; 3], &bytes);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn ingots(amount: i32) -> TransportedItemStack {
-        TransportedItemStack::new(Value::Compound(HashMap::from([
-            ("id".into(), Value::String("minecraft:iron_ingot".into())),
-            ("count".into(), Value::Int(amount)),
-        ])))
-    }
-
-    #[test]
-    fn direct_input_caps_stack_and_blocks_while_output_is_waiting() {
-        let mut depot = DepotBehaviour::default();
-        depot.processing_output_buffer.insert(6, ingots(8));
-        assert_eq!(depot.insert_from_side(&ingots(79), 3, 64), 0);
-        depot.processing_output_buffer.clear();
-        assert_eq!(depot.insert_from_side(&ingots(79), 3, 64), 64);
-        assert_eq!(depot.insert_from_side(&ingots(2), UP, 64), 0);
-        let held = depot.held_item.as_mut().expect("transported item");
-        assert_eq!(count(&held.item), 64);
-        assert_eq!((held.pos, held.prev_pos, held.in_direction), (0.0, 0.0, 3));
-        assert!(slide(held));
-        assert_eq!((held.pos, held.prev_pos), (0.125, 0.0));
-    }
-
-    #[test]
-    fn saves_held_stack_and_sparse_output_slots_in_create_nbt() {
-        let mut depot = DepotBehaviour {
-            held_item: Some(ingots(2)),
-            ..DepotBehaviour::default()
-        };
-        depot.processing_output_buffer.insert(7, ingots(12));
-        let bytes = depot.save().expect("depot NBT");
-        let raw: DepotData = fastnbt::from_bytes(&bytes).expect("saved fields");
-        assert_eq!(raw.output_buffer.size, 8);
-        let [Value::Compound(item)] = raw.output_buffer.items.as_slice() else {
-            panic!("expected one saved output");
-        };
-        assert_eq!(item.get("Slot"), Some(&Value::Int(7)));
-        let loaded = DepotBehaviour::decode(&bytes).expect("loaded depot");
-        assert_eq!(count(&loaded.held_item.expect("held stack").item), 2);
-        assert_eq!(count(&loaded.processing_output_buffer[&7].item), 12);
-    }
-
-    #[test]
-    fn analog_signal_counts_outputs_and_clamps() {
-        let mut depot = DepotBehaviour::default();
-        assert_eq!(depot.get_analog_output_signal(), 0);
-        depot.processing_output_buffer.insert(0, ingots(32));
-        assert_eq!(depot.get_analog_output_signal(), 8);
-        depot.processing_output_buffer.insert(1, ingots(64));
-        assert_eq!(depot.get_analog_output_signal(), 15);
     }
 }

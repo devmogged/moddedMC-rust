@@ -47,6 +47,7 @@ mod plants;
 mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
+mod radiation;
 mod sea_pig;
 mod spire;
 mod static_materials;
@@ -117,6 +118,7 @@ impl Mod for AlexsCaves {
         magnet::require(content)?;
         discovery::require(content)?;
         sweets::require()?;
+        radiation::require()?;
         items::require_defaults()?;
         moddedmc_api::tags::require()?;
         items::require()?.require_crafting_remainder()?;
@@ -197,7 +199,19 @@ impl Mod for AlexsCaves {
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
         nuclear_furnace::register(content, registry)?;
-        nuclear_siren::register(content, registry)?;
+        nuclear_siren::register()?;
+        content.on_comparator_output(
+            registry,
+            &[
+                dinosaur_chops::RAW,
+                dinosaur_chops::COOKED,
+                nuclear_siren::ID,
+            ],
+            |world, pos, state| {
+                nuclear_siren::comparator(world, pos, state)
+                    .unwrap_or_else(|| dinosaur_chops::comparator(state))
+            },
+        )?;
         cave_connections::register(content, physics, registry)?;
         cave_hardware::register(content, physics, light, registry)?;
         cave_scaffolding::register(content, physics, registry)?;
@@ -209,6 +223,7 @@ impl Mod for AlexsCaves {
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
         vessels::register(registry)?;
+        radiation::register(registry)?;
         content.on_tick(registry, tick)?;
         interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -239,7 +254,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
-    nuclear_siren::on_changes(world, events);
+    nuclear_siren::tick(world, events);
     discovery::tick(world);
 }
 

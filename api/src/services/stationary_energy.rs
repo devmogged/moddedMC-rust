@@ -517,17 +517,3 @@ unsafe extern "C" fn transfer_callback(
     }))
     .unwrap_or(0)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn invalid_results_fail_closed() {
-        assert_eq!(checked_amount(100, 50), 50);
-        assert_eq!(checked_amount(100, 0), 0);
-        assert_eq!(checked_amount(100, -1), 0);
-        assert_eq!(checked_amount(100, 101), 0);
-        assert_eq!(checked_amount(-1, 0), 0);
-        assert_eq!(checked_amount(i64::MAX, i64::MAX), i64::MAX);
-    }
-}

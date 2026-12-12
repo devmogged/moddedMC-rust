@@ -1,0 +1,65 @@
+# Build tests/fixtures/host-multi-cell-break-output and stage its DLL in target/fixtures.
+# A group spans two chunks, one with a custom BE and one waterlogged entity-less cell.
+mods target/fixtures/host_multi_cell_break_output_fixture.dll
+start
+cmd forceload add 0 0 31 15
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd fill 13 150 7 17 152 9 minecraft:stone
+cmd setblock 14 151 8 minecraft:air
+cmd setblock 16 151 8 minecraft:air
+cmd abi_multibreak_seed
+await 8 abi multibreak tag=4 passed=true
+cmd abi_multibreak_inspect
+await 8 abi multibreak pair=true archive=None
+cmd abi_multibreak_reject
+await 8 abi multibreak tag=0 passed=true
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=16,y=151,z=8,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{Marker:107}}}}]
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd abi_multibreak_drop
+await-crash 40
+expect injected process termination at host_before_transfer_commit
+start
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd abi_multibreak_inspect
+await 8 abi multibreak pair=true archive=None
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=16,y=151,z=8,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{Marker:107}}}}]
+stop
+
+start-crash host_after_transfer_commit
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd abi_multibreak_drop
+await-crash 40
+expect injected process termination at host_after_transfer_commit
+start
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd abi_multibreak_inspect
+await 8 abi multibreak pair=false archive=Some\(\[1\]\)
+await-cmd 5 ^Test passed$ && execute if block 14 151 8 minecraft:air if block 16 151 8 minecraft:water[level=0]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=16.5,y=151.5,z=8.5,distance=..3,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:107}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=16.5,y=151.5,z=8.5,distance=..3,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{Marker:107}}}}]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=16,y=151,z=8,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{Marker:107}}}}]
+stop
+
+start
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd abi_multibreak_inspect
+await 8 abi multibreak pair=false archive=Some\(\[1\]\)
+await-cmd 5 ^Test passed$ && execute if block 14 151 8 minecraft:air if block 16 151 8 minecraft:water[level=0]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=16,y=151,z=8,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{Marker:107}}}}]
+cmd abi_multibreak_seed
+await 8 abi multibreak tag=4 passed=true
+cmd abi_multibreak_reject
+await 8 abi multibreak tag=0 passed=true
+cmd abi_multibreak_nodrop
+await 8 abi multibreak protected player=false drop=false committed=true
+await 8 abi multibreak tag=2 passed=true
+cmd abi_multibreak_inspect
+await 8 abi multibreak pair=false archive=Some\(\[1, 0\]\)
+await-cmd 5 ^Test passed$ && execute if block 14 151 8 minecraft:air if block 16 151 8 minecraft:water[level=0]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=16,y=151,z=8,distance=..5,nbt={Item:{components:{"minecraft:custom_data":{Marker:107}}}}]
+stop

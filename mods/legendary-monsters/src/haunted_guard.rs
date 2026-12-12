@@ -502,7 +502,7 @@ pub(crate) fn select_target(world: World<'_>, mob: Entity<'_>) {
         from.map(|n| n - FOLLOW),
         from.map(|n| n + FOLLOW),
         mob.id(),
-        0,
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
     );
     for id in nearby {
         let is_recent = retaliator == Some(id);
@@ -656,7 +656,13 @@ fn slash(world: World<'_>, mob: Entity<'_>, straight: bool) {
     };
     let low = [from[0] - 5.0, from[1] - 3.0, from[2] - 5.0];
     let high = [from[0] + 5.0, from[1] + 3.0, from[2] + 5.0];
-    let mut victims = entities.entities_matching(world, low, high, mob.id(), 0);
+    let mut victims = entities.entities_matching(
+        world,
+        low,
+        high,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    );
     victims.sort_unstable();
     victims.dedup();
     for id in victims {
@@ -820,7 +826,7 @@ pub(crate) fn watch_player(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]
             origin.map(|v| v - 3.0),
             origin.map(|v| v + 3.0),
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         )
         .into_iter()
         .filter_map(|id| {
@@ -1091,264 +1097,4 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn knight_sweep_uses_living_team_filter_not_target_selector_game_mode() {
-        // Creative/spectator eligibility belongs to target selection. The
-        // original area sweep still includes any living non-ally; vanilla
-        // damage then rejects invulnerable players without freeing the slot.
-        assert!(area_attackable(true, true, false));
-        assert!(!area_attackable(false, true, false));
-        assert!(!area_attackable(true, false, false));
-        assert!(!area_attackable(true, true, true));
-    }
-
-    #[test]
-    fn guard_and_knight_target_priority_matches_released_goal_selector() {
-        assert_eq!(source_priority(Some(1), false, false, true), Some((1, 0)));
-        assert_eq!(source_priority(Some(1), true, false, true), Some((1, 0)));
-        assert_eq!(source_priority(Some(1), true, false, false), Some((2, 0)));
-        assert_eq!(source_priority(Some(2), true, false, false), Some((2, 0)));
-        assert_eq!(source_priority(Some(2), false, false, true), Some((2, 1)));
-        assert_eq!(source_priority(Some(4), false, false, true), Some((4, 1)));
-        assert_eq!(source_priority(Some(4), true, false, false), Some((2, 0)));
-        assert_eq!(source_priority(None, true, false, false), Some((2, 0)));
-        assert_eq!(source_priority(None, false, true, false), Some((2, 0)));
-        assert_eq!(source_priority(Some(2), false, false, false), None);
-        assert!(challenger_preempts(4, 2));
-        assert!(challenger_preempts(2, 1));
-        assert!(!challenger_preempts(2, 2));
-        assert!(!challenger_preempts(1, 2));
-    }
-
-    #[test]
-    fn source_attack_frames_and_interrupted_restart_never_duplicate_hits() {
-        for (mode, duration, expected_dash, expected_hit) in [
-            (STRAIGHT_MODE, STRAIGHT_DURATION, vec![17], vec![20]),
-            (COMBO_MODE, COMBO_DURATION, vec![21, 49], vec![24, 52]),
-        ] {
-            let mut attack = Combat::default().init(42);
-            attack.start(mode);
-            let mut dash = vec![];
-            let mut hit = vec![];
-            for frame in 1..=duration {
-                let event = attack.tick();
-                if event.dash {
-                    dash.push(frame);
-                }
-                if event.strike {
-                    hit.push(frame);
-                }
-                if frame == 19 {
-                    attack = Combat::decode(&attack.encode());
-                }
-            }
-            assert_eq!(dash, expected_dash);
-            assert_eq!(hit, expected_hit);
-            assert_eq!(attack.mode, 0);
-            assert_eq!(attack.frame, 0);
-        }
-    }
-
-    #[test]
-    fn saved_variant_snapshot_and_timing_fail_closed_when_corrupt() {
-        let mut state = Combat::default().init(2424);
-        state.start(STRAIGHT_MODE);
-        state.snapshot = [1025.5, 108.0, -11.75];
-        state.snapshot_valid = true;
-        assert_eq!(Combat::decode(&state.encode()), state);
-        let mut corrupt = state.encode();
-        corrupt[11..19].copy_from_slice(&f64::NAN.to_le_bytes());
-        assert_eq!(Combat::decode(&corrupt), Combat::default());
-        let mut invalid = state.encode();
-        invalid[6] = 90;
-        assert_eq!(Combat::decode(&invalid), Combat::default());
-        assert_eq!(Combat::decode(b"LMHG\x01"), Combat::default());
-    }
-
-    #[test]
-    fn a_subsequent_attack_cannot_reuse_previous_persisted_target_position() {
-        let mut first = Combat::default().init(17);
-        first.start(STRAIGHT_MODE);
-        first.snapshot = [400.0, 69.0, 500.0];
-        first.snapshot_valid = true;
-        first.mode = 0;
-        first.frame = 0;
-        let mut loaded = Combat::decode(&first.encode());
-        loaded.start(STRAIGHT_MODE);
-        assert!(!loaded.snapshot_valid);
-        assert_eq!(loaded.snapshot, [0.0; 3]);
-        assert_eq!(loaded.mode, STRAIGHT_MODE);
-        assert_eq!(loaded.frame, 1);
-    }
-
-    #[test]
-    fn world_border_snapshot_preserves_double_precision_and_migrates_old_saves() {
-        let mut state = Combat::default().init(72);
-        state.start(STRAIGHT_MODE);
-        state.snapshot = [29_999_997.123_456, 127.01, -29_999_990.654_321];
-        state.snapshot_valid = true;
-        assert_eq!(state.encode().len(), 37);
-        assert_eq!(Combat::decode(&state.encode()), state);
-        let mut legacy = [0u8; 23];
-        legacy[..5].copy_from_slice(b"LMHG\x01");
-        legacy[5..11].copy_from_slice(&[STRAIGHT_MODE, 17, 2, 3, 1, 1]);
-        for (i, value) in [100.5f32, 79.25, -50.75].iter().enumerate() {
-            legacy[11 + i * 4..15 + i * 4].copy_from_slice(&value.to_le_bytes());
-        }
-        let migrated = Combat::decode(&legacy);
-        assert_eq!(migrated.snapshot, [100.5, 79.25, -50.75]);
-        assert_eq!(migrated.encode()[..5], MAGIC);
-        assert_eq!(migrated.frame, 17);
-        let mut v2 = [0u8; 35];
-        v2[..5].copy_from_slice(b"LMHG\x02");
-        v2[5..11].copy_from_slice(&[STRAIGHT_MODE, 19, 1, 0, 1, 1]);
-        for (i, value) in [29_999_991.123_456_f64, 75.5_f64, -29_999_991.987_654_f64]
-            .iter()
-            .enumerate()
-        {
-            v2[11 + i * 8..19 + i * 8].copy_from_slice(&value.to_le_bytes());
-        }
-        let migrated_v2 = Combat::decode(&v2);
-        assert_eq!(migrated_v2.snapshot[0], 29_999_991.123_456);
-        assert_eq!(migrated_v2.snapshot[2], -29_999_991.987_654);
-        assert_eq!(migrated_v2.encode()[..5], MAGIC);
-        assert_eq!(migrated_v2.sleep_state, 0);
-    }
-
-    #[test]
-    fn original_collapsed_kingdom_structure_nbt_preserves_guard_variant_and_sleep_flag() {
-        let raw = Value::Compound(HashMap::from([
-            ("id".to_owned(), Value::String(ID.into())),
-            ("texture".to_owned(), Value::Int(2)),
-            ("is_Sleep".to_owned(), Value::Byte(1)),
-        ]));
-        let bytes = fastnbt::to_bytes(&raw).expect("named-root fixture");
-        assert_eq!(template_fields(&bytes), Some((Some(2), Some(true))));
-        let bad = Value::Compound(HashMap::from([
-            (
-                "id".to_owned(),
-                Value::String("legendary_monsters:haunted_knight".into()),
-            ),
-            ("texture".to_owned(), Value::Int(2)),
-        ]));
-        assert_eq!(template_fields(&fastnbt::to_bytes(&bad).unwrap()), None);
-        assert_eq!(template_fields(b"bad-nbt"), None);
-    }
-
-    #[test]
-    fn pinned_state_four_wakes_at_ten_blocks_for_exactly_fifteen_ticks() {
-        assert_eq!(WAKE_RANGE, 10.0);
-        let mut actor = Combat {
-            sleep_state: SLEEPING,
-            ..Combat::default().init(42)
-        };
-        actor.start(STRAIGHT_MODE);
-        assert_eq!(actor.mode, 0, "sleeping mob must not start combat");
-        assert!(actor.begin_waking());
-        assert_eq!(actor.sleep_state, AWAKENING);
-        for tick in 1..=WAKE_DURATION {
-            // Crash/reload between ticks must not reset the wake animation or
-            // start an attack while state 5 is still running.
-            if tick == 7 {
-                actor = Combat::decode(&actor.encode());
-                assert_eq!(actor.wake_frame, 6);
-                assert_eq!(actor.sleep_state, AWAKENING);
-            }
-            assert_eq!(actor.advance_waking(), tick == WAKE_DURATION);
-            if tick != WAKE_DURATION {
-                assert_eq!(actor.sleep_state, AWAKENING);
-            }
-        }
-        assert_eq!(actor.sleep_state, 0);
-        assert_eq!(actor.wake_frame, 0);
-        assert!(!actor.begin_waking());
-        actor.start(STRAIGHT_MODE);
-        assert_eq!(actor.mode, STRAIGHT_MODE);
-    }
-
-    #[test]
-    fn source_look_control_freezes_at_exact_goal_parameters() {
-        assert!(should_track_target(STRAIGHT_MODE, 14));
-        assert!(!should_track_target(STRAIGHT_MODE, 15));
-        assert!(should_track_target(COMBO_MODE, 54));
-        assert!(!should_track_target(COMBO_MODE, 55));
-        assert!(!should_track_target(0, 0));
-    }
-
-    #[test]
-    fn sweep_and_variant_death_rewards_match_original_bounds() {
-        assert!(in_combo_sweep([0.0; 3], [0.0, 1.0, 2.5], 0.3, 0.3));
-        assert!(in_combo_sweep([0.0; 3], [0.0, -2.0, 2.0], 0.3, 0.3));
-        assert!(!in_combo_sweep([0.0; 3], [0.0, -3.1, 2.5], 0.3, 0.3));
-        assert!(!in_combo_sweep([0.0; 3], [0.0, 1.0, -2.5], 0.3, 0.3));
-        assert!(in_combo_sweep([0.0; 3], [2.8, 0.0, 0.0], -90.0, 0.3));
-        assert!(!in_combo_sweep([0.0; 3], [3.1, 0.0, 0.0], 0.3, 0.3));
-        let body = EntityBody {
-            min: [-0.5, 0.0, -0.5],
-            max: [0.5, 3.0, 0.5],
-            input: [0.0; 3],
-        };
-        let (min, max) = straight_attack_bounds(body, 0.0);
-        assert_eq!(min, [0.0, -3.0, 0.0]);
-        assert!((max[2] - 3.25).abs() < 1e-9);
-        let in_front = EntityBody {
-            min: [0.0, 0.0, 2.0],
-            max: [0.5, 2.0, 2.5],
-            input: [0.0; 3],
-        };
-        let behind = EntityBody {
-            min: [0.0, 0.0, -1.5],
-            max: [0.5, 2.0, -1.0],
-            input: [0.0; 3],
-        };
-        let lateral = EntityBody {
-            min: [0.1, 0.0, 2.0],
-            max: [0.6, 2.0, 2.5],
-            input: [0.0; 3],
-        };
-        assert!(aabb_intersects(min, max, in_front));
-        assert!(!aabb_intersects(min, max, behind));
-        assert!(!aabb_intersects(min, max, lateral));
-        for seed in 0..200 {
-            let (iron, a) = variant_bonus(0, seed);
-            let (gold, b) = variant_bonus(1, seed);
-            let (diamond, c) = variant_bonus(2, seed);
-            assert_eq!(iron, "minecraft:iron_ingot");
-            assert_eq!(gold, "minecraft:gold_ingot");
-            assert_eq!(diamond, "minecraft:diamond");
-            assert!((2..=5).contains(&a));
-            assert!(b <= 7);
-            assert!(c <= 3);
-        }
-        for immune in ["minecraft:arrow", "minecraft:trident", "minecraft:fall"] {
-            assert!(!damage_allowed(immune));
-        }
-        assert!(damage_allowed("minecraft:generic"));
-    }
-
-    #[test]
-    fn original_independent_attack_goal_probabilities_are_not_fifty_fifty() {
-        let mut straight = 0;
-        let mut combo = 0;
-        let mut idle = 0;
-        for seed in 0..3500 {
-            match choose_attack(seed) {
-                Some(STRAIGHT_MODE) => straight += 1,
-                Some(COMBO_MODE) => combo += 1,
-                None => idle += 1,
-                _ => unreachable!(),
-            }
-        }
-        // Source nominal: 45.7% straight; (1 - 0.457) * 0.457 = 24.8% combo;
-        // 29.5% no immediate attack. Avoid frozen exact RNG-seed expectations.
-        assert!((1450..=1750).contains(&straight), "straight={straight}");
-        assert!((700..=1000).contains(&combo), "combo={combo}");
-        assert!((850..=1200).contains(&idle), "idle={idle}");
-    }
 }

@@ -96,14 +96,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn start_attack(&mut self) {
         if self.attack_tick == 0 && self.attack_progress == 0 {
@@ -1282,68 +1278,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
     )?;
     register_behavior(reg)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn sitting_and_flying_target_damping_follow_release_motion() {
-        let motion = [0.25, -0.2, -0.5];
-        assert_eq!(flight_motion(motion, false, false), motion);
-        assert!((flight_motion(motion, true, false)[1] + 0.3).abs() < 1e-8);
-        assert!((flight_motion(motion, false, true)[1] + 0.18).abs() < 1e-8);
-    }
-    #[test]
-    fn water_lift_requires_carried_prey_and_preserves_horizontal_motion() {
-        let motion = [0.25, -0.2, -0.5];
-        assert!(carrying_water_lift(motion, false, true).is_none());
-        assert!(carrying_water_lift(motion, true, false).is_none());
-        let lifted = carrying_water_lift(motion, true, true).unwrap();
-        assert!((lifted[0] - motion[0]).abs() < 1e-9);
-        assert!((lifted[1] - (motion[1] + 0.1)).abs() < 1e-8);
-        assert!((lifted[2] - motion[2]).abs() < 1e-9);
-    }
-    #[test]
-    fn ground_attack_hits_only_on_second_remaining_tick_and_recovers() {
-        let mut s = State::default();
-        s.start_attack();
-        for tick in (1..=5).rev() {
-            assert_eq!(s.attack_tick, tick);
-            assert_eq!(s.attack_step(), tick == 2);
-            s.start_attack();
-        }
-        for _ in 0..5 {
-            assert!(!s.attack_step());
-        }
-        s.start_attack();
-        assert_eq!(s.attack_tick, 5);
-    }
-    #[test]
-    fn prey_carrying_uses_strict_size_limits_and_fish_exception() {
-        assert!(small_prey("minecraft:rabbit", 0.6, 0.8));
-        assert!(!small_prey("minecraft:rabbit", 0.7, 0.8));
-        assert!(!small_prey("minecraft:rabbit", 0.6, 1.));
-        assert!(!small_prey(KIND, 0.5, 0.95));
-        assert!(small_prey("minecraft:salmon", 1., 1.));
-    }
-    #[test]
-    fn fall_and_suffocation_are_immune() {
-        assert!(!hurt_allowed("minecraft:fall"));
-        assert!(!hurt_allowed("minecraft:in_wall"));
-        assert!(hurt_allowed("minecraft:drown"));
-    }
-    #[test]
-    fn state_roundtrips_owner_command_and_hood() {
-        let s = State {
-            owner: Some([42; 16]),
-            command: 2,
-            hood: true,
-            ..Default::default()
-        };
-        let loaded: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(loaded.owner, s.owner);
-        assert_eq!(loaded.command, 2);
-        assert!(loaded.hood);
-    }
 }

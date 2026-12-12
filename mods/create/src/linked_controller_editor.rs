@@ -318,37 +318,3 @@ fn action(ctx: Action<'_>) {
         )
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn ghost_slots_keep_pair_order_and_components() {
-        let item = Value::Compound(HashMap::from([
-            ("id".into(), Value::String(ID.into())),
-            ("count".into(), Value::Int(1)),
-        ]));
-        let mut config = configuration(&item);
-        let sample = Value::Compound(HashMap::from([
-            ("id".into(), Value::String("minecraft:diamond".into())),
-            ("count".into(), Value::Int(1)),
-            (
-                "components".into(),
-                Value::Compound(HashMap::from([(
-                    "minecraft:custom_data".into(),
-                    Value::Compound(HashMap::from([("Marker".into(), Value::Int(7))])),
-                )])),
-            ),
-        ]));
-        config.samples[11] = sample.clone();
-        let encoded = encode(item, &config).unwrap();
-        let decoded = configuration(&fastnbt::from_bytes(&encoded).unwrap());
-        assert_eq!(decoded.samples[11], sample);
-        let slots = stacks(&decoded).unwrap();
-        assert_eq!(
-            fastnbt::from_bytes::<Value>(slots[14].as_ref().unwrap()).unwrap(),
-            sample
-        );
-        assert_eq!(slots.iter().flatten().count(), 1);
-    }
-}

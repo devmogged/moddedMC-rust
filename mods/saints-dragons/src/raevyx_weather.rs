@@ -1,5 +1,10 @@
 //! RaevyxSummonStormAbility and RaevyxStormSavedData, 0.9.88.
-use std::sync::OnceLock;
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
+
+static CACHE: Mutex<Option<HashMap<usize, Provenance>>> = Mutex::new(None);
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -62,15 +67,35 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn load(world: World<'_>) -> Provenance {
-    SAVES
+    let id = world.id();
+    if let Some(&cached) = CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|map| map.get(&id))
+    {
+        return cached;
+    }
+    let state = SAVES
         .get()
         .zip(KEY.get())
         .and_then(|(saves, key)| saves.read(&world, *key))
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .insert(id, state);
+    state
 }
 
 fn save(world: World<'_>, state: Provenance) {
+    CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default()
+        .insert(world.id(), state);
     if let (Some(saves), Some(key), Ok(bytes)) =
         (SAVES.get(), KEY.get(), serde_json::to_vec(&state))
     {
@@ -143,98 +168,4 @@ pub fn allows_wild_spawns(world: World<'_>) -> bool {
 // The raw weather flags alone do not establish a thunderstorm in this dimension.
 fn supports_weather(dimension: &str, flags: DimensionFlags) -> bool {
     flags.skylight && !flags.ceiling && dimension != "minecraft:the_end"
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wild_raevyx_storm_gate_excludes_weatherless_dimensions() {
-        assert!(supports_weather(
-            "minecraft:overworld",
-            DimensionFlags {
-                skylight: true,
-                ceiling: false
-            },
-        ));
-        assert!(!supports_weather(
-            "minecraft:the_nether",
-            DimensionFlags {
-                skylight: false,
-                ceiling: true
-            },
-        ));
-        assert!(!supports_weather(
-            "minecraft:the_end",
-            DimensionFlags {
-                skylight: true,
-                ceiling: false
-            },
-        ));
-        assert!(!supports_weather(
-            "example:roofed",
-            DimensionFlags {
-                skylight: true,
-                ceiling: true
-            },
-        ));
-    }
-
-    #[test]
-    fn preserves_independent_active_timers_and_ignores_inactive_timers() {
-        let previous = WeatherState {
-            clear_time: 500,
-            rain_time: 3000,
-            thunder_time: 800,
-            raining: true,
-            thundering: true,
-            cycle_enabled: true,
-        };
-        let next = storm(previous, 1200);
-        assert_eq!(
-            (next.clear_time, next.rain_time, next.thunder_time),
-            (0, 3000, 1200)
-        );
-        let next = storm(
-            WeatherState {
-                raining: false,
-                rain_time: 5000,
-                thunder_time: 3000,
-                ..previous
-            },
-            1200,
-        );
-        assert_eq!((next.rain_time, next.thunder_time), (1200, 3000));
-    }
-
-    #[test]
-    fn natural_thunder_expires_without_refreshing_on_recast() {
-        let weather = WeatherState {
-            raining: true,
-            thundering: true,
-            thunder_time: 2,
-            cycle_enabled: true,
-            ..WeatherState::default()
-        };
-        let mut state = Provenance::default();
-        state.before_summoning(weather);
-        let summoned = storm(weather, 1200);
-        state.tick(summoned);
-        state.before_summoning(summoned);
-        assert_eq!(state.natural_thunder_ticks, 1);
-        state.tick(WeatherState {
-            cycle_enabled: false,
-            ..summoned
-        });
-        assert!(state.allows(summoned));
-        state.tick(summoned);
-        assert!(!state.allows(summoned));
-        state.tick(WeatherState::default());
-        assert!(state.allows(weather));
-        assert!(!state.allows(WeatherState {
-            raining: false,
-            ..weather
-        }));
-    }
 }

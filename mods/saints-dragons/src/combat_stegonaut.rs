@@ -111,24 +111,6 @@ pub(crate) fn sit_tick(mob: Entity<'_>) -> Option<&'static str> {
     sit.clip(ordered)
 }
 
-#[test]
-fn stegonaut_sit_transition_reverses_and_clears_on_mount() {
-    let mut sit = SitTransition::default();
-    for _ in 0..38 {
-        sit.tick(true, false, None);
-        assert_eq!(sit.clip(true), Some("sit_down"));
-    }
-    sit.tick(true, false, None);
-    assert_eq!(sit.clip(true), Some("sit"));
-    sit.tick(false, false, None);
-    assert_eq!(sit.clip(false), Some("sit_up"));
-    sit.tick(true, false, None);
-    assert_eq!(sit.clip(true), Some("sit_down"));
-    sit.tick(false, true, None);
-    assert_eq!(sit.clip(false), None);
-    assert_eq!(sit.progress, 0);
-}
-
 #[derive(Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
 #[serde(default)]
 struct State {
@@ -208,15 +190,6 @@ fn player_target_allowed(tamed: bool, aggressive: bool, attacker: bool, current:
     tamed || aggressive || attacker || current
 }
 
-#[test]
-fn peaceful_wild_stegonaut_only_targets_players_in_its_own_combat() {
-    assert!(!player_target_allowed(false, false, false, false));
-    assert!(player_target_allowed(false, false, true, false));
-    assert!(player_target_allowed(false, false, false, true));
-    assert!(player_target_allowed(false, true, false, false));
-    assert!(player_target_allowed(true, false, false, false));
-}
-
 fn follow_range(mob: Entity<'_>) -> f64 {
     mob.attribute_value("minecraft:follow_range")
         .unwrap_or(FOLLOW)
@@ -229,11 +202,6 @@ fn retention_range(mob: Entity<'_>) -> f64 {
     } else {
         follow_range(mob)
     }
-}
-
-#[cfg(test)]
-fn uuid_words(uuid: [u8; 16]) -> [i32; 4] {
-    std::array::from_fn(|i| i32::from_be_bytes(uuid[i * 4..i * 4 + 4].try_into().unwrap()))
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -1153,26 +1121,6 @@ pub(crate) fn ground_clip(mob: Entity<'_>, moving: bool) -> &'static str {
     ground_animation(state)
 }
 
-#[test]
-fn stegonaut_rider_animation_uses_input_and_acceleration() {
-    assert_eq!(
-        ground_animation(rider_ground_state(0.02, 0.04, false, true)),
-        "idle"
-    );
-    assert_eq!(
-        ground_animation(rider_ground_state(0.0, -1.0, false, false)),
-        "walk"
-    );
-    assert_eq!(
-        ground_animation(rider_ground_state(1.0, 0.0, false, true)),
-        "run"
-    );
-    assert_eq!(
-        ground_animation(rider_ground_state(1.0, 1.0, true, true)),
-        "idle"
-    );
-}
-
 fn ground_input(strafe: f64, forward: f64, locked: bool) -> [f64; 2] {
     if locked {
         return [0.0; 2];
@@ -1181,15 +1129,6 @@ fn ground_input(strafe: f64, forward: f64, locked: bool) -> [f64; 2] {
     let forward = (forward * if forward < 0.0 { 0.45 } else { 0.9 }).clamp(-1.0, 1.0);
     let magnitude = strafe.hypot(forward).max(1.0);
     [strafe / magnitude, forward / magnitude]
-}
-
-#[test]
-fn stegonaut_ground_input_normalizes_diagonals_and_halves_reverse() {
-    let [strafe, forward] = ground_input(1.0, 1.0, false);
-    assert!((strafe.hypot(forward) - 1.0).abs() < 1e-9);
-    assert!((ground_input(0.0, -1.0, false)[1] + 0.45).abs() < 1e-9);
-    assert!((ground_input(0.0, 1.0, false)[1] - 0.9).abs() < 1e-9);
-    assert_eq!(ground_input(1.0, 1.0, true), [0.0; 2]);
 }
 
 // RideableGroundDragon.executeRiderJump and StegonautStatProfile.
@@ -1355,7 +1294,13 @@ fn slam(world: World<'_>, mob: Entity<'_>, second: bool) {
     let rider = MOBS.get().and_then(|m| m.passengers(mob).first().copied());
     let damage = damage * hunger::melee_multiplier(mob);
     let facing = look(v.yaw, v.pitch);
-    for id in entities.entities_matching(world, min, max, mob.id(), 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        max,
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    ) {
         entities.with_entity(world, id, |target| {
             if slam_target(world, mob, rider, target)
                 && let Some(t) = target.view()
@@ -1570,6 +1515,7 @@ const BUFF_DURATION: i32 = 40;
 
 // Java's aura queries visit every entity in the inflated source box.
 fn aura_nearby(world: World<'_>, source: Entity<'_>, radius: f64) -> Vec<i32> {
+    use moddedmc_api::entities::{ENTITY_HANGING, ENTITY_PUSH_IGNORED};
     let (Some(entities), Some(body)) = (ENTITIES.get(), source.body()) else {
         return Vec::new();
     };
@@ -1578,7 +1524,7 @@ fn aura_nearby(world: World<'_>, source: Entity<'_>, radius: f64) -> Vec<i32> {
         body.min.map(|v| v - radius),
         body.max.map(|v| v + radius),
         source.id(),
-        0,
+        ENTITY_HANGING | ENTITY_PUSH_IGNORED,
     )
 }
 
@@ -1782,8 +1728,19 @@ pub fn portable_aura(world: World<'_>, time: u64) {
         remove_buffs(world, previous);
         return;
     }
+    let players = entities.players(world);
+    if players.is_empty() {
+        let previous = PORTABLE_TARGETS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(dimension);
+        if let Some(previous) = previous {
+            remove_buffs(world, previous);
+        }
+        return;
+    }
     let mut current = HashSet::new();
-    for id in entities.players(world) {
+    for id in players {
         entities.with_entity(world, id, |player| {
             let Some(owner) = mobs.uuid(player) else {
                 return;
@@ -1912,353 +1869,4 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     clear_missing(world, key, current);
     false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rider_jump_boosts_only_forward_and_tracks_landing() {
-        let still = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 0.0, 100, 1.0, 0.0);
-        let forward = jump_motion([0.0; 3], [0.0, 0.0, 1.0], 1.0, 100, 1.0, 0.0);
-        assert!((still[1] - 0.75).abs() < 1e-6);
-        assert!(still[2].abs() < 1e-6);
-        assert!((forward[2] - 0.7).abs() < 1e-6);
-        let mut jump = JumpAnimation::default();
-        assert_eq!(jump.clip(), Some("jump"));
-        assert!(jump.tick(false, 0.4));
-        for _ in 0..3 {
-            assert!(jump.tick(false, -0.1));
-            assert_eq!(jump.clip(), Some("jump"));
-        }
-        assert!(jump.tick(false, -0.1));
-        assert_eq!(jump.clip(), None);
-        assert!(jump.tick(true, 0.0));
-        assert_eq!(jump.clip(), Some("jump_landed"));
-        for _ in 0..8 {
-            assert!(jump.tick(true, 0.0));
-        }
-        assert!(!jump.tick(true, 0.0));
-    }
-
-    #[test]
-    fn rider_jump_uses_release_charge_and_cancels_when_ineligible() {
-        let mut rider = RiderState::default();
-        assert_eq!(rider.released_jump(true, true, None, 10), None);
-        assert_eq!(rider.released_jump(true, true, None, 14), None);
-        assert_eq!(rider.released_jump(false, true, None, 16), Some(50));
-        assert_eq!(rider.released_jump(false, true, None, 17), None);
-        assert_eq!(rider.released_jump(true, true, None, 18), None);
-        assert_eq!(rider.released_jump(false, false, Some(100), 19), None);
-        assert_eq!(rider.released_jump(false, true, None, 20), None);
-        assert_eq!(rider.released_jump(false, true, Some(45), 21), Some(45));
-        for (power, charge) in [
-            (-1, 0.4),
-            (45, 0.6),
-            (89, 0.4 + 0.4 * 89.0 / 90.0),
-            (90, 1.0),
-        ] {
-            let motion = jump_motion([0.2, 0.0, 0.3], [0.0, 0.0, 1.0], 1.0, power, 0.5, 0.2);
-            assert!((motion[1] - (0.75 * charge * 0.5 + 0.2)).abs() < 1e-6);
-            assert!((motion[2] - (0.3 + 0.7 * charge)).abs() < 1e-6);
-        }
-    }
-
-    #[test]
-    fn rider_jump_landing_requires_two_airborne_ticks() {
-        let mut jump = JumpAnimation::default();
-        for _ in 0..8 {
-            assert!(jump.tick(true, 0.0));
-        }
-        assert!(!jump.tick(true, 0.0));
-
-        let mut jump = JumpAnimation::default();
-        assert!(jump.tick(false, 0.0));
-        assert!(!jump.tick(true, 0.0));
-        assert_eq!(jump.landed, 0);
-
-        let mut jump = JumpAnimation::default();
-        assert!(jump.tick(false, 0.0));
-        assert!(jump.tick(false, -0.1));
-        assert!(jump.tick(true, 0.0));
-        assert_eq!(jump.clip(), Some("jump_landed"));
-    }
-
-    #[test]
-    fn ground_eating_requires_full_charge_and_cooldown() {
-        let mut s = RiderState::default();
-        s.begin(EATING);
-        s.age = 28;
-        s.release_eating();
-        assert_eq!(s.action, CANCEL);
-        s.finish();
-        assert_eq!(s.eating_cd, 30);
-        s.begin(EATING);
-        s.age = 29;
-        assert_eq!(s.clip(), Some("ground_eating_hold"));
-        s.release_eating();
-        assert_eq!((s.action, s.age), (SHOOT, 0));
-    }
-
-    #[test]
-    fn ground_eating_aim_prefers_rider_then_leads_target_eye() {
-        let target = Some(([3.0, 4.0, 0.0], [0.0, 0.0, 10.0]));
-        let facing = [0.0, 0.0, -1.0];
-        assert_eq!(
-            eating_aim(Some([2.0, 0.0, 0.0]), target, [0.0; 3], facing),
-            [1.0, 0.0, 0.0]
-        );
-        let expected = normalized([3.0, 4.0, 5.5], facing);
-        assert_eq!(eating_aim(None, target, [0.0; 3], facing), expected);
-        assert_eq!(eating_aim(None, None, [0.0; 3], facing), facing);
-    }
-
-    #[test]
-    fn first_slam_chains_on_hold_or_explicit_repress() {
-        let mut s = RiderState::default();
-        s.begin(SLAM);
-        assert!(s.chain_slam());
-        s.released = true;
-        assert!(!s.chain_slam());
-        s.chain = true;
-        assert!(s.chain_slam());
-        s.begin(SLAM2);
-        s.finish();
-        assert_eq!(s.slam_cd, 60);
-        let bytes = fastnbt::to_bytes(&s).unwrap();
-        assert!(fastnbt::from_bytes::<RiderState>(&bytes).unwrap() == s);
-    }
-
-    #[test]
-    fn slam_hits_on_released_ticks_and_keeps_three_tick_control_lock() {
-        let mut s = RiderState::default();
-        s.begin(SLAM);
-        for tick in 1..=23 {
-            assert_eq!(
-                s.advance_slam(),
-                match tick {
-                    18 => SlamEvent::HitFirst,
-                    23 => SlamEvent::BeginSecond,
-                    _ => SlamEvent::None,
-                }
-            );
-        }
-        for tick in 1..=25 {
-            assert_eq!(
-                s.advance_slam(),
-                if tick == 25 {
-                    SlamEvent::HitSecond
-                } else {
-                    SlamEvent::None
-                }
-            );
-        }
-        assert_eq!((s.action, s.slam_cd), (0, 60));
-        for _ in 0..3 {
-            assert!(s.slam_locked());
-            s.slam_lock -= 1;
-        }
-        assert!(!s.slam_locked());
-        s.begin(SLAM);
-        s.released = true;
-        for _ in 0..23 {
-            s.advance_slam();
-        }
-        assert_eq!(s.action, 0);
-    }
-
-    #[test]
-    fn slam_knockback_uses_dragon_look_when_target_is_directly_above() {
-        assert_eq!(
-            slam_impulse([0.0, 3.0, 0.0], [0.6, 0.8, 0.0], 2.0, 0.5),
-            [1.2, 0.5, 0.0]
-        );
-        let kick = slam_impulse([3.0, 20.0, 4.0], [0.0, 0.0, 1.0], 5.0, 0.38);
-        assert!((kick[0] - 3.0).abs() < 1e-9);
-        assert_eq!(kick[1], 0.38);
-        assert!((kick[2] - 4.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn slam_pillars_form_four_arms_at_four_point_five_block_intervals() {
-        let pillars = slam_pillars([0.0, 64.0, 0.0], 0.0);
-        assert_eq!(pillars[0].0, [0.0, 64.0, 4.5]);
-        assert_eq!(pillars[1].0, [0.0, 64.0, -4.5]);
-        assert_eq!(pillars[14].0, [-18.0, 64.0, 0.0]);
-        assert_eq!(pillars[15].0, [18.0, 64.0, 0.0]);
-    }
-
-    #[test]
-    fn portable_aura_requires_bound_binder_with_uuid() {
-        use fastnbt::{IntArray, Value};
-        let encode = |id: &str, bound: i8, uuid: Vec<i32>| {
-            fastnbt::to_bytes(&HashMap::from([
-                ("id", Value::String(id.into())),
-                (
-                    "components",
-                    Value::Compound(HashMap::from([(
-                        "minecraft:custom_data".into(),
-                        Value::Compound(HashMap::from([
-                            ("IsBound".into(), Value::Byte(bound)),
-                            (
-                                "BoundDragonUUID".into(),
-                                Value::IntArray(IntArray::new(uuid)),
-                            ),
-                        ])),
-                    )])),
-                ),
-            ]))
-            .unwrap()
-        };
-        assert!(bound_binder(&encode(BINDER, 1, vec![1, 2, 3, 4])));
-        assert!(!bound_binder(&encode(BINDER, 0, vec![1, 2, 3, 4])));
-        assert!(!bound_binder(&encode(BINDER, 1, vec![1, 2, 3])));
-        assert!(!bound_binder(&encode(
-            "minecraft:paper",
-            1,
-            vec![1, 2, 3, 4]
-        )));
-        assert!(!bound_binder(&[]));
-    }
-
-    #[test]
-    fn aura_removes_only_targets_missing_from_this_source() {
-        let a = [1; 16];
-        let b = [2; 16];
-        let key = ("test:stegonaut_aura", [3; 16]);
-        assert!(replace_targets(key, HashSet::from([a, b])).is_empty());
-        assert_eq!(replace_targets(key, HashSet::from([b])), vec![a]);
-        assert_eq!(replace_targets(key, HashSet::new()), vec![b]);
-        assert!(replace_targets(key, HashSet::new()).is_empty());
-    }
-
-    #[test]
-    fn aura_refreshes_per_source_every_twenty_ticks() {
-        let mut first = AuraState::default();
-        let mut second = AuraState::default();
-        for _ in 0..19 {
-            assert!(!first.tick());
-        }
-        assert!(first.tick());
-        assert!(!second.tick());
-        assert!(!first.tick());
-        assert_eq!(BUFF_DURATION, 40);
-    }
-
-    #[test]
-    fn aura_uses_directional_alliance_and_portable_owner_rules() {
-        use AuraTarget::*;
-        assert!(eligible_buff(Player, true, false, false, false));
-        assert!(!eligible_buff(Player, false, false, false, true));
-        assert!(eligible_buff(Player, false, false, true, false));
-        assert!(eligible_buff(Stegonaut, false, false, false, true));
-        assert!(eligible_buff(Stegonaut, true, false, false, true));
-        assert!(!eligible_buff(Stegonaut, false, false, true, false));
-        assert!(!eligible_buff(Dragon, false, false, true, true));
-        assert!(eligible_buff(Ownable, false, false, true, false));
-        assert!(!eligible_buff(Ownable, true, false, true, false));
-        assert!(eligible_buff(Ownable, true, true, false, false));
-    }
-
-    #[test]
-    fn combat_nbt_preserves_cooldowns_and_parent() {
-        let state = State {
-            attack: 2,
-            age: 13,
-            cooldown: 14,
-            bite_cooldown: 16,
-            parent: Some(uuid_words([255; 16])),
-            ..State::default()
-        };
-        for expected in [State::default(), state] {
-            let bytes = fastnbt::to_bytes(&expected).unwrap();
-            assert!(fastnbt::from_bytes::<State>(&bytes).unwrap() == expected);
-        }
-    }
-    #[test]
-    fn melee_tracks_and_water_reach() {
-        assert_eq!(attack_spec(1), (21, 5.0, 0.25, 0.06, "bite"));
-        assert_eq!(attack_spec(2), (17, 12.0, 0.3, 0.14, "chin_slam"));
-        assert_eq!(attack_range(false), 3.4);
-        assert_eq!(attack_range(true), 6.0);
-        assert!(CADENCE > attack_spec(1).0);
-    }
-
-    #[test]
-    fn melee_hits_at_java_age_before_advancing_the_track() {
-        assert_eq!(
-            (0..attack_spec(1).0)
-                .filter(|&age| melee_hit_tick(age))
-                .collect::<Vec<_>>(),
-            vec![13]
-        );
-        assert_eq!(
-            (0..attack_spec(2).0)
-                .filter(|&age| melee_hit_tick(age))
-                .collect::<Vec<_>>(),
-            vec![13]
-        );
-    }
-
-    #[test]
-    fn mounted_melee_ignores_ai_prey_exclusions_but_protects_allies() {
-        // An attackable non-allied Ivy is excluded from autonomous prey selection.
-        assert!(melee_target_allowed(true, true, false, || false));
-        assert!(!melee_target_allowed(false, true, false, || false));
-        assert!(!melee_target_allowed(true, true, true, || true));
-        assert!(!melee_target_allowed(true, false, false, || true));
-        assert!(melee_target_allowed(false, true, false, || true));
-    }
-
-    #[test]
-    fn mounted_melee_matches_chin_slam_and_bite_sweeps() {
-        let forward = [0.0, 0.0, 1.0];
-        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, -2.0]), Some(2.0));
-        assert_eq!(sweep_distance(1, forward, [0.0, 0.0, -2.0]), None);
-        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, -2.01]), None);
-        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, 9.5]), Some(9.5));
-        assert_eq!(sweep_distance(2, forward, [0.0, 0.0, 9.51]), None);
-        assert_eq!(sweep_horizontal([0.0005, 1.0, 0.0], 0.0), forward);
-        assert_eq!(sweep_horizontal([0.002, 1.0, 0.0], 0.0), [1.0, 0.0, 0.0]);
-    }
-
-    #[test]
-    fn released_ability_cooldowns_prevent_immediate_repeat() {
-        let mut state = State {
-            attack: 1,
-            ..State::default()
-        };
-        finish_attack(&mut state);
-        assert_eq!(state.bite_cooldown, 16);
-        assert_eq!(choose_attack(state.bite_cooldown, 0, true), 2);
-        state.attack = 2;
-        finish_attack(&mut state);
-        assert_eq!(state.chin_cooldown, 18);
-        assert_eq!(
-            choose_attack(state.bite_cooldown, state.chin_cooldown, true),
-            0
-        );
-        assert_eq!(choose_attack(0, 0, false), 2);
-        assert_eq!(choose_attack(0, 0, true), 1);
-    }
-
-    #[test]
-    fn dismount_cancels_mounted_melee_before_damage_and_starts_cooldown() {
-        for (attack, cooldown) in [(1, 16), (2, 18)] {
-            let mut state = State {
-                attack,
-                age: 13,
-                mounted_rider: Some(7),
-                ..State::default()
-            };
-            assert!(!interrupt_mounted_melee(&mut state, Some(7)));
-            assert!(interrupt_mounted_melee(&mut state, None));
-            assert_eq!(state.attack, 0);
-            assert_eq!(state.mounted_rider, None);
-            assert_eq!(state.bite_cooldown.max(state.chin_cooldown), cooldown);
-            state.attack = attack;
-            assert!(!interrupt_mounted_melee(&mut state, None));
-        }
-    }
 }

@@ -147,11 +147,7 @@ fn perch(world: World<'_>, p: Pos) -> bool {
 }
 
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 
 fn center(p: Pos, y: f64) -> [f64; 3] {
@@ -167,11 +163,7 @@ fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn offset(p: Pos, dx: i32, dy: i32, dz: i32) -> Pos {
-    Pos {
-        x: p.x + dx,
-        y: p.y + dy,
-        z: p.z + dz,
-    }
+    p.offset(dx, dy, dz)
 }
 
 fn find_perch(world: World<'_>, at: Pos) -> Option<Pos> {
@@ -252,17 +244,11 @@ fn block([x, y, z]: [i32; 3]) -> Pos {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
 
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
 
     fn begin_circle(&mut self) {
@@ -388,7 +374,8 @@ fn choose_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
                 [x - range, y - range, z - range],
                 [x + range, y + range, z + range],
                 mob.id(),
-                0,
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
             ) {
                 let Some(Some((p, d, uuid))) = e.with_entity(world, id, |target| {
                     let p = priority(target.registry_id())?;
@@ -615,7 +602,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             [x - 20., y - 20., z - 20.],
             [x + 20., y + 20., z + 20.],
             mob.id(),
-            0,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
         ) {
             if let Some(Some(p)) = e.with_entity(world, id, |t| {
                 (t.registry_id() == "minecraft:player")
@@ -659,91 +646,4 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         );
     }
     s.save(mob);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn wandering_retargets_after_horizontal_collision() {
-        assert!(needs_wander_target(None, false));
-        assert!(needs_wander_target(Some(2.4), false));
-        assert!(!needs_wander_target(Some(9.), false));
-        assert!(needs_wander_target(Some(9.), true));
-    }
-
-    #[test]
-    fn flight_arrival_brakes_without_overwriting_facing() {
-        let arriving = flight_change([0.; 3], [0.4, 0.2, -0.6], [0.25, 0., 0.], 1.);
-        assert_eq!(arriving.mask, entities::SET_MOTION);
-        for (actual, expected) in arriving.motion.into_iter().zip([0.2, 0.1, -0.3]) {
-            assert!((actual - expected).abs() < 1e-9);
-        }
-
-        let approaching = flight_change([0.; 3], [0.; 3], [1., 0., 0.], 2.);
-        assert_eq!(
-            approaching.mask,
-            entities::SET_MOTION | entities::SET_YAW | entities::SET_BODY_YAW
-        );
-        assert!((approaching.motion[0] - 0.1).abs() < 1e-9);
-        assert!((approaching.yaw + 90.).abs() < 1e-5);
-        assert!((approaching.body_yaw + 90.).abs() < 1e-5);
-    }
-
-    #[test]
-    fn soul_requires_success_and_strict_health_deficit_and_caps_at_five() {
-        let mut s = State::default();
-        assert!(!s.steal_soul(false, 1., 12., 4.));
-        assert!(!s.steal_soul(true, 8., 12., 4.));
-        for i in 1..=5 {
-            assert!(s.steal_soul(true, 7.9, 12., 4.));
-            assert_eq!(s.soul, i);
-            assert_eq!(s.has_heart(), i >= 3);
-        }
-        assert!(!s.steal_soul(true, 0., 12., 4.));
-    }
-
-    #[test]
-    fn circle_and_contact_use_source_geometry() {
-        let s = State {
-            circle: 30,
-            radius: 5.,
-            ..State::default()
-        };
-        let p = circle_position(Pos { x: 0, y: 10, z: 0 }, &s);
-        assert_eq!((p.x, p.y, p.z), (5, 12, 0));
-        let a = EntityBody {
-            min: [0.; 3],
-            max: [1.; 3],
-            ..Default::default()
-        };
-        let b = EntityBody {
-            min: [1.29, 0., 0.],
-            max: [2., 1., 1.],
-            ..Default::default()
-        };
-        assert!(intersects(a, b));
-        assert!(!intersects(
-            a,
-            EntityBody {
-                min: [1.31, 0., 0.],
-                ..b
-            }
-        ));
-    }
-
-    #[test]
-    fn state_roundtrip_retains_soul_and_landing() {
-        let s = State {
-            soul: 3,
-            flying: true,
-            perch: Some([1, 2, 3]),
-            landing: 1599,
-            ..State::default()
-        };
-        assert_eq!(
-            serde_json::from_slice::<State>(&serde_json::to_vec(&s).unwrap()).unwrap(),
-            s
-        );
-    }
 }

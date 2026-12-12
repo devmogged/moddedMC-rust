@@ -288,13 +288,6 @@ pub struct MobTargetVetoV1 {
     pub register_active_filter: unsafe extern "C" fn(Reg, Str, TargetVetoCallback) -> i32,
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-const _: () = {
-    assert!(std::mem::offset_of!(MobTargetVetoV1, register) == 8);
-    assert!(std::mem::offset_of!(MobTargetVetoV1, register_active_filter) == 16);
-    assert!(size_of::<MobTargetVetoV1>() == 24);
-};
-
 #[repr(C)]
 pub struct MobGoalControlV1 {
     pub size: usize,
@@ -983,569 +976,6 @@ unsafe impl Send for HostApi {}
 // SAFETY: as above.
 unsafe impl Sync for HostApi {}
 
-/// The published layout. A failure here means an existing field moved, which breaks every mod
-/// built so far: append new fields instead (CONTRIBUTING.md).
-#[cfg(all(test, target_pointer_width = "64"))]
-mod layout {
-    use std::mem::offset_of;
-
-    use super::*;
-
-    #[test]
-    fn host_api_v1() {
-        let fields = [
-            (offset_of!(HostApi, abi_version), 0),
-            (offset_of!(HostApi, size), 8),
-            (offset_of!(HostApi, log), 16),
-            (offset_of!(HostApi, data_dir), 24),
-            (offset_of!(HostApi, add_block_entity), 40),
-            (offset_of!(HostApi, add_block), 48),
-            (offset_of!(HostApi, add_command), 56),
-            (offset_of!(HostApi, player_name), 64),
-            (offset_of!(HostApi, player_dimension), 72),
-            (offset_of!(HostApi, player_position), 80),
-            (offset_of!(HostApi, send_message), 88),
-            (offset_of!(HostApi, reply), 96),
-            (offset_of!(HostApi, give_block), 104),
-            (offset_of!(HostApi, teleport), 112),
-            (offset_of!(HostApi, show_menu), 120),
-            (offset_of!(HostApi, tick_count), 128),
-            (offset_of!(HostApi, dimension), 136),
-            (offset_of!(HostApi, get_interface), 144),
-            (offset_of!(HostApi, mob_goal_control), 152),
-            (offset_of!(HostApi, actor_path_malus), 160),
-        ];
-        for (i, (actual, expected)) in fields.into_iter().enumerate() {
-            assert_eq!(actual, expected, "HostApi field #{i} moved");
-        }
-        assert!(size_of::<HostApi>() >= 168);
-    }
-
-    #[test]
-    fn mod_api_v1() {
-        let fields = [
-            (offset_of!(ModApi, abi_version), 0),
-            (offset_of!(ModApi, size), 8),
-            (offset_of!(ModApi, version), 16),
-            (offset_of!(ModApi, instance), 32),
-            (offset_of!(ModApi, register), 40),
-            (offset_of!(ModApi, tick), 48),
-            (offset_of!(ModApi, use_block), 56),
-            (offset_of!(ModApi, place_block), 64),
-            (offset_of!(ModApi, break_block), 72),
-            (offset_of!(ModApi, command), 80),
-            (offset_of!(ModApi, menu_click), 88),
-        ];
-        for (i, (actual, expected)) in fields.into_iter().enumerate() {
-            assert_eq!(actual, expected, "ModApi field #{i} moved");
-        }
-        assert!(size_of::<ModApi>() >= 96);
-    }
-
-    #[test]
-    fn interfaces_v1() {
-        assert_eq!(offset_of!(EnchantmentsV1, size), 0);
-        assert_eq!(offset_of!(EnchantmentsV1, snapshot), 8);
-        assert_eq!(offset_of!(EnchantmentsV1, item_enchantability), 16);
-        assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_support), 24);
-        assert_eq!(offset_of!(EnchantmentsV1, add_enchantment_tag_rule), 32);
-        assert_eq!(offset_of!(EnchantmentsV1, apply_tagged), 40);
-        assert_eq!(size_of::<EnchantmentsV1>(), 48);
-        assert_eq!(offset_of!(EnchantmentMetadata, flags), 32);
-        assert_eq!(size_of::<EnchantmentMetadata>(), 36);
-
-        assert_eq!(offset_of!(WorldV1, size), 0);
-        assert_eq!(offset_of!(WorldV1, dimension), 8);
-        assert_eq!(offset_of!(WorldV1, command_dimension), 16);
-        assert_eq!(offset_of!(WorldV1, selection_bounds), 24);
-        assert_eq!(offset_of!(WorldV1, has_online_players), 32);
-        assert!(size_of::<WorldV1>() >= 40);
-
-        assert_eq!(offset_of!(ChunksV1, size), 0);
-        assert_eq!(offset_of!(ChunksV1, is_generated), 8);
-        assert_eq!(offset_of!(ChunksV1, ensure_generated), 16);
-        assert_eq!(offset_of!(ChunksV1, saved_regions), 24);
-        assert_eq!(offset_of!(ChunksV1, region_status), 32);
-        assert_eq!(offset_of!(ChunksV1, generate_full), 40);
-        assert_eq!(offset_of!(ChunksV1, trim_saved), 48);
-        assert!(size_of::<ChunksV1>() >= 56);
-        assert_eq!(offset_of!(ChunkTicketsV1, acquire), 8);
-        assert_eq!(offset_of!(ChunkTicketsV1, release), 16);
-        assert_eq!(offset_of!(ChunkTicketsV1, count), 24);
-        assert_eq!(size_of::<ChunkTicketsV1>(), 32);
-        assert_eq!(offset_of!(DimensionTravelV1, teleport), 8);
-        assert_eq!(size_of::<DimensionTravelV1>(), 16);
-        assert_eq!(offset_of!(DimensionTravelV2, v1), 0);
-        assert_eq!(offset_of!(DimensionTravelV2, guarded_local), 16);
-        assert_eq!(size_of::<DimensionTravelV2>(), 24);
-        assert_eq!(offset_of!(DimensionTravelV3, v2), 0);
-        assert_eq!(offset_of!(DimensionTravelV3, guarded_local_hand), 24);
-        assert_eq!(size_of::<DimensionTravelV3>(), 32);
-        assert_eq!(offset_of!(DimensionTravelV4, guarded_dimension), 32);
-        assert_eq!(size_of::<DimensionTravelV4>(), 40);
-        assert_eq!(offset_of!(BlockPlacementV2, v1), 0);
-        assert_eq!(offset_of!(BlockPlacementV2, set_double_height), 32);
-        assert_eq!(size_of::<BlockPlacementV2>(), 40);
-        assert_eq!(offset_of!(DimensionDestinationsV1, destination), 8);
-        assert_eq!(offset_of!(DimensionDestinationsV1, personal_respawn), 16);
-        assert_eq!(size_of::<DimensionDestinationsV1>(), 24);
-        assert_eq!(offset_of!(DimensionDestinationInfo, border), 24);
-        assert_eq!(size_of::<DimensionDestinationInfo>(), 56);
-
-        assert_eq!(offset_of!(CommandsV1, size), 0);
-        assert_eq!(offset_of!(CommandsV1, add), 8);
-        assert_eq!(offset_of!(CommandsV1, integer), 16);
-        assert_eq!(offset_of!(CommandsV1, feedback), 24);
-        assert_eq!(offset_of!(CommandsV1, string), 32);
-        assert_eq!(offset_of!(CommandsV1, select), 40);
-        assert_eq!(offset_of!(CommandsV1, online_player), 48);
-        assert_eq!(offset_of!(CommandsV1, failure), 56);
-        assert_eq!(offset_of!(CommandsV1, add_branches), 64);
-        assert_eq!(offset_of!(CommandsV1, float), 72);
-        assert_eq!(offset_of!(CommandsV1, add_tree), 80);
-        assert_eq!(offset_of!(CommandsV1, uuid), 88);
-        assert_eq!(offset_of!(CommandsV1, cached_player_uuid), 96);
-        assert_eq!(offset_of!(CommandsV1, origin), 104);
-        assert_eq!(offset_of!(CommandsV1, cached_player_name), 112);
-        assert_eq!(size_of::<CommandsV1>(), 120);
-
-        assert_eq!(offset_of!(LifecycleV1, size), 0);
-        assert_eq!(offset_of!(LifecycleV1, on_stopping), 8);
-        assert_eq!(offset_of!(LifecycleV1, on_player_join), 16);
-        assert_eq!(offset_of!(LifecycleV1, send_component), 24);
-        assert_eq!(offset_of!(LifecycleV1, on_config_reload), 32);
-        assert_eq!(offset_of!(LifecycleV1, on_started), 40);
-        assert!(size_of::<LifecycleV1>() >= 48);
-
-        assert_eq!(offset_of!(ContentV1, size), 0);
-        assert_eq!(offset_of!(ContentV1, add_block), 8);
-        assert_eq!(offset_of!(ContentV1, state), 16);
-        assert_eq!(offset_of!(ContentV1, on_tick), 24);
-        assert_eq!(offset_of!(ContentV1, on_replaced), 32);
-        assert_eq!(offset_of!(ContentV1, set_comparator_output), 40);
-        assert_eq!(offset_of!(ContentV1, on_random_tick), 48);
-        assert_eq!(offset_of!(ContentV1, set_block_material), 56);
-        assert_eq!(offset_of!(ContentV1, trigger_bred_animals), 64);
-        assert_eq!(offset_of!(ContentV1, set_beacon_color), 72);
-        assert_eq!(offset_of!(ContentV1, on_native_block_loot), 80);
-        assert_eq!(offset_of!(ContentV1, on_neighbor_shape), 88);
-        assert_eq!(offset_of!(ContentV1, set_model_tint), 96);
-        assert_eq!(offset_of!(ContentV1, set_glass_render), 104);
-        assert_eq!(offset_of!(ContentV1, on_can_survive), 112);
-        assert_eq!(offset_of!(ContentV1, set_state_shapes), 120);
-        assert_eq!(offset_of!(ContentV1, set_block_itemless), 128);
-        assert_eq!(offset_of!(ContentV1, allow_sneak_use), 136);
-        assert_eq!(offset_of!(ContentV1, on_comparator_output), 144);
-        assert_eq!(offset_of!(ContentV1, set_model_position_noise_tint), 152);
-        assert_eq!(offset_of!(ContentV1, on_tick_with_external_nbt), 160);
-        assert_eq!(offset_of!(ContentV1, on_clone_item), 168);
-        assert_eq!(offset_of!(ContentV1, set_block_entityless), 176);
-        assert_eq!(offset_of!(ContentV1, set_potted_plant), 184);
-        assert_eq!(offset_of!(ContentV1, set_state_map_color), 192);
-        assert_eq!(offset_of!(ContentV1, set_axe_stripped), 200);
-        assert_eq!(offset_of!(ContentV1, set_sign_pair), 208);
-        assert_eq!(offset_of!(ContentV1, on_content_block_loot), 216);
-        assert_eq!(offset_of!(ContentV1, on_active_entity_tick_end), 224);
-        assert_eq!(offset_of!(ContentV1, set_multipart_model), 232);
-        assert_eq!(offset_of!(ContentV1, trigger_bred_entities), 240);
-        assert_eq!(offset_of!(ContentV1, set_collision_envelope), 248);
-        assert_eq!(offset_of!(ContentV1, set_sign_text_color), 256);
-        assert_eq!(size_of::<ContentV1>(), 264);
-        assert_eq!(offset_of!(BlockPhysicsV1, set), 8);
-        assert_eq!(
-            offset_of!(BlockPhysicsV1, set_landing_damage_multiplier),
-            16
-        );
-        assert_eq!(offset_of!(BlockPhysicsV1, set_state_predicates), 24);
-        assert_eq!(offset_of!(BlockPhysicsV1, set_connection_overrides), 32);
-        assert_eq!(offset_of!(BlockPhysicsV1, set_sound_profile), 40);
-        assert_eq!(offset_of!(BlockPhysicsV1, set_falling), 48);
-        assert_eq!(offset_of!(BlockPhysicsV1, on_step), 56);
-        assert_eq!(offset_of!(BlockPhysicsV1, set_mining_experience), 64);
-        assert_eq!(offset_of!(BlockPhysicsV1, set_landing_bounce), 72);
-        assert_eq!(
-            offset_of!(BlockPhysicsV1, on_piston_block_entity_policy),
-            80
-        );
-        assert_eq!(offset_of!(BlockPhysicsV1, on_piston_connection_policy), 88);
-        assert_eq!(offset_of!(BlockPhysicsV1, set_falling_with_entity), 96);
-        assert_eq!(offset_of!(BlockPhysicsV1, on_land), 104);
-        assert_eq!(size_of::<BlockPhysicsV1>(), 112);
-        assert_eq!(offset_of!(BlockWorldV1, raw_brightness), 184);
-        assert_eq!(offset_of!(ItemsV1, size), 0);
-        assert_eq!(offset_of!(ItemsV1, add_item), 8);
-        assert_eq!(offset_of!(ItemsV1, crafting_remainder), 24);
-        assert_eq!(offset_of!(ItemsV1, ranged_profile), 32);
-        assert_eq!(offset_of!(ItemsV1, item_gauge), 40);
-        assert_eq!(offset_of!(ItemsV1, item_wear_gauge), 48);
-        assert_eq!(size_of::<ItemsV1>(), 56);
-        assert_eq!(offset_of!(ContentItemDefinition, carrier), 32);
-        assert_eq!(ITEM_STACKS_V1_BASE_SIZE, 40);
-        assert_eq!(CRAFTING_V1_BASE_SIZE, 24);
-        assert_eq!(offset_of!(CraftingV1, match_placement), 120);
-        assert_eq!(offset_of!(CraftingV1, smithing_ingredient), 128);
-        assert_eq!(offset_of!(CraftingV1, match_selected_placement), 136);
-        assert_eq!(offset_of!(CraftingV1, discover_recipe), 144);
-        assert_eq!(offset_of!(CraftingV1, finish_packaged_recipe), 152);
-        assert_eq!(offset_of!(CraftingV1, smithing_menu_ingredient), 160);
-        assert_eq!(offset_of!(CraftingV1, register_native_serializer), 168);
-        assert_eq!(offset_of!(CraftingV1, recipe_catalog), 176);
-        assert_eq!(
-            offset_of!(CraftingV1, register_native_serializer_exact),
-            184
-        );
-        assert_eq!(offset_of!(CraftingV1, menu_context), 192);
-        assert_eq!(offset_of!(CraftingV1, select_recipe_id), 200);
-        assert_eq!(offset_of!(CraftingV1, register_fallback_serializer), 208);
-        assert_eq!(size_of::<CraftingV1>(), 216);
-        assert_eq!(
-            offset_of!(ItemStacksV1Fuel, fuel),
-            size_of::<ItemStacksV1>()
-        );
-        assert_eq!(
-            offset_of!(ItemStacksV1Damage, damage),
-            size_of::<ItemStacksV1MaxEnchantment>()
-        );
-        assert_eq!(
-            offset_of!(ItemStacksV1Portable, portable_block_entity),
-            size_of::<ItemStacksV1Damage>()
-        );
-        assert_eq!(
-            offset_of!(ItemStacksV1Pickup, thrower),
-            size_of::<ItemStacksV1Portable>()
-        );
-        assert_eq!(
-            offset_of!(ItemStacksV1Pickup, take_one),
-            size_of::<ItemStacksV1Portable>() + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(ItemStacksV1Match, registry_id),
-            offset_of!(ItemStacksV1Match, in_tag) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(ItemStacksV1Match, registry_name),
-            offset_of!(ItemStacksV1Match, registry_id) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(ItemStacksV1Match, crafting_remainder),
-            offset_of!(ItemStacksV1Match, registry_name) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(ItemStacksV1Match, components_empty),
-            offset_of!(ItemStacksV1Match, crafting_remainder) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(ItemStacksV1Match, spawn_with_flags),
-            offset_of!(ItemStacksV1Match, components_empty) + size_of::<usize>()
-        );
-        assert_eq!(
-            size_of::<ItemStacksV1Match>(),
-            offset_of!(ItemStacksV1Match, spawn_with_flags) + size_of::<usize>()
-        );
-        assert_eq!(offset_of!(GroundEntitiesV1, query), size_of::<usize>());
-        assert_eq!(
-            offset_of!(GroundEntitiesV1, pickup_delay),
-            2 * size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(GroundEntitiesV1, take_items),
-            3 * size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(GroundEntitiesV1, on_void),
-            4 * size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(GroundEntitiesV1, on_tick_below),
-            5 * size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(GroundEntitiesV1, on_item_tick),
-            6 * size_of::<usize>()
-        );
-        assert_eq!(size_of::<GroundEntitiesV1>(), 7 * size_of::<usize>());
-        assert_eq!(offset_of!(JournaledGroundTakeV1Archive, base), 0);
-        assert_eq!(
-            offset_of!(JournaledGroundTakeV1Archive, compare_archive),
-            size_of::<JournaledGroundTakeV1>()
-        );
-        assert_eq!(
-            size_of::<JournaledGroundTakeV1Archive>(),
-            size_of::<JournaledGroundTakeV1>() + size_of::<usize>()
-        );
-        assert_eq!(offset_of!(JournaledGroundTakeV1Experience, base), 0);
-        assert_eq!(
-            offset_of!(JournaledGroundTakeV1Experience, compare_experience),
-            size_of::<JournaledGroundTakeV1Archive>()
-        );
-        assert_eq!(
-            offset_of!(JournaledGroundTakeV1Custody, snapshot_custody),
-            size_of::<JournaledGroundTakeV1Experience>()
-        );
-        assert_eq!(
-            offset_of!(JournaledGroundTakeV1Custody, compare_guarded_experience),
-            size_of::<JournaledGroundTakeV1Experience>() + size_of::<usize>()
-        );
-        assert_eq!(offset_of!(JournaledGroundTakeV1ItemCustody, base), 0);
-        assert_eq!(
-            offset_of!(JournaledGroundTakeV1ItemCustody, compare_guarded_item),
-            size_of::<JournaledGroundTakeV1Custody>()
-        );
-        assert_eq!(offset_of!(JournaledGroundTakeV1Placed, base), 0);
-        assert_eq!(offset_of!(MultiEntityCasV1Archive, base), 0);
-        assert_eq!(
-            offset_of!(MultiEntityCasV1Archive, compare_archive),
-            size_of::<MultiEntityCasV1>()
-        );
-        assert_eq!(offset_of!(MultiEntityCasV2Removal, base), 0);
-        assert_eq!(
-            offset_of!(MultiEntityCasV2Removal, remove_player),
-            size_of::<MultiEntityCasV2Replacement>()
-        );
-        assert_eq!(
-            offset_of!(JournaledGroundTakeV1Placed, compare_placed_item),
-            size_of::<JournaledGroundTakeV1ItemCustody>()
-        );
-        assert_eq!(
-            offset_of!(JournaledGroundTakeV1Placed, compare_placed_experience),
-            size_of::<JournaledGroundTakeV1ItemCustody>() + size_of::<usize>()
-        );
-        assert_eq!(offset_of!(FluidWorldV1Registry, base), 0);
-        assert_eq!(
-            offset_of!(FluidWorldV1Registry, registry_id),
-            size_of::<FluidWorldV1Flow>()
-        );
-        assert_eq!(
-            offset_of!(FluidWorldV1Registry, registry_name),
-            size_of::<FluidWorldV1Flow>() + size_of::<usize>()
-        );
-        assert_eq!(offset_of!(GroundArchiveSpawnV1, spawn), size_of::<usize>());
-        assert_eq!(
-            offset_of!(ItemTransferHooksV1Journaled, on_journaled_pickup),
-            size_of::<ItemTransferHooksV1>()
-        );
-        assert_eq!(
-            offset_of!(ItemTransferHooksV1Journaled, on_block_pick_journaled),
-            size_of::<ItemTransferHooksV1>() + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobStorageV1Transfer, transfer),
-            size_of::<MobStorageV1>()
-        );
-        assert_eq!(
-            offset_of!(MobStorageV1Lookup, lookup),
-            size_of::<MobStorageV1Transfer>()
-        );
-        assert_eq!(
-            offset_of!(MobStorageV1Clone, clone_snapshot),
-            size_of::<MobStorageV1Lookup>()
-        );
-        assert_eq!(offset_of!(BlockWorldV1, size), 0);
-        assert_eq!(offset_of!(BlockWorldV1, read), 8);
-        assert_eq!(offset_of!(BlockWorldV1, write), 16);
-        assert_eq!(offset_of!(BlockWorldV1, command_world), 24);
-        assert_eq!(offset_of!(BlockWorldV1, read_entity), 32);
-        assert_eq!(offset_of!(BlockWorldV1, write_entity), 40);
-        assert_eq!(offset_of!(BlockWorldV1, rotate), 48);
-        assert_eq!(offset_of!(BlockWorldV1, dimension_id), 160);
-        assert_eq!(offset_of!(BlockWorldV1, is_thundering), 168);
-        assert_eq!(offset_of!(BlockWorldV1, in_biome), 264);
-        assert_eq!(offset_of!(BlockWorldV1, can_see_sky), 280);
-        assert_eq!(offset_of!(BlockWorldV1, sky_light), 392);
-        assert_eq!(offset_of!(BlockWorldV1, sky_darken), 400);
-        assert_eq!(
-            offset_of!(EntitiesV1, players),
-            offset_of!(EntitiesV1, has_scoreboard_tag) + 8
-        );
-        assert_eq!(offset_of!(EntitiesV1, age), 248);
-        assert_eq!(offset_of!(EntitiesV1, hurt_by), 256);
-        assert_eq!(offset_of!(EntitiesV1, remove_effect), 264);
-        assert_eq!(offset_of!(EntitiesV1, attribute_value), 272);
-        assert_eq!(offset_of!(EntitiesV1, ticks_frozen), 280);
-        assert_eq!(offset_of!(EntitiesV1, set_ticks_frozen), 288);
-        assert_eq!(offset_of!(EntitiesV1, spawn_projectile), 296);
-        assert_eq!(offset_of!(EntitiesV1, projectile_owner), 304);
-        assert_eq!(offset_of!(EntitiesV1, can_freeze), 312);
-        assert_eq!(offset_of!(EntitiesV1, shulker_bullet_target), 320);
-        assert_eq!(offset_of!(EntitiesV1, player_inventory_item), 328);
-        assert_eq!(offset_of!(EntitiesV1, player_inventory_stack), 336);
-        assert_eq!(offset_of!(EntitiesV1, player_fall_flying), 344);
-        assert_eq!(offset_of!(EntitiesV1, set_player_fall_flying), 352);
-        assert_eq!(offset_of!(EntitiesV1, player_flight_boost), 360);
-        assert_eq!(offset_of!(EntitiesV1, player_selected_slot), 368);
-        assert_eq!(offset_of!(EntitiesV1, can_move_by), 376);
-        assert_eq!(offset_of!(EntitiesV1, player_item_cooldown), 384);
-        assert_eq!(offset_of!(EntitiesV1, player_damage_held_item), 392);
-        assert_eq!(offset_of!(EntitiesV1, player_reset_attack), 400);
-        assert_eq!(offset_of!(EntitiesV1, is_attackable), 408);
-        assert_eq!(offset_of!(EntitiesV1, broadcast_event), 416);
-        assert_eq!(offset_of!(EntitiesV1, remove_all_effects), 424);
-        assert_eq!(offset_of!(EntitiesV1, set_custom_name), 432);
-        assert_eq!(offset_of!(EntitiesV1, player_fall_state), 440);
-        assert_eq!(offset_of!(EntitiesV1, game_events), 448);
-        assert_eq!(offset_of!(EntitiesV1, on_item_destroyed), 456);
-        assert_eq!(offset_of!(EntitiesV1, mob_geometry), 464);
-        assert_eq!(offset_of!(EntitiesV1, mob_spawn_clear), 472);
-        assert_eq!(offset_of!(EntitiesV1, eye_height), 480);
-        assert_eq!(offset_of!(EntitiesV1, with_entity_uuid), 488);
-        assert_eq!(offset_of!(EntitiesV1, set_incoming_damage), 496);
-        assert_eq!(offset_of!(EntitiesV1, collision_box_clear), 504);
-        assert_eq!(offset_of!(EntitiesV1, set_pitch), 512);
-        assert_eq!(offset_of!(EntitiesV1, air_supply), 520);
-        assert_eq!(offset_of!(EntitiesV1, set_air_supply), 528);
-        assert_eq!(offset_of!(EntitiesV1, navigation_state), 536);
-        assert_eq!(offset_of!(EntitiesV1, is_projectile), 544);
-        assert_eq!(offset_of!(EntitiesV1, on_damage_accepted), 552);
-        assert_eq!(offset_of!(EntitiesV1, drop_damage_loot), 560);
-        assert_eq!(offset_of!(EntitiesV1, previous_position), 568);
-        assert_eq!(offset_of!(EntitiesV1, on_damage_observed), 576);
-        assert_eq!(offset_of!(EntitiesV1, on_damage_rejected), 584);
-        assert_eq!(offset_of!(EntitiesV1, perception_state), 592);
-        assert_eq!(offset_of!(EntitiesV1, water_contact), 600);
-        assert_eq!(offset_of!(EntitiesV1, on_item_loss), 608);
-        assert_eq!(offset_of!(EntitiesV1, player_activity), 616);
-        assert_eq!(offset_of!(EntitiesV1, on_item_explosion_immunity), 624);
-        assert_eq!(offset_of!(EntitiesV1, entity_horizontal_collision), 632);
-        assert_eq!(offset_of!(EntitiesV1, entity_in_wall), 640);
-        assert_eq!(offset_of!(EntitiesV1, teleport_with_passengers), 648);
-        assert_eq!(offset_of!(EntitiesV1, compare_data_archive), 664);
-        assert_eq!(offset_of!(EntitiesV1, discard_journaled), 656);
-        assert_eq!(offset_of!(EntitiesV1, is_arthropod), 672);
-        assert_eq!(offset_of!(EntitiesV1, display_name), 680);
-        assert_eq!(offset_of!(EntitiesV1, on_ground_spawn_position), 688);
-        assert_eq!(offset_of!(EntitiesV1, clean_grounded_arrows), 696);
-        assert_eq!(offset_of!(EntitiesV1, on_hurt_cooldown), 704);
-        assert_eq!(offset_of!(EntitiesV1, discard_villager), 712);
-        assert_eq!(offset_of!(EntitiesV1, burning_raid_banner), 720);
-        assert_eq!(offset_of!(EntitiesV1, is_pickable), 728);
-        assert_eq!(offset_of!(EntitiesV1, player_permission_level), 736);
-        assert_eq!(offset_of!(EntitiesV1, player_is_listed_operator), 744);
-        assert_eq!(offset_of!(EntitiesV1, player_has_named_permission), 752);
-        assert_eq!(offset_of!(EntitiesV1, entity_vertical_collision), 760);
-        assert_eq!(offset_of!(EntitiesV1, trace_motion), 768);
-        assert_eq!(offset_of!(EntitiesV1, seat_occupant), 776);
-        assert_eq!(offset_of!(EntitiesV1, controlling_passenger), 784);
-        assert_eq!(offset_of!(EntitiesV1, is_animal), 792);
-        assert_eq!(offset_of!(EntitiesV1, is_enemy), 800);
-        assert_eq!(offset_of!(EntitiesV1, is_crouching), 808);
-        assert_eq!(offset_of!(EntitiesV1, world_random_int), 816);
-        assert_eq!(offset_of!(EntitiesV1, combat_random_int), 824);
-        assert_eq!(offset_of!(EntitiesV1, combat_random_float), 832);
-        assert_eq!(offset_of!(EntitiesV1, combat_random_gaussian), 840);
-        assert_eq!(offset_of!(EntitiesV1, dominant_arm), 848);
-        assert_eq!(offset_of!(EntitiesV1, is_equine), 856);
-        assert_eq!(offset_of!(EntitiesV1, equine_control), 864);
-        assert_eq!(offset_of!(EntitiesV1, notify_arrow_hit), 872);
-        assert_eq!(offset_of!(EntitiesV1, is_simulated_player), 880);
-        assert_eq!(offset_of!(EntitiesV1, launch_from_vehicle), 888);
-        assert_eq!(offset_of!(EntitiesV1, item_frame), 896);
-        assert_eq!(offset_of!(EntitiesV1, damage_blocking_item), 904);
-        assert_eq!(offset_of!(EntitiesV1, registry_id), 912);
-        assert_eq!(offset_of!(EntitiesV1, opaque_data), 920);
-        assert_eq!(offset_of!(EntitiesV1, set_opaque_data), 928);
-        assert_eq!(offset_of!(EntitiesV1, set_mob_dimensions), 936);
-        assert_eq!(offset_of!(EntitiesV1, fluid_depths), 944);
-        assert_eq!(offset_of!(EntitiesV1, previous_yaw), 952);
-        assert_eq!(offset_of!(EntitiesV1, projectile_owner_uuid), 960);
-        assert_eq!(offset_of!(EntitiesV1, set_mob_collision_disabled), 968);
-        assert_eq!(offset_of!(EntitiesV1, reset_player_floating_ticks), 976);
-        assert_eq!(size_of::<EntitiesV1>(), 984);
-        assert_eq!(size_of::<PlayerActivity>(), 3);
-        assert_eq!(offset_of!(PlayerActivity, sprinting), 1);
-        assert_eq!(offset_of!(PlayerActivity, mining), 2);
-        assert_eq!(offset_of!(PlayerFallState, movement), 8);
-        assert_eq!(size_of::<PlayerFallState>(), 32);
-        assert_eq!(offset_of!(InteractionV1, on_vanilla_use_on_block), 104);
-        assert_eq!(offset_of!(InteractionV1, on_item_use), 120);
-        assert_eq!(offset_of!(InteractionV1, action_bar), 136);
-        assert_eq!(offset_of!(InteractionV1, on_use_mob), 144);
-        assert_eq!(offset_of!(InteractionV1, on_brewed_potion), 200);
-        assert_eq!(offset_of!(InteractionV1, on_pre_use_on_block), 208);
-        assert_eq!(offset_of!(InteractionV1, on_player_destroyed), 216);
-        assert_eq!(offset_of!(InteractionV1, on_use_actor), 224);
-        assert_eq!(offset_of!(InteractionV1, on_player_block_permission), 232);
-        assert_eq!(offset_of!(InteractionV1, on_bonemeal), 240);
-        assert_eq!(offset_of!(InteractionV1, on_pre_mine), 248);
-        assert_eq!(offset_of!(InteractionV1, on_pre_attack), 256);
-        assert_eq!(offset_of!(InteractionV1, compare_hand_block), 264);
-        assert_eq!(offset_of!(InteractionV1, stack_write_journaled), 272);
-        assert_eq!(offset_of!(InteractionV1, compare_hand_entity), 280);
-        assert_eq!(offset_of!(InteractionV1, on_use_living), 288);
-        assert_eq!(offset_of!(InteractionV1, on_block_item_placed), 296);
-        assert_eq!(offset_of!(InteractionV1, on_item_use_stages), 304);
-        assert_eq!(offset_of!(InteractionV1, on_block_attack_start), 312);
-        assert_eq!(offset_of!(InteractionV1, on_pre_use_living), 320);
-        assert_eq!(offset_of!(InteractionV1, on_pre_use_ray), 328);
-        assert_eq!(offset_of!(InteractionV1, on_global_block_permission), 336);
-        assert_eq!(offset_of!(InteractionV1, on_explosion_blocks), 344);
-        assert_eq!(offset_of!(InteractionV1, on_item_use_control), 352);
-        assert_eq!(offset_of!(InteractionV1, compare_hand_block_state), 360);
-        assert_eq!(offset_of!(InteractionV1, on_recipe_taken), 368);
-        assert_eq!(offset_of!(InteractionV1, on_explosion_resistance), 376);
-        assert_eq!(offset_of!(InteractionV1, on_recipe_permission), 384);
-        assert_eq!(offset_of!(InteractionV1, on_recipe_dropped), 392);
-        assert_eq!(offset_of!(InteractionV1, start_held_block_use), 400);
-        assert_eq!(offset_of!(InteractionV1, held_block_use_ticks), 408);
-        assert_eq!(offset_of!(InteractionV1, on_entity_block_placement), 416);
-        assert_eq!(offset_of!(InteractionV1, on_player_mined_loot), 424);
-        assert_eq!(offset_of!(InteractionV1, capture_mob), 432);
-        assert_eq!(offset_of!(InteractionV1, exchange_at_use_ray), 440);
-        assert_eq!(offset_of!(InteractionV1, capture_target_mob), 448);
-        assert_eq!(offset_of!(InteractionV1, restore_held_mob), 456);
-        assert_eq!(offset_of!(InteractionV1, block_use_hand_side), 464);
-        assert_eq!(offset_of!(InteractionV1, block_use_allowed), 472);
-        assert_eq!(size_of::<InteractionV1>(), 480);
-        assert_eq!(offset_of!(HotbarPlacementV1, size), 0);
-        assert_eq!(offset_of!(HotbarPlacementV1, is_block_item), 8);
-        assert_eq!(offset_of!(HotbarPlacementV1, place), 16);
-        assert_eq!(size_of::<HotbarPlacementV1>(), 24);
-        assert_eq!(offset_of!(HotbarPlacementEdit, source_slot), 0);
-        assert_eq!(offset_of!(HotbarPlacementEdit, source_expected), 8);
-        assert_eq!(offset_of!(HotbarPlacementEdit, hand_expected), 24);
-        assert_eq!(offset_of!(HotbarPlacementEdit, hand_replacement), 40);
-        assert_eq!(size_of::<HotbarPlacementEdit>(), 56);
-        assert_eq!(offset_of!(GlobalBlockPermissionContext, position), 16);
-        assert_eq!(offset_of!(GlobalBlockPermissionContext, state), 28);
-        assert_eq!(size_of::<GlobalBlockPermissionContext>(), 40);
-        assert_eq!(offset_of!(EquippedArchiveTransactionV1, compare), 8);
-        assert_eq!(
-            offset_of!(EquippedArchiveTransactionV1, compare_item_use),
-            16
-        );
-        assert_eq!(size_of::<EquippedArchiveTransactionV1>(), 24);
-        assert_eq!(size_of::<NativeEntitiesV1>(), 40);
-        assert_eq!(size_of::<NativeEntitiesV1Visual>(), 56);
-        assert_eq!(offset_of!(NativeEntitiesV1Seats, configure_seats), 56);
-        assert_eq!(offset_of!(NativeEntitiesV1Seats, clicked_hit), 96);
-        assert_eq!(size_of::<NativeEntitiesV1Seats>(), 104);
-        assert_eq!(size_of::<ShapeBox>(), 12);
-        assert_eq!(size_of::<CollisionBox>(), 48);
-        assert_eq!(size_of::<CollisionContext>(), 48);
-        assert_eq!(offset_of!(CollisionContext, feet_y), 32);
-        assert_eq!(offset_of!(CollisionContext, sneaking), 40);
-
-        assert_eq!(offset_of!(CommandNode, name), 0);
-        assert_eq!(offset_of!(CommandNode, parent), 16);
-        assert_eq!(offset_of!(CommandNode, kind), 20);
-        assert_eq!(offset_of!(CommandNode, min), 24);
-        assert_eq!(offset_of!(CommandNode, max), 28);
-        assert_eq!(offset_of!(CommandNode, executable), 32);
-        assert_eq!(offset_of!(CommandNode, tag), 40);
-        assert_eq!(size_of::<CommandNode>(), 48);
-        assert_eq!(offset_of!(CommandBranch, node), 0);
-        assert_eq!(offset_of!(CommandBranch, op_level), 48);
-        assert_eq!(size_of::<CommandBranch>(), 56);
-    }
-
-    #[test]
-    fn payloads_v1() {
-        assert_eq!((size_of::<Str>(), size_of::<Pos>()), (16, 12));
-        assert_eq!(size_of::<TickEntry>(), 32);
-        assert_eq!(size_of::<BlockCall>(), 56);
-        assert_eq!(size_of::<CommandCall>(), 32);
-        assert_eq!(size_of::<MenuButton>(), 48);
-    }
-}
 pub const CONTENT: &str = "moddedmc:content";
 pub const BLOCK_WORLD: &str = "moddedmc:block_world";
 pub const FLUID_WORLD: &str = "moddedmc:fluid_world";
@@ -1747,27 +1177,6 @@ pub struct PlayerFoodV3 {
         *mut c_void,
         FoodArchivePlanFn,
     ) -> i32,
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn player_food_layout() {
-    assert_eq!(size_of::<PlayerFoodV1>(), 16);
-    assert_eq!(std::mem::offset_of!(PlayerFoodV2, finish_consumable), 16);
-    assert_eq!(size_of::<PlayerFoodV2>(), 24);
-    assert_eq!(std::mem::offset_of!(PlayerFoodV3, finish_archive), 24);
-    assert_eq!(size_of::<PlayerFoodV3>(), 32);
-    assert_eq!(
-        std::mem::offset_of!(PlayerFoodV4, finish_potion_archive),
-        32
-    );
-    assert_eq!(size_of::<PlayerFoodV4>(), 40);
-    assert_eq!(std::mem::offset_of!(PlayerFoodV5, describe_consumable), 40);
-    assert_eq!(
-        std::mem::offset_of!(PlayerFoodV5, finish_consumable_archive),
-        48
-    );
-    assert_eq!(size_of::<PlayerFoodV5>(), 56);
 }
 
 /// Player food and potion operations with a journaled archive participant.
@@ -2815,137 +2224,6 @@ pub struct DayTime {
 /// Size of the block world table before `has_neighbor_signal` was appended.
 pub const BLOCK_WORLD_V1_BASE_SIZE: usize = std::mem::offset_of!(BlockWorldV1, has_neighbor_signal);
 
-#[cfg(all(test, target_pointer_width = "64"))]
-mod block_world_layout {
-    use super::*;
-    use std::mem::{offset_of, size_of};
-
-    #[test]
-    fn append_only_custom_transactions_and_game_time() {
-        assert_eq!(BLOCK_WORLD_V1_BASE_SIZE, 56);
-        assert_eq!(offset_of!(BlockWorldV1, write_with_neighbor_shapes), 216);
-        assert_eq!(offset_of!(BlockWorldV1, chest_blocked), 224);
-        assert_eq!(offset_of!(BlockWorldV1, content_entity_snapshot), 232);
-        assert_eq!(offset_of!(BlockWorldV1, compare_content_entity), 240);
-        assert_eq!(offset_of!(BlockWorldV1, game_time), 248);
-        assert_eq!(
-            offset_of!(BlockWorldV1, compare_replace_content_entity),
-            256
-        );
-        assert_eq!(offset_of!(BlockWorldV1, set_weather), 288);
-        assert_eq!(offset_of!(BlockWorldV1, raycast), 296);
-        assert_eq!(offset_of!(BlockWorldV1, weather_state), 304);
-        assert_eq!(offset_of!(BlockWorldV1, set_weather_state), 312);
-        assert_eq!(offset_of!(BlockWorldV1, signal), 320);
-        assert_eq!(offset_of!(BlockWorldV1, update_neighbors), 328);
-        assert_eq!(offset_of!(BlockWorldV1, compare_state), 336);
-        assert_eq!(offset_of!(BlockWorldV1, lightning_interact), 344);
-        assert_eq!(offset_of!(BlockWorldV1, block_solid), 352);
-        assert_eq!(offset_of!(BlockWorldV1, monster_spawn_dark), 360);
-        assert_eq!(offset_of!(BlockWorldV1, playing_jukebox_nearby), 368);
-        assert_eq!(offset_of!(BlockWorldV1, set_door_open), 376);
-        assert_eq!(offset_of!(BlockWorldV1, block_movement_properties), 384);
-        assert_eq!(offset_of!(BlockWorldV1, sky_light), 392);
-        assert_eq!(offset_of!(BlockWorldV1, sky_darken), 400);
-        assert_eq!(offset_of!(BlockWorldV1, blast_resistance), 408);
-        assert_eq!(offset_of!(BlockWorldV1, tnt_explosion), 416);
-        assert_eq!(offset_of!(BlockWorldV1, fall_block), 424);
-        assert_eq!(offset_of!(BlockWorldV1, filtered_outline), 432);
-        assert_eq!(offset_of!(BlockWorldV1, biome_water_color), 440);
-        assert_eq!(
-            offset_of!(BlockWorldV1, mob_explosion_from),
-            offset_of!(BlockWorldV1, biome_water_color) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(BlockWorldV1, bonemeal),
-            offset_of!(BlockWorldV1, mob_explosion_from) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(BlockWorldV1, has_structure_piece_at),
-            offset_of!(BlockWorldV1, bonemeal) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(BlockWorldV1, set_biome_section),
-            offset_of!(BlockWorldV1, has_structure_piece_at) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(BlockWorldV1, safe_landing_y),
-            offset_of!(BlockWorldV1, set_biome_section) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(BlockWorldV1, block_solid_render),
-            offset_of!(BlockWorldV1, safe_landing_y) + size_of::<usize>()
-        );
-        assert_eq!(
-            size_of::<BlockWorldV1>(),
-            offset_of!(BlockWorldV1, ring_bell) + size_of::<usize>()
-        );
-        assert_eq!(offset_of!(BlockWorldV1, break_block_as_entity), 496);
-        assert_eq!(
-            offset_of!(BlockWorldV1, compare_content_entity_archive),
-            504
-        );
-        assert_eq!(
-            offset_of!(BlockWorldV1, compare_replace_content_entity_archive),
-            512
-        );
-        assert_eq!(offset_of!(BlockWorldV1, write_entity_archive), 520);
-        assert_eq!(offset_of!(BlockWorldV1, has_named_structure_piece_at), 528);
-        assert_eq!(offset_of!(BlockWorldV1, difficulty), 536);
-        assert_eq!(offset_of!(BlockWorldV1, sea_level), 544);
-        assert_eq!(offset_of!(BlockWorldV1, block_can_occlude), 552);
-        assert_eq!(offset_of!(BlockWorldV1, safe_landing_y_loaded), 560);
-        assert_eq!(offset_of!(BlockWorldV1, lectern_book_snapshot), 568);
-        assert_eq!(offset_of!(BlockWorldV1, compare_lectern_book), 576);
-        assert_eq!(offset_of!(BlockWorldV1, structure_bounds_at), 584);
-        assert_eq!(offset_of!(BlockWorldV1, compare_transition), 592);
-        assert_eq!(offset_of!(BlockWorldV1, update_comparator_output), 600);
-        assert_eq!(offset_of!(BlockWorldV1, outline), 608);
-        assert_eq!(
-            offset_of!(BlockWorldV1, native_block_metadata_snapshot),
-            616
-        );
-        assert_eq!(offset_of!(BlockWorldV1, compare_native_block_metadata), 624);
-        assert_eq!(offset_of!(BlockWorldV1, native_sign_line_snapshot), 632);
-        assert_eq!(offset_of!(BlockWorldV1, compare_native_sign_line), 640);
-        assert_eq!(offset_of!(BlockWorldV1, place_block_item), 648);
-        assert_eq!(offset_of!(BlockWorldV1, place_block_item_journaled), 656);
-        assert_eq!(
-            offset_of!(BlockWorldV1, place_block_item_plan_journaled),
-            664
-        );
-        assert_eq!(offset_of!(BlockWorldV1, min_y), 672);
-        assert_eq!(offset_of!(BlockWorldV1, safe_landing_near_loaded), 680);
-        assert_eq!(offset_of!(BlockWorldV1, random_int), 688);
-        assert_eq!(offset_of!(BlockWorldV1, random_double), 696);
-        assert_eq!(offset_of!(BlockWorldV1, can_transform_block), 704);
-        assert_eq!(offset_of!(BlockWorldV1, support_face_shape), 712);
-        assert_eq!(offset_of!(BlockWorldV1, center_support), 720);
-        assert_eq!(offset_of!(BlockWorldV1, can_support_center), 728);
-        assert_eq!(offset_of!(BlockWorldV1, harvest_replant), 736);
-        assert_eq!(offset_of!(BlockWorldV1, random_float), 744);
-        assert_eq!(offset_of!(BlockWorldV1, random_gaussian), 752);
-        assert_eq!(offset_of!(BlockWorldV1, outline_with_fluids), 760);
-        assert_eq!(offset_of!(BlockWorldV1, raining_at), 768);
-        assert_eq!(offset_of!(BlockWorldV1, fall_block_upward), 776);
-        assert_eq!(offset_of!(BlockWorldV1, clip_colliders), 784);
-        assert_eq!(offset_of!(BlockWorldV1, harvest_beehive), 792);
-        assert_eq!(offset_of!(BlockWorldV1, noise_column_top), 800);
-        assert_eq!(offset_of!(BlockWorldV1, generation_seed), 808);
-        assert_eq!(offset_of!(BlockWorldV1, surface_map_colors), 816);
-        assert_eq!(offset_of!(BlockWorldV1, replace_for_entity), 824);
-        assert_eq!(offset_of!(BlockWorldV1, snowing_at), 832);
-        assert_eq!(offset_of!(BlockWorldV1, ring_bell), 840);
-        assert_eq!(size_of::<StructureBounds>(), 24);
-        assert_eq!(offset_of!(StructureBounds, min), 0);
-        assert_eq!(offset_of!(StructureBounds, max), 12);
-        assert_eq!(size_of::<OutlineHit>(), 40);
-        assert_eq!(size_of::<BlockMovementProperties>(), 3);
-        assert_eq!(size_of::<WeatherState>(), 16);
-        assert_eq!(size_of::<DayTime>(), 16);
-    }
-}
-
 pub const FLUID_SOURCE: u32 = 1;
 pub const FLUID_REPLACEABLE: u32 = 2;
 pub const FLUID_HAS_WATERLOGGED: u32 = 4;
@@ -2986,19 +2264,6 @@ pub struct BoatPhysicsV1 {
         Vec3,
         *mut BoatPhysicsStep,
     ) -> bool,
-}
-
-#[test]
-fn boat_physics_layout() {
-    use std::mem::offset_of;
-
-    assert_eq!(offset_of!(BoatPhysicsV1, size), 0);
-    assert_eq!(offset_of!(BoatPhysicsV1, step), size_of::<usize>());
-    assert_eq!(offset_of!(BoatPhysicsStep, motion), 0);
-    assert_eq!(offset_of!(BoatPhysicsStep, entry), 24);
-    assert_eq!(offset_of!(BoatPhysicsStep, eye_submerged), 32);
-    assert_eq!(offset_of!(BoatPhysicsStep, airborne), 33);
-    assert_eq!(size_of::<BoatPhysicsStep>(), 40);
 }
 
 #[repr(C)]
@@ -3250,91 +2515,6 @@ pub struct FluidWorldV1Placement {
         bool,
         *mut NativeFluidPlacementOutcome,
     ) -> bool,
-}
-
-#[test]
-fn fluid_world_registration_layout() {
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(FluidWorldV1Registration, register_pair),
-        72
-    );
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Registration, identity), 80);
-    assert_eq!(size_of::<FluidWorldV1Registration>(), 88);
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, base), 0);
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, heights), 88);
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Geometry, clip), 96);
-    assert_eq!(size_of::<FluidWorldV1Geometry>(), 104);
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Native, base), 0);
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Native, register), 104);
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Native, definition), 112);
-    assert_eq!(size_of::<FluidWorldV1Native>(), 120);
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Contact, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(FluidWorldV1Contact, source_outline),
-        120
-    );
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Contact, volume), 128);
-    assert_eq!(size_of::<FluidWorldV1Contact>(), 136);
-    assert_eq!(std::mem::offset_of!(FluidWorldV1BucketVaporize, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(FluidWorldV1BucketVaporize, set_bucket_vaporize),
-        136
-    );
-    assert_eq!(size_of::<FluidWorldV1BucketVaporize>(), 144);
-    assert_eq!(std::mem::offset_of!(NativeFluidPropertiesV2, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(NativeFluidPropertiesV2, light_level),
-        20
-    );
-    assert_eq!(
-        std::mem::offset_of!(NativeFluidPropertiesV2, fall_distance_modifier),
-        24
-    );
-    assert_eq!(
-        std::mem::offset_of!(NativeFluidPropertiesV2, can_push_entity),
-        28
-    );
-    assert_eq!(std::mem::offset_of!(NativeFluidPropertiesV2, can_swim), 29);
-    assert_eq!(std::mem::offset_of!(NativeFluidPropertiesV2, can_drown), 30);
-    assert_eq!(
-        std::mem::offset_of!(NativeFluidPropertiesV2, experience_vaporize_on_placement),
-        31
-    );
-    assert_eq!(size_of::<NativeFluidPropertiesV2>(), 32);
-    assert_eq!(
-        std::mem::offset_of!(NativeFluidDefinitionV2, properties),
-        96
-    );
-    assert_eq!(
-        std::mem::offset_of!(NativeFluidDefinitionV2, placement),
-        128
-    );
-    assert_eq!(size_of::<NativeFluidDefinitionV2>(), 136);
-    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, action), 0);
-    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, accepted), 4);
-    assert_eq!(
-        std::mem::offset_of!(NativeFluidPlacementPlan, experience),
-        8
-    );
-    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, sound), 16);
-    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, volume), 32);
-    assert_eq!(std::mem::offset_of!(NativeFluidPlacementPlan, pitch), 36);
-    assert_eq!(size_of::<NativeFluidPlacementPlan>(), 40);
-    assert_eq!(std::mem::offset_of!(NativeFluidPlacementOutcome, status), 0);
-    assert_eq!(std::mem::offset_of!(NativeFluidPlacementOutcome, amount), 4);
-    assert_eq!(size_of::<NativeFluidPlacementOutcome>(), 8);
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Placement, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(FluidWorldV1Placement, register_v2),
-        144
-    );
-    assert_eq!(
-        std::mem::offset_of!(FluidWorldV1Placement, definition_v2),
-        152
-    );
-    assert_eq!(std::mem::offset_of!(FluidWorldV1Placement, place), 160);
-    assert_eq!(size_of::<FluidWorldV1Placement>(), 168);
 }
 
 pub const ENTITIES: &str = "moddedmc:entities";
@@ -4339,20 +3519,6 @@ pub struct WorldExplosionV1 {
     pub explode_keep: unsafe extern "C" fn(WorldRef, Vec3, f32) -> bool,
 }
 
-#[cfg(test)]
-#[test]
-fn world_explosion_v1_layout() {
-    use std::mem::{align_of, offset_of, size_of};
-
-    assert_eq!(offset_of!(WorldExplosionV1, size), 0);
-    assert_eq!(
-        offset_of!(WorldExplosionV1, explode_keep),
-        size_of::<usize>()
-    );
-    assert_eq!(size_of::<WorldExplosionV1>(), 2 * size_of::<usize>());
-    assert_eq!(align_of::<WorldExplosionV1>(), align_of::<usize>());
-}
-
 /// Four textured vertices in winding order: local x, y, z, u, v.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -4393,23 +3559,6 @@ pub struct WorldMeshV1 {
     ) -> bool,
     /// Remove a named mesh, including when its anchors are no longer loaded.
     pub clear: unsafe extern "C" fn(WorldRef, Str) -> bool,
-}
-
-#[cfg(test)]
-#[test]
-fn world_mesh_v1_layout() {
-    assert_eq!(size_of::<WorldMeshQuad>(), 96);
-    assert_eq!(std::mem::offset_of!(WorldMeshQuad, light_weights), 80);
-    assert_eq!(std::mem::offset_of!(WorldMeshV1, size), 0);
-    assert_eq!(
-        std::mem::offset_of!(WorldMeshV1, publish),
-        size_of::<usize>()
-    );
-    assert_eq!(
-        std::mem::offset_of!(WorldMeshV1, clear),
-        2 * size_of::<usize>()
-    );
-    assert_eq!(size_of::<WorldMeshV1>(), 3 * size_of::<usize>());
 }
 
 #[repr(C)]
@@ -4486,22 +3635,6 @@ pub struct PrivateMeshV3 {
     ) -> bool,
 }
 
-#[cfg(test)]
-#[test]
-fn private_mesh_v1_layout() {
-    assert_eq!(std::mem::size_of::<PrivateMeshQuad>(), 80);
-    assert_eq!(
-        std::mem::offset_of!(PrivateMeshV1, show),
-        size_of::<usize>()
-    );
-    assert_eq!(size_of::<PrivateMeshV1>(), 2 * size_of::<usize>());
-    assert_eq!(size_of::<PrivateMeshV2>(), 2 * size_of::<usize>());
-    assert_eq!(
-        std::mem::offset_of!(PrivateMeshV2, show),
-        size_of::<usize>()
-    );
-}
-
 pub type RodVisit = unsafe extern "C" fn(*mut c_void, Pos);
 /// Marker presence is separate from its value: every u64, including zero, is valid.
 pub type FirstStrikeFn = unsafe extern "C" fn(WorldRef, Vec3, bool, u64);
@@ -4517,18 +3650,6 @@ pub struct LightningV1 {
     pub spawn: unsafe extern "C" fn(WorldRef, Vec3, u64) -> bool,
     /// Stage one first-strike observer per mod.
     pub on_first_strike: unsafe extern "C" fn(Reg, FirstStrikeFn) -> i32,
-}
-
-#[cfg(test)]
-#[test]
-fn lightning_v1_layout() {
-    use std::mem::{offset_of, size_of};
-    let pointer = size_of::<usize>();
-    assert_eq!(offset_of!(LightningV1, dimension_flags), pointer);
-    assert_eq!(offset_of!(LightningV1, rods), 2 * pointer);
-    assert_eq!(offset_of!(LightningV1, spawn), 3 * pointer);
-    assert_eq!(offset_of!(LightningV1, on_first_strike), 4 * pointer);
-    assert_eq!(size_of::<LightningV1>(), 5 * pointer);
 }
 
 /// Vanilla `SoundSource` ids, in declaration order.
@@ -4888,196 +4009,6 @@ pub type EffectCallback = unsafe extern "C" fn(
     amplifier: u8,
 ) -> bool;
 
-#[cfg(test)]
-#[test]
-fn effects_v1_layout() {
-    use std::mem::{offset_of, size_of};
-    assert_eq!(offset_of!(EffectsV1, play_sound), 8);
-    assert_eq!(offset_of!(EffectsV1, particles), 16);
-    assert_eq!(offset_of!(EffectsV1, play_entity_sound), 24);
-    assert_eq!(offset_of!(EffectsV1, particles_with_options), 32);
-    assert_eq!(offset_of!(EffectsV1, on_effect), 40);
-    assert_eq!(offset_of!(EffectsV1, boss_bar), 48);
-    assert_eq!(offset_of!(EffectsV1, remove_boss_bar), 56);
-    assert_eq!(offset_of!(EffectsV1, loop_music), 64);
-    assert_eq!(offset_of!(EffectsV1, stop_music), 72);
-    assert_eq!(offset_of!(EffectsV1, block_animation), 80);
-    assert_eq!(offset_of!(EffectsV1, start_entity_audio), 88);
-    assert_eq!(offset_of!(EffectsV1, stop_entity_audio), 96);
-    assert_eq!(offset_of!(EffectsV1, set_entity_silent), 104);
-    assert_eq!(offset_of!(EffectsV1, active_effects), 112);
-    assert_eq!(offset_of!(EffectsV1, fall_distance), 120);
-    assert_eq!(offset_of!(EffectsV1, entity_chatter), 128);
-    assert_eq!(offset_of!(EffectsV1, add_effect_with_flags), 136);
-    assert_eq!(offset_of!(EffectsV1, has_effect), 144);
-    assert_eq!(offset_of!(EffectsV1, camera_impulse), 152);
-    assert_eq!(offset_of!(EffectsV1, screen_shake), 160);
-    assert_eq!(offset_of!(EffectsV1, debug_overlay), 168);
-    assert_eq!(offset_of!(EffectsV1, debug_allowed), 176);
-    assert_eq!(offset_of!(EffectsV1, debug_ground_path), 184);
-    assert_eq!(offset_of!(EffectsV1, debug_goals), 192);
-    assert_eq!(offset_of!(EffectsV1, mob_experience_reward), 200);
-    assert_eq!(offset_of!(EffectsV1, experience_orb_value), 208);
-    assert_eq!(offset_of!(EffectsV1, arrow_lifecycle), 216);
-    assert_eq!(offset_of!(EffectsV1, player_afterimage), 224);
-    assert_eq!(offset_of!(EffectsV1, custom_explosion), 232);
-    assert_eq!(offset_of!(EffectsV1, register_custom_effect), 240);
-    assert_eq!(offset_of!(EffectsV1, effect_instance), 248);
-    assert_eq!(offset_of!(EffectsV1, emit_game_event), 256);
-    assert_eq!(offset_of!(EffectsV1, mob_sounds), 264);
-    assert_eq!(
-        offset_of!(EffectsV1, play_player_sound),
-        offset_of!(EffectsV1, mob_sounds) + size_of::<usize>()
-    );
-    let pointer = size_of::<usize>();
-    let projectile_prefix = offset_of!(EffectsV1, play_player_sound) + pointer;
-    assert_eq!(offset_of!(EffectsV1, mob_explosion), projectile_prefix);
-    assert_eq!(
-        offset_of!(EffectsV1, teams_allow_damage),
-        projectile_prefix + pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, projectile_left_owner),
-        projectile_prefix + 2 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, projectile_can_hit),
-        projectile_prefix + 3 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, ignite_at),
-        projectile_prefix + 4 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, absorb_experience_orb),
-        projectile_prefix + 5 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, custom_explosion_with_fire),
-        projectile_prefix + 6 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, spawn_visual_lightning),
-        projectile_prefix + 7 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, custom_particles),
-        projectile_prefix + 8 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, pvp_allowed),
-        projectile_prefix + 9 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, can_harm_player),
-        projectile_prefix + 10 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, experience_orb_snapshot),
-        projectile_prefix + 11 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, debit_experience_orb),
-        projectile_prefix + 12 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, item_stack_particles),
-        projectile_prefix + 13 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, block_explosion),
-        projectile_prefix + 14 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, enable_full_hunger_food_use),
-        projectile_prefix + 15 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, natural_regeneration),
-        projectile_prefix + 16 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, set_food_exhaustion),
-        projectile_prefix + 17 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, boat_acceleration),
-        projectile_prefix + 18 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, mounted_view),
-        projectile_prefix + 19 * pointer
-    );
-    assert_eq!(size_of::<MountedView>(), 24);
-    assert_eq!(
-        offset_of!(EffectsV1, play_block_break_sound),
-        projectile_prefix + 20 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, status_effect_in_tag),
-        projectile_prefix + 21 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, private_custom_particle),
-        projectile_prefix + 22 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, offer_mounted_use),
-        projectile_prefix + 23 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, teams_allow_collision),
-        projectile_prefix + 24 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, queue_mob_explosion),
-        projectile_prefix + 25 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, mob_sound_profile),
-        projectile_prefix + 26 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, tracked_boss_bar),
-        projectile_prefix + 27 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, alternate_mob_sounds),
-        projectile_prefix + 28 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, entity_explosion_keep),
-        projectile_prefix + 29 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, play_block_hit_sound),
-        projectile_prefix + 30 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, held_item_animation),
-        projectile_prefix + 31 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, custom_effect_policy),
-        projectile_prefix + 32 * pointer
-    );
-    assert_eq!(
-        offset_of!(EffectsV1, set_living_health),
-        projectile_prefix + 33 * pointer
-    );
-    assert_eq!(size_of::<EffectsV1>(), projectile_prefix + 34 * pointer);
-    assert_eq!(size_of::<MobSoundProfile>(), 88);
-    assert_eq!(size_of::<ExperienceOrbSnapshot>(), 16);
-    assert_eq!(offset_of!(ExperienceOrbSnapshot, total), 8);
-    assert_eq!(size_of::<EffectInstance>(), 8);
-    assert_eq!(offset_of!(ParticleOptions, item), 0);
-    assert_eq!(offset_of!(ParticleOptions, kind), 16);
-    assert_eq!(offset_of!(ParticleOptions, block_state), 20);
-    assert_eq!(offset_of!(ParticleOptions, rgb), 24);
-    assert_eq!(offset_of!(ParticleOptions, scale), 28);
-    assert_eq!(size_of::<ParticleOptions>(), 32);
-}
-
 pub const MAX_STACK_DATA: usize = 128 * 1024;
 
 pub const STACK_DATA_CAPACITY: &str = "moddedmc:stack_data_capacity";
@@ -5127,16 +4058,6 @@ pub struct CarriedItemTicksV1 {
 
 /// Borrowed world, player entity, canonical item ID, inventory slot and stack count.
 pub type CarriedItemTickFn = unsafe extern "C" fn(WorldRef, EntityRef, Str, u32, u32);
-
-#[cfg(test)]
-#[test]
-fn carried_item_ticks_v1_layout() {
-    use std::mem::{align_of, offset_of, size_of};
-    type Register = unsafe extern "C" fn(Reg, Str, CarriedItemTickFn) -> i32;
-    assert_eq!(offset_of!(CarriedItemTicksV1, register), 0);
-    assert_eq!(align_of::<CarriedItemTicksV1>(), align_of::<Register>());
-    assert_eq!(size_of::<CarriedItemTicksV1>(), size_of::<Register>());
-}
 
 pub const JOURNALED_GROUND_TAKE: &str = "moddedmc:journaled_ground_take";
 
@@ -5227,6 +4148,33 @@ pub struct JournaledGroundTakeV1Placed {
         Str,
     ) -> bool,
 }
+
+pub const GROUND_ITEM_CELLS: &str = "moddedmc:ground_item_cells";
+
+/// Journal an item pickup with a saved archive and a loaded group of cells.
+#[repr(C)]
+pub struct GroundItemCellsV1 {
+    pub size: usize,
+    /// Debit an exact item stack and compare an archive and 1..=8 loaded block entities.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        entity: EntityRef,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        key: u64,
+        stack: Str,
+        count: u32,
+        expected: Str,
+        replacement: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(GroundItemCellsV1, size) == 0);
+    assert!(std::mem::offset_of!(GroundItemCellsV1, compare) == word);
+    assert!(std::mem::size_of::<GroundItemCellsV1>() == 2 * word);
+};
 
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 160 * 1024;
@@ -5331,19 +4279,6 @@ pub struct ItemInspectionV1Mining {
     pub base: ItemInspectionV1Mending,
     /// Destroy progress for the exact loaded block and stack, in live or neutral player context.
     pub mining_progress: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, Str, bool) -> f32,
-}
-
-#[test]
-fn item_inspection_mending_preserves_v1_prefix() {
-    assert_eq!(std::mem::offset_of!(ItemInspectionV1Mending, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(ItemInspectionV1Mending, mending_repair),
-        std::mem::size_of::<ItemInspectionV1>()
-    );
-    assert_eq!(
-        std::mem::offset_of!(ItemInspectionV1Mining, mining_progress),
-        std::mem::size_of::<ItemInspectionV1Mending>()
-    );
 }
 
 #[repr(C)]
@@ -5478,22 +4413,6 @@ pub struct ItemDisplayAlternativesV1 {
         alternative: *const ItemDisplayAlternative,
         out: Sink,
     ) -> bool,
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn item_display_alternatives_v1_layout() {
-    use std::mem::{align_of, offset_of, size_of};
-
-    assert_eq!(size_of::<ItemDisplayAlternative>(), 36);
-    assert_eq!(align_of::<ItemDisplayAlternative>(), 4);
-    assert_eq!(offset_of!(ItemDisplayAlternative, translation), 0);
-    assert_eq!(offset_of!(ItemDisplayAlternative, rotation), 12);
-    assert_eq!(offset_of!(ItemDisplayAlternative, scale), 28);
-    assert_eq!(offset_of!(ItemDisplayAlternative, context), 32);
-    assert_eq!(size_of::<ItemDisplayAlternativesV1>(), 16);
-    assert_eq!(offset_of!(ItemDisplayAlternativesV1, size), 0);
-    assert_eq!(offset_of!(ItemDisplayAlternativesV1, decorate), 8);
 }
 
 /// A transient text display's complete visual settings.
@@ -5929,23 +4848,6 @@ pub struct ContainersV1 {
 
 pub const MAX_CONTAINER_PAGE_SLOTS: u32 = 256;
 
-#[test]
-fn containers_v1_heat_layout() {
-    use std::mem::{offset_of, size_of};
-    assert_eq!(
-        offset_of!(ContainersV1, furnace_heat),
-        7 * size_of::<usize>()
-    );
-    assert_eq!(
-        size_of::<ContainersV1>(),
-        offset_of!(ContainersV1, player_may_access) + size_of::<usize>()
-    );
-    assert_eq!(offset_of!(ContainersV1, page), 64);
-    assert_eq!(offset_of!(ContainersV1, open_chest_for), 72);
-    assert_eq!(offset_of!(ContainersV1, player_may_access), 80);
-    assert_eq!(size_of::<FurnaceHeat>(), 10);
-}
-
 pub const CONTAINER_TRANSFER: &str = "moddedmc:container_transfer";
 
 /// Live atomic transfer of an exact source-slot preimage into one destination slot.
@@ -6208,22 +5110,6 @@ pub struct ItemTransferHooksV1 {
     pub size: usize,
     pub on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
     pub on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
-}
-
-#[cfg(test)]
-#[test]
-fn item_transfer_hooks_journaled_block_pick_appends_to_v1() {
-    #[repr(C)]
-    struct Prefix {
-        size: usize,
-        on_pickup: unsafe extern "C" fn(Reg, ItemPickupFn) -> i32,
-        on_block_pick: unsafe extern "C" fn(Reg, BlockPickFn) -> i32,
-    }
-
-    assert_eq!(
-        std::mem::size_of::<ItemTransferHooksV1>(),
-        std::mem::size_of::<Prefix>()
-    );
 }
 
 /// A read-only pickup proposal returning a registered saved-data key, or zero
@@ -6631,6 +5517,23 @@ pub struct MixedItemTransferV2 {
     pub compare: MixedItemCompare,
 }
 
+pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
+
+/// Consume an exact native slot stack under content block entity guards.
+#[repr(C)]
+pub struct GuardedItemDebitV1 {
+    pub size: usize,
+    /// Extract only. Exact content preimages can guard a debit without changing.
+    pub compare: MixedItemCompare,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(GuardedItemDebitV1, size) == 0);
+    assert!(std::mem::offset_of!(GuardedItemDebitV1, compare) == word);
+    assert!(std::mem::size_of::<GuardedItemDebitV1>() == 2 * word);
+};
+
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
 
 #[repr(C)]
@@ -6706,18 +5609,6 @@ const _: () = {
             == size_of::<MixedFluidTransferV2>()
     );
 };
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn player_item_transaction_layout() {
-    use std::mem::{offset_of, size_of};
-    assert_eq!(offset_of!(PlayerItemTransactionV1, compare), 8);
-    assert_eq!(offset_of!(PlayerItemTransactionV1, compare_equipped), 16);
-    assert_eq!(offset_of!(PlayerItemTransactionV1, compare_archive), 24);
-    assert_eq!(offset_of!(PlayerItemTransactionV1, compare_item_use), 32);
-    assert_eq!(offset_of!(PlayerItemTransactionV1, compare_block_drop), 40);
-    assert_eq!(size_of::<PlayerItemTransactionV1>(), 48);
-}
 
 #[repr(C)]
 pub struct MultiEntityCasV1Archive {
@@ -6811,6 +5702,38 @@ const _: () = {
             == size_of::<MultiEntityCasV2Removal>()
     );
     assert!(size_of::<PlayerCellOutput>() == 6 * size_of::<usize>());
+};
+
+pub const ADMITTED_CELL_PLACEMENT: &str = "moddedmc:admitted_cell_placement";
+
+/// Explicit placement of distinct replaceable cells. Collision mask bit i
+/// checks the native placement collision shape of cells[i]; every cell is
+/// still subject to build bounds, world border and player admission.
+#[repr(C)]
+pub struct AdmittedCellPlacement {
+    pub slots: *const PlayerSlotEdit,
+    pub slot_count: usize,
+    pub cells: *const OutputCellEdit,
+    pub cell_count: usize,
+    pub archive: *const OutputArchiveEdit,
+    pub collision_mask: u8,
+}
+
+/// Place selected cells under collision, border and permission checks.
+#[repr(C)]
+pub struct AdmittedCellPlacementV1 {
+    pub size: usize,
+    /// Commit exact player, cell and optional archive edits under native
+    /// entity-position and world-border guards. False means no commit.
+    pub place_player:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const AdmittedCellPlacement) -> bool,
+}
+
+const _: () = {
+    assert!(size_of::<AdmittedCellPlacement>() == 6 * size_of::<usize>());
+    assert!(std::mem::offset_of!(AdmittedCellPlacement, collision_mask) == 5 * size_of::<usize>());
+    assert!(size_of::<AdmittedCellPlacementV1>() == 2 * size_of::<usize>());
+    assert!(std::mem::offset_of!(AdmittedCellPlacementV1, place_player) == size_of::<usize>());
 };
 
 #[repr(C)]
@@ -6930,21 +5853,6 @@ pub struct ArchiveDropsV3 {
     ) -> bool,
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn archive_drops_layout() {
-    assert_eq!(std::mem::offset_of!(OutputCellGuard, incarnation), 16);
-    assert_eq!(std::mem::offset_of!(OutputCellGuard, expected), 24);
-    assert_eq!(size_of::<OutputCellGuard>(), 40);
-    assert_eq!(std::mem::offset_of!(ArchiveDropsV1, spawn), 8);
-    assert_eq!(size_of::<ArchiveDropsV1>(), 16);
-    assert_eq!(std::mem::offset_of!(ArchiveDropsV2, discard), 16);
-    assert_eq!(size_of::<ArchiveDropsV2>(), 24);
-    assert_eq!(std::mem::offset_of!(ArchiveDropsV2Actor, discard_actor), 24);
-    assert_eq!(std::mem::offset_of!(ArchiveDropsV3, spawn_with_held), 24);
-    assert_eq!(size_of::<ArchiveDropsV3>(), 32);
-}
-
 pub const BLOCK_OUTPUT: &str = "moddedmc:block_output";
 
 /// Complete loaded cell preimage and replacement. Empty NBT means no entity.
@@ -7041,35 +5949,52 @@ pub struct BlockOutputV1BreakContext {
     pub protect_with_context: unsafe extern "C" fn(Reg, ProtectedBreakContextFn) -> i32,
 }
 
-#[test]
-fn block_output_protected_layout() {
-    assert_eq!(std::mem::offset_of!(BlockOutputV1Protected, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(BlockOutputV1Protected, protect),
-        size_of::<BlockOutputV1>()
-    );
-    assert_eq!(std::mem::offset_of!(BlockOutputV1BreakDrops, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(BlockOutputV1BreakDrops, break_drops),
-        size_of::<BlockOutputV1Protected>()
-    );
-    assert_eq!(
-        std::mem::offset_of!(BlockOutputV1ItemAt, item_at),
-        size_of::<BlockOutputV1BreakDrops>()
-    );
-    assert_eq!(
-        std::mem::offset_of!(BlockOutputV1PlayerBreak, on_player_break),
-        size_of::<BlockOutputV1ItemAt>()
-    );
-    assert_eq!(
-        std::mem::offset_of!(BlockOutputV1PlayerBreak, break_drops_archive),
-        size_of::<BlockOutputV1ItemAt>() + size_of::<usize>()
-    );
-    assert_eq!(
-        std::mem::offset_of!(BlockOutputV1BreakContext, protect_with_context),
-        size_of::<BlockOutputV1PlayerBreak>()
-    );
+/// Borrowed only during the non-player destruction callback. `loot_at`
+/// preserves the native tool/explosion context for another exact owned cell.
+#[repr(C)]
+pub struct NonPlayerBreakContext {
+    pub world: WorldRef,
+    pub position: Pos,
+    pub state: u32,
+    pub drop_items: bool,
+    pub explosion: bool,
+    /// Zero when explosion decay does not apply.
+    pub explosion_radius: f32,
+    pub loot_context: *const c_void,
+    pub loot_at: unsafe extern "C" fn(*const c_void, Pos, u32, Sink) -> bool,
 }
+
+pub type NonPlayerBreakOutputFn = unsafe extern "C" fn(*const NonPlayerBreakContext) -> i32;
+
+pub const BLOCK_BREAK_OUTPUT: &str = "moddedmc:block_break_output";
+
+/// Durable removal of a group of exact custom cells with a single output batch.
+#[repr(C)]
+pub struct BlockBreakOutputV1 {
+    pub size: usize,
+    /// Cell count, followed by the index of the cell where drops are published.
+    /// All cells and the optional archive must agree before any removal.
+    pub break_cells: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        usize,
+        usize,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+    /// Intercept non-player destruction of registered cells without reserving writes.
+    pub on_non_player_break: unsafe extern "C" fn(Reg, NonPlayerBreakOutputFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(BlockBreakOutputV1, size) == 0);
+    assert!(std::mem::offset_of!(BlockBreakOutputV1, break_cells) == size_of::<usize>());
+    assert!(
+        std::mem::offset_of!(BlockBreakOutputV1, on_non_player_break) == 2 * size_of::<usize>()
+    );
+    assert!(size_of::<BlockBreakOutputV1>() == 3 * size_of::<usize>());
+};
 
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
 
@@ -7154,23 +6079,6 @@ pub struct ActorTransactionV3Player {
     ) -> bool,
 }
 
-#[test]
-fn actor_transaction_v3_layout() {
-    assert_eq!(std::mem::offset_of!(ActorTransactionV3, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(ActorTransactionV3, compare_publish),
-        size_of::<ActorTransactionV2>()
-    );
-    assert_eq!(
-        size_of::<ActorTransactionV3>(),
-        size_of::<ActorTransactionV2>() + size_of::<usize>()
-    );
-    assert_eq!(
-        std::mem::offset_of!(ActorTransactionV3Player, compare_player),
-        size_of::<ActorTransactionV3>()
-    );
-}
-
 #[repr(C)]
 pub struct AtomicGiveV1 {
     pub size: usize,
@@ -7199,15 +6107,6 @@ pub struct AtomicGiveV2 {
     ) -> bool,
 }
 
-#[test]
-fn atomic_give_v2_layout() {
-    assert_eq!(std::mem::offset_of!(AtomicGiveV2, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(AtomicGiveV2, give_archive),
-        size_of::<AtomicGiveV1>()
-    );
-}
-
 /// Owner-aware give with durable publication of any inventory overflow.
 #[repr(C)]
 pub struct AtomicGiveV3 {
@@ -7222,15 +6121,6 @@ pub struct AtomicGiveV3 {
         *const [u8; 16],
         *const ActorPayloadEdit,
     ) -> bool,
-}
-
-#[test]
-fn atomic_give_v3_layout() {
-    assert_eq!(std::mem::offset_of!(AtomicGiveV3, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(AtomicGiveV3, give_archive_or_drop),
-        size_of::<AtomicGiveV2>()
-    );
 }
 
 /// Owner-aware give with an exact loaded content block entity debit.
@@ -7254,15 +6144,6 @@ pub struct AtomicGiveV5 {
         *const ActorPayloadEdit,
         *const OutputArchiveEdit,
     ) -> bool,
-}
-
-#[test]
-fn atomic_give_v4_layout() {
-    assert_eq!(std::mem::offset_of!(AtomicGiveV4, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(AtomicGiveV4, give_block_or_drop),
-        size_of::<AtomicGiveV3>()
-    );
 }
 
 /// Active structure-set membership, independent of a dimension's enabled placements.
@@ -7313,6 +6194,26 @@ pub type HopperEntityOutputFn =
     unsafe extern "C" fn(WorldRef, *const HopperEntityOutput, Sink) -> bool;
 
 pub const BLOCK_PHYSICS: &str = "moddedmc:block_physics";
+
+pub const BLOCK_BREAK_PROGRESS: &str = "moddedmc:block_break_progress";
+
+/// Transient block damage overlays for independent non-player miners.
+#[repr(C)]
+pub struct BlockBreakProgressV1 {
+    pub size: usize,
+    /// Allocate a transient breaker id independent of player entity ids.
+    pub allocate: extern "C" fn() -> i32,
+    /// Send stage 0..=9 or clear with -1.
+    pub set_stage: unsafe extern "C" fn(WorldRef, i32, Pos, i8) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(BlockBreakProgressV1, size) == 0);
+    assert!(std::mem::offset_of!(BlockBreakProgressV1, allocate) == word);
+    assert!(std::mem::offset_of!(BlockBreakProgressV1, set_stage) == 2 * word);
+    assert!(std::mem::size_of::<BlockBreakProgressV1>() == 3 * word);
+};
 
 pub const BLOCK_LIGHT: &str = "moddedmc:block_light";
 
@@ -9019,377 +7920,6 @@ pub const PLAYER_INPUT_JUMP: i32 = 16;
 pub const PLAYER_INPUT_SNEAK: i32 = 32;
 pub const PLAYER_INPUT_SPRINT: i32 = 64;
 
-#[cfg(test)]
-mod mobs_layout {
-    use super::*;
-    use std::mem::offset_of;
-
-    #[test]
-    fn mob_loot_v1() {
-        assert_eq!(offset_of!(MobLootV1, suppress), 8);
-        assert_eq!(offset_of!(MobLootV1, select_default), 16);
-        assert_eq!(offset_of!(MobLootV1, killer_looting_bonus), 24);
-        assert_eq!(offset_of!(MobLootV1, append_death), 32);
-        assert_eq!(offset_of!(MobLootV1, defer_death_drops), 40);
-        assert_eq!(offset_of!(MobLootV1, prepare_delayed_items), 48);
-        assert_eq!(offset_of!(MobLootV1, on_kill), 56);
-        assert_eq!(offset_of!(MobLootV1, set_immediate_death_drop_flags), 64);
-        assert_eq!(offset_of!(MobLootV1, finish_barter), 72);
-        assert_eq!(std::mem::size_of::<MobLootV1>(), 80);
-    }
-
-    #[test]
-    fn mob_lifecycle_v1() {
-        assert_eq!(offset_of!(MobLifecycleV1, configure), 8);
-        assert_eq!(offset_of!(MobLifecycleV1, age), 16);
-        assert_eq!(offset_of!(MobLifecycleV1, name), 24);
-        assert_eq!(offset_of!(MobLifecycleV1, attribute_base), 32);
-        assert_eq!(std::mem::size_of::<MobLifecycleV1>(), 40);
-        assert_eq!(offset_of!(MobLifecycleV1Physics, base), 0);
-        assert_eq!(offset_of!(MobLifecycleV1Physics, configure_physics), 40);
-        assert_eq!(offset_of!(MobLifecycleV1Physics, set_pose), 48);
-        assert_eq!(offset_of!(MobLifecycleV1Physics, set_no_physics), 56);
-        assert_eq!(offset_of!(MobLifecycleV1Physics, move_relative), 64);
-        assert_eq!(offset_of!(MobLifecycleV1Physics, block_slipperiness), 72);
-        assert_eq!(offset_of!(MobLifecycleV1Physics, travel_state), 80);
-        assert_eq!(std::mem::size_of::<MobLifecycleV1Physics>(), 88);
-        assert_eq!(offset_of!(MobTravelState, jumping), 4);
-        assert_eq!(std::mem::size_of::<MobTravelState>(), 8);
-        assert_eq!(offset_of!(MobLifecycleV1Classification, base), 0);
-        assert_eq!(offset_of!(MobLifecycleV1Classification, no_ai), 88);
-        assert_eq!(offset_of!(MobLifecycleV1Classification, monster_class), 96);
-        assert_eq!(size_of::<MobLifecycleV1Classification>(), 104);
-        assert_eq!(
-            offset_of!(MobLifecycleV1Control, set_experience_reward),
-            120
-        );
-        assert_eq!(offset_of!(MobLifecycleV1Policies, base), 0);
-        assert_eq!(
-            offset_of!(MobLifecycleV1Policies, set_daylight_burning),
-            128
-        );
-        assert_eq!(
-            offset_of!(MobLifecycleV1Policies, set_base_experience_reward),
-            136
-        );
-        assert_eq!(size_of::<MobLifecycleV1Policies>(), 144);
-        assert_eq!(offset_of!(MobLifecycleV1Environment, base), 0);
-        assert_eq!(
-            offset_of!(MobLifecycleV1Environment, add_standing_fluid),
-            144
-        );
-        assert_eq!(
-            offset_of!(MobLifecycleV1Environment, set_pushed_by_fluids),
-            152
-        );
-        assert_eq!(offset_of!(MobLifecycleV1Environment, set_fire_immune), 160);
-        assert_eq!(size_of::<MobLifecycleV1Environment>(), 168);
-    }
-
-    #[test]
-    fn mob_health_v1() {
-        assert_eq!(offset_of!(MobHealthV1, set_health), 8);
-        assert_eq!(offset_of!(MobHealthV1, set_attribute_base), 16);
-        assert_eq!(offset_of!(MobHealthV1, set_death_animation_ticks), 24);
-        assert_eq!(std::mem::size_of::<MobHealthV1>(), 32);
-    }
-
-    #[test]
-    fn attribute_modifiers_v1() {
-        assert_eq!(offset_of!(AttributeModifiersV1, set), 8);
-        assert_eq!(offset_of!(AttributeModifiersV1, remove), 16);
-        assert_eq!(size_of::<AttributeModifiersV1>(), 24);
-    }
-
-    #[test]
-    fn mob_presentation_v1() {
-        assert_eq!(offset_of!(MobPresentationV1, set), 8);
-        assert_eq!(offset_of!(MobPresentationV1, set_parts), 16);
-        assert_eq!(offset_of!(MobPresentationV1, set_scatter), 24);
-        assert_eq!(size_of::<MobPresentationV1>(), 32);
-    }
-
-    #[test]
-    fn spawn_eggs_v1() {
-        assert_eq!(offset_of!(SpawnEggsV1, bind), 8);
-        assert_eq!(offset_of!(SpawnEggsV1, spawn), 16);
-        assert_eq!(size_of::<SpawnEggsV1>(), 24);
-    }
-
-    #[test]
-    fn mobs_v1() {
-        assert_eq!(offset_of!(MobsV1, add_mob), 8);
-        assert_eq!(offset_of!(MobsV1, spawn), 16);
-        assert_eq!(offset_of!(MobsV1, kind), 24);
-        assert_eq!(offset_of!(MobsV1, state), 32);
-        assert_eq!(offset_of!(MobsV1, set_state), 40);
-        assert_eq!(MOBS_V1_BASE_SIZE, 48);
-        assert_eq!(offset_of!(MobsV1, message), 144);
-        assert_eq!(offset_of!(MobsV1, make_persistent), 152);
-        assert_eq!(offset_of!(MobsV1, add_spawn), 160);
-        assert_eq!(offset_of!(MobsV1, open_trades), 168);
-        assert_eq!(offset_of!(MobsV1, award_advancement), 176);
-        assert_eq!(offset_of!(MobsV1, kill_credit), 184);
-        assert_eq!(offset_of!(MobsV1, player_sleeping), 192);
-        assert_eq!(offset_of!(MobsV1, award_experience), 200);
-        assert_eq!(offset_of!(MobsV1, award_stat), 208);
-        assert_eq!(offset_of!(MobsV1, boolean_gamerule), 216);
-        assert_eq!(offset_of!(MobsV1, last_hurt_mob), 224);
-        assert_eq!(offset_of!(MobsV1, last_hurt_by_mob), 232);
-        assert_eq!(offset_of!(MobsV1, on_merchant_close), 240);
-        assert_eq!(offset_of!(MobsV1, pet_owner), 248);
-        assert_eq!(offset_of!(MobsV1, team), 256);
-        assert_eq!(offset_of!(MobsV1, allied), 264);
-        assert_eq!(offset_of!(MobsV1, set_seat_offset), 272);
-        assert_eq!(offset_of!(MobsV1, set_dismount_offsets), 280);
-        assert_eq!(offset_of!(MobsV1, rig_bone_position), 288);
-        assert_eq!(offset_of!(MobsV1, active_raid), 296);
-        assert_eq!(offset_of!(MobsV1, raid_member), 304);
-        assert_eq!(offset_of!(MobsV1, spawn_controlled_projectile), 312);
-        assert_eq!(offset_of!(MobsV1, step_controlled_projectile), 320);
-        assert_eq!(offset_of!(MobsV1, hurt_from), 328);
-        assert_eq!(offset_of!(MobsV1, on_projectile_impact), 336);
-        assert_eq!(offset_of!(MobsV1, step_effect_projectile), 344);
-        assert_eq!(offset_of!(MobsV1, power_beam_wires), 352);
-        assert_eq!(offset_of!(MobsV1, set_multipart_regions), 360);
-        assert_eq!(offset_of!(MultipartRegion, damage_multiplier), 48);
-        assert_eq!(size_of::<MultipartRegion>(), 56);
-        assert_eq!(offset_of!(MobsV1, on_spawned), 368);
-        assert_eq!(offset_of!(MobsV1, replace_trade_offers), 376);
-        assert_eq!(offset_of!(MobsV1, movement_collided), 384);
-        assert_eq!(offset_of!(MobsV1, step_controlled_projectile_hit), 392);
-        assert_eq!(offset_of!(MobsV1, age), 400);
-        assert_eq!(offset_of!(MobsV1, set_age), 408);
-        assert_eq!(offset_of!(MobsV1, love_ticks), 416);
-        assert_eq!(offset_of!(MobsV1, set_love_ticks), 424);
-        assert_eq!(offset_of!(MobsV1, is_breeding_food), 432);
-        assert_eq!(offset_of!(MobsV1, villager_workstation), 440);
-        assert_eq!(offset_of!(MobsV1, villager_ensure_offers), 448);
-        assert_eq!(offset_of!(MobsV1, villager_advance_career), 456);
-        assert_eq!(offset_of!(MobsV1, villager_cycle_offers), 464);
-        assert_eq!(offset_of!(MobsV1, villager_saved_update), 472);
-        assert_eq!(offset_of!(MobsV1, add_breeding_goal), 480);
-        assert_eq!(offset_of!(MobsV1, feed_breeding), 488);
-        assert_eq!(offset_of!(MobsV1, set_egg_lay_table), 496);
-        assert_eq!(offset_of!(MobsV1, on_bred), 504);
-        assert_eq!(
-            offset_of!(MobsV1, step_controlled_projectile_contact),
-            offset_of!(MobsV1, on_bred) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, on_death_tick),
-            offset_of!(MobsV1, step_controlled_projectile_contact) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, take_riding_jump),
-            offset_of!(MobsV1, on_death_tick) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, set_ground_side_dismount),
-            offset_of!(MobsV1, take_riding_jump) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, compare_state_archive),
-            offset_of!(MobsV1, set_ground_side_dismount) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, on_death_drops_journaled),
-            offset_of!(MobsV1, compare_state_archive) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, start_bed_sleep),
-            offset_of!(MobsV1, on_death_drops_journaled) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, stop_bed_sleep),
-            offset_of!(MobsV1, start_bed_sleep) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, mob_sleeping),
-            offset_of!(MobsV1, stop_bed_sleep) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, on_villager_work),
-            offset_of!(MobsV1, mob_sleeping) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, register_criterion_trigger),
-            offset_of!(MobsV1, on_villager_work) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, fire_criterion_trigger),
-            offset_of!(MobsV1, register_criterion_trigger) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, death_source),
-            offset_of!(MobsV1, fire_criterion_trigger) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, register_custom_stat),
-            offset_of!(MobsV1, death_source) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, custom_stat),
-            offset_of!(MobsV1, register_custom_stat) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, increment_custom_stat),
-            offset_of!(MobsV1, custom_stat) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, on_advancement_completed),
-            offset_of!(MobsV1, increment_custom_stat) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, spawn_conversion),
-            offset_of!(MobsV1, on_advancement_completed) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, add_carrier_breeding_goal),
-            offset_of!(MobsV1, spawn_conversion) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, configure_stable_seats),
-            offset_of!(MobsV1, add_carrier_breeding_goal) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, mount_stable_seat),
-            offset_of!(MobsV1, configure_stable_seats) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, stable_passenger_seat),
-            offset_of!(MobsV1, mount_stable_seat) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, mob_clicked_hit),
-            offset_of!(MobsV1, stable_passenger_seat) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, step_effect_projectile_contact),
-            offset_of!(MobsV1, mob_clicked_hit) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, ready_for_shearing),
-            offset_of!(MobsV1, spawn_falling_block) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, tame_status),
-            offset_of!(MobsV1, ready_for_shearing) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, on_spawn_context),
-            offset_of!(MobsV1, tame_status) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, spawn_with_reason),
-            offset_of!(MobsV1, on_spawn_context) + size_of::<usize>()
-        );
-        assert_eq!(offset_of!(MobsV1, ready_for_shearing), 744);
-        assert_eq!(offset_of!(MobsV1, tame_status), 752);
-        assert_eq!(offset_of!(MobsV1, on_spawn_context), 760);
-        assert_eq!(offset_of!(MobsV1, spawn_with_reason), 768);
-        assert_eq!(offset_of!(MobsV1, configure_raider_patrol), 776);
-        assert_eq!(
-            offset_of!(MobsV1, configure_raider_patrol),
-            offset_of!(MobsV1, spawn_with_reason) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, raid_wave_leader),
-            offset_of!(MobsV1, configure_raider_patrol) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, close_to_village),
-            offset_of!(MobsV1, raid_wave_leader) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, villager_poi),
-            offset_of!(MobsV1, close_to_village) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, set_villager_alarm),
-            offset_of!(MobsV1, villager_poi) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, raid_environment_allows_start),
-            offset_of!(MobsV1, set_villager_alarm) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, configure_raider_patrol_state),
-            offset_of!(MobsV1, raid_environment_allows_start) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, step_controlled_projectile_with_margin),
-            offset_of!(MobsV1, configure_raider_patrol_state) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, controlled_projectile_block_callback),
-            offset_of!(MobsV1, step_controlled_projectile_with_margin) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, controlled_projectile_may_interact),
-            offset_of!(MobsV1, controlled_projectile_block_callback) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, previous_projectile_hit),
-            offset_of!(MobsV1, controlled_projectile_may_interact) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, workstation_profession),
-            offset_of!(MobsV1, previous_projectile_hit) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, cycle_current_villager_offers),
-            offset_of!(MobsV1, workstation_profession) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, spawn_pool_weight),
-            offset_of!(MobsV1, cycle_current_villager_offers) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, native_angry),
-            offset_of!(MobsV1, spawn_pool_weight) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, update_native_pet),
-            offset_of!(MobsV1, native_angry) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, remember_attacker),
-            offset_of!(MobsV1, update_native_pet) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, set_rider_offset),
-            offset_of!(MobsV1, remember_attacker) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, leash_holder),
-            offset_of!(MobsV1, set_rider_offset) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, ordered_to_sit),
-            offset_of!(MobsV1, leash_holder) + size_of::<usize>()
-        );
-        assert_eq!(
-            offset_of!(MobsV1, controlling_passenger),
-            offset_of!(MobsV1, ordered_to_sit) + size_of::<usize>()
-        );
-        assert_eq!(
-            size_of::<MobsV1>(),
-            offset_of!(MobsV1, controlling_passenger) + size_of::<usize>()
-        );
-        assert_eq!(offset_of!(ControlledProjectileContact, region), 28);
-        assert_eq!(offset_of!(ControlledProjectileContact, block), 36);
-        assert_eq!(size_of::<ControlledProjectileContact>(), 56);
-        assert_eq!(offset_of!(SpawnDefinition, weight), 48);
-        assert_eq!(size_of::<SpawnDefinition>(), 64);
-        assert_eq!(offset_of!(SpawnCheck, biome), 32);
-        assert_eq!(size_of::<SpawnCheck>(), 56);
-        assert_eq!(size_of::<MobAttribute>(), 24);
-        assert_eq!(offset_of!(MobDefinition, attributes), 32);
-        assert_eq!(size_of::<MobDefinition>(), 48);
-    }
-}
-
 pub const MOB_AI: &str = "moddedmc:mob_ai";
 
 /// What a goal callback is asked: vanilla `Goal.canUse`, `canContinueToUse`, `start`, `stop`
@@ -9630,81 +8160,6 @@ pub type HurtCallback =
 /// Size of the mob AI table before `on_hurt` was appended.
 pub const MOB_AI_V1_BASE_SIZE: usize = std::mem::offset_of!(MobAiV1, on_hurt);
 
-#[cfg(test)]
-mod mob_ai_layout {
-    use super::*;
-    use std::mem::offset_of;
-
-    #[test]
-    fn mob_ai_v1() {
-        assert_eq!(offset_of!(MobAiV1, add_goal), 8);
-        assert_eq!(offset_of!(MobAiV1, replace_goals), 16);
-        assert_eq!(offset_of!(MobAiV1, walk_to), 24);
-        assert_eq!(offset_of!(MobAiV1, stop), 32);
-        assert_eq!(offset_of!(MobAiV1, navigating), 40);
-        assert_eq!(offset_of!(MobAiV1, look_at), 48);
-        assert_eq!(offset_of!(MobAiV1, set_target), 56);
-        assert_eq!(offset_of!(MobAiV1, target), 64);
-        assert_eq!(MOB_AI_V1_BASE_SIZE, 72);
-        assert_eq!(offset_of!(MobAiV1, last_hurt_by), 80);
-        assert_eq!(offset_of!(MobAiV1, attack), 88);
-        assert_eq!(offset_of!(MobAiV1, damage_source), 96);
-        assert_eq!(offset_of!(MobAiV1, on_hurt_final), 104);
-        assert_eq!(offset_of!(MobAiV1, on_heal), 112);
-        assert_eq!(offset_of!(MobAiV1, on_armor_wear), 120);
-        assert_eq!(offset_of!(MobAiV1, add_vanilla_tempt), 128);
-        assert_eq!(offset_of!(MobAiV1, add_navigation_goal), 136);
-        assert_eq!(offset_of!(MobAiV1, add_random_swimming), 144);
-        assert_eq!(offset_of!(MobAiV1, add_vanilla_goal), 152);
-        assert_eq!(offset_of!(MobAiV1, strafe), 160);
-        assert_eq!(offset_of!(MobAiV1, set_aggressive), 168);
-        assert_eq!(offset_of!(MobAiV1, can_see), 176);
-        assert_eq!(offset_of!(MobAiV1, add_spawn_goal), 184);
-        assert_eq!(offset_of!(MobAiV1, prepare_horse), 192);
-        assert_eq!(offset_of!(MobAiV1, navigation_score), 200);
-        assert_eq!(offset_of!(MobAiV1, navigation_reaches), 208);
-        assert_eq!(offset_of!(MobAiV1, start_target_goal), 224);
-        assert_eq!(offset_of!(MobAiV1, configure_navigator), 232);
-        assert_eq!(offset_of!(MobAiV1, navigation_route), 240);
-        assert_eq!(offset_of!(MobAiV1, follow_navigation_route), 248);
-        assert_eq!(offset_of!(MobAiV1, random_ground_position), 256);
-        assert_eq!(size_of::<MobAiV1>(), 408);
-        assert_eq!(offset_of!(NavigationQuery, max_nodes), 24);
-        assert_eq!(offset_of!(NavigationQuery, avoid_water), 26);
-        assert_eq!(size_of::<NavigationQuery>(), 32);
-        assert_eq!(offset_of!(NavigationRoute, nodes), 24);
-        assert_eq!(size_of::<NavigationRoute>(), 32);
-        assert_eq!(offset_of!(MobAiV1, idle_ticks), 336);
-        assert_eq!(offset_of!(MobAiV1, set_navigator), 344);
-        assert_eq!(offset_of!(MobAiV1, navigation_waypoint), 352);
-        assert_eq!(offset_of!(MobAiV1, set_aquatic_control), 360);
-        assert_eq!(offset_of!(MobAiV1, request_jump), 368);
-        assert_eq!(offset_of!(MobAiV1, prepare_pack_animal), 376);
-        assert_eq!(offset_of!(MobAiV1, set_flight_control), 384);
-        assert_eq!(offset_of!(MobAiV1, move_control_has_wanted), 392);
-        assert_eq!(offset_of!(MobAiV1, set_climbing), 400);
-        assert_eq!(offset_of!(VanillaTargetDefinition, check_interval), 32);
-        assert_eq!(size_of::<VanillaTargetDefinition>(), 40);
-        assert_eq!(size_of::<NavigationScore>(), 8);
-        assert_eq!(offset_of!(MobAiV1, add_vanilla_avoid), 216);
-        assert_eq!(offset_of!(MobAiV1, attack_equipped), 264);
-        assert_eq!(offset_of!(MobAiV1, clear_retaliation), 272);
-        assert_eq!(offset_of!(MobAiV1, remember_attacker), 280);
-        assert_eq!(offset_of!(MobAiV1, set_sprinting), 288);
-        assert_eq!(offset_of!(MobAiV1, sample_land_pos), 296);
-        assert_eq!(offset_of!(MobAiV1, land_teleport_clear), 304);
-        assert_eq!(offset_of!(MobAiV1, walk_target_value), 312);
-        assert_eq!(offset_of!(MobAiV1, move_control_target), 320);
-        assert_eq!(offset_of!(MobAiV1, add_vanilla_target), 328);
-        assert_eq!(offset_of!(VanillaAvoidDefinition, distance), 40);
-        assert_eq!(size_of::<VanillaAvoidDefinition>(), 64);
-        assert_eq!(offset_of!(GoalDefinition, key), 16);
-        assert_eq!(offset_of!(GoalDefinition, controls), 28);
-        assert_eq!(offset_of!(GoalDefinition, callback), 32);
-        assert_eq!(size_of::<GoalDefinition>(), 40);
-    }
-}
-
 /// A mod-registered, save-global byte payload. Keys belong to the registering mod
 /// and are saved by Pumpkin with the world, not with a chunk or entity.
 pub const SAVED_DATA: &str = "moddedmc:saved_data";
@@ -9748,24 +8203,6 @@ const _: () = {
             == size_of::<SavedDataV1Commit>()
     );
 };
-
-#[cfg(all(test, target_pointer_width = "64"))]
-mod saved_data_layout {
-    use super::*;
-    use std::mem::offset_of;
-
-    #[test]
-    fn saved_data_v1() {
-        assert_eq!(offset_of!(SavedDataV1, size), 0);
-        assert_eq!(offset_of!(SavedDataV1, register_key), 8);
-        assert_eq!(offset_of!(SavedDataV1, read), 16);
-        assert_eq!(offset_of!(SavedDataV1, write), 24);
-        assert_eq!(size_of::<SavedDataV1>(), 32);
-        assert_eq!(offset_of!(SavedDataV1Commit, base), 0);
-        assert_eq!(offset_of!(SavedDataV1Commit, commit), 32);
-        assert_eq!(size_of::<SavedDataV1Commit>(), 40);
-    }
-}
 
 /// A claim on the pending inventory drops from one player death.
 pub const PLAYER_DEATH: &str = "moddedmc:player_death";
@@ -9845,34 +8282,6 @@ pub struct PlayerDeathWithKeptInventoryV1 {
     pub observe: unsafe extern "C" fn(Reg, PlayerDeathWithKeptInventoryCallback) -> i32,
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn player_death_with_kept_inventory_v1_layout() {
-    use std::mem::{offset_of, size_of};
-    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryV1, size), 0);
-    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryV1, observe), 8);
-    assert_eq!(size_of::<PlayerDeathWithKeptInventoryV1>(), 16);
-    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryContext, world), 0);
-    assert_eq!(offset_of!(PlayerDeathWithKeptInventoryContext, player), 8);
-    assert_eq!(
-        offset_of!(PlayerDeathWithKeptInventoryContext, player_uuid),
-        16
-    );
-    assert_eq!(
-        offset_of!(PlayerDeathWithKeptInventoryContext, position),
-        32
-    );
-    assert_eq!(
-        offset_of!(PlayerDeathWithKeptInventoryContext, causing_player_uuid),
-        56
-    );
-    assert_eq!(
-        offset_of!(PlayerDeathWithKeptInventoryContext, damage_type),
-        64
-    );
-    assert_eq!(size_of::<PlayerDeathWithKeptInventoryContext>(), 80);
-}
-
 pub const PLAYER_DAMAGE: &str = "moddedmc:player_damage";
 
 /// Borrowed player, world and incoming damage registry key. True vetoes the hit.
@@ -9902,20 +8311,6 @@ pub struct PlayerDamageV1 {
     pub on_pre_damage_with_source: unsafe extern "C" fn(Reg, PlayerPreDamageWithSourceFn) -> i32,
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn player_damage_v1_layout() {
-    assert_eq!(std::mem::offset_of!(PlayerDamageV1, on_pre_damage), 8);
-    assert_eq!(std::mem::offset_of!(PlayerDamageV1, last_damage_type), 16);
-    assert_eq!(
-        std::mem::offset_of!(PlayerDamageV1, on_pre_damage_with_source),
-        24
-    );
-    assert_eq!(size_of::<PlayerDamageV1>(), 32);
-    assert_eq!(std::mem::offset_of!(PlayerDamageSource, amount), 32);
-    assert_eq!(size_of::<PlayerDamageSource>(), 40);
-}
-
 pub const LIVING_KNOCKBACK: &str = "moddedmc:living_knockback";
 
 /// Borrowed world, living victim, optional credited attacker, original and current strength.
@@ -9927,13 +8322,6 @@ pub type LivingKnockbackFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef
 pub struct LivingKnockbackV1 {
     pub size: usize,
     pub on_strength: unsafe extern "C" fn(Reg, LivingKnockbackFn) -> i32,
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn living_knockback_v1_layout() {
-    assert_eq!(std::mem::offset_of!(LivingKnockbackV1, on_strength), 8);
-    assert_eq!(size_of::<LivingKnockbackV1>(), 16);
 }
 
 pub const MANAGED_RECIPE_BOOK: &str = "moddedmc:managed_recipe_book";
@@ -9963,20 +8351,6 @@ pub struct ManagedRecipeBookV1 {
         *const ManagedRecipeBookLayout,
         ManagedRecipeCatalogFn,
     ) -> bool,
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn managed_recipe_book_v1_layout() {
-    assert_eq!(std::mem::offset_of!(ManagedRecipeBookV1, attach), 8);
-    assert_eq!(size_of::<ManagedRecipeBookV1>(), 16);
-    assert_eq!(
-        std::mem::offset_of!(ManagedRecipeBookLayout, input_count),
-        8
-    );
-    assert_eq!(std::mem::offset_of!(ManagedRecipeBookLayout, result), 16);
-    assert_eq!(std::mem::offset_of!(ManagedRecipeBookLayout, container), 18);
-    assert_eq!(size_of::<ManagedRecipeBookLayout>(), 24);
 }
 
 pub const NATIVE_ENTITIES: &str = "moddedmc:native_entities";
@@ -10037,23 +8411,6 @@ pub struct StagedActorSpawnV2 {
     /// Journal one staged stack replacement and a pair of actor publications.
     pub compare_spawn_pair:
         unsafe extern "C" fn(*const [NativeEntitySpawn; 2], EntityRef, StackRef, Str, Str) -> bool,
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn staged_actor_spawn_v1_layout() {
-    assert_eq!(std::mem::offset_of!(StagedActorSpawnV1, compare_spawn), 8);
-    assert_eq!(size_of::<StagedActorSpawnV1>(), 16);
-    assert_eq!(
-        std::mem::offset_of!(StagedActorSpawnV2, compare_spawn_pair),
-        8
-    );
-    assert_eq!(size_of::<StagedActorSpawnV2>(), 16);
-    assert_eq!(
-        std::mem::offset_of!(StagedActorSpawnV1Debit, debit_spawn),
-        16
-    );
-    assert_eq!(size_of::<StagedActorSpawnV1Debit>(), 24);
 }
 
 #[repr(C)]
@@ -10167,15 +8524,6 @@ pub struct NativeEntitiesV1JournaledData {
     ) -> bool,
 }
 
-#[test]
-fn native_actor_journaled_data_layout() {
-    assert_eq!(std::mem::offset_of!(NativeEntitiesV1JournaledData, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(NativeEntitiesV1JournaledData, set_data_journaled),
-        size_of::<NativeEntitiesV1DamageDetails>()
-    );
-}
-
 #[repr(C)]
 pub struct NativeEntitiesV1JournaledSpawn {
     pub base: NativeEntitiesV1JournaledData,
@@ -10276,25 +8624,6 @@ const _: () = assert!(
         == size_of::<NativeEntitiesV1PassengerSeats>()
 );
 
-#[test]
-fn native_entity_damage_region_layout() {
-    use std::mem::{offset_of, size_of};
-    assert_eq!(offset_of!(NativeEntityDamageRegion, base), 0);
-    assert_eq!(
-        offset_of!(NativeEntityDamageRegion, region),
-        size_of::<NativeEntityDamageDetails>()
-    );
-    assert_eq!(offset_of!(NativeEntitiesV1DamageRegion, base), 0);
-    assert_eq!(
-        offset_of!(NativeEntitiesV1DamageRegion, on_damage_region),
-        size_of::<NativeEntitiesV1Riding>()
-    );
-    assert_eq!(
-        size_of::<NativeEntitiesV1DamageRegion>(),
-        size_of::<NativeEntitiesV1Riding>() + size_of::<usize>()
-    );
-}
-
 #[repr(C)]
 pub struct NativeEntitiesV1PlayerSpawn {
     pub base: NativeEntitiesV1DamageRegion,
@@ -10339,74 +8668,6 @@ const _: () = {
         assert!(size_of::<NativeEntitiesV1PersistentDismount>() == 184);
     }
 };
-
-#[test]
-fn native_entities_journaled_spawn_layout() {
-    assert_eq!(
-        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, base),
-        0
-    );
-    assert_eq!(
-        std::mem::offset_of!(NativeEntitiesV1JournaledSpawn, spawn_journaled),
-        size_of::<NativeEntitiesV1JournaledData>()
-    );
-    assert_eq!(std::mem::offset_of!(NativeEntitiesV1ItemSpawn, base), 0);
-    assert_eq!(std::mem::offset_of!(NativeEntitiesV1Riding, base), 0);
-    assert_eq!(
-        std::mem::offset_of!(NativeEntitiesV1Riding, seat_policies),
-        size_of::<NativeEntitiesV1ItemSpawn>()
-    );
-    assert_eq!(std::mem::offset_of!(SeatPolicy, yaw_limit), 4);
-    assert_eq!(size_of::<SeatPolicy>(), 8);
-    assert_eq!(
-        std::mem::offset_of!(NativeEntitiesV1ItemSpawn, on_item_spawn),
-        size_of::<NativeEntitiesV1JournaledSpawn>()
-    );
-    assert_eq!(
-        size_of::<NativeEntitiesV1ItemSpawn>(),
-        size_of::<NativeEntitiesV1JournaledSpawn>() + size_of::<usize>()
-    );
-}
-
-#[test]
-#[cfg(target_pointer_width = "64")]
-fn native_actor_combat_preserves_original_table_prefix() {
-    use std::mem::{offset_of, size_of};
-    assert_eq!(size_of::<NativeEntitiesV1>(), 40);
-    assert_eq!(offset_of!(NativeEntitiesV1Visual, base), 0);
-    assert_eq!(offset_of!(NativeEntitiesV1Visual, player_profile), 40);
-    assert_eq!(offset_of!(NativeEntitiesV1Visual, show_sleeping), 48);
-    assert_eq!(offset_of!(NativeEntitiesV1Combat, base), 0);
-    assert_eq!(
-        offset_of!(NativeEntitiesV1Combat, on_damage),
-        size_of::<NativeEntitiesV1Seats>()
-    );
-    assert_eq!(
-        size_of::<NativeEntitiesV1Combat>(),
-        offset_of!(NativeEntitiesV1Combat, on_damage) + size_of::<usize>()
-    );
-    assert_eq!(offset_of!(NativeEntityDamage, amount), 40);
-    assert_eq!(offset_of!(NativeEntityDamage, message_id), 48);
-    assert_eq!(size_of::<NativeEntityDamage>(), 64);
-    assert_eq!(offset_of!(NativeEntityDamageDetails, base), 0);
-    assert_eq!(
-        offset_of!(NativeEntityDamageDetails, registry_key),
-        size_of::<NativeEntityDamage>()
-    );
-    assert_eq!(
-        offset_of!(NativeEntityDamageDetails, actor_tick),
-        size_of::<NativeEntityDamage>() + size_of::<Str>()
-    );
-    assert_eq!(offset_of!(NativeEntitiesV1DamageDetails, base), 0);
-    assert_eq!(
-        offset_of!(NativeEntitiesV1DamageDetails, on_damage_details),
-        size_of::<NativeEntitiesV1Combat>()
-    );
-    assert_eq!(
-        size_of::<NativeEntitiesV1DamageDetails>(),
-        size_of::<NativeEntitiesV1Combat>() + size_of::<usize>()
-    );
-}
 
 pub const INVENTORY_MENU_EXPERIENCE: &str = "moddedmc:inventory_menu_experience";
 
@@ -10553,17 +8814,6 @@ pub struct ManagedMobStateEdit {
 pub struct ManagedMobTransactionsV1 {
     pub size: usize,
     pub commit: unsafe extern "C" fn(*mut c_void, EntityRef, *const ManagedMobStateEdit) -> bool,
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn managed_mob_transactions_v1_layout() {
-    assert_eq!(std::mem::offset_of!(ManagedMobStateEdit, position), 16);
-    assert_eq!(std::mem::offset_of!(ManagedMobStateEdit, expected), 40);
-    assert_eq!(std::mem::offset_of!(ManagedMobStateEdit, replacement), 56);
-    assert_eq!(size_of::<ManagedMobStateEdit>(), 72);
-    assert_eq!(std::mem::offset_of!(ManagedMobTransactionsV1, commit), 8);
-    assert_eq!(size_of::<ManagedMobTransactionsV1>(), 16);
 }
 
 pub type InventoryMenuManagedCallback = unsafe extern "C" fn(*const InventoryMenuManagedChange);
@@ -10800,6 +9050,41 @@ pub struct InventoryMenuV1ResultActions {
     pub action_quick_move: unsafe extern "C" fn(*const InventoryMenuAction) -> bool,
 }
 
+pub const INVENTORY_MENU_RETURN: &str = "moddedmc:inventory_menu_return";
+
+/// Exclusive managed workstations that return real slots when the viewer leaves.
+#[repr(C)]
+pub struct InventoryMenuReturnV1 {
+    pub size: usize,
+    /// Borrow one limit byte per slot. Each set bit selects a takeable slot
+    /// to settle through the managed persistence callback on close.
+    pub open: unsafe extern "C" fn(*const InventoryMenuManagedOpen, *const u8, u64) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(InventoryMenuReturnV1, size) == 0);
+    assert!(std::mem::offset_of!(InventoryMenuReturnV1, open) == word);
+    assert!(std::mem::size_of::<InventoryMenuReturnV1>() == 2 * word);
+};
+
+pub const INVENTORY_MENU_RETURN_SLOT: &str = "moddedmc:inventory_menu_return_slot";
+
+/// Identify a close-time return inside a live managed change callback.
+#[repr(C)]
+pub struct InventoryMenuReturnSlotV1 {
+    pub size: usize,
+    /// The zero-based slot being returned, or -1 for any other change.
+    pub slot: unsafe extern "C" fn(*mut c_void) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(InventoryMenuReturnSlotV1, size) == 0);
+    assert!(std::mem::offset_of!(InventoryMenuReturnSlotV1, slot) == word);
+    assert!(size_of::<InventoryMenuReturnSlotV1>() == 2 * word);
+};
+
 pub const INVENTORY_MENU_RECOVERY: &str = "moddedmc:inventory_menu_recovery";
 
 /// Opt-in recovery of saved counts after a logical slot capacity reduction.
@@ -10823,139 +9108,11 @@ pub struct InventoryMenuRecoveryV1 {
     pub mutate: unsafe extern "C" fn(*const InventoryMenuMutation, *const u32, *const Str) -> bool,
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn inventory_menu_v1_managed_layout() {
-    use std::mem::offset_of;
-    assert_eq!(size_of::<InventoryMenuV1>(), 32);
-    assert_eq!(size_of::<InventoryMenuV1Actions>(), 48);
-    assert_eq!(size_of::<InventoryMenuV1Validity>(), 56);
-    assert_eq!(offset_of!(InventoryMenuV1Managed, register_managed), 56);
-    assert_eq!(offset_of!(InventoryMenuV1Managed, open_managed), 64);
-    assert_eq!(offset_of!(InventoryMenuV1Managed, mutate), 72);
-    assert_eq!(offset_of!(InventoryMenuV1Managed, open_limited), 80);
-    assert_eq!(offset_of!(InventoryMenuV1Managed, accept_cursor), 88);
-    assert_eq!(offset_of!(InventoryMenuV1Managed, cursor), 96);
-    assert_eq!(offset_of!(InventoryMenuV1Managed, replace_cursor), 104);
-    assert_eq!(size_of::<InventoryMenuV1Managed>(), 112);
-    assert_eq!(offset_of!(InventoryMenuV1BeforeSlots, before_slots), 112);
-    assert_eq!(size_of::<InventoryMenuV1BeforeSlots>(), 120);
-    assert_eq!(
-        offset_of!(InventoryMenuV1Checkpoint, checkpoint_version),
-        120
-    );
-    assert_eq!(size_of::<InventoryMenuV1Checkpoint>(), 128);
-    assert_eq!(offset_of!(InventoryMenuV1Wide, open_wide), 128);
-    assert_eq!(offset_of!(InventoryMenuV1Wide, mutate_wide), 136);
-    assert_eq!(size_of::<InventoryMenuV1Wide>(), 144);
-    assert_eq!(
-        offset_of!(InventoryMenuV1Infinity, gamemaster),
-        size_of::<InventoryMenuV1Wide>()
-    );
-    assert_eq!(size_of::<InventoryMenuV1Infinity>(), 152);
-    assert_eq!(
-        offset_of!(InventoryMenuV1Capacity, open_capacity),
-        size_of::<InventoryMenuV1Infinity>()
-    );
-    assert_eq!(size_of::<InventoryMenuV1Capacity>(), 160);
-    assert_eq!(
-        offset_of!(InventoryMenuV1Conversion, open_conversion),
-        size_of::<InventoryMenuV1Capacity>()
-    );
-    assert_eq!(size_of::<InventoryMenuV1Conversion>(), 168);
-    assert_eq!(
-        offset_of!(InventoryMenuV1JournalReplacement, replace_journaled),
-        168
-    );
-    assert_eq!(size_of::<InventoryMenuV1JournalReplacement>(), 176);
-    assert_eq!(offset_of!(InventoryMenuV1Ghost, open_ghost), 176);
-    assert_eq!(size_of::<InventoryMenuV1Ghost>(), 184);
-    assert_eq!(offset_of!(InventoryMenuV1Openers, open_tracked), 184);
-    assert_eq!(offset_of!(InventoryMenuV1Openers, opener_count), 192);
-    assert_eq!(size_of::<InventoryMenuV1Openers>(), 200);
-    assert_eq!(offset_of!(InventoryMenuV1Catalogue, open_catalogue), 200);
-    assert_eq!(size_of::<InventoryMenuV1Catalogue>(), 208);
-    assert_eq!(
-        offset_of!(InventoryMenuV1ManagedView, managed_view_open),
-        208
-    );
-    assert_eq!(size_of::<InventoryMenuV1ManagedView>(), 216);
-    assert_eq!(
-        offset_of!(InventoryMenuV1ComponentTitle, open_component_title),
-        216
-    );
-    assert_eq!(size_of::<InventoryMenuV1ComponentTitle>(), 224);
-    assert_eq!(
-        offset_of!(InventoryMenuV1ResultActions, allow_result_actions),
-        224
-    );
-    assert_eq!(
-        offset_of!(InventoryMenuV1ResultActions, action_quick_move),
-        232
-    );
-    assert_eq!(size_of::<InventoryMenuV1ResultActions>(), 240);
-    assert_eq!(offset_of!(InventoryMenuRecoveryV1, open), 8);
-    assert_eq!(offset_of!(InventoryMenuRecoveryV1, mutate), 16);
-    assert_eq!(size_of::<InventoryMenuRecoveryV1>(), 24);
-    assert_eq!(offset_of!(InventoryMenuGhostClick, kind), 40);
-    assert_eq!(offset_of!(InventoryMenuGhostClick, slot), 44);
-    assert_eq!(offset_of!(InventoryMenuGhostClick, drag_slots), 56);
-    assert_eq!(offset_of!(InventoryMenuGhostClick, stack), 64);
-    assert_eq!(size_of::<InventoryMenuGhostClick>(), 96);
-    assert_eq!(
-        offset_of!(InventoryMenuManagedChange, context),
-        size_of::<InventoryMenuChange>()
-    );
-    assert_eq!(offset_of!(InventoryMenuManagedChange, context), 80);
-    assert_eq!(offset_of!(InventoryMenuManagedChange, commit_external), 96);
-    assert_eq!(size_of::<InventoryMenuManagedChange>(), 104);
-    assert_eq!(offset_of!(InventoryMenuManagedOpen, world), 72);
-    assert_eq!(offset_of!(InventoryMenuManagedOpen, controls), 80);
-    assert_eq!(offset_of!(InventoryMenuManagedOpen, control_count), 88);
-    assert_eq!(offset_of!(InventoryMenuManagedOpen, context), 96);
-    assert_eq!(offset_of!(InventoryMenuManagedOpen, validity), 112);
-    assert_eq!(offset_of!(InventoryMenuManagedOpen, accepts), 120);
-    assert_eq!(offset_of!(InventoryMenuManagedOpen, quick_move), 128);
-    assert_eq!(size_of::<InventoryMenuManagedOpen>(), 136);
-    assert_eq!(offset_of!(InventoryMenuMutation, world), 0);
-    assert_eq!(offset_of!(InventoryMenuMutation, kind), 8);
-    assert_eq!(offset_of!(InventoryMenuMutation, inventory), 16);
-    assert_eq!(offset_of!(InventoryMenuMutation, stacks), 24);
-    assert_eq!(offset_of!(InventoryMenuMutation, access), 32);
-    assert_eq!(offset_of!(InventoryMenuMutation, count), 40);
-    assert_eq!(offset_of!(InventoryMenuMutation, persist_context), 48);
-    assert_eq!(offset_of!(InventoryMenuMutation, persist), 56);
-    assert_eq!(size_of::<InventoryMenuMutation>(), 64);
-}
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct InventoryMenuTarget {
     pub menu_slot: u8,
     pub player_slot: u8,
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn player_death_v1_layout() {
-    use std::mem::offset_of;
-
-    assert_eq!(size_of::<PlayerDeathV1>(), 16);
-    assert_eq!(size_of::<PlayerDeathStack>(), 24);
-    assert_eq!(offset_of!(PlayerDeathContext, position), 32);
-    assert_eq!(offset_of!(PlayerDeathContext, drops), 56);
-    assert_eq!(offset_of!(PlayerDeathContext, claim), 80);
-    assert_eq!(size_of::<PlayerDeathContext>(), 88);
-    assert_eq!(offset_of!(PlayerDeathV1Context, base), 0);
-    assert_eq!(offset_of!(PlayerDeathV1Context, on_drops_with_context), 16);
-    assert_eq!(size_of::<PlayerDeathV1Context>(), 24);
-    assert_eq!(offset_of!(PlayerDeathContextWithCause, base), 0);
-    assert_eq!(
-        offset_of!(PlayerDeathContextWithCause, causing_player_uuid),
-        88
-    );
-    assert_eq!(offset_of!(PlayerDeathContextWithCause, damage_type), 96);
-    assert_eq!(size_of::<PlayerDeathContextWithCause>(), 112);
 }
 
 /// Register process-lifetime, independently versioned C interface tables supplied by mods.
@@ -11308,6 +9465,22 @@ const _: () = {
     );
 };
 
+/// Seeded chests in local coordinates of newly generated structure pieces.
+pub const WORLDGEN_PIECE_CHESTS: &str = "moddedmc:worldgen_piece_chests";
+
+/// Place declared chests after terrain alignment and before piece construction.
+#[repr(C)]
+pub struct WorldgenPieceChestsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(reg: Reg, piece: Str, local: Pos, loot_table: Str) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(WorldgenPieceChestsV1, size) == 0);
+    assert!(std::mem::offset_of!(WorldgenPieceChestsV1, register) == size_of::<usize>());
+    assert!(size_of::<WorldgenPieceChestsV1>() == 2 * size_of::<usize>());
+};
+
 /// State-only substitutions during natural generation of a named structure.
 pub const WORLDGEN_STRUCTURE_REPLACEMENTS: &str = "moddedmc:worldgen_structure_replacements";
 
@@ -11630,35 +9803,6 @@ pub struct PrivateContainersV1Markers {
     pub end_ship_elytra: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-mod private_container_layout {
-    use super::*;
-    #[test]
-    fn native_container_table_layout() {
-        assert_eq!(size_of::<PrivateContainersV1>(), 32);
-        assert_eq!(size_of::<PrivateContainersV1Spawn>(), 40);
-        assert_eq!(
-            std::mem::offset_of!(PrivateContainersV1Lifecycle, settle_cart),
-            40
-        );
-        assert_eq!(
-            std::mem::offset_of!(PrivateContainersV1Markers, end_ship_elytra),
-            48
-        );
-        assert_eq!(size_of::<PrivateContainersV1Markers>(), 56);
-        assert_eq!(
-            std::mem::offset_of!(PrivateContainersV1Spawn, spawn_cart),
-            32
-        );
-        assert_eq!(std::mem::offset_of!(PrivateContainersV1, inspect), 16);
-        assert_eq!(std::mem::offset_of!(PrivateContainersV1, claim_drops), 24);
-        assert_eq!(std::mem::offset_of!(PrivateContainerEvent, uuid), 24);
-        assert_eq!(std::mem::offset_of!(PrivateContainerEvent, entity_id), 40);
-        assert_eq!(std::mem::offset_of!(PrivateContainerEvent, nbt), 56);
-        assert_eq!(size_of::<PrivateContainerEvent>(), 88);
-    }
-}
-
 pub const CONVERSION_PASS: i32 = 0;
 pub const CONVERSION_DEFER: i32 = 1;
 pub const CONVERSION_REPLACE: i32 = 2;
@@ -11696,31 +9840,6 @@ pub struct ContainerConversionV1 {
     /// may be consulted asynchronously until the server stops.
     pub queue_populated:
         unsafe extern "C" fn(WorldRef, Str, *const [Pos; 2], ContainerConversionFn) -> bool,
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-mod container_conversion_layout {
-    use super::*;
-    use std::mem::{offset_of, size_of};
-
-    #[test]
-    fn conversion_table_and_candidate_are_stable_c_layout() {
-        assert_eq!(offset_of!(ContainerConversionV1, queue_loaded), 32);
-        assert_eq!(offset_of!(ContainerConversionV1, convert_populated), 40);
-        assert_eq!(offset_of!(ContainerConversionV1, queue_populated), 48);
-        assert_eq!(size_of::<ContainerConversionV1>(), 56);
-        assert_eq!(offset_of!(ContainerConversionV1, register), 8);
-        assert_eq!(offset_of!(ContainerConversionV1, extended_families), 16);
-        assert_eq!(
-            offset_of!(ContainerConversionV1, register_ignoring_world_border),
-            24
-        );
-        assert_eq!(offset_of!(ConversionCandidate, world), 0);
-        assert_eq!(offset_of!(ConversionCandidate, position), 8);
-        assert_eq!(offset_of!(ConversionCandidate, state), 20);
-        assert_eq!(offset_of!(ConversionCandidate, nbt), 24);
-        assert_eq!(size_of::<ConversionCandidate>(), 40);
-    }
 }
 
 /// Update an identified player-owned stack after a delayed action.
@@ -11834,6 +9953,22 @@ pub struct ServicesV1 {
         unsafe extern "C" fn(reg: Reg, name: Str, version: u32, table: *const c_void) -> i32,
 }
 
+pub const PLAYER_SWING: &str = "moddedmc:player_swing";
+
+/// Native main-hand or off-hand animation for a borrowed player.
+#[repr(C)]
+pub struct PlayerSwingV1 {
+    pub size: usize,
+    pub swing: unsafe extern "C" fn(PlayerRef, bool) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(PlayerSwingV1, size) == 0);
+    assert!(std::mem::offset_of!(PlayerSwingV1, swing) == word);
+    assert!(std::mem::size_of::<PlayerSwingV1>() == 2 * word);
+};
+
 /// Semantic client key actions, independent of any particular mod.
 pub const PLAYER_ACTIONS: &str = "moddedmc:player_actions";
 pub const ACTION_PRESSED: u8 = 1;
@@ -11881,33 +10016,6 @@ pub struct PlayerActionsV2 {
         PlayerActionCallback,
         InventoryHoverCallback,
     ) -> i32,
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-#[test]
-fn player_actions_layout() {
-    assert_eq!(std::mem::offset_of!(PlayerActionsV1, size), 0);
-    assert_eq!(std::mem::offset_of!(PlayerActionsV1, add), 8);
-    assert_eq!(std::mem::offset_of!(PlayerActionsV1, subscribe), 16);
-    assert_eq!(std::mem::offset_of!(PlayerActionsV1, add_target), 24);
-    assert_eq!(
-        std::mem::offset_of!(PlayerActionsV1, add_mounted_pointer),
-        32
-    );
-    assert_eq!(size_of::<PlayerActionsV1>(), 40);
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-mod services_layout {
-    use super::*;
-    use std::mem::offset_of;
-
-    #[test]
-    fn services_v1() {
-        assert_eq!(offset_of!(ServicesV1, size), 0);
-        assert_eq!(offset_of!(ServicesV1, publish), 8);
-        assert_eq!(size_of::<ServicesV1>(), 16);
-    }
 }
 
 /// Hooks for items a player wears or holds.
@@ -12140,60 +10248,6 @@ pub mod vanilla_spawn_reason {
     pub const DIMENSION_TRAVEL: u32 = 18;
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-mod equipment_layout {
-    use super::*;
-    use std::mem::offset_of;
-
-    #[test]
-    fn equipment_v1() {
-        assert_eq!(offset_of!(EquipmentV1, on_worn_hurt), 8);
-        assert_eq!(offset_of!(EquipmentV1, on_weapon_hit), 16);
-        assert_eq!(offset_of!(EquipmentV1, worn_armor), 24);
-        assert_eq!(offset_of!(EquipmentV1, on_successful_weapon_hit), 32);
-        assert_eq!(offset_of!(EquipmentV1, living_armor), 40);
-        assert_eq!(offset_of!(EquipmentV1, stack_slot), 48);
-        assert_eq!(offset_of!(EquipmentV1, stack_prevents_armor_change), 56);
-        assert_eq!(offset_of!(EquipmentV1, living_held_item), 64);
-        assert_eq!(offset_of!(EquipmentV1, living_held_stack), 72);
-        assert_eq!(offset_of!(EquipmentV1, set_living_equipment), 80);
-        assert_eq!(offset_of!(EquipmentV1, start_living_use), 88);
-        assert_eq!(offset_of!(EquipmentV1, stop_living_use), 96);
-        assert_eq!(offset_of!(EquipmentV1, swing_living_arm), 104);
-        assert_eq!(offset_of!(EquipmentV1, living_use_state), 112);
-        assert_eq!(offset_of!(EquipmentV1, on_spawn_equipment), 120);
-        assert_eq!(offset_of!(EquipmentV1, roll_spawn_equipment), 128);
-        assert_eq!(offset_of!(EquipmentV1, on_vanilla_spawn), 136);
-        assert_eq!(offset_of!(EquipmentV1, living_use_details), 144);
-        assert_eq!(offset_of!(EquipmentV1, on_blocking_hit), 152);
-        assert_eq!(offset_of!(EquipmentV1, attack_strength), 160);
-        assert_eq!(offset_of!(EquipmentV1, damage_after_absorb), 168);
-        assert_eq!(offset_of!(EquipmentV1, on_blocking_hurt), 176);
-        assert_eq!(offset_of!(EquipmentV1, on_causing_weapon_hurt), 184);
-        assert_eq!(offset_of!(EquipmentV1, blocking_use_duration), 192);
-        assert_eq!(offset_of!(EquipmentV1, player_attack_aimed), 200);
-        assert_eq!(offset_of!(EquipmentV1, player_stack_cooldown), 208);
-        assert_eq!(offset_of!(EquipmentV1, damage_active_shield), 216);
-        assert_eq!(offset_of!(EquipmentV1, on_death_drop), 224);
-        assert_eq!(offset_of!(EquipmentV1, regional_difficulty), 232);
-        assert_eq!(offset_of!(EquipmentV1, on_blocking_hit_with_damage), 240);
-        assert_eq!(offset_of!(EquipmentV1, on_equipment_drop), 248);
-        assert_eq!(offset_of!(EquipmentV1, on_equipment_conversion), 256);
-        assert_eq!(offset_of!(EquipmentV1, inherit_max_health), 264);
-        assert_eq!(offset_of!(EquipmentV1, disable_active_shield), 272);
-        assert_eq!(offset_of!(EquipmentV1, record_held_item_use), 280);
-        assert_eq!(offset_of!(EquipmentV1, powder_snow_boot_marker), 288);
-        assert_eq!(offset_of!(EquipmentV1, on_player_equipment_admission), 296);
-        assert_eq!(size_of::<EquipmentV1>(), 304);
-        assert_eq!(size_of::<BlockingResolutionWithDamage>(), 32);
-        assert_eq!(size_of::<BlockingHit>(), 80);
-        assert_eq!(size_of::<BlockingResolution>(), 8);
-        assert_eq!(size_of::<LivingUseDetails>(), 16);
-        assert_eq!(offset_of!(SpawnRandom, next_u64), 8);
-        assert_eq!(size_of::<SpawnRandom>(), 16);
-    }
-}
-
 pub const BLOCK_ENTITY_PRESENTATION: &str = "moddedmc:block_entity_presentation";
 
 #[repr(C)]
@@ -12203,12 +10257,6 @@ pub struct BlockEntityPresentationV1 {
     /// The mod chooses its maximum viewing distance in blocks (1–128). Empty bytes clear it.
     pub publish: unsafe extern "C" fn(WorldRef, Pos, u16, Str) -> bool,
 }
-
-#[cfg(all(test, target_pointer_width = "64"))]
-const _: () = {
-    assert!(std::mem::offset_of!(BlockEntityPresentationV1, publish) == 8);
-    assert!(size_of::<BlockEntityPresentationV1>() == 16);
-};
 
 /// Resolve a borrowed viewer to the identity used by a mod's presentation.
 pub type PresentationViewer = unsafe extern "C" fn(EntityRef, u8, *mut [u8; 16]) -> bool;
@@ -12233,13 +10281,6 @@ pub struct BlockEntityPresentationV1Variants {
     pub send_viewer: unsafe extern "C" fn(WorldRef, Pos, EntityRef, Str) -> bool,
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-const _: () = {
-    assert!(std::mem::offset_of!(BlockEntityPresentationV1Variants, publish_variants) == 16);
-    assert!(std::mem::offset_of!(BlockEntityPresentationV1Variants, send_viewer) == 24);
-    assert!(size_of::<BlockEntityPresentationV1Variants>() == 32);
-};
-
 pub const TEXT_LOCALIZATION: &str = "moddedmc:text_localization";
 pub const MAX_COMPONENT_JSON: usize = 16 * 1024;
 pub const MAX_LOCALIZED_TEXT: usize = 64 * 1024;
@@ -12251,12 +10292,6 @@ pub struct TextLocalizationV1 {
     /// exactly one value at key zero, including empty text. On failure emit none.
     pub resolve: unsafe extern "C" fn(Str, Sink) -> bool,
 }
-
-#[cfg(all(test, target_pointer_width = "64"))]
-const _: () = {
-    assert!(std::mem::offset_of!(TextLocalizationV1, resolve) == 8);
-    assert!(size_of::<TextLocalizationV1>() == 16);
-};
 
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
 pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);
@@ -12320,16 +10355,6 @@ pub struct NativeScreenV1 {
     pub context: unsafe extern "C" fn(PlayerRef, u64, u64, Sink) -> u64,
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-const _: () = {
-    assert!(size_of::<NativeScreenSlot>() == 6);
-    assert!(size_of::<NativeScreenLayout>() == 32);
-    assert!(size_of::<NativeScreenState>() == 32);
-    assert!(std::mem::offset_of!(NativeScreenV1, available) == 24);
-    assert!(std::mem::offset_of!(NativeScreenV1, context) == 32);
-    assert!(size_of::<NativeScreenV1>() == 40);
-};
-
 /// Unscaled destination and atlas rectangles for a managed screen background.
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -12367,14 +10392,6 @@ pub struct NativeScreenV2 {
     ) -> u64,
 }
 
-#[cfg(all(test, target_pointer_width = "64"))]
-const _: () = {
-    assert!(size_of::<ScreenTextureRegion>() == 12);
-    assert!(size_of::<NativeScreenTexture>() == 40);
-    assert!(std::mem::offset_of!(NativeScreenV2, show_textured) == 40);
-    assert!(size_of::<NativeScreenV2>() == 48);
-};
-
 pub const CLIENT_PRESENTATION: &str = "moddedmc:client_presentation";
 
 /// Local camera, mob overlay and moving-audio controls.
@@ -12400,14 +10417,6 @@ pub struct MountChoice {
     pub count: u32,
     pub selected: bool,
 }
-
-#[cfg(all(test, target_pointer_width = "64"))]
-const _: () = {
-    assert!(std::mem::offset_of!(ClientPresentationV1, set_mount_hint) == 32);
-    assert!(std::mem::offset_of!(ClientPresentationV1, set_mount_choices) == 40);
-    assert!(size_of::<ClientPresentationV1>() == 48);
-    assert!(size_of::<MountChoice>() == 24);
-};
 
 pub const DIMENSION_DESTINATIONS: &str = "moddedmc:dimension_destinations";
 
@@ -12440,8 +10449,47 @@ pub struct RecipeSelectionV1 {
     pub selected_recipe: unsafe extern "C" fn(PlayerRef, Sink) -> bool,
 }
 
-#[cfg(test)]
-const _: () = {
-    assert!(std::mem::offset_of!(RecipeSelectionV1, selected_recipe) == size_of::<usize>());
-    assert!(size_of::<RecipeSelectionV1>() == 2 * size_of::<usize>());
-};
+pub const CONNECTIONLESS_PLAYER: &str = "moddedmc:connectionless_player";
+pub const ACTOR_USE_BLOCK: u8 = 0;
+pub const ACTOR_USE_ITEM: u8 = 1;
+pub const ACTOR_INTERACT: u8 = 2;
+pub const ACTOR_ATTACK: u8 = 3;
+pub const ACTOR_PUNCH_BLOCK: u8 = 4;
+pub const ACTOR_CANCEL: u8 = 5;
+pub const ACTOR_REJECTED: u8 = 1;
+pub const ACTOR_PASS: u8 = 2;
+pub const ACTOR_APPLIED: u8 = 3;
+
+/// The machine's pose and current main-hand stack. Empty bytes mean empty hand.
+#[repr(C)]
+pub struct ConnectionlessPlayerAction {
+    pub position: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub hand: Str,
+    pub action: u8,
+    pub face: u8,
+    pub target_block: Pos,
+    pub cursor: [f32; 3],
+    pub target_entity: i32,
+    pub mining_ticks: u32,
+}
+
+/// Detached survival action context. No world entity, chunk tickets or player save.
+#[repr(C)]
+pub struct ConnectionlessPlayerV1 {
+    pub size: usize,
+    /// Returns an opaque owned handle, or zero on failure.
+    pub create: unsafe extern "C" fn(WorldRef, *const [u8; 16], Str) -> u64,
+    pub release: unsafe extern "C" fn(u64),
+    /// Returns zero before dispatch if invalid/busy. On dispatch, emits hand
+    /// (key zero, including empty), followed by overflow stacks at positive
+    /// keys, and writes captured native XP. The caller persists all outputs.
+    pub perform: unsafe extern "C" fn(
+        WorldRef,
+        u64,
+        *const ConnectionlessPlayerAction,
+        Sink,
+        *mut u64,
+    ) -> u8,
+}

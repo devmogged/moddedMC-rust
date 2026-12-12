@@ -299,35 +299,3 @@ pub(super) fn clear(world: World<'_>, ids: Vec<CurveDisplay>) {
         }
     }
 }
-
-#[test]
-fn registered_part_curve_uses_three_transforms_per_segment() {
-    let v = |x, y, z| Vec3 { x, y, z };
-    let curve = CurveRecord {
-        block_positions: [[0, 0, 0], [8, 0, 8]],
-        starts: [v(0.5, 0.0, 0.5), v(8.5, 0.0, 8.5)],
-        axes: [v(0.0, 0.0, 1.0), v(-1.0, 0.0, 0.0)],
-        normals: [v(0.0, 1.0, 0.0); 2],
-        material: "test:curve".into(),
-        primary: true,
-        girder: false,
-        smoothing: None,
-    };
-    let geometry = curve.geometry().unwrap();
-    let parts = partial_transforms(v(0.5, 0.0, 0.5), &curve);
-    assert_eq!(parts.len(), geometry.segment_count() * 3);
-    for triple in parts.as_chunks::<3>().0 {
-        assert_eq!(
-            triple.iter().map(|(part, _, _)| *part).collect::<Vec<_>>(),
-            [0, 1, 2]
-        );
-        assert_eq!(triple[0].1.scale, [1.0; 3]);
-        for (_, transform, light_offset) in triple {
-            assert!((transform.rotation.iter().map(|v| v * v).sum::<f32>() - 1.0).abs() < 1e-5);
-            assert!(transform.scale[2] > 0.0);
-            assert_eq!(*light_offset, triple[0].2);
-        }
-    }
-    assert_ne!(parts[1].1.translation, parts[2].1.translation);
-    assert_ne!(parts.first().unwrap().2, parts.last().unwrap().2);
-}

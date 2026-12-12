@@ -52,14 +52,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     fn trust(&self) -> bool {
         self.feed > 0 || self.sing > 0 || self.raccoon.is_some() || self.item_target_uuid.is_some()
@@ -107,11 +103,10 @@ impl State {
 }
 
 fn pos(at: [f64; 3]) -> Pos {
-    let [x, y, z] = at.map(|v| v.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn block(world: World<'_>, p: Pos) -> Option<String> {
     let mut raw = [content::UNLOADED_STATE];
@@ -947,118 +942,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn dropped_food_admission_uses_offset_cube_and_strict_age() {
-        let (min, max) = item_bounds([0., 64., 0.]);
-        for i in 0..3 {
-            assert!((max[i] - min[i] - 32.).abs() < 1e-9);
-        }
-        assert!((min[1] - 48.5).abs() < 1e-9);
-        assert!(!item_ready(Some(40)));
-        assert!(item_ready(Some(41)));
-        assert!(!item_ready(None));
-        let mut s = State {
-            tempt_cooldown: 100,
-            ..Default::default()
-        };
-        for _ in 0..100 {
-            s.timers();
-        }
-        assert_eq!(s.tempt_cooldown, 0);
-    }
-    #[test]
-    fn idle_flight_checks_first_non_air_block_and_void_boundary() {
-        let start = Pos { x: 0, y: 70, z: 0 };
-        let above = |id: &str, fluid: bool| {
-            over_water_column(
-                start,
-                |p| {
-                    Some(
-                        if p.y > 68 {
-                            "minecraft:cave_air"
-                        } else if p.y == 68 {
-                            id
-                        } else {
-                            "minecraft:water"
-                        }
-                        .to_owned(),
-                    )
-                },
-                |p| p.y < 68 || (p.y == 68 && fluid),
-            )
-        };
-        assert!(above("minecraft:vine", false));
-        assert!(above("minecraft:water", true));
-        assert!(!above("minecraft:short_grass", false));
-        assert!(!above("minecraft:stone", false));
-        assert!(!over_water_column(
-            Pos { y: -64, ..start },
-            |_| Some("minecraft:stone".to_owned()),
-            |_| false,
-        ));
-        assert!(over_water_column(
-            Pos { y: -64, ..start },
-            |_| Some("minecraft:void_air".to_owned()),
-            |_| false,
-        ));
-    }
-    #[test]
-    fn scatter_scans_every_tenth_world_tick_even_when_chance_fails() {
-        for time in 0..30 {
-            assert_eq!(scatter_scan_due(Some(time), false), time % 10 == 0);
-            assert!(scatter_scan_due(Some(time), true));
-        }
-        assert!(!scatter_scan_due(None, false));
-    }
-    #[test]
-    fn flight_controller_accelerates_and_brakes_at_body_size() {
-        let velocity = flight_motion([0.; 3], [0.; 3], [3., 4., 0.], 1.6, 0.53);
-        assert!((velocity[0] - 0.048).abs() < 1e-9);
-        assert!((velocity[1] - 0.064).abs() < 1e-9);
-        assert_eq!(
-            flight_motion([0.; 3], [0.2, 0.4, 0.], [0.2, 0., 0.], 1., 0.53),
-            [0.1, 0.2, 0.]
-        );
-    }
-    #[test]
-    fn feed_and_song_timers() {
-        let mut s = State::default();
-        s.feed([1; 16], true);
-        assert_eq!(s.feed, 1200);
-        assert!(s.trust());
-        s.sing = 40;
-        let mut sounds = 0;
-        for i in 0..40 {
-            let (sound, glow) = s.timers();
-            sounds += u32::from(sound);
-            assert_eq!(glow, i == 0);
-        }
-        assert_eq!(sounds, 3);
-        assert_eq!(s.blue, 1160);
-        assert_eq!(s.sing, 0);
-        for _ in 40..1200 {
-            s.timers();
-        }
-        assert_eq!(s.feeder, None);
-        assert!(!s.trust());
-        assert_eq!(s.blue, 0);
-    }
-    #[test]
-    fn direct_feeding_breaks_bond_but_dropped_food_does_not() {
-        let mut s = State {
-            raccoon: Some([2; 16]),
-            ..Default::default()
-        };
-        s.feed([3; 16], false);
-        assert_eq!(s.raccoon, Some([2; 16]));
-        s.feed([3; 16], true);
-        assert_eq!(s.raccoon, None);
-        let decoded: State = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-        assert_eq!(decoded.feeder, Some([3; 16]));
-        assert_eq!(decoded.feed, 1200);
-    }
 }

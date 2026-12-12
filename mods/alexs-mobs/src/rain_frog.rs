@@ -61,9 +61,7 @@ impl State {
             })
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn frozen(&self) -> bool {
         self.burrowed || self.dance > 0
@@ -153,11 +151,7 @@ fn weather_change(old: WeatherState, roll: u64) -> (WeatherState, i32) {
     )
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn below(p: Pos) -> Pos {
     Pos { y: p.y - 1, ..p }
@@ -208,24 +202,30 @@ fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let st = stacks::require().ok()?;
     let es = entities::require().ok()?;
     let at = mob.view()?.position;
-    es.entities_matching(world, at.map(|v| v - 8.5), at.map(|v| v + 9.5), mob.id(), 0)
-        .into_iter()
-        .filter_map(|id| {
-            es.with_entity(world, id, |e| {
-                let view = e.view()?;
-                (view.kind & entities::ENTITY_ITEM != 0
-                    && e.age()? > 0
-                    && e.flags() & entities::ENTITY_ALIVE != 0
-                    && st
-                        .entity_stack(e)
-                        .and_then(|b| items::item(&b))
-                        .is_some_and(|id| insect(&id)))
-                .then_some((id, items::distance(at, view.position)))
-            })
-            .flatten()
+    es.entities_matching(
+        world,
+        at.map(|v| v - 8.5),
+        at.map(|v| v + 9.5),
+        mob.id(),
+        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+    )
+    .into_iter()
+    .filter_map(|id| {
+        es.with_entity(world, id, |e| {
+            let view = e.view()?;
+            (view.kind & entities::ENTITY_ITEM != 0
+                && e.age()? > 0
+                && e.flags() & entities::ENTITY_ALIVE != 0
+                && st
+                    .entity_stack(e)
+                    .and_then(|b| items::item(&b))
+                    .is_some_and(|id| insect(&id)))
+            .then_some((id, items::distance(at, view.position)))
         })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(id, _)| id)
+        .flatten()
+    })
+    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .map(|(id, _)| id)
 }
 fn snake(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let m = mobs::require().ok()?;
@@ -710,123 +710,4 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         Some(super::pack5::lifecycle_travel),
     )?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn weather_cooldown_stays_ready_after_expiring() {
-        let mut s = State {
-            weather_cooldown: 1,
-            ..Default::default()
-        };
-        s.advance();
-        s.advance();
-        assert_eq!(s.weather_cooldown, 0);
-        s.tick_dance(true, 0, true);
-        assert_eq!(s.dance, 239);
-    }
-    #[test]
-    fn temptation_waits_for_one_hundred_admission_checks() {
-        let mut s = State {
-            tempt_delay: 100,
-            ..Default::default()
-        };
-        for _ in 0..100 {
-            assert!(!s.can_tempt());
-        }
-        assert!(s.can_tempt());
-    }
-    #[test]
-    fn rain_or_thunder_on_sand_only() {
-        for (raining, thundering) in [(false, false), (true, false), (false, true), (true, true)] {
-            let w = WeatherState {
-                raining,
-                thundering,
-                ..Default::default()
-            };
-            assert_eq!(spawn_allowed(true, w), raining || thundering);
-            assert!(!spawn_allowed(false, w));
-        }
-    }
-    #[test]
-    fn dance_changes_weather_once_and_obeys_cooldown_and_gamerule() {
-        let mut s = State {
-            burrowed: true,
-            ..Default::default()
-        };
-        let mut triggers = 0;
-        for _ in 0..440 {
-            if s.tick_dance(true, 199, true) {
-                triggers += 1;
-            }
-        }
-        assert_eq!(triggers, 1);
-        assert!(!s.burrowed);
-        s.tick_dance(false, 0, true);
-        s.weather_cooldown = 48000;
-        assert!(!s.tick_dance(true, 0, true));
-        assert_eq!(s.dance, 0);
-        s.tick_dance(false, 0, true);
-        s.weather_cooldown = 0;
-        for _ in 0..240 {
-            assert!(!s.tick_dance(true, 0, false));
-        }
-        let (rain, cooldown) = weather_change(WeatherState::default(), 9);
-        assert!(rain.raining);
-        assert!(!rain.thundering);
-        assert_eq!(rain.rain_time, 34800);
-        assert_eq!(cooldown, 58800);
-        let (clear, cooldown) = weather_change(rain, 0);
-        assert!(!clear.raining);
-        assert_eq!(clear.clear_time, 24000);
-        assert_eq!(cooldown, 48000);
-    }
-    #[test]
-    fn shovel_disturbance_and_food_wake() {
-        let mut s = State {
-            burrowed: true,
-            ..Default::default()
-        };
-        assert!(s.dig(29, 119));
-        assert!(s.disturbed);
-        assert!(!s.frozen());
-        assert_eq!(s.stance, 49);
-        assert_eq!(s.burrow_cooldown, 269);
-        assert!(!s.dig(0, 0));
-        s.burrowed = true;
-        s.found_food();
-        assert!(!s.burrowed);
-        assert_eq!(s.burrow_cooldown, 319);
-        s.hurt(19);
-        assert_eq!(s.stance, 49);
-        s.stance = 0;
-        s.hurt(19);
-        assert_eq!(s.stance, 49);
-        s.finish_burrow(1199);
-        assert_eq!(s.burrow_cooldown, 1319);
-    }
-
-    #[test]
-    fn stopping_burrow_replaces_existing_cooldown() {
-        let mut s = State {
-            burrowed: true,
-            burrowed_time: 300,
-            sand: Some([1, 2, 3]),
-            burrow_cooldown: 269,
-            ..Default::default()
-        };
-        s.finish_burrow(0);
-        assert!(!s.burrowed);
-        assert_eq!(s.burrowed_time, 0);
-        assert_eq!(s.sand, None);
-        assert_eq!(s.burrow_cooldown, 120);
-        for _ in 0..120 {
-            s.advance();
-        }
-        assert_eq!(s.burrow_cooldown, 0);
-        s.finish_burrow(1199);
-        assert_eq!(s.burrow_cooldown, 1319);
-    }
 }

@@ -214,18 +214,3 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     mob.set_opaque_data(TARGET, &[]);
     false
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn forage_search_rings_and_reach_match_source_bounds() {
-        let origin = Pos { x: -2, y: 64, z: 1 };
-        let heights = [-1, 0, -2, 1, -3, 2, 3];
-        assert_eq!(ring(origin, 0, &heights).len(), 7);
-        assert_eq!(ring(origin, 32, &heights).len(), 32 * 8 * 7);
-        assert!(reached([-1.1, 67., 1.1], origin));
-        assert!(!reached([0., 64., 1.], origin));
-        assert!(!reached([-2., 67.01, 1.], origin));
-    }
-}

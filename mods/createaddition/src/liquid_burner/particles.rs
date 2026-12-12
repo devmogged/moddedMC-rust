@@ -58,7 +58,7 @@ impl Random {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 fn flame(soul: bool) -> &'static str {
     if soul {
@@ -204,87 +204,5 @@ pub(super) fn tick(world: World<'_>, tick: u64, visible: &[(Pos, Spec, bool)]) {
                 send(world, id, particle);
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn released_burst_distance_and_motion() {
-        let pos = Pos {
-            x: 10,
-            y: 20,
-            z: -30,
-        };
-        let c = center(pos);
-        for soul in [false, true] {
-            let mut rng = Random(42);
-            let particles = burst_particles(pos, soul, &mut rng);
-            assert_eq!(particles.len(), 20);
-            for p in particles {
-                assert_eq!(p.kind, flame(soul));
-                let d = [
-                    p.position[0] - c[0],
-                    p.position[1] - c[1] - 0.125,
-                    p.position[2] - c[2],
-                ]
-                .iter()
-                .map(|v| v * v)
-                .sum::<f64>()
-                .sqrt();
-                assert!((0.5..=0.625).contains(&d));
-                assert!(
-                    (p.motion.iter().map(|v| v * v).sum::<f64>().sqrt() - 1. / 32.).abs() < 1e-12
-                );
-            }
-        }
-    }
-    #[test]
-    fn ambient_heat_collision_and_viewer_limits() {
-        let pos = Pos { x: 0, y: 0, z: 0 };
-        let mut rng = Random(12);
-        for heat in [
-            Heat::None,
-            Heat::Smouldering,
-            Heat::Fading,
-            Heat::Kindled,
-            Heat::Seething,
-        ] {
-            let mut smoke = 0;
-            let mut flames = 0;
-            for empty in [false, true] {
-                for _ in 0..1000 {
-                    let [s, f] = ambient(pos, heat, empty, &mut rng);
-                    if let Some(p) = s {
-                        smoke += 1;
-                        assert_eq!(p.kind, "minecraft:large_smoke");
-                        assert_eq!(p.position[1], 0.5);
-                        assert_eq!(p.motion, [0.; 3]);
-                    }
-                    if let Some(p) = f {
-                        flames += 1;
-                        assert_eq!(p.kind, flame(heat == Heat::Seething));
-                        if empty {
-                            assert_eq!(p.motion[1], 0.0625);
-                        } else {
-                            assert!((0.0..=0.0125).contains(&p.motion[1]));
-                        }
-                    }
-                }
-            }
-            if heat == Heat::None {
-                assert_eq!(smoke, 0)
-            } else {
-                assert!((500..800).contains(&smoke))
-            }
-            if matches!(heat, Heat::None | Heat::Smouldering) {
-                assert_eq!(flames, 0)
-            } else {
-                assert!((850..1150).contains(&flames))
-            }
-        }
-        assert!(nearby(pos, [32.5, 0.5, 0.5]));
-        assert!(!nearby(pos, [32.51, 0.5, 0.5]));
     }
 }

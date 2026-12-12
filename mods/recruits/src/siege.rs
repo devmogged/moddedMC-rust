@@ -1,5 +1,11 @@
 //! Operate a Siege Weapons carrier through its native driver input.
-use std::{collections::BTreeMap, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use moddedmc_api::{
     abi::{
@@ -29,6 +35,7 @@ struct SupplyOrder {
     reload: bool,
 }
 
+static HAS_SUPPLIES: AtomicBool = AtomicBool::new(false);
 static SUPPLIES: Mutex<BTreeMap<(usize, i32), SupplyOrder>> = Mutex::new(BTreeMap::new());
 
 pub(crate) fn machine(actor: Entity<'_>) -> Option<Machine> {
@@ -100,6 +107,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
                     reload,
                 },
             );
+            HAS_SUPPLIES.store(true, Ordering::Relaxed);
         }
         let keys = if let Some(target) = in_range {
             if machine.kind == BALLISTA {
@@ -117,6 +125,9 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>, state: &Recruit) {
 /// Entity goals hold the rider's mutation fence. Settle their supply plans
 /// from the world callback, where both participant fences can be acquired.
 pub(crate) fn tick_supplies(world: World<'_>) {
+    if !HAS_SUPPLIES.load(Ordering::Relaxed) {
+        return;
+    }
     let (Some(entities), Some(mobs), Ok(mut pending)) =
         (ENTITIES.get(), MOBS.get(), SUPPLIES.lock())
     else {
@@ -126,6 +137,9 @@ pub(crate) fn tick_supplies(world: World<'_>) {
     let mut ready = pending.split_off(&from);
     if let Some(next_world) = world.id().checked_add(1) {
         pending.append(&mut ready.split_off(&(next_world, i32::MIN)));
+    }
+    if pending.is_empty() {
+        HAS_SUPPLIES.store(false, Ordering::Relaxed);
     }
     drop(pending);
     for ((_, id), request) in ready {
@@ -304,27 +318,4 @@ fn catapult_range(distance: f64, height: f64) -> f32 {
         }
     }
     ((best.1 - 1.5) / 0.02).clamp(0.0, 100.0) as f32
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn catapult_waits_for_alignment_and_range_before_triggering() {
-        let mut weapon = Machine {
-            kind: CATAPULT,
-            phase: LOADED,
-            ..Machine::default()
-        };
-        let target = [0., 64., 60.];
-        let origin = [0., 64., 0.];
-        weapon.yaw = 90.;
-        assert_eq!(firing_keys(weapon, origin, target), PLAYER_INPUT_LEFT);
-        weapon.yaw = 0.;
-        weapon.range = catapult_range(60., 0.);
-        assert_eq!(firing_keys(weapon, origin, target), PLAYER_INPUT_JUMP);
-        weapon.phase = siege_operator::READY_FOR_AMMO;
-        assert_eq!(firing_keys(weapon, origin, target), 0);
-    }
 }

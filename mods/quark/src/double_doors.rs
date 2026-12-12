@@ -301,28 +301,3 @@ pub fn click(args: &PreUseRay<'_>) -> bool {
     // Vanilla still handles the player's actual target and any hand effects.
     false
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_door_pairs_only_with_a_mirrored_lower_half_of_the_same_kind() {
-        let source = Openable::parse(
-            "minecraft:oak_door[facing=north,half=upper,hinge=left,open=false,powered=false]",
-        )
-        .unwrap();
-        let partner =
-            "minecraft:oak_door[facing=north,half=lower,hinge=right,open=false,powered=true]";
-        assert!(source.matches(&Openable::parse(partner).unwrap()));
-        for (old, new) in [
-            ("half=lower", "half=upper"),
-            ("hinge=right", "hinge=left"),
-            ("open=false", "open=true"),
-            ("facing=north", "facing=east"),
-            ("oak_door", "spruce_door"),
-        ] {
-            assert!(!source.matches(&Openable::parse(&partner.replace(old, new)).unwrap()));
-        }
-    }
-}

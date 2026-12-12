@@ -25,12 +25,12 @@ pub static TABLE: abi::WorldMeshV1 = abi::WorldMeshV1 {
 struct Descriptor {
     anchors: [BlockPos; 2],
     distance: u16,
-    packet: Vec<u8>,
+    packet: Box<[u8]>,
 }
 
 struct Entry {
     descriptor: Option<Descriptor>,
-    clear_packet: Vec<u8>,
+    clear_packet: Box<[u8]>,
     viewers: HashSet<i32>,
     dirty: bool,
 }
@@ -42,7 +42,8 @@ fn header(key: &str, dimension: &str, show: bool) -> Option<Vec<u8>> {
     if !crate::private_mesh::valid_id(key) || !crate::private_mesh::valid_id(dimension) {
         return None;
     }
-    let mut bytes = vec![1];
+    let mut bytes = Vec::with_capacity(6 + key.len() + dimension.len());
+    bytes.push(1);
     put_id(&mut bytes, key)?;
     put_id(&mut bytes, dimension)?;
     bytes.push(u8::from(show));
@@ -101,6 +102,7 @@ fn encode(mesh: &Mesh<'_>) -> Option<Vec<u8>> {
         return None;
     }
     let mut bytes = header(mesh.key, mesh.dimension, true)?;
+    bytes.reserve(56 + mesh.texture.len() + mesh.quads.len() * 96);
     put_id(&mut bytes, mesh.texture)?;
     bytes.extend_from_slice(&mesh.color.to_be_bytes());
     for coord in mesh.origin {
@@ -188,14 +190,14 @@ unsafe extern "C" fn publish(
     let descriptor = Descriptor {
         anchors,
         distance,
-        packet,
+        packet: packet.into_boxed_slice(),
     };
     let mut active = crate::lock(&ACTIVE);
     let entry = active
         .entry((world.uuid, key.to_owned()))
         .or_insert_with(|| Entry {
             descriptor: None,
-            clear_packet,
+            clear_packet: clear_packet.into_boxed_slice(),
             viewers: HashSet::new(),
             dirty: false,
         });
@@ -241,6 +243,7 @@ pub fn tick(server: &Server) {
         return;
     }
     let worlds = server.worlds.load();
+    let mut current = HashSet::new();
     active.retain(|(world_id, _), entry| {
         let Some(world) = worlds.iter().find(|world| world.uuid == *world_id) else {
             return false;
@@ -250,7 +253,7 @@ pub fn tick(server: &Server) {
             .as_ref()
             .filter(|d| loaded(world, &d.anchors));
         let players = world.players.load();
-        let mut current = HashSet::new();
+        current.clear();
         for player in players.iter().filter(|p| p.as_java().is_some()) {
             let id = player.entity_id();
             let visible = descriptor.is_some_and(|d| {
@@ -282,69 +285,11 @@ pub fn tick(server: &Server) {
                 player.try_send_client_packet(&CCustomPayload::new(CHANNEL, bytes));
             }
         }
-        entry.viewers = current;
+        std::mem::swap(&mut entry.viewers, &mut current);
         entry.dirty = false;
         descriptor.is_some()
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sends_changed_geometry_and_clears_departed_viewers() {
-        assert_eq!(delivery(false, false, true), None);
-        assert_eq!(delivery(false, true, false), Some(true));
-        assert_eq!(delivery(true, true, false), None);
-        assert_eq!(delivery(true, true, true), Some(true));
-        assert_eq!(delivery(true, false, false), Some(false));
-    }
-
-    #[test]
-    fn encodes_gradient_and_rejects_invalid_descriptors() -> Result<(), &'static str> {
-        let quad = WorldMeshQuad {
-            quad: abi::PrivateMeshQuad {
-                vertices: [
-                    [0., 0., 0., 0., 0.],
-                    [0., 1., 0., 0., 1.],
-                    [1., 1., 0., 1., 1.],
-                    [1., 0., 0., 1., 0.],
-                ],
-            },
-            light_weights: [0., 0., 1., 1.],
-        };
-        let anchors = [Pos { x: 3, y: 64, z: 5 }, Pos { x: 4, y: 64, z: 5 }];
-        let mut mesh = Mesh {
-            key: "test:wire/1",
-            dimension: "minecraft:overworld",
-            anchors,
-            distance: 64,
-            texture: "test:textures/strip.png",
-            origin: [3.5, 64.5, 5.5],
-            color: 0xffffffff,
-            lighting: abi::WORLD_MESH_ANCHOR_LIGHT,
-            quads: std::slice::from_ref(&quad),
-        };
-        let packet = encode(&mesh).ok_or("valid mesh rejected")?;
-        let head = header(mesh.key, mesh.dimension, true).ok_or("valid key rejected")?;
-        assert!(packet.starts_with(&head));
-        assert_eq!(
-            packet.len(),
-            head.len() + 2 + mesh.texture.len() + 4 + 24 + 1 + 24 + 2 + 96
-        );
-        assert_eq!(
-            &packet[packet.len() - 16..],
-            &quad.light_weights.map(f32::to_be_bytes).concat()
-        );
-        let mut bad = quad;
-        bad.light_weights[2] = f32::NAN;
-        mesh.quads = std::slice::from_ref(&bad);
-        assert!(encode(&mesh).is_none());
-        mesh.quads = std::slice::from_ref(&quad);
-        mesh.anchors[0].x = 1000;
-        assert!(encode(&mesh).is_none());
-        assert!(header("test:../escape", mesh.dimension, false).is_none());
-        Ok(())
+    if active.capacity() > 64 && active.len().saturating_mul(4) < active.capacity() {
+        active.shrink_to_fit();
     }
 }

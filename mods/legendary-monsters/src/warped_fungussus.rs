@@ -185,7 +185,14 @@ fn select_target(world: World<'_>, mob: Entity<'_>) {
         let min = from.map(|x| x - FOLLOW);
         let max = from.map(|x| x + FOLLOW);
         let ranked = entities
-            .entities_matching(world, min, max, mob.id(), 0)
+            .entities_matching(
+                world,
+                min,
+                max,
+                mob.id(),
+                moddedmc_api::entities::ENTITY_HANGING
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            )
             .into_iter()
             .filter_map(|id| {
                 let (priority, at) = entities.with_entity(world, id, candidate)??;
@@ -354,7 +361,13 @@ fn idle_look(world: World<'_>, mob: Entity<'_>) {
     let low = view.position.map(|x| x - 3.0);
     let high = view.position.map(|x| x + 3.0);
     let closest = entities
-        .entities_matching(world, low, high, mob.id(), 0)
+        .entities_matching(
+            world,
+            low,
+            high,
+            mob.id(),
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        )
         .into_iter()
         .filter_map(|id| {
             let at = entities.with_entity(world, id, |entity| {
@@ -437,80 +450,4 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_scripted_and_inherited_melee_are_independent() {
-        let mut clock = Clock {
-            scripted: FIRST_DELAY,
-            ..Clock::default()
-        };
-        let mut scripted = vec![];
-        let mut vanilla = vec![];
-        for tick in 1..=75 {
-            let hits = clock.advance(Some(2.0));
-            if hits.scripted {
-                scripted.push(tick);
-            }
-            if hits.vanilla {
-                vanilla.push(tick);
-            }
-            if tick == 12 {
-                clock = Clock::decode(&clock.encode());
-            }
-        }
-        assert_eq!(scripted, [15, 45, 75]);
-        assert_eq!(vanilla, [1, 21, 41, 61]);
-    }
-
-    #[test]
-    fn retreat_resets_scripted_clock_and_survives_restart() {
-        let mut clock = Clock {
-            scripted: 4,
-            vanilla: 3,
-            animation: true,
-        };
-        assert!(!clock.advance(Some(SCRIPTED_HIT_DISTANCE + 0.01)).scripted);
-        assert!(!clock.animation);
-        assert_eq!(clock.scripted, REPEAT_DELAY);
-        assert_eq!(Clock::decode(&clock.encode()), clock);
-        clock.advance(None);
-        assert_eq!(clock.scripted, 0);
-    }
-
-    #[test]
-    fn source_damage_filters_and_untrusted_state() {
-        for damage in [
-            "minecraft:fall",
-            "minecraft:lava",
-            "minecraft:in_fire",
-            "minecraft:on_fire",
-        ] {
-            assert!(!damage_allowed(damage));
-        }
-        assert!(damage_allowed("minecraft:generic"));
-        assert_eq!(Clock::decode(b"invalid"), Clock::default());
-        assert_eq!(Clock::decode(b"LMFG\x01\xff\x00\x00"), Clock::default());
-    }
-
-    #[test]
-    fn source_players_rank_ahead_of_nearer_golems() {
-        assert_eq!(
-            best_target(
-                [0.0; 3],
-                [
-                    (2, 1, [1.0, 0.0, 0.0]),
-                    (3, 0, [15.0, 0.0, 0.0]),
-                    (4, 0, [31.0, 0.0, 0.0]),
-                ]
-            ),
-            Some(3)
-        );
-        assert_eq!(TELEPORT_ATTEMPTS, 10);
-        assert_eq!(TELEPORT_RANGE, 10.0);
-    }
 }

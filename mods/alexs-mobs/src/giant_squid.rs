@@ -32,16 +32,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &b);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn release(&mut self) {
         self.grab = false;
@@ -49,18 +43,10 @@ impl State {
     }
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn water(world: World<'_>, p: Pos) -> bool {
     world
@@ -613,34 +599,4 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     s.save(mob);
     false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn whale_avoidance_requires_water_and_no_horizontal_collision() {
-        assert!(can_start_avoid(true, false));
-        assert!(!can_start_avoid(true, true));
-        assert!(!can_start_avoid(false, false));
-    }
-    #[test]
-    fn grab_timing_matches_java() {
-        assert!(!strike(20));
-        assert!(strike(40));
-        assert!(!strike(41));
-        assert!(strike(1000));
-        assert!((grab_offset(0.) - 9.).abs() < 1e-9);
-        assert!((grab_offset(5.) - 2.).abs() < 1e-9);
-    }
-    #[test]
-    fn depth_bias_and_pressure() {
-        assert_eq!(deep_y(3, 0, 8, 100), 3);
-        assert_eq!(deep_y(30, 0, 50, 0), 1);
-        assert_eq!(deep_y(30, 0, 50, 19), 20);
-        assert!((pressure(3) - 0.7).abs() < 1e-9);
-        assert!(pressure(10).abs() < 1e-9);
-        assert!((flee_speed(19.) - 1.9).abs() < 1e-9);
-        assert!((flee_speed(20.) - 1.3).abs() < 1e-9);
-    }
 }

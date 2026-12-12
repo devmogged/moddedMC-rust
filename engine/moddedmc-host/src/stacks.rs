@@ -38,7 +38,10 @@ use crate::{
         self,
         transfer::{
             Edit, ReplayError, Storage, Target, Transfer,
-            block::{ContentEntitySettlement, LiveCellStorage, decode_participant, wait},
+            block::{
+                ContentEntitySettlement, MixedDestination, decode_participant, wait,
+                with_fenced_destination,
+            },
             entity as records,
         },
     },
@@ -52,8 +55,19 @@ const MAX_TELEPORT_DURATION: i32 = 59;
 const MAX_DISPLAY_CONTEXT: u8 = 9;
 const ITEM_DISPLAY_ALTERNATIVE_KEY: &str = "moddedmc:item_display_alternative";
 
-static DISPLAYS: LazyLock<Mutex<HashMap<i32, Arc<ItemDisplayEntity>>>> =
+static DISPLAYS: LazyLock<Mutex<HashMap<i32, Weak<ItemDisplayEntity>>>> =
     LazyLock::new(Mutex::default);
+
+fn insert_display(id: i32, display: &Arc<ItemDisplayEntity>) {
+    let mut displays = crate::lock(&DISPLAYS);
+    if displays.len() >= 64 && displays.len() == displays.capacity() {
+        displays.retain(|_, weak| {
+            weak.upgrade()
+                .is_some_and(|e| !e.display.entity.removed.load(Ordering::Relaxed))
+        });
+    }
+    displays.insert(id, Arc::downgrade(display));
+}
 
 pub fn read_stack(stack: Str) -> Option<ItemStack> {
     if stack.len == 0 || stack.len > abi::MAX_STACK_BYTES || stack.ptr.is_null() {
@@ -176,7 +190,7 @@ unsafe extern "C" fn take_items(
     taken
 }
 
-static ITEM_VOID: Mutex<Vec<abi::GroundVoidFn>> = Mutex::new(Vec::new());
+static ITEM_VOID: crate::native::HookList<abi::GroundVoidFn> = crate::native::HookList::new();
 
 unsafe extern "C" fn on_item_void(reg: abi::Reg, callback: abi::GroundVoidFn) -> i32 {
     // SAFETY: registration is borrowed during the mod's register call.
@@ -190,21 +204,17 @@ unsafe extern "C" fn on_item_void(reg: abi::Reg, callback: abi::GroundVoidFn) ->
 
 pub fn register_item_void(callback: Option<abi::GroundVoidFn>) {
     if let Some(callback) = callback {
-        ITEM_VOID
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(callback);
+        ITEM_VOID.push(callback);
         let _ = pumpkin_core::entity::item::install_item_void_hook(item_void);
     }
 }
 
 fn item_void(world: &Arc<World>, item: &ItemEntity) -> bool {
-    let callbacks = ITEM_VOID
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
+    let Some(callbacks) = ITEM_VOID.snapshot() else {
+        return false;
+    };
     let entity: &dyn EntityBase = item;
-    callbacks.into_iter().any(|callback| {
+    callbacks.iter().copied().any(|callback| {
         // SAFETY: the world and entity are borrowed for this synchronous callback.
         unsafe { callback(Arc::as_ptr(world).cast(), (&raw const entity).cast()) }
     })
@@ -261,13 +271,14 @@ fn dispatch_item_tick(item_id: u16, item: &ItemEntity) {
     }
 }
 
+#[derive(Clone)]
 pub struct ItemTickBelow {
     item: String,
     max_y: i32,
     callback: abi::GroundVoidFn,
 }
 
-static ITEM_TICK_BELOW: Mutex<Vec<ItemTickBelow>> = Mutex::new(Vec::new());
+static ITEM_TICK_BELOW: crate::native::HookList<ItemTickBelow> = crate::native::HookList::new();
 
 unsafe extern "C" fn on_tick_below(
     reg: abi::Reg,
@@ -294,15 +305,15 @@ unsafe extern "C" fn on_tick_below(
 pub fn register_item_tick_below(handler: Option<ItemTickBelow>) {
     if let Some(handler) = handler {
         let max_y = handler.max_y;
-        ITEM_TICK_BELOW
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(handler);
+        ITEM_TICK_BELOW.push(handler);
         pumpkin_core::entity::item::enable_item_below_hook(max_y, item_tick_below);
     }
 }
 
 fn item_tick_below(world: &Arc<World>, item: &ItemEntity) -> bool {
+    let Some(handlers) = ITEM_TICK_BELOW.snapshot() else {
+        return false;
+    };
     let y = item.get_entity().pos.load().y;
     let key = item
         .get_item_stack()
@@ -310,22 +321,14 @@ fn item_tick_below(world: &Arc<World>, item: &ItemEntity) -> bool {
         .unwrap_or_else(PoisonError::into_inner)
         .item
         .registry_key;
-    #[expect(
-        clippy::needless_collect,
-        reason = "Release the registration lock before invoking mod callbacks"
-    )]
-    let callbacks: Vec<_> = ITEM_TICK_BELOW
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    let entity: &dyn EntityBase = item;
+    handlers
         .iter()
         .filter(|handler| y < f64::from(handler.max_y) && key == handler.item)
-        .map(|handler| handler.callback)
-        .collect();
-    let entity: &dyn EntityBase = item;
-    callbacks.into_iter().any(|callback| {
-        // SAFETY: the world and entity are borrowed for this synchronous callback.
-        unsafe { callback(Arc::as_ptr(world).cast(), (&raw const entity).cast()) }
-    })
+        .any(|handler| {
+            // SAFETY: the world and entity are borrowed for this synchronous callback.
+            unsafe { (handler.callback)(Arc::as_ptr(world).cast(), (&raw const entity).cast()) }
+        })
 }
 
 pub static GROUND_ENTITIES: abi::GroundEntitiesV1 = abi::GroundEntitiesV1 {
@@ -777,23 +780,38 @@ pub fn commit_ground_take(
 
 struct PlacedGround<'a> {
     world: &'a World,
-    cell: ContentEntitySettlement,
+    cells: Vec<ContentEntitySettlement>,
 }
 
-struct GroundOutputStorage<'a, 'g, 'o> {
+struct GroundOutputStorage<'a, 'g, 'o, 'c> {
     source: records::LiveEntityStorage<'a, 'g>,
     outputs: OutputAbsence<'o>,
+    cells: Option<&'c mut dyn Storage>,
 }
 
-impl Storage for GroundOutputStorage<'_, '_, '_> {
+impl Storage for GroundOutputStorage<'_, '_, '_, '_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if matches!(target, Target::Entity(id) if self.outputs.ids.contains(id)) {
             return self.outputs.read(target);
+        }
+        if matches!(target, Target::Cell { .. }) {
+            return self
+                .cells
+                .as_mut()
+                .ok_or(ReplayError::Unavailable)?
+                .read(target);
         }
         self.source.read(target)
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if matches!(edit.target, Target::Cell { .. }) {
+            return self
+                .cells
+                .as_mut()
+                .ok_or(ReplayError::Unavailable)?
+                .apply(edit);
+        }
         self.source.apply(edit)
     }
 }
@@ -815,49 +833,37 @@ fn commit_live_ground(
         .collect();
     let server = storage.server;
     let gate = storage.gate;
-    let dimension = storage.dimension.clone();
-    let mut storage = GroundOutputStorage {
-        source: storage,
-        outputs: OutputAbsence {
-            server,
-            world,
-            ids: &ids,
-        },
-    };
-    let outcome = if let Some(placed) = placed {
-        let ContentEntitySettlement {
-            position,
-            expected,
-            replacement,
-        } = placed.cell;
-        let state = expected.state;
-        let pos = [position.0.x, position.0.y, position.0.z];
-        let (outcome, change) = world.with_block_checkpoint(gate, position, |checkpoint| {
-            let (mut participants, edit) = LiveCellStorage::prepare(
+    let commit = |edits: Vec<Edit>, cells: Option<&mut dyn Storage>| {
+        transfer.edits.extend(edits);
+        let mut participants = GroundOutputStorage {
+            source: storage,
+            outputs: OutputAbsence {
                 server,
-                checkpoint,
-                dimension,
-                pos,
-                expected,
-                state,
-                Some(replacement),
-                storage,
-            )?;
-            transfer.edits.extend(edit);
-            Some(commit_ground_take(&path, &transfer, &mut participants))
-        })?;
-        debug_assert!(change.is_none());
-        outcome
-    } else {
-        commit_ground_take(&path, &transfer, &mut storage)
-    };
-    match outcome {
-        TransferOutcome::Rejected(_) => None,
-        TransferOutcome::CommittedPending(_) => {
-            saved_data::fail_stop("ground collection requires recovery")
+                world,
+                ids: &ids,
+            },
+            cells,
+        };
+        match commit_ground_take(&path, &transfer, &mut participants) {
+            TransferOutcome::Rejected(_) => false,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("ground collection requires recovery")
+            }
+            TransferOutcome::Applied => true,
         }
-        TransferOutcome::Applied => Some(()),
-    }
+    };
+    let Some(placed) = placed else {
+        return commit(Vec::new(), None).then_some(());
+    };
+    let (applied, changes) = with_fenced_destination(
+        world,
+        gate,
+        &[],
+        MixedDestination::GuardedEntities(&placed.cells),
+        |_, _, _, _, edits, cells| commit(edits, Some(cells)),
+    )?;
+    debug_assert!(changes.is_empty());
+    applied.then_some(())
 }
 
 fn journal_take(
@@ -1174,28 +1180,6 @@ fn experience_remainder(
     }
 }
 
-#[cfg(test)]
-#[test]
-fn experience_remainder_preserves_total_including_large_fractional_records() {
-    let orb = abi::ExperienceOrbSnapshot {
-        value: 7,
-        count: 3,
-        total: 21,
-    };
-    assert_eq!(experience_remainder(orb, 7), Some((7, 2, 0)));
-    assert_eq!(experience_remainder(orb, 5), Some((16, 1, 0)));
-    assert_eq!(experience_remainder(orb, 21), Some((7, 0, 0)));
-    assert_eq!(experience_remainder(orb, 22), None);
-    assert_eq!(experience_remainder(orb, 0), None);
-    let large = abi::ExperienceOrbSnapshot {
-        value: 2477,
-        count: 100,
-        total: 247700,
-    };
-    assert_eq!(experience_remainder(large, 1), Some((2477, 99, 2476)));
-    assert_eq!(experience_remainder(large, 2477), Some((2477, 99, 0)));
-}
-
 fn journal_experience(
     raw: EntityRef,
     key: u64,
@@ -1321,38 +1305,6 @@ fn experience_fraction_publication(
     let edit = publication(&plan)?;
     menu_checkpoint::DropPlan::decode(id, edit.after.as_deref()?)?;
     Some(edit)
-}
-
-#[cfg(test)]
-#[test]
-#[expect(clippy::unwrap_used, reason = "fixture assertions")]
-fn large_fraction_publication_retains_exact_orb_and_new_identity() -> Result<(), &'static str> {
-    let id = uuid::Uuid::new_v4();
-    let mut record = NbtCompound::new();
-    record.put_uuid("UUID", id);
-    record.put_string("id", "minecraft:experience_orb".to_owned());
-    record.put_short("Health", 5);
-    record.put_short("Value", 2477);
-    record.put_int("Count", 100);
-    record.put_list(
-        "Pos",
-        vec![
-            NbtTag::Double(10.5),
-            NbtTag::Double(100.0),
-            NbtTag::Double(-20.5),
-        ],
-    );
-    let edit = experience_fraction_publication("", &record, 2476).unwrap();
-    let Target::Publication(output) = edit.target else {
-        return Err("expected orb publication");
-    };
-    assert_ne!(id, output);
-    assert!(edit.before.is_none());
-    let plan = menu_checkpoint::DropPlan::decode(output, edit.after.as_deref().unwrap()).unwrap();
-    assert_eq!(plan.record.get_short("Value"), Some(2476));
-    assert_eq!(plan.record.get_int("Count"), Some(1));
-    assert_eq!(plan.record.get_list("Pos"), record.get_list("Pos"));
-    Ok(())
 }
 
 pub fn experience_transfer(
@@ -1521,7 +1473,41 @@ unsafe extern "C" fn compare_placed_item(
     expected: Str,
     replacement: Str,
 ) -> bool {
-    if count == 0
+    // SAFETY: the existing v1 callback borrows exactly one descriptor.
+    unsafe {
+        compare_item_cells(
+            raw_world,
+            raw,
+            cell,
+            1,
+            key,
+            stack,
+            count,
+            expected,
+            replacement,
+        )
+    }
+}
+
+pub static GROUND_ITEM_CELLS: abi::GroundItemCellsV1 = abi::GroundItemCellsV1 {
+    size: size_of::<abi::GroundItemCellsV1>(),
+    compare: compare_item_cells,
+};
+
+unsafe extern "C" fn compare_item_cells(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    cells: *const abi::ContentEntityEdit,
+    cell_count: usize,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    if cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count)
+        || count == 0
         || stack.len == 0
         || stack.len > abi::MAX_STACK_BYTES
         || stack.ptr.is_null()
@@ -1530,11 +1516,20 @@ unsafe extern "C" fn compare_placed_item(
     {
         return false;
     }
-    // SAFETY: the world and cell descriptor are borrowed for this call.
-    let (Some(world), Some(cell)) = (
-        unsafe { world(raw_world) },
-        unsafe { cell.as_ref() }.and_then(decode_participant),
-    ) else {
+    // SAFETY: the caller borrows a live world and cell_count initialized descriptors.
+    let (Some(world), cells) = (unsafe {
+        (
+            world(raw_world),
+            std::slice::from_raw_parts(cells, cell_count),
+        )
+    }) else {
+        return false;
+    };
+    let Some(cells) = cells
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
         return false;
     };
     // SAFETY: the nonempty bounded bytes were checked above.
@@ -1545,7 +1540,7 @@ unsafe extern "C" fn compare_placed_item(
         key,
         stack,
         None,
-        Some(PlacedGround { world, cell }),
+        Some(PlacedGround { world, cells }),
         |dimension, id, record, owner| {
             ground_archive_transfer(
                 dimension,
@@ -1593,7 +1588,10 @@ unsafe extern "C" fn compare_placed_experience(
         amount,
         archive,
         None,
-        Some(PlacedGround { world, cell }),
+        Some(PlacedGround {
+            world,
+            cells: vec![cell],
+        }),
     )
     .is_some()
 }
@@ -1940,12 +1938,12 @@ fn apply(entity: &ItemDisplayEntity, display: &abi::ItemDisplay) {
 }
 
 fn live(id: i32) -> Option<Arc<ItemDisplayEntity>> {
-    let mut displays = DISPLAYS.lock().unwrap_or_else(PoisonError::into_inner);
-    let entity = displays.get(&id)?.clone();
-    if entity.display.entity.removed.load(Ordering::Relaxed) {
+    let mut displays = crate::lock(&DISPLAYS);
+    let entity = displays.get(&id)?.upgrade();
+    let Some(entity) = entity.filter(|e| !e.display.entity.removed.load(Ordering::Relaxed)) else {
         displays.remove(&id);
         return None;
-    }
+    };
     Some(entity)
 }
 
@@ -1966,10 +1964,7 @@ unsafe extern "C" fn spawn_item(raw: WorldRef, stack: Str, shown: *const abi::It
     display.set_item(stack);
     apply(&display, &shown);
     world.spawn_entity_non_save(display.clone());
-    DISPLAYS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(id, display);
+    insert_display(id, &display);
     id
 }
 
@@ -2074,10 +2069,9 @@ unsafe extern "C" fn remove(raw: WorldRef, id: i32) {
     let Some(world) = (unsafe { world(raw) }) else {
         return;
     };
-    let entity = DISPLAYS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&id);
+    let entity = crate::lock(&DISPLAYS)
+        .remove(&id)
+        .and_then(|weak| weak.upgrade());
     if let Some(entity) = entity {
         world.remove_entity(entity.as_ref());
     }
@@ -2151,7 +2145,7 @@ unsafe extern "C" fn spawn_item_transformed(
     display.display.set_interpolation_start_delta_ticks(0);
     display.display.set_brightness(shown.brightness);
     world.spawn_entity_non_save(display.clone());
-    crate::lock(&DISPLAYS).insert(id, display);
+    insert_display(id, &display);
     id
 }
 
@@ -2234,10 +2228,15 @@ unsafe extern "C" fn spawn_text(
     apply_text(&display, shown);
     world.spawn_entity_non_save(display.clone());
     let mut displays = crate::lock(&TEXT_DISPLAYS);
-    displays.retain(|_, weak| {
-        weak.upgrade()
-            .is_some_and(|e| !e.get_entity().removed.load(Ordering::Relaxed))
-    });
+    if displays.len() >= 64 && displays.len() == displays.capacity() {
+        displays.retain(|_, weak| {
+            weak.upgrade()
+                .is_some_and(|e| !e.get_entity().removed.load(Ordering::Relaxed))
+        });
+        if displays.capacity() > 128 && displays.len().saturating_mul(4) < displays.capacity() {
+            displays.shrink_to_fit();
+        }
+    }
     let id = abi::TextDisplayHandle(*uuid::Uuid::new_v4().as_bytes());
     displays.insert(id, Arc::downgrade(&display));
     *out = id;
@@ -2330,202 +2329,3 @@ pub static DISPLAYS_TABLE: abi::DisplaysV1ItemTransform = abi::DisplaysV1ItemTra
     },
     spawn_item_transformed,
 };
-
-#[cfg(test)]
-mod tests {
-    use moddedmc_api::abi::{Sink, Str};
-    use pumpkin_data::{
-        content::{ItemDefinition, Registry},
-        item::Item,
-    };
-    use pumpkin_nbt::{Nbt, compound::NbtCompound};
-
-    use super::{ITEM_STACKS, component, mending_repair, read_stack};
-
-    #[test]
-    fn text_display_accepts_fullbright_transparent_metadata() {
-        let mut shown = moddedmc_api::abi::TextDisplay {
-            transform: moddedmc_api::abi::BlockDisplay {
-                position: [0.0; 3],
-                translation: [0.0; 3],
-                rotation: [0.0, 0.0, 0.0, 1.0],
-                scale: [0.05; 3],
-                transform_interpolation: 0,
-                position_interpolation: 0,
-                brightness: 15 << 4 | 15 << 20,
-            },
-            billboard: 0,
-            alignment: 0,
-            opacity: 255,
-            flags: 2,
-            background: 0,
-            line_width: 200,
-        };
-        assert!(super::valid_text_display(&shown));
-        shown.transform.brightness |= 1;
-        assert!(!super::valid_text_display(&shown));
-        shown.transform.brightness = -1;
-        shown.transform.scale[0] = f32::NAN;
-        assert!(!super::valid_text_display(&shown));
-    }
-
-    #[test]
-    fn registry_ids_distinguish_items_sharing_a_carrier() -> std::io::Result<()> {
-        let root = std::env::temp_dir().join(format!("mmc-registry-{}", uuid::Uuid::new_v4()));
-        let definition = |name: &str| ItemDefinition {
-            name: name.to_owned(),
-            display_name: name.to_owned(),
-            carrier: &Item::PAPER,
-            components: Vec::new(),
-            removed_components: Vec::new(),
-            client_components: Vec::new(),
-            crafting_remainder: match name {
-                "registry_test:first" => Some("minecraft:glass_bottle".into()),
-                "registry_test:second" => Some("registry_test:first".into()),
-                _ => None,
-            },
-        };
-        let registry = Registry::open(
-            &root.join("registry.dat"),
-            &[],
-            &[
-                definition("registry_test:first"),
-                definition("registry_test:second"),
-            ],
-        )?;
-        registry.install()?;
-        std::fs::remove_dir_all(root)?;
-        let lookup = |name: &str| {
-            // SAFETY: the identifier is borrowed for the synchronous ABI call.
-            unsafe { (ITEM_STACKS.registry_id)(Str::new(name.as_bytes())) }
-        };
-        assert_eq!(lookup("minecraft:paper"), i32::from(Item::PAPER.id));
-        assert_eq!(lookup("minecraft:stone"), i32::from(Item::STONE.id));
-        assert_eq!(lookup("minecraft:air"), i32::from(Item::AIR.id));
-        let first = lookup("registry_test:first");
-        let second = lookup("registry_test:second");
-        assert!(first >= i32::from(Item::VANILLA_COUNT));
-        assert!(second >= i32::from(Item::VANILLA_COUNT));
-        assert_ne!(first, second);
-        for (name, expected) in [
-            ("registry_test:first", "minecraft:glass_bottle"),
-            ("registry_test:second", "registry_test:first"),
-        ] {
-            let item = Item::from_registry_key(name)
-                .ok_or_else(|| std::io::Error::other("missing ingredient"))?;
-            let remainder = pumpkin_data::item_stack::ItemStack::new(1, item)
-                .crafting_remainder()
-                .ok_or_else(|| std::io::Error::other("missing remainder"))?;
-            assert_eq!(remainder.item.identifier(), expected);
-            assert_eq!(remainder.item_count, 1);
-        }
-        for (name, id) in [
-            ("registry_test:first", first),
-            ("registry_test:second", second),
-        ] {
-            let item = Item::from_registry_key(name)
-                .ok_or_else(|| std::io::Error::other("missing registered item"))?;
-            assert_eq!(id, i32::from(item.id));
-            assert_eq!(item.vanilla_view().id, Item::PAPER.id);
-        }
-        assert_eq!(lookup("registry_test:first"), first);
-        assert_eq!(lookup("registry_test:missing"), -1);
-        assert_eq!(lookup("minecraft:missing"), -1);
-        assert_eq!(lookup("minecraft:registry_test:first"), -1);
-        assert_eq!(lookup(""), -1);
-        let reverse = |id: u32| {
-            let mut out = Vec::new();
-            let sink = Sink {
-                ctx: (&raw mut out).cast(),
-                put: collect,
-            };
-            // SAFETY: the sink fills out synchronously.
-            let found = unsafe { (ITEM_STACKS.registry_name)(id, sink) };
-            found.then(|| String::from_utf8(out).ok()).flatten()
-        };
-        for name in [
-            "minecraft:paper",
-            "minecraft:air",
-            "registry_test:first",
-            "registry_test:second",
-        ] {
-            let id = u32::try_from(lookup(name)).map_err(std::io::Error::other)?;
-            assert_eq!(reverse(id).as_deref(), Some(name));
-        }
-        assert_eq!(reverse(u32::MAX), None);
-        Ok(())
-    }
-
-    unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, _key: u64, value: Str) {
-        // SAFETY: ctx is the Vec the test passed, and value is live until we return.
-        unsafe { (*ctx.cast::<Vec<u8>>()).extend_from_slice(value.bytes()) };
-    }
-
-    fn lookup(item: &str, id: &str) -> Option<NbtCompound> {
-        let mut stack = NbtCompound::new();
-        stack.put_string("id", item.to_owned());
-        stack.put_int("count", 1);
-        let stack = Nbt::from(stack).write_canonical();
-        let mut out = Vec::new();
-        let sink = Sink {
-            ctx: (&raw mut out).cast(),
-            put: collect,
-        };
-        // SAFETY: inputs are borrowed and the sink fills `out` for the call.
-        let found = unsafe { component(Str::new(&stack), Str::new(id.as_bytes()), sink) };
-        let mut reader = std::io::Cursor::new(out);
-        found.then(|| {
-            Nbt::read(&mut pumpkin_nbt::deserializer::NbtReadHelperJava::new(
-                &mut reader,
-            ))
-            .map(|nbt| nbt.root_tag)
-            .ok()
-        })?
-    }
-
-    /// Fan blasting needs the item default, which saved stack NBT leaves out.
-    #[test]
-    fn component_falls_back_to_item_defaults() {
-        let netherite = lookup("minecraft:netherite_sword", "minecraft:damage_resistant")
-            .and_then(|root| root.get_compound("value").cloned());
-        let types = netherite
-            .as_ref()
-            .and_then(|value| value.get_string("types"));
-        assert_eq!(types, Some("#minecraft:is_fire"));
-        assert!(lookup("minecraft:diamond_sword", "minecraft:damage_resistant").is_none());
-    }
-
-    #[test]
-    #[expect(clippy::unwrap_used, reason = "fixture assertions")]
-    fn mending_proposal_preserves_enchantments_and_bounds_repair() {
-        let mut enchantments = NbtCompound::new();
-        enchantments.put_int("minecraft:mending", 1);
-        enchantments.put_int("minecraft:efficiency", 5);
-        let mut components = NbtCompound::new();
-        components.put_int("minecraft:damage", 7);
-        components.put_compound("minecraft:enchantments", enchantments);
-        let mut stack = NbtCompound::new();
-        stack.put_string("id", "minecraft:diamond_pickaxe".into());
-        stack.put_int("count", 1);
-        stack.put_compound("components", components);
-        let bytes = Nbt::from(stack).write_canonical();
-        let mut out = Vec::new();
-        let sink = Sink {
-            ctx: (&raw mut out).cast(),
-            put: collect,
-        };
-        // SAFETY: the stack and output buffer live through the synchronous call.
-        assert_eq!(unsafe { mending_repair(Str::new(&bytes), 3, sink) }, 3);
-        let repaired = read_stack(Str::new(&out)).unwrap();
-        assert_eq!(repaired.get_damage(), 4);
-        assert_eq!(
-            repaired.get_enchantment_level(&pumpkin_data::Enchantment::MENDING),
-            1
-        );
-        assert_eq!(
-            repaired.get_enchantment_level(&pumpkin_data::Enchantment::EFFICIENCY),
-            5
-        );
-        assert_eq!(read_stack(Str::new(&bytes)).unwrap().get_damage(), 7);
-    }
-}

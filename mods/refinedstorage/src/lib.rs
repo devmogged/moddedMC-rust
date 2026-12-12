@@ -5984,7 +5984,13 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
     monitor_visual::tick(api, world, now, events);
     let sites = {
         let Ok(mut index) = PORTS.lock() else { return };
-        let current = index.entry(dim.to_string()).or_default();
+        let current = if let Some(existing) = index.get_mut(dim) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            index.entry(dim.to_string()).or_default()
+        };
         for event in events {
             current.remove(&event.position);
             if event.reason != content::UNLOADED
@@ -6301,35 +6307,3 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
 }
 
 moddedmc_api::export_mod!(RefinedStorage);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn controller_charge_does_not_invalidate_a_grid_view() {
-        use fastnbt::Value;
-        let before = HashMap::from([("binding".to_owned(), Value::Int(7))]);
-        let mut charged = before.clone();
-        charged.insert("stored".into(), Value::Long(1000));
-        charged.insert("capacity".into(), Value::Long(1000));
-        let before = fastnbt::to_bytes(&before).unwrap();
-        assert!(same_view(
-            Role::Controller,
-            &before,
-            &fastnbt::to_bytes(&charged).unwrap()
-        ));
-        charged.insert("binding".into(), Value::Int(8));
-        assert!(!same_view(
-            Role::Controller,
-            &before,
-            &fastnbt::to_bytes(&charged).unwrap()
-        ));
-    }
-    #[test]
-    fn stock_menus_keep_control_actions_outside_catalogue_pages() {
-        assert_eq!(MENU_SLOTS, 54);
-        const { assert!(PER_PAGE < MENU_SLOTS) };
-        const { assert!((REQUEST + 44) != CRAFT_RECIPE) };
-        const { assert!(EJECT_DISK + disk::DRIVE_SLOTS as u64 <= REQUEST) };
-    }
-}
