@@ -16,6 +16,7 @@ mod automation_catalogue;
 mod back_key;
 mod bamboo_mats;
 mod bookshelves;
+mod bottled_cloud;
 mod catalog_items;
 mod celebratory_lamps;
 mod chains_connect_blocks;
@@ -428,6 +429,7 @@ impl Mod for Quark {
         renewable_spore_blossoms::require()?;
         endermosh::require()?;
         ambient_discs::require()?;
+        bottled_cloud::require(content, physics)?;
         abacus::require()?;
         auto_walk::require()?;
         double_doors::require(content)?;
@@ -531,7 +533,19 @@ impl Mod for Quark {
         spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        bottled_cloud::register(content, physics, registry)?;
         ancient_fruit::register(registry)?;
+        if bottled_cloud::active() || ancient_fruit::active() {
+            moddedmc_api::interaction::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .on_item_use_stages(registry, |context, ticks| {
+                    if bottled_cloud::is_item(context.item) {
+                        bottled_cloud::place(context)
+                    } else {
+                        ancient_fruit::finish_fruit(context, ticks)
+                    }
+                })?;
+        }
         oddities::register(content, physics, registry)?;
         oddities::tiny_potato::register(content, physics, registry)?;
         oddities::totem::register(registry)?;
@@ -554,6 +568,8 @@ impl Mod for Quark {
             .on_use_block(registry, |event| {
                 if let Some(result) = metal_buttons::use_block(event) {
                     result
+                } else if bottled_cloud::is_cloud(event.state) {
+                    bottled_cloud::use_block(event)
                 } else if oddities::pipe_routing::runtime::is_pipe(event.state) {
                     oddities::pipe_routing::runtime::use_block(event)
                 } else {
@@ -570,7 +586,27 @@ impl Mod for Quark {
         chute::register(content, physics, registry)?;
         oddities::tiny_potato::register_item_input(registry)?;
         automation_catalogue::register(content, physics, registry)?;
-        ender_watcher::register(content, registry)?;
+        ender_watcher::register(registry)?;
+        let mut active_blocks = Vec::new();
+        if ender_watcher::active() {
+            active_blocks.push(ender_watcher::ID);
+        }
+        if bottled_cloud::active() {
+            active_blocks.push(bottled_cloud::BLOCK);
+        }
+        if !active_blocks.is_empty() {
+            content.on_active_entity_tick_end(
+                registry,
+                &active_blocks,
+                |world, _, pos, state, incarnation| {
+                    if bottled_cloud::is_cloud(state) {
+                        bottled_cloud::tick(world, pos, state, incarnation);
+                    } else {
+                        ender_watcher::tick(world, pos, state);
+                    }
+                },
+            )?;
+        }
         gravisand::register(content, registry)?;
         redstone_randomizer::register_redstone(registry)?;
         mob_catalogue::register(registry)?;

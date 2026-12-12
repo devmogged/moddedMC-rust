@@ -1,0 +1,128 @@
+# Release CloudBlock.useItemOn: native state selection and fillBottle(player, 0).
+# Requires the native placement-state selection and staged cell settlement platform.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 138 minecraft:stone
+cmd fill 128 150 128 137 154 138 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 130.5 150 130.5
+await 10 \[bot\] teleported to
+cmd tick freeze
+cmd clear tester
+# Face-dependent native block state; replacement scans bottles from slot zero,
+# even when the selected slot is after an available bottle.
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+cmd item replace entity tester hotbar.5 with minecraft:glass_bottle 3
+cmd item replace entity tester hotbar.6 with minecraft:oak_log 2
+bot hotbar 6
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 west main 0.0 0.5 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:oak_log[axis=x]
+await-cmd 10 ^Test passed$ && execute if block 131 150 132 minecraft:air
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:6b}].count
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 following entity data: 3$ && data get entity tester Inventory[{Slot:5b}].count
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+# Survival with no glass bottle: replacement succeeds and only consumes the block.
+cmd clear tester
+cmd item replace entity tester hotbar.6 with minecraft:stone 2
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:stone
+await-cmd 10 Found 1 matching item && clear tester minecraft:stone 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+# Offhand replacement supports a native entity with its default image.
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+cmd item replace entity tester weapon.offhand with minecraft:barrel 2
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 up off 0.5 1.0 0.5
+await-cmd 10 following block data: "minecraft:barrel"$ && data get block 132 150 132 id
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+# An unsupported torch cannot survive at the cloud; both items remain exact.
+cmd item replace entity tester hotbar.6 with minecraft:torch 2
+cmd setblock 132 152 132 quark:cloud{liveTime:200}
+bot use 132 152 132 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 152 132 quark:cloud
+await-cmd 10 following block data: 200$ && data get block 132 152 132 liveTime
+await-cmd 10 Found 2 matching item && clear tester minecraft:torch 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+# Creative places the block without shrinking it or filling a bottle.
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.6 with minecraft:stone 2
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:stone
+await-cmd 10 Found 2 matching item && clear tester minecraft:stone 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+# Quark 4.1-490 uses the actual click height and replaces the clicked cell.
+cmd item replace entity tester hotbar.6 with minecraft:oak_slab
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 west main 0.0 0.875 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:oak_slab[type=top] if block 131 150 132 minecraft:air
+await-cmd 10 Found 1 matching item && clear tester minecraft:oak_slab 0
+# The additional canonical default native entity replay path is exercised
+# with a chest and furnace, then normal inventory writes and restart.
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+cmd item replace entity tester hotbar.6 with minecraft:chest
+cmd setblock 131 150 132 quark:cloud
+bot use 131 150 132 up main 0.5 1.0 0.5
+await-cmd 10 following block data: "minecraft:chest"$ && data get block 131 150 132 id
+await-cmd 10 No items were found && clear tester minecraft:chest 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+cmd item replace entity tester hotbar.6 with minecraft:furnace
+cmd setblock 132 150 131 quark:cloud
+bot use 132 150 131 up main 0.5 1.0 0.5
+await-cmd 10 following block data: "minecraft:furnace"$ && data get block 132 150 131 id
+await-cmd 10 No items were found && clear tester minecraft:furnace 0
+await-cmd 10 No items were found && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 2 matching item && clear tester quark:bottled_cloud 0
+cmd item replace block 131 150 132 container.0 with minecraft:diamond 3
+cmd item replace block 132 150 131 container.0 with minecraft:iron_ore 4
+await-cmd 10 following block data: 3$ && data get block 131 150 132 Items[0].count
+await-cmd 10 following block data: 4$ && data get block 132 150 131 Items[0].count
+# A full inventory leaves both input stacks nonempty: exactly one cloud drop.
+cmd gamemode survival tester
+cmd clear tester
+cmd give tester minecraft:cobblestone 2304
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+cmd item replace entity tester hotbar.6 with minecraft:stone 2
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:stone
+await-cmd 10 Found 1 matching item && clear tester minecraft:stone 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 2176 matching item && clear tester minecraft:cobblestone 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 150 130 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
+cmd save-all flush
+bot quit
+stop
+start
+cmd tick freeze
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 minecraft:stone
+await-cmd 10 following block data: "minecraft:chest"$ && data get block 131 150 132 id
+await-cmd 10 following block data: 3$ && data get block 131 150 132 Items[0].count
+await-cmd 10 following block data: "minecraft:furnace"$ && data get block 132 150 131 id
+await-cmd 10 following block data: 4$ && data get block 132 150 131 Items[0].count
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Found 1 matching item && clear tester minecraft:stone 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 No items were found && clear tester quark:bottled_cloud 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 130 150 130 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"quark:bottled_cloud",count:1}}]
+bot quit
+reject (?i)panicked|trapped
+stop

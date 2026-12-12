@@ -1,0 +1,69 @@
+# Two connected players click the same cloud before the observer checks the
+# result. Only one exact inventory may receive the cloud; the losing player
+# keeps their bottle, and neither may create a drop or a second cloud.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 138 minecraft:stone
+cmd fill 128 150 128 137 154 138 minecraft:air
+botstart alice
+await 30 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 130.5 150 130.5
+await 10 \[bot\] teleported to
+cmd clear alice
+cmd item replace entity alice hotbar.0 with minecraft:glass_bottle 1
+bot hotbar 0
+botstart bob
+await 30 \[bot\] joined as bob
+cmd gamemode survival bob
+cmd tp bob 133.5 150 130.5
+await 10 \[bot\] teleported to
+cmd clear bob
+cmd item replace entity bob hotbar.0 with minecraft:glass_bottle 1
+bot hotbar 0
+cmd tick freeze
+cmd setblock 132 150 132 quark:cloud{liveTime:200}
+botselect alice
+bot use 132 150 132 up main 0.5 1.0 0.5
+botselect bob
+bot use 132 150 132 up main 0.5 1.0 0.5
+bot cmd say CLOUD_RACE_BOB_ACK
+await 15 executed command /say CLOUD_RACE_BOB_ACK
+botselect alice
+bot cmd say CLOUD_RACE_ALICE_ACK
+await 15 executed command /say CLOUD_RACE_ALICE_ACK
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[nbt={Inventory:[{Slot:0b,id:"quark:bottled_cloud",count:1}]}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[nbt={Inventory:[{Slot:0b,id:"minecraft:glass_bottle",count:1}]}]
+await-cmd 10 ^Test passed$ && execute unless entity @a[nbt={Inventory:[{id:"quark:bottled_cloud"},{id:"minecraft:glass_bottle"}]}]
+await-cmd 10 ^Test passed$ && execute positioned 132 150 132 unless entity @e[type=minecraft:item,distance=..8]
+cmd save-all flush
+await 60 Saved the game
+botselect bob
+bot quit
+botselect alice
+bot quit
+stop
+
+start
+cmd tick freeze
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 minecraft:air
+botstart alice
+await 30 \[bot\] joined as alice
+botstart bob
+await 30 \[bot\] joined as bob
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[nbt={Inventory:[{Slot:0b,id:"quark:bottled_cloud",count:1}]}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[nbt={Inventory:[{Slot:0b,id:"minecraft:glass_bottle",count:1}]}]
+await-cmd 10 ^Test passed$ && execute unless entity @a[nbt={Inventory:[{id:"quark:bottled_cloud"},{id:"minecraft:glass_bottle"}]}]
+await-cmd 10 ^Test passed$ && execute positioned 132 150 132 unless entity @e[type=minecraft:item,distance=..8]
+botselect bob
+bot quit
+botselect alice
+bot quit
+reject (?i)panicked|trapped
+stop
