@@ -15,7 +15,7 @@ use moddedmc_api::{
 };
 
 use super::{Trough, read};
-use crate::{chorus_generation::JavaRandom, item_id};
+use crate::{item_id, world_generation::JavaRandom};
 
 const GIVE_UP: u64 = 400;
 const LOVE_TICKS: i32 = 600;

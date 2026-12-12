@@ -1117,7 +1117,7 @@ fn register_wood_planks(
     Ok(())
 }
 
-struct NewStoneOptions {
+pub(crate) struct NewStoneOptions {
     enabled: bool,
     enable_limestone: bool,
     enable_jasper: bool,
@@ -1127,7 +1127,7 @@ struct NewStoneOptions {
 }
 
 impl NewStoneOptions {
-    fn allows(&self, name: &str) -> bool {
+    pub(crate) fn allows(&self, name: &str) -> bool {
         match name {
             "Limestone" => self.enabled && self.enable_limestone,
             "Jasper" => self.enabled && self.enable_jasper,
@@ -1138,7 +1138,7 @@ impl NewStoneOptions {
     }
 }
 
-fn new_stone_options() -> NewStoneOptions {
+pub(crate) fn new_stone_options() -> NewStoneOptions {
     let [
         enabled,
         enable_limestone,

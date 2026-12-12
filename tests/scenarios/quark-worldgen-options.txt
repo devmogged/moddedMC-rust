@@ -1,0 +1,23 @@
+# -Seed 12345. Same natural samples as the two enabled scenarios.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-thatch/disabled.json quark/big-stone-clusters.json
+config-file ../fixtures/quark-world/no-underground-style.json quark/permafrost.json
+config-file ../fixtures/quark-world/no-underground-style.json quark/corundum.json
+config-file ../fixtures/quark-world/no-blaze-lantern.json quark/compressed-blocks.json
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -17 -15
+cmd forceload add 135 -124
+cmd forceload add 625 -260
+cmd execute in minecraft:the_end run forceload add 1775 1760
+cmd execute in minecraft:the_nether run forceload add -2 -1
+await-cmd 45 ^Test passed && execute if loaded -17 35 -15 if loaded 135 116 -124 if loaded 625 26 -260
+await-cmd 45 ^Test passed && execute in minecraft:the_end if loaded 1775 60 1760
+await-cmd 45 ^Test passed && execute in minecraft:the_nether if loaded -2 52 -1
+await-cmd 6 ^Test passed && execute unless block -17 35 -15 quark:limestone unless block 135 116 -124 quark:permafrost unless block 625 26 -260 quark:blue_corundum
+await-cmd 6 ^Test passed && execute in minecraft:the_end if block 1775 60 1760 minecraft:air
+await-cmd 6 ^Test passed && execute in minecraft:the_nether if block -2 52 -1 minecraft:glowstone if block -2 51 -1 minecraft:spawner if block -2 50 -1 minecraft:chest
+reject (?i)panicked|trapped|invalid compressed-blocks
+stop

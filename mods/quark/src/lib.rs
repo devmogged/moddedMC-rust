@@ -52,6 +52,7 @@ mod metal_buttons;
 mod mixed_exclusion;
 mod mob_catalogue;
 mod monster_box;
+mod nether_spikes;
 mod obsidian_plate;
 mod oddities;
 mod paper_decor;
@@ -69,6 +70,7 @@ mod simple_harvest;
 mod slabs_to_blocks;
 mod spawner_replacer;
 mod spiral_spires;
+mod stone_clusters;
 mod stone_palette;
 mod thatch_landing;
 mod torch_arrow;
@@ -87,6 +89,7 @@ mod wood_hinges;
 mod wood_logs;
 mod wood_signs;
 mod wooden_posts;
+mod world_generation;
 mod world_vegetation;
 
 use moddedmc_api::{
@@ -539,6 +542,8 @@ impl Mod for Quark {
         chorus_behavior::require(content)?;
         chorus_generation::require()?;
         spiral_spires::require()?;
+        stone_clusters::require()?;
+        nether_spikes::require()?;
         monster_box::require(content)?;
         wood_signs::require(content)?;
         cut_vine::require(content)?;
@@ -776,6 +781,8 @@ impl Mod for Quark {
             })?;
         chorus_generation::register(registry)?;
         spiral_spires::register(registry)?;
+        stone_clusters::register(registry)?;
+        nether_spikes::register(registry)?;
         monster_box::register(registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;

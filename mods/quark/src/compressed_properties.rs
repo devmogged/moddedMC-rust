@@ -7,6 +7,8 @@ use moddedmc_api::{
 
 #[derive(Debug, PartialEq, Eq)]
 struct Config {
+    enabled: bool,
+    blaze_lantern: bool,
     burns_forever: bool,
     charcoal_fuel: u16,
     blaze_fuel: u16,
@@ -16,6 +18,8 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            enabled: true,
+            blaze_lantern: true,
             burns_forever: true,
             charcoal_fuel: 16_000,
             blaze_fuel: 24_000,
@@ -31,6 +35,8 @@ impl Config {
         for (key, value) in value.as_object()? {
             let ticks = || u16::try_from(value.as_u64()?).ok();
             match key.as_str() {
+                "enabled" => config.enabled = value.as_bool()?,
+                "enableBlazeLantern" => config.blaze_lantern = value.as_bool()?,
                 "burnsForever" => config.burns_forever = value.as_bool()?,
                 "charcoalBlockFuelTime" => config.charcoal_fuel = ticks()?,
                 "blazeLanternFuelTime" => config.blaze_fuel = ticks()?,
@@ -63,12 +69,17 @@ impl Config {
 
 static CONFIG: OnceLock<Config> = OnceLock::new();
 
+pub(crate) fn blaze_lantern_enabled() -> bool {
+    let config = CONFIG.get_or_init(Config::load);
+    config.enabled && config.blaze_lantern
+}
+
 pub fn require() -> Result<(), InterfaceUnavailable> {
     block_fire::require()?;
     block_light::require()?;
     items::require_block_defaults()?;
     items::require_compostability()?;
-    let _ = CONFIG.set(Config::load());
+    CONFIG.get_or_init(Config::load);
     Ok(())
 }
 

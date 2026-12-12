@@ -22,7 +22,7 @@ pub(crate) const COLORS: [(&str, &str, u32, &str); 9] = [
     ("black", "Black", 0x000000, "color_black"),
 ];
 
-const FACES: [(&str, i16, i16, [i32; 3]); 6] = [
+pub(crate) const FACES: [(&str, i16, i16, [i32; 3]); 6] = [
     ("down", 180, 0, [0, -1, 0]),
     ("up", 0, 0, [0, 1, 0]),
     ("north", 90, 0, [0, 0, -1]),

@@ -1,7 +1,7 @@
 //! Quark 4.1-489 PipeBlockEntity connection and target-face rules.
 //! World inspection and item transactions are deliberately supplied by the caller.
 
-use crate::chorus_generation::JavaRandom;
+use crate::world_generation::JavaRandom;
 use fastnbt::Value;
 use std::collections::HashMap;
 

@@ -19,7 +19,7 @@ use moddedmc_api::{
 use crate::{CONTENT, item_id};
 
 mod generation;
-pub(crate) use generation::{TAG, generate, register};
+pub(crate) use generation::{generate, generates_in, handles, register};
 
 pub(crate) const ID: &str = "quark:monster_box";
 const SPAWNS: &str = "quark:misc/monster_box_spawns";
@@ -63,15 +63,8 @@ impl Config {
                 .and_then(|v| i32::try_from(v).ok())
                 .unwrap_or(default)
         };
-        let dimensions = json["dimensions"]["dimensions"]
-            .as_array()
-            .or_else(|| json["dimensions"].as_array())
-            .map(|ids| {
-                ids.iter()
-                    .filter_map(|id| id.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_else(|| vec![String::from("minecraft:overworld")]);
+        let dimensions =
+            crate::world_generation::dimensions(&json["dimensions"], "minecraft:overworld");
         Self {
             range_sq: json["activationRange"].as_f64().unwrap_or(2.5).powi(2),
             min_mobs: int("minMobCount", 5).clamp(0, 256),
