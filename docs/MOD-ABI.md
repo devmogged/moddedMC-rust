@@ -215,6 +215,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1) | v1 | `subscribe` |
+| [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
 | [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
@@ -2402,6 +2403,15 @@ spawn override. For this callback, `SpawnDefinition.biomes` holds a structure ID
 or tag expression. Within matching pieces, the new entries join the vanilla
 structure pool for that category, or create one if the structure has none.
 Use `StructureMobs::require_natural_spawns` to require the appended callback.
+
+## Living falls (`moddedmc:living_falls` v1)
+
+`mobs::require_living_falls()?.register(registry, callback)` adjusts the distance
+and vertical velocity used at the start of living fall damage, before immunity
+and passenger propagation. The callback receives the namespaced mod mob id or
+vanilla carrier id and a `LivingFall` by value. Return the input to leave a fall
+unchanged. Adjustments run in registration order. The host ignores a result
+with nonfinite values or a negative distance. Horizontal motion is preserved.
 
 ## Dragon fight drops (`moddedmc:dragon_fight_drops` v1)
 

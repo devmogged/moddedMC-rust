@@ -592,6 +592,42 @@ impl MobPresentation {
     }
 }
 
+pub use abi::LivingFall;
+pub type FallAdjustment = fn(&str, LivingFall) -> LivingFall;
+static FALL_ADJUSTMENT: OnceLock<FallAdjustment> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+pub struct LivingFalls(&'static abi::LivingFallsV1);
+
+pub fn require_living_falls() -> Result<LivingFalls, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v1 table.
+    unsafe { crate::require_interface(abi::LIVING_FALLS, 1) }.map(LivingFalls)
+}
+
+unsafe extern "C" fn adjust_fall(kind: abi::Str, fall: LivingFall) -> LivingFall {
+    guard("living fall", fall, || {
+        FALL_ADJUSTMENT.get().map_or(fall, |callback| {
+            // SAFETY: the host lends the entity id for this call.
+            unsafe { callback(kind.str(), fall) }
+        })
+    })
+}
+
+impl LivingFalls {
+    /// Adjust fall distance and vertical velocity before living fall damage.
+    pub fn register(
+        self,
+        registry: &mut Registry<'_>,
+        callback: FallAdjustment,
+    ) -> Result<(), RegistrationError> {
+        FALL_ADJUSTMENT
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the registration is live and the trampoline is static.
+        RegistrationError::from_code(unsafe { (self.0.register)(registry.reg, adjust_fall) })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct DragonFightDrops(&'static abi::DragonFightDropsV1);
 

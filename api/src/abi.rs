@@ -7412,6 +7412,35 @@ pub type SpawnCheckFn = unsafe extern "C" fn(world: WorldRef, check: *const Spaw
 /// Size of the mobs table before `on_death` was appended.
 pub const MOBS_V1_BASE_SIZE: usize = std::mem::offset_of!(MobsV1, on_death);
 
+pub const LIVING_FALLS: &str = "moddedmc:living_falls";
+
+/// Living fall distance and vertical speed before damage.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct LivingFall {
+    pub distance: f64,
+    pub velocity_y: f64,
+}
+
+pub type LivingFallFn = unsafe extern "C" fn(Str, LivingFall) -> LivingFall;
+
+/// Adjust living falls before damage and passenger propagation.
+#[repr(C)]
+pub struct LivingFallsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, LivingFallFn) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(LivingFallsV1, size) == 0);
+    assert!(std::mem::offset_of!(LivingFallsV1, register) == word);
+    assert!(size_of::<LivingFallsV1>() == 2 * word);
+    assert!(std::mem::offset_of!(LivingFall, distance) == 0);
+    assert!(std::mem::offset_of!(LivingFall, velocity_y) == 8);
+    assert!(size_of::<LivingFall>() == 16);
+};
+
 pub const DRAGON_FIGHT_DROPS: &str = "moddedmc:dragon_fight_drops";
 
 /// Register item drops at a specific death tick of a managed End dragon.
