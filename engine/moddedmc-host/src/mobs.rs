@@ -498,6 +498,24 @@ unsafe extern "C" fn feed_breeding(
     }
 }
 
+pub static JUVENILE_RETENTION: abi::JuvenileRetentionV1 = abi::JuvenileRetentionV1 {
+    size: size_of::<abi::JuvenileRetentionV1>(),
+    enable: enable_juvenile_retention,
+    retain: retain_juvenile,
+};
+
+const unsafe extern "C" fn enable_juvenile_retention(reg: Reg) {
+    // SAFETY: the mod owns this live registration.
+    unsafe { native::staging(reg) }.juvenile_retention = true;
+}
+
+unsafe extern "C" fn retain_juvenile(raw: EntityRef, apply: bool) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    unsafe { entity(raw) }
+        .and_then(EntityBase::get_mob)
+        .is_some_and(|mob| pumpkin_core::entity::ageable::retain_juvenile(mob, apply))
+}
+
 unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
     if out.is_null() {
         return false;

@@ -403,6 +403,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOBS, 1) => ptr::from_ref(&crate::mobs::MOBS).cast(),
         (abi::FISH_BUCKETS, 1) => ptr::from_ref(&crate::content::FISH_BUCKETS).cast(),
         (abi::SPAWN_EGGS, 1) => ptr::from_ref(&crate::content::SPAWN_EGGS).cast(),
+        (abi::JUVENILE_RETENTION, 1) => ptr::from_ref(&crate::mobs::JUVENILE_RETENTION).cast(),
         (abi::PIG_LITTERS, 1) => ptr::from_ref(&crate::mob_ai::PIG_LITTERS).cast(),
         (abi::ARMOR_STANDS, 1) => ptr::from_ref(&crate::mob_ai::ARMOR_STANDS).cast(),
         (abi::EQUINE_SWIMMING, 1) => ptr::from_ref(&crate::mob_ai::EQUINE_SWIMMING).cast(),

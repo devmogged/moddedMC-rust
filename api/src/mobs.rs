@@ -593,6 +593,33 @@ impl MobPresentation {
 }
 
 #[derive(Clone, Copy)]
+pub struct JuvenileRetention(&'static abi::JuvenileRetentionV1);
+
+pub fn require_juvenile_retention() -> Result<JuvenileRetention, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v1 table.
+    unsafe { crate::require_interface(abi::JUVENILE_RETENTION, 1) }.map(JuvenileRetention)
+}
+
+impl JuvenileRetention {
+    pub fn enable(self, registry: &mut Registry<'_>) {
+        // SAFETY: the registration is live for the call.
+        unsafe { (self.0.enable)(registry.reg) }
+    }
+
+    /// True for an unmarked ageable baby or tadpole.
+    pub fn eligible(self, entity: Entity<'_>) -> bool {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.retain)(entity.raw(), false) }
+    }
+
+    /// Apply the persistent marker once, rechecking eligibility.
+    pub fn retain(self, entity: Entity<'_>) -> bool {
+        // SAFETY: the entity is borrowed for the call.
+        unsafe { (self.0.retain)(entity.raw(), true) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct PigLitters(&'static abi::PigLittersV1);
 
 pub fn require_pig_litters() -> Result<PigLitters, InterfaceUnavailable> {
