@@ -9618,7 +9618,11 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             content_doors::finish_close(world, pos, state);
         }
         for (owner, callback) in &runtime.ticks {
-            let events = events.get(owner).map_or(&[][..], Vec::as_slice);
+            let events = if events.is_empty() {
+                &[][..]
+            } else {
+                events.get(owner).map_or(&[][..], Vec::as_slice)
+            };
             let raw = ptr::from_ref(world.as_ref()).cast();
             TICK_WORLD.with(|current| current.set(raw));
             TICK_OWNER.with(|current| current.set(Some(*owner)));
@@ -10023,14 +10027,17 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         return;
     }
     let Some((blocks, rotation, animations, static_offsets, mut displays)) = ({
-        lock(&WORLDS).get_mut(&world.uuid).map(|w| {
-            (
+        lock(&WORLDS).get_mut(&world.uuid).and_then(|w| {
+            if w.overlay_blocks.is_empty() && w.displays.is_empty() {
+                return None;
+            }
+            Some((
                 w.overlay_blocks.clone(),
                 w.rotation.clone(),
                 w.animations.clone(),
                 Arc::clone(&w.static_offsets),
                 std::mem::take(&mut w.displays),
-            )
+            ))
         })
     }) else {
         return;
