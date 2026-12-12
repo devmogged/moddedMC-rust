@@ -60,15 +60,17 @@ pub(super) fn key(
     use fmt::Write as _;
     let mut digest = DigestWriter(Sha256::new());
     digest.0.update(MAGIC);
-    // The full pack has about 244k states, so entries are hashed in parallel.
-    let entries: Vec<[u8; 32]> = blocks
-        .par_iter()
-        .map(debug_digest)
-        .chain(items.par_iter().map(debug_digest))
-        .chain(fluids.par_iter().map(debug_digest))
-        .collect();
+    // The full pack has about 244k states, so chunks are hashed in parallel into a reusable buffer
+    // to avoid per-token Sha256::update overhead inside fmt::Debug.
+    let block_chunks = debug_chunk_digests(blocks);
+    let item_chunks = debug_chunk_digests(items);
+    let fluid_chunks = debug_chunk_digests(fluids);
     let _ = writeln!(digest, "{} {} {}", blocks.len(), items.len(), fluids.len());
-    for entry in &entries {
+    for entry in block_chunks
+        .iter()
+        .chain(&item_chunks)
+        .chain(&fluid_chunks)
+    {
         digest.0.update(entry);
     }
     if let Ok(exe) = std::env::current_exe() {
@@ -123,11 +125,24 @@ pub(super) fn key(
     hex(&digest.0.finalize())
 }
 
-fn debug_digest(value: &impl fmt::Debug) -> [u8; 32] {
+fn debug_chunk_digests<T: fmt::Debug + Sync>(values: &[T]) -> Vec<[u8; 32]> {
     use fmt::Write as _;
-    let mut digest = DigestWriter(Sha256::new());
-    let _ = write!(digest, "{value:?}");
-    digest.0.finalize().into()
+    values
+        .par_chunks(32)
+        .map_init(
+            || String::with_capacity(4096),
+            |buf, chunk| {
+                let mut sha = Sha256::new();
+                for value in chunk {
+                    buf.clear();
+                    let _ = write!(buf, "{value:?}");
+                    sha.update((buf.len() as u64).to_le_bytes());
+                    sha.update(buf.as_bytes());
+                }
+                sha.finalize().into()
+            },
+        )
+        .collect()
 }
 
 fn identity(digest: &mut DigestWriter, path: &Path) {
