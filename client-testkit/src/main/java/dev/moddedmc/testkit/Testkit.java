@@ -55,7 +55,7 @@ public final class Testkit implements FabricClientGameTest {
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_item_context", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -838,6 +838,27 @@ public final class Testkit implements FabricClientGameTest {
 
     private static int displayRadius(JsonObject args) {
         return args.has("display_radius") ? Wire.integer(args, "display_radius", 1, 8) : 0;
+    }
+
+    private JsonObject assertBreakStage(Wire.Request r) {
+        requireConnected();
+        var args = r.args();
+        BlockPos pos = BlockPos.containing(position(args));
+        int min = Wire.integer(args, "stage", -1, 9);
+        int max = args.has("max_stage") ? Wire.integer(args, "max_stage", min, 9) : min;
+        while (true) {
+            checkActive(r);
+            int stage = ctx.computeOnClient(mc -> {
+                if (!mc.level.hasChunkAt(pos)) throw blocked("PREREQUISITE", "Chunk not loaded");
+                var entries = mc.level.destructionProgress().get(pos.asLong());
+                return entries == null || entries.isEmpty() ? -1 : entries.last().getProgress();
+            });
+            if (stage >= min && stage <= max) return Wire.object("stage", stage);
+            if (System.nanoTime() >= r.deadline()) {
+                throw fail("ASSERTION", "Expected break stage " + min + ".." + max + " at " + pos + ", observed " + stage);
+            }
+            tick();
+        }
     }
 
     private JsonObject assertItemDisplays(JsonObject a) {
@@ -1956,6 +1977,7 @@ public final class Testkit implements FabricClientGameTest {
             case "screenshot" -> screenshot(r);
             case "assert_screenshot_pixels" -> assertScreenshotPixels(r);
             case "assert_model" -> model(a);
+            case "assert_break_stage" -> assertBreakStage(r);
             case "assert_item_displays" -> assertItemDisplays(a);
             case "assert_world_text" -> assertWorldText(r);
             case "assert_item_display_interpolation" -> assertItemDisplayInterpolation(r);
