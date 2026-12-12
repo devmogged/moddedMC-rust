@@ -551,6 +551,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ENCHANTMENTS, 1) => ptr::from_ref(&crate::enchantments::ENCHANTMENTS).cast(),
         (abi::BLOCK_DISPLAYS, 1) => ptr::from_ref(&crate::block_displays::BLOCK_DISPLAYS).cast(),
         (abi::INTERACTION, 1) => ptr::from_ref(&crate::interaction::INTERACTION).cast(),
+        (abi::PLAYER_SWING, 1) => ptr::from_ref(&crate::interaction::PLAYER_SWING).cast(),
         (abi::STACK_DATA_CAPACITY, 1) => {
             static STACK_DATA_CAPACITY: abi::StackDataCapacityV1 = abi::StackDataCapacityV1 {
                 size: size_of::<abi::StackDataCapacityV1>(),

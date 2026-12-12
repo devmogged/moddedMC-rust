@@ -9853,6 +9853,22 @@ pub struct ServicesV1 {
         unsafe extern "C" fn(reg: Reg, name: Str, version: u32, table: *const c_void) -> i32,
 }
 
+pub const PLAYER_SWING: &str = "moddedmc:player_swing";
+
+/// Native main-hand or off-hand animation for a borrowed player.
+#[repr(C)]
+pub struct PlayerSwingV1 {
+    pub size: usize,
+    pub swing: unsafe extern "C" fn(PlayerRef, bool) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(PlayerSwingV1, size) == 0);
+    assert!(std::mem::offset_of!(PlayerSwingV1, swing) == word);
+    assert!(std::mem::size_of::<PlayerSwingV1>() == 2 * word);
+};
+
 /// Semantic client key actions, independent of any particular mod.
 pub const PLAYER_ACTIONS: &str = "moddedmc:player_actions";
 pub const ACTION_PRESSED: u8 = 1;
