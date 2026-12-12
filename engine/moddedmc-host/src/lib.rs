@@ -17,6 +17,7 @@ mod beam_wires;
 mod block_displays;
 mod block_entity_presentation;
 mod block_output;
+mod block_state_properties;
 mod block_tooltips;
 mod boat_physics;
 mod brewing;

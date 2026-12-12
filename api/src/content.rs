@@ -2,6 +2,7 @@
 
 pub mod loaded_worlds;
 pub mod placement;
+pub mod state_properties;
 
 use std::{ffi::c_void, marker::PhantomData, sync::OnceLock};
 
