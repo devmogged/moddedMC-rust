@@ -2,5 +2,7 @@
   "key.category.moddedmc.actions.quark": "Quark",
   "quark.keybind.back": "Back",
   "quark.keybind.autorun": "Walk Automatically",
-  "quark.misc.autowalking": "Auto-Walking"
+  "quark.misc.autowalking": "Auto-Walking",
+  "advancements.quark.get_bottled_cloud.title": "Cloud Storage",
+  "advancements.quark.get_bottled_cloud.description": "Put a Cloud in a Bottle"
 }

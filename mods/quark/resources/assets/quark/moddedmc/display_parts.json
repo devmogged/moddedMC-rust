@@ -1,5 +1,6 @@
 {
   "pipe_flare": "quark:block/pipe_flare",
+  "cloud": "quark:extra/cloud",
   "totem_of_holding": "quark:extra/totem_of_holding",
   "tiny_potato_name_label": "quark:block/tiny_potato_carrier",
   "tiny_potato/acetater": "quark:tiny_potato/acetater",

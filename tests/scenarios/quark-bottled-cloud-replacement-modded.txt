@@ -1,0 +1,50 @@
+# CloudBlock accepts modded BlockItems as well as vanilla ones; state selection
+# must dispatch the registered placement callback, without placing in the neighbor.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 137 149 138 minecraft:stone
+cmd fill 128 150 128 137 154 138 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 130.5 150 130.5
+await 10 \[bot\] teleported to
+cmd tick freeze
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:glass_bottle 2
+cmd item replace entity tester hotbar.6 with quark:thatch 2
+bot hotbar 6
+cmd setblock 132 150 132 quark:cloud
+bot use 132 150 132 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 132 quark:thatch if block 132 151 132 minecraft:air
+await-cmd 10 Found 1 matching item && clear tester quark:thatch 0
+await-cmd 10 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 1 matching item && clear tester quark:bottled_cloud 0
+cmd item replace entity tester hotbar.6 with quark:ancient_log 2
+cmd setblock 132 150 131 quark:cloud
+bot use 132 150 131 west main 0.0 0.5 0.5
+await-cmd 10 ^Test passed$ && execute if block 132 150 131 quark:ancient_log[axis=x] if block 131 150 131 minecraft:air
+await-cmd 10 Found 1 matching item && clear tester quark:ancient_log 0
+await-cmd 10 No items were found && clear tester minecraft:glass_bottle 0
+await-cmd 10 Found 2 matching item && clear tester quark:bottled_cloud 0
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd tick freeze
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 quark:thatch if block 132 150 131 quark:ancient_log[axis=x]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 Found 1 matching item && clear tester quark:ancient_log 0
+await-cmd 10 Found 2 matching item && clear tester quark:bottled_cloud 0
+await-cmd 10 No items were found && clear tester minecraft:glass_bottle 0
+bot quit
+reject (?i)panicked|trapped
+stop
