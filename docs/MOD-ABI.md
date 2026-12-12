@@ -131,6 +131,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
+| [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1 | `place_player` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
@@ -1308,6 +1309,27 @@ for the same block. No result rejects the placement. Native Java placement
 authorizes both cells, checks their loaded preimages and the original placing
 hand, then commits the pair and its one-item debit. Other placement paths
 decline a registered pair until they can provide the same participants.
+
+### Explicit admitted cell placement (`moddedmc:admitted_cell_placement`)
+
+Require `multi_entity_cas::require_admitted_placement()` (v1) when a mod
+selects an explicit placement plan, for example restoring a carried storage
+group. `AdmittedCellPlacement::place` accepts 1-41 exact physical slot edits,
+1-8 distinct loaded cells and an optional exact persisted archive edit, using
+the same preimages and replacement images as journaled multi-cell placement.
+Each cell must initially be replaceable and have no block entity. The caller
+chooses the destinations and owns item accounting and additional gameplay
+conditions. The host checks native build permissions, spawn protection,
+protected states, build bounds and world border for every destination.
+
+The nonzero `collision_mask` selects which cells need native placement
+obstruction checks. Bit i corresponds to cell i in the plan. Bits outside
+the plan are invalid. This supports both groups that check every cell and
+groups whose original placement only checks their primary cell. The host
+holds the relevant native entity-position checkpoints and world-border
+guard through the exact cell, slot and archive journal decision. A stale,
+invalid, obstructed or contended plan returns false without committing.
+Existing `multi_entity_cas` v2 placement retains its behavior. See `tests/scenarios/host-admitted-cell-placement.txt`.
 
 The Rust SDK exposes them through `moddedmc_api::content`, `moddedmc_api::items`, `moddedmc_api::stacks`, `moddedmc_api::interaction`, `moddedmc_api::effects`, `moddedmc_api::mobs` and `moddedmc_api::mob_ai`. See `mods/create` for registration, placement, loading saved NBT and processing batches, and `mods/saints-dragons` for mob types.
 
