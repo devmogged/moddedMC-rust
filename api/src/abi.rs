@@ -7412,6 +7412,38 @@ pub type SpawnCheckFn = unsafe extern "C" fn(world: WorldRef, check: *const Spaw
 /// Size of the mobs table before `on_death` was appended.
 pub const MOBS_V1_BASE_SIZE: usize = std::mem::offset_of!(MobsV1, on_death);
 
+pub const PIG_LITTERS: &str = "moddedmc:pig_litters";
+
+/// Register inclusive litter and golden carrot bonus ranges for native pigs.
+#[repr(C)]
+pub struct PigLittersV1 {
+    pub size: usize,
+    pub set_litter: unsafe extern "C" fn(Reg, u32, u32, bool, u32, u32) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(PigLittersV1, size) == 0);
+    assert!(std::mem::offset_of!(PigLittersV1, set_litter) == word);
+    assert!(size_of::<PigLittersV1>() == 2 * word);
+};
+
+pub const ARMOR_STANDS: &str = "moddedmc:armor_stands";
+
+/// Set the initial arm flag on newly created armor stands.
+#[repr(C)]
+pub struct ArmorStandsV1 {
+    pub size: usize,
+    pub enable_arms: unsafe extern "C" fn(Reg),
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(ArmorStandsV1, size) == 0);
+    assert!(std::mem::offset_of!(ArmorStandsV1, enable_arms) == word);
+    assert!(size_of::<ArmorStandsV1>() == 2 * word);
+};
+
 pub const EQUINE_SWIMMING: &str = "moddedmc:equine_swimming";
 
 /// Register vertical movement for occupied equines in deep water.
