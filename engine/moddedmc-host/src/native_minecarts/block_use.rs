@@ -193,7 +193,7 @@ fn open_workbench(server: &Server, player: &Arc<Player>, target: &Arc<dyn Entity
                 },
             );
             HAS_WORKBENCHES.store(true, Ordering::Release);
-        }
+        };
         world.emit_game_event_with_context(
             GameEvent::ContainerOpen.name(),
             pos,

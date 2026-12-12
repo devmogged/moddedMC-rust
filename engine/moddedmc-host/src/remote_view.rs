@@ -116,7 +116,7 @@ unsafe extern "C" fn begin(pilot: EntityRef, target: EntityRef) -> bool {
         let mut leases = crate::lock(&LEASES);
         leases.insert(uuid, lease);
         HAS_LEASES.store(true, Ordering::Release);
-    }
+    };
     send(player, generation, target.entity_id);
     true
 }
