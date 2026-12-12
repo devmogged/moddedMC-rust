@@ -65,9 +65,14 @@ fn display(display: *const abi::BlockDisplay) -> Option<(Vector3<f64>, abi::Bloc
     valid.then(|| (Vector3::new(x, y, z), display))
 }
 
+struct DisplayState {
+    visual: Option<Arc<ItemDisplayEntity>>,
+    last_pose: abi::BlockDisplay,
+}
+
 struct TrackedDisplay {
     block: Arc<BlockDisplayEntity>,
-    visual: Mutex<Option<Arc<ItemDisplayEntity>>>,
+    state: Mutex<DisplayState>,
 }
 
 impl TrackedDisplay {
@@ -96,14 +101,36 @@ impl TrackedDisplay {
     }
 
     fn remove(&self, world: &World) {
-        let mut visual = lock(&self.visual);
+        let mut state = lock(&self.state);
         if !self.block.get_entity().removed.load(Ordering::Relaxed) {
             world.remove_entity(self.block.as_ref());
         }
-        if let Some(item) = visual.take() {
+        if let Some(item) = state.visual.take() {
             world.remove_entity(item.as_ref());
         }
     }
+}
+
+fn f32_arr_eq<const N: usize>(a: [f32; N], b: [f32; N]) -> bool {
+    a.iter()
+        .zip(b.iter())
+        .all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+fn f64_arr_eq<const N: usize>(a: [f64; N], b: [f64; N]) -> bool {
+    a.iter()
+        .zip(b.iter())
+        .all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+fn pose_eq(a: &abi::BlockDisplay, b: &abi::BlockDisplay) -> bool {
+    f64_arr_eq(a.position, b.position)
+        && f32_arr_eq(a.translation, b.translation)
+        && f32_arr_eq(a.rotation, b.rotation)
+        && f32_arr_eq(a.scale, b.scale)
+        && a.transform_interpolation == b.transform_interpolation
+        && a.position_interpolation == b.position_interpolation
+        && a.brightness == b.brightness
 }
 
 /// Send the interpolation start even when the current start delay is already zero.
@@ -117,6 +144,38 @@ fn apply(entity: &DisplayEntity, display: &abi::BlockDisplay) {
     entity.set_scale(Vector3::new(sx, sy, sz));
     entity.set_brightness(display.brightness);
     entity.restart_interpolation();
+}
+
+/// Apply only the display metadata fields that changed since `prev`.
+fn apply_diff(entity: &DisplayEntity, prev: &abi::BlockDisplay, next: &abi::BlockDisplay) {
+    if prev.position_interpolation != next.position_interpolation {
+        entity.set_teleport_duration(next.position_interpolation);
+    }
+    let mut transform_changed = false;
+    if prev.transform_interpolation != next.transform_interpolation {
+        entity.set_interpolation_duration(next.transform_interpolation);
+        transform_changed = true;
+    }
+    if !f32_arr_eq(prev.translation, next.translation) {
+        let [x, y, z] = next.translation;
+        entity.set_translation(Vector3::new(x, y, z));
+        transform_changed = true;
+    }
+    if !f32_arr_eq(prev.rotation, next.rotation) {
+        entity.set_left_rotation(next.rotation);
+        transform_changed = true;
+    }
+    if !f32_arr_eq(prev.scale, next.scale) {
+        let [sx, sy, sz] = next.scale;
+        entity.set_scale(Vector3::new(sx, sy, sz));
+        transform_changed = true;
+    }
+    if prev.brightness != next.brightness {
+        entity.set_brightness(next.brightness);
+    }
+    if transform_changed {
+        entity.restart_interpolation();
+    }
 }
 
 fn current_pose(entity: &DisplayEntity, position: Vector3<f64>) -> abi::BlockDisplay {
@@ -164,9 +223,12 @@ unsafe extern "C" fn spawn(raw: WorldRef, block: u32, shown: *const abi::BlockDi
     apply(&primary.display, &shown);
     let display = Arc::new(TrackedDisplay {
         block: primary.clone(),
-        visual: Mutex::new(None),
+        state: Mutex::new(DisplayState {
+            visual: None,
+            last_pose: shown,
+        }),
     });
-    display.draw(&world, block, &shown, &mut lock(&display.visual));
+    display.draw(&world, block, &shown, &mut lock(&display.state).visual);
     world.spawn_entity_non_save(primary);
     lock(&DISPLAYS).insert(id, display);
     id
@@ -184,24 +246,34 @@ unsafe extern "C" fn update(raw: WorldRef, id: i32, shown: *const abi::BlockDisp
     if !Arc::ptr_eq(&entity.block.get_entity().world.load(), &world) {
         return false;
     }
-    let mut visual = lock(&entity.visual);
+    let mut state = lock(&entity.state);
     if entity.block.display.entity.removed.load(Ordering::Relaxed) {
         return false;
     }
-    apply(&entity.block.display, &shown);
-    entity.block.get_entity().set_pos(position);
-    if let Some(item) = visual.as_ref() {
+    let prev = state.last_pose;
+    let same_pose = pose_eq(&prev, &shown);
+    let pos_changed = !f64_arr_eq(prev.position, shown.position);
+    if !same_pose {
+        apply_diff(&entity.block.display, &prev, &shown);
+        if pos_changed {
+            entity.block.get_entity().set_pos(position);
+        }
+    }
+    if let Some(item) = state.visual.as_ref() {
         if item.get_entity().removed.load(Ordering::Relaxed) {
             if let Some(block) =
                 BlockStateId::from_runtime_id(entity.block.get_block_state() as u32)
             {
-                entity.draw(&world, block, &shown, &mut visual);
+                entity.draw(&world, block, &shown, &mut state.visual);
             }
-        } else {
-            apply(&item.display, &shown);
-            item.get_entity().set_pos(position);
+        } else if !same_pose {
+            apply_diff(&item.display, &prev, &shown);
+            if pos_changed {
+                item.get_entity().set_pos(position);
+            }
         }
     }
+    state.last_pose = shown;
     true
 }
 
@@ -217,13 +289,14 @@ unsafe extern "C" fn set_state(raw: WorldRef, id: i32, block: u32) -> bool {
     if !Arc::ptr_eq(&display.block.get_entity().world.load(), &world) {
         return false;
     }
-    let mut visual = lock(&display.visual);
+    let mut state = lock(&display.state);
     if display.block.display.entity.removed.load(Ordering::Relaxed) {
         return false;
     }
     if display.block.get_block_state() as u32 != block.as_u32() {
         let pose = current_pose(&display.block.display, display.position());
-        display.draw(&world, block, &pose, &mut visual);
+        display.draw(&world, block, &pose, &mut state.visual);
+        state.last_pose = pose;
     }
     true
 }
