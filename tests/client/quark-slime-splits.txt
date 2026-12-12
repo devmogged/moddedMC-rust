@@ -1,0 +1,26 @@
+# A large slime killed on magma produces visible, jumping magma cubes.
+seed 1512
+area -8 145 -8 8 163 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -6 150 -6 6 162 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -3 149 -2 3 149 4 minecraft:magma_block
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":8}
+client wait_chunks
+cmd summon minecraft:slime 0.5 150 0.5 {Size:3,Health:1.0f,PersistenceRequired:1b,Tags:["heated"]}
+client-step 8 wait_ticks {"ticks":8}
+cmd data get entity @e[tag=heated,limit=1] Health
+expect entity data: 0f$
+client-step 42 wait_ticks {"ticks":42}
+cmd execute if entity @e[type=minecraft:magma_cube,nbt={Size:1,Health:4.0f}]
+expect Test passed\. Count: [2-4]$
+client assert_sound {"id":"minecraft:entity.magma_cube.jump","since_tick":0}
+client assert_no_render_errors
+stop

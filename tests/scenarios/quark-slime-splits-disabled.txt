@@ -1,0 +1,18 @@
+# With the module disabled even a lethal hot floor hit leaves ordinary slime offspring.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-thatch/disabled.json quark/slimes-to-magma-cubes.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd summon minecraft:slime 3004.5 301 3004.5 {Size:3,PersistenceRequired:1b,Tags:["heated"]}
+cmd damage @e[tag=heated,limit=1] 40 minecraft:hot_floor
+await-cmd 10 ^Test passed\. Count: [2-4]$ && execute if entity @e[type=minecraft:slime,nbt={Size:1,Health:4.0f}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:magma_cube]
+bot quit
+stop
