@@ -51,6 +51,7 @@ mod mob_catalogue;
 mod obsidian_plate;
 mod oddities;
 mod paper_decor;
+mod pig_litters;
 mod pistons_move_tile_entities;
 mod potted_plants;
 mod rainbow_lamps;
@@ -435,6 +436,10 @@ impl Mod for Quark {
         if module_enabled("horses-swim.json") {
             moddedmc_api::mobs::require_equine_swimming()?;
         }
+        if module_enabled("armed-armor-stands.json") {
+            moddedmc_api::mobs::require_armor_stands()?;
+        }
+        pig_litters::require()?;
         safer_creatures::require()?;
         slabs_to_blocks::require()?;
         mixed_exclusion::require()?;
@@ -570,6 +575,12 @@ impl Mod for Quark {
                 .map_err(|_| RegistrationError::InvalidDefinition)?
                 .set_lift(registry, 0.1)?;
         }
+        if module_enabled("armed-armor-stands.json") {
+            moddedmc_api::mobs::require_armor_stands()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .enable_arms(registry);
+        }
+        pig_litters::register(registry)?;
         safer_creatures::register(registry)?;
         slabs_to_blocks::register(registry)?;
         mixed_exclusion::register(registry)?;
