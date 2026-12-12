@@ -1,5 +1,5 @@
 # Eight New Age 1.2.0 Ponder scene families, using the pinned release schematics and localization.
-# Screen opening and playback smoke only; scene-local entity, particle and part animation assertions require the shared Ponder probes.
+# Screen opening and playback smoke. Dedicated scenarios cover wire, part and scene effect submissions.
 seed 12345
 area -4 96 -4 4 104 4
 properties gamemode=survival

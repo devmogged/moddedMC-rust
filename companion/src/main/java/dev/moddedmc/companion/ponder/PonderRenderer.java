@@ -112,7 +112,7 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
     record Frame(String scene, float time, float animationTime, List<Part> parts, List<Animated> animated,
                  List<Box> outlines, List<Held> items, List<PonderWire.Draw> wires, List<LinkVisual> links,
                  List<Cuboid> cuboids, List<PonderFilterSlot.Highlight> filterHighlights,
-                 float pitch, float yaw, Vector3f center) {}
+                 PonderSceneEffects.Frame effects, float pitch, float yaw, Vector3f center) {}
 
     // Keep mutable observation data out of the render state's structural hash.
     static final class Submission {
@@ -215,6 +215,7 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
             });
         }
         state.submitted().effects.clear();
+        frame.effects().submit(pose, collector, state.submitted().effects);
         for (Cuboid cuboid : frame.cuboids()) {
             pose.pushPose();
             pose.translate(cuboid.center().x, cuboid.center().y, cuboid.center().z);
