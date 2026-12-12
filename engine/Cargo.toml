@@ -159,3 +159,4 @@ libloading = { version = "0.9", default-features = false, features = ["std"] }
 sha2 = { version = "0.11", default-features = false, features = ["oid"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std", "attributes"] }
 zip = { version = "9.5", default-features = false, features = ["deflate-flate2"] }
+mimalloc = { version = "0.1", default-features = false }

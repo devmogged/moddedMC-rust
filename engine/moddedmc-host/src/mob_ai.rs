@@ -1614,9 +1614,13 @@ struct PendingDeathDrop {
 }
 
 static DEATH_DROP_QUEUE: Mutex<Vec<PendingDeathDrop>> = Mutex::new(Vec::new());
+static HAS_DEATH_DROPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Run outside the entity tick's shared mutation guard, before ordinary world ticks.
 pub fn journal_pending_deaths() {
+    if !HAS_DEATH_DROPS.swap(false, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
     let pending = std::mem::take(
         &mut *DEATH_DROP_QUEUE
             .lock()
@@ -1695,6 +1699,7 @@ pub fn death_tick(base: &dyn EntityBase, tick: u8) {
                 plan,
                 last_attempt,
             });
+        HAS_DEATH_DROPS.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 

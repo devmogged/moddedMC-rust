@@ -12,6 +12,7 @@ perf-allocations = ["moddedmc-host/perf-allocations"]
 [dependencies]
 pumpkin.workspace = true
 moddedmc-host.workspace = true
+mimalloc.workspace = true
 
 [lints]
 workspace = true

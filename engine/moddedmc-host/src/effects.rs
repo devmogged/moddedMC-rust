@@ -132,7 +132,9 @@ struct Bar {
 
 type Key = (i32, String);
 static BARS: LazyLock<Mutex<HashMap<Key, Bar>>> = LazyLock::new(Mutex::default);
+static HAS_BARS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static MUSIC: LazyLock<Mutex<HashMap<Key, Lease>>> = LazyLock::new(Mutex::default);
+static HAS_MUSIC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 type AudioKey = (Uuid, Uuid, String);
 struct AudioLoop {
@@ -210,7 +212,7 @@ fn stop_track(player: &Player, key: &str) {
 
 /// Leases also expire when the source block unloads or the player changes dimension.
 pub fn tick_display(time: u64) {
-    {
+    if HAS_BARS.load(std::sync::atomic::Ordering::Acquire) {
         let mut bars = crate::lock(&BARS);
         bars.retain(|_, bar| {
             let Some(player) = bar.lease.player.upgrade() else {
@@ -228,11 +230,13 @@ pub fn tick_display(time: u64) {
             }
             true
         });
-        if bars.capacity() > 64 && bars.len().saturating_mul(4) < bars.capacity() {
+        if bars.is_empty() {
+            HAS_BARS.store(false, std::sync::atomic::Ordering::Release);
+        } else if bars.capacity() > 64 && bars.len().saturating_mul(4) < bars.capacity() {
             bars.shrink_to_fit();
         }
     }
-    {
+    if HAS_MUSIC.load(std::sync::atomic::Ordering::Acquire) {
         let mut music = crate::lock(&MUSIC);
         music.retain(|(_, key), lease| {
             let Some(player) = lease.player.upgrade() else {
@@ -244,7 +248,9 @@ pub fn tick_display(time: u64) {
             }
             true
         });
-        if music.capacity() > 64 && music.len().saturating_mul(4) < music.capacity() {
+        if music.is_empty() {
+            HAS_MUSIC.store(false, std::sync::atomic::Ordering::Release);
+        } else if music.capacity() > 64 && music.len().saturating_mul(4) < music.capacity() {
             music.shrink_to_fit();
         }
     }
@@ -528,6 +534,7 @@ fn upsert_boss_bar(
     ttl: u32,
     tracker: Option<Weak<TrackedEntity>>,
 ) {
+    HAS_BARS.store(true, std::sync::atomic::Ordering::Release);
     let key = (player.entity_id(), id.to_owned());
     if let Some(bar) = bars.get_mut(&key) {
         if bar.lease.matches(player) {
@@ -643,6 +650,7 @@ unsafe extern "C" fn loop_music(
         return false;
     };
     let mut music = crate::lock(&MUSIC);
+    HAS_MUSIC.store(true, std::sync::atomic::Ordering::Release);
     let map_key = (player, key.to_owned());
     let refresh = music
         .get(&map_key)

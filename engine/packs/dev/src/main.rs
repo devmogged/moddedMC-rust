@@ -1,6 +1,13 @@
 //! Stock pack server, shared by every pack.
 
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[cfg(not(feature = "perf-allocations"))]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+#[cfg(feature = "perf-allocations")]
+const _KEEP_MIMALLOC_USED: usize = std::mem::size_of::<mimalloc::MiMalloc>();
+
+#[cfg(all(target_os = "linux", target_env = "gnu", feature = "perf-allocations"))]
 fn configure_allocator() {
     const M_TRIM_THRESHOLD: std::ffi::c_int = -1;
     const M_MMAP_THRESHOLD: std::ffi::c_int = -3;
@@ -18,7 +25,7 @@ fn configure_allocator() {
     }
 }
 
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[cfg(all(target_os = "linux", target_env = "gnu", feature = "perf-allocations"))]
 fn trim_allocator() {
     unsafe extern "C" {
         fn malloc_trim(pad: usize) -> std::ffi::c_int;
@@ -31,7 +38,7 @@ fn trim_allocator() {
 }
 
 fn main() {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[cfg(all(target_os = "linux", target_env = "gnu", feature = "perf-allocations"))]
     configure_allocator();
 
     let launch = pumpkin::Launch::default()
@@ -41,7 +48,7 @@ fn main() {
                 server.tick_rate_manager.set_frozen(server, true);
             }
             moddedmc_host::attach(server);
-            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            #[cfg(all(target_os = "linux", target_env = "gnu", feature = "perf-allocations"))]
             trim_allocator();
         });
     pumpkin::run(launch);
