@@ -271,6 +271,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:saved_chunk_snapshots` | v1 | `request` |
 | [moddedmc:saved_data](#save-global-data-moddedmcsaved_data-v1) | v1 | `register_key`, `read`, `write` |
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
+| [moddedmc:secondary_block_use](#secondary-block-use-moddedmcsecondary_block_use-v1) | v1 | `use_at` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
@@ -2178,6 +2179,16 @@ the arrow's unscaled base damage and the target's native underwater breathing
 ability. The host applies the returned active blocking item wear to players
 and any positive finite bonus as ordinary arrow damage with the actual
 projectile and its owner, retaining vanilla invulnerability handling.
+
+## Secondary block use (`moddedmc:secondary_block_use` v1)
+
+`interaction::require_secondary_block_use()` exposes `use_at(ray, pos, expected)` during a
+validated pre-use block hit. The target must be loaded, match the expected runtime state,
+and lie within four blocks along each horizontal axis and one vertically from the hit.
+The host checks the same player, world and hand, border, spawn protection and block
+permissions. Native dispatch uses the live hand at the block center facing up, including
+the cancellable interaction event and normal item fallback. It neither offers another
+pre-use ray nor counts another physical click. Only a consumed action returns true.
 
 ## Player hand wear (`moddedmc:player_hand_wear` v1)
 

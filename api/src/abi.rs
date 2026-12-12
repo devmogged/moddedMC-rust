@@ -10231,6 +10231,22 @@ pub struct PlayerActionsV2 {
     ) -> i32,
 }
 
+pub const SECONDARY_BLOCK_USE: &str = "moddedmc:secondary_block_use";
+
+/// Dispatch a native block interaction from the active validated use ray.
+#[repr(C)]
+pub struct SecondaryBlockUseV1 {
+    pub size: usize,
+    pub use_at: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, bool) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(SecondaryBlockUseV1, size) == 0);
+    assert!(std::mem::offset_of!(SecondaryBlockUseV1, use_at) == word);
+    assert!(size_of::<SecondaryBlockUseV1>() == 2 * word);
+};
+
 pub const PLAYER_HAND_WEAR: &str = "moddedmc:player_hand_wear";
 
 /// Apply native durability wear to a player's matching live hand stack.

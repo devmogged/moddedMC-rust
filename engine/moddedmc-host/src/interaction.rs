@@ -609,6 +609,7 @@ static PRE_USE_RAY_CALLBACKS: crate::native::HookList<abi::PreUseRayFn> =
     crate::native::HookList::new();
 
 thread_local! {
+    static ACTIVE_USE_RAY: Cell<Option<(i32, Hand, BlockPos)>> = const { Cell::new(None) };
     // The current synchronous ray target until its narrow fence binder takes over.
     static NATIVE_FENCE_FALLBACK: Cell<Option<(i32, BlockPos)>> = const { Cell::new(None) };
 }
@@ -675,11 +676,13 @@ fn dispatch_pre_use_ray(
         may_build: player.may_build(),
     };
     let target = (!hit.is_miss).then_some((player.entity_id(), hit.block_pos));
+    let previous_ray = ACTIVE_USE_RAY.replace(target.map(|(id, pos)| (id, hand, pos)));
     let previous = NATIVE_FENCE_FALLBACK.replace(target);
     let handled = callbacks.iter().any(|callback| {
         // SAFETY: all context handles and snapshot bytes are borrowed for this call.
         unsafe { callback(&raw const context) }
     });
+    ACTIVE_USE_RAY.set(previous_ray);
     let fallback = NATIVE_FENCE_FALLBACK.replace(previous);
     if handled {
         PreUseRayResult::Handled
@@ -688,6 +691,69 @@ fn dispatch_pre_use_ray(
     } else {
         PreUseRayResult::Pass
     }
+}
+
+pub static SECONDARY_USE: abi::SecondaryBlockUseV1 = abi::SecondaryBlockUseV1 {
+    size: size_of::<abi::SecondaryBlockUseV1>(),
+    use_at: secondary_use_at,
+};
+
+unsafe extern "C" fn secondary_use_at(
+    raw: abi::WorldRef,
+    actor: abi::EntityRef,
+    target: abi::Pos,
+    expected: u32,
+    main_hand: bool,
+) -> bool {
+    let Some((id, hand, origin)) = ACTIVE_USE_RAY.get() else {
+        return false;
+    };
+    // SAFETY: the active use callback lends the world and player.
+    let (Some(world), Some(player)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { crate::content::entity(actor) }.and_then(EntityBase::get_player),
+    ) else {
+        return false;
+    };
+    let pos = crate::content::block_pos(target);
+    if id != player.entity_id()
+        || main_hand != (hand == Hand::Right)
+        || !ptr::eq(world, player.world().as_ref())
+        || !player.living_entity.is_alive()
+        || player.is_spectator()
+        || origin.0.x.abs_diff(target.x) > 4
+        || origin.0.z.abs_diff(target.z) > 4
+        || origin.0.y.abs_diff(target.y) > 1
+    {
+        return false;
+    }
+    let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
+        return false;
+    };
+    if state.as_u32() != expected
+        || pumpkin_core::world::is_protected_cell(state)
+        || world.is_in_spawn_protection(player, &pos)
+        || !crate::lock(&world.worldborder).is_within_bounds(
+            f64::from(target.x) + 0.5,
+            f64::from(target.z) + 0.5,
+            0.0,
+        )
+        || !dispatch_global_block_permission(world, player, pos, state, false)
+        || !crate::content::player_block_permission(world, player, pos, state, false)
+    {
+        return false;
+    }
+    let Some(live) = world.get_player_by_uuid(player.gameprofile.id) else {
+        return false;
+    };
+    if !ptr::eq(player, live.as_ref()) {
+        return false;
+    }
+    let active = ACTIVE_USE_RAY.take();
+    let consumed =
+        pumpkin_core::net::java::JavaClient::use_secondary_block(&live, hand, pos, state);
+    ACTIVE_USE_RAY.set(active);
+    consumed
 }
 
 unsafe extern "C" fn exchange_at_use_ray(

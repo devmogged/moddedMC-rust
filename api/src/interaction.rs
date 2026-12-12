@@ -904,6 +904,31 @@ pub struct PreUseRay<'a> {
     pub may_build: bool,
 }
 
+#[derive(Clone, Copy)]
+pub struct SecondaryBlockUse(&'static abi::SecondaryBlockUseV1);
+
+pub fn require_secondary_block_use() -> Result<SecondaryBlockUse, InterfaceUnavailable> {
+    // SAFETY: require the complete published table.
+    unsafe { crate::require_interface(abi::SECONDARY_BLOCK_USE, 1) }.map(SecondaryBlockUse)
+}
+
+impl SecondaryBlockUse {
+    /// Use the live hand at the center of an admitted nearby block, facing up.
+    /// Returns true only when native dispatch consumed the action.
+    pub fn use_at(self, ray: &PreUseRay<'_>, pos: Pos, expected: u32) -> bool {
+        // SAFETY: the ray lends both handles for the duration of this callback.
+        unsafe {
+            (self.0.use_at)(
+                ray.world.raw(),
+                ray.player.raw(),
+                pos,
+                expected,
+                ray.main_hand,
+            )
+        }
+    }
+}
+
 impl PreUseRay<'_> {
     /// Exchange a single noncreative item for the result. Creative keeps the
     /// input. The target's state and access are checked before inventory edits.
