@@ -1,0 +1,30 @@
+# The companion samples unwaxed crystal particles locally on display ticks.
+seed 42
+area -8 14 -8 8 30 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -8 14 -8 8 30 8 minecraft:stone
+cmd fill -7 15 -7 7 29 7 minecraft:air
+cmd fill -7 20 -7 7 20 7 minecraft:stone
+cmd fill -5 21 0 5 21 5 quark:waxed_violet_corundum
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,21,-2.5],"yaw":0,"pitch":10}
+client wait_chunks
+client-step 25 wait_ticks {"ticks":25}
+client assert_particle {"id":"minecraft:dust","count":0}
+cmd fill -5 21 0 5 21 5 quark:violet_corundum
+client-step 20 wait_ticks {"ticks":20}
+client-step 20 assert_particle {"id":"minecraft:dust"}
+client-step 20 assert_particle {"id":"minecraft:end_rod"}
+client-step 20 assert_particle {"id":"minecraft:entity_effect"}
+cmd fill -5 22 0 5 22 5 minecraft:stone
+client-step 25 wait_ticks {"ticks":25}
+client-step 20 wait_ticks {"ticks":20}
+client assert_particle {"id":"minecraft:entity_effect","count":0}
+client-step 20 assert_particle {"id":"minecraft:dust"}
+client assert_no_render_errors
+stop
