@@ -1,0 +1,45 @@
+# Quark 4.1-490 ZombieVillagersOnNormalModule. Convert before the Normal coin flip.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd summon minecraft:zombie 3003.5 301 3004.5 {NoAI:1b,PersistenceRequired:1b,Tags:["killer"]}
+cmd difficulty easy
+cmd summon minecraft:villager 3004.5 301 3004.5 {NoAI:1b,Tags:["easy"]}
+cmd damage @e[tag=easy,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+await 5 Applied 100 damage
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:zombie_villager]
+cmd difficulty normal
+cmd summon minecraft:villager 3004.5 301 3005.5 {NoAI:1b,Tags:["merchant"],VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:3},Xp:145,Gossips:[{Target:[I;9,8,7,6],Type:"major_positive",Value:20}],Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:4},sell:{id:"minecraft:bread",count:1},uses:0,maxUses:2,xp:0,priceMultiplier:0.05f}]}}
+cmd damage @e[tag=merchant,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:zombie_villager,nbt={VillagerData:{profession:"minecraft:librarian",level:3},Xp:145}]
+cmd data get entity @e[type=minecraft:zombie_villager,limit=1]
+cmd summon minecraft:villager 3006.5 301 3006.5 {NoAI:1b,Tags:["normal0"]}
+cmd damage @e[tag=normal0,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+cmd summon minecraft:villager 3007.5 301 3006.5 {NoAI:1b,Tags:["normal1"]}
+cmd damage @e[tag=normal1,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+cmd summon minecraft:villager 3008.5 301 3006.5 {NoAI:1b,Tags:["normal2"]}
+cmd damage @e[tag=normal2,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+cmd summon minecraft:villager 3009.5 301 3006.5 {NoAI:1b,Tags:["normal3"]}
+cmd damage @e[tag=normal3,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+cmd summon minecraft:villager 3010.5 301 3006.5 {NoAI:1b,Tags:["normal4"]}
+cmd damage @e[tag=normal4,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+await-cmd 10 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:zombie_villager]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:zombie_villager]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:zombie_villager,nbt={Xp:145,Offers:{Recipes:[{sell:{id:"minecraft:bread"}}]},Gossips:[{Type:"major_positive",Value:20}]}]
+bot quit
+stop
