@@ -495,14 +495,16 @@ fn collect_item(
     let count = stacks.info(&raw)?.count;
     let mut stored = false;
     let accepted = (0..count)
-        .take_while(|_| match insert(current.storage, &mut inventory, &template) {
-            Some(voiding::Insertion::Stored(_)) => {
-                stored = true;
-                true
-            }
-            Some(voiding::Insertion::Voided) => true,
-            None => false,
-        })
+        .take_while(
+            |_| match insert(current.storage, &mut inventory, &template) {
+                Some(voiding::Insertion::Stored(_)) => {
+                    stored = true;
+                    true
+                }
+                Some(voiding::Insertion::Voided) => true,
+                None => false,
+            },
+        )
         .count() as u32;
     if accepted == 0 {
         return Some(false);
