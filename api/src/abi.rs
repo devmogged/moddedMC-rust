@@ -9050,6 +9050,24 @@ pub struct InventoryMenuV1ResultActions {
     pub action_quick_move: unsafe extern "C" fn(*const InventoryMenuAction) -> bool,
 }
 
+pub const INVENTORY_MENU_RETURN: &str = "moddedmc:inventory_menu_return";
+
+/// Exclusive managed workstations that return real slots when the viewer leaves.
+#[repr(C)]
+pub struct InventoryMenuReturnV1 {
+    pub size: usize,
+    /// Borrow one limit byte per slot. Each set bit selects a takeable slot
+    /// to settle through the managed persistence callback on close.
+    pub open: unsafe extern "C" fn(*const InventoryMenuManagedOpen, *const u8, u64) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(InventoryMenuReturnV1, size) == 0);
+    assert!(std::mem::offset_of!(InventoryMenuReturnV1, open) == word);
+    assert!(std::mem::size_of::<InventoryMenuReturnV1>() == 2 * word);
+};
+
 pub const INVENTORY_MENU_RECOVERY: &str = "moddedmc:inventory_menu_recovery";
 
 /// Opt-in recovery of saved counts after a logical slot capacity reduction.

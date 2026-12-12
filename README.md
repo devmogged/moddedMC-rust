@@ -138,6 +138,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:inventory_menu](docs/MOD-ABI.md#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](docs/MOD-ABI.md#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
 | [moddedmc:inventory_menu_recovery](docs/MOD-ABI.md#managed-wide-capacity-recovery-moddedmcinventory_menu_recovery-v1) | v1 | `open`, `mutate` |
+| [moddedmc:inventory_menu_return](docs/MOD-ABI.md#managed-workstation-returns-moddedmcinventory_menu_return-v1) | v1 | `open` |
 | [moddedmc:item_custody_audit](docs/MOD-ABI.md#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](docs/MOD-ABI.md#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | [moddedmc:item_display_alternatives](docs/MOD-ABI.md#item-display-alternatives-moddedmcitem_display_alternatives-v1) | v1 | `decorate` |

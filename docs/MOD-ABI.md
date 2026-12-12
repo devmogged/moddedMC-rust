@@ -196,6 +196,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
 | [moddedmc:inventory_menu_recovery](#managed-wide-capacity-recovery-moddedmcinventory_menu_recovery-v1) | v1 | `open`, `mutate` |
+| [moddedmc:inventory_menu_return](#managed-workstation-returns-moddedmcinventory_menu_return-v1) | v1 | `open` |
 | [moddedmc:item_custody_audit](#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | [moddedmc:item_display_alternatives](#item-display-alternatives-moddedmcitem_display_alternatives-v1) | v1 | `decorate` |
@@ -8459,6 +8460,23 @@ archive and native XP orb outputs as one journal decision. The host assigns
 orb UUIDs from the player UUID and menu revision. Recovery publishes the
 saved orbs only after the player's inventory acknowledges the click. A zero
 amount uses the ordinary archive commit.
+
+### Managed workstation returns (`moddedmc:inventory_menu_return` v1)
+
+`Managed::open_returning` opens an exclusive managed menu with ordinary
+per-slot limits. Each set bit in the nonzero return mask selects a real,
+takeable slot. Control slots, infinite samples and bits beyond the menu are
+rejected. A second open of the same live inventory is rejected, including
+through the ordinary managed API.
+
+Use a stable, player-specific inventory ID and persist the contents after
+each accepted change. On close the host settles the cursor, then returns
+selected slots in ascending order through the normal managed callback.
+Each slot commits separately so its overflow can use the existing single-drop
+journal. Without a durable player save, overflow stays in the backing record.
+A rejected change stops the returns. Reload any remaining inputs on the
+player's next open, including after a crash. The callback must accept a
+valid return even when the workstation has gone away.
 
 ### Managed wide capacity recovery (`moddedmc:inventory_menu_recovery` v1)
 

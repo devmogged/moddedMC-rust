@@ -19,6 +19,7 @@ static MANAGED: OnceLock<Managed> = OnceLock::new();
 static MANAGED_KIND: OnceLock<MenuKind> = OnceLock::new();
 static PREIMAGE_KEYS: OnceLock<[Key; 2]> = OnceLock::new();
 static WIDE_KEY: OnceLock<Key> = OnceLock::new();
+static WORK_KEY: OnceLock<Key> = OnceLock::new();
 
 #[derive(Serialize)]
 struct Stack {
@@ -226,7 +227,24 @@ fn check_preimage(mut change: Change<'_>) {
 }
 
 fn managed_changed(change: ManagedChange<'_>) {
-    if change.change.inventory == 11 {
+    if change.change.inventory == 12 {
+        let mut change = change.change;
+        let mut record = std::collections::HashMap::new();
+        for (slot, bytes) in change.slots().enumerate() {
+            if let Some(bytes) = bytes {
+                record.insert(
+                    slot.to_string(),
+                    fastnbt::from_bytes::<fastnbt::Value>(bytes).unwrap(),
+                );
+            }
+        }
+        if change.commit(
+            *WORK_KEY.get().unwrap(),
+            &fastnbt::to_bytes(&record).unwrap(),
+        ) {
+            moddedmc_api::info(&format!("abi_workstation remaining={}", record.len()));
+        }
+    } else if change.change.inventory == 11 {
         check_wide(change.change);
     } else {
         check_preimage(change.change);
@@ -317,6 +335,13 @@ impl Mod for Fixture {
             save.register(registry, "managed_preimage")?,
         ]);
         let _ = WIDE_KEY.set(save.register(registry, "wide_preimage")?);
+        let _ = WORK_KEY.set(save.register(registry, "workstation")?);
+        registry.add_command("abi_workstation", "Open a temporary workstation", 12)?;
+        registry.add_command(
+            "abi_workstation_alias",
+            "Probe a shared view of the workstation",
+            13,
+        )?;
         let managed = MANAGED.get().expect("managed required in start");
         let _ = MANAGED_KIND.set(managed.register(
             registry,
@@ -365,6 +390,63 @@ impl Mod for Fixture {
         };
         if tag == 3 {
             return i32::from(restore(menus, kind, &player));
+        }
+        if matches!(tag, 12 | 13) {
+            let managed = *MANAGED.get().unwrap();
+            let kind = *MANAGED_KIND.get().unwrap();
+            let access = [Access {
+                take: true,
+                insert: false,
+            }; 9];
+            return i32::from(
+                player.with_entity_context(|world, _| {
+                    let slots = ManagedSlots {
+                        world,
+                        access: &access,
+                        controls: &[],
+                        context: &[],
+                    };
+                    if tag == 13 {
+                        let opened =
+                            managed.open(&player, kind, 12, "Alias", slots, || Some(vec![None; 9]));
+                        moddedmc_api::info(&format!("abi_workstation alias={opened}"));
+                        return !opened;
+                    }
+                    managed.open_returning(
+                        &player,
+                        kind,
+                        12,
+                        "Workstation",
+                        slots,
+                        &[0; 9],
+                        0b101,
+                        || {
+                            let mut stacks = vec![None; 9];
+                            if let Some(bytes) =
+                                saved_data::require().ok()?.read(&world, *WORK_KEY.get()?)
+                            {
+                                let record: std::collections::HashMap<String, fastnbt::Value> =
+                                    fastnbt::from_bytes(&bytes).ok()?;
+                                for (index, value) in record {
+                                    *stacks.get_mut(index.parse::<usize>().ok()?)? =
+                                        Some(fastnbt::to_bytes(&value).ok()?);
+                                }
+                            } else {
+                                stacks[0] = Some(initial_preimage());
+                                stacks[2] = Some(
+                                    fastnbt::to_bytes(&Stack {
+                                        id: "minecraft:paper",
+                                        count: 2,
+                                    })
+                                    .ok()?,
+                                );
+                                stacks[8] = Some(empty_bundle());
+                            }
+                            Some(stacks)
+                        },
+                    )
+                }) == Some(true),
+            );
         }
         if tag == 11 {
             let (Some(&managed), Some(&managed_kind)) = (MANAGED.get(), MANAGED_KIND.get()) else {

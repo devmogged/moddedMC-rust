@@ -38,6 +38,11 @@ pub struct ComponentTitles(&'static abi::InventoryMenuV1ComponentTitle);
 #[derive(Clone, Copy)]
 pub struct Managed(InterfacePrefix<abi::InventoryMenuV1Managed>);
 
+fn return_api() -> Result<&'static abi::InventoryMenuReturnV1, InterfaceUnavailable> {
+    // SAFETY: the host publishes this separate, size-checked v1 table.
+    unsafe { require_interface(abi::INVENTORY_MENU_RETURN, 1) }
+}
+
 fn recovery_api() -> Result<&'static abi::InventoryMenuRecoveryV1, InterfaceUnavailable> {
     // SAFETY: the host publishes this separate, size-checked v1 table.
     unsafe { require_interface(abi::INVENTORY_MENU_RECOVERY, 1) }
@@ -1073,7 +1078,7 @@ impl Managed {
     where
         F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
     {
-        self.open_inner(player, kind, inventory, title, slots, None, None, load)
+        self.open_inner(player, kind, inventory, title, slots, None, None, 0, load)
     }
 
     /// Limits contain one entry per container slot. Zero keeps the native limit.
@@ -1102,6 +1107,46 @@ impl Managed {
             slots,
             Some(limits),
             None,
+            0,
+            load,
+        )
+    }
+
+    /// Require exclusive workstations that return selected slots on close.
+    pub fn require_return(self) -> Result<(), InterfaceUnavailable> {
+        return_api().map(|_| ())
+    }
+
+    /// Open a private workstation. Use a stable inventory id for this player
+    /// and reload any saved slots left by an interrupted or rejected return.
+    /// The host returns each selected takeable stack in ascending slot order.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_returning<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u8],
+        return_slots: u64,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if return_slots == 0 || limits.len() != slots.access.len() {
+            return false;
+        }
+        self.open_inner(
+            player,
+            kind,
+            inventory,
+            title,
+            slots,
+            Some(limits),
+            None,
+            return_slots,
             load,
         )
     }
@@ -1142,6 +1187,7 @@ impl Managed {
             slots,
             Some(limits),
             Some(&encoded),
+            0,
             load,
         )
     }
@@ -1156,6 +1202,7 @@ impl Managed {
         slots: ManagedSlots<'_>,
         limits: Option<&[u8]>,
         encoded: Option<&[u8]>,
+        return_slots: u64,
         load: F,
     ) -> bool
     where
@@ -1196,6 +1243,9 @@ impl Managed {
                         quick_move: dispatch_route,
                     };
                     match limits {
+                        Some(limits) if return_slots != 0 => return_api().is_ok_and(|table| {
+                            (table.open)(&request, limits.as_ptr(), return_slots)
+                        }),
                         Some(limits) => ((*api).open_limited)(&request, limits.as_ptr()),
                         None => ((*api).open_managed)(&request),
                     }
