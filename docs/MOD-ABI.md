@@ -141,6 +141,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
+| `moddedmc:block_break_progress` | v1 | `allocate`, `set_stage` |
 | `moddedmc:block_fire` | v1 | `set` |
 | `moddedmc:block_light` | v1 | `set_emission` |
 | `moddedmc:block_output` | v1 | `item` |
@@ -1680,6 +1681,16 @@ The host compares the loaded cell state, incarnation and saved NBT and journals
 its replacement with the native player result. Queued native actions and
 projectiles are published after the source commits. This operation rejects stale
 cells, unsupported consumables and active player or menu checkpoints.
+
+## Block break progress
+
+The `moddedmc:block_break_progress` v1 table contains its byte size, `allocate() -> i32`
+and `set_stage(world, id, pos, stage: i8) -> bool` at consecutive word offsets.
+Use `block_break_progress::require()` and allocate one negative id per independent
+miner. Keep it only for the process lifetime. Stages 0 through 9 show the native
+crack overlay to clients tracking the chunk. Send -1 at the old position on
+completion, cancellation or removal. Invalid stages, nonnegative ids and positions
+outside the build limit return false. This operation only updates the overlay.
 
 ## Compostability and wandering trader pools
 

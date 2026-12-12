@@ -850,6 +850,33 @@ unsafe extern "C" fn play_block_break_sound(
     unsafe { play_block_material_sound(raw, position, state, source, volume, pitch, false) }
 }
 
+extern "C" fn allocate_breaker() -> i32 {
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    // Entity ids grow upwards from zero. Keep independent mod miners in the negative range.
+    static NEXT: AtomicI32 = AtomicI32::new(-1);
+    NEXT.fetch_sub(1, Ordering::Relaxed)
+}
+
+unsafe extern "C" fn set_break_stage(raw: WorldRef, id: i32, pos: abi::Pos, stage: i8) -> bool {
+    // SAFETY: the world is borrowed for the active callback.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return false;
+    };
+    let pos = crate::content::block_pos(pos);
+    if id >= 0 || !(-1..=9).contains(&stage) || !world.is_in_build_limit(pos) {
+        return false;
+    }
+    world.set_block_destroy_stage(id, pos, stage);
+    true
+}
+
+pub static BLOCK_BREAK_PROGRESS: abi::BlockBreakProgressV1 = abi::BlockBreakProgressV1 {
+    size: size_of::<abi::BlockBreakProgressV1>(),
+    allocate: allocate_breaker,
+    set_stage: set_break_stage,
+};
+
 unsafe extern "C" fn play_block_hit_sound(
     raw: WorldRef,
     position: abi::Vec3,

@@ -6072,6 +6072,25 @@ pub type HopperEntityOutputFn =
 
 pub const BLOCK_PHYSICS: &str = "moddedmc:block_physics";
 
+pub const BLOCK_BREAK_PROGRESS: &str = "moddedmc:block_break_progress";
+
+#[repr(C)]
+pub struct BlockBreakProgressV1 {
+    pub size: usize,
+    /// Allocate a transient breaker id independent of player entity ids.
+    pub allocate: extern "C" fn() -> i32,
+    /// Send stage 0..=9 or clear with -1.
+    pub set_stage: unsafe extern "C" fn(WorldRef, i32, Pos, i8) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(BlockBreakProgressV1, size) == 0);
+    assert!(std::mem::offset_of!(BlockBreakProgressV1, allocate) == word);
+    assert!(std::mem::offset_of!(BlockBreakProgressV1, set_stage) == 2 * word);
+    assert!(std::mem::size_of::<BlockBreakProgressV1>() == 3 * word);
+};
+
 pub const BLOCK_LIGHT: &str = "moddedmc:block_light";
 
 #[repr(C)]
