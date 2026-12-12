@@ -39,6 +39,43 @@ use pumpkin_util::Hand;
 
 use crate::{lock, native};
 
+pub static HAND_WEAR: abi::PlayerHandWearV1 = abi::PlayerHandWearV1 {
+    size: size_of::<abi::PlayerHandWearV1>(),
+    damage: damage_hand,
+};
+
+unsafe extern "C" fn damage_hand(
+    raw: abi::EntityRef,
+    main_hand: bool,
+    expected: Str,
+    amount: u32,
+) -> bool {
+    if !(1..=1024).contains(&amount) || !(1..=abi::MAX_STACK_BYTES).contains(&expected.len) {
+        return false;
+    }
+    // SAFETY: the entity and canonical stack snapshot are borrowed during this call.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    if crate::interaction::has_staged_hand_use(player) {
+        return false;
+    }
+    let (hand, slot) = if main_hand {
+        (Hand::Right, EquipmentSlot::MAIN_HAND)
+    } else {
+        (Hand::Left, EquipmentSlot::OFF_HAND)
+    };
+    let Some(stack) = player.inventory.get_stack_in_hand(hand).to_nbt() else {
+        return false;
+    };
+    // SAFETY: the caller lends expected for the duration of the call.
+    if Nbt::from(stack).write_canonical().as_ref() != unsafe { expected.bytes() } {
+        return false;
+    }
+    player.damage_item_in_slot(&slot, amount as i32)
+}
+
 pub static EQUIPMENT: abi::EquipmentV1 = abi::EquipmentV1 {
     size: size_of::<abi::EquipmentV1>(),
     on_worn_hurt,

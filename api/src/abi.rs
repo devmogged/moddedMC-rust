@@ -10231,6 +10231,22 @@ pub struct PlayerActionsV2 {
     ) -> i32,
 }
 
+pub const PLAYER_HAND_WEAR: &str = "moddedmc:player_hand_wear";
+
+/// Apply native durability wear to a player's matching live hand stack.
+#[repr(C)]
+pub struct PlayerHandWearV1 {
+    pub size: usize,
+    pub damage: unsafe extern "C" fn(EntityRef, bool, Str, u32) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(PlayerHandWearV1, size) == 0);
+    assert!(std::mem::offset_of!(PlayerHandWearV1, damage) == word);
+    assert!(size_of::<PlayerHandWearV1>() == 2 * word);
+};
+
 /// Hooks for items a player wears or holds.
 pub const EQUIPMENT: &str = "moddedmc:equipment";
 
