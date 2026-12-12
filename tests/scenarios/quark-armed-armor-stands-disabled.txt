@@ -1,0 +1,26 @@
+# Without Quark default arms, an ordinary placed stand refuses hand equipment.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-thatch/disabled.json quark/armed-armor-stands.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd tp tester 3008.5 301 3008.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:armor_stand
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:armor_stand 1
+await 10 \[bot\] expect inventory ok
+bot use 3008 300 3010 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:armor_stand,nbt={ShowArms:0b}]
+cmd item replace entity tester hotbar.0 with minecraft:apple 3
+bot use-entity armor_stand 3008.5 301 3010.5 main
+wait 0.3
+await-cmd 5 Found 3 matching && clear tester minecraft:apple 0
+bot quit
+stop
