@@ -40,6 +40,7 @@ mod framed_glass;
 mod furniture;
 mod glass_shards;
 mod gold_bars;
+mod grate;
 mod gravisand;
 mod hedges;
 mod iron_rod;
@@ -544,6 +545,7 @@ impl Mod for Quark {
         obsidian_plate::require(content)?;
         redstone_randomizer::require_redstone()?;
         ender_watcher::require(content)?;
+        grate::require(content)?;
         gravisand::require(content)?;
         rope::require(content)?;
         trough::require(content)?;
@@ -774,6 +776,7 @@ impl Mod for Quark {
                 .or_else(|| hedges::neighbor_shape(&args))
                 .or_else(|| cut_vine::neighbor_shape(&args))
                 .or_else(|| variant_furnaces::neighbor_shape(&args))
+                .or_else(|| grate::neighbor_shape(&args))
         })?;
         ladders::register(content, physics, registry)?;
         leaf_carpets::register(content, physics, registry)?;
@@ -1082,6 +1085,7 @@ fn place_block(placement: Placement<'_>) -> Option<u32> {
         .or_else(|| wood_controls::place(&placement))
         .or_else(|| world_vegetation::place_ring(&placement))
         .or_else(|| rope::place(&placement))
+        .or_else(|| grate::place(&placement))
         .or_else(|| iron_rod::place(&placement))
         .or_else(|| redstone_randomizer::place(&placement))
         .or_else(|| variant_furnaces::place(&placement))

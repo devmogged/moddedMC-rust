@@ -1,0 +1,32 @@
+# Put a grate over a collection shaft from a stock 26.3 Survival client.
+seed 42
+area -8 145 -8 8 160 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 146 -8 8 159 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd setblock 0 147 3 minecraft:hopper[facing=down]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with quark:grate
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.99,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,149,3]}}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 150 3 quark:grate[lavalogged=false,waterlogged=false]
+expect ^Test passed
+cmd setblock 0 149 3 minecraft:air
+cmd summon minecraft:item 0.5 152 3.5 {PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:diamond",count:3}}
+client-step 15 wait_ticks {"ticks":50}
+cmd data get block 0 147 3 Items[0].count
+expect block data: 3$
+client screenshot {"name":"grate-collection"}
+client assert_no_render_errors
+stop
