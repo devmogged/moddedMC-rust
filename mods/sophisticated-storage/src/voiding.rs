@@ -4,18 +4,15 @@ use fastnbt::Value;
 
 use crate::{
     blocks::Storage,
-    filters,
+    filters::{self, FilterKind, VoidMode},
     inventory::{Compound, Inventory, decode_stack},
     stack_upgrades,
 };
 
 pub(crate) const BASIC: &str = "sophisticatedstorage:void_upgrade";
 pub(crate) const ADVANCED: &str = "sophisticatedstorage:advanced_void_upgrade";
-pub(crate) const MODE: &str = "void_type";
 pub(crate) const WORK_IN_GUI: &str = "should_work_in_gui";
-static ALLOW_LIST: LazyLock<Compound> =
-    LazyLock::new(|| Compound::from([("is_allow_list".into(), Value::Byte(1))]));
-static BLOCK_LIST: LazyLock<Compound> = LazyLock::new(Compound::new);
+static DEFAULT_SETTINGS: LazyLock<Compound> = LazyLock::new(Compound::new);
 static CONFIG: OnceLock<VoidConfig> = OnceLock::new();
 
 #[derive(Clone, Copy)]
@@ -73,27 +70,10 @@ pub(crate) fn always_enabled(id: &str) -> bool {
     }
 }
 
-/// A saved Always selection becomes slot overflow when that tier disallows it.
-/// Keep the saved setting intact until the player explicitly changes the mode.
-pub(crate) fn effective_mode<'a>(
-    settings: &'a Compound,
-    default: &'a str,
-    always: bool,
-) -> &'a str {
-    let mode = filters::string(settings, MODE, default);
-    if mode == "always" && !always {
-        "slot_overflow"
-    } else {
-        mode
-    }
-}
-
-pub(crate) fn next_mode(settings: &Compound, default: &str, always: bool) -> &'static str {
-    match effective_mode(settings, default, always) {
-        "always" => "slot_overflow",
-        "slot_overflow" => "storage_overflow",
-        _ if always => "always",
-        _ => "slot_overflow",
+pub(crate) fn kind(id: &str, limited: bool) -> FilterKind {
+    FilterKind::Void {
+        limited,
+        always: always_enabled(id),
     }
 }
 
@@ -120,27 +100,11 @@ pub(crate) fn label(id: &str) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn default_mode(storage: &Storage) -> &'static str {
-    if storage.is_limited() {
-        "slot_overflow"
-    } else {
-        "always"
-    }
-}
-
-pub(crate) fn defaults(storage: &Storage) -> &'static Compound {
-    if storage.is_limited() {
-        &BLOCK_LIST
-    } else {
-        &ALLOW_LIST
-    }
-}
-
 fn matches(
     inventory: &Inventory,
     storage: &Storage,
     stack: &Compound,
-    mode: &str,
+    mode: VoidMode,
     gui: bool,
 ) -> bool {
     matches_where(inventory, storage, stack, mode, gui, |_| true)
@@ -150,7 +114,7 @@ fn matches_where(
     inventory: &Inventory,
     storage: &Storage,
     stack: &Compound,
-    mode: &str,
+    mode: VoidMode,
     gui: bool,
     condition: impl Fn(&Compound) -> bool,
 ) -> bool {
@@ -170,22 +134,17 @@ fn matches_where(
             let Some(slots) = filters::slot_count(upgrade_id) else {
                 return false;
             };
-            let settings = filters::settings(upgrade).unwrap_or_else(|| defaults(storage));
+            let settings = filters::settings(upgrade).unwrap_or(&DEFAULT_SETTINGS);
+            let policy = kind(upgrade_id, storage.is_limited()).resolve(settings);
             let slots = filters::item_slots(slots, settings);
             if settings.get("enabled") == Some(&Value::Byte(0))
-                || effective_mode(settings, default_mode(storage), always_enabled(upgrade_id))
-                    != mode
+                || policy.void_mode != Some(mode)
                 || gui && !filters::flag(settings, WORK_IN_GUI)
                 || !condition(settings)
             {
                 return false;
             }
-            if settings.contains_key("is_allow_list") || storage.is_limited() {
-                return filters::matches_filter(slots, settings, inventory, stack, id);
-            }
-            let mut settings = settings.clone();
-            settings.insert("is_allow_list".into(), Value::Byte(1));
-            filters::matches_filter(slots, &settings, inventory, stack, id)
+            policy.matches_filter(slots, settings, inventory, stack, id)
         })
 }
 
@@ -197,7 +156,7 @@ fn slot_overflow_match(inventory: &Inventory, storage: &Storage, stack: &Compoun
         inventory,
         storage,
         stack,
-        "slot_overflow",
+        VoidMode::SlotOverflow,
         false,
         |settings| {
             // The original checks both full and partial stacks of the same item,
@@ -211,7 +170,8 @@ fn slot_overflow_match(inventory: &Inventory, storage: &Storage, stack: &Compoun
 }
 
 pub(crate) fn gui(inventory: &Inventory, storage: &Storage, bytes: &[u8]) -> bool {
-    decode_stack(bytes).is_some_and(|stack| matches(inventory, storage, &stack, "always", true))
+    decode_stack(bytes)
+        .is_some_and(|stack| matches(inventory, storage, &stack, VoidMode::Always, true))
 }
 
 pub(crate) fn insert_slot(
@@ -231,9 +191,9 @@ pub(crate) fn insert_slot(
     {
         return None;
     }
-    let slot_overflow = matches(inventory, storage, &stack, "slot_overflow", false);
-    let storage_overflow = matches(inventory, storage, &stack, "storage_overflow", false);
-    if matches(inventory, storage, &stack, "always", false)
+    let slot_overflow = matches(inventory, storage, &stack, VoidMode::SlotOverflow, false);
+    let storage_overflow = matches(inventory, storage, &stack, VoidMode::StorageOverflow, false);
+    if matches(inventory, storage, &stack, VoidMode::Always, false)
         || (slot_overflow && inventory.contains_full(&stack, limit))
         || (inventory.empty_slot(slot)
             && crate::locking::reserved(inventory.entity_data(), slot)
@@ -260,9 +220,9 @@ pub(crate) fn insert(
     limit: u32,
 ) -> Option<Insertion> {
     let stack = decode_stack(bytes)?;
-    if matches(inventory, storage, &stack, "always", false)
+    if matches(inventory, storage, &stack, VoidMode::Always, false)
         || (inventory.contains_full(&stack, limit)
-            && matches(inventory, storage, &stack, "slot_overflow", false))
+            && matches(inventory, storage, &stack, VoidMode::SlotOverflow, false))
     {
         return Some(Insertion::Voided);
     }
@@ -270,8 +230,8 @@ pub(crate) fn insert(
     let (last, remaining) = inventory.insert_with_void(bytes, limit, void_empty)?;
     if remaining == 0
         || (inventory.contains_full(&stack, limit)
-            && (matches(inventory, storage, &stack, "slot_overflow", false)
-                || (matches(inventory, storage, &stack, "storage_overflow", false)
+            && (matches(inventory, storage, &stack, VoidMode::SlotOverflow, false)
+                || (matches(inventory, storage, &stack, VoidMode::StorageOverflow, false)
                     && !inventory.has_space(&stack, limit))))
     {
         Some(last.map_or(Insertion::Voided, Insertion::Stored))

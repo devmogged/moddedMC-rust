@@ -448,7 +448,9 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
                         (range == radius
                             || (range == near_radius
                                 && near.as_ref().is_some_and(|near| near.contains(&id))))
-                            && filters::matches_filter(slots, settings, inventory, stack, stack_id)
+                            && filters::FilterKind::Contents
+                                .resolve(settings)
+                                .matches_filter(slots, settings, inventory, stack, stack_id)
                     })
                 }) == Some(true)
             })
@@ -467,7 +469,9 @@ fn collect_contacts(world: World<'_>, position: Pos) {
         api.entities.with_entity(world, id, |item| {
             collect_item(world, position, item, |inventory, stack, stack_id| {
                 contact_upgrades(inventory).any(|(slots, settings)| {
-                    filters::matches_filter(slots, settings, inventory, stack, stack_id)
+                    filters::FilterKind::Contents
+                        .resolve(settings)
+                        .matches_filter(slots, settings, inventory, stack, stack_id)
                 })
             })
         });

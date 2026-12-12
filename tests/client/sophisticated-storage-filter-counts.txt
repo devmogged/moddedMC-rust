@@ -92,12 +92,16 @@ client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
 client close_screen
 # Twenty-slot advanced tag controls overlap the ghost grid only in tag mode.
 client camera {"pos":[12.5,149,-2.5],"yaw":0,"pitch":24}
-cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{is_allow_list:1b}}]
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={"sophisticatedstorage:filter_settings":{filter_by_storage:1b}}]
 cmd item replace entity TestClient hotbar.1 with minecraft:diamond
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:storage_tool
 client hotbar_select {"slot":0}
 client-step 16 use {"ticks":1}
 client-step 16 use {"ticks":1}
 client-step 16 slot_click {"slot":33,"button":0}
+# Void uses a plain allow list even if old data carries a storage-only flag.
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:lime_dye"}
 client-step 16 slot_click {"slot":82,"button":0}
 client-step 16 slot_click {"slot":19,"button":0}
 client-step 16 slot_click {"slot":82,"button":0}
@@ -108,6 +112,14 @@ client-step 16 slot_click {"slot":0,"button":0}
 client-step 16 slot_click {"slot":82,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/18/item","equals":"minecraft:name_tag"}
+# An untagged item cannot replace the preview or clear its candidate tags.
+client-step 16 slot_click {"slot":83,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0}
 client-step 16 slot_click {"slot":18,"button":0}
 client-step 16 slot_click {"slot":16,"button":0}
 client read_screen
