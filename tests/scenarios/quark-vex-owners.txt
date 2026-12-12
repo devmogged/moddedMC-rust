@@ -1,0 +1,31 @@
+# Quark 4.1-490 VexesDieWithTheirMastersModule. Resolve a saved owner only while loaded.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd summon minecraft:evoker 3003.5 301 3004.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;11,22,33,44],Tags:["summoner"]}
+cmd summon minecraft:vex 3004.5 301 3004.5 {NoAI:1b,PersistenceRequired:1b,owner:[I;11,22,33,44],Tags:["bound"]}
+cmd summon minecraft:vex 3006.5 301 3004.5 {NoAI:1b,PersistenceRequired:1b,owner:[I;55,66,77,88],Tags:["unknown"]}
+cmd summon minecraft:vex 3008.5 301 3004.5 {NoAI:1b,PersistenceRequired:1b,Tags:["free"]}
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:vex]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=bound,nbt={owner:[I;11,22,33,44]}]
+cmd damage @e[tag=summoner,limit=1] 100 minecraft:generic
+await 5 Applied 100 damage
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=bound]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:vex]
+bot quit
+stop

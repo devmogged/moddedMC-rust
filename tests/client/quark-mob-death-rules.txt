@@ -1,0 +1,34 @@
+# Quark mob death rules. Compare a linked vex with an ownerless control and hear the conversion.
+seed 1512
+area -8 145 -8 8 163 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd fill -6 150 -6 6 162 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":8}
+client wait_chunks
+cmd summon minecraft:evoker -2.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1511],Tags:["summoner"]}
+cmd summon minecraft:vex -0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,owner:[I;0,0,0,1511],UUID:[I;0,0,0,1512],Tags:["bound"]}
+cmd summon minecraft:vex 1.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,1513]}
+client-step 6 wait_ticks {"ticks":6}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pickable":true}}
+cmd damage @e[tag=summoner,limit=1] 100 minecraft:generic
+client-step 28 wait_ticks {"ticks":28}
+cmd execute unless entity @e[tag=bound]
+expect Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005e9","expected":{"pickable":true}}
+cmd summon minecraft:zombie 2.5 150 1.5 {NoAI:1b,Tags:["killer"]}
+cmd summon minecraft:villager 0.5 150 1.5 {NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:3},Xp:145}
+cmd damage @e[type=minecraft:villager,limit=1] 100 minecraft:mob_attack by @e[tag=killer,limit=1]
+client-step 8 wait_ticks {"ticks":8}
+cmd execute if entity @e[type=minecraft:zombie_villager,nbt={Xp:145}]
+expect Test passed\. Count: 1$
+client assert_sound {"id":"minecraft:entity.zombie.infect","since_tick":0}
+client assert_no_render_errors
+stop
