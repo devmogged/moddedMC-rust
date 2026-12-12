@@ -346,11 +346,18 @@ pub(in crate::inventory_menu) struct ManagedScreen {
 type SendCounts = dyn Fn(u8, &[u32]) -> bool + Send + Sync;
 pub(super) type ConversionRule =
     dyn Fn(usize, &ItemStack, &ItemStack) -> Option<ItemStack> + Send + Sync;
+
+#[derive(Clone, Copy)]
+pub(super) enum Operation {
+    Edit { converted: Option<usize> },
+    Return(usize),
+}
+
 pub(super) type PersistManaged = dyn Fn(
         &dyn InventoryPlayer,
         &MenuTransfer<'_>,
         Option<(&[WideStack], &[WideStack])>,
-        Option<usize>,
+        Operation,
     ) -> bool
     + Send
     + Sync;
@@ -552,7 +559,7 @@ impl ManagedScreen {
                         player_save: save.as_ref(),
                     },
                     None,
-                    None,
+                    Operation::Return(index),
                 )
             }) {
                 // The backing record still owns this and all later inputs.
@@ -688,7 +695,9 @@ impl ScreenHandler for ManagedScreen {
             &self.player_inventory,
             &self.trial_player,
             &self.inner.behaviour.cursor_stack,
-            &move |player, transfer| persist(player, transfer, None, None),
+            &move |player, transfer| {
+                persist(player, transfer, None, Operation::Edit { converted: None })
+            },
         );
         self.return_inputs(player);
     }
@@ -912,7 +921,7 @@ impl ScreenHandler for ManagedScreen {
                         .as_ref()
                         .zip(wide.as_ref())
                         .map(|(before, after)| (before.slots.as_slice(), after.slots.as_slice())),
-                    converted,
+                    Operation::Edit { converted },
                 )
         });
         if committed {

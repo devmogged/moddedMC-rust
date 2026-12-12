@@ -197,6 +197,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
 | [moddedmc:inventory_menu_recovery](#managed-wide-capacity-recovery-moddedmcinventory_menu_recovery-v1) | v1 | `open`, `mutate` |
 | [moddedmc:inventory_menu_return](#managed-workstation-returns-moddedmcinventory_menu_return-v1) | v1 | `open` |
+| [moddedmc:inventory_menu_return_slot](#workstation-return-slot-moddedmcinventory_menu_return_slot-v1) | v1 | `slot` |
 | [moddedmc:item_custody_audit](#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
 | [moddedmc:item_display_alternatives](#item-display-alternatives-moddedmcitem_display_alternatives-v1) | v1 | `decorate` |
@@ -8491,6 +8492,14 @@ journal. Without a durable player save, overflow stays in the backing record.
 A rejected change stops the returns. Reload any remaining inputs on the
 player's next open, including after a crash. The callback must accept a
 valid return even when the workstation has gone away.
+
+### Workstation return slot (`moddedmc:inventory_menu_return_slot` v1)
+
+During a managed change, `inventory_menu::require_return_slot()?.slot(&change)`
+identifies the real slot being returned on close. The ABI returns its zero-based
+index or -1 for ordinary edits, including quick moves and recipe placement.
+This lets a workstation release locked inputs without treating the return as
+a player pickup. The query borrows the current transaction and never commits it.
 
 ### Managed wide capacity recovery (`moddedmc:inventory_menu_recovery` v1)
 

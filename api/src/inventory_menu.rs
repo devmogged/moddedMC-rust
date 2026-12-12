@@ -266,6 +266,23 @@ impl ManagedMobTransactions {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ReturnSlot(&'static abi::InventoryMenuReturnSlotV1);
+
+pub fn require_return_slot() -> Result<ReturnSlot, InterfaceUnavailable> {
+    // SAFETY: this is the published managed return slot v1 interface.
+    unsafe { require_interface(abi::INVENTORY_MENU_RETURN_SLOT, 1) }.map(ReturnSlot)
+}
+
+impl ReturnSlot {
+    /// A closing workstation returns one slot at a time, even if a player
+    /// could not normally take that input while the menu was open.
+    pub fn slot(self, change: &ManagedChange<'_>) -> Option<u8> {
+        // SAFETY: the transaction lives for the managed callback.
+        u8::try_from(unsafe { (self.0.slot)(change.change.raw.transaction) }).ok()
+    }
+}
+
 impl ManagedChange<'_> {
     /// Commit block entity data under the menu transaction lock. The snapshot must
     /// belong to this view's original incarnation, and its decoded slots must
