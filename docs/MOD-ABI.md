@@ -177,6 +177,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:dispense_mobs](#dispenser-mob-publication-moddedmcdispense_mobs-v1) | v1 | `register` |
 | [moddedmc:dispense_target](#dispenser-target-interception-moddedmcdispense_target-v1) | v1 | `register` |
 | `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
+| [moddedmc:dragon_fight_drops](#dragon-fight-drops-moddedmcdragon_fight_drops-v1) | v1 | `add` |
 | `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles`, `block_explosion`, `enable_full_hunger_food_use`, `natural_regeneration`, `set_food_exhaustion`, `boat_acceleration`, `mounted_view`, `play_block_break_sound`, `status_effect_in_tag`, `private_custom_particle`, `offer_mounted_use`, `teams_allow_collision`, `queue_mob_explosion`, `mob_sound_profile`, `tracked_boss_bar`, `alternate_mob_sounds`, `entity_explosion_keep`, `play_block_hit_sound`, `held_item_animation`, `custom_effect_policy`, `set_living_health` |
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support`, `add_enchantment_tag_rule`, `apply_tagged` |
 | [moddedmc:energy_world](#world-energy-plans-moddedmcenergy_world-v1) | v1 | `plan` |
@@ -2401,6 +2402,15 @@ spawn override. For this callback, `SpawnDefinition.biomes` holds a structure ID
 or tag expression. Within matching pieces, the new entries join the vanilla
 structure pool for that category, or create one if the structure has none.
 Use `StructureMobs::require_natural_spawns` to require the appended callback.
+
+## Dragon fight drops (`moddedmc:dragon_fight_drops` v1)
+
+`mobs::require_dragon_fight_drops()?.add(registry, tick, previously_killed, item)`
+adds one item during the managed End dragon's death animation. Register the item first.
+The saved animation counter selects the tick (1 to 200), and the fight's previous
+victory flag distinguishes first kills from repeat kills. The drop appears at the dragon's
+position with native random motion, immediate pickup and a cancellable item spawn event.
+It is independent of the normal death loot table. Unmanaged dragons do not trigger it.
 
 ## Mob loot (`moddedmc:mob_loot` v1)
 

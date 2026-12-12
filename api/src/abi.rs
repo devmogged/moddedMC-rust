@@ -7412,6 +7412,22 @@ pub type SpawnCheckFn = unsafe extern "C" fn(world: WorldRef, check: *const Spaw
 /// Size of the mobs table before `on_death` was appended.
 pub const MOBS_V1_BASE_SIZE: usize = std::mem::offset_of!(MobsV1, on_death);
 
+pub const DRAGON_FIGHT_DROPS: &str = "moddedmc:dragon_fight_drops";
+
+/// Register item drops at a specific death tick of a managed End dragon.
+#[repr(C)]
+pub struct DragonFightDropsV1 {
+    pub size: usize,
+    pub add: unsafe extern "C" fn(Reg, u8, bool, Str) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(DragonFightDropsV1, size) == 0);
+    assert!(std::mem::offset_of!(DragonFightDropsV1, add) == word);
+    assert!(size_of::<DragonFightDropsV1>() == 2 * word);
+};
+
 pub const MOB_LOOT: &str = "moddedmc:mob_loot";
 
 #[repr(C)]

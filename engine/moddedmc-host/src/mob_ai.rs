@@ -1646,6 +1646,9 @@ pub fn journal_pending_deaths() {
 }
 
 pub fn death_tick(base: &dyn EntityBase, tick: u8) {
+    if base.get_entity().entity_type == &EntityType::ENDER_DRAGON {
+        crate::dragon_fight_drops::death_tick(base.get_entity(), tick);
+    }
     let Some(kind) = mobs::registered_kind(base) else {
         return;
     };

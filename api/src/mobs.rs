@@ -593,6 +593,30 @@ impl MobPresentation {
 }
 
 #[derive(Clone, Copy)]
+pub struct DragonFightDrops(&'static abi::DragonFightDropsV1);
+
+pub fn require_dragon_fight_drops() -> Result<DragonFightDrops, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v1 table.
+    unsafe { crate::require_interface(abi::DRAGON_FIGHT_DROPS, 1) }.map(DragonFightDrops)
+}
+
+impl DragonFightDrops {
+    /// Drop one item on the specified death tick of a first or repeat dragon fight.
+    pub fn add(
+        self,
+        registry: &mut Registry<'_>,
+        tick: u8,
+        previously_killed: bool,
+        item: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registration is live and the host copies the borrowed item id.
+        RegistrationError::from_code(unsafe {
+            (self.0.add)(registry.reg, tick, previously_killed, s(item))
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobLoot(InterfacePrefix<abi::MobLootV1>);
 
 pub trait MobKill {
