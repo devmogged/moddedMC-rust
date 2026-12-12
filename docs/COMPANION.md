@@ -975,7 +975,14 @@ reach, noncolliding outlines and entity occlusion. It selects the main-hand
 tool before the offhand tool, renders the inclusive distance and the joined
 X/Y/Z outline, and locally substitutes the model for the capped raw distance.
 Air, misses, entities and unbound items fall back to their normal presentation.
-The capped label has a plus suffix; the outline still spans the actual endpoints.
+The capped label has a plus suffix and the outline still spans the actual endpoints.
+
+Version 2 counts both endpoints before applying the cap. Its model indices run
+from one through `max_distance` and wrap back to one on longer readings. The
+default cap is `max_distance`. A positive integer `<item>.maxCountingRange` in
+`config/<namespace>-client.properties` overrides the cap without changing the
+model cycle. Missing, invalid or nonpositive settings use the default.
+
 Players can set `<item>.highlightColor=r,g,b,a` in their local
 `config/<namespace>-client.properties`, using four values between zero and one.
 The default is the normal black outline at 40 percent opacity. Invalid values
