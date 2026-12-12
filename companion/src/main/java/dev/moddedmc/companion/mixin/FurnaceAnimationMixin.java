@@ -16,9 +16,9 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class FurnaceAnimationMixin {
     @WrapOperation(method = "doAnimateTick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/block/Block;animateTick(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/util/RandomSource;)V"))
-    private void moddedmc$animateFurnace(Block block, BlockState state, Level level, BlockPos pos,
+    private void moddedmc$animateBlock(Block block, BlockState state, Level level, BlockPos pos,
             RandomSource random, Operation<Void> original) {
-        if (!Companion.animateFurnace(state, level, pos, random)) {
+        if (!Companion.animateBlock(state, level, pos, random)) {
             original.call(block, state, level, pos, random);
         }
     }

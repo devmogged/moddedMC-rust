@@ -68,6 +68,7 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<Integer, BlockState> hiddenCarriers = Map.of();
         private volatile Map<Integer, MultiblockChestResources<SpriteId>> chestMaterials = Map.of();
         private volatile Map<BlockState, FurnaceAnimations> furnaceAnimations = Map.of();
+        private volatile Map<BlockState, CrystalParticles> crystalParticles = Map.of();
         private volatile Set<BlockState> largeLogicalCollisionCarriers = Set.of();
         private volatile GlassRendering glassRendering = GlassRendering.EMPTY;
         private volatile NativeFluidRendering nativeFluids = NativeFluidRendering.EMPTY;
@@ -410,6 +411,7 @@ public final class Companion implements ClientModInitializer {
         current.hiddenCarriers = logical.hiddenCarriers();
         current.chestMaterials = ChestMaterials.load(local);
         current.furnaceAnimations = FurnaceAnimations.load(local);
+        current.crystalParticles = CrystalParticles.load(local);
         current.largeLogicalCollisionCarriers = LogicalBlockShapes.largeCollisionCarriers(current.logicalShapes);
         current.glassRendering = GlassRendering.load(local);
         current.nativeFluids = NativeFluidRendering.load(local);
@@ -430,10 +432,15 @@ public final class Companion implements ClientModInitializer {
         return current != null && current.displayVisibility.hidden(stack);
     }
 
-    public static boolean animateFurnace(BlockState state, net.minecraft.world.level.Level level,
+    public static boolean animateBlock(BlockState state, net.minecraft.world.level.Level level,
             net.minecraft.core.BlockPos pos, net.minecraft.util.RandomSource random) {
         var current = session;
         if (current == null) return false;
+        var crystal = current.crystalParticles.get(state);
+        if (crystal != null) {
+            crystal.tick(state, level, pos, random);
+            return true;
+        }
         var furnace = current.furnaceAnimations.get(state);
         if (furnace == null) return false;
         furnace.tick(level, pos, random);

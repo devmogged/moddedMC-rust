@@ -1359,6 +1359,7 @@ fn build_pack(
         )?;
     }
     pack.furnace_animation_catalog(blocks)?;
+    pack.crystal_particle_catalog(blocks)?;
     pack.scaffolding_catalog(blocks)?;
     pack.beacon_colors(blocks)?;
     pack.glass_render_catalog(blocks)?;
@@ -1971,6 +1972,59 @@ fn fit_oversized_model(model: &mut Value) -> bool {
 }
 
 impl Pack {
+    fn crystal_particle_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
+        #[derive(serde::Deserialize)]
+        struct Profile {
+            color: u32,
+            growth_ceiling: i32,
+            max_height: u8,
+        }
+
+        let mut sources = HashMap::new();
+        let mut catalog = BTreeMap::new();
+        for assets in blocks {
+            let Some((namespace, path)) = assets.id.split_once(':') else {
+                continue;
+            };
+            let profiles = sources.entry(namespace).or_insert_with(|| {
+                let name = format!("assets/{namespace}/moddedmc/crystal_particles.json");
+                shipped_asset(&name)
+                    .and_then(|asset| read_shipped_asset(&asset))
+                    .and_then(|bytes| {
+                        serde_json::from_slice::<BTreeMap<String, Profile>>(&bytes).ok()
+                    })
+                    .unwrap_or_default()
+            });
+            let Some(profile) = profiles.get(path) else {
+                continue;
+            };
+            let Some(block) = Block::from_name(&assets.id) else {
+                continue;
+            };
+            if profile.color > 0xffffff || !(1..=64).contains(&profile.max_height) {
+                continue;
+            }
+            for state in block.states {
+                let wire = state.id.vanilla_view();
+                // Only a reserved carrier uniquely identifies an animated state.
+                if wire.vanilla_view() != wire {
+                    catalog.insert(wire.as_u16(), json!({
+                        "color":profile.color,
+                        "growth_ceiling":profile.growth_ceiling,
+                        "max_height":if state.has_random_ticks() { profile.max_height } else { 0 }
+                    }));
+                }
+            }
+        }
+        if !catalog.is_empty() {
+            self.json(
+                "assets/moddedmc/moddedmc/crystal_particles.json",
+                &json!(catalog),
+            )?;
+        }
+        Ok(())
+    }
+
     fn furnace_animation_catalog(&mut self, blocks: &[BlockAssets]) -> io::Result<()> {
         let mut catalog = BTreeMap::new();
         for block in blocks
