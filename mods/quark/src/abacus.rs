@@ -48,8 +48,8 @@ fn distance_label(from: [i32; 3], to: [i32; 3]) -> String {
         .zip(to)
         .map(|(a, b)| (i64::from(a) - i64::from(b)).abs())
         .sum();
-    // Source HUD counts both endpoints, and clamps Manhattan distance at 48.
-    if distance >= MAX_COUNT {
+    // Match the default inclusive HUD count for the server acknowledgement.
+    if distance + 1 >= MAX_COUNT {
         format!("{MAX_COUNT}+")
     } else {
         (distance + 1).to_string()

@@ -1,4 +1,4 @@
-# Quark 4.1-489: real crosshair, bead variants and measurement path.
+# Quark 4.1-490: real crosshair, bead variants and measurement path.
 seed 12345
 area -8 145 -8 12 158 12
 properties gamemode=creative
@@ -24,18 +24,18 @@ client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":-14.5}
 client assert_pick {"expected":{"type":"block","block_pos":[0,151,4]}}
 client assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
 client-step 10 use {"ticks":1}
-client-step 10 assert_measurement {"expected":{"label":"1","model":"quark:moddedmc/measurement/abacus/0","outline":true,"outline_argb":1711276032},"held_model":"quark:moddedmc/measurement/abacus/0"}
+client-step 10 assert_measurement {"expected":{"label":"1","model":"quark:moddedmc/measurement/abacus/1","outline":true,"outline_argb":1711276032},"held_model":"quark:moddedmc/measurement/abacus/1"}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."quark:bounds_pos"
 expect \[I;\s*0,\s*151,\s*4\]
 client look_at {"pos":[2.5,151.5,4.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[2,151,4]}}
-client assert_measurement {"expected":{"label":"3","model":"quark:moddedmc/measurement/abacus/2","outline":true},"held_model":"quark:moddedmc/measurement/abacus/2"}
+client assert_measurement {"expected":{"label":"3","model":"quark:moddedmc/measurement/abacus/3","outline":true},"held_model":"quark:moddedmc/measurement/abacus/3"}
 live 60000
 client screenshot {"name":"abacus-live-horizontal","hide_hud":false}
 freeze
 client look_at {"pos":[2.5,152.5,3.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[2,152,3]}}
-client assert_measurement {"expected":{"label":"5","model":"quark:moddedmc/measurement/abacus/4","outline":true},"held_model":"quark:moddedmc/measurement/abacus/4"}
+client assert_measurement {"expected":{"label":"5","model":"quark:moddedmc/measurement/abacus/5","outline":true},"held_model":"quark:moddedmc/measurement/abacus/5"}
 live 60000
 client screenshot {"name":"abacus-live-three-axis","hide_hud":false}
 freeze
@@ -64,7 +64,7 @@ cmd setblock 0 151 2 minecraft:torch
 client-step 10 wait_ticks {"ticks":10}
 client look_at {"pos":[0.5,151.3,2.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[0,151,2]}}
-client assert_measurement {"expected":{"label":"3","outline":true},"held_model":"quark:moddedmc/measurement/abacus/2"}
+client assert_measurement {"expected":{"label":"3","outline":true},"held_model":"quark:moddedmc/measurement/abacus/3"}
 cmd setblock 0 151 2 minecraft:air
 cmd setblock 0 150 2 minecraft:air
 cmd difficulty normal
@@ -85,14 +85,16 @@ client-step 10 wait_ticks {"ticks":10}
 client hotbar_select {"slot":1}
 client assert_measurement {"expected":{"label":"","model":"","outline":false}}
 client hotbar_select {"slot":2}
-client assert_measurement {"expected":{"label":"1","outline":true},"held_model":"quark:moddedmc/measurement/abacus/0","offhand":true}
+client assert_measurement {"expected":{"label":"1","outline":true},"held_model":"quark:moddedmc/measurement/abacus/1","offhand":true}
 cmd item replace entity TestClient weapon.offhand with minecraft:air
 client-step 10 wait_ticks {"ticks":10}
 client assert_measurement {"expected":{"label":"","model":"","outline":false}}
-# Boundary and over-limit values select distinct released variants.
+# The cap includes the anchor. Longer paths retain the final bead model.
 client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with quark:abacus[minecraft:custom_data={"quark:bounds_pos":[I;-46,151,4]}]
+client-step 10 assert_measurement {"expected":{"label":"47","outline":true},"held_model":"quark:moddedmc/measurement/abacus/47"}
 cmd item replace entity TestClient hotbar.0 with quark:abacus[minecraft:custom_data={"quark:bounds_pos":[I;-47,151,4]}]
-client-step 10 assert_measurement {"expected":{"label":"48","outline":true},"held_model":"quark:moddedmc/measurement/abacus/47"}
+client-step 10 assert_measurement {"expected":{"label":"48+","outline":true},"held_model":"quark:moddedmc/measurement/abacus/48"}
 cmd item replace entity TestClient hotbar.0 with quark:abacus[minecraft:custom_data={"quark:bounds_pos":[I;-50,151,4]}]
 client-step 10 assert_measurement {"expected":{"label":"48+","outline":true},"held_model":"quark:moddedmc/measurement/abacus/48"}
 live 60000
@@ -139,6 +141,6 @@ cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom
 expect \[I;\s*0,\s*151,\s*4\]
 client assert_measurement {"expected":{"label":"","model":"","outline":false},"held_model":"quark:abacus"}
 client look_at {"pos":[0.5,151.5,4.5]}
-client assert_measurement {"expected":{"label":"1","outline":true},"held_model":"quark:moddedmc/measurement/abacus/0"}
+client assert_measurement {"expected":{"label":"1","outline":true},"held_model":"quark:moddedmc/measurement/abacus/1"}
 client assert_no_render_errors
 stop
