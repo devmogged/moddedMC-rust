@@ -177,7 +177,7 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_pick` | `expected` (object of exact target fields, or null for a miss), optional `ranges` (inclusive numeric target fields) | waits for three matching client ticks; returns camera and actual pick target |
 | `predict_interaction` | `hand` (`main` or `off`) | evaluates the client-only prediction of the currently picked native `Interaction` entity, without sending a use packet; returns `consumes` and `pass` booleans |
 | `assert_render_state_changes` | `pos`, `property` (adapter-exposed observable render state), `ticks` | before, after, observed_change; actual rendered state, not server NBT alone |
-| `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count, tick; playback observation, not packet alone |
+| `assert_sound` | `id`, optional `since_tick` (default since previous command began) | observed count and tick from playback. Set `stopped:true` to wait for playback to stop. |
 | `set_subtitles` | optional `enabled` (default true) | changes the vanilla subtitle overlay option in the isolated client |
 | `assert_subtitle` | localized `text`, optional `since_tick` | exact subtitle text submitted by the vanilla HUD |
 | `assert_particle` | `id`, optional `since_tick`, optional `item_stack`, optional `count` | observed count and tick for vanilla particle creation or a pack-defined particle added to the client engine. For `minecraft:item`, `item_stack` matches the decoded item, model, count, custom name and actual selected sprite. With `count`, immediately assert the exact number created during the observation window (including zero); advance client ticks before checking absence. |

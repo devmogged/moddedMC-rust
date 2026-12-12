@@ -1978,7 +1978,8 @@ public final class Testkit implements FabricClientGameTest {
             case "entity_bounds" -> entityBounds(r);
             case "assert_pick" -> assertPick(r);
             case "assert_render_state_changes" -> assertRenderStateChanges(r);
-            case "assert_sound" -> assertEvent(r, "sound");
+            case "assert_sound" -> assertEvent(r, r.args().has("stopped") && r.args().get("stopped").getAsBoolean()
+                    ? "sound_stop" : "sound");
             case "set_subtitles" -> {
                 boolean enabled = bool(a, "enabled", true);
                 ctx.runOnClient(mc -> mc.options.showSubtitles().set(enabled));
