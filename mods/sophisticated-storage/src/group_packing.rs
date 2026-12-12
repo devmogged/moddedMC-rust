@@ -33,7 +33,7 @@ pub(crate) const DOUBLE_RECIPES: &[&str] = &[
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     multi_entity_cas::require_player()?;
     multi_entity_cas::require_player_output()?;
-    multi_entity_cas::require_player_placement()?;
+    multi_entity_cas::require_admitted_placement()?;
     multi_entity_cas::require_player_removal()?;
     block_output::require()?;
     fluid_world::require()?;
@@ -617,8 +617,15 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
         } else {
             40
         };
+        // The original chest placement checks the primary shape only; tank
+        // columns check every segment. Both require all destinations in bounds.
+        let collision_mask = if chest {
+            1
+        } else {
+            u8::try_from((1u16 << edits.len()) - 1).ok()?
+        };
         // Packed contents have a single owner, including in creative mode.
-        multi_entity_cas::require_player_placement()
+        multi_entity_cas::require_admitted_placement()
             .ok()?
             .place(
                 ctx.world,
@@ -630,6 +637,7 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
                 }],
                 &edits,
                 None,
+                collision_mask,
             )
             .then_some(())?;
         // Packed placement bypasses the normal block-item placement callback.
