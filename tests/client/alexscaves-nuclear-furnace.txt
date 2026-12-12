@@ -31,5 +31,19 @@ client-step 8 slot_click {"slot":3,"button":0,"mode":"quick_move"}
 cmd clear TestClient minecraft:iron_ingot 0
 expect Found 2 matching item
 client close_screen
+client camera {"pos":[1036.5,105,1029.5],"yaw":180,"pitch":20}
+cmd setblock 1036 105 1026 alexscaves:nuclear_siren[powered=false,waterlogged=false]
+cmd data merge block 1039 105 1026 {Waste:599}
+client-step 40 wait_ticks {"ticks":40}
+client assert_particle {"id":"alexscaves:nuclear_siren_sonar","count":0}
+cmd data merge block 1039 105 1026 {Waste:600}
+client-step 44 assert_sound {"id":"alexscaves:nuclear_siren","timeout_ms":12000}
+client-step 36 assert_particle {"id":"alexscaves:nuclear_siren_sonar"}
+cmd execute if block 1036 105 1026 alexscaves:nuclear_siren[powered=false]
+expect Test passed
+cmd data merge block 1039 105 1026 {Waste:599}
+client-step 7 assert_sound {"id":"alexscaves:nuclear_siren","stopped":true,"timeout_ms":12000}
+client-step 22 wait_ticks {"ticks":22}
+client assert_particle {"id":"alexscaves:nuclear_siren_sonar","count":0}
 client assert_no_render_errors
 stop

@@ -199,7 +199,19 @@ impl Mod for AlexsCaves {
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
         nuclear_furnace::register(content, registry)?;
-        nuclear_siren::register(content, registry)?;
+        nuclear_siren::register()?;
+        content.on_comparator_output(
+            registry,
+            &[
+                dinosaur_chops::RAW,
+                dinosaur_chops::COOKED,
+                nuclear_siren::ID,
+            ],
+            |world, pos, state| {
+                nuclear_siren::comparator(world, pos, state)
+                    .unwrap_or_else(|| dinosaur_chops::comparator(state))
+            },
+        )?;
         cave_connections::register(content, physics, registry)?;
         cave_hardware::register(content, physics, light, registry)?;
         cave_scaffolding::register(content, physics, registry)?;
@@ -242,7 +254,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
-    nuclear_siren::tick(world, tick, events);
+    nuclear_siren::tick(world, events);
     discovery::tick(world);
 }
 

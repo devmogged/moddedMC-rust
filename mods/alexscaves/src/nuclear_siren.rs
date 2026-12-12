@@ -1,12 +1,14 @@
-//! Redstone-driven Nuclear Siren output and natural cinder pedestals.
+//! Nuclear Siren activation, presentation and natural cinder pedestals.
 
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
+use crate::nuclear_furnace;
+use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos, RegistrationError,
     content::{self, Content, ContentEvent, World, WorldExtension},
     stacks::{self, Displays, ItemDisplay},
     worldgen_configured_features::{Context, Region},
@@ -17,13 +19,28 @@ const IDLE_MODEL: &str = "alexscaves:moddedmc/parts/nuclear_siren_idle";
 const SOUND_MODEL: &str = "alexscaves:moddedmc/parts/nuclear_siren_loop";
 const FADE_TICKS: u64 = 20;
 
-struct Emitter {
-    id: i32,
+const FURNACE_RANGE: i64 = 128;
+const SEARCH_INTERVAL: u64 = 20;
+const FURNACE_KEYS: [&str; 3] = ["NearestFurnaceX", "NearestFurnaceY", "NearestFurnaceZ"];
+
+#[derive(Default)]
+struct Siren {
+    id: Option<i32>,
+    furnace: Option<Pos>,
+    age: u64,
+    active: bool,
+    just_loaded: bool,
     powered: bool,
     full_volume_at: Option<u64>,
 }
 
-type DimensionEmitters = HashMap<&'static str, HashMap<Pos, Emitter>>;
+#[derive(Default)]
+struct Loaded {
+    sirens: HashMap<Pos, Siren>,
+    furnaces: Vec<Pos>,
+}
+
+type DimensionEmitters = HashMap<&'static str, Loaded>;
 static EMITTERS: LazyLock<Mutex<DimensionEmitters>> = LazyLock::new(Mutex::default);
 static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 struct Markers {
@@ -36,16 +53,13 @@ static MARKERS: OnceLock<Markers> = OnceLock::new();
 static STATES: OnceLock<[[Option<u32>; 2]; 2]> = OnceLock::new();
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    content.require_comparator_output()?;
-    content.require_extension(WorldExtension::ComparatorOutputUpdate)?;
+    content.require_dynamic_comparator_output()?;
+    content.require_extension(WorldExtension::ContentEntityTransaction)?;
     let _ = DISPLAYS.set(stacks::require_displays()?);
     Ok(())
 }
 
-pub(crate) fn register(
-    content: Content,
-    registry: &mut Registry<'_>,
-) -> Result<(), RegistrationError> {
+pub(crate) fn register() -> Result<(), RegistrationError> {
     let marker = |model: &str, full_volume| {
         fastnbt::to_bytes(&fastnbt::nbt!({
             "id": "minecraft:paper",
@@ -63,17 +77,7 @@ pub(crate) fn register(
             starting: marker(SOUND_MODEL, 0i8)?,
             active: marker(SOUND_MODEL, 1i8)?,
         })
-        .map_err(|_| RegistrationError::InvalidDefinition)?;
-    for powered in [false, true] {
-        for wet in [false, true] {
-            content.set_comparator_output(
-                registry,
-                &format!("{ID}[powered={powered},waterlogged={wet}]"),
-                if powered { 15 } else { 0 },
-            )?;
-        }
-    }
-    Ok(())
+        .map_err(|_| RegistrationError::InvalidDefinition)
 }
 
 fn power(state: u32) -> Option<bool> {
@@ -91,49 +95,109 @@ fn power(state: u32) -> Option<bool> {
     }
 }
 
-pub(crate) fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
-    let (Some(&displays), Some(markers), Some(dimension)) =
-        (DISPLAYS.get(), MARKERS.get(), world.dimension_id())
-    else {
-        return;
+fn tracked_furnace(world: World<'_>, pos: Pos) -> Option<Pos> {
+    let nbt = fastnbt::from_bytes::<HashMap<String, Value>>(&world.entity(pos)?).ok()?;
+    let [Some(x), Some(y), Some(z)] = FURNACE_KEYS.map(|key| match nbt.get(key) {
+        Some(Value::Int(n)) => Some(*n),
+        _ => None,
+    }) else {
+        return None;
     };
-    let mut by_dimension = EMITTERS.lock().unwrap_or_else(PoisonError::into_inner);
-    let emitters = by_dimension.entry(dimension).or_default();
-    for event in events {
-        let powered = power(event.state);
-        let unloaded = event.reason == content::UNLOADED;
-        let pos = event.position;
-        if !unloaded && (power(event.previous) == Some(true)) != (powered == Some(true)) {
-            world.update_comparator_output(pos);
+    Some(Pos { x, y, z })
+}
+
+fn save_furnace(world: World<'_>, pos: Pos, furnace: Option<Pos>) -> bool {
+    let Some(snapshot) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    let Ok(mut nbt) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt) else {
+        return false;
+    };
+    if power(snapshot.state).is_none() {
+        return false;
+    }
+    if let Some(target) = furnace {
+        for (key, value) in FURNACE_KEYS.into_iter().zip([target.x, target.y, target.z]) {
+            nbt.insert(key.into(), Value::Int(value));
         }
-        let Some(powered) = powered.filter(|_| !unloaded) else {
-            if let Some(emitter) = emitters.remove(&pos) {
-                displays.remove(world, emitter.id);
+    } else {
+        for key in FURNACE_KEYS {
+            nbt.remove(key);
+        }
+    }
+    fastnbt::to_bytes(&nbt).is_ok_and(|bytes| world.compare_entity(pos, &snapshot, &bytes))
+}
+
+pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> Option<u8> {
+    let active = power(state)?
+        || tracked_furnace(world, pos)
+            .is_some_and(|target| nuclear_furnace::is_critical(world, target));
+    Some(if active { 15 } else { 0 })
+}
+
+impl Siren {
+    fn tick(
+        &mut self,
+        world: World<'_>,
+        pos: Pos,
+        furnaces: &[Pos],
+        displays: Displays,
+        markers: &Markers,
+    ) {
+        self.age += 1;
+        let mut furnace = self
+            .furnace
+            .filter(|&target| nuclear_furnace::is_critical(world, target));
+        if furnace.is_none() && self.age.is_multiple_of(SEARCH_INTERVAL) {
+            furnace = furnaces.iter().copied().find(|target| {
+                let distance: i64 = [pos.x - target.x, pos.y - target.y, pos.z - target.z]
+                    .map(|n| i64::from(n).pow(2))
+                    .into_iter()
+                    .sum();
+                distance <= FURNACE_RANGE.pow(2) && nuclear_furnace::is_critical(world, *target)
+            });
+        }
+        if self.furnace != furnace {
+            // Comparator reads can run synchronously during invalidation. Both paths
+            // must use the committed target, even if another edit won the transaction.
+            if save_furnace(world, pos, furnace) {
+                self.furnace = furnace;
+            } else {
+                self.furnace = tracked_furnace(world, pos);
+                furnace = self
+                    .furnace
+                    .filter(|&target| nuclear_furnace::is_critical(world, target));
             }
-            continue;
-        };
-        // The client block entity ages while silent. Keep its clock through power changes.
-        let starting = powered && event.reason != content::LOADED;
-        let marker = if !powered {
+        }
+        let active = self.powered || furnace.is_some();
+        let changed = active != self.active;
+        if changed {
+            self.active = active;
+            world.update_comparator_output(pos);
+            self.full_volume_at = (active && !self.just_loaded).then_some(self.age + FADE_TICKS);
+        }
+        self.just_loaded = false;
+        let at_full = self.full_volume_at == Some(self.age);
+        if !changed && !at_full && self.id.is_some() {
+            return;
+        }
+        let marker = if !active {
             &markers.idle
-        } else if starting {
+        } else if self
+            .full_volume_at
+            .is_some_and(|deadline| self.age < deadline)
+        {
             &markers.starting
         } else {
             &markers.active
         };
-        let full_volume_at = starting.then(|| tick.saturating_add(FADE_TICKS));
-        if let Some(emitter) = emitters.get_mut(&pos) {
-            if emitter.powered == powered {
-                continue;
-            }
-            if displays.set_item(world, emitter.id, marker) {
-                emitter.powered = powered;
-                emitter.full_volume_at = full_volume_at;
-                continue;
-            }
-            emitters.remove(&pos);
+        if self
+            .id
+            .is_some_and(|id| displays.set_item(world, id, marker))
+        {
+            return;
         }
-        if let Some(id) = displays.spawn_item(
+        self.id = displays.spawn_item(
             world,
             marker,
             &ItemDisplay {
@@ -143,27 +207,47 @@ pub(crate) fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 context: 0,
                 interpolation: 0,
             },
-        ) {
-            emitters.insert(
-                pos,
-                Emitter {
-                    id,
-                    powered,
-                    full_volume_at,
-                },
-            );
+        );
+    }
+}
+
+pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    let (Some(&displays), Some(markers), Some(dimension)) =
+        (DISPLAYS.get(), MARKERS.get(), world.dimension_id())
+    else {
+        return;
+    };
+    let mut by_dimension = EMITTERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Loaded { sirens, furnaces } = by_dimension.entry(dimension).or_default();
+    for event in events {
+        let pos = event.position;
+        let unloaded = event.reason == content::UNLOADED;
+        if !unloaded && nuclear_furnace::is_core(event.state) {
+            if !furnaces.contains(&pos) {
+                furnaces.push(pos);
+            }
+        } else if unloaded || nuclear_furnace::is_core(event.previous) {
+            furnaces.retain(|target| *target != pos);
+        }
+        if let Some(powered) = power(event.state).filter(|_| !unloaded) {
+            let siren = sirens.entry(pos).or_insert_with(|| Siren {
+                furnace: tracked_furnace(world, pos),
+                just_loaded: event.reason == content::LOADED,
+                ..Siren::default()
+            });
+            siren.powered = powered;
+        } else if let Some(siren) = sirens.remove(&pos) {
+            if let Some(id) = siren.id {
+                displays.remove(world, id);
+            }
+            if !unloaded && siren.active {
+                world.update_comparator_output(pos);
+            }
         }
     }
-    emitters.retain(|_, emitter| {
-        if emitter
-            .full_volume_at
-            .is_some_and(|deadline| tick >= deadline)
-        {
-            emitter.full_volume_at = None;
-            return displays.set_item(world, emitter.id, &markers.active);
-        }
-        true
-    });
+    for (&pos, siren) in sirens {
+        siren.tick(world, pos, furnaces, displays, markers);
+    }
 }
 
 pub(crate) fn generate(region: &mut Region<'_>, context: Context<'_>) -> bool {
