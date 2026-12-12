@@ -7412,6 +7412,22 @@ pub type SpawnCheckFn = unsafe extern "C" fn(world: WorldRef, check: *const Spaw
 /// Size of the mobs table before `on_death` was appended.
 pub const MOBS_V1_BASE_SIZE: usize = std::mem::offset_of!(MobsV1, on_death);
 
+pub const SLIME_SPLITS: &str = "moddedmc:slime_splits";
+
+/// Select magma cube children for slimes killed by registered damage types.
+#[repr(C)]
+pub struct SlimeSplitsV1 {
+    pub size: usize,
+    pub magma_on: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(SlimeSplitsV1, size) == 0);
+    assert!(std::mem::offset_of!(SlimeSplitsV1, magma_on) == word);
+    assert!(size_of::<SlimeSplitsV1>() == 2 * word);
+};
+
 pub const LIVING_FALLS: &str = "moddedmc:living_falls";
 
 /// Living fall distance and vertical speed before damage.
