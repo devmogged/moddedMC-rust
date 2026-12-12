@@ -73,7 +73,7 @@ fn collect(
                 add(value, &mut members);
             }
         } else if let Some(values) = generated {
-            members.extend(values.iter().map(|value| full_id(value)));
+            members.extend(values.iter().map(full_id));
             if let Some(key) = key {
                 for nested in get_tag_references(key, tag) {
                     collect(
