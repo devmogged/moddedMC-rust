@@ -182,15 +182,20 @@ pub struct NativeRecipe<'a> {
 
 /// Match and assemble without changing the inputs or other game state.
 pub type OnMatch = fn(&NativeRecipe<'_>) -> Option<Finished>;
-static ON_MATCH: OnceLock<OnMatch> = OnceLock::new();
+// One dispatcher per registration mode lets a mod provide ordinary recipes
+// and fallbacks without sharing remainder or precedence rules.
+const REGULAR: usize = 0;
+const EXACT_REMAINDERS: usize = 1;
+const FALLBACK: usize = 2;
+static ON_MATCH: [OnceLock<OnMatch>; 3] = [const { OnceLock::new() }; 3];
 
-fn register_matchers(
+fn register_matchers<const MODE: usize>(
     registry: &mut Registry<'_>,
     serializers: &[(&str, Option<&str>)],
     on_match: OnMatch,
     register: unsafe extern "C" fn(abi::Reg, abi::Str, abi::Str, abi::CraftingMatchFn) -> i32,
 ) -> Result<(), RegistrationError> {
-    ON_MATCH
+    ON_MATCH[MODE]
         .set(on_match)
         .map_err(|_| RegistrationError::DuplicateId)?;
     for &(serializer, required_item) in serializers {
@@ -200,14 +205,14 @@ fn register_matchers(
                 registry.reg,
                 serializer.into(),
                 required_item.unwrap_or_default().into(),
-                dispatch_match,
+                dispatch_match::<MODE>,
             )
         })?;
     }
     Ok(())
 }
 
-unsafe extern "C" fn dispatch_match(
+unsafe extern "C" fn dispatch_match<const MODE: usize>(
     serializer: abi::Str,
     recipe: abi::Str,
     width: u8,
@@ -216,7 +221,7 @@ unsafe extern "C" fn dispatch_match(
     out: abi::Sink,
 ) -> bool {
     guard("native crafting match", false, || {
-        let Some(on_match) = ON_MATCH.get() else {
+        let Some(on_match) = ON_MATCH[MODE].get() else {
             return false;
         };
         // SAFETY: the host borrows two IDs and width * height stack views for this call.
@@ -682,7 +687,7 @@ impl Crafting {
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         // SAFETY: the field is covered by the table size check.
         let register = unsafe { (&raw const (*table).register_native_serializer).read() };
-        register_matchers(registry, serializers, on_match, register)
+        register_matchers::<REGULAR>(registry, serializers, on_match, register)
     }
 
     fn native_exact_remainders(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
@@ -714,7 +719,7 @@ impl Crafting {
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         // SAFETY: the field is covered by the table size check.
         let register = unsafe { (&raw const (*table).register_native_serializer_exact).read() };
-        register_matchers(registry, serializers, on_match, register)
+        register_matchers::<EXACT_REMAINDERS>(registry, serializers, on_match, register)
     }
 
     fn fallback_serializer(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
@@ -756,7 +761,7 @@ impl Crafting {
             .map_err(|_| RegistrationError::InvalidDefinition)?;
         // SAFETY: the field is covered by the table size check.
         let register = unsafe { (&raw const (*table).register_fallback_serializer).read() };
-        register_matchers(registry, serializers, on_match, register)
+        register_matchers::<FALLBACK>(registry, serializers, on_match, register)
     }
 
     /// Enable right-clicking the visible result to rotate among genuinely
