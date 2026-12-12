@@ -1,0 +1,29 @@
+# Check the naturally generated spire and the crystal tail across the chunk boundary.
+seed 42
+area -4 148 -4 4 156 4
+properties gamemode=creative
+properties view-distance=5
+properties simulation-distance=5
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -4 149 -4 4 149 4 minecraft:stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd execute in minecraft:the_end run tp TestClient 1386.5 118 1428.5 0 12
+tick 80
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_end"}
+client wait_chunks
+cmd execute in minecraft:the_end if block 1386 90 1437 quark:dusky_myalite if block 1386 115 1437 quark:myalite_crystal
+expect ^Test passed$
+cmd execute in minecraft:the_end if block 1386 62 1440 quark:dusky_myalite if block 1389 120 1440 quark:myalite_crystal if block 1386 121 1441 quark:myalite_crystal
+expect ^Test passed$
+client assert_model {"pos":[1386,90,1437],"expected":"quark:block/dusky_myalite"}
+client assert_model {"pos":[1386,115,1437],"expected":"quark:block/myalite_crystal"}
+client assert_model {"pos":[1389,120,1440],"expected":"quark:block/myalite_crystal"}
+client assert_no_render_errors
+stop

@@ -1,0 +1,10 @@
+# -Seed 42
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/no-spires.json quark/spiral-spires.json
+start
+expect loaded quark
+cmd execute in minecraft:the_end run forceload add 1360 1408 1407 1455
+await-cmd 60 ^Test passed$ && execute in minecraft:the_end if loaded 1360 70 1408 if loaded 1407 70 1455 if loaded 1386 80 1437
+cmd execute in minecraft:the_end if block 1386 90 1437 minecraft:air if block 1386 115 1437 minecraft:air if block 1389 120 1440 minecraft:air
+expect ^Test passed$
+stop

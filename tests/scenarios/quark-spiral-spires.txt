@@ -1,0 +1,22 @@
+# -Seed 42
+# java.util.Random for the Quark 4.1-490 source at chunk (86,89) selects
+# (1386,1437), a height of 56 and a crystal trail crossing Z=1440.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd execute in minecraft:the_end run forceload add 1386 1437
+await-cmd 60 ^Test passed$ && execute in minecraft:the_end if loaded 1386 80 1437
+cmd execute in minecraft:the_end if block 1386 90 1437 quark:dusky_myalite if block 1386 115 1437 quark:myalite_crystal
+expect ^Test passed$
+cmd save-all flush
+await 15 Saved the game
+stop
+start
+expect loaded quark
+cmd execute in minecraft:the_end run forceload add 1360 1408 1407 1455
+await-cmd 60 ^Test passed$ && execute in minecraft:the_end if loaded 1360 70 1408 if loaded 1407 70 1455 if loaded 1386 80 1437
+cmd execute in minecraft:the_end if block 1386 90 1437 quark:dusky_myalite if block 1386 115 1437 quark:myalite_crystal
+expect ^Test passed$
+cmd execute in minecraft:the_end if block 1386 62 1440 quark:dusky_myalite if block 1389 120 1440 quark:myalite_crystal if block 1386 121 1441 quark:myalite_crystal
+expect ^Test passed$
+stop
