@@ -32,6 +32,8 @@ Use real client plus headless observers for multiplayer state checks. Treat unkn
 
 ## Vanilla Survival and the End
 
+- **[review]** Watch an Elder Guardian and an ordinary guardian at the ocean monument near (1760, 70, -1360) on seed 12345 in Creative with Night Vision. Capture the turn toward a path, the spikes retracting during the swim and the spikes extending again at rest. The [monument scenario](../tests/scenarios/survival-monument-elders.txt) checks survival through a restart separately.
+
 - **[auto]** [Survival crafting](../tests/client/survival-crafting.txt) uses the stock crafting screen, takes four planks from one oak log, restarts the server and checks the same four planks after reconnecting.
 - **[auto]** [Survival enchanting](../tests/client/survival-enchanting.txt) buys the first sword enchantment for one level and one lapis. It checks the remaining lapis after closing the menu and the enchanted sword and XP after reconnecting.
   The Java 26.3 run with all 33 BUJA packages passed 46/46 steps after [the enchantment registry sync fix](https://github.com/devmogged/mmc-engine/pull/140). The report is under `run/survival-playthrough/20261208-174836-25091f88/client-enchanting.json` in the Sol survival worktree. The tested server SHA-256 is `1E0393391AE4F7E8BA1258E6963CFA271B6C6F754DD66A9ABA0FE1BFE7AFA794`.

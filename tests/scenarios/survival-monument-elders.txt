@@ -1,0 +1,35 @@
+# Seed 12345, generated monument. Track the original Elders with natural spawns off.
+# Radius 128, view/simulation distance 8; no placed structure or biome override.
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd execute positioned 0 64 0 run locate structure minecraft:monument
+await 120 The nearest minecraft:monument is at \[1760, ~, -1360\]
+cmd forceload add 1632 -1488 1887 -1233
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+cmd op survivor
+await 15 Made survivor a server operator
+cmd gamemode creative survivor
+bot physics manual
+cmd tp survivor 1760.5 70 -1359.5
+await 45 \[bot\] teleported to .*1760\.5.*70\.0.*-1359.5
+await-cmd 120 Test passed && execute positioned 1760.5 70 -1359.5 if entity @e[type=minecraft:elder_guardian,distance=..96]
+cmd tick freeze
+await-cmd 45 Test passed[.] Count: 3$ && execute if entity @e[type=minecraft:elder_guardian]
+cmd tag @e[type=minecraft:elder_guardian] add monument_original
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd execute if entity @e[type=minecraft:elder_guardian,tag=monument_original]
+await 10 Test passed[.] Count: 3$
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+bot physics manual
+await-cmd 60 Test passed[.] Count: 3$ && execute if entity @e[type=minecraft:elder_guardian,tag=monument_original]
+bot quit
+stop
