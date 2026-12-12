@@ -9538,6 +9538,41 @@ const _: () = {
     assert!(std::mem::size_of::<SpawnerTicksV1>() == 2 * word);
 };
 
+pub const WORLDGEN_STRUCTURE_TERRAIN: &str = "moddedmc:worldgen_structure_terrain";
+
+/// One generated cell inside a piece's horizontal footprint.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct StructureTerrainCell {
+    pub state: u32,
+    pub air: bool,
+    pub replaceable: bool,
+    pub water: bool,
+    pub lava: bool,
+}
+
+/// Read generated terrain and resolve a piece's floor across chunk callbacks.
+#[repr(C)]
+pub struct WorldgenStructureTerrainV1 {
+    pub size: usize,
+    pub sample: unsafe extern "C" fn(*mut c_void, Pos, *mut StructureTerrainCell) -> bool,
+    pub ocean_floor: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
+    pub floor: unsafe extern "C" fn(*mut c_void) -> i32,
+    pub align_floor: unsafe extern "C" fn(*mut c_void, i32) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(size_of::<StructureTerrainCell>() == 8);
+    assert!(std::mem::offset_of!(StructureTerrainCell, air) == 4);
+    assert!(std::mem::offset_of!(WorldgenStructureTerrainV1, size) == 0);
+    assert!(std::mem::offset_of!(WorldgenStructureTerrainV1, sample) == word);
+    assert!(std::mem::offset_of!(WorldgenStructureTerrainV1, ocean_floor) == 2 * word);
+    assert!(std::mem::offset_of!(WorldgenStructureTerrainV1, floor) == 3 * word);
+    assert!(std::mem::offset_of!(WorldgenStructureTerrainV1, align_floor) == 4 * word);
+    assert!(size_of::<WorldgenStructureTerrainV1>() == 5 * word);
+};
+
 /// Native procedural starts and bounded pieces in datapack structure sets.
 pub const WORLDGEN_PROCEDURAL_STRUCTURES: &str = "moddedmc:worldgen_procedural_structures";
 

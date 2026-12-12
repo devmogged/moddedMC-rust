@@ -7,6 +7,60 @@ use pumpkin_util::{
 };
 use pumpkin_world::generation::structure::native::{self, Context, Handler, Pieces, Region};
 
+pub static TERRAIN: abi::WorldgenStructureTerrainV1 = abi::WorldgenStructureTerrainV1 {
+    size: size_of::<abi::WorldgenStructureTerrainV1>(),
+    sample,
+    ocean_floor,
+    floor,
+    align_floor,
+};
+
+unsafe extern "C" fn sample(
+    raw: *mut c_void,
+    pos: Pos,
+    out: *mut abi::StructureTerrainCell,
+) -> bool {
+    use pumpkin_data::fluid::Fluid;
+
+    // SAFETY: the caller lends the active region and writable output during the query.
+    let Some((region, cell)) = (unsafe { raw.cast::<Region<'_>>().as_ref().zip(out.as_mut()) })
+    else {
+        return false;
+    };
+    let Some(id) = region.terrain(vector(pos)) else {
+        return false;
+    };
+    let state = id.to_state();
+    let (fluid, _) = Fluid::fluid_state_of(id);
+    *cell = abi::StructureTerrainCell {
+        state: id.as_u32(),
+        air: state.is_air(),
+        replaceable: state.replaceable(),
+        water: fluid.matches_type(&Fluid::WATER),
+        lava: fluid.matches_type(&Fluid::LAVA),
+    };
+    true
+}
+
+unsafe extern "C" fn ocean_floor(raw: *mut c_void, x: i32, z: i32) -> i32 {
+    // SAFETY: this callback borrows the active placement region.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }
+        .and_then(|region| region.ocean_floor(x, z))
+        .unwrap_or(i32::MIN)
+}
+
+unsafe extern "C" fn floor(raw: *mut c_void) -> i32 {
+    // SAFETY: this callback borrows the active placement region.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }
+        .and_then(Region::floor)
+        .unwrap_or(i32::MIN)
+}
+
+unsafe extern "C" fn align_floor(raw: *mut c_void, y: i32) -> bool {
+    // SAFETY: the placement callback owns the region exclusively.
+    unsafe { raw.cast::<Region<'_>>().as_mut() }.is_some_and(|region| region.align_floor(y))
+}
+
 pub static TABLE: abi::WorldgenProceduralStructuresV2 = abi::WorldgenProceduralStructuresV2 {
     base: abi::WorldgenProceduralStructuresV1BiomeSections {
         base: abi::WorldgenProceduralStructuresV1 {

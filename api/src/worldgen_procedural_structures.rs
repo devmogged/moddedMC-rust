@@ -11,6 +11,7 @@ pub struct Structures(&'static abi::WorldgenProceduralStructuresV1);
 static TABLE: OnceLock<&'static abi::WorldgenProceduralStructuresV1> = OnceLock::new();
 static BIOME_SECTIONS: OnceLock<&'static abi::WorldgenProceduralStructuresV1BiomeSections> =
     OnceLock::new();
+static TERRAIN: OnceLock<&'static abi::WorldgenStructureTerrainV1> = OnceLock::new();
 static ENTITIES: OnceLock<&'static abi::WorldgenProceduralStructuresV2> = OnceLock::new();
 static START: OnceLock<FindStart> = OnceLock::new();
 static PLACE: OnceLock<PlacePiece> = OnceLock::new();
@@ -33,6 +34,13 @@ impl Structures {
             )
         }?;
         BIOME_SECTIONS.get_or_init(|| table);
+        Ok(())
+    }
+
+    pub fn require_terrain(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: this interface publishes the immutable terrain table.
+        let table = unsafe { require_interface(abi::WORLDGEN_STRUCTURE_TERRAIN, 1) }?;
+        TERRAIN.get_or_init(|| table);
         Ok(())
     }
 
@@ -187,6 +195,38 @@ impl Piece<'_> {
     pub fn replace(&mut self, pos: Pos, expected: u32, next: u32) -> bool {
         // SAFETY: the opaque borrow stays valid throughout piece placement.
         unsafe { (self.table.replace)(self.raw, pos, expected, next) }
+    }
+
+    /// Inspect generated terrain anywhere in the horizontal footprint.
+    pub fn terrain(&self, pos: Pos) -> Option<abi::StructureTerrainCell> {
+        let table = TERRAIN.get()?;
+        let mut cell = abi::StructureTerrainCell::default();
+        // SAFETY: the output and callback region are live during the query.
+        unsafe { (table.sample)(self.raw, pos, &raw mut cell) }.then_some(cell)
+    }
+
+    pub fn ocean_floor(&self, x: i32, z: i32) -> Option<i32> {
+        let table = TERRAIN.get()?;
+        // SAFETY: this callback borrows the active generation cache.
+        let height = unsafe { (table.ocean_floor)(self.raw, x, z) };
+        (height != i32::MIN).then_some(height)
+    }
+
+    /// Read the floor resolved by the first placement callback for this piece.
+    pub fn floor(&self) -> Option<i32> {
+        let table = TERRAIN.get()?;
+        // SAFETY: this callback borrows the active piece.
+        let height = unsafe { (table.floor)(self.raw) };
+        (height != i32::MIN).then_some(height)
+    }
+
+    /// Align the piece to an absolute floor before placing its first block.
+    pub fn align_floor(&mut self, y: i32) -> bool {
+        let Some(table) = TERRAIN.get() else {
+            return false;
+        };
+        // SAFETY: only the active callback owns this piece.
+        unsafe { (table.align_floor)(self.raw, y) }
     }
 
     /// Place one fresh entity from a Java NBT compound with a named root.

@@ -371,9 +371,9 @@ fn find_cache(
     if (context.chunk_x, context.chunk_z) != (0, 0) {
         return None;
     }
-    let first = pos(15, 307, 8);
+    let first = pos(15, 300, 8);
     start
-        .add_piece(first, pos(16, 307, 8), &[])
+        .add_piece(first, pos(16, 300, 8), &[])
         .then_some(first)
 }
 
@@ -382,6 +382,18 @@ fn place_cache(piece: &mut Piece<'_>, context: PieceContext<'_>) {
     let x = context.chunk_bounds[0].x.max(15);
     let here = pos(x, 307, 8);
     let other = pos(31 - x, 307, 8);
+    assert!(piece.terrain(pos(14, 307, 8)).is_none());
+    assert!(piece.terrain(here).unwrap().air);
+    assert!(piece.ocean_floor(x, 8).is_some());
+    if let Some(y) = piece.floor() {
+        assert_eq!(y, 307);
+        assert_eq!(context.bounds[0].y, y);
+    } else {
+        assert!(piece.terrain(other).is_some());
+        assert!(piece.read(here).is_none());
+        assert!(piece.align_floor(here.y));
+    }
+    assert!(!piece.align_floor(308));
     let mut nbt =
         b"\x0a\0\0\x08\0\x09LootTable\0\x1eminecraft:chests/nether_bridge\x04\0\x0dLootTableSeed"
             .to_vec();
@@ -410,6 +422,7 @@ impl Mod for Fixture {
         worldgen_biomes::require()?;
         worldgen_block_entities::require()?;
         structures::require()?.require_block_entities()?;
+        structures::require()?.require_terrain()?;
         Ok(())
     }
 
