@@ -531,6 +531,17 @@ unsafe extern "C" fn age(raw: EntityRef, out: *mut i32) -> bool {
     } else {
         return false;
     };
+    // Native breeding stores the parents' cooldown separately from growth.
+    // The mod API exposes Java's single signed age, with babies taking priority.
+    let age = if age < 0 {
+        age
+    } else {
+        age.max(
+            mob.get_mob_entity()
+                .breeding_cooldown
+                .load(Ordering::Relaxed),
+        )
+    };
     // SAFETY: the caller provides a writable output for this call.
     unsafe { out.write(age) };
     true
@@ -543,15 +554,15 @@ unsafe extern "C" fn set_age(raw: EntityRef, age: i32) -> bool {
     };
     if mob.has_logical_breeding() {
         mob.get_entity().set_age(age);
-        return true;
-    }
-    let Some(ageable) = mob.as_ageable() else {
+    } else if let Some(ageable) = mob.as_ageable() {
+        if age < 0 && !ageable.can_be_a_baby() {
+            return false;
+        }
+        ageable.set_age(age);
+    } else {
         return false;
-    };
-    if age < 0 && !ageable.can_be_a_baby() {
-        return false;
     }
-    ageable.set_age(age);
+    mob.set_breeding_cooldown(age.max(0));
     true
 }
 
@@ -591,8 +602,9 @@ unsafe extern "C" fn set_love_ticks(raw: EntityRef, ticks: i32) -> bool {
         return false;
     }
     if ticks > 0
-        && (mob.has_logical_breeding() || mob.as_ageable().is_some())
-        && mob.get_entity().age.load(Ordering::Relaxed) != 0
+        && (!mob.get_mob_entity().is_breeding_ready()
+            || ((mob.has_logical_breeding() || mob.as_ageable().is_some())
+                && mob.get_entity().age.load(Ordering::Relaxed) != 0))
     {
         return false;
     }
