@@ -88,7 +88,7 @@ then oriented and transformed with its section. The optional colors supply custo
 tint index zero. Destruction discards the binding; same-position state changes preserve it.
 Set `tick_before_instructions` when the virtual block entity ticks before scripted data changes.
 
-The motion object selects one of four profiles:
+The motion object selects a profile.
 
 - `pulse`: `enabled` and `speed` name data keys; `amplitude`, `rate`, `minimum_speed`,
   `speed_divisor` set the sinusoidal scale. Per-part phase offsets are in animation ticks.
@@ -100,6 +100,8 @@ The motion object selects one of four profiles:
 - `bearing`: `degrees` describes each part's rotation per complete turn of `rotate_bearing`.
   Set `kinetic: true` on a part to use the underlying kinetic spin instead (for the input shaft).
   Use `static_overlay: true` for a fixed housing; the parts still follow their respective angles.
+- `flap` takes a signed `impulse` data key and exponential `decay` per tick. Each part's `phase` is
+  its oscillation frequency, and its `degrees` gives the maximum swing about its pivot.
 
 ## Host compilation
 
