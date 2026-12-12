@@ -791,7 +791,7 @@ pub fn with_mixed_content(
 
 #[derive(Clone, Copy)]
 pub enum MixedDestination<'a> {
-    /// An independent debit and archive edit can commit with only read-only cell guards.
+    /// An independent debit can commit with only read-only cell guards.
     GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
@@ -816,7 +816,7 @@ pub fn with_mixed_destination(
     let result = with_fenced_destination(world, &gate, native_positions, destination, operation);
     drop(gate);
     result.is_some_and(|(applied, changes)| {
-        if matches!(destination, MixedDestination::Entities(_)) {
+        if !matches!(destination, MixedDestination::Placement(_)) {
             debug_assert!(changes.is_empty());
         }
         for change in changes {

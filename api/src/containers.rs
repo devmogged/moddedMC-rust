@@ -274,6 +274,14 @@ pub fn require_ticking_mixed_item_transfer() -> Result<MixedItemTransfer, Interf
         .map(|table| MixedItemTransfer(table.compare))
 }
 
+/// Opt into exact native debits guarded by otherwise unchanged content cells.
+/// Use only when the caller deliberately consumes the offered stack. Insertion rejects.
+pub fn require_guarded_item_debit() -> Result<MixedItemTransfer, InterfaceUnavailable> {
+    // SAFETY: this is the complete v1 table.
+    unsafe { crate::require_interface::<abi::GuardedItemDebitV1>(abi::GUARDED_ITEM_DEBIT, 1) }
+        .map(|table| MixedItemTransfer(table.compare))
+}
+
 impl MixedItemTransfer {
     /// Settle the exact requested physical slot delta together with all opaque
     /// digital participants. The caller accounts for the moved stack in their
