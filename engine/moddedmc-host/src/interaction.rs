@@ -2506,7 +2506,7 @@ struct ItemPlacementClick {
 }
 
 impl ItemHands {
-    pub fn held_slot(self) -> usize {
+    pub const fn held_slot(self) -> usize {
         self.held.slot
     }
 
@@ -3176,7 +3176,7 @@ unsafe extern "C" fn select_block_replacement(
     ]
     .map(|v| v.clamp(0.0, 1.0) as f32);
     let packet = SUseItemOn {
-        hand: VarInt(if hand.hand == Hand::Right { 0 } else { 1 }),
+        hand: VarInt(i32::from(hand.hand != Hand::Right)),
         position: clicked,
         face: VarInt(i32::from(face.to_index())),
         cursor_pos: Vector3::new(relative[0], relative[1], relative[2]),
@@ -3228,8 +3228,8 @@ unsafe extern "C" fn select_block_replacement(
     // SAFETY: both outputs borrow local bytes for the synchronous sinks.
     unsafe {
         (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity));
-        (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound));
-    }
+        (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound))
+    };
     true
 }
 

@@ -27,6 +27,7 @@ unsafe extern "C" fn on_use(reg: Reg, id: Str, callback: NativeItemUseFn) -> i32
     else {
         return code::INVALID_DEFINITION;
     };
+    // SAFETY: the registrar is exclusively borrowed during native mod registration.
     let entries = &mut unsafe { crate::native::staging(reg) }
         .pre_actions
         .native_item_uses;
@@ -101,6 +102,7 @@ unsafe extern "C" fn exchange(
         return false;
     }
     let hand = if main_hand { Hand::Right } else { Hand::Left };
+    // SAFETY: both stack buffers are borrowed from the live synchronous item callback.
     unsafe {
         crate::player_transactions::exchange_ordinary_hand(
             world,
