@@ -49,5 +49,5 @@ Working today: `path` mods (Rust `cdylib` crates) and prebuilt files (`{ mmc = "
 ## Changing a pack mid-world
 
 - **Adding a mod.** Drop its `.mmc` into `mods/` and restart. The world keeps working; new content shows up in new and existing chunks as the mod places it.
-- **Removing a mod.** Remove its `.mmc` and restart. The planned F4 registries clear the removed content when chunks load.
+- **Removing a mod.** Remove its `.mmc`, delete its line from `<world>/moddedmc/mods.txt` (the app does both after a snapshot) and restart. Until then the server refuses to open the world. The planned F4 registries clear the removed content when chunks load.
 - Registries are saved per world (`moddedmc/registry.dat`: namespaced id to numeric id), so ids never shift when the mod list changes.

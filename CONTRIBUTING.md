@@ -1,6 +1,6 @@
 # Contributing
 
-moddedMC-rust is a small experimental project with a clear goal: modded Minecraft on a fast, light Rust server, where installing a mod is "drop a file in `mods/`". Contributions are welcome, but review time is limited, so read this first. A PR that follows these rules can still be closed; we do not owe a review or a merge.
+moddedMC-rust is a small experimental project with a clear goal: modded Minecraft on a fast, light Rust server, where installing a mod is "drop a file in `mods/`". We like contributors. Every PR gets reviewed, and one that follows the rules below and works gets merged. Read this first so yours is one of them.
 
 ## What helps most
 
@@ -86,6 +86,8 @@ Automation does the bookkeeping, so maintainers can spend their time on review:
 - **PR limits.** Authors outside [.github/TRIAGE_EXEMPTIONS.td](.github/TRIAGE_EXEMPTIONS.td) can have 3 open PRs; a fourth is closed. A PR that conflicts with `main` gets `needs-rebase` and is closed after 7 days without activity. These run in dry-run mode until the repository variable `PR_LIMITS_ENFORCE` is `true`.
 - **CI.** `Check` is the sole required check; jobs a PR cannot affect are skipped. Use the merge queue, or auto-merge with merge commits (`gh pr merge --auto --merge`) when no queue is configured. Reproduce Windows-only failures with the Windows Tests workflow.
 - **Triage with an agent.** [.github/triage/PLAYBOOK.md](.github/triage/PLAYBOOK.md) tells a coding agent how to diagnose a broken server and write a good issue. Point your agent at it.
+
+- **Reviews.** A maintainer reviews the current head of every PR from someone outside the team (Merge Lane holds it with `outside-contributor` until then). A good PR is approved and merged; one that needs work gets a specific comment saying what to change. Push the fix and it is reviewed again. Requesting a review is welcome, and pinging is not needed. Each push clears the approval, so don't merge `main` into your branch unless it conflicts.
 
 ## Conduct and bans
 

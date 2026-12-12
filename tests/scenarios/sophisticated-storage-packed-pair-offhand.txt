@@ -1,0 +1,46 @@
+# Restoring a paired chest applies the offhand Storage Tool exactly once without losing contents.
+mods target/mods/sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1022 100 1025 sophisticatedstorage:controller[opaque=true]
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice weapon.offhand with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LOCK"}]
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:chest[minecraft:max_stack_size=1,minecraft:item_model="sophisticatedstorage:packed_storage",minecraft:custom_data={"sophisticatedstorage:packed_group":{wood:"spruce",cells:[{id:"sophisticatedstorage:chest",Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]},{id:"sophisticatedstorage:chest",Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]}]}}]
+bot hotbar 0
+bot look 0 25
+bot place 1026 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left,wood=spruce] if block 1026 100 1025 sophisticatedstorage:chest[type=right,wood=spruce] if data block 1025 100 1025 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
+await-cmd 5 ^Test passed$ && execute if data block 1026 100 1025 {locked:1b} if data block 1025 100 1025 {locked:1b}
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"sophisticatedstorage:chest"}]
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:-106b,id:"sophisticatedstorage:storage_tool",components:{"minecraft:custom_data":{toolMode:"LOCK"}}}]
+cmd tp alice 1029.5 100 1023.5
+await Teleported alice
+cmd item replace entity alice weapon.offhand with sophisticatedstorage:storage_tool[minecraft:custom_data={toolMode:"LINK",controllerPos:[I;1022,100,1025]}]
+cmd item replace entity alice hotbar.0 with sophisticatedstorage:chest[minecraft:max_stack_size=1,minecraft:item_model="sophisticatedstorage:packed_storage",minecraft:custom_data={"sophisticatedstorage:packed_group":{wood:"spruce",cells:[{id:"sophisticatedstorage:chest",Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]},{id:"sophisticatedstorage:chest",Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]}]}}]
+bot hotbar 0
+bot look 0 25
+bot place 1029 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1025 sophisticatedstorage:chest[type=left,wood=spruce] if block 1029 100 1025 sophisticatedstorage:chest[type=right,wood=spruce] if data block 1028 100 1025 {Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]}
+await-cmd 5 ^Test passed$ && execute if data block 1029 100 1025 {controllerPos:[I;1022,100,1025]} if data block 1022 100 1025 {linkedBlocks:[I;1029,100,1025]}
+await-cmd 5 ^Found no elements matching Inventory && data get entity alice Inventory[{id:"sophisticatedstorage:chest"}]
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{Slot:-106b,id:"sophisticatedstorage:storage_tool",components:{"minecraft:custom_data":{toolMode:"LINK",controllerPos:[I;1022,100,1025]}}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1025
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:chest[type=left,wood=spruce] if block 1026 100 1025 sophisticatedstorage:chest[type=right,wood=spruce] if data block 1025 100 1025 {Items:[{Slot:26b,id:"minecraft:diamond",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1026 100 1025 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if data block 1026 100 1025 {locked:1b} if data block 1025 100 1025 {locked:1b}
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1025 sophisticatedstorage:chest[type=left,wood=spruce] if block 1029 100 1025 sophisticatedstorage:chest[type=right,wood=spruce] if data block 1028 100 1025 {Items:[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{origin:"left"}}}]} if data block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{origin:"right"}}}]} if data block 1029 100 1025 {controllerPos:[I;1022,100,1025]} if data block 1022 100 1025 {linkedBlocks:[I;1029,100,1025]}
+reject (?i)panicked|trapped|failed to register
+stop

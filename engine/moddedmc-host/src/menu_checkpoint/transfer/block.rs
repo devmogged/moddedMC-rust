@@ -296,6 +296,11 @@ pub static MULTI_ENTITY_CAS_V3: abi::MultiEntityCasV3 = abi::MultiEntityCasV3 {
     compare_player_output: crate::player_transactions::compare_player_output,
 };
 
+pub static ADMITTED_CELL_PLACEMENT: abi::AdmittedCellPlacementV1 = abi::AdmittedCellPlacementV1 {
+    size: size_of::<abi::AdmittedCellPlacementV1>(),
+    place_player: crate::player_transactions::compare_player_admitted_placement,
+};
+
 const fn multi_entity_cas_v2(size: usize) -> abi::MultiEntityCasV2Removal {
     abi::MultiEntityCasV2Removal {
         base: abi::MultiEntityCasV2Replacement {
@@ -520,6 +525,18 @@ fn decode_cell(
 }
 
 pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
+    decode_custom_removal(edit, false)
+}
+
+/// Block-output callbacks own the removal of protected custom cells.
+pub fn decode_break_output_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
+    decode_custom_removal(edit, true)
+}
+
+fn decode_custom_removal(
+    edit: &abi::OutputCellEdit,
+    allow_protected: bool,
+) -> Option<CellSettlement> {
     let before = BlockStateId::from_runtime_id(edit.state)?;
     let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
     let fluid = if before.is_waterlogged() {
@@ -528,7 +545,7 @@ pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
         BlockStateId::AIR
     };
     if before.is_vanilla()
-        || pumpkin_core::world::is_protected_cell(before)
+        || (!allow_protected && pumpkin_core::world::is_protected_cell(before))
         || edit.replacement.len != 0
         || after != fluid
     {
@@ -561,6 +578,24 @@ pub fn settle_replacements_with_player(
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    append_cell_edits(&dimension, cells, &mut edits)?;
+    settle_cells(
+        world,
+        &dimension,
+        cells,
+        edits,
+        false,
+        Some((player, checkpoint)),
+        Settlement::Normal,
+        publish,
+    )
+}
+
+fn append_cell_edits(
+    dimension: &str,
+    cells: &[CellSettlement],
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReplayError> {
     for (index, cell) in cells.iter().enumerate() {
         if cells[..index]
             .iter()
@@ -575,22 +610,44 @@ pub fn settle_replacements_with_player(
         };
         edits.push(Edit {
             target: Target::Cell {
-                dimension: dimension.clone(),
+                dimension: dimension.to_owned(),
                 pos,
             },
             before: Some(before.encode(pos).ok_or(ReplayError::Stale)?),
             after: Some(cell.replacement.encode(pos).ok_or(ReplayError::Stale)?),
         });
     }
-    settle_cells(
+    Ok(())
+}
+
+/// Commit protected or ordinary custom-cell removals and their deferred item
+/// publications together. The archive may be absent before the decision.
+pub fn settle_break_output(
+    world: &World,
+    cells: &[CellSettlement],
+    archive: Option<Edit>,
+    plans: &[crate::menu_checkpoint::DropPlan],
+) -> Result<(), ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = archive.into_iter().collect::<Vec<_>>();
+    for plan in plans {
+        edits.push(crate::player_transactions::publication(plan).ok_or(ReplayError::Stale)?);
+    }
+    append_cell_edits(&dimension, cells, &mut edits)?;
+    let changes = settle_cells(
         world,
         &dimension,
         cells,
         edits,
         false,
-        Some((player, checkpoint)),
-        publish,
-    )
+        None,
+        Settlement::BreakOutput,
+        || {},
+    )?;
+    for change in changes {
+        change.publish(world);
+    }
+    Ok(())
 }
 
 impl MultiCellStorage<'_, '_> {
@@ -714,7 +771,16 @@ fn settle_content_entities_with(
             },
         })
         .collect::<Vec<_>>();
-    let changes = settle_cells(world, &dimension, &cells, edits, true, direct, publish)?;
+    let changes = settle_cells(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        true,
+        direct,
+        Settlement::Normal,
+        publish,
+    )?;
     debug_assert!(changes.is_empty());
     Ok(())
 }
@@ -746,6 +812,8 @@ pub fn with_mixed_content(
 
 #[derive(Clone, Copy)]
 pub enum MixedDestination<'a> {
+    /// An independent debit can commit with only read-only cell guards.
+    GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
 }
@@ -769,7 +837,7 @@ pub fn with_mixed_destination(
     let result = with_fenced_destination(world, &gate, native_positions, destination, operation);
     drop(gate);
     result.is_some_and(|(applied, changes)| {
-        if matches!(destination, MixedDestination::Entities(_)) {
+        if !matches!(destination, MixedDestination::Placement(_)) {
             debug_assert!(changes.is_empty());
         }
         for change in changes {
@@ -806,7 +874,7 @@ pub fn with_fenced_content(
     })
 }
 
-fn with_fenced_destination(
+pub fn with_fenced_destination(
     world: &World,
     gate: &tokio::sync::MutexGuard<'_, ()>,
     native_positions: &[BlockPos],
@@ -825,7 +893,9 @@ fn with_fenced_destination(
     }
     let dimension = crate::menu_checkpoint::dimension_key(world)?;
     let (entities, plan) = match destination {
-        MixedDestination::Entities(cells) => (cells, &[][..]),
+        MixedDestination::Entities(cells) | MixedDestination::GuardedEntities(cells) => {
+            (cells, &[][..])
+        }
         MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
     };
     let mut edits = if entities.is_empty() {
@@ -846,7 +916,8 @@ fn with_fenced_destination(
         })
         .collect::<Vec<_>>();
     if append_placement(&dimension, &mut cells, &mut edits, plan).is_err()
-        || edits.is_empty()
+        || (edits.is_empty()
+            && !matches!(destination, MixedDestination::GuardedEntities(cells) if !cells.is_empty()))
         || plan
             .iter()
             .any(|cell| native_positions.contains(&cell.position))
@@ -923,7 +994,16 @@ pub fn settle_placement_plan(
         })
         .collect::<Vec<_>>();
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
-    settle_cells(world, &dimension, &cells, edits, false, None, || {})
+    settle_cells(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        false,
+        None,
+        Settlement::Normal,
+        || {},
+    )
 }
 
 pub fn settle_placement_with_player(
@@ -932,6 +1012,7 @@ pub fn settle_placement_with_player(
     archive: Option<Edit>,
     player: &Player,
     checkpoint: crate::saved_data::ExternalCheckpoint,
+    collision_mask: Option<u8>,
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&plan.len()) {
@@ -941,6 +1022,16 @@ pub fn settle_placement_with_player(
     let mut edits = archive.into_iter().collect::<Vec<_>>();
     let mut cells = Vec::with_capacity(plan.len());
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
+    let collision = collision_mask.map(|mask| {
+        plan.iter()
+            .enumerate()
+            .filter(|(index, _)| mask & (1 << index) != 0)
+            .map(|(_, cell)| (cell.position, cell.after))
+            .collect::<Vec<_>>()
+    });
+    let mode = collision
+        .as_deref()
+        .map_or(Settlement::Normal, Settlement::Placement);
     settle_cells(
         world,
         &dimension,
@@ -948,6 +1039,7 @@ pub fn settle_placement_with_player(
         edits,
         false,
         Some((player, checkpoint)),
+        mode,
         publish,
     )
 }
@@ -1029,7 +1121,17 @@ unsafe extern "C" fn compare_archived_cell(
             )
             .ok()?;
         }
-        let changes = settle_cells(world, &dimension, &cells, edits, false, None, || {}).ok()?;
+        let changes = settle_cells(
+            world,
+            &dimension,
+            &cells,
+            edits,
+            false,
+            None,
+            Settlement::Normal,
+            || {},
+        )
+        .ok()?;
         for change in changes {
             change.publish(world);
         }
@@ -1084,6 +1186,86 @@ fn append_placement(
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum Settlement<'a> {
+    Normal,
+    BreakOutput,
+    Placement(&'a [(BlockPos, BlockStateId)]),
+}
+
+fn with_settlement_checkpoints(
+    server: &Server,
+    world: &World,
+    positions: &[BlockPos],
+    live_player: Option<&Player>,
+    mode: Settlement<'_>,
+    settle: impl FnOnce(&mut [BlockCellCheckpoint<'_>]) -> Result<(), ReplayError>,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    // Off-tick destruction can race the tick's shared mutation fence. Retry
+    // admission only, never a loot roll, stale preimage or journal decision.
+    let mut settle = Some(settle);
+    let mut retries = if matches!(mode, Settlement::BreakOutput) {
+        4
+    } else {
+        0
+    };
+    loop {
+        if let Some(gate) = world.try_entity_checkpoint() {
+            if live_player.is_some_and(|player| {
+                player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref())
+            }) {
+                return Err(ReplayError::Stale);
+            }
+            let mut commit = || {
+                world.with_block_checkpoints(&gate, positions, |checkpoints| {
+                    let operation = settle.take().ok_or(ReplayError::Unavailable)?;
+                    operation(checkpoints)
+                })
+            };
+            let decision = if let Settlement::Placement(collision) = mode {
+                let player = live_player.ok_or(ReplayError::Unavailable)?;
+                if !player.may_build() || !player.living_entity.is_alive() {
+                    return Err(ReplayError::Stale);
+                }
+                pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placements(
+                    world,
+                    &gate,
+                    collision,
+                    || {
+                        // The mask selects collision shapes only. Every cell
+                        // must stay inside the border until the decision.
+                        let border = world.worldborder.try_lock().ok()?;
+                        if positions
+                            .iter()
+                            .any(|pos| !border.contains_block(pos.0.x, pos.0.z))
+                        {
+                            return None;
+                        }
+                        commit()
+                    },
+                )
+            } else {
+                commit()
+            };
+            if let Some((result, changes)) = decision {
+                return result.map(|()| changes);
+            }
+        }
+        // The entity gate must be released before waiting for a writer.
+        if retries == 0
+            || positions
+                .iter()
+                .any(|pos| !world.is_in_build_limit(*pos) || !world.is_loaded(pos))
+        {
+            return Err(ReplayError::Unavailable);
+        }
+        retries -= 1;
+        wait(server, async {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        });
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn settle_cells(
     world: &World,
@@ -1092,6 +1274,7 @@ fn settle_cells(
     mut edits: Vec<Edit>,
     allow_menu: bool,
     direct: Option<(&Player, crate::saved_data::ExternalCheckpoint)>,
+    mode: Settlement<'_>,
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     use crate::saved_data::{self, TransferOutcome};
@@ -1124,16 +1307,13 @@ fn settle_cells(
     };
     let has_player = player.is_some();
     let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
-    let gate = world
-        .try_entity_checkpoint()
-        .ok_or(ReplayError::Unavailable)?;
-    if live_player.is_some_and(|player| {
-        player.get_entity().is_removed() || !std::ptr::eq(world, player.world().as_ref())
-    }) {
-        return Err(ReplayError::Stale);
-    }
-    let (result, changes) = world
-        .with_block_checkpoints(&gate, &positions, |checkpoints| {
+    let result = with_settlement_checkpoints(
+        &server,
+        world,
+        &positions,
+        live_player,
+        mode,
+        |checkpoints| {
             for (checkpoint, cell) in checkpoints.iter().zip(cells) {
                 let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;
                 if snapshot != cell.expected {
@@ -1179,7 +1359,18 @@ fn settle_cells(
                 dimension,
                 cells,
             };
-            let outcome = if transfer
+            let outcome = if matches!(mode, Settlement::BreakOutput) {
+                // Like single-cell block output, an absent archive preimage
+                // may be created as part of this decision. The publication
+                // adapter still verifies every prospective entity UUID.
+                crate::player_transactions::commit_with_publications(
+                    &path,
+                    &transfer,
+                    world,
+                    &server,
+                    &mut storage,
+                )
+            } else if transfer
                 .edits
                 .iter()
                 .any(|edit| matches!(edit.target, Target::Archive(_)))
@@ -1211,13 +1402,12 @@ fn settle_cells(
                     saved_data::fail_stop("multi-block entity settlement requires recovery")
                 }
             }
-        })
-        .ok_or(ReplayError::Unavailable)?;
-    drop(gate);
+        },
+    );
     if managed && result.is_ok() {
         saved_data::acknowledge_external_checkpoint();
     }
-    result.map(|()| changes)
+    result
 }
 
 /// Startup-only storage for physical cell transitions. Never generate an

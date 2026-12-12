@@ -9,7 +9,7 @@ use moddedmc_api::{
     },
     crafting::Finish,
     interaction::{Interaction, InteractionExtension, PlayerWillDestroy},
-    items, loaded_volume,
+    loaded_volume,
 };
 
 use crate::{
@@ -224,7 +224,6 @@ pub(crate) fn require(
     content.require_clone_item()?;
     content.require_extension(WorldExtension::CompareState)?;
     interaction.require_extension(InteractionExtension::PlayerWillDestroy)?;
-    items::require_block_defaults()?;
     loaded_volume::require()?;
     Ok(())
 }
@@ -237,30 +236,6 @@ pub(crate) fn register(
     content.on_native_block_loot(reg, customize_drop)?;
     content.on_clone_item(reg, clone_item)?;
     interaction.on_player_will_destroy(reg, creative_drop)
-}
-
-pub(crate) fn set_item_defaults(
-    reg: &mut Registry<'_>,
-    storage: &Storage,
-) -> Result<(), RegistrationError> {
-    let mut components = Compound::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
-    if storage.id == "sophisticatedstorage:netherite_shulker_box" {
-        components.insert(
-            "minecraft:damage_resistant".into(),
-            Value::Compound(Compound::from([(
-                "types".into(),
-                Value::String("#minecraft:is_fire".into()),
-            )])),
-        );
-    }
-    let bytes = fastnbt::to_bytes(&Compound::from([
-        ("id".into(), Value::String("minecraft:paper".into())),
-        ("components".into(), Value::Compound(components)),
-    ]))
-    .map_err(|_| RegistrationError::InvalidDefinition)?;
-    items::require_block_defaults()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .set(reg, storage.id, &bytes)
 }
 
 fn is_shulker_id(id: &str) -> bool {

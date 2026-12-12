@@ -54,11 +54,7 @@ impl State {
     }
 }
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 fn lava(world: World<'_>, p: Pos) -> bool {
     world

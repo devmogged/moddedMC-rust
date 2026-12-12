@@ -13,7 +13,8 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [x] Construction blocks, stairs, slabs and walls for all six caves
 - [ ] Cave Codex acquisition
 - [ ] Primordial Caves generation and creatures
-- [ ] Toxic Caves generation, radiation and nuclear machines
+- [x] Radiation and the Hazmat suit
+- [ ] Toxic Caves generation and nuclear machines
 - [ ] Abyssal Chasm generation and creatures
 - [ ] Forlorn Hollows generation and creatures
 - [ ] Candy Cavity generation and creatures
@@ -52,6 +53,8 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [x] Real-client checks
 
 ## Create
+- [x] Crushing wheels crush living entities
+- [x] Deployers act as a native survival player
 - [x] Kinetics: shafts, cogs, gearboxes, motors
 - [x] Belts and item processing (press, mixer, millstone, saw, fans)
 - [x] Contraptions
@@ -64,6 +67,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Client parity: models, ponder, sounds
 
 ## Create More Recipes
+- [x] Snow golem capture with the empty cooler
 - [x] Snowman cooler, block spout and smithing press
 - [ ] Fan processing integration
 - [ ] All 9 recipes checked against the release
@@ -141,6 +145,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [x] Authorized landing
 
 ## Farmer's Delight
+- [x] Cooking pot recipe book and food effect tooltips
 - [x] Cutting board
 - [x] Cooking pot and stove
 - [x] Skillet, placed and handheld
@@ -195,6 +200,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Graphical checklist
 
 ## Quark
+- [x] Spawner replacement, obsidian pressure plate and ambient discs
 - [x] Building blocks: compressed, wood, stone palettes and variants
 - [x] Biome-scoped generation
 - [x] Utility item overrides and recipe unlocks
@@ -255,6 +261,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Client parity
 
 ## Sophisticated Storage
+- [x] Magnet upgrade
 - [x] Barrels, chests and shulker boxes in all tiers
 - [x] Limited Barrels
 - [x] Controllers and storage I/O
@@ -267,6 +274,7 @@ First filled in 2026-12-09 from the notes in `docs/BACKLOG.md`; owners, correct 
 - [ ] Full client screens
 
 ## Steam 'n' Rails
+- [x] Handcars
 - [x] Fifteen track materials with crossings
 - [x] Locometal blocks and recipes
 - [x] Conductor's Cap

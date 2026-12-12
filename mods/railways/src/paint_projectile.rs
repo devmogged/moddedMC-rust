@@ -240,9 +240,5 @@ fn trace(source: Pos, direction: [i32; 3], blocking: &mut impl FnMut(Pos) -> boo
 }
 
 fn offset(position: Pos, [x, y, z]: [i32; 3]) -> Pos {
-    Pos {
-        x: position.x + x,
-        y: position.y + y,
-        z: position.z + z,
-    }
+    position.offset(x, y, z)
 }

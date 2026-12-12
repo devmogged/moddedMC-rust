@@ -33,7 +33,8 @@ cmd data get block 8 153 8 Deployer.HeldItem.count
 expect data: 2$
 client camera {"pos":[10.5,151,5.5],"yaw":30,"pitch":0}
 client look_at {"pos":[8.5,152.7,8.5]}
-client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/holding","count":1,"display_radius":2}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/holding","count":1,"display_radius":2,"min_sky_light":14}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2,"min_sky_light":14}
 client screenshot {"name":"deployer-use-locked","hide_hud":true}
 bot Peer expect block 8 151 8 minecraft:air
 cmd setblock 8 154 8 minecraft:air
@@ -65,7 +66,8 @@ cmd data get block 8 153 8 Deployer.HeldItem.id
 expect data: "minecraft:iron_pickaxe"$
 client camera {"pos":[10.5,151,5.5],"yaw":30,"pitch":0}
 client look_at {"pos":[8.5,152.7,8.5]}
-client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2,"min_sky_light":14}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2,"min_sky_light":14}
 cmd setblock 8 151 8 minecraft:stone
 client screenshot {"name":"deployer-punch-locked","hide_hud":true}
 cmd setblock 8 154 8 minecraft:air
@@ -99,7 +101,23 @@ cmd execute if entity @e[type=minecraft:item_display,x=8.5,y=153.5,z=8.5,distanc
 expect ^Test passed\. Count: 1
 # After pack reload, wait for the newly recreated server display's entity packets to reach the client.
 client wait_ticks {"ticks":20}
-client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2,"min_sky_light":14}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2,"min_sky_light":14}
 client screenshot {"name":"deployer-punch-reloaded","hide_hud":true}
+# Enclose the machine to distinguish adjacent light sampling from full brightness.
+cmd fill 3 156 3 13 156 13 minecraft:stone
+cmd fill 3 151 3 3 155 13 minecraft:stone
+cmd fill 13 151 3 13 155 13 minecraft:stone
+cmd fill 4 151 3 12 155 3 minecraft:stone
+cmd fill 4 151 13 12 155 13 minecraft:stone
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2}
+client assert_result {"pointer":"/sky_lights/0","equals":0}
+cmd fill 3 156 3 13 156 13 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/punching","count":1,"display_radius":2,"min_sky_light":14}
+client assert_item_displays {"pos":[8,153,8],"model":"create:moddedmc/parts/deployer/pole","count":1,"display_radius":2,"min_sky_light":14}
 client assert_no_render_errors
 stop

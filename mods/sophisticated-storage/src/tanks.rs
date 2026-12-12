@@ -311,6 +311,7 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             },
             Some(crate::blocks::place),
         )?;
+        crate::blocks::set_item_defaults(reg, tier.id, false)?;
         content.set_block_material(
             reg,
             tier.id,
@@ -435,6 +436,20 @@ impl Tank {
         })
     }
 
+    fn retier(&mut self, target: &'static Tier) -> Option<()> {
+        if !fits_upgrade_slots(&self.data, self.tier, target) {
+            return None;
+        }
+        self.tier = target;
+        self.data
+            .insert("id".into(), Value::String(target.id.into()));
+        self.data.insert(
+            UPGRADE_SLOTS.into(),
+            Value::Byte(target.config().upgrade_slots as i8),
+        );
+        Some(())
+    }
+
     fn exchange(&mut self, fluid: &str, request: u32, insert: bool) -> u32 {
         self.exchange_with_capacity(fluid, request, insert, self.tier.capacity(1))
     }
@@ -453,7 +468,7 @@ impl Tank {
             return 0;
         }
         if insert {
-            if voids(&self.data, fluid, "always") {
+            if voids(&self.data, fluid, filters::VoidMode::Always) {
                 self.record_void(request);
                 return request;
             }
@@ -461,8 +476,8 @@ impl Tank {
             let amount = request.min(capacity.saturating_sub(self.amount));
             self.amount += amount;
             if amount < request
-                && (voids(&self.data, fluid, "storage_overflow")
-                    || voids(&self.data, fluid, "slot_overflow"))
+                && (voids(&self.data, fluid, filters::VoidMode::StorageOverflow)
+                    || voids(&self.data, fluid, filters::VoidMode::SlotOverflow))
             {
                 self.record_void(request - amount);
                 request
@@ -510,7 +525,7 @@ impl Tank {
     }
 }
 
-fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
+fn voids(data: &Compound, fluid: &str, mode: filters::VoidMode) -> bool {
     stack_upgrades::installed(data).iter().any(|entry| {
         let Value::Compound(upgrade) = entry else {
             return false;
@@ -524,9 +539,8 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
         let Some(settings) = filters::settings(upgrade) else {
             return false;
         };
-        if settings.get("enabled") == Some(&Value::Byte(0))
-            || voiding::effective_mode(settings, "always", voiding::always_enabled(id)) != mode
-        {
+        let policy = voiding::kind(id, false).resolve(settings);
+        if settings.get("enabled") == Some(&Value::Byte(0)) || policy.void_mode != Some(mode) {
             return false;
         }
         let matched = filters::compound(settings, "filter_fluids").is_some_and(|samples| {
@@ -541,7 +555,7 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
                 sample.is_some_and(|sample| contained_filter_fluid(sample, fluid))
             })
         });
-        matched == (settings.get("is_allow_list") != Some(&Value::Byte(0)))
+        policy.allows(matched)
     })
 }
 
@@ -650,9 +664,13 @@ pub(crate) fn plan_pump(
         return None;
     };
     let available = if insert {
-        if ["always", "storage_overflow", "slot_overflow"]
-            .into_iter()
-            .any(|mode| voids(&root.data, fluid, mode))
+        if [
+            filters::VoidMode::Always,
+            filters::VoidMode::StorageOverflow,
+            filters::VoidMode::SlotOverflow,
+        ]
+        .into_iter()
+        .any(|mode| voids(&root.data, fluid, mode))
         {
             request
         } else {
@@ -749,6 +767,56 @@ pub(crate) fn validate_group_data(id: &str, data: &[Compound]) -> bool {
         }
     }
     true
+}
+
+/// A single carried tank retains its exact fluid and settings but gains the
+/// destination tier's upgrade slots, just like a carried column.
+pub(crate) fn retier_portable(data: &Compound, target: &str) -> Option<Compound> {
+    let mut tank = Tank::read(&fastnbt::to_bytes(data).ok()?)?;
+    if columns::grouped(&tank.data) {
+        return None;
+    }
+    tank.retier(tier(target)?)?;
+    fastnbt::from_bytes(&tank.encode()?).ok()
+}
+
+/// The carried column owns one fluid volume. When its tier changes, restore
+/// the target tier's slot count and partition that same volume into its cells.
+pub(crate) fn retier_group(data: &[Compound], target: &str) -> Option<Vec<Compound>> {
+    let tier = tier(target)?;
+    let mut tanks = data
+        .iter()
+        .map(|cell| Tank::read(&fastnbt::to_bytes(cell).ok()?))
+        .collect::<Option<Vec<_>>>()?;
+    let amount = tanks.iter().try_fold(0u32, |amount, tank| {
+        amount
+            .checked_add(tank.amount)
+            .filter(|&sum| sum <= MAX_AMOUNT)
+    })?;
+    let fluid = tanks
+        .iter()
+        .find(|tank| tank.amount != 0)
+        .map_or_else(String::new, |tank| tank.fluid.clone());
+    let rises = !fluid.is_empty() && columns::rises(&fluid);
+    if rises {
+        tanks.reverse();
+    }
+    let previous: Vec<_> = tanks.iter().map(|tank| tank.amount).collect();
+    let portions = partitions(amount, tier.capacity(1), &previous)?;
+    let mut result = tanks
+        .into_iter()
+        .zip(portions)
+        .map(|(mut tank, portion)| {
+            tank.retier(tier)?;
+            tank.fluid.clone_from(&fluid);
+            tank.amount = portion;
+            fastnbt::from_bytes(&tank.encode()?).ok()
+        })
+        .collect::<Option<Vec<Compound>>>()?;
+    if rises {
+        result.reverse();
+    }
+    Some(result)
 }
 
 fn read_snapshot(saved: &EntitySnapshot) -> Option<Tank> {
@@ -1406,6 +1474,7 @@ pub(crate) fn automatic_single_drops(
     state: u32,
     saved: &[u8],
     creative: bool,
+    drop_items: bool,
 ) -> Option<Option<Vec<Vec<u8>>>> {
     let mut tank = Tank::read(saved)?;
     if tier_at(state)?.id != tank.tier.id || columns::grouped(&tank.data) {
@@ -1414,6 +1483,9 @@ pub(crate) fn automatic_single_drops(
     let upgrades = packed_upgrade_drops(tank.tier.id, std::slice::from_ref(&tank.data))?;
     if upgrades.is_empty() {
         return Some(None);
+    }
+    if !drop_items {
+        return Some(Some(Vec::new()));
     }
     if creative && tank.amount == 0 {
         return Some(Some(upgrades));

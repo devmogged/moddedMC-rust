@@ -57,11 +57,7 @@ impl Default for State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
         serde_json::to_vec(self)
@@ -110,18 +106,10 @@ fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
     delta(a, b).iter().map(|x| x * x).sum()
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn cardinal(direction: u8) -> [i32; 2] {
     match direction {

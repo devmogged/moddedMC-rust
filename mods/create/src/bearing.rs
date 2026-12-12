@@ -439,6 +439,9 @@ impl MechanicalBearing {
     }
 
     pub fn clear_displays(&mut self, world: World<'_>) {
+        for body in self.data.dock_bodies() {
+            body.clear_break_progress(world);
+        }
         self.displays.clear(world);
         self.minute_displays.clear(world);
     }

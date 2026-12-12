@@ -100,7 +100,7 @@ client-step 12 slot_click {"slot":42,"button":0}
 client-step 12 slot_click {"slot":3,"button":1}
 cmd execute if data block -2 149 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:stack_upgrade_tier_1_plus",count:1}]}
 expect Test passed
-cmd execute unless data entity TestClient Inventory[{id:"sophisticatedstorage:stack_upgrade_tier_1_to_tier_1_plus_conversion"}]
+cmd data get entity TestClient Inventory[{id:"sophisticatedstorage:stack_upgrade_tier_1_to_tier_1_plus_conversion"}]
 expect Found no elements matching
 client close_screen
 cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:stack_downgrade_tier_3

@@ -45,6 +45,16 @@ static TABLE: Table = Table {
     submit_seated_controls,
 };
 
+static RELOCATION: services::create_train_relocation::Table =
+    services::create_train_relocation::Table {
+        size: size_of::<services::create_train_relocation::Table>(),
+        configure_railways: configure_railways_relocation,
+    };
+
+extern "C" fn configure_railways_relocation(unlimited_creative: bool) -> bool {
+    super::relocation::configure_railways(unlimited_creative)
+}
+
 static SWITCH_VIEWS: services::create_switch_views::Table = services::create_switch_views::Table {
     size: std::mem::size_of::<services::create_switch_views::Table>(),
     revision: switch_revision,
@@ -485,9 +495,15 @@ unsafe extern "C" fn add_buffer(id: abi::Str) -> bool {
 
 pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
-    // SAFETY: Create owns both immutable process-lifetime tables.
+    // SAFETY: Create owns these immutable process-lifetime tables.
     unsafe {
         services.publish(registry, NAME, VERSION, (&raw const TABLE).cast())?;
+        services.publish(
+            registry,
+            services::create_train_relocation::NAME,
+            services::create_train_relocation::VERSION,
+            (&raw const RELOCATION).cast(),
+        )?;
         services.publish(
             registry,
             services::create_switch_views::NAME,

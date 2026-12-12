@@ -1,0 +1,77 @@
+# Natural swamp hut with -Seed 20261120
+# Force success to distinguish additive loot from the archaeology replacement.
+mods target/mods/alexscaves.mmc
+config-file ../fixtures/alexscaves-tablets/alexscaves-general.toml alexscaves-general.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 35 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd loot give tester loot minecraft:chests/jungle_temple
+await-cmd 5 Found 1 matching item && clear tester alexscaves:cave_tablet 0
+await-cmd 5 "alexscaves:toxic_caves"$ && data get entity tester Inventory[{id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+await-cmd 5 following entity data: "minecraft: && data get entity tester Inventory[0].id
+cmd clear tester
+cmd loot give tester loot minecraft:chests/bastion_treasure
+await-cmd 5 Found 1 matching item && clear tester alexscaves:cave_tablet 0
+await-cmd 5 "alexscaves:magnetic_caves"$ && data get entity tester Inventory[{id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+await-cmd 5 following entity data: "minecraft: && data get entity tester Inventory[0].id
+cmd clear tester
+cmd loot give tester loot minecraft:chests/underwater_ruin_small
+await-cmd 5 Found 1 matching item && clear tester alexscaves:cave_tablet 0
+await-cmd 5 "alexscaves:abyssal_chasm"$ && data get entity tester Inventory[{id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+await-cmd 5 following entity data: "minecraft: && data get entity tester Inventory[0].id
+cmd clear tester
+cmd loot give tester loot minecraft:chests/woodland_mansion
+await-cmd 5 Found 1 matching item && clear tester alexscaves:cave_tablet 0
+await-cmd 5 "alexscaves:forlorn_hollows"$ && data get entity tester Inventory[{id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+await-cmd 5 following entity data: "minecraft: && data get entity tester Inventory[0].id
+cmd clear tester
+cmd loot give tester loot minecraft:archaeology/desert_pyramid
+await-cmd 5 Found 1 matching item && clear tester alexscaves:cave_tablet 0
+await-cmd 5 "alexscaves:primordial_caves"$ && data get entity tester Inventory[{id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+cmd clear tester alexscaves:cave_tablet
+await-cmd 5 No items were found && clear tester
+cmd loot give tester loot minecraft:chests/jungle_temple_dispenser
+await-cmd 5 No items were found && clear tester alexscaves:cave_tablet 0
+
+# The mod's own Candy Cavity source is unpacked on first open, once.
+cmd forceload add 2096 -4080
+await-cmd 35 ^Test passed$ && execute if block 2098 66 -4077 minecraft:crafting_table
+await-cmd 5 block data: "alexscaves:chests/witch_hut"$ && data get block 2098 66 -4078 LootTable
+cmd tp tester 2100.5 66 -4077.5 90 0
+wait 0.5
+bot use 2098 66 -4078 east
+await-cmd 10 "alexscaves:candy_cavity"$ && data get block 2098 66 -4078 Items[{id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+await-cmd 5 block data: "minecraft: && data get block 2098 66 -4078 Items[1].id
+bot inventory-close
+
+# Finish brushing seeded suspicious sand through the normal item path.
+cmd tp tester 2708.5 105 2707.5 0 0
+await-cmd 60 ^Test passed$ && execute if loaded 2704 104 2704 if loaded 2713 110 2712
+cmd fill 2704 105 2704 2713 110 2712 minecraft:air
+cmd fill 2704 104 2704 2713 104 2712 minecraft:stone
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:brush
+bot hotbar 0
+cmd setblock 2708 105 2709 minecraft:suspicious_sand[dusted=3]{LootTable:"minecraft:archaeology/desert_well",LootTableSeed:3L}
+wait 0.5
+bot use 2708 105 2709 north
+await-cmd 8 ^Test passed$ && execute if block 2708 105 2709 minecraft:sand
+cmd tp tester 2708.5 106 2709.5
+await-cmd 8 "alexscaves:primordial_caves"$ && data get entity tester Inventory[{id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+cmd difficulty peaceful
+botstart tester
+await 35 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd forceload add 2096 -4080
+await-cmd 35 block data: 1$ && data get block 2098 66 -4078 Items[{id:"alexscaves:cave_tablet"}].count
+await-cmd 5 Found no elements matching && data get block 2098 66 -4078 LootTable
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

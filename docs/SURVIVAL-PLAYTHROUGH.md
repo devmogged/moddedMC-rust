@@ -1129,3 +1129,164 @@ The diagnostic source was not adopted into the natural continuation.
 Screenshots and reports are in
 `cache/handoffs/cos-2683-nether-retool-client-evidence/`. Illuminated terrain
 acceptance remains open; the shared graphical client slot was occupied.
+
+### Natural descent onto the generated fortress floor
+
+The original survivor descended from Y112 to the previously surveyed fortress
+floor at (-829, 79, -597) using 50 ordinary movement waypoints and 130 block
+excavations through basalt, blackstone and netherrack. The first trial stopped
+after two steps when its planned roof overlapped an earlier excavation; the
+immutable starting save was unchanged. The corrected planner excludes prior
+excavations from subsequent roof, floor and side support checks. The final
+step entered the pre-existing air cells above the generated nether bricks at
+(-829, 78, -597), rather than creating a substitute floor. The final position
+is (-828.42372, 79, -596.50119). Health 16.64 and food 16 remain unchanged;
+one worn stone pick broke naturally and 163 stone-pick uses remain. No grants,
+teleports, world edits or difficulty changes were used.
+
+The stopped player NBT independently matches the live result's entire 38-entry
+inventory, position, health and food. The [fortress descent checkpoint](../tests/scenarios/survival-natural-nether-fortress-descent-v2-checkpoint.txt)
+passed two cold boots, including the original generated brick floor and clear
+standing/head cells, all 130 excavated cells, the complete inventory and armor.
+All 33 corrected packages loaded in 1.0782544 s and 403.8212 ms using published
+manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a fresh main build).
+Fixture SHA-256 `7F5C72350673029942EA41C4E864075332BFC144107F88E292C5742373590B58`.
+The stopped save, 55 verified world hashes, 33 archive hashes, full route,
+failed initial experiment and replay log are preserved in
+`cache/handoffs/cos-2683-nether-fortress-descent-v2-save/`.
+
+This establishes headless entry onto an actual generated fortress floor.
+Natural blaze rods, pearls, the stronghold, dragon and End ship remain open.
+The separate real-client lighting check could not start because the shared
+graphical client slot was occupied; no new graphical acceptance is claimed.
+
+### Generated blaze spawner approach
+
+On separate diagnostic copies of the immutable fortress entry, an observed
+three-wide nether-brick passage contained 105 walkable Y79 floor cells (and
+one Y80 brick landing). The survivor traversed 33 waypoints on that passage
+without health or inventory loss; the server observed seven blazes within
+24 blocks at the entry and two wither skeletons further along. A clientbound
+packet capture independently observed seven native blaze spawn anchors and
+two native wither skeletons. Read-only terrain sampling located the actual
+generated spawner at (-843, 76, -590), beneath the rock roof, with a group of
+four blazes in its chamber. The exploratory walk was diagnostic only; the
+accepted continuous branch resumes the unchanged fortress entry save.
+
+On that branch the survivor walked and mined a protected approach with 19
+ordinary waypoints and 32 basalt excavations, reaching (-840.49242, 80,
+-589.58709) above the generated spawner. The worn stone pick broke naturally;
+131 stone mining uses remain. Health 16.64 and food 16 are unchanged. The
+stopped NBT confirms the exact live inventory except for one basalt picked up
+between the final live observation (six in slot 28) and shutdown (seven).
+The original observation is retained alongside the stopped-state result.
+
+The [spawner approach checkpoint](../tests/scenarios/survival-natural-fortress-spawner-approach-checkpoint.txt)
+passed two cold boots with the exact stopped inventory, health, food, armor,
+position, all 32 cleared cells, untouched generated spawner and intact staging
+floor. All 33 corrected packages loaded in 358.2824 ms and 316.6548 ms, using
+published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a new main build).
+Fixture SHA-256 `271B095E715CEF251AE755766022D80A38744975B628F11853A828E5C6377968`.
+The stopped save, 55 world hashes, 33 archive hashes, surveys, packet-derived
+spawn observations and replay log are retained at
+`cache/handoffs/cos-2683-fortress-spawner-approach-save/`.
+Combat, loot, the remainder of E8 and new graphical acceptance remain open.
+
+### Real-client crafting and protected blaze chamber approach
+
+The isolated Java 26.3 companion joined the original survivor at the spawner
+approach, accepted the required resource pack, loaded terrain, and matched the
+server's full inventory and health. Normal inventory screen clicks used the
+acquired coal and stick to craft four torches and freed inventory slot 29.
+Inspected screenshots `natural-spawner-inventory.png` and
+`natural-spawner-torch-recipe.png` show the equipped gold armor, acquired
+inventory, and four-torch recipe. The actual crafting result was verified in
+stopped player NBT, with 55 world hashes and 33 archive hashes retained in
+`cache/handoffs/cos-2683-fortress-spawner-client-crafted-save/`.
+Two graphical wall-placement attempts did not consume a torch before
+shutdown, including one with a confirmed adjacent empty cell and support
+face. This input/timing discrepancy is tracked separately in #3131. An
+explicit ordinary bot placement at the same wall later consumed exactly one
+torch and the placed east-facing wall torch persisted on restart; the initial
+immediate observation was too early.
+
+On a diagnostic copy, the survivor mined three cells and dropped four blocks
+into the actual generated spawner chamber at Y76, consuming the last acquired
+golden apple. The initial live health was 20; stopped NBT recorded 18.144
+health and one additional damage on each gold armor piece. Native blaze
+packet anchors and ordinary sword attacks confirmed damage (20 to 17.56 and
+20 to 15 on two blazes), but the unprotected player fell to 5.576 health before
+a kill. That combat attempt stopped without a death and was not adopted.
+
+The accepted route resumed the immutable real-client crafted save, placed the
+wall torch by ordinary interaction, and mined a separate sheltered approach
+with seven waypoints and 15 excavations to (-842, 77, -594), leaving the
+generated copper-bar boundary and spawner intact. The last acquired apple
+was consumed before opening the shelter. The survivor reached full health and
+food, with 116 stone-pick uses remaining. A diagnostic firing-opening attempt
+could not reach the nearest blaze and retreated before dying; no loot was
+obtained. The accepted branch instead walked five ordinary retreat waypoints
+to (-840.50017, 80, -591.67020), picked up one remaining basalt, and saved in
+solid cover with full health, full food and 36 exact inventory entries.
+
+The [shelter retreat checkpoint](../tests/scenarios/survival-natural-fortress-blaze-shelter-retreat-checkpoint.txt)
+passed two cold boots with the exact stopped inventory, health, food, position,
+all 15 excavations, intact generated spawner and bars, and persistent wall
+torch. The 33 corrected packages loaded in 907.9725 ms and 397.5566 ms on
+published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a new main build).
+Fixture SHA-256 `74CEBDCA5FD2E5B7EA440FECD3E17B46C0A93286C558AA0B73C85CF386AA53AE`.
+The safe continuation and replay log are in
+`cache/handoffs/cos-2683-fortress-blaze-shelter-retreat-save/`; the crafting,
+chamber and combat diagnostic saves/logs are retained separately. Actual rod
+pickup, pearls, the stronghold, dragon, gateway, End ship and complete
+real-client acceptance remain open.
+
+### Naturally mined fortress gold
+
+The prior terrain surveys identified a generated eight-block Nether gold
+vein nine blocks from the protected retreat. The same survivor used 14
+ordinary waypoints and 27 excavations, including all eight gold ore blocks,
+to reach (-843.83653, 77, -582.53035). The excavation checks required solid
+floors and roofs, protected side walls, and no adjacent lava or fire. The
+survivor picked up 32 gold nuggets, kept full health and food, and retained
+89 stone-pick uses. No grants, artificial spawning, teleports, mode changes
+or difficulty changes were used. The stopped player inventory matched the
+live observation exactly; the retreat source remained unchanged.
+
+The [gold vein checkpoint](../tests/scenarios/survival-natural-fortress-gold-vein-checkpoint.txt)
+passed two cold boots, including the exact 37 inventory entries, full health
+and food, all 27 excavations, the intact generated spawner and staging floor.
+All 33 corrected packages loaded in 396.4121 ms and 362.4833 ms using
+published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a new main build).
+Fixture SHA-256 `D3A753E5DB18B373D42BA58448341726221D3D0D3DBA3C965B3B64CE4F982588`.
+The verified 55-file world and 33-archive manifests, route driver, original
+observations and replay log are retained in
+`cache/handoffs/cos-2683-fortress-gold-vein-save/`. The acquired nuggets are
+available for crafting and bartering; no successful barter or rod pickup
+has been established yet.
+
+### Gold ingots from the natural vein
+
+The original survivor placed the acquired portable crafting table on the
+protected vein floor at (-844, 77, -585) and crafted three gold ingots from
+27 of the 32 naturally mined nuggets using ordinary inventory clicks. Five
+nuggets remain. The table remains in the sheltered passage until inventory
+space is available; no equipment or resources were discarded. The survivor
+retained 89 stone-pick uses, health 20 and food 20.
+
+The [gold crafting checkpoint](../tests/scenarios/survival-natural-fortress-gold-craft-v2-checkpoint.txt)
+passed two cold boots with 38 exact inventory entries, the generated spawner,
+the placed crafting table, the staging floor, and the other 26 excavated cells
+still clear. All 33 corrected packages loaded in 931.3817 ms and 693.4977 ms
+using the same published manifest `d8932ebf049d17de`, source
+`2457084c95a532e6121e090549684b00f555acd1` (not a fresh main build).
+Fixture SHA-256 `E7747352BC2173288BEC631076F8D453D769AD2AD6BC40D5CFACBC2B53F92070`.
+The stopped save, exact 55 world and 33 archive hashes, live crafting logs,
+and restart log are preserved at
+`cache/handoffs/cos-2683-fortress-gold-craft-v2-save/`.
+Barter, actual rod and pearl pickup, subsequent progression, and complete
+real-client acceptance remain open.

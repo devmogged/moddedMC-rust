@@ -11,7 +11,7 @@ use moddedmc_api::{
     entities::{self, Entities, Entity},
     player_transactions::BlockEntityEdit,
     saved_data::{self, Key, SavedData},
-    stacks::{self, GroundEntities, JournaledGroundPlaced},
+    stacks::{self, GroundEntities, GroundItemCells, JournaledGroundPlaced},
 };
 
 use crate::{
@@ -37,6 +37,7 @@ const CONTACT_EPSILON: f64 = 1.0e-4;
 
 struct Interfaces {
     ground: GroundEntities,
+    item_transfer: GroundItemCells,
     ground_transfer: JournaledGroundPlaced,
     saved_data: SavedData,
     entities: Entities,
@@ -124,6 +125,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     effects.require_orb_debit()?;
     let _ = INTERFACES.set(Interfaces {
         ground: stacks::require_ground_entities()?,
+        item_transfer: stacks::require_ground_item_cells()?,
         ground_transfer: stacks::require_journaled_ground_placed()?,
         saved_data,
         entities,
@@ -446,7 +448,9 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
                         (range == radius
                             || (range == near_radius
                                 && near.as_ref().is_some_and(|near| near.contains(&id))))
-                            && filters::matches_filter(slots, settings, inventory, stack, stack_id)
+                            && filters::FilterKind::Contents
+                                .resolve(settings)
+                                .matches_filter(slots, settings, inventory, stack, stack_id)
                     })
                 }) == Some(true)
             })
@@ -465,7 +469,9 @@ fn collect_contacts(world: World<'_>, position: Pos) {
         api.entities.with_entity(world, id, |item| {
             collect_item(world, position, item, |inventory, stack, stack_id| {
                 contact_upgrades(inventory).any(|(slots, settings)| {
-                    filters::matches_filter(slots, settings, inventory, stack, stack_id)
+                    filters::FilterKind::Contents
+                        .resolve(settings)
+                        .matches_filter(slots, settings, inventory, stack, stack_id)
                 })
             })
         });
@@ -482,66 +488,57 @@ fn collect_item(
     let stacks = API.get()?.stacks;
     let raw = stacks.entity_stack(item)?;
     let current = Container::load(world, position)?;
-    let inventory = current.inventory()?;
+    let mut inventory = current.inventory()?;
     let stack = decode_stack(&raw)?;
     if !admits(&inventory, &stack, filters::item_id(&stack)?) {
         return Some(false);
     }
+    // Both upgrades insert through the main storage wrapper. Only split the
+    // logical inventory after filters, stack limits and compaction have run.
     let template = crate::limited::remainder(&raw, 1)?;
     let count = stacks.info(&raw)?.count;
-    for (target, saved) in std::iter::once((current.position, &current.snapshot)).chain(
-        current
-            .other
-            .iter()
-            .map(|(position, saved)| (*position, saved)),
-    ) {
-        let mut destination = Inventory::read_storage(&saved.nbt, current.storage)?;
-        let mut stored = false;
-        let accepted = (0..count)
-            .take_while(
-                |_| match insert(current.storage, &mut destination, &template) {
-                    Some(voiding::Insertion::Stored(_)) => {
-                        stored = true;
-                        true
-                    }
-                    Some(voiding::Insertion::Voided) => true,
-                    None => false,
-                },
-            )
-            .count() as u32;
-        if accepted == 0 {
-            continue;
-        }
-        if stored {
-            compacting::on_insert(world, current.storage, &mut destination, &template, false);
-        }
-        let replacement = destination.encode()?;
-        let key = *JOURNAL.get()?;
-        let journal = journal(world, api, key)?;
-        let next = journal.checked_add(u64::from(accepted))?;
-        if api.ground_transfer.compare_item(
+    let mut stored = false;
+    let accepted = (0..count)
+        .take_while(
+            |_| match insert(current.storage, &mut inventory, &template) {
+                Some(voiding::Insertion::Stored(_)) => {
+                    stored = true;
+                    true
+                }
+                Some(voiding::Insertion::Voided) => true,
+                None => false,
+            },
+        )
+        .count() as u32;
+    if accepted == 0 {
+        return Some(false);
+    }
+    if stored {
+        compacting::on_insert(world, current.storage, &mut inventory, &template, false);
+    }
+    let key = *JOURNAL.get()?;
+    let journal = journal(world, api, key)?;
+    let next = journal.checked_add(u64::from(accepted))?;
+    let committed = current.commit_with(inventory, |cells| {
+        api.item_transfer.compare(
             world,
             item,
-            BlockEntityEdit {
-                position: target,
-                expected: saved,
-                replacement: &replacement,
-            },
+            cells,
             key,
             &raw,
             accepted,
             &journal.to_le_bytes(),
             &next.to_le_bytes(),
-        ) {
-            current.update_comparators(world);
-            pages::schedule_refresh(world, current.position);
-            if current.storage.is_limited() {
-                crate::limited_visual::changed(world, current.position);
-            }
-            return Some(true);
+        )
+    });
+    if committed {
+        current.update_comparators(world);
+        pages::schedule_refresh(world, current.position);
+        if current.storage.is_limited() {
+            crate::limited_visual::changed(world, current.position);
         }
     }
-    Some(false)
+    Some(committed)
 }
 
 fn insert(

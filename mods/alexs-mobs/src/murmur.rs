@@ -161,16 +161,10 @@ struct State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(e)
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(e, &b);
-        }
+        crate::save_mob_state(e, self);
     }
     fn begin(&mut self, position: [f64; 3]) {
         self.time = 0;
@@ -432,11 +426,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     }
 }
 fn pos(v: [f64; 3]) -> Pos {
-    Pos {
-        x: v[0].floor() as i32,
-        y: v[1].floor() as i32,
-        z: v[2].floor() as i32,
-    }
+    Pos::from_coords(v)
 }
 fn wet(world: World<'_>, p: Pos) -> bool {
     matches!(

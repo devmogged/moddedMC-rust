@@ -81,6 +81,7 @@ final class PonderPlayback {
         /** `rotate_bearing` turns: start, ticks and degrees added on top of the kinetic spin. */
         final List<Transform> turns = new ArrayList<>();
         PonderPartAnimation animation;
+        PonderCuboid cuboid;
 
         Live(int x, int y, int z, int palette, float speed) {
             this.x = x;
@@ -112,10 +113,12 @@ final class PonderPlayback {
     final List<Text> texts = new ArrayList<>();
     final Map<String, Outline> outlines = new HashMap<>();
     final List<Controls> controls = new ArrayList<>();
+    final List<PonderFilterSlot> filterSlots = new ArrayList<>();
     final List<ShownItem> items = new ArrayList<>();
     final List<Indicator> indicators = new ArrayList<>();
     final Map<String, Wire> wires = new LinkedHashMap<>();
     final PonderActors actors = new PonderActors();
+    final PonderSceneEffects effects = new PonderSceneEffects(this);
     int tick;
     private int next;
     private int outlineSerial;
@@ -143,6 +146,13 @@ final class PonderPlayback {
     }
 
     private void step() {
+        // Ponder ticks visible block entities before executing the next scene instructions.
+        for (Live live : blocks.values()) {
+            if (!live.visible || live.hiddenAt != Integer.MIN_VALUE) continue;
+            if (live.cuboid != null) live.cuboid.tick();
+            if (live.animation != null && live.animation.ticksBeforeInstructions()) live.animation.tick();
+        }
+        effects.tick(tick);
         while (next < scene.steps.size() && scene.steps.get(next).start() <= tick) {
             var step = scene.steps.get(next++);
             try {
@@ -155,9 +165,10 @@ final class PonderPlayback {
             live.previousAngle = live.angle;
             // Create's kinetic visuals turn 0.3 degrees per tick per RPM.
             live.angle = (live.angle + live.speed * Mth.TWO_PI / 1200f) % Mth.TWO_PI;
-            if (live.animation != null) live.animation.tick();
+            if (live.animation != null && !live.animation.ticksBeforeInstructions()) live.animation.tick();
         }
         actors.tick(blocks);
+        effects.emit(tick);
         if (cameraStart != Integer.MIN_VALUE) {
             float progress = Math.min(1, (tick + 1 - cameraStart) / (float) CAMERA_TICKS);
             cameraYaw = Mth.lerp(ease(progress), cameraFrom, cameraTo);
@@ -167,6 +178,8 @@ final class PonderPlayback {
 
     private void apply(int start, String op, JsonObject json) {
         switch (op) {
+            case "scene_entity" -> effects.entity(json);
+            case "scene_particles" -> effects.emitter(json, start);
             case "show_base_plate" -> {
                 int[] plate = scene.basePlate;
                 for (Live live : select(plate[0], 0, plate[1], plate[0] + plate[2] - 1, 0, plate[1] + plate[2] - 1)) {
@@ -218,8 +231,14 @@ final class PonderPlayback {
                     for (Live live : select(json)) {
                         if (data.has("Speed")) live.speed = data.get("Speed").getAsFloat();
                         if (live.animation != null) live.animation.update(data);
+                        if (live.cuboid != null) live.cuboid.update(data);
                     }
                 }
+            }
+            case "animate_cuboid" -> {
+                int[] pos = PonderScene.ints(json.getAsJsonArray("pos"));
+                Live live = blocks.get(key(pos[0], pos[1], pos[2]));
+                if (live != null) live.cuboid = new PonderCuboid(json);
             }
             case "animate_parts", "orient_parts", "clear_parts" -> {
                 int[] pos = PonderScene.ints(json.getAsJsonArray("pos"));
@@ -259,9 +278,13 @@ final class PonderPlayback {
                     String namespace = scene.id.getNamespace();
                     Identifier texture = json.has("texture") ? Identifier.parse(json.get("texture").getAsString())
                             : Identifier.fromNamespaceAndPath(namespace, "textures/wire/" + material + ".png");
+                    PonderWire.Catenary catenary = json.has("curve") && json.get("curve").getAsString().equals("catenary")
+                            ? new PonderWire.Catenary(PonderScene.integer(json, "max_length", 16),
+                                    PonderScene.integer(json, "sections_per_block", 10))
+                            : null;
                     wires.put(id, new Wire(start, new PonderWire.Link(
                             new PonderWire.Endpoint(key(a[0], a[1], a[2]), from),
-                            new PonderWire.Endpoint(key(b[0], b[1], b[2]), to), distance, texture)));
+                            new PonderWire.Endpoint(key(b[0], b[1], b[2]), to), distance, texture, catenary)));
                 }
             }
             case "move_section", "rotate_section" -> {
@@ -275,6 +298,8 @@ final class PonderPlayback {
                         : new Vector3f((from[0] + to[0] + 1) / 2f, (from[1] + to[1] + 1) / 2f, (from[2] + to[2] + 1) / 2f);
                 for (Live live : selected) live.transforms.add(new Transform(start, ticks, offset, pivot, degrees));
             }
+            case "filter_slot" -> filterSlots.add(PonderFilterSlot.at(start,
+                    PonderScene.integer(json, "ticks", 0), PonderScene.vec(json, "point"), PonderScene.direction(json)));
             case "text" -> {
                 Component text = json.has("key") ? Component.translatable(json.get("key").getAsString())
                         : Component.literal(json.get("text").getAsString());

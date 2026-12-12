@@ -73,7 +73,7 @@ impl Chase {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 
 fn transform(pos: Pos, base: [f32; 4], progress: f32) -> ItemDisplay {

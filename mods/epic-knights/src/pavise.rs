@@ -285,7 +285,7 @@ fn clone_item(world: World<'_>, pos: Pos, candidate: u32, _: bool) -> CloneItemR
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5)
+    pos.center()
 }
 
 fn change(world: World<'_>, pos: Pos, old: u32, new: u32) -> bool {

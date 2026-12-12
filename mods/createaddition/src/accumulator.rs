@@ -126,11 +126,7 @@ impl Accumulator {
 }
 
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 fn xyz(p: Pos) -> [i32; 3] {
     [p.x, p.y, p.z]

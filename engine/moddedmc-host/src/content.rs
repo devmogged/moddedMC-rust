@@ -687,13 +687,7 @@ unsafe extern "C" fn has_structure_piece_at(raw: WorldRef, pos: Pos) -> i32 {
         .iter()
         .filter_map(|name| StructureKeys::from_name(name))
         .collect();
-    i32::from(
-        world
-            .level
-            .world_gen
-            .load()
-            .has_structure_piece_at(pos, &wanted),
-    )
+    i32::from(world.level.world_gen().has_structure_piece_at(pos, &wanted))
 }
 
 unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name: Str) -> i32 {
@@ -708,13 +702,7 @@ unsafe extern "C" fn has_named_structure_piece_at(raw: WorldRef, pos: Pos, name:
     if world.get_block_state_id_if_loaded(&pos).is_none() {
         return -1;
     }
-    i32::from(
-        world
-            .level
-            .world_gen
-            .load()
-            .has_structure_piece_at(pos, &[key]),
-    )
+    i32::from(world.level.world_gen().has_structure_piece_at(pos, &[key]))
 }
 
 unsafe extern "C" fn structure_bounds_at(
@@ -744,7 +732,7 @@ unsafe extern "C" fn structure_bounds_at(
     world
         .level
         .read_chunk_sync(&pos.chunk_position(), |chunk| {
-            match &**world.level.world_gen.load() {
+            match world.level.world_gen().as_ref() {
                 WorldGenerator::Noise(generator) if generator.enabled_structure_sets.is_empty() => {
                     return -2;
                 }
@@ -2309,6 +2297,7 @@ struct Runtime {
     active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
+    non_player_break_outputs: BTreeMap<usize, abi::NonPlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
@@ -2362,6 +2351,7 @@ pub struct Hooks {
     piston_block_entity_policy: Option<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policy: Option<abi::PistonConnectionPolicyFn>,
     pub player_break_output: Option<abi::PlayerBreakOutputFn>,
+    pub non_player_break_output: Option<abi::NonPlayerBreakOutputFn>,
     pub replaced: Option<abi::ContentReplaced>,
     pub native_block_loot: Option<abi::NativeBlockLoot>,
     pub content_block_loot: Option<abi::ContentBlockLootFn>,
@@ -2392,6 +2382,7 @@ pub struct Hooks {
 struct Pending {
     blocks: Vec<(usize, Registration)>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
+    non_player_break_outputs: BTreeMap<usize, abi::NonPlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
@@ -2426,6 +2417,7 @@ struct Pending {
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
     player_break_outputs: BTreeMap::new(),
+    non_player_break_outputs: BTreeMap::new(),
     protected_breaks: BTreeMap::new(),
     piston_block_entity_policies: Vec::new(),
     piston_connection_policies: Vec::new(),
@@ -6284,6 +6276,9 @@ pub fn register(
     if let Some(callback) = hooks.player_break_output {
         pending.player_break_outputs.insert(owner, callback);
     }
+    if let Some(callback) = hooks.non_player_break_output {
+        pending.non_player_break_outputs.insert(owner, callback);
+    }
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
@@ -7113,9 +7108,11 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     // Parsing the saved ids takes about 0.2 s with the full pack, so it overlaps mod loading.
     let saved_ids = std::thread::spawn(move || content::SavedIds::read(&ids));
     load_mods();
+    crate::world_mods::check_and_record(path, crate::LOADED_MODS.get().unwrap_or(&HashSet::new()))?;
     let Pending {
         mut blocks,
         player_break_outputs,
+        non_player_break_outputs,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -7277,6 +7274,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         active_entity_tick_types: HashSet::new(),
         collision_callbacks: HashMap::new(),
         player_break_outputs,
+        non_player_break_outputs,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
@@ -7345,6 +7343,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     registry.install()?;
     crate::brewing::install()?;
+    crate::worldgen_piece_chests::install()?;
     crate::worldgen_structure_replacements::install()?;
     install_fish_buckets(fish_buckets)?;
     install_spawn_eggs(spawn_eggs)?;
@@ -9346,6 +9345,89 @@ pub fn player_break_output(
     }
 }
 
+pub unsafe extern "C" fn on_non_player_break_output(
+    reg: Reg,
+    callback: abi::NonPlayerBreakOutputFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration staging is borrowed for this call.
+    let slot = &mut unsafe { native::staging(reg) }
+        .content_hooks
+        .non_player_break_output;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn has_non_player_break_output(state: BlockStateId) -> bool {
+    owner(state).is_some_and(|owner| {
+        RUNTIME
+            .get()
+            .is_some_and(|runtime| runtime.non_player_break_outputs.contains_key(&owner))
+    })
+}
+
+unsafe extern "C" fn non_player_break_loot_at(
+    context: *const c_void,
+    pos: Pos,
+    state: u32,
+    out: Sink,
+) -> bool {
+    use pumpkin_core::world::NonPlayerBreakRequest;
+    // SAFETY: SDK borrows the original request only for its active callback.
+    let (Some(request), Some(state)) = (
+        unsafe { context.cast::<NonPlayerBreakRequest<'_>>().as_ref() },
+        BlockStateId::from_runtime_id(state),
+    ) else {
+        return false;
+    };
+    if owner(state).is_none() || owner(state) != owner(request.state) {
+        return false;
+    }
+    let Some(drops) = request.collect_drops_at(block_pos(pos), state) else {
+        return false;
+    };
+    for (index, stack) in (0u64..).zip(drops) {
+        if let Some(saved) = stack.to_nbt() {
+            let bytes = Nbt::from(saved).write_canonical();
+            // SAFETY: sink and serialized stack remain borrowed for the call.
+            unsafe { (out.put)(out.ctx, index, Str::new(&bytes)) };
+        }
+    }
+    true
+}
+
+pub fn non_player_break_output(
+    request: &pumpkin_core::world::NonPlayerBreakRequest<'_>,
+) -> pumpkin_core::world::NonPlayerBreakOutcome {
+    use pumpkin_core::world::NonPlayerBreakOutcome;
+    let Some(callback) =
+        owner(request.state).and_then(|owner| RUNTIME.get()?.non_player_break_outputs.get(&owner))
+    else {
+        return NonPlayerBreakOutcome::Pass;
+    };
+    let context = abi::NonPlayerBreakContext {
+        world: ptr::from_ref(request.world.as_ref()).cast(),
+        position: abi_pos(request.position),
+        state: request.state.as_u32(),
+        drop_items: request.drop_items,
+        explosion: request.explosion,
+        explosion_radius: request.loot.explosion_radius.unwrap_or(0.0),
+        loot_context: ptr::from_ref(request).cast(),
+        loot_at: non_player_break_loot_at,
+    };
+    // SAFETY: request, world and context live for the synchronous callback.
+    match unsafe { callback(&raw const context) } {
+        abi::PLAYER_BREAK_COMMITTED => NonPlayerBreakOutcome::Broken,
+        abi::PLAYER_BREAK_PASS => NonPlayerBreakOutcome::Pass,
+        _ => NonPlayerBreakOutcome::Denied,
+    }
+}
+
 pub fn protected_cell(state: BlockStateId) -> bool {
     owner(state).is_some_and(|owner| {
         RUNTIME
@@ -9810,6 +9892,62 @@ fn overlay_display(
         display.get_entity().synched_data.clear_dirty();
     }
     display
+}
+
+/// Supply the baked item projection when the pack cannot draw a state on a stock block display.
+pub fn moving_block_overlay(
+    world: &Arc<World>,
+    pos: BlockPos,
+    state: BlockStateId,
+) -> Option<Arc<ItemDisplayEntity>> {
+    let entry = content::state(state.as_u32())?;
+    let model = RUNTIME.get()?.overlays.get(&state.as_u32())?;
+    let (id, orientation, rescaled, fixed, selector, tint) = if let Some(body) = &model.body {
+        (
+            &body.id,
+            body.orientation,
+            body.rescaled,
+            false,
+            None,
+            false,
+        )
+    } else if model.static_display {
+        (
+            &model.id,
+            model.orientation,
+            model.rescaled,
+            model.fixed_context,
+            model.selector,
+            model.position_tint,
+        )
+    } else {
+        return None;
+    };
+    if entry.block_display_carrier.is_some() && !rescaled {
+        return None;
+    }
+    let item = overlay_display(
+        world,
+        pos,
+        id,
+        orientation,
+        true,
+        OverlayItemTransform::from_model(rescaled, fixed),
+        selector,
+        tint,
+    );
+    let mut stack = item.get_item();
+    let mut custom = stack
+        .get_data_component::<CustomDataImpl>()
+        .map_or_else(NbtCompound::new, |data| data.data.clone());
+    custom.child_tags.remove("moddedmc:display_light_exterior");
+    custom.put_bool("moddedmc:block_display_origin", true);
+    stack.set_data_component(CustomDataImpl::new(custom));
+    item.set_item(stack);
+    // The owner's interpolated translation can put the model anywhere relative to its anchor.
+    item.display.set_display_width(0.0);
+    item.display.set_display_height(0.0);
+    Some(item)
 }
 
 fn spawn_overlay(

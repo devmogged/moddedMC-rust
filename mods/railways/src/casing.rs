@@ -75,8 +75,7 @@ unsafe extern "C" fn track_events(
 }
 
 fn state_at(world: World<'_>, position: Pos) -> Option<u32> {
-    let mut state = [content::UNLOADED_STATE];
-    (world.read(&[position], &mut state) && state[0] != content::UNLOADED_STATE).then_some(state[0])
+    world.block_state(position)
 }
 
 fn offset(position: Pos, x: i32, z: i32) -> Pos {

@@ -166,7 +166,7 @@ fn move_route(context: Arc<[u8]>, route: abi::InventoryMenuRoute) -> Arc<Route> 
 }
 
 pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) -> bool {
-    open_impl(raw, ptr::null(), ptr::null(), None, None, false)
+    open_impl(raw, ptr::null(), ptr::null(), None, None, false, 0)
 }
 
 pub(super) unsafe extern "C" fn open_limited(
@@ -176,7 +176,18 @@ pub(super) unsafe extern "C" fn open_limited(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, limits, ptr::null(), None, None, false)
+    open_impl(raw, limits, ptr::null(), None, None, false, 0)
+}
+
+pub(super) unsafe extern "C" fn open_returning(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u8,
+    return_slots: u64,
+) -> bool {
+    if limits.is_null() || return_slots == 0 {
+        return false;
+    }
+    open_impl(raw, limits, ptr::null(), None, None, false, return_slots)
 }
 
 pub(super) unsafe extern "C" fn open_wide(
@@ -186,7 +197,7 @@ pub(super) unsafe extern "C" fn open_wide(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, None, None, false)
+    open_impl(raw, ptr::null(), limits, None, None, false, 0)
 }
 
 pub(super) unsafe extern "C" fn open_capacity(
@@ -197,7 +208,7 @@ pub(super) unsafe extern "C" fn open_capacity(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, Some(capacity), None, false)
+    open_impl(raw, ptr::null(), limits, Some(capacity), None, false, 0)
 }
 
 pub(super) unsafe extern "C" fn open_conversion(
@@ -216,6 +227,7 @@ pub(super) unsafe extern "C" fn open_conversion(
         Some(capacity),
         Some(conversion),
         false,
+        0,
     )
 }
 
@@ -228,7 +240,7 @@ pub(super) unsafe extern "C" fn open_recovery(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, capacity, conversion, true)
+    open_impl(raw, ptr::null(), limits, capacity, conversion, true, 0)
 }
 
 #[expect(clippy::too_many_lines, reason = "one checked open transaction")]
@@ -239,6 +251,7 @@ fn open_impl(
     capacity: Option<abi::InventoryMenuCapacity>,
     conversion: Option<abi::InventoryMenuConversion>,
     recover_saved: bool,
+    return_slots: u64,
 ) -> bool {
     if IN_CALLBACK.get() {
         return false;
@@ -294,6 +307,12 @@ fn open_impl(
         return false;
     };
     let control_mask = actions.iter().fold(0, |mask, (slot, _)| mask | (1 << slot));
+    if return_slots >> request.count != 0
+        || return_slots & control_mask != 0
+        || !valid_returns(return_slots, &access, &policies)
+    {
+        return false;
+    }
     let wide_limits = if wide_limits.is_null() {
         None
     } else {
@@ -337,6 +356,12 @@ fn open_impl(
     let view = view(id);
     {
         let mut current = lock(&view);
+        // A shared alias would let one viewer collect another viewer's inputs.
+        if let Some(state) = current.as_ref()
+            && (return_slots != 0 || state.return_slots != 0)
+        {
+            return false;
+        }
         if current.is_none() {
             let (stacks, wide) = if let Some(limits) = wide_limits {
                 let Some(descriptors) = initialize_descriptors(request) else {
@@ -361,6 +386,7 @@ fn open_impl(
                 access: access.clone(),
                 policies,
                 controls: control_mask,
+                return_slots,
                 wide,
             });
         }
@@ -426,7 +452,7 @@ fn open_impl(
         &rule,
         route,
         &limits,
-        Arc::new(move |player, transfer, wide, converted| {
+        Arc::new(move |player, transfer, wide, operation| {
             persist_managed(
                 kind,
                 callback,
@@ -435,7 +461,7 @@ fn open_impl(
                 player,
                 transfer,
                 wide,
-                converted,
+                operation,
             )
         }),
         Arc::new(move |sync_id, counts| {
@@ -453,6 +479,15 @@ fn open_impl(
     let title = super::menu_title(unsafe { request.title.str() });
     player.open_handled_screen_direct(Arc::new(Mutex::new(menu)), &title);
     true
+}
+
+fn valid_returns(mask: u64, access: &[super::SlotAccess], policies: &[u8]) -> bool {
+    mask == 0
+        || access
+            .iter()
+            .zip(policies)
+            .enumerate()
+            .all(|(i, (slot, policy))| mask & (1 << i) == 0 || (slot.take && *policy == 0))
 }
 
 fn slot_limits(limits: *const u8, count: usize) -> Vec<u8> {
@@ -756,6 +791,7 @@ fn apply_mutation_with_before(
     let mut current = lock(view);
     if current.as_ref().is_some_and(|state| {
         state.stacks.len() != stacks.len()
+            || !valid_returns(state.return_slots, &access, &policies)
             || state.wide.is_some() != wide.is_some()
             || wide.as_ref().is_some_and(|wide| {
                 wide.limits
@@ -813,8 +849,12 @@ fn persist_managed(
     player: &dyn InventoryPlayer,
     transfer: &super::MenuTransfer<'_>,
     wide: Option<(&[WideStack], &[WideStack])>,
-    converted: Option<usize>,
+    operation: screen::Operation,
 ) -> bool {
+    let (converted, return_slot) = match operation {
+        screen::Operation::Edit { converted } => (converted, None),
+        screen::Operation::Return(slot) => (None, Some(slot)),
+    };
     let Some(player) = player.as_any().downcast_ref::<Player>() else {
         return false;
     };
@@ -860,6 +900,7 @@ fn persist_managed(
         .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
         .collect();
     let mut transaction = Transaction::new(raw_world, kind.owner)
+        .with_return_slot(return_slot)
         .with_before_slots(before)
         .with_checkpoint(checkpoint, player.requires_durable_menu_checkpoint());
     let change = abi::InventoryMenuManagedChange {

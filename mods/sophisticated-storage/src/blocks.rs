@@ -1,10 +1,12 @@
+use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry,
     block_physics::{self, StatePredicates},
     content::{Block, BlockMaterial, Content, Placement, ShapeBox, State},
+    items,
 };
 
-use crate::{API, double_chests, shulkers, wood};
+use crate::{API, double_chests, inventory::Compound, shulkers, wood};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Family {
@@ -458,21 +460,52 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                 template,
             )?;
         }
-        if storage.family == Family::Shulker {
-            shulkers::set_item_defaults(reg, storage)?;
-            if storage.id == "sophisticatedstorage:netherite_shulker_box" {
-                physics.set(
-                    reg,
-                    storage.id,
-                    2.0,
-                    NETHERITE_EXPLOSION_RESISTANCE,
-                    false,
-                    template,
-                )?;
-            }
+        set_item_defaults(reg, storage.id, storage.family == Family::Shulker)?;
+        if storage.id == "sophisticatedstorage:netherite_shulker_box" {
+            physics.set(
+                reg,
+                storage.id,
+                2.0,
+                NETHERITE_EXPLOSION_RESISTANCE,
+                false,
+                template,
+            )?;
         }
     }
     Ok(())
+}
+
+pub(crate) fn set_item_defaults(
+    reg: &mut Registry<'_>,
+    id: &str,
+    shulker: bool,
+) -> Result<(), RegistrationError> {
+    let fire_resistant = id.starts_with("sophisticatedstorage:netherite_")
+        || id.starts_with("sophisticatedstorage:limited_netherite_barrel_");
+    if !shulker && !fire_resistant {
+        return Ok(());
+    }
+    let mut components = Compound::new();
+    if shulker {
+        components.insert("minecraft:max_stack_size".into(), Value::Int(1));
+    }
+    if fire_resistant {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            Value::Compound(Compound::from([(
+                "types".into(),
+                Value::String("#minecraft:is_fire".into()),
+            )])),
+        );
+    }
+    let bytes = fastnbt::to_bytes(&Compound::from([
+        ("id".into(), Value::String("minecraft:paper".into())),
+        ("components".into(), Value::Compound(components)),
+    ]))
+    .map_err(|_| RegistrationError::InvalidDefinition)?;
+    items::require_block_defaults()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, id, &bytes)
 }
 
 type StorageStateCache = std::collections::HashMap<u32, Option<&'static Storage>>;

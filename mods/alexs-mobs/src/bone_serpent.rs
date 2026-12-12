@@ -26,11 +26,7 @@ struct State {
 }
 
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn liquid(world: World<'_>, p: Pos) -> bool {
     world.fluid_id(p).is_some_and(|id| {
@@ -52,18 +48,10 @@ fn air(world: World<'_>, p: Pos) -> bool {
     })
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn offset(p: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: p.x + x,
-        y: p.y + y,
-        z: p.z + z,
-    }
+    p.offset(x, y, z)
 }
 fn roll(n: u64) -> i32 {
     random(n) as i32 - (n / 2) as i32

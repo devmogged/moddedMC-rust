@@ -16,11 +16,7 @@ const BUCKET: &str = "alexsmobs:frilled_shark_bucket";
 const BIOMES: &str = "minecraft:deep_ocean|minecraft:deep_cold_ocean|minecraft:deep_lukewarm_ocean|minecraft:deep_frozen_ocean";
 
 fn pos(p: [f64; 3]) -> Pos {
-    Pos {
-        x: p[0].floor() as i32,
-        y: p[1].floor() as i32,
-        z: p[2].floor() as i32,
-    }
+    Pos::from_coords(p)
 }
 
 fn water(world: World<'_>, p: Pos) -> bool {
@@ -174,16 +170,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(mob))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(mob)
     }
     fn save(&self, mob: Entity<'_>) {
-        if let (Ok(m), Ok(bytes)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(mob, &bytes);
-        }
+        crate::save_mob_state(mob, self);
     }
     fn advance_attack(&mut self) -> bool {
         let Some(tick) = self.attack else {
@@ -407,11 +397,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 fn center(p: Pos) -> [f64; 3] {
-    [
-        f64::from(p.x) + 0.5,
-        f64::from(p.y) + 0.5,
-        f64::from(p.z) + 0.5,
-    ]
+    p.center()
 }
 fn wander(world: World<'_>, p: Pos, bottom: bool) -> Option<[f64; 3]> {
     for _ in 0..10 {
