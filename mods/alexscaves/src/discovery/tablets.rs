@@ -77,6 +77,10 @@ const SOURCES: &[Source] = &[
     },
 ];
 
+const CABIN_PREFIX: &str = "alexscaves:chests/underground_cabin_";
+
+struct Cabin;
+
 struct Tablet {
     chance: f32,
     replace: bool,
@@ -129,6 +133,10 @@ pub(super) fn register(
     }
     let mut tablets = HashMap::new();
     for source in SOURCES {
+        loot.register_result_transform::<Cabin>(
+            registry,
+            &format!("{CABIN_PREFIX}{}", source.biome),
+        )?;
         let chance = source.probability(config);
         let biome = format!("alexscaves:{}", source.biome);
         let stack = fastnbt::to_bytes(&fastnbt::nbt!({
@@ -168,5 +176,42 @@ impl LootResultTransform for Tablet {
         };
         items.push(tablet.stack.clone());
         Some(items)
+    }
+}
+
+// The cabin tables use set_nbt on each selected tablet. This is independent
+// of the optional extra tablet rolled for vanilla treasure and archaeology.
+impl LootResultTransform for Cabin {
+    fn transform(roll: &mut LootResult<'_>) -> Option<Vec<Vec<u8>>> {
+        let biome = roll.table().strip_prefix(CABIN_PREFIX)?;
+        let mut output = Vec::with_capacity(roll.stacks().len());
+        let mut changed = false;
+        for bytes in roll.stacks() {
+            let mut item: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(bytes).ok()?;
+            if !matches!(item.get("id"), Some(fastnbt::Value::String(id)) if id == "alexscaves:cave_tablet")
+            {
+                output.push(bytes.to_vec());
+                continue;
+            }
+            let components = item
+                .entry("components".into())
+                .or_insert_with(|| fastnbt::Value::Compound(HashMap::new()));
+            let fastnbt::Value::Compound(components) = components else {
+                return None;
+            };
+            let custom = components
+                .entry("minecraft:custom_data".into())
+                .or_insert_with(|| fastnbt::Value::Compound(HashMap::new()));
+            let fastnbt::Value::Compound(custom) = custom else {
+                return None;
+            };
+            custom.insert(
+                "CaveBiome".into(),
+                fastnbt::Value::String(format!("alexscaves:{biome}")),
+            );
+            output.push(fastnbt::to_bytes(&item).ok()?);
+            changed = true;
+        }
+        changed.then_some(output)
     }
 }
