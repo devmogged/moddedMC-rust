@@ -13,6 +13,32 @@
       "color_rate": 0.1
     }
   },
+  "ferrouslime": {
+    "lifetime": 40,
+    "start_size": 0.1,
+    "end_size": 0.2,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 1,
+    "flat": false,
+    "entity_attraction": {
+      "lifetime_variation": 30,
+      "velocity_jitter": 0.4,
+      "launch_speed": 0.06,
+      "launch_rise": 0.1,
+      "size_multiplier_min": 1.2,
+      "size_multiplier_max": 1.7,
+      "grow_rate": 16,
+      "color_min": [0.17, 0.18, 0.27],
+      "color_max": [0.22, 0.23, 0.32],
+      "alpha_min": 0.5,
+      "alpha_max": 0.8,
+      "target": "eye",
+      "attraction": 0.05,
+      "replace_velocity": [true, false, false],
+      "drag": 0.8,
+      "collision": true
+    }
+  },
   "hazmat_breathe": {
     "lifetime": 30,
     "start_size": 0.1,
