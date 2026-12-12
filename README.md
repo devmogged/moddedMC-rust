@@ -242,6 +242,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:worldgen_procedural_structures](docs/MOD-ABI.md#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1, v2 | `replace_with_block_entity`, `next_i64` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
+| [moddedmc:worldgen_structure_terrain](docs/MOD-ABI.md#structure-terrain-moddedmcworldgen_structure_terrain-v1) | v1 | `sample`, `ocean_floor`, `floor`, `align_floor` |
 | `moddedmc:worldgen_structures` | v1 | `structures`, `placements`, `spread_candidate`, `ring_chunks`, `structure_start` |
 <!-- interface-index:end -->
 

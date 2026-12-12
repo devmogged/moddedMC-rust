@@ -300,6 +300,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:worldgen_procedural_structures](#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1, v2 | `replace_with_block_entity`, `next_i64` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
+| [moddedmc:worldgen_structure_terrain](#structure-terrain-moddedmcworldgen_structure_terrain-v1) | v1 | `sample`, `ocean_floor`, `floor`, `align_floor` |
 | `moddedmc:worldgen_structures` | v1 | `structures`, `placements`, `spread_candidate`, `ring_chunks`, `structure_start` |
 <!-- interface-index:end -->
 
@@ -5001,6 +5002,18 @@ The generator aligns the piece to the terrain, rotates the position with the
 piece and places the chest before building the walls. Only the owning chunk
 draws a loot seed. The normal chest code resolves the table on first access.
 Existing chunks are unchanged.
+
+### Structure terrain (`moddedmc:worldgen_structure_terrain` v1)
+
+Call `Structures::require_terrain()` during startup. In a placement callback,
+`sample` and `ocean_floor` read available generated terrain in the piece's
+horizontal footprint, including neighboring columns. Missing terrain is
+distinct from air. Height queries use `i32::MIN` when unavailable or unresolved.
+
+Before writing, use `floor` to reuse the resolved minimum Y, or `align_floor`
+to set it once. The piece keeps its height and must fit the dimension. Subsequent
+callbacks sharing the piece see the resolved bounds. The current callback's
+copied context retains its original bounds. Writes remain chunk-local.
 
 ### Native procedural structures (`moddedmc:worldgen_procedural_structures` v1)
 
