@@ -40,6 +40,7 @@ mod content_walls;
 mod crafting;
 mod custom_effects;
 mod dimension_destinations;
+mod dragon_fight_drops;
 mod effects;
 mod enchantments;
 mod energy_world;
@@ -276,6 +277,7 @@ pub struct Staging<'a> {
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     loot_result_transforms: Vec<container_loot::result_transform::Registration>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
+    dragon_drops: Vec<dragon_fight_drops::DropRule>,
     native_crafting: Vec<crafting::NativeRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
     brewing: brewing::Registration,
@@ -868,6 +870,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         loot_weighted_entries,
         loot_result_transforms,
         crafting_finishers,
+        dragon_drops,
         native_crafting,
         custom_effects,
         brewing,
@@ -945,6 +948,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             loot_weighted_entries: Vec::new(),
             loot_result_transforms: Vec::new(),
             crafting_finishers: Vec::new(),
+            dragon_drops: Vec::new(),
             native_crafting: Vec::new(),
             custom_effects: Vec::new(),
             brewing: brewing::Registration::default(),
@@ -1018,6 +1022,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.loot_weighted_entries,
             staging.loot_result_transforms,
             staging.crafting_finishers,
+            staging.dragon_drops,
             staging.native_crafting,
             staging.custom_effects,
             staging.brewing,
@@ -1119,6 +1124,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     container_loot::commit_weighted_entries(loot_weighted_entries);
     container_loot::result_transform::commit(loot_result_transforms);
     crafting::register_finishers(module.id, crafting_finishers);
+    dragon_fight_drops::commit(dragon_drops);
     crafting::register_native_serializers(native_crafting);
     custom_effects::commit(custom_effects);
     brewing::commit(brewing);
