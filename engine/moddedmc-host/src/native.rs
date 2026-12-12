@@ -213,39 +213,128 @@ fn stem(path: &Path) -> String {
         .map_or_else(|| "mod".into(), |s| s.to_string_lossy().into_owned())
 }
 
+const PACKAGE_KEYS_FILE: &str = "package-keys.json";
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+struct CachedPackageKey {
+    len: u64,
+    mtime_secs: u64,
+    mtime_nanos: u32,
+    key: String,
+}
+
+fn file_stamp(path: &Path) -> Option<(u64, u64, u32)> {
+    let meta = fs::metadata(path).ok()?;
+    let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some((meta.len(), modified.as_secs(), modified.subsec_nanos()))
+}
+
+fn load_package_keys(cache: &Path) -> HashMap<String, CachedPackageKey> {
+    let Ok(bytes) = fs::read(cache.join(PACKAGE_KEYS_FILE)) else {
+        return HashMap::new();
+    };
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+
+fn save_package_keys(cache: &Path, keys: &HashMap<String, CachedPackageKey>) {
+    let Ok(bytes) = serde_json::to_vec(keys) else {
+        return;
+    };
+    let Ok(mut temp) = tempfile::Builder::new().make_in(cache, |path| {
+        fs::File::options().write(true).create_new(true).open(path)
+    }) else {
+        return;
+    };
+    if std::io::Write::write_all(&mut temp, &bytes).is_ok() {
+        let _ = temp.persist(cache.join(PACKAGE_KEYS_FILE));
+    }
+}
+
 /// Hashes and extracts all `.mmc` archives in parallel before dependency-ordered loading.
-/// On warm boots (cache hit), only the parallel file hash runs; on cold boots, archives extract
-/// concurrently across mods instead of serially.
+/// On warm boots where `(len, mtime)` and extracted files match the persisted key cache,
+/// `.mmc` files are neither re-read nor re-hashed; on cold boots or changes, archives hash
+/// and extract concurrently across mods.
 fn prepare_packages(
     pending: &[crate::load_order::Candidate],
     cache: &Path,
 ) -> HashMap<PathBuf, Result<(PathBuf, Option<PathBuf>), String>> {
-    if pending
+    if !pending
         .iter()
         .any(|c| c.path.extension().is_some_and(|ext| ext == "mmc"))
     {
-        let _ = fs::create_dir_all(cache);
+        return HashMap::new();
     }
-    pending
+    let _ = fs::create_dir_all(cache);
+    let cached_keys = load_package_keys(cache);
+    let results: Vec<_> = pending
         .par_iter()
         .filter(|candidate| candidate.path.extension().is_some_and(|ext| ext == "mmc"))
         .map(|candidate| {
-            (
-                candidate.path.clone(),
-                extract_package(&candidate.path, cache),
-            )
+            let path = &candidate.path;
+            let file_name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let stamp = file_stamp(path);
+            if let (Some((len, mtime_secs, mtime_nanos)), Some(entry)) =
+                (stamp, cached_keys.get(&file_name))
+                && entry.len == len
+                && entry.mtime_secs == mtime_secs
+                && entry.mtime_nanos == mtime_nanos
+            {
+                let out = cache.join(format!("{}.{EXT}", entry.key));
+                let pack = cache.join(&entry.key);
+                if out.exists() && pack.join(EXTRACTED).exists() {
+                    return (path.clone(), Ok((out, Some(pack))), None);
+                }
+            }
+            match extract_package_with_key(path, cache) {
+                Ok((out, pack, key)) => {
+                    let updated = stamp.map(|(len, mtime_secs, mtime_nanos)| {
+                        (
+                            file_name,
+                            CachedPackageKey {
+                                len,
+                                mtime_secs,
+                                mtime_nanos,
+                                key,
+                            },
+                        )
+                    });
+                    (path.clone(), Ok((out, pack)), updated)
+                }
+                Err(error) => (path.clone(), Err(error), None),
+            }
         })
-        .collect()
+        .collect();
+
+    let mut out = HashMap::with_capacity(results.len());
+    let mut updated_keys = None;
+    for (path, res, updated) in results {
+        out.insert(path, res);
+        if let Some((name, entry)) = updated {
+            updated_keys
+                .get_or_insert_with(|| cached_keys.clone())
+                .insert(name, entry);
+        }
+    }
+    if let Some(keys) = updated_keys {
+        save_package_keys(cache, &keys);
+    }
+    out
 }
 
-fn extract_package(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), String> {
+fn extract_package_with_key(
+    path: &Path,
+    cache: &Path,
+) -> Result<(PathBuf, Option<PathBuf>, String), String> {
     let key = hash_file(path)
         .map(|digest| package_key(path, &digest))
         .map_err(|e| e.to_string())?;
     let out = cache.join(format!("{key}.{EXT}"));
     let pack = cache.join(&key);
     if out.exists() && pack.join(EXTRACTED).exists() {
-        return Ok((out, Some(pack)));
+        return Ok((out, Some(pack), key));
     }
     extract(path, cache)
 }
@@ -304,7 +393,7 @@ fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), Stri
         temp.persist(&out).map_err(|e| e.to_string())?
     };
     extract_resources(&mut zip, &pack)?;
-    Ok((out, Some(pack)))
+    Ok((out, Some(pack), key))
 }
 
 /// Marks fully extracted resources, so an interrupted extraction is redone.
