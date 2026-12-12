@@ -1,0 +1,61 @@
+# Deterministic deferred cabin chests. Every variant rolls a book, supplies and five tablets for seed 3.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+botstart reader
+await 20 \[bot\] joined as reader
+cmd tp reader 2708.5 105 2707.5 0 0
+await-cmd 60 ^Test passed$ && execute if loaded 2704 104 2704 if loaded 2713 110 2712
+cmd fill 2704 105 2704 2713 110 2712 minecraft:air
+cmd fill 2704 104 2704 2713 104 2712 minecraft:stone
+cmd gamemode survival reader
+cmd setblock 2708 105 2710 minecraft:chest[facing=north]{LootTable:"alexscaves:chests/underground_cabin_abyssal_chasm",LootTableSeed:3L}
+wait 0.3
+bot use 2708 105 2710 north
+await-cmd 8 "alexscaves:abyssal_chasm"$ && data get block 2708 105 2710 Items[{Slot:3b,id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+bot inventory-close
+cmd setblock 2708 105 2710 air
+cmd setblock 2708 105 2710 minecraft:chest[facing=north]{LootTable:"alexscaves:chests/underground_cabin_candy_cavity",LootTableSeed:3L}
+wait 0.3
+bot use 2708 105 2710 north
+await-cmd 8 "alexscaves:candy_cavity"$ && data get block 2708 105 2710 Items[{Slot:3b,id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+bot inventory-close
+cmd setblock 2708 105 2710 air
+cmd setblock 2708 105 2710 minecraft:chest[facing=north]{LootTable:"alexscaves:chests/underground_cabin_forlorn_hollows",LootTableSeed:3L}
+wait 0.3
+bot use 2708 105 2710 north
+await-cmd 8 "alexscaves:forlorn_hollows"$ && data get block 2708 105 2710 Items[{Slot:3b,id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+bot inventory-close
+cmd setblock 2708 105 2710 air
+cmd setblock 2708 105 2710 minecraft:chest[facing=north]{LootTable:"alexscaves:chests/underground_cabin_magnetic_caves",LootTableSeed:3L}
+wait 0.3
+bot use 2708 105 2710 north
+await-cmd 8 "alexscaves:magnetic_caves"$ && data get block 2708 105 2710 Items[{Slot:3b,id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+bot inventory-close
+cmd setblock 2708 105 2710 air
+cmd setblock 2708 105 2710 minecraft:chest[facing=north]{LootTable:"alexscaves:chests/underground_cabin_primordial_caves",LootTableSeed:3L}
+wait 0.3
+bot use 2708 105 2710 north
+await-cmd 8 "alexscaves:primordial_caves"$ && data get block 2708 105 2710 Items[{Slot:3b,id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+bot inventory-close
+cmd setblock 2708 105 2710 air
+cmd setblock 2708 105 2710 minecraft:chest[facing=north]{LootTable:"alexscaves:chests/underground_cabin_toxic_caves",LootTableSeed:3L}
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart reader
+await 25 \[bot\] joined as reader
+await-cmd 30 block data: 3L$ && data get block 2708 105 2710 LootTableSeed
+wait 0.3
+bot use 2708 105 2710 north
+await-cmd 8 "alexscaves:toxic_caves"$ && data get block 2708 105 2710 Items[{Slot:3b,id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+await-cmd 8 block data: 1$ && data get block 2708 105 2710 Items[{id:"alexscaves:cave_book"}].count
+await-cmd 8 block data: 2$ && data get block 2708 105 2710 Items[{Slot:1b,id:"minecraft:paper"}].count
+bot inventory-click 3 shift-left
+await-cmd 8 Found 1 matching item && clear reader alexscaves:cave_tablet 0
+await-cmd 8 "alexscaves:toxic_caves"$ && data get entity reader Inventory[{id:"alexscaves:cave_tablet"}].components."minecraft:custom_data".CaveBiome
+bot inventory-close
+bot quit
+stop
