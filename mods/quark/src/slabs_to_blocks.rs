@@ -125,14 +125,6 @@ fn conversions(api: &Api, generation: u64) -> Option<Conversions> {
     (api.resources.generation() == generation).then_some(conversions)
 }
 
-fn item_id(stack: &[u8]) -> Option<String> {
-    let mut fields: HashMap<String, Nbt> = fastnbt::from_bytes(stack).ok()?;
-    match fields.remove("id")? {
-        Nbt::String(id) => Some(id),
-        _ => None,
-    }
-}
-
 fn assemble(recipe: &NativeRecipe<'_>) -> Option<Finished> {
     if recipe.serializer == crate::mixed_exclusion::SERIALIZER {
         return crate::mixed_exclusion::assemble(recipe);
@@ -145,8 +137,8 @@ fn assemble(recipe: &NativeRecipe<'_>) -> Option<Finished> {
     let (Some(first), Some(second), None) = (filled.next(), filled.next(), filled.next()) else {
         return None;
     };
-    let first = item_id(first)?;
-    if first != item_id(second)? {
+    let first = crate::item_id(first)?;
+    if first != crate::item_id(second)? {
         return None;
     }
     let generation = api.resources.generation();

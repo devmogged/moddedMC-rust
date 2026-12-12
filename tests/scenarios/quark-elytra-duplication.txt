@@ -1,0 +1,60 @@
+# Quark 4.1-490 returns the unchanged Elytra and consumes one dragon scale.
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:dragon_scale 2
+cmd item replace entity tester hotbar.1 with minecraft:elytra[minecraft:damage=42,minecraft:enchantments={"minecraft:mending":1}]
+cmd item replace entity tester hotbar.2 with minecraft:paper
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:0b,id:"quark:dragon_scale"}].count
+bot expect inventory-within 5 slot 37 minecraft:elytra 1
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot inventory-click 36 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 4 left
+bot expect inventory-within 5 slot 4 minecraft:elytra 1
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-click 2 left
+bot inventory-click 38 left
+bot expect inventory-within 5 slot 0 minecraft:elytra 1
+bot inventory-click 0 left
+bot inventory-click 36 left
+bot expect inventory-within 5 slot 4 minecraft:elytra 1
+bot inventory-click 4 left
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 39 left
+await-cmd 10 following entity data: "minecraft:elytra" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 10 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:enchantments"
+await-cmd 10 Found no elements matching && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 following entity data: 42$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:damage"
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:enchantments"."minecraft:mending"
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+bot expect inventory-within 5 slot 36 minecraft:elytra 1
+bot expect inventory-within 5 slot 37 minecraft:elytra 1
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:3b,id:"quark:dragon_scale"}].count
+# Reverse the order, consuming the final scale.
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 39 left
+bot inventory-click 2 left
+bot expect inventory-within 5 slot 0 minecraft:elytra 1
+bot inventory-click 0 shift-left
+bot expect inventory-within 5 slot 1 minecraft:elytra 1
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 37 left
+await-cmd 10 following entity data: 42$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:damage"
+await-cmd 10 No items were found on player tester && clear tester quark:dragon_scale 0
+await-cmd 10 Found 3 matching item && clear tester minecraft:elytra 0
+bot quit
+stop
