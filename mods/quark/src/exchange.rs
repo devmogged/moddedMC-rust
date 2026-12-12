@@ -1,0 +1,84 @@
+//! Player inventory and block edits made together by Quark interactions.
+use moddedmc_api::{
+    block_output::CellEdit, interaction::UseBlock, multi_entity_cas, player_transactions::SlotEdit,
+    stacks,
+};
+
+use crate::{change_count, item_id};
+
+/// Spend at most one main-hand item and give at most one result, dropping overflow.
+pub(crate) fn settle(
+    event: &UseBlock<'_>,
+    cells: &[CellEdit<'_>],
+    spend: bool,
+    result: Option<&str>,
+) -> Option<bool> {
+    let player = event.player?;
+    let selected = usize::try_from(player.player_selected_slot()?)
+        .ok()
+        .filter(|slot| *slot < 9)?;
+    let mut before: Vec<_> = (0..41)
+        .map(|slot| player.player_inventory_stack(slot).unwrap_or_default())
+        .collect();
+    if event.with_item && event.stack.count() > 0 {
+        before[selected] = event.stack.read()?;
+    }
+    let mut after = before.clone();
+    if spend {
+        after[selected] = change_count(&before[selected], -1)?;
+    }
+    let mut overflow = None;
+    if let Some(id) = result {
+        let stack = fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1i32})).ok()?;
+        let stacks = stacks::require().ok()?;
+        if !insert_item(&mut after, selected, id, &stack, |existing, output| {
+            stacks
+                .info(existing)
+                .is_some_and(|info| info.count < info.max_count)
+                && stacks.matches_components(existing, output, true, true) == Some(true)
+        })? {
+            overflow = Some(stack);
+        }
+    }
+    let edits: Vec<_> = before
+        .iter()
+        .zip(&after)
+        .enumerate()
+        .filter(|(i, (left, right))| *i == selected || left != right)
+        .map(|(i, (expected, replacement))| SlotEdit {
+            slot: i as u32,
+            expected,
+            replacement,
+        })
+        .collect();
+    Some(multi_entity_cas::require_player_cells().ok()?.compare(
+        event.world,
+        player,
+        &edits,
+        cells,
+        overflow.as_deref().as_slice(),
+    ))
+}
+
+// Inventory.add prefers a matching selected/offhand stack, then matching
+// main inventory stacks, then the first empty main inventory slot.
+pub(crate) fn insert_item(
+    slots: &mut [Vec<u8>],
+    selected: usize,
+    id: &str,
+    output: &[u8],
+    can_merge: impl Fn(&[u8], &[u8]) -> bool,
+) -> Option<bool> {
+    for slot in [selected, 40].into_iter().chain(0..36) {
+        let existing = slots.get_mut(slot)?;
+        if item_id(existing).as_deref() == Some(id) && can_merge(existing, output) {
+            *existing = change_count(existing, 1)?;
+            return Some(true);
+        }
+    }
+    if let Some(empty) = slots.get_mut(..36)?.iter_mut().find(|s| s.is_empty()) {
+        *empty = output.to_vec();
+        return Some(true);
+    }
+    Some(false)
+}

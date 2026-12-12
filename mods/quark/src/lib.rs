@@ -33,6 +33,7 @@ mod dragon_scales;
 mod ender_watcher;
 mod endermosh;
 mod environmental_rules;
+mod exchange;
 mod fence_gates;
 mod foliage;
 mod framed_glass;
@@ -60,6 +61,7 @@ mod potted_plants;
 mod rainbow_lamps;
 mod redstone_randomizer;
 mod renewable_spore_blossoms;
+mod rope;
 mod safer_creatures;
 mod simple_harvest;
 mod slabs_to_blocks;
@@ -377,6 +379,31 @@ const STONE_BRICK_LAMP: BlockSpec = BlockSpec {
     ..STONE_LAMP
 };
 
+fn is_air(state: u32) -> bool {
+    crate::CONTENT.get().is_some_and(|content| {
+        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
+            .iter()
+            .any(|id| content.state(id) == Some(state))
+    })
+}
+
+fn adjacent(pos: moddedmc_api::Pos, face: u8) -> Option<moddedmc_api::Pos> {
+    let [dx, dy, dz] = *[
+        [0, -1, 0],
+        [0, 1, 0],
+        [0, 0, -1],
+        [0, 0, 1],
+        [-1, 0, 0],
+        [1, 0, 0],
+    ]
+    .get(usize::from(face))?;
+    Some(moddedmc_api::Pos {
+        x: pos.x.checked_add(dx)?,
+        y: pos.y.checked_add(dy)?,
+        z: pos.z.checked_add(dz)?,
+    })
+}
+
 fn change_count(bytes: &[u8], delta: i32) -> Option<Vec<u8>> {
     let mut fields: std::collections::HashMap<String, fastnbt::Value> =
         fastnbt::from_bytes(bytes).ok()?;
@@ -517,6 +544,7 @@ impl Mod for Quark {
         redstone_randomizer::require_redstone()?;
         ender_watcher::require(content)?;
         gravisand::require(content)?;
+        rope::require(content)?;
         chute::require(content)?;
         mob_catalogue::require()?;
         oddities::require()?;
@@ -667,6 +695,8 @@ impl Mod for Quark {
             .on_use_block(registry, |event| {
                 if let Some(result) = metal_buttons::use_block(event) {
                     result
+                } else if rope::is_rope(event.state) {
+                    rope::use_block(event)
                 } else if bottled_cloud::is_cloud(event.state) {
                     bottled_cloud::use_block(event)
                 } else if oddities::pipe_routing::runtime::is_pipe(event.state) {
@@ -808,7 +838,8 @@ impl Mod for Quark {
 }
 
 fn can_survive(world: content::World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
-    leaf_carpets::can_survive(world, pos, state)
+    rope::can_survive(world, pos, state)
+        && leaf_carpets::can_survive(world, pos, state)
         && petals::can_survive(world, pos, state)
         && bamboo_mats::can_survive(world, pos, state)
         && corundum::can_survive(world, pos, state)
@@ -1031,6 +1062,7 @@ fn place_block(placement: Placement<'_>) -> Option<u32> {
     if let Some(state) = bamboo_mats::place(&placement)
         .or_else(|| wood_controls::place(&placement))
         .or_else(|| world_vegetation::place_ring(&placement))
+        .or_else(|| rope::place(&placement))
         .or_else(|| iron_rod::place(&placement))
         .or_else(|| redstone_randomizer::place(&placement))
         .or_else(|| variant_furnaces::place(&placement))

@@ -16,7 +16,8 @@ cmd item replace entity tester hotbar.0 with quark:grate
 bot place 129 149 132 up
 await-cmd 8 ^Test passed$ && execute if block 129 150 132 quark:grate[lavalogged=false,waterlogged=false]
 cmd item replace entity tester hotbar.0 with quark:rope
-bot place 130 149 132 up
+cmd setblock 130 151 132 minecraft:stone
+bot place 130 151 132 down
 await-cmd 8 ^Test passed$ && execute if block 130 150 132 quark:rope[waterlogged=false]
 cmd item replace entity tester hotbar.0 with quark:feeding_trough
 bot place 131 149 132 up

@@ -11,7 +11,7 @@ use moddedmc_api::{
 use crate::{IDENTITY, gravisand::ID as GRAVISAND, module_enabled};
 
 const GRATE: &str = "quark:grate";
-const ROPE: &str = "quark:rope";
+use crate::rope::ID as ROPE;
 const TROUGH: &str = "quark:feeding_trough";
 const WATCHER: &str = "quark:ender_watcher";
 const MONSTER_BOX: &str = "quark:monster_box";
@@ -205,7 +205,7 @@ pub(crate) fn register(
                 item_model: &format!("quark:item/{path}"),
                 states: &states,
             },
-            None,
+            (id == ROPE).then_some(crate::place_block),
         )?;
         content.set_block_material(
             reg,
@@ -229,6 +229,8 @@ pub(crate) fn register(
                 }
             }
             ROPE => {
+                content.set_block_entityless(reg, id)?;
+                crate::rope::register(reg)?;
                 fire.set(reg, id, 60, 30, true, false)?;
                 for variant in &states {
                     let outline = [shape([6, 0, 6], [10, 16, 10])];

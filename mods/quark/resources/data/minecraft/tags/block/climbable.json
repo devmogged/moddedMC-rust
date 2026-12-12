@@ -10,6 +10,7 @@
         "quark:warped_ladder",
         "quark:iron_ladder",
         "quark:cut_vine",
+        { "id": "quark:rope", "required": false },
         "quark:azalea_ladder",
         "quark:blossom_ladder",
         "quark:mangrove_ladder",

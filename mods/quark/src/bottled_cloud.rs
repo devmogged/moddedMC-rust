@@ -1,7 +1,7 @@
 //! BottledCloudModule acquisition, placement, recollection and lifetime (Quark 4.1-490).
 use std::{collections::HashMap, sync::OnceLock};
 
-use crate::change_count;
+use crate::{adjacent, change_count, exchange::insert_item, is_air};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -271,57 +271,9 @@ fn debit_bottle(slots: &mut [Vec<u8>], start: usize) -> Option<bool> {
     }
 }
 
-// Inventory.add prefers a matching selected/offhand stack, then matching
-// main inventory stacks, then the first empty main inventory slot.
-fn insert_item(
-    slots: &mut [Vec<u8>],
-    selected: usize,
-    id: &str,
-    output: &[u8],
-    can_merge: impl Fn(&[u8], &[u8]) -> bool,
-) -> Option<bool> {
-    for slot in [selected, 40].into_iter().chain(0..36) {
-        let existing = slots.get_mut(slot)?;
-        if stack_is(existing, id) && can_merge(existing, output) {
-            *existing = change_count(existing, 1)?;
-            return Some(true);
-        }
-    }
-    if let Some(empty) = slots.get_mut(..36)?.iter_mut().find(|s| s.is_empty()) {
-        *empty = output.to_vec();
-        return Some(true);
-    }
-    Some(false)
-}
-
 fn cell_state(world: World<'_>, pos: Pos) -> Option<u32> {
     let mut state = [0];
     world.read(&[pos], &mut state).then_some(state[0])
-}
-
-fn is_air(state: u32) -> bool {
-    crate::CONTENT.get().is_some_and(|content| {
-        ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"]
-            .iter()
-            .any(|id| content.state(id) == Some(state))
-    })
-}
-
-fn adjacent(pos: Pos, face: u8) -> Option<Pos> {
-    let [dx, dy, dz] = *[
-        [0, -1, 0],
-        [0, 1, 0],
-        [0, 0, -1],
-        [0, 0, 1],
-        [-1, 0, 0],
-        [1, 0, 0],
-    ]
-    .get(usize::from(face))?;
-    Some(Pos {
-        x: pos.x.checked_add(dx)?,
-        y: pos.y.checked_add(dy)?,
-        z: pos.z.checked_add(dz)?,
-    })
 }
 
 fn placement_inventory(
