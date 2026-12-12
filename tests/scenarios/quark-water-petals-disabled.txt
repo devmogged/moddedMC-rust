@@ -1,0 +1,27 @@
+# With the module off, pink petals cannot be planted above water.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-thatch/disabled.json quark/petals-on-water.json
+start
+expect loaded quark
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 299 3000 3015 300 3015 minecraft:stone
+cmd setblock 3008 300 3010 minecraft:water
+cmd tp tester 3008.5 301 3008.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:pink_petals 5
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:pink_petals 5
+await 10 \[bot\] expect inventory ok
+bot look 0 39
+bot use-item main
+wait 0.5
+await-cmd 5 ^Test passed && execute if block 3008 301 3010 minecraft:air
+await-cmd 5 Found 5 matching && clear tester minecraft:pink_petals 0
+bot quit
+stop

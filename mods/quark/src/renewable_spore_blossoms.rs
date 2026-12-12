@@ -71,7 +71,8 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_bonemeal(reg, |world, actor, pos, state| {
-            crate::chorus_behavior::bonemeal(world, pos, state)
+            crate::petals::bonemeal(world, pos, state)
+                || crate::chorus_behavior::bonemeal(world, pos, state)
                 || bonemeal(world, actor, pos, state)
         })
 }
@@ -105,17 +106,7 @@ fn bonemeal(world: World<'_>, _actor: Option<Entity<'_>>, pos: Pos, observed: u3
             fastnbt::to_bytes(&fastnbt::nbt!({"id":"minecraft:spore_blossom","count":1i32}))
                 .expect("static vanilla item stack")
         });
-        let mut position = center.map(|p| p + rng.random_range(-0.25..0.25));
-        // Vanilla Block.popResource centers the 0.25-high item entity.
-        position[1] -= 0.125;
-        let motion = [
-            rng.random_range(-0.1..0.1),
-            0.2,
-            rng.random_range(-0.1..0.1),
-        ];
-        if let Some(stacks) = STACKS.get() {
-            stacks.spawn(world, position, motion, data);
-        }
+        pop_resource(world, center, data);
     }
     // The release marks every eligible use successful, including failed rolls.
     // 26.3's level event 1505 still plays the native sound, but its particle
@@ -133,4 +124,19 @@ fn bonemeal(world: World<'_>, _actor: Option<Entity<'_>>, pos: Pos, observed: u3
     }
     // Host owns the single debit and native sound.
     true
+}
+
+pub(crate) fn pop_resource(world: World<'_>, center: [f64; 3], data: &[u8]) -> bool {
+    let mut rng = rand::rng();
+    let mut position = center.map(|p| p + rng.random_range(-0.25..0.25));
+    // Vanilla Block.popResource centers the 0.25-high item entity.
+    position[1] -= 0.125;
+    let motion = [
+        rng.random_range(-0.1..0.1),
+        0.2,
+        rng.random_range(-0.1..0.1),
+    ];
+    STACKS
+        .get()
+        .is_some_and(|stacks| stacks.spawn(world, position, motion, data).is_some())
 }
