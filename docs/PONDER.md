@@ -61,7 +61,8 @@ open it and a schematic, then lists timed steps. Transcribe each step from the r
 | `toggle_redstone` | `from`, `to` | `world.toggleRedstonePower` (flips `powered` and `lit`, and swaps `power` between 0 and 15, for the cells' state at that step) |
 | `pipe_change` | `pos`, `state` | fluid pipe connection changes; same as `set_block` |
 | `block_entity_data` | `from`, `to`, `data` | `world.modifyBlockEntityNBT`; updates kinetic speed and the named inputs of bound part animations |
-| `animate_parts` | `pos`, `motion`, `parts`, optional `orientation` [x,y,z,w], `initial` data and `static_overlay` | Bind scene-local animated item models to a block's center and section pose; `static_overlay` keeps the base display from rotating |
+| `animate_parts` | `pos`, `motion`, `parts`, optional `orientation` [x,y,z,w], `initial` data, `static_overlay`, and `tick_before_instructions` | Bind scene-local animated item models to a block's center and section pose; `static_overlay` keeps the base display from rotating |
+| `animate_cuboid` | `pos`, `center` relative to the block origin, `size` and per-unit `growth` vectors, `value_delta` data key, `decay`, `maximum`, and packed `argb` | Draw a translucent cuboid. Each visible block tick subtracts decay and clamps the value to the maximum before applying any storyboard deltas. Positive values add growth to the base dimensions. |
 | `orient_parts` / `clear_parts` | `pos`, optional `orientation` [x,y,z,w] | Change the bound parts' orientation without resetting their motion, or remove the binding |
 | `show_item` | `pos`, `item` (item model id), optional `dir`, `ticks` | `world.createItemOnBeltLike` (the item lands on the block's top) |
 | `bind_arm` / `instruct_arm` | `pos`, input/output point lists with coordinates and approach direction; instruction has `phase`, `index`, optional held `item` | Mechanical Arm selection and transfer animation |
@@ -85,8 +86,9 @@ optional `active_model`, `offset`, `travel`, `degrees`, `pivot`, `orientation` [
 blocks. The model is rotated about its pivot, translated by offset plus extension times travel,
 then oriented and transformed with its section. The optional colors supply custom-model-data
 tint index zero. Destruction discards the binding; same-position state changes preserve it.
+Set `tick_before_instructions` when the virtual block entity ticks before scripted data changes.
 
-The motion object selects one of four profiles:
+The motion object selects a profile.
 
 - `pulse`: `enabled` and `speed` name data keys; `amplitude`, `rate`, `minimum_speed`,
   `speed_divisor` set the sinusoidal scale. Per-part phase offsets are in animation ticks.
@@ -98,6 +100,8 @@ The motion object selects one of four profiles:
 - `bearing`: `degrees` describes each part's rotation per complete turn of `rotate_bearing`.
   Set `kinetic: true` on a part to use the underlying kinetic spin instead (for the input shaft).
   Use `static_overlay: true` for a fixed housing; the parts still follow their respective angles.
+- `flap` takes a signed `impulse` data key and exponential `decay` per tick. Each part's `phase` is
+  its oscillation frequency, and its `degrees` gives the maximum swing about its pivot.
 
 ## Host compilation
 

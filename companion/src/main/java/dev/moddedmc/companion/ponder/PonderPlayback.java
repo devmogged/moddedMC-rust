@@ -81,6 +81,7 @@ final class PonderPlayback {
         /** `rotate_bearing` turns: start, ticks and degrees added on top of the kinetic spin. */
         final List<Transform> turns = new ArrayList<>();
         PonderPartAnimation animation;
+        PonderCuboid cuboid;
 
         Live(int x, int y, int z, int palette, float speed) {
             this.x = x;
@@ -143,6 +144,12 @@ final class PonderPlayback {
     }
 
     private void step() {
+        // Ponder ticks visible block entities before executing the next scene instructions.
+        for (Live live : blocks.values()) {
+            if (!live.visible || live.hiddenAt != Integer.MIN_VALUE) continue;
+            if (live.cuboid != null) live.cuboid.tick();
+            if (live.animation != null && live.animation.ticksBeforeInstructions()) live.animation.tick();
+        }
         while (next < scene.steps.size() && scene.steps.get(next).start() <= tick) {
             var step = scene.steps.get(next++);
             try {
@@ -155,7 +162,7 @@ final class PonderPlayback {
             live.previousAngle = live.angle;
             // Create's kinetic visuals turn 0.3 degrees per tick per RPM.
             live.angle = (live.angle + live.speed * Mth.TWO_PI / 1200f) % Mth.TWO_PI;
-            if (live.animation != null) live.animation.tick();
+            if (live.animation != null && !live.animation.ticksBeforeInstructions()) live.animation.tick();
         }
         actors.tick(blocks);
         if (cameraStart != Integer.MIN_VALUE) {
@@ -218,8 +225,14 @@ final class PonderPlayback {
                     for (Live live : select(json)) {
                         if (data.has("Speed")) live.speed = data.get("Speed").getAsFloat();
                         if (live.animation != null) live.animation.update(data);
+                        if (live.cuboid != null) live.cuboid.update(data);
                     }
                 }
+            }
+            case "animate_cuboid" -> {
+                int[] pos = PonderScene.ints(json.getAsJsonArray("pos"));
+                Live live = blocks.get(key(pos[0], pos[1], pos[2]));
+                if (live != null) live.cuboid = new PonderCuboid(json);
             }
             case "animate_parts", "orient_parts", "clear_parts" -> {
                 int[] pos = PonderScene.ints(json.getAsJsonArray("pos"));

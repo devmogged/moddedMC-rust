@@ -85,6 +85,7 @@ final class PonderScreen extends Screen {
         float animationTime = animationTicks + partial;
         List<PonderRenderer.Part> parts = new ArrayList<>();
         List<PonderRenderer.Animated> animated = new ArrayList<>();
+        List<PonderRenderer.Cuboid> cuboids = new ArrayList<>();
         Map<Long, PonderWire.Placement> visible = new HashMap<>();
         Map<Long, PonderRenderer.Part> actorBases = new HashMap<>();
         for (var entry : playback.blocks.entrySet()) {
@@ -118,6 +119,9 @@ final class PonderScreen extends Screen {
             parts.add(base);
             visible.put(entry.getKey(), placement);
             actorBases.put(entry.getKey(), base);
+            if (live.cuboid != null && live.cuboid.isVisible()) {
+                cuboids.add(live.cuboid.draw(base.block(), placement));
+            }
             if (!playback.wires.isEmpty() || live.animation != null) {
                 if (live.animation != null) {
                     for (var part : live.animation.poses(animationTime, partial, bearingAngle, angle)) {
@@ -203,7 +207,7 @@ final class PonderScreen extends Screen {
             links.add(new PonderRenderer.LinkVisual(link.cell(), placement.tip(bulb), rotation,
                     placement.tip(sprite), link.sprite(time), PonderActors.LinkPulse.glow(link.age(time))));
         }
-        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, links, DEFAULT_PITCH + dragPitch,
+        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, links, cuboids, DEFAULT_PITCH + dragPitch,
                 DEFAULT_YAW + playback.cameraYaw + dragYaw, center);
     }
 
