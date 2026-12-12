@@ -6,6 +6,7 @@
   "steps": [
     {"op":"show_base_plate"},
     {"op":"keyframe"},
+    {"op":"animate_parts","pos":[1,1,2],"tick_before_instructions":true,"motion":{"kind":"chase","value":"Value","maximum":1,"factor":0.125},"parts":[{"name":"head_north","model":"create:moddedmc/parts/kinetic_gauge/stress","orientation":[0,0.7071067811865476,0,-0.7071067811865476]},{"name":"needle_north","model":"create:moddedmc/parts/kinetic_gauge/dial","orientation":[0,0.7071067811865476,0,-0.7071067811865476],"degrees":[0,0,90],"pivot":[-0.140625,-0.140625,0]},{"name":"head_south","model":"create:moddedmc/parts/kinetic_gauge/stress","orientation":[0,0.7071067811865476,0,0.7071067811865476]},{"name":"needle_south","model":"create:moddedmc/parts/kinetic_gauge/dial","orientation":[0,0.7071067811865476,0,0.7071067811865476],"degrees":[0,0,-90],"pivot":[0.140625,-0.140625,0]}]},
     {"op":"block_entity_data","from":[1,1,2],"to":[1,1,2],"data":{"Value":1}},
     {"op":"wire","from":[2,2,2],"to":[4,2,2],"material":"overcharged_gold","connected":true,"curve":"catenary","max_length":16,"sections_per_block":10},
     {"op":"idle","ticks":10},

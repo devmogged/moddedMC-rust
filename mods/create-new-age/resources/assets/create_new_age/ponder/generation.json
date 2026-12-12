@@ -119,6 +119,7 @@
     {"op":"rotate_camera","degrees":180},
     {"op":"idle","ticks":20},
     {"op":"show_section","from":[4,3,8],"to":[4,3,8],"dir":"north"},
+    {"op":"animate_parts","pos":[4,3,8],"tick_before_instructions":true,"motion":{"kind":"chase","value":"Value","maximum":1,"factor":0.125},"parts":[{"name":"head_east","model":"create:moddedmc/parts/kinetic_gauge/stress","orientation":[0,1,0,0]},{"name":"needle_east","model":"create:moddedmc/parts/kinetic_gauge/dial","orientation":[0,1,0,0],"degrees":[-90,0,0],"pivot":[0,-0.140625,-0.140625]}]},
     {"op":"block_entity_data","from":[4,3,8],"to":[4,3,8],"data":{"Value":0.25}},
     {"op":"idle","ticks":20},
     {"op":"text","ticks":150,"key":"create_new_age.ponder.generation.text_6","point":[4.5,3.5,8.5]},
