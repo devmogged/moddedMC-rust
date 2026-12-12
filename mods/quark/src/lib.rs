@@ -67,6 +67,7 @@ mod spawner_replacer;
 mod spiral_spires;
 mod stone_palette;
 mod thatch_landing;
+mod torch_arrow;
 mod trowel;
 mod utility_items;
 mod utility_recipe_flags;
@@ -438,6 +439,7 @@ impl Mod for Quark {
         bookshelves::require()?;
         anvil_tweaks::require()?;
         trowel::require()?;
+        torch_arrow::require(content)?;
         environmental_rules::require()?;
         if module_enabled("dragon-scales.json") {
             moddedmc_api::mobs::require_dragon_fight_drops()?;
@@ -610,6 +612,7 @@ impl Mod for Quark {
         spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        torch_arrow::register(registry)?;
         dragon_scales::register(registry)?;
         bottled_cloud::register(content, physics, registry)?;
         let mut native_uses = Vec::new();
