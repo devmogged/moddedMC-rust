@@ -139,6 +139,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
+| [moddedmc:block_break_progress](#block-break-progress-moddedmcblock_break_progress) | v1 | `allocate`, `set_stage` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
 | `moddedmc:block_fire` | v1 | `set` |
@@ -737,6 +738,8 @@ A `.mmc` is a zip with
 `assets/<namespace>/moddedmc/pillar_glass.json` maps a block path to its base texture ID. Use it with cutout glass rendering and `axis=x/y/z` states. The companion joins matching states along their pillar axis using the two-by-two `_connected` sprite and culls internal faces between matching states.
 
 `assets/<namespace>/moddedmc/oversized_models.json` lists model directory prefixes ending in `/`. The host halves oversized cuboids in those directories about the model center so Java 26.3 can load their coordinates. Provide explicit face UVs. Native block models that inherit the adjusted geometry use a static item display. The Fixed item display context restores the original size when a mod spawns a display for the same model.
+
+A display model can declare a positional loop under `loop_sound` in `assets/<namespace>/moddedmc/rigs/<model>.json`. A model in `display_parts.json` may include `loop_sound` alongside its `model` field. The descriptor takes a sound `id`, `volume`, `pitch`, and optional `fade_in_ticks` and `initial_volume`. An item display with `moddedmc:loop_full_volume` in its custom data starts at full volume when a client first tracks it. The loop stops when the model is removed or replaced.
 
 Pane multipart models may use boolean or string connection conditions. For overlays inheriting vanilla geometry, provide the matching Java client jar alongside the mod jars in `MODDEDMC_ASSET_JARS` (platform path separator) or as `cache/minecraft-26.3.jar`. The host checks the client protocol version and derives rotated elements from the installed templates. Native pane connectivity follows the registered physical pane state set, not a glass or bars recipe tag.
 
@@ -1686,6 +1689,16 @@ The host compares the loaded cell state, incarnation and saved NBT and journals
 its replacement with the native player result. Queued native actions and
 projectiles are published after the source commits. This operation rejects stale
 cells, unsupported consumables and active player or menu checkpoints.
+
+## Block break progress (`moddedmc:block_break_progress`)
+
+The `moddedmc:block_break_progress` v1 table contains its byte size, `allocate() -> i32`
+and `set_stage(world, id, pos, stage: i8) -> bool` at consecutive word offsets.
+Use `block_break_progress::require()` and allocate one negative id per independent
+miner. Keep it only for the process lifetime. Stages 0 through 9 show the native
+crack overlay to clients tracking the chunk. Send -1 at the old position on
+completion, cancellation or removal. Invalid stages, nonnegative ids and positions
+outside the build limit return false. This operation only updates the overlay.
 
 ## Compostability and wandering trader pools
 
@@ -4320,6 +4333,12 @@ conductor tag allows the model to apply through one intervening block. The
 stock keeper hat keeps priority beside a Stock Ticker. Create maintains the
 display as burners, supported blocks and loaded chunks change.
 
+An item display can restrict its visibility to a repeating interval by setting
+`moddedmc:display_tick_window` in custom data to an NBT int array
+`[period, start, end]`. The start is inclusive and the end exclusive. The clock
+is shared by all displays in a client session and stops while paused. Invalid
+intervals leave normal visibility unchanged.
+
 Display-only add-ons can ship `assets/<namespace>/moddedmc/display_parts.json`
 without registering a block or item in that namespace. Central Kitchen
 references the chef hat models from the pinned 2.6.2b jar. Provide that jar
@@ -4928,6 +4947,13 @@ schedule, and translates inputs to its own manual train driver. The lease
 expires after six ticks without renewal; a neutral input releases it without
 ejecting the passenger. The host borrows both arrays only for the call. No
 input lease is persisted across a restart.
+
+The independent `create:train_relocation` v1 service exposes
+`create_train_relocation::require()?.configure_railways(unlimited_creative)`.
+Steam 'n' Rails registers its server policy once at startup to enable
+nearby-station parking for ordinary trains. The boolean permits Creative
+players to exceed the usual distance from the selected carriage. Survival
+range and destination checks still apply. A second registration returns false.
 
 The appended declare_liquid_fuel entry lets one add-on identify its mounted
 fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
