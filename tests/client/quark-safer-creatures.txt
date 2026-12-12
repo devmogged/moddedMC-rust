@@ -1,0 +1,27 @@
+# Quark Safer Creatures. Confirm both protected animals remain alive and tracked after landing.
+seed 1512
+area -8 145 -8 8 163 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd fill -6 150 -6 6 162 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":8}
+client wait_chunks
+cmd summon minecraft:rabbit -1.5 155.5 0.5 {PersistenceRequired:1b,Health:3.0f,Tags:["rabbit_fall"],UUID:[I;0,0,0,1512]}
+cmd summon minecraft:slime 2.5 158.5 0.5 {PersistenceRequired:1b,Size:3,Tags:["slime_fall"],UUID:[I;0,0,0,1513]}
+cmd data merge entity @e[tag=slime_fall,limit=1] {Health:16.0f}
+client-step 19 wait_ticks {"ticks":19}
+cmd data get entity @e[tag=rabbit_fall,limit=1] Health
+expect entity data: 3f$
+cmd data get entity @e[tag=slime_fall,limit=1] Health
+expect entity data: 16f$
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pickable":true}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005e9","expected":{"pickable":true}}
+client assert_no_render_errors
+stop
