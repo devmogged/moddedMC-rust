@@ -436,6 +436,30 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     target_predicates,
 };
 
+pub static EQUINE_SWIMMING: abi::EquineSwimmingV1 = abi::EquineSwimmingV1 {
+    size: size_of::<abi::EquineSwimmingV1>(),
+    set_lift: set_equine_lift,
+};
+
+unsafe extern "C" fn set_equine_lift(reg: Reg, distance: f64) -> i32 {
+    if !(0.0 < distance && distance <= 1.0) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the mod owns this live registration.
+    let slot = &mut unsafe { native::staging(reg) }.equine_lift;
+    if slot.is_some() || pumpkin_core::entity::mob::has_ridden_equine_lift() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(distance);
+    code::OK
+}
+
+pub fn commit_equine_lift(lift: Option<f64>) {
+    if let Some(distance) = lift {
+        let _ = pumpkin_core::entity::mob::install_ridden_equine_lift(distance);
+    }
+}
+
 pub static MOB_DEATH_RULES: abi::MobDeathRulesV1 = abi::MobDeathRulesV1 {
     size: size_of::<abi::MobDeathRulesV1>(),
     vexes_die_with_owner,

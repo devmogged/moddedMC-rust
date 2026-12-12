@@ -277,6 +277,7 @@ pub struct Staging<'a> {
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     loot_result_transforms: Vec<container_loot::result_transform::Registration>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
+    equine_lift: Option<f64>,
     mob_death_rules: mob_ai::MobDeathRules,
     magma_splits: Vec<pumpkin_data::damage::DamageType>,
     living_fall: Option<abi::LivingFallFn>,
@@ -873,6 +874,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         loot_weighted_entries,
         loot_result_transforms,
         crafting_finishers,
+        equine_lift,
         mob_death_rules,
         magma_splits,
         living_fall,
@@ -954,6 +956,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             loot_weighted_entries: Vec::new(),
             loot_result_transforms: Vec::new(),
             crafting_finishers: Vec::new(),
+            equine_lift: None,
             mob_death_rules: mob_ai::MobDeathRules::default(),
             magma_splits: Vec::new(),
             living_fall: None,
@@ -1031,6 +1034,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.loot_weighted_entries,
             staging.loot_result_transforms,
             staging.crafting_finishers,
+            staging.equine_lift,
             staging.mob_death_rules,
             staging.magma_splits,
             staging.living_fall,
@@ -1136,6 +1140,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     container_loot::commit_weighted_entries(loot_weighted_entries);
     container_loot::result_transform::commit(loot_result_transforms);
     crafting::register_finishers(module.id, crafting_finishers);
+    mob_ai::commit_equine_lift(equine_lift);
     mob_death_rules.commit();
     mob_ai::register_magma_splits(magma_splits);
     mob_ai::register_living_fall(living_fall);

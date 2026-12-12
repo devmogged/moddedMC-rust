@@ -593,6 +593,26 @@ impl MobPresentation {
 }
 
 #[derive(Clone, Copy)]
+pub struct EquineSwimming(&'static abi::EquineSwimmingV1);
+
+pub fn require_equine_swimming() -> Result<EquineSwimming, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v1 table.
+    unsafe { crate::require_interface(abi::EQUINE_SWIMMING, 1) }.map(EquineSwimming)
+}
+
+impl EquineSwimming {
+    /// Apply upward displacement per tick while riding an equine over water.
+    pub fn set_lift(
+        self,
+        registry: &mut Registry<'_>,
+        distance: f64,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registration stays live for this call.
+        RegistrationError::from_code(unsafe { (self.0.set_lift)(registry.reg, distance) })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobDeathRules(&'static abi::MobDeathRulesV1);
 
 pub fn require_mob_death_rules() -> Result<MobDeathRules, InterfaceUnavailable> {
