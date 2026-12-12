@@ -2,7 +2,10 @@
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
@@ -68,6 +71,7 @@ struct Presentation {
 
 type Presentations = HashMap<(Uuid, Uuid), Presentation>;
 static ACTIVE: LazyLock<Mutex<Presentations>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub static TABLE: abi::MobPresentationV1 = abi::MobPresentationV1 {
     size: size_of::<abi::MobPresentationV1>(),
@@ -360,6 +364,7 @@ fn with_presentation(
     }
     let mut active = crate::lock(&ACTIVE);
     apply(active.entry((world.uuid, uuid)).or_default(), id, kind);
+    HAS_ACTIVE.store(true, Ordering::Release);
     true
 }
 
@@ -367,10 +372,12 @@ const ACTOR_VISUAL: &str = "moddedmc:actor_visual";
 
 pub fn set_actor_visual(world: &World, visual: &dyn EntityBase, pose: &str) {
     let entity = visual.get_entity();
-    crate::lock(&ACTIVE)
+    let mut active = crate::lock(&ACTIVE);
+    active
         .entry((world.uuid, entity.entity_uuid))
         .or_default()
         .update(entity.entity_id, ACTOR_VISUAL, pose, "");
+    HAS_ACTIVE.store(true, Ordering::Release);
 }
 
 pub fn publish_projectile(projectile: &dyn EntityBase) {
@@ -420,6 +427,7 @@ fn record_projectile(projectile: &dyn EntityBase, variant: &str, fallback: Optio
     let entity = projectile.get_entity();
     let world = entity.world.load();
     let mut active = crate::lock(&ACTIVE);
+    HAS_ACTIVE.store(true, Ordering::Release);
     let entry = active.entry((world.uuid, entity.entity_uuid)).or_default();
     entry.update(entity.entity_id, kind, "flight", variant);
     entry.projectile = true;
@@ -430,8 +438,12 @@ fn record_projectile(projectile: &dyn EntityBase, variant: &str, fallback: Optio
 }
 
 pub fn tick(server: &Server, time: u64) {
+    if !HAS_ACTIVE.load(Ordering::Acquire) {
+        return;
+    }
     let mut active = crate::lock(&ACTIVE);
     if active.is_empty() {
+        HAS_ACTIVE.store(false, Ordering::Release);
         return;
     }
     let worlds = server.worlds.load();
@@ -479,4 +491,7 @@ pub fn tick(server: &Server, time: u64) {
         std::mem::swap(&mut entry.viewers, &mut current);
         true
     });
+    if active.is_empty() {
+        HAS_ACTIVE.store(false, Ordering::Release);
+    }
 }
