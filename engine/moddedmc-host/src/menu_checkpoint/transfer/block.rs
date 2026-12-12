@@ -1169,7 +1169,7 @@ fn with_settlement_checkpoints(
         }
         retries -= 1;
         wait(server, async {
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         });
     }
 }
