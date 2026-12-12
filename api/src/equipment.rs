@@ -9,6 +9,23 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct Equipment(InterfacePrefix<abi::EquipmentV1>);
 
+#[derive(Clone, Copy)]
+pub struct HandWear(&'static abi::PlayerHandWearV1);
+
+pub fn require_hand_wear() -> Result<HandWear, InterfaceUnavailable> {
+    // SAFETY: this is the published table type for player_hand_wear v1.
+    unsafe { crate::require_interface(abi::PLAYER_HAND_WEAR, 1) }.map(HandWear)
+}
+
+impl HandWear {
+    /// Damage the hand only if it still holds the exact canonical stack seen by the caller.
+    /// Returns true if the stack changed, including when it broke.
+    pub fn damage(self, player: Entity<'_>, main_hand: bool, expected: &[u8], amount: u32) -> bool {
+        // SAFETY: the entity and snapshot remain live for the synchronous call.
+        unsafe { (self.0.damage)(player.raw(), main_hand, abi::Str::new(expected), amount) }
+    }
+}
+
 /// Pure armor admission policy. The profile is taken from the server's player,
 /// not from an inventory packet; an absent player must be handled explicitly.
 pub type PlayerEquipmentAdmission = fn(Option<(&str, [u8; 16])>, &[u8], i32) -> bool;

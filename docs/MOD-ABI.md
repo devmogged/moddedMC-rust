@@ -255,6 +255,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_death_with_kept_inventory](#player-death-with-retained-inventory-moddedmcplayer_death_with_kept_inventory-v1) | v1 | `observe` |
 | `moddedmc:player_experience` | v1, v2, v3, v4 | `award` |
 | `moddedmc:player_food` | v1, v2, v3, v4, v5 | `describe_consumable`, `finish_consumable_archive` |
+| [moddedmc:player_hand_wear](#player-hand-wear-moddedmcplayer_hand_wear-v1) | v1 | `damage` |
 | `moddedmc:player_item_transaction` | v1 | `compare`, `compare_equipped`, `compare_archive`, `compare_item_use`, `compare_block_drop` |
 | [moddedmc:player_pair_slots](#paired-player-slots-moddedmcplayer_pair_slots-v1) | v1 | `compare` |
 | `moddedmc:player_stack_data` | v1, v2 | `compare_lodestone_debit` |
@@ -2177,6 +2178,15 @@ the arrow's unscaled base damage and the target's native underwater breathing
 ability. The host applies the returned active blocking item wear to players
 and any positive finite bonus as ordinary arrow damage with the actual
 projectile and its owner, retaining vanilla invulnerability handling.
+
+## Player hand wear (`moddedmc:player_hand_wear` v1)
+
+`equipment::require_hand_wear()` exposes `damage(player, main_hand, expected, amount)`.
+Pass the canonical saved stack from a live hand snapshot such as `PreUseRay.stack_nbt`.
+The host rejects staged hand uses, mismatched stacks, empty or oversized snapshots
+and amounts outside 1 through 1024. It applies the native player durability path
+to the matching hand, including creative immunity, enchantments, plugin events
+and break effects. The return value reports whether the item changed.
 
 ## Worn and held equipment (`moddedmc:equipment` v1)
 
