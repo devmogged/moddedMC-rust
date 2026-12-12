@@ -32,8 +32,9 @@ cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_
 expect Test passed
 client screenshot {"name":"storage-magnet-item-settings"}
 client close_screen
-cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:lapis_lazuli",count:4},Tags:["PreventRemoteMovement"],PickupDelay:2000s}
+cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:lapis_lazuli",count:4},Tags:["PreventRemoteMovement"],PickupDelay:32767s}
 cmd summon minecraft:item 2.5 149.25 -0.5 {Item:{id:"minecraft:emerald",count:2},Tags:["PreventRemoteMovement"],PickupDelay:2000s,NoGravity:1b}
+cmd summon minecraft:item -1.5 149.25 -0.5 {Item:{id:"minecraft:amethyst_shard",count:7},PickupDelay:32767s,NoGravity:1b,Tags:["remote_never"]}
 client-step 50 wait_ticks {"ticks":40}
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4}}]
 expect Test passed
@@ -44,7 +45,7 @@ client-step 16 slot_click {"slot":33,"button":0}
 client-step 16 slot_click {"slot":45,"button":0}
 client close_screen
 client-step 50 wait_ticks {"ticks":40}
-cmd execute if data block 0 149 0 Items[{id:"minecraft:lapis_lazuli",count:4}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2}}]
+cmd execute if data block 0 149 0 Items[{id:"minecraft:lapis_lazuli",count:4}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2}}] if entity @e[type=minecraft:item,tag=remote_never,nbt={PickupDelay:32767s,Item:{id:"minecraft:amethyst_shard",count:7}}]
 expect Test passed
 client-step 16 use {"ticks":1}
 client read_screen

@@ -38,6 +38,7 @@ const CONTACT_EPSILON: f64 = 1.0e-4;
 struct Interfaces {
     ground: GroundEntities,
     item_transfer: GroundItemCells,
+    contact_transfer: GroundItemCells,
     ground_transfer: JournaledGroundPlaced,
     saved_data: SavedData,
     entities: Entities,
@@ -126,6 +127,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = INTERFACES.set(Interfaces {
         ground: stacks::require_ground_entities()?,
         item_transfer: stacks::require_ground_item_cells()?,
+        contact_transfer: stacks::require_ground_item_contact()?,
         ground_transfer: stacks::require_journaled_ground_placed()?,
         saved_data,
         entities,
@@ -443,16 +445,22 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
                 {
                     return false;
                 }
-                collect_item(world, position, item, |inventory, stack, stack_id| {
-                    item_magnets(inventory).any(|(range, slots, settings)| {
-                        (range == radius
-                            || (range == near_radius
-                                && near.as_ref().is_some_and(|near| near.contains(&id))))
-                            && filters::FilterKind::Contents
-                                .resolve(settings)
-                                .matches_filter(slots, settings, inventory, stack, stack_id)
-                    })
-                }) == Some(true)
+                collect_item(
+                    world,
+                    position,
+                    item,
+                    api.item_transfer,
+                    |inventory, stack, stack_id| {
+                        item_magnets(inventory).any(|(range, slots, settings)| {
+                            (range == radius
+                                || (range == near_radius
+                                    && near.as_ref().is_some_and(|near| near.contains(&id))))
+                                && filters::FilterKind::Contents
+                                    .resolve(settings)
+                                    .matches_filter(slots, settings, inventory, stack, stack_id)
+                        })
+                    },
+                ) == Some(true)
             })
             .unwrap_or(false);
     }
@@ -467,13 +475,19 @@ fn collect_contacts(world: World<'_>, position: Pos) {
     max[1] += CONTACT_EPSILON;
     for id in api.ground.query(world, min, max, false) {
         api.entities.with_entity(world, id, |item| {
-            collect_item(world, position, item, |inventory, stack, stack_id| {
-                contact_upgrades(inventory).any(|(slots, settings)| {
-                    filters::FilterKind::Contents
-                        .resolve(settings)
-                        .matches_filter(slots, settings, inventory, stack, stack_id)
-                })
-            })
+            collect_item(
+                world,
+                position,
+                item,
+                api.contact_transfer,
+                |inventory, stack, stack_id| {
+                    contact_upgrades(inventory).any(|(slots, settings)| {
+                        filters::FilterKind::Contents
+                            .resolve(settings)
+                            .matches_filter(slots, settings, inventory, stack, stack_id)
+                    })
+                },
+            )
         });
     }
 }
@@ -482,6 +496,7 @@ fn collect_item(
     world: World<'_>,
     position: Pos,
     item: Entity<'_>,
+    transfer: GroundItemCells,
     admits: impl FnOnce(&Inventory, &Compound, &str) -> bool,
 ) -> Option<bool> {
     let api = INTERFACES.get()?;
@@ -520,7 +535,7 @@ fn collect_item(
     let journal = journal(world, api, key)?;
     let next = journal.checked_add(u64::from(accepted))?;
     let committed = current.commit_with(inventory, |cells| {
-        api.item_transfer.compare(
+        transfer.compare(
             world,
             item,
             cells,
