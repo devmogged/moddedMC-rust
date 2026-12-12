@@ -3,11 +3,14 @@ mod map_art;
 mod map_raster;
 mod map_search;
 mod map_stack;
+mod tablets;
 
 use std::{
     collections::{HashMap, VecDeque},
+    fs::File,
+    io::Read,
     sync::{
-        Mutex, OnceLock,
+        LazyLock, Mutex, OnceLock,
         atomic::{AtomicI32, Ordering},
     },
     time::{SystemTime, UNIX_EPOCH},
@@ -24,10 +27,42 @@ use moddedmc_api::{
     player_transactions::{self, SlotEdit, Transactions},
     worldgen_lookup::{self, WorldgenLookup},
 };
+use serde::Deserialize;
 
 use map_raster::Raster;
 use map_search::{Result as SearchResult, Search};
 use map_stack::{CAVE_MAP, MapStack};
+
+#[derive(Default, Deserialize)]
+struct Config {
+    #[serde(default, rename = "item-behavior")]
+    items: ItemBehavior,
+    #[serde(default, rename = "vanilla-changes")]
+    loot: toml::Table,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct ItemBehavior {
+    only_one_research_needed: bool,
+}
+
+static CONFIG: LazyLock<Config> = LazyLock::new(|| {
+    let Ok(file) = File::open("config/alexscaves-general.toml") else {
+        return Config::default();
+    };
+    let mut text = String::new();
+    if file.take(64 * 1024).read_to_string(&mut text).is_err() {
+        return Config::default();
+    }
+    match toml::from_str::<Config>(&text) {
+        Ok(config) => config,
+        Err(error) => {
+            moddedmc_api::warn(&format!("Could not load alexscaves-general.toml: {error}"));
+            Config::default()
+        }
+    }
+});
 
 const CODEX: &str = "alexscaves:cave_codex";
 const MAX_JOBS: usize = 64;
@@ -69,7 +104,9 @@ enum Phase {
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
-    codex::require()?;
+    codex::require(CONFIG.items.only_one_research_needed)?;
+    moddedmc_api::container_loot::require()?;
+    moddedmc_api::worldgen_piece_chests::require()?;
     content.require_extension(WorldExtension::Dimension)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -96,6 +133,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 
 pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     codex::register(registry)?;
+    tablets::register(registry, &CONFIG.loot)?;
     items.add_item(
         registry,
         &Item {

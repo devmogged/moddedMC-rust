@@ -1,7 +1,5 @@
 use std::{
     collections::{BTreeMap, HashMap},
-    fs::File,
-    io::Read,
     sync::{Mutex, OnceLock},
 };
 
@@ -18,39 +16,9 @@ use moddedmc_api::{
     },
     saved_data::{self, Key, SavedData},
 };
-use serde::Deserialize;
 use serde_json::json;
 
 use super::{CODEX, cave_biome};
-
-#[derive(Default, Deserialize)]
-struct Config {
-    #[serde(default, rename = "item-behavior")]
-    items: ItemBehavior,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct ItemBehavior {
-    only_one_research_needed: bool,
-}
-
-fn one_research() -> bool {
-    let Ok(file) = File::open("config/alexscaves-general.toml") else {
-        return false;
-    };
-    let mut text = String::new();
-    if file.take(64 * 1024).read_to_string(&mut text).is_err() {
-        return false;
-    }
-    match toml::from_str::<Config>(&text) {
-        Ok(config) => config.items.only_one_research_needed,
-        Err(error) => {
-            moddedmc_api::warn(&format!("Could not load alexscaves-general.toml: {error}"));
-            false
-        }
-    }
-}
 
 struct Host {
     mobs: Mobs,
@@ -69,7 +37,7 @@ static PROGRESS: OnceLock<Key> = OnceLock::new();
 static COMMIT: Mutex<()> = Mutex::new(());
 type Progress = BTreeMap<String, BTreeMap<String, u8>>;
 
-pub(super) fn require() -> Result<(), InterfaceUnavailable> {
+pub(super) fn require(one_research: bool) -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
     let _ = HOST.set(Host {
@@ -81,7 +49,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
         messages: lifecycle::require()?.require_components()?,
         swing: player_swing::require()?,
         effects: effects::require()?,
-        one_research: one_research(),
+        one_research,
     });
     Ok(())
 }
