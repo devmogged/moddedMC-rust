@@ -1,8 +1,9 @@
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS,
+    containers,
     content::{EntitySnapshot, World},
-    item_input::{self, Offer, OutputQuery, Take},
+    item_input::{self, HopperTransfer, Offer, OutputQuery, Take},
 };
 
 use crate::{
@@ -19,6 +20,9 @@ use crate::{
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let input = item_input::require()?;
+    input.require_hopper_transfer()?;
+    containers::require_ticking_mixed_item_transfer()?;
+    containers::require_guarded_item_debit()?;
     input.require_output()?;
     input.require_output_candidates()?;
     input.require_output_view()
@@ -41,7 +45,11 @@ pub(crate) fn register(
         .chain([controller::ID])
         .chain(storage_io::OUTPUTS)
         .collect::<Vec<_>>();
-    input.register(registry, &input_blocks, receive)?;
+    input.register(registry, &input_blocks, |offer| receive(offer, None))?;
+    // Opt both sides of native transfers into the serial checkpoint phase.
+    let mut endpoints = input_blocks.clone();
+    endpoints.push(storage_io::OUTPUT);
+    input.register_hopper_transfer(registry, &endpoints, transfer_hopper)?;
     input.register_outputs(
         registry,
         STORAGE
@@ -54,7 +62,7 @@ pub(crate) fn register(
             })
             .chain([(controller::ID, 1)])
             .chain(storage_io::OUTPUTS.map(|port| (port, 1))),
-        extract,
+        |take| extract(take, None),
     )?;
     input.register_output_candidates(registry, &output_blocks, candidates)?;
     let output_views: Vec<_> = STORAGE
@@ -142,9 +150,38 @@ fn container(world: World<'_>, pos: Pos, state: u32) -> Option<Container> {
     (container.state_at(pos) == Some(state)).then_some(container)
 }
 
-fn receive(offer: Offer<'_>) -> u32 {
+fn transfer_hopper(request: HopperTransfer<'_>) -> bool {
+    if let Some(slot) = request.output_slot {
+        extract(
+            Take {
+                world: request.world,
+                position: request.position,
+                state: request.state,
+                face: request.face,
+                slot,
+                expected: Some(request.item),
+            },
+            Some(&request),
+        )
+        .is_some()
+    } else {
+        receive(
+            Offer {
+                world: request.world,
+                position: request.position,
+                state: request.state,
+                face: request.face,
+                stack: request.item,
+                simulate: false,
+            },
+            Some(&request),
+        ) == 1
+    }
+}
+
+fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     if is_routed(offer.state) {
-        return controller_insert(offer);
+        return controller_insert(offer, hopper);
     }
     let accept = || {
         let api = API.get()?;
@@ -166,13 +203,20 @@ fn receive(offer: Offer<'_>) -> u32 {
         let insertion = voiding::insert(&mut inventory, storage, offer.stack, limit)?;
         Some(
             offer.simulate
-                || persist_insert(offer.world, &container, inventory, insertion, offer.stack)?,
+                || persist_insert(
+                    offer.world,
+                    &container,
+                    inventory,
+                    insertion,
+                    offer.stack,
+                    hopper,
+                )?,
         )
     };
     u32::from(accept().unwrap_or(false))
 }
 
-fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8>> {
     let slot = usize::try_from(take.slot).ok()?;
     let (container, slot) = if is_routed(take.state) {
         controller_slot(take.world, take.position, take.state, slot)?
@@ -196,7 +240,7 @@ fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     };
     let item = inventory.take_one(slot, take.expected)?;
     if take.expected.is_some() {
-        if !persist(take.world, &container, inventory, slot)? {
+        if !persist(take.world, &container, inventory, slot, hopper, false)? {
             return None;
         }
         crate::compacting::schedule(take.world, retries);
@@ -336,7 +380,7 @@ fn controller_page(
     Some(base.min(MAX_SPARSE_ITEM_OUTPUT_SLOTS))
 }
 
-fn controller_insert(offer: Offer<'_>) -> u32 {
+fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     let insert = || {
         let stack: Compound = fastnbt::from_bytes(offer.stack).ok()?;
         let fastnbt::Value::String(id) = stack.get("id")? else {
@@ -387,7 +431,15 @@ fn controller_insert(offer: Offer<'_>) -> u32 {
             }
         }
         let (_, container, inventory, insertion) = best?;
-        persist_insert(offer.world, &container, inventory, insertion, offer.stack)?.then_some(())
+        persist_insert(
+            offer.world,
+            &container,
+            inventory,
+            insertion,
+            offer.stack,
+            hopper,
+        )?
+        .then_some(())
     };
     u32::from(insert().is_some())
 }
@@ -398,6 +450,7 @@ fn persist_insert(
     mut inventory: Inventory,
     insertion: Insertion,
     incoming: &[u8],
+    hopper: Option<&HopperTransfer<'_>>,
 ) -> Option<bool> {
     let refresh = match insertion {
         Insertion::Stored(_) => {
@@ -405,7 +458,14 @@ fn persist_insert(
         }
         Insertion::Voided => true,
     };
-    let saved = persist(world, container, inventory, insertion.slot())?;
+    let saved = persist(
+        world,
+        container,
+        inventory,
+        insertion.slot(),
+        hopper,
+        matches!(insertion, Insertion::Voided),
+    )?;
     if saved && refresh {
         crate::pages::schedule_refresh(world, container.position);
     }
@@ -417,9 +477,33 @@ fn persist(
     container: &Container,
     inventory: Inventory,
     slot: usize,
+    hopper: Option<&HopperTransfer<'_>>,
+    voided: bool,
 ) -> Option<bool> {
     persist_inventory(world, container, inventory, slot, |inventory| {
-        container.commit(world, inventory)
+        let Some(request) = hopper else {
+            return container.commit(world, inventory);
+        };
+        let api = if voided {
+            containers::require_guarded_item_debit()
+        } else {
+            containers::require_ticking_mixed_item_transfer()
+        };
+        container.commit_with(inventory, |cells| {
+            api.is_ok_and(|transfer| {
+                transfer.compare_at(
+                    world,
+                    request.hopper,
+                    containers::NO_FACE,
+                    request.hopper_slot,
+                    request.hopper_state,
+                    request.expected,
+                    request.item,
+                    request.output_slot.is_some(),
+                    cells,
+                )
+            })
+        })
     })
 }
 
