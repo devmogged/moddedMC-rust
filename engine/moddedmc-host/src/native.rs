@@ -225,7 +225,11 @@ struct CachedPackageKey {
 
 fn file_stamp(path: &Path) -> Option<(u64, u64, u32)> {
     let meta = fs::metadata(path).ok()?;
-    let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let modified = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
     Some((meta.len(), modified.as_secs(), modified.subsec_nanos()))
 }
 
@@ -273,8 +277,7 @@ fn prepare_packages(
             let path = &candidate.path;
             let file_name = path
                 .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+                .map_or_default(|n| n.to_string_lossy().into_owned());
             let stamp = file_stamp(path);
             if let (Some((len, mtime_secs, mtime_nanos)), Some(entry)) =
                 (stamp, cached_keys.get(&file_name))
@@ -357,7 +360,7 @@ fn hash_file(path: &Path) -> std::io::Result<sha2::digest::Output<Sha256>> {
     }
 }
 
-fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), String> {
+fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>, String), String> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     // The file may have changed since it was hashed; name the extraction after what is read now.
     let key = package_key(path, &Sha256::digest(&bytes));

@@ -151,29 +151,28 @@ fn apply_diff(entity: &DisplayEntity, prev: &abi::BlockDisplay, next: &abi::Bloc
     if prev.position_interpolation != next.position_interpolation {
         entity.set_teleport_duration(next.position_interpolation);
     }
-    let mut transform_changed = false;
-    if prev.transform_interpolation != next.transform_interpolation {
+    let interp_changed = prev.transform_interpolation != next.transform_interpolation;
+    let trans_changed = !f32_arr_eq(prev.translation, next.translation);
+    let rot_changed = !f32_arr_eq(prev.rotation, next.rotation);
+    let scale_changed = !f32_arr_eq(prev.scale, next.scale);
+    if interp_changed {
         entity.set_interpolation_duration(next.transform_interpolation);
-        transform_changed = true;
     }
-    if !f32_arr_eq(prev.translation, next.translation) {
+    if trans_changed {
         let [x, y, z] = next.translation;
         entity.set_translation(Vector3::new(x, y, z));
-        transform_changed = true;
     }
-    if !f32_arr_eq(prev.rotation, next.rotation) {
+    if rot_changed {
         entity.set_left_rotation(next.rotation);
-        transform_changed = true;
     }
-    if !f32_arr_eq(prev.scale, next.scale) {
+    if scale_changed {
         let [sx, sy, sz] = next.scale;
         entity.set_scale(Vector3::new(sx, sy, sz));
-        transform_changed = true;
     }
     if prev.brightness != next.brightness {
         entity.set_brightness(next.brightness);
     }
-    if transform_changed {
+    if interp_changed || trans_changed || rot_changed || scale_changed {
         entity.restart_interpolation();
     }
 }

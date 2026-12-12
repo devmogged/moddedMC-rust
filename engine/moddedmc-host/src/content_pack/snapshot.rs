@@ -66,11 +66,7 @@ pub(super) fn key(
     let item_chunks = debug_chunk_digests(items);
     let fluid_chunks = debug_chunk_digests(fluids);
     let _ = writeln!(digest, "{} {} {}", blocks.len(), items.len(), fluids.len());
-    for entry in block_chunks
-        .iter()
-        .chain(&item_chunks)
-        .chain(&fluid_chunks)
-    {
+    for entry in block_chunks.iter().chain(&item_chunks).chain(&fluid_chunks) {
         digest.0.update(entry);
     }
     if let Ok(exe) = std::env::current_exe() {
