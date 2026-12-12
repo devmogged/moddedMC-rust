@@ -214,6 +214,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
 | [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
+| [moddedmc:juvenile_retention](#juvenile-retention-moddedmcjuvenile_retention-v1) | v1 | `enable`, `retain` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1) | v1 | `subscribe` |
@@ -2408,6 +2409,14 @@ spawn override. For this callback, `SpawnDefinition.biomes` holds a structure ID
 or tag expression. Within matching pieces, the new entries join the vanilla
 structure pool for that category, or create one if the structure has none.
 Use `StructureMobs::require_natural_spawns` to require the appended callback.
+
+## Juvenile retention (`moddedmc:juvenile_retention` v1)
+
+`mobs::require_juvenile_retention()?.enable(registry)` enables persistent
+growth resets for marked baby animals and tadpoles. `eligible` checks for
+an unmarked ageable baby or tadpole. `retain` marks it once. Non-animal
+ageables can carry the marker but grow normally. Resets are independent of
+vanilla golden dandelions and pause when the module is absent.
 
 ## Pig litters (`moddedmc:pig_litters` v1)
 
