@@ -593,6 +593,46 @@ impl MobPresentation {
 }
 
 #[derive(Clone, Copy)]
+pub struct PigLitters(&'static abi::PigLittersV1);
+
+pub fn require_pig_litters() -> Result<PigLitters, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v1 table.
+    unsafe { crate::require_interface(abi::PIG_LITTERS, 1) }.map(PigLitters)
+}
+
+impl PigLitters {
+    /// Set inclusive counts. A bonus range also enables golden carrot feeding and temptation.
+    pub fn set_litter(
+        self,
+        registry: &mut Registry<'_>,
+        [low, high]: [u32; 2],
+        bonus: Option<[u32; 2]>,
+    ) -> Result<(), RegistrationError> {
+        let [min, max] = bonus.unwrap_or_default();
+        // SAFETY: registration remains live during the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_litter)(registry.reg, low, high, bonus.is_some(), min, max)
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ArmorStands(&'static abi::ArmorStandsV1);
+
+pub fn require_armor_stands() -> Result<ArmorStands, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v1 table.
+    unsafe { crate::require_interface(abi::ARMOR_STANDS, 1) }.map(ArmorStands)
+}
+
+impl ArmorStands {
+    /// Give new armor stands arms unless explicitly overridden by saved data.
+    pub fn enable_arms(self, registry: &mut Registry<'_>) {
+        // SAFETY: registration remains live during the call.
+        unsafe { (self.0.enable_arms)(registry.reg) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct EquineSwimming(&'static abi::EquineSwimmingV1);
 
 pub fn require_equine_swimming() -> Result<EquineSwimming, InterfaceUnavailable> {
