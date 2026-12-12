@@ -53,6 +53,7 @@ mod oddities;
 mod paper_decor;
 mod pig_litters;
 mod pistons_move_tile_entities;
+mod poison_potato;
 mod potted_plants;
 mod rainbow_lamps;
 mod redstone_randomizer;
@@ -440,6 +441,7 @@ impl Mod for Quark {
             moddedmc_api::mobs::require_armor_stands()?;
         }
         pig_litters::require()?;
+        poison_potato::require(content)?;
         safer_creatures::require()?;
         slabs_to_blocks::require()?;
         mixed_exclusion::require()?;
@@ -581,6 +583,7 @@ impl Mod for Quark {
                 .enable_arms(registry);
         }
         pig_litters::register(registry)?;
+        poison_potato::register(registry)?;
         safer_creatures::register(registry)?;
         slabs_to_blocks::register(registry)?;
         mixed_exclusion::register(registry)?;
