@@ -51,6 +51,7 @@ mod mob_catalogue;
 mod obsidian_plate;
 mod oddities;
 mod paper_decor;
+mod petals;
 mod pig_litters;
 mod pistons_move_tile_entities;
 mod poison_potato;
@@ -373,6 +374,20 @@ const STONE_BRICK_LAMP: BlockSpec = BlockSpec {
     ..STONE_LAMP
 };
 
+fn change_count(bytes: &[u8], delta: i32) -> Option<Vec<u8>> {
+    let mut fields: std::collections::HashMap<String, fastnbt::Value> =
+        fastnbt::from_bytes(bytes).ok()?;
+    let fastnbt::Value::Int(count) = fields.get_mut("count")? else {
+        return None;
+    };
+    *count = count.checked_add(delta)?;
+    match *count {
+        0 => Some(Vec::new()),
+        1.. => fastnbt::to_bytes(&fields).ok(),
+        _ => None,
+    }
+}
+
 fn item_id(stack: &[u8]) -> Option<String> {
     let mut fields: std::collections::HashMap<String, fastnbt::Value> =
         fastnbt::from_bytes(stack).ok()?;
@@ -476,6 +491,7 @@ impl Mod for Quark {
         gold_bars::require()?;
         vertical_slabs::require()?;
         leaf_carpets::require(content, physics)?;
+        petals::require(content)?;
         corundum::require(content)?;
         furniture::require(content)?;
         rainbow_lamps::require(content, physics)?;
@@ -592,6 +608,24 @@ impl Mod for Quark {
         catalog_items::register(registry)?;
         dragon_scales::register(registry)?;
         bottled_cloud::register(content, physics, registry)?;
+        let mut native_uses = Vec::new();
+        if bottled_cloud::active() {
+            native_uses.push(bottled_cloud::BOTTLE);
+        }
+        if petals::active() {
+            native_uses.push(petals::ITEM);
+        }
+        if !native_uses.is_empty() {
+            moddedmc_api::native_item_use::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .on_use(registry, &native_uses, |action| {
+                    match item_id(action.stack_nbt).as_deref() {
+                        Some(petals::ITEM) => petals::use_on_air(action).is_some(),
+                        Some(bottled_cloud::BOTTLE) => bottled_cloud::collect(action),
+                        _ => false,
+                    }
+                })?;
+        }
         ancient_fruit::register(registry)?;
         if bottled_cloud::active() || ancient_fruit::active() {
             moddedmc_api::interaction::require()
@@ -687,6 +721,7 @@ impl Mod for Quark {
         })?;
         ladders::register(content, physics, registry)?;
         leaf_carpets::register(content, physics, registry)?;
+        petals::register(content, physics, registry)?;
         corundum::register(content, physics, registry)?;
         furniture::register(content, physics, registry)?;
         fence_gates::register(content, physics, registry)?;
@@ -746,7 +781,7 @@ impl Mod for Quark {
         moddedmc_api::interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_pre_use_ray(registry, |ray| {
-                double_doors::click(ray) || simple_harvest::click(ray)
+                petals::click(ray) || double_doors::click(ray) || simple_harvest::click(ray)
             })?;
         pistons_move_tile_entities::register(physics, registry)?;
         chains_connect_blocks::register(physics, registry)?;
@@ -756,6 +791,7 @@ impl Mod for Quark {
 
 fn can_survive(world: content::World<'_>, pos: moddedmc_api::Pos, state: u32) -> bool {
     leaf_carpets::can_survive(world, pos, state)
+        && petals::can_survive(world, pos, state)
         && bamboo_mats::can_survive(world, pos, state)
         && corundum::can_survive(world, pos, state)
         && world_vegetation::can_survive(world, pos, state)

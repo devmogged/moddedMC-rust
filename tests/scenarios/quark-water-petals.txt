@@ -1,0 +1,59 @@
+# Quark PetalsOnWaterModule. Use the normal vanilla item and preserve the first facing.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 299 3000 3015 300 3015 minecraft:stone
+cmd setblock 3008 300 3010 minecraft:water
+cmd tp tester 3008.5 301 3008.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:pink_petals 5
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:pink_petals 5
+await 10 \[bot\] expect inventory ok
+# A single use can include the block behind the water and an ordinary item packet.
+bot physics manual
+cmd tp tester 3008.5 301 3008.5 0 39
+bot look 0 39
+bot use 3008 300 3011 north main 0.5 0.595831 0.0
+bot use-item main
+await-cmd 4 ^Test passed && execute if block 3008 301 3010 quark:water_pink_petals[facing=north,flower_amount=1]
+bot use 3008 301 3010 up main 0.5 0.1875 0.5
+await-cmd 4 ^Test passed && execute if block 3008 301 3010 quark:water_pink_petals[flower_amount=2]
+await-cmd 4 Found 3 matching && clear tester minecraft:pink_petals 0
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal 4
+bot use 3008 301 3010 up main 0.5 0.1875 0.5
+await-cmd 4 ^Test passed && execute if block 3008 301 3010 quark:water_pink_petals[flower_amount=3]
+bot use 3008 301 3010 up main 0.5 0.1875 0.5
+await-cmd 4 ^Test passed && execute if block 3008 301 3010 quark:water_pink_petals[flower_amount=4]
+cmd item replace entity tester hotbar.0 with minecraft:pink_petals 2
+bot use 3008 301 3010 up main 0.5 0.1875 0.5
+wait 0.3
+await-cmd 4 Found 2 matching && clear tester minecraft:pink_petals 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3008.5 301 3008.5
+await-cmd 20 ^Test passed && execute if block 3008 301 3010 quark:water_pink_petals[facing=north,flower_amount=4]
+cmd item replace entity tester hotbar.0 with minecraft:bone_meal 2
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:bone_meal 2
+await 10 \[bot\] expect inventory ok
+bot use 3008 301 3010 up main 0.5 0.1875 0.5
+await-cmd 4 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:pink_petals",count:1}}]
+cmd kill @e[type=minecraft:item]
+cmd setblock 3008 300 3010 minecraft:stone
+await-cmd 4 ^Test passed && execute if block 3008 301 3010 minecraft:air
+await-cmd 4 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:pink_petals",count:4}}]
+bot quit
+stop

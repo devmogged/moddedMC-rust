@@ -1,0 +1,34 @@
+# Use vanilla petals from the hotbar and verify the cumulative flowerbed models.
+seed 42
+area -8 145 -8 8 160 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 150 -8 8 159 8 minecraft:air
+cmd fill -8 148 -8 8 149 8 minecraft:stone
+cmd fill -2 146 1 2 149 6 minecraft:water
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":39}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:pink_petals 5
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 150 2 quark:water_pink_petals[facing=north,flower_amount=1]
+expect ^Test passed
+client assert_model {"pos":[0,150,2],"expected":"quark:block/water_pink_petals_1"}
+client assert_sound {"id":"minecraft:block.pink_petals.place","since_tick":0}
+client look_at {"pos":[0.5,150.18,2.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,2],"face":"up"}}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 150 2 quark:water_pink_petals[facing=north,flower_amount=2]
+expect ^Test passed
+client assert_model {"pos":[0,150,2],"expected":"quark:block/water_pink_petals_2"}
+cmd clear TestClient minecraft:pink_petals 0
+expect Found 3 matching
+client assert_no_render_errors
+stop

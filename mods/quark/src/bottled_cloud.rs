@@ -1,6 +1,7 @@
 //! BottledCloudModule acquisition, placement, recollection and lifetime (Quark 4.1-490).
 use std::{collections::HashMap, sync::OnceLock};
 
+use crate::change_count;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -22,7 +23,7 @@ use moddedmc_api::{
 };
 
 const CONFIG: &str = "bottled-cloud.json";
-const BOTTLE: &str = "minecraft:glass_bottle";
+pub(crate) const BOTTLE: &str = "minecraft:glass_bottle";
 const CLOUD: &str = "quark:bottled_cloud";
 pub(crate) const BLOCK: &str = "quark:cloud";
 const LIFETIME: i32 = 200;
@@ -104,9 +105,6 @@ pub(crate) fn register(
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .disable_pack_resource(reg, ADVANCEMENT);
     }
-    native_item_use::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_use(reg, &[BOTTLE], collect)?;
     content.add_block(
         reg,
         &Block {
@@ -234,7 +232,7 @@ pub(crate) fn tick(world: World<'_>, pos: Pos, state: u32, incarnation: u64) {
     }
 }
 
-fn collect(action: &native_item_use::Use<'_>) -> bool {
+pub(crate) fn collect(action: &native_item_use::Use<'_>) -> bool {
     let Some((levels, player)) = LEVELS.get().zip(action.player.view()) else {
         return false;
     };
@@ -256,19 +254,6 @@ fn stack_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
 fn stack_is(bytes: &[u8], id: &str) -> bool {
     stack_fields(bytes)
         .is_some_and(|fields| matches!(fields.get("id"), Some(Value::String(item)) if item == id))
-}
-
-fn change_count(bytes: &[u8], delta: i32) -> Option<Vec<u8>> {
-    let mut fields = stack_fields(bytes)?;
-    let Value::Int(count) = fields.get_mut("count")? else {
-        return None;
-    };
-    *count = count.checked_add(delta)?;
-    match *count {
-        0 => Some(Vec::new()),
-        1.. => fastnbt::to_bytes(&fields).ok(),
-        _ => None,
-    }
 }
 
 // CloudBlock.fillBottle starts its scan at the selected slot (or zero
