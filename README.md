@@ -1,11 +1,11 @@
-<h1 align="center"><a href="https://devmogged.github.io/moddedMC-rust/"><img src="site/banner.png" width="100%" alt="moddedMC-rust — two friends watch a train cross the valley to a windmill workshop"></a></h1>
+<h1 align="center"><a href="https://devmogged.github.io/moddedMC-rust/"><img src="site/assets/banner.png" width="100%" alt="moddedMC-rust — two friends watch a train cross the valley to a windmill workshop"></a></h1>
 
 <p align="center">
-  <a href="#join-a-server"><img src="site/pack.png" alt="" width="24" align="absmiddle"> Join a server</a> &nbsp; &nbsp;
-  <a href="#host-on-windows"><img src="site/server.png" alt="" width="24" align="absmiddle"> Host on Windows</a> &nbsp; &nbsp;
-  <a href="#progress"><img src="site/ports.png" alt="" width="24" align="absmiddle"> Mod progress</a> &nbsp; &nbsp;
-  <a href="#performance"><img src="site/watch.png" alt="" width="24" align="absmiddle"> Performance</a> &nbsp; &nbsp;
-  <a href="#build-from-source"><img src="site/rail.png" alt="" width="24" align="absmiddle"> Build from source</a>
+  <a href="#join-a-server"><img src="site/assets/pack.png" alt="" width="24" align="absmiddle"> Join a server</a> &nbsp; &nbsp;
+  <a href="#host-on-windows"><img src="site/assets/server.png" alt="" width="24" align="absmiddle"> Host on Windows</a> &nbsp; &nbsp;
+  <a href="#progress"><img src="site/assets/ports.png" alt="" width="24" align="absmiddle"> Mod progress</a> &nbsp; &nbsp;
+  <a href="#performance"><img src="site/assets/watch.png" alt="" width="24" align="absmiddle"> Performance</a> &nbsp; &nbsp;
+  <a href="#build-from-source"><img src="site/assets/rail.png" alt="" width="24" align="absmiddle"> Build from source</a>
 </p>
 
 **Modded Minecraft Java 26.3 with friends, running on a Rust server.** The host picks the mods. Everyone else installs one Fabric companion. When you switch servers, the companion gets the new pack’s models, sounds, screens and controls as you join.

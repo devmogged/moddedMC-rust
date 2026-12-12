@@ -6,11 +6,11 @@
   <title>moddedMC-rust | Modded Minecraft with friends</title>
   <meta name="description" content="Join a modded Minecraft Java 26.3 server with one Fabric companion. Host on Windows, check Rust port coverage and inspect measured server performance.">
   <meta name="theme-color" content="#181a38">
-  <meta property="og:image" content="https://devmogged.github.io/moddedMC-rust/banner.png">
+  <meta property="og:image" content="https://devmogged.github.io/moddedMC-rust/assets/banner.png">
   <meta property="og:title" content="moddedMC-rust">
   <meta property="og:description" content="A Rust server for Minecraft Java 26.3. One Fabric companion for every pack.">
   <link rel="icon" href="mark.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <script src="data.js" defer></script>
   <script src="coverage.js" defer></script>
@@ -21,7 +21,7 @@
   <a class="skip" href="#play">Skip to setup</a>
   <header class="bar">
     <nav aria-label="Main" class="wrap">
-      <a class="brand" href="#top"><img src="mark.svg" width="48" height="48" alt=""><img src="wordmark.png" width="184" height="22" alt="moddedMC-rust"></a>
+      <a class="brand" href="#top"><img src="mark.svg" width="48" height="48" alt=""><img src="assets/wordmark.png" width="184" height="22" alt="moddedMC-rust"></a>
       <a href="#play">Setup</a>
       <a href="#progress">Mod progress</a>
       <a href="#performance">Performance</a>
@@ -31,14 +31,14 @@
   </header>
   <main>
     <section class="hero" aria-labelledby="title">
-      <img class="scene" src="workshop.png" width="640" height="260" fetchpriority="high" alt="Two friends look across a railway bridge to a water-powered workshop and windmill at sunset.">
+      <img class="scene" src="assets/workshop.png" width="640" height="260" fetchpriority="high" alt="Two friends look across a railway bridge to a water-powered workshop and windmill at sunset.">
       <div class="wrap">
         <div class="intro">
-          <h1 id="title"><img src="headline.png" width="105" height="24" alt="Modded Minecraft with friends."></h1>
+          <h1 id="title"><img src="assets/headline.png" width="105" height="24" alt="Modded Minecraft with friends."></h1>
           <p>A Rust server for Minecraft Java 26.3. The host picks the mods. Everyone joins with one Fabric companion, even when the pack changes.</p>
           <div class="actions">
-            <a class="button" href="#join"><img src="pack.png" width="28" height="28" alt="">Join a server</a>
-            <a class="button secondary" href="#host"><img src="server.png" width="28" height="28" alt="">Host a server</a>
+            <a class="button" href="#join"><img src="assets/pack.png" width="28" height="28" alt="">Join a server</a>
+            <a class="button secondary" href="#host"><img src="assets/server.png" width="28" height="28" alt="">Host a server</a>
           </div>
         </div>
       </div>
@@ -48,7 +48,7 @@
         <h2 id="setup-h" class="sr">Get started</h2>
         <div class="guides">
           <details id="join" open>
-            <summary><img src="pack.png" alt="">Playing with friends</summary>
+            <summary><img src="assets/pack.png" alt="">Playing with friends</summary>
             <ol>
               <li>Install <a href="https://fabricmc.net/use/installer/">Fabric Loader</a> 0.20.1 or newer for <strong>Java Edition 26.3</strong>. Use Java 25 or newer.</li>
               <li>Put <a href="https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar" download>moddedmc-companion.jar</a> in that profile’s <code>mods/</code> folder. Leave the pack on the server.</li>
@@ -57,7 +57,7 @@
             <p>A vanilla client can only join an unmodded server. <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/COMPANION.md">Companion guide</a></p>
           </details>
           <details id="host">
-            <summary><img src="server.png" alt="">Hosting on Windows</summary>
+            <summary><img src="assets/server.png" alt="">Hosting on Windows</summary>
             <ol>
               <li>Run the <a href="https://github.com/devmogged/moddedMC-rust/releases/latest">setup .exe</a> on Windows x86-64. The app downloads the server on first launch.</li>
               <li>Choose <strong>New server</strong>. With it stopped, use <strong>Mods → Add mod</strong> for each trusted Windows x86-64 <code>.mmc</code> file.</li>
@@ -70,7 +70,7 @@
 
       <section id="progress" aria-labelledby="ports-h">
         <div class="heading">
-          <h2 id="ports-h"><img src="ports.png" alt="">Mod progress</h2>
+          <h2 id="ports-h"><img src="assets/ports.png" alt="">Mod progress</h2>
           <p id="stamp"></p>
         </div>
         <p>Content counts registered blocks, items and mobs, or recipes for recipe-only mods. Mechanics tracks <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/MECHANICS.md">checklist items</a>. Open a mod to see gaps and test counts.</p>
@@ -100,7 +100,7 @@
       </section>
 
       <section id="performance" aria-labelledby="perf-h">
-        <h2 id="perf-h"><img src="watch.png" alt="">Performance</h2>
+        <h2 id="perf-h"><img src="assets/watch.png" alt="">Performance</h2>
         <p>Each CI comparison tests the base and a candidate on the same workload. At 20 ticks per second, the server has 50 ms per tick. The p99 marks the boundary between the fastest 99% of ticks and the slowest 1%.</p>
         <div class="comparison">
           <p id="feed-status" role="status"><a href="perf-latest.svg">View the generated comparison</a></p>
@@ -115,7 +115,7 @@
 
       <section id="activity" aria-labelledby="activity-h">
         <div class="heading">
-          <h2 id="activity-h"><img src="rail.png" alt="">Activity</h2>
+          <h2 id="activity-h"><img src="assets/rail.png" alt="">Activity</h2>
           <p id="weekly"></p>
         </div>
         <figure id="chart"><a href="https://github.com/devmogged/moddedMC-rust/activity">View repository activity on GitHub</a></figure>
