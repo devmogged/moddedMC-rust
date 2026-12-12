@@ -1828,8 +1828,10 @@ dimension-specific infiniburn tags continue to apply. Require it via
 The pre-world interface `moddedmc:projectile_world` v1 has 32 bytes on
 64-bit hosts. Require it with `projectile_world::require()`.
 
-- `register_dispense(reg, item, callback)` binds one action to a content item
-  already staged by the calling mod. Duplicate or unknown items are rejected.
+- `register_dispense(reg, item, callback)` binds one action to an item already
+  staged by the calling mod, including a block with its own item. Duplicate
+  actions, unknown items and blocks with no item or an item alias are rejected.
+  A block with an action cannot subsequently be made itemless or aliased.
   The synchronous callback receives the borrowed world, dispenser block
   position, vanilla face ID (down/up/north/south/west/east = 0–5), and an
   immutable canonical saved stack. Return the count consumed (0 means failure).

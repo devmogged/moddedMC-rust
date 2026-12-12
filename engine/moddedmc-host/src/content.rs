@@ -2040,6 +2040,7 @@ pub struct Registration {
     potted_plant: bool,
     stripped_to: Option<String>,
     item_components: Option<DefaultComponents>,
+    dispense: Option<DispenserAction>,
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
     carried_item_tick: Option<abi::CarriedItemTickFn>,
     states: Vec<RegisteredState>,
@@ -2975,6 +2976,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         potted_plant: false,
         stripped_to: None,
         item_components: None,
+        dispense: None,
         item_tick: None,
         carried_item_tick: None,
         states: registered,
@@ -4368,7 +4370,11 @@ fn set_block_item_alias(
     if block.item_alias.is_some() {
         return code::DUPLICATE_ID;
     }
-    if block.item_components.is_some() || block.item_tick.is_some() {
+    if block.item_components.is_some()
+        || block.item_tick.is_some()
+        || block.carried_item_tick.is_some()
+        || block.dispense.is_some()
+    {
         return code::INVALID_DEFINITION;
     }
     if flower_pot {
@@ -4838,17 +4844,25 @@ unsafe fn register_dispenser_action(reg: Reg, item: Str, action: DispenserAction
     }
     // SAFETY: the registrar and ID are borrowed for this registration.
     let (staging, item) = unsafe { (native::staging(reg), item.str()) };
-    let Some(definition) = staging
+    let hook = if let Some(definition) = staging
         .content_items
         .iter_mut()
-        .find(|definition| definition.id == item)
-    else {
+        .find(|entry| entry.id == item)
+    {
+        &mut definition.dispense
+    } else if let Some(definition) = staging
+        .content
+        .iter_mut()
+        .find(|entry| entry.id == item && entry.item_alias.is_none())
+    {
+        &mut definition.dispense
+    } else {
         return code::INVALID_DEFINITION;
     };
-    if definition.dispense.is_some() {
+    if hook.is_some() {
         return code::DUPLICATE_ID;
     }
-    definition.dispense = Some(action);
+    *hook = Some(action);
     code::OK
 }
 
@@ -7205,10 +7219,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         clippy::needless_collect,
         reason = "items moves into split_items before registry ids resolve"
     )]
-    let dispenser_actions: Vec<_> = items
-        .iter()
-        .filter_map(|(_, item)| item.dispense.map(|callback| (item.id.clone(), callback)))
-        .collect();
+    let dispenser_actions: Vec<_> =
+        items
+            .iter()
+            .filter_map(|(_, item)| item.dispense.map(|callback| (item.id.clone(), callback)))
+            .chain(blocks.iter().filter_map(|(_, block)| {
+                block.dispense.map(|callback| (block.id.clone(), callback))
+            }))
+            .collect();
     let item_ticks: Vec<_> =
         items
             .iter_mut()
