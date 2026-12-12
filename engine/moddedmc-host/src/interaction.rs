@@ -3225,11 +3225,10 @@ unsafe extern "C" fn select_block_replacement(
     };
     let sound = state.to_state().get_sound_type().place_sound.to_name();
     *out_state = state.as_u32();
-    // SAFETY: both outputs borrow local bytes for the synchronous sinks.
-    unsafe {
-        (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity));
-        (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound))
-    };
+    // SAFETY: the entity buffer lives through this synchronous call.
+    unsafe { (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity)) };
+    // SAFETY: the sound name outlives the borrowed output sink.
+    unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
     true
 }
 
