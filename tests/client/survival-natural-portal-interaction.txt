@@ -83,11 +83,19 @@ cmd clear TestClient minecraft:fire_charge 0
 expect No items were found
 client look_at {"pos":[-4.5,73.5,-284.5]}
 client screenshot {"name":"natural-portal-lit"}
+# Portal travel and the saved Nether player must keep the same seven hearts.
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd damage TestClient 6 minecraft:generic
+cmd data get entity TestClient Health
+expect following entity data: 14f$
 client look_at {"yaw":90,"pitch":0}
 client-step 20 move {"direction":"forward","ticks":8}
 client-step 140 wait_ticks {"ticks":120,"timeout_ms":30000}
 client ping
 client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+cmd data get entity TestClient Health
+expect following entity data: 14f$
 client-step 100 wait_chunks
 cmd execute in minecraft:the_nether if entity @a[name=TestClient,distance=0..]
 expect ^Test passed
@@ -99,13 +107,15 @@ cmd data get entity TestClient Inventory[{Slot:1b}].id
 expect minecraft:bucket
 cmd data get entity TestClient Inventory[{Slot:3b}].id
 expect minecraft:iron_pickaxe
-client screenshot {"name":"natural-portal-nether-arrival"}
+client screenshot {"name":"natural-portal-nether-arrival","hide_hud":false}
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 client ping
 client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+cmd data get entity TestClient Health
+expect following entity data: 14f$
 cmd data get entity TestClient Inventory[{Slot:0b}].id
 expect minecraft:water_bucket
 cmd data get entity TestClient Inventory[{Slot:1b}].id
