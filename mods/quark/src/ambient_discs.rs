@@ -97,7 +97,14 @@ fn vanilla_type(entity: Entity<'_>) -> Option<&'static str> {
         .then(|| entity.type_id())
 }
 
-fn disc_drop(death: Death<'_>) -> Vec<Vec<u8>> {
+pub(crate) fn drop_enabled() -> bool {
+    settings().enabled && settings().drop_on_spider_kill
+}
+
+pub(crate) fn disc_drop(death: &Death<'_>) -> Vec<Vec<u8>> {
+    if !drop_enabled() {
+        return Vec::new();
+    }
     let Some(victim) = vanilla_type(death.victim) else {
         return Vec::new();
     };
@@ -135,11 +142,6 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 &format!("quark:item/music_disc_{song}"),
                 &format!("quark:ambient/{song}"),
             )?;
-        }
-        if settings.drop_on_spider_kill {
-            living_death::require()
-                .map_err(|_| RegistrationError::InvalidDefinition)?
-                .subscribe(registry, disc_drop)?;
         }
     } else {
         let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;

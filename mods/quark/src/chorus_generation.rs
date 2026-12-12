@@ -137,6 +137,9 @@ pub(crate) fn sources(source: Source) -> Vec<Pos> {
 }
 
 pub(crate) fn generate(region: &mut Region<'_>, placement: Placement) {
+    if placement.source.tag == crate::monster_box::TAG {
+        return crate::monster_box::generate(region, placement);
+    }
     if placement.source.tag == crate::spiral_spires::TAG {
         return crate::spiral_spires::generate(region, placement);
     }
