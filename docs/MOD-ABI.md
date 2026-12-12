@@ -139,7 +139,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
-| `moddedmc:block_break_output` | v1 | `break_cells`, `on_non_player_break` |
+| [moddedmc:block_break_output](#grouped-block-removal-moddedmcblock_break_output-v1) | v1 | `break_cells`, `on_non_player_break` |
 | [moddedmc:block_break_progress](#block-break-progress-moddedmcblock_break_progress) | v1 | `allocate`, `set_stage` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
@@ -8301,6 +8301,8 @@ adds the acting player when present and the native item-drop policy. It runs
 before a protected cell changes and outside the ordinary mutation gate. The
 callback must complete the exact journaled replacement before returning true.
 Older protection callbacks still receive their original arguments.
+
+### Grouped block removal (`moddedmc:block_break_output` v1)
 
 The independent `moddedmc:block_break_output` v1 table provides
 `BlockBreakOutputV1::break_cells` and `on_non_player_break`. SDK `BlockOutputs::require_multi_cell_break`
