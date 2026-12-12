@@ -1,0 +1,53 @@
+# Seed 12345, normal generated End; no biome override or structure placement.
+# Observe shulkers while natural mob spawning is disabled, including restart.
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_end run gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_end run forceload add 1904 -400 2159 -145
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+cmd op survivor
+await 15 Made survivor a server operator
+cmd gamemode creative survivor
+bot physics manual
+cmd execute in minecraft:the_end run tp survivor 2032.5 120 -271.5
+await 45 \[bot\] teleported to .*2032\.5.*120\.0.*-271\.5
+await-cmd 120 Test passed && execute in minecraft:the_end positioned 2032.5 120 -271.5 if entity @e[type=minecraft:item_frame,distance=..96,nbt={Item:{id:"minecraft:elytra"}}]
+await-cmd 60 Test passed && execute in minecraft:the_end positioned 2032.5 120 -271.5 if entity @e[type=minecraft:shulker,distance=..128]
+cmd tick freeze
+cmd scoreboard objectives add distribution dummy
+cmd execute in minecraft:the_end positioned 2032.5 120 -271.5 run tag @e[type=minecraft:shulker,distance=..128] add e5_city_initial
+cmd scoreboard players set #city_initial distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 120 -271.5 as @e[type=minecraft:shulker,distance=..128] run scoreboard players add #city_initial distribution 1
+await-cmd 15 #city_initial has 35 (?:\[distribution\]|distribution)$ && scoreboard players get #city_initial distribution
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd tick sprint 2400
+await 180 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+cmd time query gametime
+await 15 The game time is [0-9]+ tick\(s\)
+cmd scoreboard players set #city_later distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 120 -271.5 as @e[type=minecraft:shulker,distance=..128] run scoreboard players add #city_later distribution 1
+await-cmd 15 #city_later has 35 (?:\[distribution\]|distribution)$ && scoreboard players get #city_later distribution
+cmd scoreboard players set #city_tagged_later distribution 0
+cmd execute in minecraft:the_end as @e[type=minecraft:shulker,tag=e5_city_initial] run scoreboard players add #city_tagged_later distribution 1
+await-cmd 15 #city_tagged_later has 35 (?:\[distribution\]|distribution)$ && scoreboard players get #city_tagged_later distribution
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart survivor
+await 60 ^\[bot\] joined as survivor
+bot physics manual
+await-cmd 60 Test passed && execute in minecraft:the_end positioned 2032.5 120 -271.5 if entity @e[type=minecraft:item_frame,distance=..96,nbt={Item:{id:"minecraft:elytra"}}]
+cmd tick freeze
+cmd scoreboard players set #city_restart distribution 0
+cmd execute in minecraft:the_end positioned 2032.5 120 -271.5 as @e[type=minecraft:shulker,distance=..128] run scoreboard players add #city_restart distribution 1
+await-cmd 15 #city_restart has 35 (?:\[distribution\]|distribution)$ && scoreboard players get #city_restart distribution
+cmd scoreboard players set #city_tagged_restart distribution 0
+cmd execute in minecraft:the_end as @e[type=minecraft:shulker,tag=e5_city_initial] run scoreboard players add #city_tagged_restart distribution 1
+await-cmd 15 #city_tagged_restart has 35 (?:\[distribution\]|distribution)$ && scoreboard players get #city_tagged_restart distribution
+cmd tick unfreeze
+bot quit
+stop
