@@ -1,0 +1,61 @@
+# Quark 4.1-490 Armed Armor Stands. Place one from an item, then try both hand and armor locks.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd tp tester 3008.5 301 3008.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:armor_stand
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:armor_stand 1
+await 10 \[bot\] expect inventory ok
+bot use 3008 300 3010 up main 0.5 1.0 0.5
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:armor_stand,nbt={ShowArms:1b}]
+cmd item replace entity tester hotbar.0 with minecraft:apple 3
+bot interact armor_stand 3008.5 301 3010.5 main
+await-cmd 5 Found 2 matching && clear tester minecraft:apple 0
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:armor_stand,nbt={equipment:{mainhand:{id:"minecraft:apple",count:1}}}]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3008.5 301 3008.5
+await-cmd 20 ^Test passed && execute if entity @e[type=minecraft:armor_stand,nbt={ShowArms:1b,equipment:{mainhand:{id:"minecraft:apple"}}}]
+cmd gamemode survival tester
+bot expect entity minecraft:armor_stand near 3008.5 301 3010.5 within 0.1 count 1
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond
+bot hotbar 0
+bot interact armor_stand 3008.5 301 3010.5 main
+await-cmd 5 Found 1 matching && clear tester minecraft:apple 0
+cmd clear tester
+bot interact armor_stand 3008.5 301 3010.5 main
+await-cmd 5 Found 1 matching && clear tester minecraft:diamond 0
+cmd summon minecraft:armor_stand 3006.5 301 3008.5 {ShowArms:0b,Tags:["armless"]}
+cmd summon minecraft:armor_stand 3010.5 301 3008.5 {DisabledSlots:131072,Tags:["locked_boots"]}
+wait 0.5
+bot expect entity minecraft:armor_stand near 3010.5 301 3008.5 within 0.1 count 1
+cmd item replace entity tester hotbar.0 with minecraft:iron_boots
+bot interact armor_stand 3010.5 301 3008.5 main
+wait 0.3
+await-cmd 5 Found 1 matching && clear tester minecraft:iron_boots 0
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+bot interact armor_stand 3006.5 301 3008.5 main
+wait 0.3
+await-cmd 5 Found 1 matching && clear tester minecraft:emerald 0
+bot interact armor_stand 3010.5 301 3008.5 main
+await-cmd 5 ^Test passed && execute if entity @e[tag=locked_boots,nbt={equipment:{mainhand:{id:"minecraft:emerald"}}}]
+bot attack armor_stand 3010.5 301 3008.5
+bot attack armor_stand 3010.5 301 3008.5
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+bot quit
+stop

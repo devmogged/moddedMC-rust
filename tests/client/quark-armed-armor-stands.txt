@@ -1,0 +1,31 @@
+# A real Java client equips an armed stand, then takes the held item back.
+seed 1512
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":12}
+client wait_chunks
+cmd summon minecraft:armor_stand 0.5 150 0.5 {UUID:[I;0,0,0,1512],Rotation:[180f,0f]}
+cmd item replace entity TestClient hotbar.0 with minecraft:apple 2
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client assert_pick {"expected":{"type":"entity","entity":"00000000-0000-0000-0000-0000000005e8","face":null}}
+client-step 10 use {"ticks":1}
+cmd data get entity @e[type=minecraft:armor_stand,limit=1] equipment.mainhand.id
+expect following entity data: "minecraft:apple"$
+cmd clear TestClient minecraft:apple 0
+expect Found 1 matching item
+client screenshot {"name":"armed-stand-apple","hide_hud":true}
+client hotbar_select {"slot":1}
+client-step 10 use {"ticks":1}
+cmd clear TestClient minecraft:apple 0
+expect Found 2 matching
+client assert_no_render_errors
+stop

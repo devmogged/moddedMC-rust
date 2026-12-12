@@ -1,0 +1,22 @@
+# Default litter size on normal food.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd fill 3006 301 3009 3010 302 3011 minecraft:glass
+cmd fill 3007 301 3010 3009 302 3010 minecraft:air
+cmd setblock 3007 302 3009 minecraft:air
+cmd setblock 3008 302 3009 minecraft:air
+cmd tp tester 3008.5 301 3008.5
+cmd gamemode survival tester
+cmd summon minecraft:pig 3007.5 301 3010.5 {InLove:600}
+cmd summon minecraft:pig 3008.5 301 3010.5 {InLove:600}
+await-cmd 15 ^Test passed\. Count: [45]$ && execute if entity @e[type=minecraft:pig]
+bot quit
+stop

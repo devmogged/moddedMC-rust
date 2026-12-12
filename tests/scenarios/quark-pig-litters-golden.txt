@@ -1,0 +1,46 @@
+# Quark 4.1-490 PigLittersModule. Both parents contribute to one litter, even across a restart.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-pig-litters/fixed.json quark/pig-litters.json
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd fill 3006 301 3009 3010 302 3011 minecraft:glass
+cmd fill 3007 301 3010 3009 302 3010 minecraft:air
+cmd setblock 3007 302 3009 minecraft:air
+cmd setblock 3008 302 3009 minecraft:air
+cmd tp tester 3008.5 301 3008.5
+cmd gamemode survival tester
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:pig 3007.5 301 3010.5 {Tags:["first"]}
+cmd summon minecraft:pig 3008.5 301 3010.5 {Tags:["second"]}
+cmd item replace entity tester hotbar.0 with minecraft:golden_carrot 3
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:golden_carrot 3
+await 10 \[bot\] expect inventory ok
+bot interact pig 3007.5 301 3010.5 main
+bot interact pig 3008.5 301 3010.5 main
+await-cmd 5 Found 1 matching && clear tester minecraft:golden_carrot 0
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:pig,nbt={AteGoldenCarrot:1b,InLove:600}]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 3008.5 301 3008.5
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:pig,nbt={AteGoldenCarrot:1b}]
+# Two parents plus two ordinary piglets and one bonus piglet per golden carrot.
+cmd tick unfreeze
+await-cmd 15 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:pig]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:pig,nbt={AteGoldenCarrot:1b}]
+await-cmd 5 ^Test passed\. Count: 6$ && execute if entity @e[type=minecraft:pig,nbt={InLove:0}]
+bot quit
+stop
