@@ -410,6 +410,64 @@ fn mesh_number(value: &Value, limit: f64) -> bool {
         .is_some_and(|n| n.is_finite() && n.abs() <= limit)
 }
 
+fn valid_biome_palette(tint: &serde_json::Map<String, Value>) -> bool {
+    let Some(colors) = tint.get("colors").and_then(Value::as_array) else {
+        return false;
+    };
+    let key = |name: &str| {
+        tint.get(name)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.is_empty() && s.len() <= 128)
+    };
+    tint.len() == 5
+        && key("biome_key")
+        && key("rainbow_key")
+        && matches!(
+            tint.get("period_ms").and_then(Value::as_u64),
+            Some(1..=60_000)
+        )
+        && (1..=64).contains(&colors.len())
+        && colors.iter().all(|entry| {
+            let Some(pair) = entry.as_object() else {
+                return false;
+            };
+            pair.len() == 2
+                && pair
+                    .get("biome")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| !id.is_empty() && id.len() <= 256 && valid_model(id))
+                && matches!(pair.get("rgb").and_then(Value::as_u64), Some(0..=0xff_ffff))
+        })
+}
+
+#[test]
+fn validate_biome_palette_before_staging_item_definition() {
+    let mut item = json!({"model": {
+        "type": "minecraft:model", "model": "example:item/chart",
+        "tints": [{"type": "moddedmc:biome_palette", "biome_key": "target",
+            "rainbow_key": "preview", "period_ms": 4000,
+            "colors": [{"biome": "minecraft:plains", "rgb": 0x00ff_ffff}]}]
+    }});
+    assert_eq!(
+        item_definition_models(&item, "example"),
+        Some(vec!["example:item/chart"])
+    );
+    for (key, invalid) in [
+        ("period_ms", json!(0)),
+        ("colors", json!([])),
+        (
+            "colors",
+            json!([{"biome":"minecraft:plains","rgb":0x0100_0000}]),
+        ),
+        ("colors", json!([{"biome":"../plains","rgb":0}])),
+    ] {
+        let value = &mut item["model"]["tints"][0][key];
+        let valid = std::mem::replace(value, invalid);
+        assert!(item_definition_models(&item, "example").is_none());
+        item["model"]["tints"][0][key] = valid;
+    }
+}
+
 /// Validate the bounded item model tree before resolving any asset references.
 /// A mod may use its own companion's payload-free boolean properties.
 fn item_definition_models<'a>(definition: &'a Value, namespace: &str) -> Option<Vec<&'a str>> {
@@ -448,6 +506,12 @@ fn visit_item_definition<'a>(
                 }
                 for tint in tints {
                     let tint = tint.as_object()?;
+                    if tint.get("type")?.as_str()? == "moddedmc:biome_palette" {
+                        if !valid_biome_palette(tint) {
+                            return None;
+                        }
+                        continue;
+                    }
                     if tint.get("type")?.as_str()? == "minecraft:constant" {
                         if tint.len() != 2
                             || tint

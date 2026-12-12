@@ -125,6 +125,14 @@ linear growth. Fields are `lifetime_floor`, `velocity_jitter`, `launch_speed`
 grows to that size over the first `1/grow_rate` of its lifetime and keeps
 its opacity until expiry. It cannot combine with the other motion modes.
 
+A standalone item layer can use a `moddedmc:biome_palette` tint. Set
+`biome_key` and `rainbow_key` to the custom data field names, `period_ms` to
+1-60000 milliseconds, and `colors` to an ordered list of 1-64 objects with a
+`biome` identifier and a 24-bit `rgb` integer. The first matching entry wins.
+An unassigned stack cycles through the list. A true rainbow flag takes
+precedence and cycles through hues. Other registered biomes use grass color
+for ordinary overworld fog or a brighter version of their own fog color.
+
 Standalone item definitions may use `minecraft:special` with a
 `moddedmc:layered_shield` renderer. Its base is an ordinary item model that
 supplies the hand and GUI transforms. The renderer uses the supplied model
