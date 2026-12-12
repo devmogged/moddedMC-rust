@@ -4133,7 +4133,7 @@ impl Mobs {
         (id >= 0).then_some(id)
     }
 
-    /// Signed growth age in ticks (negative for babies).
+    /// Signed age in ticks. Negative means a baby, positive is the remaining breeding cooldown.
     pub fn age(self, entity: Entity<'_>) -> Option<i32> {
         let api = self.0.upto(std::mem::offset_of!(abi::MobsV1, age))?;
         let mut age = 0;
