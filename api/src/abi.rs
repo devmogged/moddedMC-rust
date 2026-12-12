@@ -5687,6 +5687,37 @@ const _: () = {
     assert!(size_of::<PlayerCellOutput>() == 6 * size_of::<usize>());
 };
 
+pub const ADMITTED_CELL_PLACEMENT: &str = "moddedmc:admitted_cell_placement";
+
+/// Explicit placement of distinct replaceable cells. Collision mask bit i
+/// checks the native placement collision shape of cells[i]; every cell is
+/// still subject to build bounds, world border and player admission.
+#[repr(C)]
+pub struct AdmittedCellPlacement {
+    pub slots: *const PlayerSlotEdit,
+    pub slot_count: usize,
+    pub cells: *const OutputCellEdit,
+    pub cell_count: usize,
+    pub archive: *const OutputArchiveEdit,
+    pub collision_mask: u8,
+}
+
+#[repr(C)]
+pub struct AdmittedCellPlacementV1 {
+    pub size: usize,
+    /// Commit exact player, cell and optional archive edits under native
+    /// entity-position and world-border guards. False means no commit.
+    pub place_player:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const AdmittedCellPlacement) -> bool,
+}
+
+const _: () = {
+    assert!(size_of::<AdmittedCellPlacement>() == 6 * size_of::<usize>());
+    assert!(std::mem::offset_of!(AdmittedCellPlacement, collision_mask) == 5 * size_of::<usize>());
+    assert!(size_of::<AdmittedCellPlacementV1>() == 2 * size_of::<usize>());
+    assert!(std::mem::offset_of!(AdmittedCellPlacementV1, place_player) == size_of::<usize>());
+};
+
 #[repr(C)]
 pub struct PlayerItemTransactionV1 {
     pub size: usize,

@@ -19,6 +19,9 @@ pub struct MultiEntityPlayerCas(&'static abi::MultiEntityCasV2);
 pub struct MultiCellPlayerPlacement(&'static abi::MultiEntityCasV2Placement);
 
 #[derive(Clone, Copy)]
+pub struct AdmittedCellPlacement(&'static abi::AdmittedCellPlacementV1);
+
+#[derive(Clone, Copy)]
 pub struct MultiCellPlayerReplacement(&'static abi::MultiEntityCasV2Replacement);
 
 #[derive(Clone, Copy)]
@@ -40,6 +43,11 @@ pub fn require_player() -> Result<MultiEntityPlayerCas, InterfaceUnavailable> {
 pub fn require_player_placement() -> Result<MultiCellPlayerPlacement, InterfaceUnavailable> {
     // SAFETY: request the complete append-only placement table.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 2) }.map(MultiCellPlayerPlacement)
+}
+
+pub fn require_admitted_placement() -> Result<AdmittedCellPlacement, InterfaceUnavailable> {
+    // SAFETY: require the complete independently versioned admission table.
+    unsafe { require_interface(abi::ADMITTED_CELL_PLACEMENT, 1) }.map(AdmittedCellPlacement)
 }
 
 pub fn require_player_replacement() -> Result<MultiCellPlayerReplacement, InterfaceUnavailable> {
@@ -92,6 +100,53 @@ impl MultiCellPlayerPlacement {
             return false;
         }
         compare_player_states(self.0.place_player, world, player, slots, cells, archive)
+    }
+}
+
+impl AdmittedCellPlacement {
+    /// Journal a custom placement plan with native obstruction checks on the
+    /// selected cells, and bounds, border and admission checks on every cell.
+    /// Mask bit i selects cell i; at least one bit is required. The caller
+    /// chooses the destination plan and owns exact item accounting.
+    pub fn place(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        slots: &[crate::player_transactions::SlotEdit<'_>],
+        cells: &[crate::block_output::CellEdit<'_>],
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+        collision_mask: u8,
+    ) -> bool {
+        if !(1..=41).contains(&slots.len())
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+            || collision_mask == 0
+            || u16::from(collision_mask) >> cells.len() != 0
+            || cells
+                .iter()
+                .any(|cell| cell.incarnation != 0 || cell.expected.is_some())
+        {
+            return false;
+        }
+        let slots = encode_slots(slots);
+        let cells = encode_cells(cells);
+        let archive = archive.map(|archive| abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        });
+        let edit = abi::AdmittedCellPlacement {
+            slots: slots.as_ptr(),
+            slot_count: slots.len(),
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            archive: archive
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+            collision_mask,
+        };
+        // SAFETY: handles, descriptor arrays and byte slices are borrowed synchronously.
+        unsafe { (self.0.place_player)(world.raw(), player.raw(), &raw const edit) }
     }
 }
 
