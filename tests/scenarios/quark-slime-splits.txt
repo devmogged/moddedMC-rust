@@ -1,0 +1,47 @@
+# Quark 4.1-490 SlimesToMagmaCubesModule. A lethal hit on magma changes the split.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd fill 3001 300 3002 3006 300 3007 minecraft:magma_block
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:slime 3003.5 301 3004.5 {Size:3,Health:1.0f,PersistenceRequired:1b,Tags:["heated"]}
+cmd summon minecraft:slime 3012.5 301 3004.5 {Size:3,PersistenceRequired:1b,Tags:["control"]}
+cmd data merge entity @e[tag=control,limit=1] {Health:16.0f}
+cmd damage @e[tag=control,limit=1] 1 minecraft:hot_floor
+cmd tick step 8
+await-cmd 8 entity data: 0f$ && data get entity @e[tag=heated,limit=1] Health
+await-cmd 8 entity data: 15f$ && data get entity @e[tag=control,limit=1] Health
+cmd damage @e[tag=control,limit=1] 40 minecraft:generic
+await-cmd 8 entity data: 0f$ && data get entity @e[tag=control,limit=1] Health
+# The original stays a slime during the animation. Save before any child spawns.
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:magma_cube]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute unless entity @e[tag=heated] unless entity @e[tag=control]
+await-cmd 10 ^Test passed\. Count: [2-4]$ && execute if entity @e[type=minecraft:magma_cube,nbt={Size:1,Health:4.0f}]
+await-cmd 10 ^Test passed\. Count: [2-4]$ && execute if entity @e[type=minecraft:slime,nbt={Size:1,Health:4.0f}]
+await-cmd 5 is 6(\.0+)?$ && attribute @e[type=minecraft:magma_cube,limit=1] minecraft:armor get
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 ^Test passed\. Count: [2-4]$ && execute if entity @e[type=minecraft:magma_cube,nbt={Size:1,Health:4.0f}]
+await-cmd 5 is 6(\.0+)?$ && attribute @e[type=minecraft:magma_cube,limit=1] minecraft:armor get
+bot quit
+stop

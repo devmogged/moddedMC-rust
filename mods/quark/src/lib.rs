@@ -424,6 +424,9 @@ impl Mod for Quark {
             moddedmc_api::mobs::require_dragon_fight_drops()?;
             moddedmc_api::crafting::require()?.require_native_exact_remainders()?;
         }
+        if module_enabled("slimes-to-magma-cubes.json") {
+            moddedmc_api::mobs::require_slime_splits()?;
+        }
         safer_creatures::require()?;
         slabs_to_blocks::require()?;
         mixed_exclusion::require()?;
@@ -539,6 +542,11 @@ impl Mod for Quark {
         variant_furnaces::register(content, physics, registry)?;
         anvil_tweaks::register(registry)?;
         environmental_rules::register(registry)?;
+        if module_enabled("slimes-to-magma-cubes.json") {
+            moddedmc_api::mobs::require_slime_splits()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .magma_on(registry, "minecraft:hot_floor")?;
+        }
         safer_creatures::register(registry)?;
         slabs_to_blocks::register(registry)?;
         mixed_exclusion::register(registry)?;
