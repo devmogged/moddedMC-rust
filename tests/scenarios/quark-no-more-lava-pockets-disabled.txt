@@ -1,8 +1,16 @@
 # -Seed 42
 mods target/mods/quark.mmc
+datapack tests/fixtures/quark-world/springs spring-check
 config-file ../fixtures/quark-world/no-more-lava-pockets-disabled.json quark/no-more-lava-pockets.json
 start
+cmd datapack enable "file/spring-check" last
+await 10 Loaded datapack 'spring-check'
+stop
+start
 expect moddedmc: loaded quark
+cmd execute in spring_check:test run forceload add 0 0
+await-cmd 40 ^Test passed$ && execute in spring_check:test if loaded 3 -45 8
+await-cmd 10 ^Test passed$ && execute in spring_check:test if block 3 -45 8 minecraft:lava if block 7 -45 8 minecraft:lava if block 11 -45 8 minecraft:water
 cmd gamerule minecraft:spawn_mobs false
 cmd execute in minecraft:the_nether run forceload add 0 0 15 31
 await-cmd 45 ^Test passed$ && execute in minecraft:the_nether if loaded 0 50 0 if loaded 0 50 16

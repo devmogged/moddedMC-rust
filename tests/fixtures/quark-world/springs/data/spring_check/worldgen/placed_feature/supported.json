@@ -1,0 +1,30 @@
+{
+  "feature": {
+    "type": "minecraft:spring_feature",
+    "config": {
+      "state": {
+        "id": "minecraft:lava"
+      },
+      "requires_block_below": true,
+      "rock_count": 5,
+      "hole_count": 0,
+      "valid_blocks": [
+        "minecraft:deepslate",
+        "minecraft:tuff",
+        "minecraft:stone"
+      ]
+    }
+  },
+  "placement": [
+    {
+      "type": "minecraft:fixed_placement",
+      "positions": [
+        [
+          7,
+          -45,
+          8
+        ]
+      ]
+    }
+  ]
+}
