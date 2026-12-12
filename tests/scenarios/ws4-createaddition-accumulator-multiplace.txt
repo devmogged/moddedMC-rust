@@ -29,7 +29,7 @@ cmd item replace entity tester weapon.mainhand with createaddition:modular_accum
 wait 0.5
 bot use 3101 99 3101 up
 await-cmd 5 ^Test passed && execute if block 3101 100 3101 createaddition:modular_accumulator[bottom=true,top=true]
-await-cmd 5 Found no elements matching Controller && execute unless data block 3101 100 3101 Controller
+await-cmd 5 Found no elements matching Controller && data get block 3101 100 3101 Controller
 await-cmd 5 Found 1 matching item && clear tester createaddition:modular_accumulator 0
 await-cmd 5 ^Test passed && execute if block 3100 100 3100 minecraft:air if block 3100 100 3101 minecraft:air if block 3101 100 3100 minecraft:air
 cmd save-all flush
@@ -54,7 +54,7 @@ await 15 \[bot\] joined as tester
 await-cmd 10 block data: 24000000$ && data get block 3100 97 3100 EnergyCapacity
 await-cmd 5 block data: 7500000$ && data get block 3100 97 3100 EnergyContent.energy
 await-cmd 5 ^Test passed && execute if block 3101 100 3101 createaddition:modular_accumulator[bottom=true,top=true]
-await-cmd 5 Found no elements matching Controller && execute unless data block 3101 100 3101 Controller
+await-cmd 5 Found no elements matching Controller && data get block 3101 100 3101 Controller
 reject (?i)panicked|trapped|accumulator rollback failed|invalid accumulator split data|failed to register|\[bot\] error
 bot quit
 stop
