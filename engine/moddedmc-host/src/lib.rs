@@ -100,6 +100,7 @@ mod worldgen_configured_features;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
+mod worldgen_piece_chests;
 mod worldgen_procedural_structures;
 mod worldgen_structure_replacements;
 
@@ -266,6 +267,7 @@ pub struct Staging<'a> {
     worldgen_biome_selectors: Vec<pumpkin_world::generation::native_biomes::Selector>,
     worldgen_surface_rules: Vec<pumpkin_world::generation::native_biomes::SurfaceRule>,
     procedural_structures: pumpkin_world::generation::structure::native::Registry,
+    piece_chests: Vec<worldgen_piece_chests::PieceChest>,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
@@ -854,6 +856,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         worldgen_biome_selectors,
         worldgen_surface_rules,
         procedural_structures,
+        piece_chests,
         structure_replacements,
         loot_pools,
         loot_tables,
@@ -930,6 +933,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             worldgen_biome_selectors: Vec::new(),
             worldgen_surface_rules: Vec::new(),
             procedural_structures: pumpkin_world::generation::structure::native::Registry::new(),
+            piece_chests: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
@@ -1002,6 +1006,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.worldgen_biome_selectors,
             staging.worldgen_surface_rules,
             staging.procedural_structures,
+            staging.piece_chests,
             staging.structure_replacements,
             staging.loot_pools,
             staging.loot_tables,
@@ -1102,6 +1107,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     worldgen_configured_features::commit(configured_features);
     worldgen_biomes::commit(worldgen_biome_selectors, worldgen_surface_rules);
     worldgen_procedural_structures::commit(procedural_structures);
+    worldgen_piece_chests::commit(piece_chests);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);

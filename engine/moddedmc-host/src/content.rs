@@ -7343,6 +7343,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     registry.install()?;
     crate::brewing::install()?;
+    crate::worldgen_piece_chests::install()?;
     crate::worldgen_structure_replacements::install()?;
     install_fish_buckets(fish_buckets)?;
     install_spawn_eggs(spawn_eggs)?;

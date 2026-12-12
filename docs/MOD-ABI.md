@@ -291,6 +291,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
+| [moddedmc:worldgen_piece_chests](#piece-loot-chests-moddedmcworldgen_piece_chests-v1) | v1 | `register` |
 | [moddedmc:worldgen_procedural_structures](#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1 | `register`, `start_biome`, `start_ocean_floor`, `start_next_int`, `add_piece`, `read`, `replace`, `has_fluid`, `next_int` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
@@ -4924,6 +4925,19 @@ block-entity initialization.
 | | `fluid_at(region, pos, id, state)` | Return the exact namespaced fluid ID and its amount, source and falling flags for an available position within the placement radius. Waterlogged blocks retain their own block state under `read`. A dry block reports `minecraft:empty`, and unavailable positions return false. Require `ConfiguredFeatures::require_region_queries`. |
 | | `block_solid(region, pos)` | Evaluate vanilla `BlockState.isSolid` at an available position. Returns 1 for solid, 0 for non-solid, and -1 for unavailable. Require `ConfiguredFeatures::require_region_queries`. |
 | | `next_int`, `next_float` | Consume the live placement random stream. Integer bounds must be positive and are exclusive. Floats are in [0, 1). Callbacks may run concurrently, so mod-side content state must be thread safe. SDK: `worldgen_configured_features::require()`. |
+
+### Piece loot chests (`moddedmc:worldgen_piece_chests` v1)
+
+At startup, `worldgen_piece_chests::require()?.register(reg, piece, local, loot_table)`
+reserves one chest in a newly generated piece. The supported piece is
+`minecraft:swamp_hut`. Use a namespaced loot table and a local `Pos` inside
+the 7 x 7 x 9 footprint. Unsupported pieces, invalid coordinates and duplicate
+positions fail registration. Choose a position that construction leaves clear.
+
+The generator aligns the piece to the terrain, rotates the position with the
+piece and places the chest before building the walls. Only the owning chunk
+draws a loot seed. The normal chest code resolves the table on first access.
+Existing chunks are unchanged.
 
 ### Native procedural structures (`moddedmc:worldgen_procedural_structures` v1)
 

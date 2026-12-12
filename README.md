@@ -233,6 +233,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:worldgen_configured_features](docs/MOD-ABI.md#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
+| [moddedmc:worldgen_piece_chests](docs/MOD-ABI.md#piece-loot-chests-moddedmcworldgen_piece_chests-v1) | v1 | `register` |
 | [moddedmc:worldgen_procedural_structures](docs/MOD-ABI.md#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1 | `register`, `start_biome`, `start_ocean_floor`, `start_next_int`, `add_piece`, `read`, `replace`, `has_fluid`, `next_int` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |

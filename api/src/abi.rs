@@ -9448,6 +9448,21 @@ const _: () = {
     );
 };
 
+/// Seeded chests in local coordinates of newly generated structure pieces.
+pub const WORLDGEN_PIECE_CHESTS: &str = "moddedmc:worldgen_piece_chests";
+
+#[repr(C)]
+pub struct WorldgenPieceChestsV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(reg: Reg, piece: Str, local: Pos, loot_table: Str) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(WorldgenPieceChestsV1, size) == 0);
+    assert!(std::mem::offset_of!(WorldgenPieceChestsV1, register) == size_of::<usize>());
+    assert!(size_of::<WorldgenPieceChestsV1>() == 2 * size_of::<usize>());
+};
+
 /// State-only substitutions during natural generation of a named structure.
 pub const WORLDGEN_STRUCTURE_REPLACEMENTS: &str = "moddedmc:worldgen_structure_replacements";
 

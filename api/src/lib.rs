@@ -99,6 +99,7 @@ pub mod worldgen_configured_features;
 pub mod worldgen_features;
 mod worldgen_groups;
 pub mod worldgen_lookup;
+pub mod worldgen_piece_chests;
 pub mod worldgen_procedural_structures;
 pub mod worldgen_structure_replacements;
 
