@@ -248,13 +248,31 @@ fn same_stacks(left: &[ItemStack], right: &[ItemStack]) -> bool {
             .all(|(left, right)| same_stack(left, right))
 }
 
+fn toggle_bundle_selection(stack: &mut ItemStack, index: i32) {
+    // A mutable lookup alone would copy the default empty contents into
+    // the component patch and invalidate the exact slot preimage.
+    let Some(bundle) = stack.get_data_component::<BundleContentsImpl>() else {
+        return;
+    };
+    if bundle.selected_item == BundleContentsImpl::NO_SELECTED_ITEM_INDEX
+        && bundle.index_is_outside_allowed_bounds(index)
+    {
+        return;
+    }
+    if let Some(bundle) = stack.get_data_component_mut::<BundleContentsImpl>() {
+        bundle.toggle_selected_item(index);
+    }
+}
+
 /// A native-sized display stack stands in for an unlimited saved seed.
 fn projected_seed(stack: &ItemStack, policy: u8) -> ItemStack {
-    if policy == 0 || stack.is_empty() {
+    let mut projected = if policy == 0 || stack.is_empty() {
         stack.clone()
     } else {
         stack.copy_with_count(stack.get_max_stack_size())
-    }
+    };
+    toggle_bundle_selection(&mut projected, BundleContentsImpl::NO_SELECTED_ITEM_INDEX);
+    projected
 }
 
 fn projected_matches(state: &State, stacks: &[ItemStack]) -> bool {
@@ -530,9 +548,6 @@ impl ManagedScreen {
             };
             if slot.item_count != expected_count || !slot.are_items_and_components_equal(stack) {
                 *slot = projected_seed(stack, *policy);
-                if let Some(bundle) = slot.get_data_component_mut::<BundleContentsImpl>() {
-                    bundle.selected_item = BundleContentsImpl::NO_SELECTED_ITEM_INDEX;
-                }
             }
         }
     }
@@ -635,19 +650,20 @@ impl ScreenHandler for ManagedScreen {
             if lock(&self.policies)[index] != 0 {
                 return;
             }
-            self.inner
-                .set_selected_bundle_item_index(slot_index, selected_item_index);
+            let mut slots = self
+                .trial_inventory
+                .stacks
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            toggle_bundle_selection(&mut slots[index], selected_item_index);
         } else if let Some(slot) = self.inner.get_behaviour().slots.get(index) {
             let mut slots = self
                 .player_inventory
                 .main_inventory
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(bundle) = slots
-                .get_mut(slot.get_index())
-                .and_then(|stack| stack.get_data_component_mut::<BundleContentsImpl>())
-            {
-                bundle.toggle_selected_item(selected_item_index);
+            if let Some(stack) = slots.get_mut(slot.get_index()) {
+                toggle_bundle_selection(stack, selected_item_index);
             }
         }
     }
@@ -864,5 +880,45 @@ impl ScreenHandler for ManagedScreen {
             self.refresh();
             self.inner.sync_state();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_data::item::Item;
+
+    #[test]
+    fn default_bundle_projection_and_empty_selection_preserve_the_patch() {
+        let original = ItemStack::new(1, &Item::BUNDLE);
+        let mut trial = projected_seed(&original, 0);
+        assert!(same_stack(&original, &trial));
+        for index in [0, -1, i32::MAX] {
+            toggle_bundle_selection(&mut trial, index);
+            assert!(same_stack(&original, &trial));
+            assert_eq!(original.to_nbt(), trial.to_nbt());
+        }
+    }
+
+    #[test]
+    fn bundle_selection_is_local_and_does_not_change_nested_stack_identity() {
+        let mut original = ItemStack::new(1, &Item::BLUE_BUNDLE);
+        original.set_data_component(BundleContentsImpl::new(vec![
+            ItemStack::new(2, &Item::DIAMOND),
+            ItemStack::new(3, &Item::EMERALD),
+        ]));
+        let mut trial = projected_seed(&original, 0);
+        let selection = |item: &ItemStack| {
+            item.get_data_component::<BundleContentsImpl>()
+                .map(|bundle| bundle.selected_item)
+        };
+        for (index, expected) in [(1, 1), (1, -1), (0, 0), (2, -1), (1, 1)] {
+            toggle_bundle_selection(&mut trial, index);
+            assert_eq!(selection(&trial), Some(expected));
+            assert_eq!(selection(&original), Some(-1));
+            assert!(same_stack(&original, &trial));
+            assert_eq!(original.to_nbt(), trial.to_nbt());
+        }
+        assert_eq!(selection(&projected_seed(&trial, 0)), Some(-1));
     }
 }

@@ -155,6 +155,33 @@ fn preimage_record(world: &moddedmc_api::content::World<'_>, inventory: u64) -> 
     )
 }
 
+// An untouched default bundle must not prevent an unrelated diamond withdrawal.
+fn empty_bundle() -> Vec<u8> {
+    fastnbt::to_bytes(&Stack {
+        id: "minecraft:bundle",
+        count: 1,
+    })
+    .expect("fixture bundle")
+}
+
+fn untouched_tail(before: &[Option<&[u8]>], after: &[Option<&[u8]>], bundle: bool) -> bool {
+    if before.len() != 9
+        || after.len() != 9
+        || before[1..8].iter().any(Option::is_some)
+        || after[1..8].iter().any(Option::is_some)
+    {
+        return false;
+    }
+    let decode = |bytes: &[u8]| fastnbt::from_bytes::<fastnbt::Value>(bytes).ok();
+    if !bundle {
+        return before[8].is_none() && after[8].is_none();
+    }
+    before[8]
+        .and_then(|bytes| fastnbt::from_bytes::<SavedStack>(bytes).ok())
+        .is_some_and(|stack| stack.id == "minecraft:bundle" && stack.count == 1)
+        && before[8].and_then(decode) == after[8].and_then(decode)
+}
+
 fn check_preimage(mut change: Change<'_>) {
     let Some(before) = change.before_slots().map(|slots| slots.collect::<Vec<_>>()) else {
         moddedmc_api::info("abi_preimage unavailable");
@@ -170,12 +197,9 @@ fn check_preimage(mut change: Change<'_>) {
         .flatten()
         .and_then(|bytes| fastnbt::from_bytes::<fastnbt::Value>(bytes).ok());
     let after: Vec<_> = change.slots().collect();
-    if before.len() != 9
-        || before[1..].iter().any(Option::is_some)
+    if !untouched_tail(&before, &after, change.inventory == 7)
         || actual != expected
         || expected.is_none()
-        || after.len() != 9
-        || after[1..].iter().any(Option::is_some)
     {
         moddedmc_api::info("abi_preimage mismatch");
         return;
@@ -216,10 +240,13 @@ fn wide_record(world: &moddedmc_api::content::World<'_>) -> Option<Vec<u8>> {
             .ok()?
             .read(world, key)
             .unwrap_or_else(|| {
-                fastnbt::to_bytes(&Stack {
-                    id: "minecraft:diamond",
-                    count: 1024,
-                })
+                // WideStack encodes an explicit empty component patch in the preimage.
+                use fastnbt::Value;
+                fastnbt::to_bytes(&Value::Compound(std::collections::HashMap::from([
+                    ("id".into(), Value::String("minecraft:diamond".into())),
+                    ("count".into(), Value::Int(1024)),
+                    ("components".into(), Value::Compound(Default::default())),
+                ])))
                 .expect("fixture stack")
             }),
     )
@@ -234,12 +261,7 @@ fn check_wide(mut change: Change<'_>) {
     };
     let after = change.slots().collect::<Vec<_>>();
     let decode = |data: &[u8]| fastnbt::from_bytes::<fastnbt::Value>(data).ok();
-    if before.len() != 9
-        || after.len() != 9
-        || before[1..].iter().any(Option::is_some)
-        || after[1..].iter().any(Option::is_some)
-        || before[0].and_then(decode) != decode(&record)
-    {
+    if !untouched_tail(&before, &after, true) || before[0].and_then(decode) != decode(&record) {
         moddedmc_api::info("abi_wide mismatch");
         return;
     }
@@ -370,6 +392,7 @@ impl Mod for Fixture {
                             let mut slots = vec![None; 9];
                             let record = wide_record(&world)?;
                             slots[0] = (!record.is_empty()).then_some(record);
+                            slots[8] = Some(empty_bundle());
                             Some(slots)
                         },
                     )
@@ -469,6 +492,9 @@ impl Mod for Fixture {
                         let bytes = preimage_record(&world, tag)?;
                         let mut slots = vec![None; 9];
                         slots[0] = (!bytes.is_empty()).then_some(bytes);
+                        if tag == 7 {
+                            slots[8] = Some(empty_bundle());
+                        }
                         Some(slots)
                     };
                     if tag == 6 {
