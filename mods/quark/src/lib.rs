@@ -707,7 +707,6 @@ impl Mod for Quark {
         redstone_randomizer::register_redstone(registry)?;
         mob_catalogue::register(registry)?;
         world_vegetation::register(content, physics, registry)?;
-        chorus_behavior::register(content, registry)?;
         moddedmc_api::entities::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_entity_inside(registry, |world, pos, state, actor| {
@@ -728,6 +727,16 @@ impl Mod for Quark {
         leaf_carpets::register(content, physics, registry)?;
         petals::register(content, physics, registry)?;
         corundum::register(content, physics, registry)?;
+        let mut random_blocks = corundum::random_tick_blocks();
+        chorus_behavior::register(registry, &mut random_blocks)?;
+        if !random_blocks.is_empty() {
+            let blocks: Vec<_> = random_blocks.iter().map(String::as_str).collect();
+            content.on_random_tick(registry, &blocks, |world, pos, state| {
+                if !chorus_behavior::random_tick(world, pos, state) {
+                    corundum::random_tick(world, pos, state);
+                }
+            })?;
+        }
         furniture::register(content, physics, registry)?;
         fence_gates::register(content, physics, registry)?;
         rainbow_lamps::register(content, physics, registry)?;

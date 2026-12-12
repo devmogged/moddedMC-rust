@@ -101,16 +101,17 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(
-    content: Content,
     registry: &mut Registry<'_>,
+    blocks: &mut Vec<String>,
 ) -> Result<(), RegistrationError> {
     let Some(host) = HOST.get() else {
         return Ok(());
     };
     for id in [WEEDS, TWIST] {
         host.ticks.register::<ChorusBlock>(registry, id)?;
+        blocks.push(id.to_owned());
     }
-    content.on_random_tick(registry, &[WEEDS, TWIST], random_tick)
+    Ok(())
 }
 
 fn offset(pos: Pos, [x, y, z]: [i32; 3]) -> Pos {
@@ -228,14 +229,20 @@ fn avoid_water(world: World<'_>, pos: Pos, state: u32) {
     }
 }
 
-fn random_tick(world: World<'_>, pos: Pos, state: u32) {
-    if let Some(host) = HOST.get()
-        && world
-            .random_double()
-            .is_some_and(|roll| roll < host.passive_teleport_chance)
+pub(crate) fn random_tick(world: World<'_>, pos: Pos, state: u32) -> bool {
+    let Some((host, states)) = HOST.get().zip(States::get()) else {
+        return false;
+    };
+    if state != states.weeds && state != states.twist {
+        return false;
+    }
+    if world
+        .random_double()
+        .is_some_and(|roll| roll < host.passive_teleport_chance)
     {
         teleport(world, pos, state, 4, 1.0 - host.teleport_duplication_chance);
     }
+    true
 }
 
 pub(crate) fn entity_inside(world: World<'_>, pos: Pos, state: u32, actor: Entity<'_>) {
