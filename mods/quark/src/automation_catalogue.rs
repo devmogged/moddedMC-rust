@@ -9,10 +9,10 @@ use moddedmc_api::{
 };
 
 use crate::{
-    IDENTITY, gravisand::ID as GRAVISAND, module_enabled, rope::ID as ROPE, trough::ID as TROUGH,
+    IDENTITY, grate::ID as GRATE, gravisand::ID as GRAVISAND, module_enabled, rope::ID as ROPE,
+    trough::ID as TROUGH,
 };
 
-const GRATE: &str = "quark:grate";
 const WATCHER: &str = "quark:ender_watcher";
 const MONSTER_BOX: &str = "quark:monster_box";
 const TROUGH_OUTLINE: [CollisionBox; 1] = [shape([0, 0, 0], [16, 8, 16])];
@@ -224,7 +224,7 @@ pub(crate) fn register(
                 item_model: &format!("quark:item/{path}"),
                 states: &states,
             },
-            (id == ROPE).then_some(crate::place_block),
+            matches!(id, ROPE | GRATE).then_some(crate::place_block),
         )?;
         content.set_block_material(
             reg,
@@ -241,7 +241,25 @@ pub(crate) fn register(
                 for variant in &states {
                     let selector = format!("{id}[{}]", variant.properties);
                     let top = [shape([0, 15, 0], [16, 16, 16])];
-                    content.set_state_shapes(reg, &selector, &top, &top, None)?;
+                    content.set_state_shapes(
+                        reg,
+                        &selector,
+                        &top,
+                        &top,
+                        Some(crate::grate::collision),
+                    )?;
+                    content.set_collision_envelope(
+                        reg,
+                        &selector,
+                        &shape([0, 15, 0], [16, 32, 16]),
+                    )?;
+                    moddedmc_api::content::placement::require()
+                        .map_err(|_| RegistrationError::InvalidDefinition)?
+                        .set_water_fill(
+                            reg,
+                            &selector,
+                            variant.properties == "lavalogged=false,waterlogged=false",
+                        )?;
                     if variant.properties.starts_with("lavalogged=true,") {
                         light.set_emission(reg, &selector, 15)?;
                     }

@@ -1,0 +1,55 @@
+# A top grate keeps a walkway over a drop shaft. Item and XP entities pass through.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 132 150 132
+cmd fill 128 146 128 143 146 143 minecraft:stone
+cmd fill 128 147 128 143 157 143 minecraft:air
+cmd fill 128 149 128 143 149 143 minecraft:stone
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 0.5
+cmd item replace entity tester hotbar.0 with quark:grate 2
+bot place 132 149 132 up
+await-cmd 8 ^Test passed && execute if block 132 150 132 quark:grate[lavalogged=false,waterlogged=false]
+cmd setblock 132 149 132 minecraft:air
+cmd setblock 132 147 132 minecraft:hopper[facing=down]
+cmd fill 134 150 131 136 150 133 minecraft:stone
+cmd setblock 135 150 132 minecraft:water
+bot place 135 149 132 up
+await-cmd 8 ^Test passed && execute if block 135 150 132 quark:grate[lavalogged=false,waterlogged=true]
+cmd tp tester 142.5 150 142.5
+wait 0.5
+cmd summon minecraft:item 132.5 152 132.5 {PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:diamond",count:3}}
+await-cmd 8 block data: "minecraft:diamond" && data get block 132 147 132 Items[0].id
+await-cmd 5 block data: 3$ && data get block 132 147 132 Items[0].count
+cmd summon minecraft:experience_orb 132.5 152 132.5 {Value:3s,Motion:[0.0d,0.0d,0.0d]}
+await-cmd 8 ^Test passed && execute positioned 132.5 147.5 132.5 if entity @e[type=minecraft:experience_orb,distance=..1.5]
+# Villagers land on the plate. A separate collision shape keeps livestock out.
+cmd fill 128 151 131 133 153 133 minecraft:glass
+cmd fill 132 151 132 132 153 132 minecraft:air
+cmd fill 129 151 132 130 153 132 minecraft:air
+cmd summon minecraft:villager 132.5 153 132.5
+wait 1
+await-cmd 5 ^Test passed && execute positioned 132.5 151 132.5 if entity @e[type=minecraft:villager,distance=..0.25]
+cmd setblock 130 150 132 quark:grate
+cmd setblock 129 150 132 minecraft:stone
+cmd summon minecraft:cow 129.5 151 132.5 {Motion:[1.0d,0.0d,0.0d]}
+wait 0.6
+await-cmd 2 ^Test passed && execute positioned 129.5 151 132.5 if entity @e[type=minecraft:cow,distance=..0.14]
+# Once placed directly on a grate the same animal stands on the ordinary plate.
+cmd tp @e[type=minecraft:cow,limit=1] 130.5 151 132.5
+wait 0.3
+await-cmd 2 ^Test passed && execute positioned 130.5 151 132.5 if entity @e[type=minecraft:cow,distance=..0.2]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed && execute if loaded 132 150 132
+await-cmd 5 ^Test passed && execute if block 135 150 132 quark:grate[lavalogged=false,waterlogged=true]
+await-cmd 5 block data: 3$ && data get block 132 147 132 Items[0].count
+reject (?i)panicked|trapped
+stop

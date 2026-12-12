@@ -136,7 +136,7 @@ pub(crate) fn receive(offer: Offer<'_>) -> u32 {
     if offer.face == 0
         || content.state(ENABLED) != Some(offer.state)
         || offer.world.has_neighbor_signal(offer.position)
-        || !can_drop(offer.world, offer.position, *content)
+        || !can_drop(offer.world, offer.position)
     {
         return 0;
     }
@@ -156,7 +156,7 @@ pub(crate) fn receive(offer: Offer<'_>) -> u32 {
     )
 }
 
-fn can_drop(world: World<'_>, pos: Pos, content: Content) -> bool {
+fn can_drop(world: World<'_>, pos: Pos) -> bool {
     let below = Pos {
         y: pos.y - 1,
         ..pos
@@ -165,10 +165,7 @@ fn can_drop(world: World<'_>, pos: Pos, content: Content) -> bool {
     if !world.read(&[below], &mut state) {
         return false;
     }
-    if content
-        .describe_state(state[0])
-        .is_some_and(|desc| desc.split('[').next() == Some("quark:grate"))
-    {
+    if crate::grate::is_grate(state[0]) {
         return true;
     }
     world.collision_shape(below).is_some_and(|shape| {
