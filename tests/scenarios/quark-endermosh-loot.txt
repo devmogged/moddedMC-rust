@@ -15,8 +15,8 @@ cmd gamemode survival tester
 wait 0.5
 bot use 2708 105 2710 north
 await-cmd 10 block data: 1$ && data get block 2708 105 2710 Items[{id:"quark:music_disc_endermosh"}].count
-await-cmd 10 block data: 1$ && data get block 2708 105 2710 Items[{id:"minecraft:diamond_boots"}].count
-bot inventory-click 22 shift-left
+await-cmd 10 minecraft:fire_protection: 3 && data get block 2708 105 2710 Items[{id:"minecraft:diamond_helmet"}].components
+bot inventory-click 8 shift-left
 wait 0.5
 bot inventory-close
 await-cmd 10 Found 1 matching item && clear tester quark:music_disc_endermosh 0
@@ -34,10 +34,11 @@ await 15 \[bot\] joined as tester
 cmd tp tester 2710.5 105 2707.5 0 0
 await-cmd 30 block data: 3L$ && data get block 2710 105 2710 LootTableSeed
 await-cmd 10 Found 1 matching item && clear tester quark:music_disc_endermosh 0
+await-cmd 10 minecraft:fire_protection: 3 && data get block 2708 105 2710 Items[{id:"minecraft:diamond_helmet"}].components
 wait 0.5
 bot use 2710 105 2710 north
 await-cmd 10 block data: 1$ && data get block 2710 105 2710 Items[{id:"quark:music_disc_endermosh"}].count
-await-cmd 10 block data: 1$ && data get block 2710 105 2710 Items[{id:"minecraft:diamond_boots"}].count
+await-cmd 10 minecraft:fire_protection: 3 && data get block 2710 105 2710 Items[{id:"minecraft:diamond_helmet"}].components
 bot inventory-close
 reject (?i)panicked|trapped|failed to register|invalid endermosh|cannot read endermosh|\[bot\] error
 bot quit
