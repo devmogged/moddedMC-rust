@@ -62,6 +62,11 @@ abstract class DisplayRendererMixin {
                 }
                 var custom = itemState.itemStack().get(DataComponents.CUSTOM_DATA);
                 var tag = custom == null ? null : custom.copyTag();
+                if (tag != null && tag.contains("moddedmc:display_tick_window")
+                        && !tag.getIntArray("moddedmc:display_tick_window").map(DisplayVisibility::inWindow).orElse(true)) {
+                    ((RigFrame.Holder) state).moddedmc$rigFrame(DisplayVisibility.HIDDEN);
+                    return;
+                }
                 if (tag != null && tag.getBooleanOr("moddedmc:block_display_origin", false)) {
                     moddedmc$useBlockDisplayOrigin(state);
                 }
