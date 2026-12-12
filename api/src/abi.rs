@@ -4149,6 +4149,32 @@ pub struct JournaledGroundTakeV1Placed {
     ) -> bool,
 }
 
+pub const GROUND_ITEM_CELLS: &str = "moddedmc:ground_item_cells";
+
+#[repr(C)]
+pub struct GroundItemCellsV1 {
+    pub size: usize,
+    /// Debit an exact item stack and compare an archive and 1..=8 loaded block entities.
+    pub compare: unsafe extern "C" fn(
+        world: WorldRef,
+        entity: EntityRef,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        key: u64,
+        stack: Str,
+        count: u32,
+        expected: Str,
+        replacement: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(GroundItemCellsV1, size) == 0);
+    assert!(std::mem::offset_of!(GroundItemCellsV1, compare) == word);
+    assert!(std::mem::size_of::<GroundItemCellsV1>() == 2 * word);
+};
+
 /// Longest saved stack the host accepts.
 pub const MAX_STACK_BYTES: usize = 160 * 1024;
 
