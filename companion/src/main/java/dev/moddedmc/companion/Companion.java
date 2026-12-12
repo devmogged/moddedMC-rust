@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
@@ -45,12 +47,15 @@ import org.slf4j.LoggerFactory;
 
 public final class Companion implements ClientModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
+    // Keep most of configuration's 30-second timeout available to download and reload the ZIP.
+    private static final long INCREMENTAL_DOWNLOAD_NANOS = TimeUnit.SECONDS.toNanos(8);
     private static volatile Session session;
     private static volatile boolean negotiated;
     private static volatile int capabilities;
 
     private static final class Session {
         private final Protocol.Offer offer;
+        private volatile boolean fallbackZip;
         private volatile byte[] creativeCatalog;
         private volatile Map<BlockState, ScaffoldingCatalog.Entry> scaffolding = Map.of();
         private volatile TrapdoorCatalog trapdoors = TrapdoorCatalog.EMPTY;
@@ -352,7 +357,21 @@ public final class Companion implements ClientModInitializer {
             throw new IOException("Invalid pack URL", error);
         }
         Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
-        Path local = PackCache.materialize(cache, downloads, current.offer.manifest(), key -> open(base.resolve(key), proxy));
+        if (current.fallbackZip) return null;
+        long deadline = System.nanoTime() + INCREMENTAL_DOWNLOAD_NANOS;
+        Path local;
+        try {
+            local = PackCache.materialize(cache, downloads, current.offer.manifest(), key -> {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) throw new SocketTimeoutException("Incremental resource pack deadline");
+                int timeout = (int) Math.clamp(TimeUnit.NANOSECONDS.toMillis(remaining), 1, 5000);
+                return open(base.resolve(key), proxy, timeout);
+            });
+        } catch (SocketTimeoutException timedOut) {
+            current.fallbackZip = true;
+            LOGGER.info("Incremental resource pack download timed out, downloading ZIP");
+            return null;
+        }
         loadCatalogs(current, local);
         LOGGER.info("Loaded verified moddedMC asset pack {}", current.offer.manifest());
         return local;
@@ -361,14 +380,22 @@ public final class Companion implements ClientModInitializer {
     /** Called only after Minecraft's download worker has verified the expected ZIP hash. */
     public static void loadVerifiedZip(Path local, String zipSha1) {
         var current = session;
-        if (current == null || current.offer.manifest() != null || !current.offer.zipSha1().equals(zipSha1)) return;
+        if (!isFallbackZip(current, zipSha1)) return;
         loadCatalogs(current, local);
+        if (current.fallbackZip) {
+            Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
+            PackCache.rememberVerifiedZip(cache, current.offer.manifest(), local);
+        }
         LOGGER.info("Loaded verified moddedMC fallback ZIP {}", zipSha1);
     }
 
     public static boolean isFallbackZip(String sha1) {
-        var current = session;
-        return current != null && current.offer.manifest() == null && current.offer.zipSha1().equals(sha1);
+        return isFallbackZip(session, sha1);
+    }
+
+    private static boolean isFallbackZip(Session current, String sha1) {
+        return current != null && (current.offer.manifest() == null || current.fallbackZip)
+                && current.offer.zipSha1().equals(sha1);
     }
 
     private static void loadCatalogs(Session current, Path local) {
@@ -420,13 +447,13 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.blockSounds.at(state, pos);
     }
 
-    private static InputStream open(URI uri, Proxy proxy) throws IOException {
+    private static InputStream open(URI uri, Proxy proxy, int timeout) throws IOException {
         if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme())) {
             throw new IOException("Invalid pack URL");
         }
         var connection = (HttpURLConnection) uri.toURL().openConnection(proxy);
-        connection.setConnectTimeout(5000);
-        connection.setReadTimeout(5000);
+        connection.setConnectTimeout(timeout);
+        connection.setReadTimeout(timeout);
         connection.setInstanceFollowRedirects(false);
         if (connection.getResponseCode() != 200) {
             connection.disconnect();
