@@ -1048,6 +1048,18 @@ villager appearances. Each entry has namespaced `type` and `profession` IDs
 and boolean `baby` and `zombified` fields. The companion positions
 non-interactive vanilla villager models above the block and discards them
 with the rest of the projection on chunk unload, dimension change or clear.
+
+A `timed_model` snapshot can project a bounded pack-baked model at the cell
+center. It contains the item-model ID `model`, a string `incarnation` for the
+live block entity, integer `remaining` and `lifetime` ticks (lifetime 1–12000),
+and bounded `amplitude` and `frequency` for the scale oscillation. The scale is
+`(remaining - partialTick - amplitude * sin((gameTime + partialTick) * frequency)) / lifetime`.
+The renderer uses at most 64 quads from one baked item layer and skips
+nonpositive scales. `cloud: true` selects environment cloud color, full-bright
+cloud face shading, cloud particles and rain drips. The projection is discarded
+when the cell changes, the chunk unloads or the snapshot is cleared. The host
+owns the countdown and the underlying block collision and selection shape.
+
 Managed stock menus may publish a pack screen with a plain title through
 `inventory_menu::layout_title`. A missing layout falls back to the stock
 screen. A layout without a hidden state slot uses `stateSlot: -1`.

@@ -56,7 +56,7 @@ public final class Testkit implements FabricClientGameTest {
         "assert_display_cycle",
         "assert_item_context", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_timed_block_model", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -757,8 +757,10 @@ public final class Testkit implements FabricClientGameTest {
                     }
                 }
             }
-            if (quads == 0 || sprites.contains("minecraft:missingno"))
-                throw fail("ASSERTION", "No baked geometry or missing texture at " + block);
+            boolean empty = bool(a, "expect_no_quads", false);
+            if (sprites.contains("minecraft:missingno") || (quads == 0) != empty)
+                throw fail("ASSERTION", "Expected " + (empty ? "zero" : "nonempty")
+                        + " baked geometry with valid textures at " + block + ", found " + quads + " quads " + sprites);
             if (a.has("expected")) {
                 String expected = net.minecraft.resources.Identifier.parse(Wire.string(a, "expected")).toString();
                 if (identities.isEmpty()) throw blocked("UNSUPPORTED", "Baked model identity unavailable for this model type");
@@ -1188,6 +1190,34 @@ public final class Testkit implements FabricClientGameTest {
         } finally {
             ctx.runOnClient(mc -> WorldMeshProbe.stop());
         }
+    }
+
+    private JsonObject assertTimedBlockModel(Wire.Request r) {
+        requireConnected();
+        var a = r.args();
+        BlockPos pos = BlockPos.containing(position(a));
+        int count = Wire.integer(a, "count", 0, 1);
+        JsonObject expected = a.has("expected") ? a.getAsJsonObject("expected") : new JsonObject();
+        float min = a.has("min_scale") ? a.get("min_scale").getAsFloat() : 0;
+        float max = a.has("max_scale") ? a.get("max_scale").getAsFloat() : Float.MAX_VALUE;
+        ctx.runOnClient(mc -> {
+            if (!TimedBlockModelProbe.installed()) throw blocked("UNSUPPORTED", "Timed block model probe unavailable");
+            TimedBlockModelProbe.start(pos);
+        });
+        try {
+            while (true) {
+                checkActive(r);
+                var actual = ctx.computeOnClient(mc -> TimedBlockModelProbe.sample());
+                if (actual != null && actual.get("count").getAsInt() == count && containsFields(actual, expected)) {
+                    if (count == 0) return actual;
+                    float scale = actual.getAsJsonObject("model").get("scale").getAsFloat();
+                    if (scale >= min && scale <= max) return actual;
+                }
+                if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Expected timed model at " + pos
+                        + " count " + count + " fields " + expected + " scale " + min + ".." + max + "; observed " + actual);
+                tick();
+            }
+        } finally { ctx.runOnClient(mc -> TimedBlockModelProbe.stop()); }
     }
 
     private JsonObject assertPonderFrame(Wire.Request r) {
@@ -2027,6 +2057,7 @@ public final class Testkit implements FabricClientGameTest {
             case "set_hud_hidden" -> setHudHidden(r);
             case "assert_private_mesh" -> assertPrivateMesh(r);
             case "assert_world_mesh" -> assertWorldMesh(r);
+            case "assert_timed_block_model" -> assertTimedBlockModel(r);
             case "assert_ponder_wires", "assert_ponder_parts" -> assertPonderFrame(r);
             case "assert_block_tooltip" -> assertBlockTooltip(r);
             case "assert_measurement" -> assertMeasurement(r);
