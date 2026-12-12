@@ -9451,6 +9451,7 @@ const _: () = {
 /// Seeded chests in local coordinates of newly generated structure pieces.
 pub const WORLDGEN_PIECE_CHESTS: &str = "moddedmc:worldgen_piece_chests";
 
+/// Place declared chests after terrain alignment and before piece construction.
 #[repr(C)]
 pub struct WorldgenPieceChestsV1 {
     pub size: usize,
