@@ -141,6 +141,16 @@ fn select_segment(turn: &TrackTurn, start: Vec3, end: Vec3) -> Option<(u16, f64,
 }
 
 pub(super) fn pick(world: World<'_>, player: Entity<'_>, creative: bool) -> Option<Selection> {
+    let network = railway::read(&world).ok()?;
+    pick_in(&network, world, player, creative)
+}
+
+pub(super) fn pick_in(
+    network: &RailwayData,
+    world: World<'_>,
+    player: Entity<'_>,
+    creative: bool,
+) -> Option<Selection> {
     if !player.may_build() {
         return None;
     }
@@ -163,7 +173,6 @@ pub(super) fn pick(world: World<'_>, player: Entity<'_>, creative: bool) -> Opti
         .unwrap_or(if creative { 5.0 } else { 4.5 });
     let end = origin.plus(look.scale(range));
     let dimension = world.dimension_id()?;
-    let network = railway::read(&world).ok()?;
     network
         .graphs
         .iter()
