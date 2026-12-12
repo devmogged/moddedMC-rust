@@ -189,7 +189,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
-| [moddedmc:ground_item_cells](#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1 | `compare` |
+| [moddedmc:ground_item_cells](#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1, v2 | `compare_contact` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1 | `compare` |
 | [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
@@ -1413,6 +1413,8 @@ older hosts. A logical species may have a different class from its carrier.
 
 Call `compare(world, entity, cells, cell_count, key, stack, count, expected, replacement)` to settle one pickup.
 Commit one exact ground item debit, an initialized archive change and 1 to 8 distinct loaded custom block entities in one journal decision. Use `stacks::require_ground_item_cells()` and `multi_entity_cas::Participant`. Each cell must match its state, incarnation and complete saved NBT in the source world. Unchanged cells remain pinned as guards even if all replacements are unchanged. Stale, duplicate or unavailable cells and nested external checkpoints reject before debit. Recovery replays changed cells, the archive and the ground entity together. The caller owns item accounting.
+
+Version 2 adds `compare_contact` with the same arguments. Use `stacks::require_ground_item_contact()` only after checking physical contact with the collecting block. This path admits the never-pickup delay and preserves it on any remainder. Remote collection still uses the v1 operation, which rejects that delay.
 
 ### Guarded native item consumption (`moddedmc:guarded_item_debit` v1)
 

@@ -45,7 +45,7 @@ use crate::{
             entity as records,
         },
     },
-    player_transactions::publication,
+    player_transactions::{PickupDelayPolicy, publication},
     saved_data::{self, TransferOutcome},
 };
 
@@ -727,6 +727,31 @@ pub fn ground_archive_transfer(
     archive: (&[u8], &[u8]),
     custody: Option<Edit>,
 ) -> Option<(Transfer, ItemStack)> {
+    ground_archive_transfer_with_policy(
+        dimension,
+        id,
+        record,
+        owner,
+        expected,
+        count,
+        archive,
+        custody,
+        PickupDelayPolicy::Finite,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn ground_archive_transfer_with_policy(
+    dimension: &str,
+    id: uuid::Uuid,
+    record: &NbtCompound,
+    owner: String,
+    expected: &[u8],
+    count: u32,
+    archive: (&[u8], &[u8]),
+    custody: Option<Edit>,
+    policy: PickupDelayPolicy,
+) -> Option<(Transfer, ItemStack)> {
     let before = ItemStack::read_item_stack(record.get_compound("Item")?)?;
     let count = u8::try_from(count).ok()?;
     if count == 0 || count > before.item_count || stack_image(&before)?.as_slice() != expected {
@@ -734,8 +759,10 @@ pub fn ground_archive_transfer(
     }
     let mut remaining = before.clone();
     remaining.decrement(count);
-    let after_record =
-        crate::player_transactions::debit_record(record, id, &before, &remaining, true).ok()?;
+    let after_record = crate::player_transactions::debit_record_with_policy(
+        record, id, &before, &remaining, policy,
+    )
+    .ok()?;
     let entity_after = match after_record.as_ref() {
         Some(record) => Some(records::encode(dimension, id, record)?),
         None => None,
@@ -1489,9 +1516,12 @@ unsafe extern "C" fn compare_placed_item(
     }
 }
 
-pub static GROUND_ITEM_CELLS: abi::GroundItemCellsV1 = abi::GroundItemCellsV1 {
-    size: size_of::<abi::GroundItemCellsV1>(),
-    compare: compare_item_cells,
+pub static GROUND_ITEM_CELLS: abi::GroundItemCellsV2 = abi::GroundItemCellsV2 {
+    base: abi::GroundItemCellsV1 {
+        size: size_of::<abi::GroundItemCellsV2>(),
+        compare: compare_item_cells,
+    },
+    compare_contact: compare_contact_item_cells,
 };
 
 unsafe extern "C" fn compare_item_cells(
@@ -1504,6 +1534,64 @@ unsafe extern "C" fn compare_item_cells(
     count: u32,
     expected: Str,
     replacement: Str,
+) -> bool {
+    // SAFETY: forward the borrowed descriptors without extending their lifetime.
+    unsafe {
+        compare_item_cells_with_policy(
+            raw_world,
+            raw,
+            cells,
+            cell_count,
+            key,
+            stack,
+            count,
+            expected,
+            replacement,
+            PickupDelayPolicy::Finite,
+        )
+    }
+}
+
+unsafe extern "C" fn compare_contact_item_cells(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    cells: *const abi::ContentEntityEdit,
+    cell_count: usize,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    // SAFETY: forward the borrowed descriptors without extending their lifetime.
+    unsafe {
+        compare_item_cells_with_policy(
+            raw_world,
+            raw,
+            cells,
+            cell_count,
+            key,
+            stack,
+            count,
+            expected,
+            replacement,
+            PickupDelayPolicy::Contact,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn compare_item_cells_with_policy(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    cells: *const abi::ContentEntityEdit,
+    cell_count: usize,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+    policy: PickupDelayPolicy,
 ) -> bool {
     if cells.is_null()
         || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count)
@@ -1542,7 +1630,7 @@ unsafe extern "C" fn compare_item_cells(
         None,
         Some(PlacedGround { world, cells }),
         |dimension, id, record, owner| {
-            ground_archive_transfer(
+            ground_archive_transfer_with_policy(
                 dimension,
                 id,
                 record,
@@ -1551,6 +1639,7 @@ unsafe extern "C" fn compare_item_cells(
                 count,
                 (expected, replacement),
                 None,
+                policy,
             )
         },
     )
