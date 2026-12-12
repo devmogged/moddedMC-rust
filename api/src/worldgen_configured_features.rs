@@ -37,6 +37,29 @@ pub fn require_placement_filters() -> Result<PlacementFilters, InterfaceUnavaila
     unsafe { require_interface(abi::WORLDGEN_CONFIGURED_FEATURES, 1) }.map(PlacementFilters)
 }
 
+#[derive(Clone, Copy)]
+pub struct SpringFilters(&'static abi::WorldgenSpringFiltersV1);
+
+pub fn require_spring_filters() -> Result<SpringFilters, InterfaceUnavailable> {
+    // SAFETY: this name publishes the immutable v1 spring table.
+    unsafe { require_interface(abi::WORLDGEN_SPRING_FILTERS, 1) }.map(SpringFilters)
+}
+
+impl SpringFilters {
+    /// Exclude named and inline springs with both of these configuration properties.
+    pub fn exclude(
+        self,
+        registry: &mut Registry<'_>,
+        fluid_tag: &str,
+        requires_block_below: bool,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: registration and the tag are borrowed only for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.exclude)(registry.reg, s(fluid_tag), requires_block_below)
+        })
+    }
+}
+
 impl PlacementFilters {
     /// Register a fixed placement filter in this mod's namespace before load.
     pub fn register(
