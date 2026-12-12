@@ -567,6 +567,17 @@ pub(crate) fn normalize(stack: &mut Compound) {
     if !stack.contains_key("count") {
         stack.insert("count".into(), Value::Int(1));
     }
+    // The bundle codec writes each contained stack through the same host
+    // encoder. Only descend through item components, never custom data.
+    if let Some(Value::Compound(components)) = stack.get_mut("components")
+        && let Some(Value::List(items)) = components.get_mut("minecraft:bundle_contents")
+    {
+        for item in items {
+            if let Value::Compound(nested) = item {
+                normalize(nested);
+            }
+        }
+    }
 }
 
 pub(crate) fn signal(fill: f64, slots: usize) -> u8 {
