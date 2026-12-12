@@ -1706,7 +1706,9 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[auto]** Repeat the full-stack throw with forced process termination before entity persistence, after entity persistence, after outbox retirement, and after source commit. Before source recovery, a second player must not see the item or alter the fenced claim. After recovery and another restart, the second player must see one exact entity, pick it up once, and retain that stack after restart without a resurrected world entity.
 - **Evidence (not a check):** Automated evidence: all four crash scenarios pass, including the managed outside-window cursor throw, exact NBT, second-player pickup and repeated restarts. The six checkpoint, Corpse and Refined Storage regressions also pass. These tests do not establish official-client rendering, sound, or cursor animation.
 
-## Legendary Monsters 2.2.4 (#35; pending graphical client)
+## Legendary Monsters 2.2.4 (#35)
+
+The Java 26.3 harness checks [equipment and egg models](../tests/client/legendary-monsters-equipment-models.txt) and [bottle flight and impact](../tests/client/legendary-monsters-bottle-impact.txt). The visual comparisons below still need a player to check them against the original release.
 
 - **[review]** With local 2.2.4 assets staged by `scripts/stage-legendary-monsters-assets.py`, compare the Somber Key in the inventory and hand, the Atom Splitter on the ground and in an item frame, and both color layers of the Flameborn Guard and Cloud Golem eggs. The Resurrected Javelin, Shattered Greatsword and Tesseract still need their custom held renderers. The Soul Great Sword still needs its parry and summoning states.
 
