@@ -592,6 +592,26 @@ impl MobPresentation {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct SlimeSplits(&'static abi::SlimeSplitsV1);
+
+pub fn require_slime_splits() -> Result<SlimeSplits, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v1 table.
+    unsafe { crate::require_interface(abi::SLIME_SPLITS, 1) }.map(SlimeSplits)
+}
+
+impl SlimeSplits {
+    /// Change the offspring of vanilla slimes killed by this damage type.
+    pub fn magma_on(
+        self,
+        registry: &mut Registry<'_>,
+        damage: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and damage id live through the call.
+        RegistrationError::from_code(unsafe { (self.0.magma_on)(registry.reg, s(damage)) })
+    }
+}
+
 pub use abi::LivingFall;
 pub type FallAdjustment = fn(&str, LivingFall) -> LivingFall;
 static FALL_ADJUSTMENT: OnceLock<FallAdjustment> = OnceLock::new();

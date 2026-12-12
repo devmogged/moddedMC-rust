@@ -436,6 +436,45 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     target_predicates,
 };
 
+pub static SLIME_SPLITS: abi::SlimeSplitsV1 = abi::SlimeSplitsV1 {
+    size: size_of::<abi::SlimeSplitsV1>(),
+    magma_on: stage_magma_split,
+};
+
+static MAGMA_SPLITS: native::HookList<DamageType> = native::HookList::new();
+
+unsafe extern "C" fn stage_magma_split(reg: Reg, damage: Str) -> i32 {
+    if damage.len == 0 || damage.len > 256 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and id are borrowed for this call.
+    let (staging, bytes) = unsafe { (native::staging(reg), damage.bytes()) };
+    let Some(damage) = std::str::from_utf8(bytes)
+        .ok()
+        .and_then(|key| key.strip_prefix("minecraft:"))
+        .and_then(DamageType::from_name)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    staging.magma_splits.push(damage);
+    code::OK
+}
+
+pub fn register_magma_splits(damages: Vec<DamageType>) {
+    if damages.is_empty() {
+        return;
+    }
+    for damage in damages {
+        MAGMA_SPLITS.push(damage);
+    }
+    let _ = pumpkin_core::entity::mob::slime::install_magma_split_hook(|entity, damage| {
+        MAGMA_SPLITS
+            .snapshot()
+            .is_some_and(|types| types.contains(&damage))
+            && mobs::registered_native_kind(entity).is_none()
+    });
+}
+
 pub static LIVING_FALLS: abi::LivingFallsV1 = abi::LivingFallsV1 {
     size: size_of::<abi::LivingFallsV1>(),
     register: stage_living_fall,

@@ -275,6 +275,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:secondary_block_use](#secondary-block-use-moddedmcsecondary_block_use-v1) | v1 | `use_at` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
+| [moddedmc:slime_splits](#slime-splits-moddedmcslime_splits-v1) | v1 | `magma_on` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
@@ -2403,6 +2404,14 @@ spawn override. For this callback, `SpawnDefinition.biomes` holds a structure ID
 or tag expression. Within matching pieces, the new entries join the vanilla
 structure pool for that category, or create one if the structure has none.
 Use `StructureMobs::require_natural_spawns` to require the appended callback.
+
+## Slime splits (`moddedmc:slime_splits` v1)
+
+`mobs::require_slime_splits()?.magma_on(registry, damage)` selects magma cube
+offspring when a vanilla slime dies to the specified built-in damage type.
+Use a namespaced id such as `minecraft:hot_floor`. The decision is made at
+the lethal hit and saved through the death animation. Other deaths, modded
+carriers, and slimes too small to split keep their usual behavior.
 
 ## Living falls (`moddedmc:living_falls` v1)
 
