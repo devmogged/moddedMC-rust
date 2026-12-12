@@ -1,0 +1,52 @@
+# Stage the packed abi-native-item-use fixture; use normal player input.
+seed 606
+area -5 145 -5 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 8 156 8 minecraft:air
+cmd fill -5 148 -5 8 148 8 minecraft:smooth_stone
+cmd setblock 0 150 4 minecraft:chest
+client join
+client wait_resource_pack {"required":false}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle 2
+client-step 20 wait_ticks {"ticks":20}
+client hotbar_select {"slot":0}
+# A block interaction with the registered item still opens an ordinary chest.
+client camera {"pos":[0.5,149,1.5],"yaw":0,"pitch":0}
+client look_at {"pos":[0.5,150.5,4.5]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:diamond 0
+expect No items were found
+client close_screen
+# Looking into air reaches the native item hook and consumes one bottle.
+client look_at {"yaw":180,"pitch":-20}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_chunks
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":1}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
+client close_screen
+client assert_no_render_errors
+stop

@@ -296,6 +296,14 @@ pub static MULTI_ENTITY_CAS_V3: abi::MultiEntityCasV3 = abi::MultiEntityCasV3 {
     compare_player_output: crate::player_transactions::compare_player_output,
 };
 
+pub static MULTI_ENTITY_CAS_V4: abi::MultiEntityCasV4 = abi::MultiEntityCasV4 {
+    base: abi::MultiEntityCasV3 {
+        base: multi_entity_cas_v2(size_of::<abi::MultiEntityCasV4>()),
+        compare_player_output: crate::player_transactions::compare_player_output,
+    },
+    compare_player_cells: crate::player_transactions::compare_player_cells,
+};
+
 pub static ADMITTED_CELL_PLACEMENT: abi::AdmittedCellPlacementV1 = abi::AdmittedCellPlacementV1 {
     size: size_of::<abi::AdmittedCellPlacementV1>(),
     place_player: crate::player_transactions::compare_player_admitted_placement,

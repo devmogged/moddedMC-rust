@@ -66,6 +66,7 @@ mod mobs;
 mod native;
 mod native_block_rules;
 mod native_entity;
+mod native_item_use;
 mod native_minecarts;
 mod pack_item_filter;
 mod pack_screen;

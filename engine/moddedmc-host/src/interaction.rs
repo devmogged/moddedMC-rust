@@ -131,6 +131,12 @@ pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
     place: place_hotbar_item,
 };
 
+pub static BLOCK_REPLACEMENT_SELECTION: abi::BlockReplacementSelectionV1 =
+    abi::BlockReplacementSelectionV1 {
+        size: size_of::<abi::BlockReplacementSelectionV1>(),
+        select: select_block_replacement,
+    };
+
 fn timed_use_matches(
     expected: &ItemStack,
     held: &ItemStack,
@@ -163,6 +169,7 @@ pub struct PreActions {
     attack: Option<abi::PreAttackFn>,
     block_attack_start: Option<abi::BlockAttackStartFn>,
     pre_use_ray: Option<abi::PreUseRayFn>,
+    pub(crate) native_item_uses: Vec<(u16, abi::NativeItemUseFn)>,
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
     entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
@@ -810,6 +817,7 @@ fn register_mined_loot(actions: &PreActions) {
 }
 
 pub fn register_pre_actions(actions: &PreActions) {
+    crate::native_item_use::commit(&actions.native_item_uses);
     register_recipe_actions(actions);
     register_mined_loot(actions);
     if let Some(callback) = actions.explosion_resistance
@@ -2498,6 +2506,10 @@ struct ItemPlacementClick {
 }
 
 impl ItemHands {
+    pub const fn held_slot(self) -> usize {
+        self.held.slot
+    }
+
     pub fn active_slot(self, stack: abi::StackRef) -> Option<usize> {
         ptr::eq(self.held.stack, stack.cast::<ItemStack>()).then_some(self.held.slot)
     }
@@ -2602,6 +2614,12 @@ pub fn transaction_item_hands(player: &Player) -> Option<ItemHands> {
         return None;
     }
     Some(hands)
+}
+
+/// Ordinary item use has no clicked-block placement context. Its active hand
+/// must be included in the exact cell transaction, even in creative mode.
+pub fn transaction_ordinary_item_hands(player: &Player) -> Option<ItemHands> {
+    transaction_item_hands(player).filter(|hands| hands.placement_click.is_none())
 }
 
 /// Resolve the exact borrowed stack to a physical slot, never a caller-selected
@@ -3067,6 +3085,151 @@ unsafe extern "C" fn is_block_item(raw: Str) -> bool {
     Item::from_registry_key(id)
         .and_then(|item| Block::from_item_id(item.id))
         .is_some()
+}
+
+/// State selection only: never call the normal placement/placed callbacks
+/// or mutate the source stack. The caller journals its resource accounting.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+unsafe extern "C" fn select_block_replacement(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    selector: abi::Pos,
+    face: u8,
+    hit: abi::Vec3,
+    out_state: *mut u32,
+    entity_sink: abi::Sink,
+    sound_sink: abi::Sink,
+) -> bool {
+    use pumpkin_core::block::{
+        BlockIsReplacing,
+        entities::{create_block_entity_for_state, valid_journaled_vanilla_entity},
+    };
+    use pumpkin_data::block_properties::WaterLikeProperties;
+
+    // SAFETY: the callback lends the player; the other pointers are checked below.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    let Ok(TransactionAccess::Block(hand)) = transaction_hand(player) else {
+        return false;
+    };
+    let HandTarget::Block(clicked, clicked_state) = hand.target else {
+        return false;
+    };
+    let world = player.world();
+    let (Some(face), Some(out_state)) = (
+        BlockDirection::all().get(usize::from(face)).copied(),
+        // SAFETY: the caller lends one output state slot.
+        unsafe { out_state.as_mut() },
+    ) else {
+        return false;
+    };
+    if hand.committed()
+        || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        || !ptr::eq(hand.world, world.as_ref())
+        || !player.may_build()
+        || !player.living_entity.is_alive()
+        || hit.0.iter().any(|v| !v.is_finite())
+        || world
+            .get_block_state_id_if_loaded(&clicked)
+            .map(BlockStateId::as_u32)
+            != Some(clicked_state)
+    {
+        return false;
+    }
+    let held = player.inventory().get_stack_in_hand(hand.hand);
+    if held.is_empty() || !hand.matches(player, hand.slot, &held) {
+        return false;
+    }
+    let Some(block) = Block::from_item_id(held.item.id) else {
+        return false;
+    };
+    let selector = crate::content::block_pos(selector);
+    if (selector != clicked && selector != clicked.offset(face.to_offset()))
+        || !world.is_in_build_limit(clicked)
+        || !world.is_in_build_limit(selector)
+    {
+        return false;
+    }
+    let (Some(existing), Some(server)) = (
+        world.get_block_state_id_if_loaded(&selector),
+        world.server.upgrade(),
+    ) else {
+        return false;
+    };
+    let replacing = if existing.to_block() == block {
+        BlockIsReplacing::Itself(existing)
+    } else if existing.to_block() == &Block::WATER {
+        BlockIsReplacing::Water(WaterLikeProperties::from_state_id(existing).level)
+    } else if selector == clicked {
+        BlockIsReplacing::Other
+    } else {
+        BlockIsReplacing::None
+    };
+    // Native selectors consume a normalized cursor, while some Java callers
+    // supply a synthetic absolute hit far outside the selected cell.
+    let relative = [
+        hit.0[0] - f64::from(selector.0.x),
+        hit.0[1] - f64::from(selector.0.y),
+        hit.0[2] - f64::from(selector.0.z),
+    ]
+    .map(|v| v.clamp(0.0, 1.0) as f32);
+    let packet = SUseItemOn {
+        hand: VarInt(i32::from(hand.hand != Hand::Right)),
+        position: clicked,
+        face: VarInt(i32::from(face.to_index())),
+        cursor_pos: Vector3::new(relative[0], relative[1], relative[2]),
+        inside_block: false,
+        is_against_world_border: false,
+        sequence: VarInt(0),
+    };
+    let state = world.block_registry.on_place(
+        &server,
+        &world,
+        player,
+        block,
+        &selector,
+        face.opposite(),
+        replacing,
+        &packet,
+    );
+    if state.to_state().is_air()
+        || !world.block_registry.can_place_at(
+            None,
+            Some(&world),
+            world.as_ref(),
+            None,
+            state.to_block(),
+            state.to_state(),
+            &clicked,
+            None,
+            None,
+        )
+    {
+        return false;
+    }
+    let entity = if state.to_state().has_block_entity() {
+        let Some(entity) = create_block_entity_for_state(state, clicked) else {
+            return false;
+        };
+        let mut nbt = NbtCompound::new();
+        entity.write_internal(&mut nbt);
+        // Only replayable native images may enter the existing cell journal.
+        if state.is_vanilla() && !valid_journaled_vanilla_entity(state, clicked, &nbt) {
+            return false;
+        }
+        pumpkin_nbt::Nbt::from(nbt).write_canonical().to_vec()
+    } else {
+        Vec::new()
+    };
+    let sound = state.to_state().get_sound_type().place_sound.to_name();
+    *out_state = state.as_u32();
+    // SAFETY: the entity buffer lives through this synchronous call.
+    unsafe { (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity)) };
+    // SAFETY: the sound name outlives the borrowed output sink.
+    unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
+    true
 }
 
 unsafe extern "C" fn place_hotbar_item(

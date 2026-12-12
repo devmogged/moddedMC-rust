@@ -1,0 +1,48 @@
+# Build host-player-transaction and stage its DLL in target/fixtures.
+mods target/fixtures/host_player_transaction_fixture.dll
+start
+cmd difficulty peaceful
+cmd forceload add 3004 3004
+await-cmd 30 ^Test passed$ && execute if loaded 3005 300 3004
+cmd fill 2998 299 2998 3010 299 3010 minecraft:stone
+cmd fill 2998 300 2998 3010 304 3010 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 3002.5 300 3002.5 0 0
+await 15 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with abi_player_tx:cell_probe 2
+bot hotbar 0
+bot use-item main
+await 15 abi staged cells passed=true
+await-cmd 10 ^Test passed$ && execute if block 3005 300 3004 minecraft:glass
+await-cmd 10 ^Test passed$ && execute if block 3003 300 3004 minecraft:air
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd setblock 3005 300 3004 minecraft:air
+cmd item replace entity tester weapon.offhand with abi_player_tx:cell_probe 2
+bot use-item off
+await 15 abi staged cells passed=true
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 10 ^Test passed$ && execute if block 3005 300 3004 minecraft:glass
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+cmd setblock 3005 300 3004 minecraft:air
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with abi_player_tx:cell_probe 2
+bot use-item main
+await 15 abi staged cells passed=true
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 ^Test passed$ && execute if block 3005 300 3004 minecraft:glass
+await-cmd 10 ^Test passed$ && execute if block 3003 300 3004 minecraft:air
+bot quit
+stop
+start
+cmd forceload add 3004 3004
+await-cmd 30 ^Test passed$ && execute if block 3005 300 3004 minecraft:glass
+await-cmd 10 ^Test passed$ && execute if block 3003 300 3004 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 10 following entity data: 1$ && data get entity tester Inventory[{Slot:-106b}].count
+bot quit
+stop
