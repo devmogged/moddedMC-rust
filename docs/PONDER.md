@@ -54,6 +54,7 @@ open it and a schematic, then lists timed steps. Transcribe each step from the r
 | `kinetic_speed` | `from`, `to`, and `rpm` (signed) or `multiply` | `world.setKineticSpeed` / `modifyKineticSpeed` |
 | `text` | `ticks`, `key` or `text`, optional `point` [x,y,z], `place_near`, `color`, `keyframe` | `overlay.showText(...)` |
 | `outline` | `from`, `to` (blocks) or `box` [x1,y1,z1,x2,y2,z2] (exact), `color`, `ticks`, optional `slot` | `overlay.showOutline` / `chaseBoundingBoxOutline` (same `slot` replaces the previous box) |
+| `filter_slot` | `point`, `dir`, `ticks` | `overlay.showFilterSlotInput` with the inset, expansion and fade of the face outline |
 | `controls` | `point`, `pointing`, `ticks`, optional `action` (`left`/`right`/`scroll`), `item`, `sneak` | `overlay.showControls(...)` |
 | `move_section` | `from`, `to`, `offset` [x,y,z], `ticks` | `world.moveSection` |
 | `rotate_section` | `from`, `to`, `degrees` [x,y,z], `ticks`, optional `pivot` [x,y,z] (default: section center) | `world.rotateSection`: additive angle at constant speed about the pivot |
