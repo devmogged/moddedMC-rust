@@ -1,0 +1,9 @@
+{
+  "emptyHandHarvest": false,
+  "regularHoeRadius": 1,
+  "doHarvestingSearch": false,
+  "harvestableBlocks": [
+    "minecraft:wheat[age=7]",
+    "minecraft:cocoa[age=2,facing=south],minecraft:cocoa[age=1,facing=south]"
+  ]
+}
