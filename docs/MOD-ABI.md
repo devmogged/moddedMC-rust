@@ -309,6 +309,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
 | [moddedmc:worldgen_piece_chests](#piece-loot-chests-moddedmcworldgen_piece_chests-v1) | v1 | `register` |
 | [moddedmc:worldgen_procedural_structures](#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1, v2 | `replace_with_block_entity`, `next_i64` |
+| [moddedmc:worldgen_sampling](#generation-sampling-moddedmcworldgen_sampling-v1) | v1 | `create_simplex`, `sample_simplex`, `release_simplex`, `terrain_state` |
 | [moddedmc:worldgen_spring_filters](#spring-filters-moddedmcworldgen_spring_filters-v1) | v1 | `exclude` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
@@ -705,6 +706,23 @@ The query reads immutable registry data and can run on generation threads.
 It never loads chunks or asks a block for an entity-dependent shape. Unknown
 IDs and unloaded sentinels return `None`. The ABI call `read(state, out)` returns
 false without writing on failure. The instrument key lives for the process.
+
+### Generation sampling (`moddedmc:worldgen_sampling` v1)
+
+Call `worldgen_sampling::require()` at startup. Both operations are independent
+of a live world and can run concurrently on generation threads.
+
+- `simplex(seed, first..=last)` creates an immutable legacy octave simplex
+  sampler. The inclusive octave interval must be nonempty and within -16 to
+  16. The SDK owns the handle and calls the allocating host to release it.
+  C callers must release a successful allocation exactly once after all
+  readers finish. Sample with finite X and Y coordinates. Set `use_origin`
+  to include the random per-octave offsets.
+- `terrain_state(state)` returns the default runtime state ID of the same
+  block, air and replaceability checks, solid rendering, occlusion,
+  unbreakability and source water. This works for native and vanilla states.
+  Unknown and unloaded states return `None`. The ABI leaves the output
+  untouched on failure.
 
 ### Generation block entities (`moddedmc:worldgen_block_entities` v1)
 

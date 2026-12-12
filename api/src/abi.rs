@@ -9552,6 +9552,54 @@ pub struct WorldgenBiomesV1 {
         unsafe extern "C" fn(*mut std::ffi::c_void, Pos, *mut WorldgenClimate) -> bool,
 }
 
+/// Immutable noise and terrain queries for drop-in world generators.
+pub const WORLDGEN_SAMPLING: &str = "moddedmc:worldgen_sampling";
+
+/// Registry properties used by terrain generators without borrowing a live world.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TerrainState {
+    /// Runtime ID of this block's default state, including native blocks.
+    pub default_state: u32,
+    pub air: bool,
+    pub replaceable: bool,
+    pub solid_render: bool,
+    pub can_occlude: bool,
+    pub unbreakable: bool,
+    pub water_source: bool,
+}
+
+/// Host-owned noise samplers and thread-safe terrain state queries.
+#[repr(C)]
+pub struct WorldgenSamplingV1 {
+    pub size: usize,
+    /// Create an immutable sampler over an inclusive octave range, or null on invalid bounds.
+    pub create_simplex: unsafe extern "C" fn(seed: i64, first: i32, last: i32) -> *mut c_void,
+    /// The host permits concurrent reads of a live sampler.
+    pub sample_simplex: unsafe extern "C" fn(*const c_void, f64, f64, bool) -> f64,
+    /// Release the host allocation once, after all readers finish.
+    pub release_simplex: unsafe extern "C" fn(*mut c_void),
+    /// Does not write on failure.
+    pub terrain_state: unsafe extern "C" fn(u32, *mut TerrainState) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(WorldgenSamplingV1, create_simplex) == word);
+    assert!(std::mem::offset_of!(WorldgenSamplingV1, sample_simplex) == 2 * word);
+    assert!(std::mem::offset_of!(WorldgenSamplingV1, release_simplex) == 3 * word);
+    assert!(std::mem::offset_of!(WorldgenSamplingV1, terrain_state) == 4 * word);
+    assert!(std::mem::size_of::<WorldgenSamplingV1>() == 5 * word);
+    assert!(std::mem::offset_of!(TerrainState, default_state) == 0);
+    assert!(std::mem::offset_of!(TerrainState, air) == 4);
+    assert!(std::mem::offset_of!(TerrainState, replaceable) == 5);
+    assert!(std::mem::offset_of!(TerrainState, solid_render) == 6);
+    assert!(std::mem::offset_of!(TerrainState, can_occlude) == 7);
+    assert!(std::mem::offset_of!(TerrainState, unbreakable) == 8);
+    assert!(std::mem::offset_of!(TerrainState, water_source) == 9);
+    assert!(std::mem::size_of::<TerrainState>() == 12);
+};
+
 /// Native noise-world decoration, registered before worlds load.
 pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
 
