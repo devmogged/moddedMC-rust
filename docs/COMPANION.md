@@ -128,6 +128,16 @@ linear growth. Fields are `lifetime_floor`, `velocity_jitter`, `launch_speed`
 grows to that size over the first `1/grow_rate` of its lifetime and keeps
 its opacity until expiry. It cannot combine with the other motion modes.
 
+The mutually exclusive particle motion mode `entity_attraction` is available only
+to a local mob emitter. It uses uniform integer `lifetime_variation`, normalized
+jittered launch (`velocity_jitter`, `launch_speed`, `launch_rise`), independent
+size multipliers, early growth (`grow_rate`), uniform RGB and alpha ranges, and
+normal world lighting. The `eye` target is the carrier's eye plus its current
+velocity. `attraction` sets the pull magnitude; `replace_velocity` selects the
+axes to replace instead of add; `drag` applies after movement; `collision`
+controls native collision. Removed or replaced targets no longer attract their
+existing particles. No emissions are scheduled by network packet receipt.
+
 A standalone item layer can use a `moddedmc:biome_palette` tint. Set
 `biome_key` and `rainbow_key` to the custom data field names, `period_ms` to
 1-60000 milliseconds, and `colors` to an ordered list of 1-64 objects with a
@@ -606,7 +616,15 @@ factors from 0 to 16. Each part can have one scale transform per keyframe,
 and a missing scale transform uses `[1, 1, 1]`.
 Optional `scale`, `hidden` part names and `variant_textures` map the
 source renderer's fixed settings and alternate skins. `variant_hidden` maps
-presentation variants to additional hidden part names. `hold_final_poses`
+presentation variants to additional hidden part names. Optional `shadow_radius`
+sets an absolute world-block radius from 0 to 32 before vanilla computes the
+shadow geometry; absence preserves the carrier renderer's normal radius.
+Optional ambient_particles selects a particle profile, size_part, size_offset
+and spread_offset. The current named part's U scale plus size_offset determines
+size; ceil(size) particles spawn uniformly within a cube of width size plus
+spread_offset, centered on the living carrier each local entity tick. Both
+count and width are bounded to 32.
+`hold_final_poses`
 lists animations whose last transform remains active until the pose changes.
 Optional `base_parts` selects which named parts draw their own cubes in the
 base pass (default: all). Up to eight named `materials` specify a declared
