@@ -1,0 +1,40 @@
+# A guess followed by closing before three translations costs only the tablet.
+seed 12345
+area -4 148 -4 4 157 4
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+properties difficulty=peaceful
+start
+cmd fill -3 150 -3 3 154 3 minecraft:air
+cmd fill -3 149 -3 3 149 3 minecraft:smooth_stone
+cmd setblock 0 150 2 alexscaves:spelunkery_table
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":20}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd item replace entity TestClient hotbar.0 with alexscaves:cave_tablet[minecraft:custom_data={CaveBiome:"alexscaves:magnetic_caves"}]
+cmd item replace entity TestClient hotbar.1 with minecraft:paper 3
+client look_at {"pos":[0.5,150.5,2.1]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.TranslationScreen"}
+client-step 8 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client-step 8 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client screenshot {"name":"spelunkery-translation"}
+client screen_click {"dx":-76,"dy":-100}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 8 close_screen
+cmd clear TestClient alexscaves:cave_tablet 0
+expect No items were found
+cmd clear TestClient minecraft:paper 0
+expect Found 3 matching item
+client assert_sound {"id":"alexscaves:spelunkery_table_tablet_insert","since_tick":0}
+client assert_sound {"id":"alexscaves:spelunkery_table_paper_insert","since_tick":0}
+client assert_sound {"id":"alexscaves:spelunkery_table_fail","since_tick":0}
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,6 +1,6 @@
 //! The five furnace slots and the release's default blasting cycle.
 
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::collections::BTreeMap;
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -9,12 +9,13 @@ use moddedmc_api::{
     content::{Content, ContentEvent, LOADED, NativeBlockDrop, World},
     crafting::{self, CookingKind},
     interaction::{BlockUseResult, UseBlock},
-    inventory_menu::{self, Access, ManagedChange, ManagedSlots, MenuKind, Validity},
+    inventory_menu::{self, Access, ManagedChange, ManagedSlots, Validity},
     stacks::{self, StacksExtension},
 };
 use serde::{Deserialize, Serialize};
 
 use super::{COMPONENT, CORE, core_at, states};
+use crate::workstations::MENU;
 
 const INPUT: usize = 0;
 const ROD: usize = 1;
@@ -54,7 +55,6 @@ const ACCESS: [Access; 9] = [
 
 type Stack = BTreeMap<String, Value>;
 type Slots = [Option<Stack>; 5];
-static MENU: OnceLock<MenuKind> = OnceLock::new();
 
 #[derive(Deserialize, Serialize)]
 struct View {
@@ -143,10 +143,6 @@ pub(super) fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
-    let menu = inventory_menu::require_managed()
-        .map_err(missing)?
-        .register(registry, menu_change, |_| {}, valid, accepts, route)?;
-    MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)?;
     block_ticks::require()
         .map_err(missing)?
         .register::<Cooking>(registry, CORE)?;
@@ -183,7 +179,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     })
 }
 
-fn valid(event: Validity<'_>) -> bool {
+pub(crate) fn valid(event: Validity<'_>) -> bool {
     let Ok(view) = fastnbt::from_bytes::<View>(event.context) else {
         return false;
     };
@@ -200,7 +196,7 @@ fn tagged(stack: &[u8], tag: &str) -> bool {
     stacks::require().is_ok_and(|stacks| stacks.in_tag(stack, tag) == Some(true))
 }
 
-fn accepts(_context: &[u8], slot: u8, stack: &[u8]) -> bool {
+pub(crate) fn accepts(_context: &[u8], slot: u8, stack: &[u8]) -> bool {
     match usize::from(slot) {
         INPUT => true,
         ROD => tagged(stack, RODS),
@@ -209,7 +205,7 @@ fn accepts(_context: &[u8], slot: u8, stack: &[u8]) -> bool {
     }
 }
 
-fn route(_context: &[u8], stack: &[u8]) -> u64 {
+pub(crate) fn route(_context: &[u8], stack: &[u8]) -> u64 {
     if tagged(stack, RODS) {
         1 << ROD
     } else if tagged(stack, BARRELS) {
@@ -234,7 +230,7 @@ fn normalize_stack(mut item: Stack) -> Stack {
     item
 }
 
-fn menu_change(mut event: ManagedChange<'_>) {
+pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
     let result = (|| {
         let pos = fastnbt::from_bytes::<View>(event.context).ok()?.at();
         let world = event.change.world;

@@ -14,7 +14,7 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
+class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     private static final Identifier[] ARMOR = {
         Identifier.withDefaultNamespace("container/slot/helmet"),
         Identifier.withDefaultNamespace("container/slot/chestplate"),
@@ -32,6 +32,10 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
     private EditBox textInput;
 
     NativeInventoryScreen(ChestMenu menu, Inventory inventory, Component title, NativeScreens.Message open) {
+        this(menu, inventory, title, open, 0);
+    }
+
+    NativeInventoryScreen(ChestMenu menu, Inventory inventory, Component title, NativeScreens.Message open, long hiddenControls) {
         super(menu, inventory, title, open.layout().width(), open.layout().height());
         layout = open.layout();
         state = open.state();
@@ -49,7 +53,7 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
         for (int i = 0; i < menu.slots.size(); i++) {
             var old = menu.slots.get(i);
             var position = i < count ? positions[i] : null;
-            boolean hidden = i < count && position == null;
+            boolean hidden = i < count && (position == null || (hiddenControls & (1L << i)) != 0);
             int role = position == null ? 0 : position.role();
             if (i < count) roles[i] = role;
             int x = -1000, y = -1000;
@@ -77,6 +81,10 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
             slot.index = old.index;
             menu.slots.set(i, slot);
         }
+    }
+
+    void sendControl(int index) {
+        NativeScreens.click(token, ++sequence, index);
     }
 
     private static boolean readOnly(int role) {
@@ -175,7 +183,7 @@ final class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
                 if (action == ContainerInput.PICKUP && button == 0
                         && (state.disabled() & (1L << index)) == 0
                         && (role == NativeScreens.CURSOR_CONTROL || menu.getCarried().isEmpty())) {
-                    NativeScreens.click(token, ++sequence, index);
+                    sendControl(index);
                 }
                 return;
             }

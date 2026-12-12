@@ -56,6 +56,7 @@ mod tesla_bulb;
 mod toxic_materials;
 mod vessels;
 mod wood_fixtures;
+mod workstations;
 mod worldgen;
 
 use std::sync::OnceLock;
@@ -198,6 +199,7 @@ impl Mod for AlexsCaves {
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
+        workstations::register(registry)?;
         nuclear_furnace::register(content, registry)?;
         nuclear_siren::register()?;
         content.on_comparator_output(
@@ -259,7 +261,9 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
 }
 
 fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
-    nuclear_furnace::use_block(args).unwrap_or_else(|| magnet::use_block(args))
+    discovery::spelunkery::use_block(args)
+        .or_else(|| nuclear_furnace::use_block(args))
+        .unwrap_or_else(|| magnet::use_block(args))
 }
 
 fn place(placement: Placement<'_>) -> Option<u32> {
