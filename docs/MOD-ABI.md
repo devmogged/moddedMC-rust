@@ -4923,6 +4923,13 @@ expires after six ticks without renewal; a neutral input releases it without
 ejecting the passenger. The host borrows both arrays only for the call. No
 input lease is persisted across a restart.
 
+The independent `create:train_relocation` v1 service exposes
+`create_train_relocation::require()?.configure_railways(unlimited_creative)`.
+Steam 'n' Rails registers its server policy once at startup to enable
+nearby-station parking for ordinary trains. The boolean permits Creative
+players to exceed the usual distance from the selected carriage. Survival
+range and destination checks still apply. A second registration returns false.
+
 The appended declare_liquid_fuel entry lets one add-on identify its mounted
 fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
 callback returning running ticks for one measure of a fluid. Create consumes

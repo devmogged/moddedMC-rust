@@ -35,6 +35,7 @@ pub mod create_signal_displays;
 pub mod create_switch_views;
 pub mod create_threshold_observables;
 pub mod create_tracks;
+pub mod create_train_relocation;
 pub mod create_transport;
 pub mod create_value_settings;
 pub mod create_wireless_inputs;
