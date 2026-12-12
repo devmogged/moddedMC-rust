@@ -16,13 +16,13 @@ await 5 abi_workstation alias=false
 bot quit
 botselect tester
 bot inventory-click 0 right
-await 5 abi_workstation remaining=3
+await 5 abi_workstation remaining=3 returned=None
 wait 0.5
 bot expect cursor minecraft:diamond 4
 await 5 expect inventory ok cursor diamond 4
 bot inventory-close
-await 5 abi_workstation remaining=2
-await 5 abi_workstation remaining=1
+await 5 abi_workstation remaining=2 returned=Some\(0\)
+await 5 abi_workstation remaining=1 returned=Some\(2\)
 bot cmd abi_menu_probe_items
 await 5 abi_preimage recovered exact=7 other=0
 cmd clear tester minecraft:paper 0

@@ -228,6 +228,7 @@ fn check_preimage(mut change: Change<'_>) {
 
 fn managed_changed(change: ManagedChange<'_>) {
     if change.change.inventory == 12 {
+        let returned = inventory_menu::require_return_slot().unwrap().slot(&change);
         let mut change = change.change;
         let mut record = std::collections::HashMap::new();
         for (slot, bytes) in change.slots().enumerate() {
@@ -242,7 +243,10 @@ fn managed_changed(change: ManagedChange<'_>) {
             *WORK_KEY.get().unwrap(),
             &fastnbt::to_bytes(&record).unwrap(),
         ) {
-            moddedmc_api::info(&format!("abi_workstation remaining={}", record.len()));
+            moddedmc_api::info(&format!(
+                "abi_workstation remaining={} returned={returned:?}",
+                record.len()
+            ));
         }
     } else if change.change.inventory == 11 {
         check_wide(change.change);

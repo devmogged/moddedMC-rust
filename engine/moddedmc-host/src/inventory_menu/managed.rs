@@ -452,7 +452,7 @@ fn open_impl(
         &rule,
         route,
         &limits,
-        Arc::new(move |player, transfer, wide, converted| {
+        Arc::new(move |player, transfer, wide, operation| {
             persist_managed(
                 kind,
                 callback,
@@ -461,7 +461,7 @@ fn open_impl(
                 player,
                 transfer,
                 wide,
-                converted,
+                operation,
             )
         }),
         Arc::new(move |sync_id, counts| {
@@ -849,8 +849,12 @@ fn persist_managed(
     player: &dyn InventoryPlayer,
     transfer: &super::MenuTransfer<'_>,
     wide: Option<(&[WideStack], &[WideStack])>,
-    converted: Option<usize>,
+    operation: screen::Operation,
 ) -> bool {
+    let (converted, return_slot) = match operation {
+        screen::Operation::Edit { converted } => (converted, None),
+        screen::Operation::Return(slot) => (None, Some(slot)),
+    };
     let Some(player) = player.as_any().downcast_ref::<Player>() else {
         return false;
     };
@@ -896,6 +900,7 @@ fn persist_managed(
         .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
         .collect();
     let mut transaction = Transaction::new(raw_world, kind.owner)
+        .with_return_slot(return_slot)
         .with_before_slots(before)
         .with_checkpoint(checkpoint, player.requires_durable_menu_checkpoint());
     let change = abi::InventoryMenuManagedChange {

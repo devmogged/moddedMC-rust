@@ -9068,6 +9068,23 @@ const _: () = {
     assert!(std::mem::size_of::<InventoryMenuReturnV1>() == 2 * word);
 };
 
+pub const INVENTORY_MENU_RETURN_SLOT: &str = "moddedmc:inventory_menu_return_slot";
+
+/// Identify a close-time return inside a live managed change callback.
+#[repr(C)]
+pub struct InventoryMenuReturnSlotV1 {
+    pub size: usize,
+    /// The zero-based slot being returned, or -1 for any other change.
+    pub slot: unsafe extern "C" fn(*mut c_void) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(InventoryMenuReturnSlotV1, size) == 0);
+    assert!(std::mem::offset_of!(InventoryMenuReturnSlotV1, slot) == word);
+    assert!(size_of::<InventoryMenuReturnSlotV1>() == 2 * word);
+};
+
 pub const INVENTORY_MENU_RECOVERY: &str = "moddedmc:inventory_menu_recovery";
 
 /// Opt-in recovery of saved counts after a logical slot capacity reduction.
