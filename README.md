@@ -130,7 +130,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
-| [moddedmc:ground_item_cells](docs/MOD-ABI.md#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1 | `compare` |
+| [moddedmc:ground_item_cells](docs/MOD-ABI.md#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1, v2 | `compare_contact` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | [moddedmc:guarded_item_debit](docs/MOD-ABI.md#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1 | `compare` |
 | [moddedmc:hotbar_placement](docs/MOD-ABI.md#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |

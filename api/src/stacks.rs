@@ -249,11 +249,20 @@ pub struct JournaledGroundCustody(&'static abi::JournaledGroundTakeV1Custody);
 pub struct JournaledGroundItemCustody(&'static abi::JournaledGroundTakeV1ItemCustody);
 
 #[derive(Clone, Copy)]
-pub struct GroundItemCells(&'static abi::GroundItemCellsV1);
+pub struct GroundItemCells(abi::GroundItemCellsFn);
 
 pub fn require_ground_item_cells() -> Result<GroundItemCells, InterfaceUnavailable> {
     // SAFETY: this is the complete v1 table.
-    unsafe { require_interface(abi::GROUND_ITEM_CELLS, 1) }.map(GroundItemCells)
+    let table: &abi::GroundItemCellsV1 = unsafe { require_interface(abi::GROUND_ITEM_CELLS, 1) }?;
+    Ok(GroundItemCells(table.compare))
+}
+
+/// Only for a machine that has established physical contact with the item.
+/// Remote pickup must use `require_ground_item_cells`.
+pub fn require_ground_item_contact() -> Result<GroundItemCells, InterfaceUnavailable> {
+    // SAFETY: v2 appends the contact callback after the v1 prefix.
+    let table: &abi::GroundItemCellsV2 = unsafe { require_interface(abi::GROUND_ITEM_CELLS, 2) }?;
+    Ok(GroundItemCells(table.compare_contact))
 }
 
 impl GroundItemCells {
@@ -276,7 +285,7 @@ impl GroundItemCells {
         };
         // SAFETY: the entity, cell descriptors and their bytes live through this call.
         unsafe {
-            (self.0.compare)(
+            (self.0)(
                 world.raw(),
                 entity.raw(),
                 edits.as_ptr(),

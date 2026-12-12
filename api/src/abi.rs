@@ -4191,11 +4191,33 @@ pub struct GroundItemCellsV1 {
     ) -> bool,
 }
 
+pub type GroundItemCellsFn = unsafe extern "C" fn(
+    world: WorldRef,
+    entity: EntityRef,
+    cells: *const ContentEntityEdit,
+    cell_count: usize,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool;
+
+/// Physical contact may also collect items with the never-pickup sentinel.
+#[repr(C)]
+pub struct GroundItemCellsV2 {
+    pub base: GroundItemCellsV1,
+    pub compare_contact: GroundItemCellsFn,
+}
+
 const _: () = {
     let word = std::mem::size_of::<usize>();
     assert!(std::mem::offset_of!(GroundItemCellsV1, size) == 0);
     assert!(std::mem::offset_of!(GroundItemCellsV1, compare) == word);
     assert!(std::mem::size_of::<GroundItemCellsV1>() == 2 * word);
+    assert!(std::mem::offset_of!(GroundItemCellsV2, base) == 0);
+    assert!(std::mem::offset_of!(GroundItemCellsV2, compare_contact) == 2 * word);
+    assert!(std::mem::size_of::<GroundItemCellsV2>() == 3 * word);
 };
 
 /// Longest saved stack the host accepts.
