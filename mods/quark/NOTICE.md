@@ -1,7 +1,8 @@
 # Attribution and adaptation notice
 
-This crate is a native Rust adaptation of Quark 1.21.1 release `4.1-489` by Vazkii and the Quark
-contributors. The source release is available at
+This crate is a native Rust adaptation of Quark 1.21.1 by Vazkii and the Quark
+contributors. The Monster Box behavior and spawn table use [4.1-490](https://modrinth.com/mod/quark/version/EAcIW3dC).
+Earlier ports use 4.1-489, available at
 https://github.com/VazkiiMods/Quark/tree/release-4.1-489%2B1.21.1 and the original project at
 https://github.com/VazkiiMods/Quark.
 

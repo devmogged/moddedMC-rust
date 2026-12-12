@@ -9,12 +9,11 @@ use moddedmc_api::{
 };
 
 use crate::{
-    IDENTITY, grate::ID as GRATE, gravisand::ID as GRAVISAND, module_enabled, rope::ID as ROPE,
-    trough::ID as TROUGH,
+    IDENTITY, grate::ID as GRATE, gravisand::ID as GRAVISAND, module_enabled,
+    monster_box::ID as MONSTER_BOX, rope::ID as ROPE, trough::ID as TROUGH,
 };
 
 const WATCHER: &str = "quark:ender_watcher";
-const MONSTER_BOX: &str = "quark:monster_box";
 const TROUGH_OUTLINE: [CollisionBox; 1] = [shape([0, 0, 0], [16, 8, 16])];
 
 const ANIMAL_BARRIER: CollisionBox = shape([0, 0, 0], [16, 24, 16]);
@@ -304,15 +303,19 @@ pub(crate) fn register(
                     content.set_collision_envelope(reg, &selector, &ANIMAL_BARRIER)?;
                 }
             }
-            MONSTER_BOX => physics.set_state_predicates(
-                reg,
-                id,
-                StatePredicates {
-                    solid_render: Some(false),
-                    can_occlude: Some(false),
-                    ..StatePredicates::default()
-                },
-            )?,
+            MONSTER_BOX => {
+                let cube = [shape([0, 0, 0], [16, 16, 16])];
+                content.set_state_shapes(reg, id, &cube, &cube, None)?;
+                physics.set_state_predicates(
+                    reg,
+                    id,
+                    StatePredicates {
+                        solid_render: Some(false),
+                        can_occlude: Some(false),
+                        ..StatePredicates::default()
+                    },
+                )?;
+            }
             _ => (),
         }
     }

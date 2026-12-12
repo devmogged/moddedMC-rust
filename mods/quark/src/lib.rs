@@ -1,4 +1,4 @@
-//! Native port of Quark 4.1-489.
+//! Native port of Quark 4.1-490.
 //!
 //! The original block and item models remain in the local Quark jar. The data files under
 //! `resources/data` are copied from that release; the
@@ -51,6 +51,7 @@ mod map_washing;
 mod metal_buttons;
 mod mixed_exclusion;
 mod mob_catalogue;
+mod monster_box;
 mod obsidian_plate;
 mod oddities;
 mod paper_decor;
@@ -538,6 +539,7 @@ impl Mod for Quark {
         chorus_behavior::require(content)?;
         chorus_generation::require()?;
         spiral_spires::require()?;
+        monster_box::require(content)?;
         wood_signs::require(content)?;
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
@@ -733,6 +735,9 @@ impl Mod for Quark {
         oddities::tiny_potato::register_item_input(registry)?;
         ender_watcher::register(registry)?;
         let mut active_blocks = Vec::new();
+        if monster_box::active() {
+            active_blocks.push(monster_box::ID);
+        }
         if trough::active() {
             active_blocks.push(trough::ID);
         }
@@ -747,7 +752,9 @@ impl Mod for Quark {
                 registry,
                 &active_blocks,
                 |world, time, pos, state, incarnation| {
-                    if trough::is_trough(state) {
+                    if monster_box::is_box(state) {
+                        monster_box::tick(world, pos, state, incarnation);
+                    } else if trough::is_trough(state) {
                         trough::tick(world, time, pos, state, incarnation);
                     } else if bottled_cloud::is_cloud(state) {
                         bottled_cloud::tick(world, pos, state, incarnation);
@@ -769,6 +776,7 @@ impl Mod for Quark {
             })?;
         chorus_generation::register(registry)?;
         spiral_spires::register(registry)?;
+        monster_box::register(registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
         content.on_neighbor_shape(registry, |args| {
@@ -805,6 +813,7 @@ impl Mod for Quark {
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         let tick: content::Tick = |world, tick, events| {
+            monster_box::forget_removed(world, events);
             campfire_flight::tick(world);
             wood_signs::tick(world, events);
             oddities::tiny_potato::tick(world, tick, events);
@@ -827,6 +836,15 @@ impl Mod for Quark {
         renewable_spore_blossoms::register(registry)?;
         endermosh::register(registry)?;
         ambient_discs::register(registry)?;
+        if ambient_discs::drop_enabled() || monster_box::extra_loot() {
+            moddedmc_api::living_death::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .subscribe(registry, |death| {
+                    let mut drops = ambient_discs::disc_drop(&death);
+                    drops.extend(monster_box::drops(&death));
+                    drops
+                })?;
+        }
         abacus::register(registry)?;
         moddedmc_api::interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
