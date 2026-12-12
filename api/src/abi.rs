@@ -5702,6 +5702,7 @@ pub struct AdmittedCellPlacement {
     pub collision_mask: u8,
 }
 
+/// Place selected cells under collision, border and permission checks.
 #[repr(C)]
 pub struct AdmittedCellPlacementV1 {
     pub size: usize,
