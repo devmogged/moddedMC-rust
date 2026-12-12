@@ -9610,7 +9610,9 @@ const _: () = {
     let base = size_of::<WorldgenProceduralStructuresV1BiomeSections>();
     let word = size_of::<usize>();
     assert!(std::mem::offset_of!(WorldgenProceduralStructuresV2, base) == 0);
-    assert!(std::mem::offset_of!(WorldgenProceduralStructuresV2, replace_with_block_entity) == base);
+    assert!(
+        std::mem::offset_of!(WorldgenProceduralStructuresV2, replace_with_block_entity) == base
+    );
     assert!(std::mem::offset_of!(WorldgenProceduralStructuresV2, next_i64) == base + word);
     assert!(size_of::<WorldgenProceduralStructuresV2>() == base + 2 * word);
 };
