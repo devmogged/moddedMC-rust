@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     sync::{
         Arc, LazyLock, Mutex, Weak,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -23,6 +23,7 @@ const CHANNEL: &str = "moddedmc:remote_view";
 const INPUT_TIMEOUT: Duration = Duration::from_secs(2);
 static NEXT_GENERATION: AtomicU32 = AtomicU32::new(1);
 static LEASES: LazyLock<Mutex<HashMap<Uuid, Lease>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_LEASES: AtomicBool = AtomicBool::new(false);
 
 struct Lease {
     player: Weak<Player>,
@@ -111,7 +112,11 @@ unsafe extern "C" fn begin(pilot: EntityRef, target: EntityRef) -> bool {
         received_at: Instant::now(),
         input: None,
     };
-    crate::lock(&LEASES).insert(uuid, lease);
+    {
+        let mut leases = crate::lock(&LEASES);
+        leases.insert(uuid, lease);
+        HAS_LEASES.store(true, Ordering::Release);
+    }
     send(player, generation, target.entity_id);
     true
 }
@@ -168,8 +173,12 @@ unsafe extern "C" fn end(pilot: EntityRef, target: EntityRef) -> bool {
 }
 
 pub fn tick() {
+    if !HAS_LEASES.load(Ordering::Acquire) {
+        return;
+    }
     let mut leases = crate::lock(&LEASES);
     if leases.is_empty() {
+        HAS_LEASES.store(false, Ordering::Release);
         return;
     }
     let now = Instant::now();
@@ -185,6 +194,9 @@ pub fn tick() {
             false
         }
     });
+    if leases.is_empty() {
+        HAS_LEASES.store(false, Ordering::Release);
+    }
     drop(leases);
     for (player, generation) in expired {
         send(&player, generation, -1);

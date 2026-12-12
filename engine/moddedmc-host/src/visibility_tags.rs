@@ -1,7 +1,10 @@
 //! Effective item tag membership for viewer-local display gates.
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
-    sync::{Arc, LazyLock, Mutex, OnceLock},
+    sync::{
+        Arc, LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use pumpkin_core::{
@@ -20,6 +23,7 @@ const VERSION: u8 = 1;
 const MAX_PACKET: usize = 1_048_576;
 static TAGS: OnceLock<BTreeSet<String>> = OnceLock::new();
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Default::default);
+static HAS_CLIENTS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct State {
@@ -96,7 +100,7 @@ fn broadcast(server: &Server, clients: &HashSet<uuid::Uuid>, packet: &[u8]) {
 }
 
 pub fn project(server: &Server) {
-    if !enabled() {
+    if !enabled() || !HAS_CLIENTS.load(Ordering::Acquire) {
         return;
     }
     let update = {
@@ -127,6 +131,7 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Request {
                 if !state.clients.insert(event.player.gameprofile.id) {
                     return;
                 }
+                HAS_CLIENTS.store(true, Ordering::Release);
                 let changed = refresh(server, &mut state);
                 (changed, state.clients.clone(), state.packet.clone())
             };
@@ -150,9 +155,11 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
         event: &'a mut PlayerLeaveEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            crate::lock(&STATE)
-                .clients
-                .remove(&event.player.gameprofile.id);
+            let mut state = crate::lock(&STATE);
+            state.clients.remove(&event.player.gameprofile.id);
+            if state.clients.is_empty() {
+                HAS_CLIENTS.store(false, Ordering::Release);
+            }
         })
     }
 }
