@@ -1,0 +1,8 @@
+{
+  "type": "abi_worldgen:cache",
+  "biomes": "abi_worldgen:marker_biome",
+  "step": "underground_structures",
+  "start_height": { "absolute": 0 },
+  "use_expansion_hack": false,
+  "spawn_overrides": {}
+}

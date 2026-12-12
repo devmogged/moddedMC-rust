@@ -11,6 +11,7 @@ pub struct Structures(&'static abi::WorldgenProceduralStructuresV1);
 static TABLE: OnceLock<&'static abi::WorldgenProceduralStructuresV1> = OnceLock::new();
 static BIOME_SECTIONS: OnceLock<&'static abi::WorldgenProceduralStructuresV1BiomeSections> =
     OnceLock::new();
+static ENTITIES: OnceLock<&'static abi::WorldgenProceduralStructuresV2> = OnceLock::new();
 static START: OnceLock<FindStart> = OnceLock::new();
 static PLACE: OnceLock<PlacePiece> = OnceLock::new();
 
@@ -32,6 +33,18 @@ impl Structures {
             )
         }?;
         BIOME_SECTIONS.get_or_init(|| table);
+        Ok(())
+    }
+
+    pub fn require_block_entities(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: v2 extends the full biome-section table with two piece operations.
+        let table = unsafe {
+            require_interface::<abi::WorldgenProceduralStructuresV2>(
+                abi::WORLDGEN_PROCEDURAL_STRUCTURES,
+                2,
+            )
+        }?;
+        ENTITIES.get_or_init(|| table);
         Ok(())
     }
 
@@ -114,6 +127,13 @@ pub struct Start<'a> {
 }
 
 impl Start<'_> {
+    /// Sample the generation ocean floor at absolute block coordinates.
+    pub fn ocean_floor(&mut self, x: i32, z: i32) -> Option<i32> {
+        // SAFETY: the start context is live during discovery.
+        let y = unsafe { (self.table.start_ocean_floor)(self.raw, x, z) };
+        (y != i32::MIN).then_some(y)
+    }
+
     /// Query a noise biome at quart coordinates.
     pub fn biome(&mut self, quart: Pos) -> Option<&str> {
         // SAFETY: the opaque borrow stays valid throughout start discovery.
@@ -167,6 +187,29 @@ impl Piece<'_> {
     pub fn replace(&mut self, pos: Pos, expected: u32, next: u32) -> bool {
         // SAFETY: the opaque borrow stays valid throughout piece placement.
         unsafe { (self.table.replace)(self.raw, pos, expected, next) }
+    }
+
+    /// Place one fresh entity from a Java NBT compound with a named root.
+    pub fn replace_with_block_entity(
+        &mut self,
+        pos: Pos,
+        expected: u32,
+        next: u32,
+        payload: &[u8],
+    ) -> bool {
+        let Some(table) = ENTITIES.get() else {
+            return false;
+        };
+        // SAFETY: the piece and payload remain live until the host returns.
+        unsafe {
+            (table.replace_with_block_entity)(self.raw, pos, expected, next, abi::Str::new(payload))
+        }
+    }
+
+    pub fn next_i64(&mut self) -> Option<i64> {
+        let table = ENTITIES.get()?;
+        // SAFETY: only the synchronous piece callback owns this stream.
+        Some(unsafe { (table.next_i64)(self.raw) })
     }
 
     pub fn has_fluid(&self, pos: Pos) -> bool {

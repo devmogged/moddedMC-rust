@@ -297,7 +297,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
 | [moddedmc:worldgen_piece_chests](#piece-loot-chests-moddedmcworldgen_piece_chests-v1) | v1 | `register` |
-| [moddedmc:worldgen_procedural_structures](#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1 | `register`, `start_biome`, `start_ocean_floor`, `start_next_int`, `add_piece`, `read`, `replace`, `has_fluid`, `next_int` |
+| [moddedmc:worldgen_procedural_structures](#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1, v2 | `replace_with_block_entity`, `next_i64` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
 | `moddedmc:worldgen_structures` | v1 | `structures`, `placements`, `spread_candidate`, `ring_chunks`, `structure_start` |
@@ -5019,6 +5019,13 @@ generation random stream. Callbacks are synchronous and may run concurrently.
 The engine reconstructs procedural pieces from the seed and generator when
 needed. SDK: `worldgen_procedural_structures::require()`.
 
+Version 2 adds `replace_with_block_entity` and `next_i64` for the placement
+callback. Call `Structures::require_block_entities()` at startup. Supply one
+Java NBT compound with a named root (at most 64 KiB). The host checks the
+expected state, rejects occupied or pending entities and derives the entity ID
+and position from the replacement block and target cell. The signed 64-bit
+draw uses the piece random stream, including for container loot seeds.
+
 ### Create ladders (`create:ladders` v1)
 
 Tag add-on metal ladder blocks `create:metal_ladders`. Forward normal item use
@@ -8263,6 +8270,13 @@ the piece and the chunk under generation. It also receives the supplied
 generation random stream. Callbacks are synchronous and may run concurrently.
 The engine reconstructs procedural pieces from the seed and generator when
 needed. SDK: `worldgen_procedural_structures::require()`.
+
+Version 2 adds `replace_with_block_entity` and `next_i64` for the placement
+callback. Call `Structures::require_block_entities()` at startup. Supply one
+Java NBT compound with a named root (at most 64 KiB). The host checks the
+expected state, rejects occupied or pending entities and derives the entity ID
+and position from the replacement block and target cell. The signed 64-bit
+draw uses the piece random stream, including for container loot seeds.
 
 ### Create ladders (`create:ladders` v1)
 
