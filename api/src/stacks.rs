@@ -249,6 +249,49 @@ pub struct JournaledGroundCustody(&'static abi::JournaledGroundTakeV1Custody);
 pub struct JournaledGroundItemCustody(&'static abi::JournaledGroundTakeV1ItemCustody);
 
 #[derive(Clone, Copy)]
+pub struct GroundItemCells(&'static abi::GroundItemCellsV1);
+
+pub fn require_ground_item_cells() -> Result<GroundItemCells, InterfaceUnavailable> {
+    // SAFETY: this is the complete v1 table.
+    unsafe { require_interface(abi::GROUND_ITEM_CELLS, 1) }.map(GroundItemCells)
+}
+
+impl GroundItemCells {
+    /// Commit one ground item debit with an archive and all participating block entities.
+    /// Unchanged participants guard the decision. The caller owns item accounting.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare(
+        self,
+        world: World<'_>,
+        entity: Entity<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        key: crate::saved_data::Key,
+        stack: &[u8],
+        count: u32,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> bool {
+        let Some(edits) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        // SAFETY: the entity, cell descriptors and their bytes live through this call.
+        unsafe {
+            (self.0.compare)(
+                world.raw(),
+                entity.raw(),
+                edits.as_ptr(),
+                edits.len(),
+                key.0,
+                abi::Str::new(stack),
+                count,
+                abi::Str::new(expected),
+                abi::Str::new(replacement),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct JournaledGroundPlaced(&'static abi::JournaledGroundTakeV1Placed);
 
 pub fn require_journaled_ground_placed() -> Result<JournaledGroundPlaced, InterfaceUnavailable> {

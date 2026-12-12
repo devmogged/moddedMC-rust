@@ -746,6 +746,8 @@ pub fn with_mixed_content(
 
 #[derive(Clone, Copy)]
 pub enum MixedDestination<'a> {
+    /// An independent debit and archive edit can commit with only read-only cell guards.
+    GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
 }
@@ -806,7 +808,7 @@ pub fn with_fenced_content(
     })
 }
 
-fn with_fenced_destination(
+pub fn with_fenced_destination(
     world: &World,
     gate: &tokio::sync::MutexGuard<'_, ()>,
     native_positions: &[BlockPos],
@@ -825,7 +827,9 @@ fn with_fenced_destination(
     }
     let dimension = crate::menu_checkpoint::dimension_key(world)?;
     let (entities, plan) = match destination {
-        MixedDestination::Entities(cells) => (cells, &[][..]),
+        MixedDestination::Entities(cells) | MixedDestination::GuardedEntities(cells) => {
+            (cells, &[][..])
+        }
         MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
     };
     let mut edits = if entities.is_empty() {
@@ -846,7 +850,8 @@ fn with_fenced_destination(
         })
         .collect::<Vec<_>>();
     if append_placement(&dimension, &mut cells, &mut edits, plan).is_err()
-        || edits.is_empty()
+        || (edits.is_empty()
+            && !matches!(destination, MixedDestination::GuardedEntities(cells) if !cells.is_empty()))
         || plan
             .iter()
             .any(|cell| native_positions.contains(&cell.position))

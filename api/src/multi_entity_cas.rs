@@ -318,7 +318,9 @@ impl MultiEntityArchiveCas {
     }
 }
 
-fn encode_participants(participants: &[Participant<'_>]) -> Option<Vec<abi::ContentEntityEdit>> {
+pub(crate) fn encode_participants(
+    participants: &[Participant<'_>],
+) -> Option<Vec<abi::ContentEntityEdit>> {
     if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants.len()) {
         return None;
     }
