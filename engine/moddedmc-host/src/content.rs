@@ -9801,6 +9801,62 @@ fn overlay_display(
     display
 }
 
+/// Supply the baked item projection when the pack cannot draw a state on a stock block display.
+pub fn moving_block_overlay(
+    world: &Arc<World>,
+    pos: BlockPos,
+    state: BlockStateId,
+) -> Option<Arc<ItemDisplayEntity>> {
+    let entry = content::state(state.as_u32())?;
+    let model = RUNTIME.get()?.overlays.get(&state.as_u32())?;
+    let (id, orientation, rescaled, fixed, selector, tint) = if let Some(body) = &model.body {
+        (
+            &body.id,
+            body.orientation,
+            body.rescaled,
+            false,
+            None,
+            false,
+        )
+    } else if model.static_display {
+        (
+            &model.id,
+            model.orientation,
+            model.rescaled,
+            model.fixed_context,
+            model.selector,
+            model.position_tint,
+        )
+    } else {
+        return None;
+    };
+    if entry.block_display_carrier.is_some() && !rescaled {
+        return None;
+    }
+    let item = overlay_display(
+        world,
+        pos,
+        id,
+        orientation,
+        true,
+        OverlayItemTransform::from_model(rescaled, fixed),
+        selector,
+        tint,
+    );
+    let mut stack = item.get_item();
+    let mut custom = stack
+        .get_data_component::<CustomDataImpl>()
+        .map_or_else(NbtCompound::new, |data| data.data.clone());
+    custom.child_tags.remove("moddedmc:display_light_exterior");
+    custom.put_bool("moddedmc:block_display_origin", true);
+    stack.set_data_component(CustomDataImpl::new(custom));
+    item.set_item(stack);
+    // The owner's interpolated translation can put the model anywhere relative to its anchor.
+    item.display.set_display_width(0.0);
+    item.display.set_display_height(0.0);
+    Some(item)
+}
+
 fn spawn_overlay(
     world: &Arc<World>,
     pos: BlockPos,
