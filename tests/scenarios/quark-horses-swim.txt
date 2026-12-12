@@ -1,0 +1,34 @@
+# Quark 4.1-490 HorsesSwimModule. Isolate vertical displacement from swimming AI and gravity.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd gamemode creative tester
+cmd tp tester 3008.5 302 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd fill 3000 301 3000 3015 305 3015 minecraft:water
+cmd fill 3000 301 3009 3006 301 3015 minecraft:stone
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:horse 3003.5 302 3003.5 {NoAI:1b,NoGravity:1b,Tags:["deep"],Passengers:[{id:"minecraft:chicken",NoAI:1b}]}
+cmd summon minecraft:donkey 3007.5 302 3003.5 {NoAI:1b,NoGravity:1b,Tags:["donkey"],Passengers:[{id:"minecraft:chicken",NoAI:1b}]}
+cmd summon minecraft:horse 3011.5 302 3003.5 {NoAI:1b,NoGravity:1b,Tags:["alone"]}
+cmd summon minecraft:horse 3003.5 302 3011.5 {NoAI:1b,NoGravity:1b,Tags:["shallow"],Passengers:[{id:"minecraft:chicken",NoAI:1b}]}
+cmd summon minecraft:horse 3011.5 302 3011.5 {NoAI:1b,NoGravity:1b,Tags:["ceiling"],Passengers:[{id:"minecraft:chicken",NoAI:1b}]}
+cmd fill 3010 304 3010 3012 304 3012 minecraft:stone
+cmd tick step 11
+wait 2
+# Fluid contact can start on the first or second tick. Ten more ticks lift the rider another block.
+await-cmd 5 entity data: 303\.[01]000[0-9]*d$ && data get entity @e[tag=deep,limit=1] Pos[1]
+await-cmd 5 entity data: 303\.[01]000[0-9]*d$ && data get entity @e[tag=donkey,limit=1] Pos[1]
+await-cmd 5 entity data: 302d$ && data get entity @e[tag=alone,limit=1] Pos[1]
+await-cmd 5 entity data: 302d$ && data get entity @e[tag=shallow,limit=1] Pos[1]
+await-cmd 5 entity data: 302\.39999[0-9]*d$ && data get entity @e[tag=ceiling,limit=1] Pos[1]
+cmd tick step 10
+await-cmd 5 entity data: 304\.[01]000[0-9]*d$ && data get entity @e[tag=deep,limit=1] Pos[1]
+bot quit
+stop

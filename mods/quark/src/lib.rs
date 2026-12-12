@@ -432,6 +432,9 @@ impl Mod for Quark {
         {
             moddedmc_api::mobs::require_mob_death_rules()?;
         }
+        if module_enabled("horses-swim.json") {
+            moddedmc_api::mobs::require_equine_swimming()?;
+        }
         safer_creatures::require()?;
         slabs_to_blocks::require()?;
         mixed_exclusion::require()?;
@@ -561,6 +564,11 @@ impl Mod for Quark {
             moddedmc_api::mobs::require_mob_death_rules()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
                 .guaranteed_villager_infection(registry);
+        }
+        if module_enabled("horses-swim.json") {
+            moddedmc_api::mobs::require_equine_swimming()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .set_lift(registry, 0.1)?;
         }
         safer_creatures::register(registry)?;
         slabs_to_blocks::register(registry)?;

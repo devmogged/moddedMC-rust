@@ -1,0 +1,26 @@
+# A mounted horse rises in deep water. A nearby empty horse stays put.
+seed 1512
+area -8 145 -8 8 163 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 158 7 minecraft:air
+cmd fill -7 148 -7 7 148 7 minecraft:stone
+cmd fill -5 149 0 5 153 6 minecraft:water
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-3.5],"yaw":0,"pitch":-10}
+client wait_chunks
+cmd summon minecraft:horse -1.5 150 2.5 {NoAI:1b,NoGravity:1b,UUID:[I;0,0,0,1512],Tags:["mounted"],Passengers:[{id:"minecraft:chicken",NoAI:1b}]}
+cmd summon minecraft:horse 2.5 150 2.5 {NoAI:1b,NoGravity:1b,UUID:[I;0,0,0,1513],Tags:["alone"]}
+client-step 15 wait_ticks {"ticks":15}
+cmd data get entity @e[tag=mounted,limit=1] Pos[1]
+expect entity data: 151\.[0-9]+d$
+cmd data get entity @e[tag=alone,limit=1] Pos[1]
+expect entity data: 150d$
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005e8","expected":{"pickable":true}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-0000000005e9","expected":{"pickable":true}}
+client assert_no_render_errors
+stop
