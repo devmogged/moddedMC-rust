@@ -1,0 +1,36 @@
+# A frozen shutdown can save the old transmission after an adjacent block changed.
+mods target/mods/create.mmc
+start
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1026 150 1026
+cmd fill 1024 149 1024 1038 149 1030 minecraft:stone
+cmd fill 1024 150 1024 1038 152 1030 minecraft:air
+cmd setblock 1026 150 1026 create:redstone_link[facing=up,receiver=false]
+cmd setblock 1029 150 1026 create:redstone_link[facing=up,receiver=false]
+cmd setblock 1034 150 1026 create:redstone_link[facing=up,receiver=true]
+cmd setblock 1035 150 1026 minecraft:redstone_lamp
+cmd setblock 1026 150 1027 minecraft:redstone_block
+cmd setblock 1029 150 1027 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1035 150 1026 minecraft:redstone_lamp[lit=true]
+cmd tick freeze
+cmd setblock 1026 150 1027 minecraft:air
+cmd setblock 1029 150 1027 minecraft:air
+await-cmd 5 following block data: 15$ && data get block 1026 150 1026 Transmit
+await-cmd 5 following block data: 15$ && data get block 1029 150 1026 Transmit
+stop
+
+start
+await-cmd 30 Test passed && execute if loaded 1026 150 1026
+await-cmd 8 following block data: 0$ && data get block 1026 150 1026 Transmit
+await-cmd 8 following block data: 0$ && data get block 1029 150 1026 Transmit
+await-cmd 8 Test passed && execute if block 1026 150 1026 create:redstone_link[powered=false] if block 1029 150 1026 create:redstone_link[powered=false] if block 1034 150 1026 create:redstone_link[powered=false] if block 1035 150 1026 minecraft:redstone_lamp[lit=false]
+cmd tick freeze
+cmd setblock 1026 150 1027 minecraft:redstone_block
+await-cmd 5 following block data: 0$ && data get block 1026 150 1026 Transmit
+stop
+
+start
+await-cmd 30 following block data: 15$ && data get block 1026 150 1026 Transmit
+await-cmd 8 Test passed && execute if block 1026 150 1026 create:redstone_link[powered=true] if block 1034 150 1026 create:redstone_link[powered=true] if block 1035 150 1026 minecraft:redstone_lamp[lit=true]
+reject (?i)panicked|failed to register
+stop

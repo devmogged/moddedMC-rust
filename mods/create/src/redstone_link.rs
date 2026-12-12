@@ -505,12 +505,25 @@ fn update_transmitted(
     pos: Pos,
     state: LinkState,
 ) {
-    if state.receiver {
-        return;
+    if let Some(power) = sample_transmission(world, states, pos, state)
+        && links
+            .get(&pos)
+            .is_some_and(|link| link.data.transmit != power)
+    {
+        transmit(world, links, pos, power);
     }
-    let Some(panel_power) = crate::logistics_factory::support_power(world, pos) else {
-        return;
-    };
+}
+
+fn sample_transmission(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    state: LinkState,
+) -> Option<i32> {
+    if state.receiver {
+        return None;
+    }
+    let panel_power = crate::logistics_factory::support_power(world, pos)?;
     let power = input_power(world, pos, state).max(panel_power);
     if state.powered != (power > 0) {
         write(
@@ -524,12 +537,7 @@ fn update_transmitted(
             content::UPDATE_CLIENTS,
         );
     }
-    if links
-        .get(&pos)
-        .is_some_and(|link| link.data.transmit != power)
-    {
-        transmit(world, links, pos, power);
-    }
+    Some(power)
 }
 
 /// `RedstoneLinkBlockEntity.transmit`.
@@ -586,16 +594,13 @@ pub(crate) fn event(
                         .then(|| u8::try_from(link.data.receive).ok())
                         .flatten(),
                 );
-                let key = link.key.clone();
-                // `LinkBehaviour.initialize` joins the network.
-                update_network(world, links, pos, &key);
-                if moved
-                    || event.reason == content::STATE_CHANGED
-                        && !states.links.contains_key(&event.previous)
-                {
-                    // `onPlace`.
-                    update_transmitted(world, states, links, pos, state);
+                // A save can land between a source change and the queued neighbor
+                // tick. Sample before joining so receivers never see that stale pulse.
+                if let Some(power) = sample_transmission(world, states, pos, state) {
+                    link.data.transmit = power;
                 }
+                let key = link.key.clone();
+                update_network(world, links, pos, &key);
             }
             if event.reason == content::NEIGHBOR_CHANGED {
                 neighbor_changed(world, states, links, pos, state);
