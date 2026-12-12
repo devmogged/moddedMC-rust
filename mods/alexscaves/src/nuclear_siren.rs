@@ -13,20 +13,27 @@ use moddedmc_api::{
 };
 
 pub(crate) const ID: &str = "alexscaves:nuclear_siren";
+const IDLE_MODEL: &str = "alexscaves:moddedmc/parts/nuclear_siren_idle";
 const SOUND_MODEL: &str = "alexscaves:moddedmc/parts/nuclear_siren_loop";
 const FADE_TICKS: u64 = 20;
 
 struct Emitter {
     id: i32,
+    powered: bool,
     full_volume_at: Option<u64>,
 }
 
 type DimensionEmitters = HashMap<&'static str, HashMap<Pos, Emitter>>;
 static EMITTERS: LazyLock<Mutex<DimensionEmitters>> = LazyLock::new(Mutex::default);
 static DISPLAYS: OnceLock<Displays> = OnceLock::new();
-static MARKERS: OnceLock<[Vec<u8>; 2]> = OnceLock::new();
+struct Markers {
+    idle: Vec<u8>,
+    starting: Vec<u8>,
+    active: Vec<u8>,
+}
+static MARKERS: OnceLock<Markers> = OnceLock::new();
 
-static POWERED_STATES: OnceLock<[Option<u32>; 2]> = OnceLock::new();
+static STATES: OnceLock<[[Option<u32>; 2]; 2]> = OnceLock::new();
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_comparator_output()?;
@@ -39,19 +46,23 @@ pub(crate) fn register(
     content: Content,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let marker = |full_volume| {
+    let marker = |model: &str, full_volume| {
         fastnbt::to_bytes(&fastnbt::nbt!({
             "id": "minecraft:paper",
             "count": 1i32,
             "components": {
-                "minecraft:item_model": SOUND_MODEL,
+                "minecraft:item_model": model,
                 "minecraft:custom_data": {"moddedmc:loop_full_volume": full_volume}
             }
         }))
         .map_err(|_| RegistrationError::InvalidDefinition)
     };
     MARKERS
-        .set([marker(0i8)?, marker(1i8)?])
+        .set(Markers {
+            idle: marker(IDLE_MODEL, 0i8)?,
+            starting: marker(SOUND_MODEL, 0i8)?,
+            active: marker(SOUND_MODEL, 1i8)?,
+        })
         .map_err(|_| RegistrationError::InvalidDefinition)?;
     for powered in [false, true] {
         for wet in [false, true] {
@@ -65,15 +76,19 @@ pub(crate) fn register(
     Ok(())
 }
 
-fn is_powered(state: u32) -> bool {
-    let Some(content) = crate::CONTENT.get() else {
-        return false;
-    };
-    POWERED_STATES
-        .get_or_init(|| {
-            [false, true].map(|wet| content.state(&format!("{ID}[powered=true,waterlogged={wet}]")))
+fn power(state: u32) -> Option<bool> {
+    let content = crate::CONTENT.get()?;
+    let states = STATES.get_or_init(|| {
+        [false, true].map(|powered| {
+            [false, true]
+                .map(|wet| content.state(&format!("{ID}[powered={powered},waterlogged={wet}]")))
         })
-        .contains(&Some(state))
+    });
+    if states[1].contains(&Some(state)) {
+        Some(true)
+    } else {
+        states[0].contains(&Some(state)).then_some(false)
+    }
 }
 
 pub(crate) fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
@@ -85,37 +100,58 @@ pub(crate) fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let mut by_dimension = EMITTERS.lock().unwrap_or_else(PoisonError::into_inner);
     let emitters = by_dimension.entry(dimension).or_default();
     for event in events {
-        let powered = is_powered(event.state);
-        let was_powered = is_powered(event.previous);
+        let powered = power(event.state);
         let unloaded = event.reason == content::UNLOADED;
-        if !unloaded && was_powered != powered {
-            world.update_comparator_output(event.position);
+        let pos = event.position;
+        if !unloaded && (power(event.previous) == Some(true)) != (powered == Some(true)) {
+            world.update_comparator_output(pos);
         }
-        if unloaded || !powered {
-            if let Some(emitter) = emitters.remove(&event.position) {
+        let Some(powered) = powered.filter(|_| !unloaded) else {
+            if let Some(emitter) = emitters.remove(&pos) {
                 displays.remove(world, emitter.id);
             }
-        } else if let std::collections::hash_map::Entry::Vacant(entry) =
-            emitters.entry(event.position)
-        {
-            let pos = event.position;
-            let loaded_powered = event.reason == content::LOADED;
-            if let Some(id) = displays.spawn_item(
-                world,
-                &markers[usize::from(loaded_powered)],
-                &ItemDisplay {
-                    position: [pos.x, pos.y, pos.z].map(|value| f64::from(value) + 0.5),
-                    rotation: [0.0, 0.0, 0.0, 1.0],
-                    scale: 1.0,
-                    context: 0,
-                    interpolation: 0,
-                },
-            ) {
-                entry.insert(Emitter {
-                    id,
-                    full_volume_at: (!loaded_powered).then(|| tick.saturating_add(FADE_TICKS)),
-                });
+            continue;
+        };
+        // The client block entity ages while silent. Keep its clock through power changes.
+        let starting = powered && event.reason != content::LOADED;
+        let marker = if !powered {
+            &markers.idle
+        } else if starting {
+            &markers.starting
+        } else {
+            &markers.active
+        };
+        let full_volume_at = starting.then(|| tick.saturating_add(FADE_TICKS));
+        if let Some(emitter) = emitters.get_mut(&pos) {
+            if emitter.powered == powered {
+                continue;
             }
+            if displays.set_item(world, emitter.id, marker) {
+                emitter.powered = powered;
+                emitter.full_volume_at = full_volume_at;
+                continue;
+            }
+            emitters.remove(&pos);
+        }
+        if let Some(id) = displays.spawn_item(
+            world,
+            marker,
+            &ItemDisplay {
+                position: [pos.x, pos.y, pos.z].map(|value| f64::from(value) + 0.5),
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                scale: 1.0,
+                context: 0,
+                interpolation: 0,
+            },
+        ) {
+            emitters.insert(
+                pos,
+                Emitter {
+                    id,
+                    powered,
+                    full_volume_at,
+                },
+            );
         }
     }
     emitters.retain(|_, emitter| {
@@ -124,7 +160,7 @@ pub(crate) fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             .is_some_and(|deadline| tick >= deadline)
         {
             emitter.full_volume_at = None;
-            return displays.set_item(world, emitter.id, &markers[1]);
+            return displays.set_item(world, emitter.id, &markers.active);
         }
         true
     });
