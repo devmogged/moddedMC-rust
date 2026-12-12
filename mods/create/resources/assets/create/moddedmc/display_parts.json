@@ -1,4 +1,6 @@
 {
+  "track_signal/on": "create:block/track_signal/indicator_on",
+  "track_signal/off": "create:block/track_signal/indicator_off",
   "nixie/body": "moddedmc:block/empty",
   "nixie/signal_panel": "create:block/track_signal/panel",
   "nixie/signal_red_x": "moddedmc:block/empty",

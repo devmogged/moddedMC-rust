@@ -4328,6 +4328,12 @@ conductor tag allows the model to apply through one intervening block. The
 stock keeper hat keeps priority beside a Stock Ticker. Create maintains the
 display as burners, supported blocks and loaded chunks change.
 
+An item display can restrict its visibility to a repeating interval by setting
+`moddedmc:display_tick_window` in custom data to an NBT int array
+`[period, start, end]`. The start is inclusive and the end exclusive. The clock
+is shared by all displays in a client session and stops while paused. Invalid
+intervals leave normal visibility unchanged.
+
 Display-only add-ons can ship `assets/<namespace>/moddedmc/display_parts.json`
 without registering a block or item in that namespace. Central Kitchen
 references the chef hat models from the pinned 2.6.2b jar. Provide that jar
@@ -4936,6 +4942,13 @@ schedule, and translates inputs to its own manual train driver. The lease
 expires after six ticks without renewal; a neutral input releases it without
 ejecting the passenger. The host borrows both arrays only for the call. No
 input lease is persisted across a restart.
+
+The independent `create:train_relocation` v1 service exposes
+`create_train_relocation::require()?.configure_railways(unlimited_creative)`.
+Steam 'n' Rails registers its server policy once at startup to enable
+nearby-station parking for ordinary trains. The boolean permits Creative
+players to exceed the usual distance from the selected carriage. Survival
+range and destination checks still apply. A second registration returns false.
 
 The appended declare_liquid_fuel entry lets one add-on identify its mounted
 fuel tank family, measure in mB, empty-fuel speed policy, and a synchronous
