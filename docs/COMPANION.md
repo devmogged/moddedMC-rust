@@ -41,6 +41,9 @@ Mods can declare PNG paths and localization keys in
 `assets/<namespace>/moddedmc/local_client_assets.json`. The `textures` and
 `translations` arrays accept up to 2048 textures and 256 translation keys.
 Texture paths start with `textures/` and are relative to the mod namespace.
+For localized word puzzles, `word_lists` accepts up to 256 explicit namespace-relative
+`.txt` paths such as `words/en_us/treasure.txt`. Each file must be UTF-8 and at most
+64 KiB. The host skips missing or invalid files so the screen can fall back to another locale.
 Translation keys use the `<kind>.<namespace>.<name>` or
 `<namespace>.<name>` form. Optional `atlas_sprites` maps a supported atlas
 name (`blocks`, `chests`, `shulker_boxes`, `decorated_pot`, or `gui`)
