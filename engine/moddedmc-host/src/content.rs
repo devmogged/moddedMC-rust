@@ -12228,6 +12228,14 @@ unsafe extern "C" fn entity_type_id(raw: abi::EntityRef) -> Str {
 }
 
 unsafe extern "C" fn entity_registry_id(raw: abi::EntityRef) -> Str {
+    // SAFETY: the entity is borrowed for this call.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return Str::EMPTY;
+    };
+    Str::new(carrier_registry_id(base).as_bytes())
+}
+
+pub fn carrier_registry_id(base: &dyn EntityBase) -> &'static str {
     use pumpkin_data::entity::EntityType;
     use std::sync::LazyLock;
     static VANILLA_IDS: LazyLock<Vec<String>> = LazyLock::new(|| {
@@ -12243,20 +12251,15 @@ unsafe extern "C" fn entity_registry_id(raw: abi::EntityRef) -> Str {
         }
         ids
     });
-    // SAFETY: the entity is borrowed for this call.
-    let Some(base) = (unsafe { entity(raw) }) else {
-        return Str::EMPTY;
-    };
     let kind = base.get_entity().entity_type;
-    let name = if kind.resource_name.contains(':') {
+    if kind.resource_name.contains(':') {
         kind.resource_name
     } else {
         VANILLA_IDS
             .get(usize::from(kind.id))
             .filter(|key| !key.is_empty())
             .map_or(kind.resource_name, String::as_str)
-    };
-    Str::new(name.as_bytes())
+    }
 }
 
 unsafe extern "C" fn entity_is_arthropod(raw: abi::EntityRef) -> i32 {

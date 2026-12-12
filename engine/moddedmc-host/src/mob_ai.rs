@@ -436,6 +436,57 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     target_predicates,
 };
 
+pub static LIVING_FALLS: abi::LivingFallsV1 = abi::LivingFallsV1 {
+    size: size_of::<abi::LivingFallsV1>(),
+    register: stage_living_fall,
+};
+
+static FALL_CALLBACKS: native::HookList<abi::LivingFallFn> = native::HookList::new();
+
+unsafe extern "C" fn stage_living_fall(reg: Reg, callback: abi::LivingFallFn) -> i32 {
+    // SAFETY: the registration belongs to this mod's register call.
+    let slot = &mut unsafe { native::staging(reg) }.living_fall;
+    if slot.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(callback);
+    code::OK
+}
+
+pub fn register_living_fall(callback: Option<abi::LivingFallFn>) {
+    if let Some(callback) = callback {
+        FALL_CALLBACKS.push(callback);
+        let _ = pumpkin_core::entity::living::install_living_fall_hook(living_fall);
+    }
+}
+
+fn living_fall(base: &dyn EntityBase, distance: f64) -> f64 {
+    let Some(callbacks) = FALL_CALLBACKS.snapshot() else {
+        return distance;
+    };
+    let entity = base.get_entity();
+    let kind =
+        mobs::registered_kind(base).unwrap_or_else(|| crate::content::carrier_registry_id(base));
+    let velocity = entity.velocity.load();
+    let mut fall = abi::LivingFall {
+        distance,
+        velocity_y: velocity.y,
+    };
+    for callback in callbacks.iter() {
+        // SAFETY: the id is borrowed synchronously and the fall state is passed by value.
+        let next = unsafe { callback(abi::Str::new(kind.as_bytes()), fall) };
+        if next.distance.is_finite() && next.distance >= 0.0 && next.velocity_y.is_finite() {
+            fall = next;
+        }
+    }
+    if fall.velocity_y.to_bits() != velocity.y.to_bits() {
+        entity
+            .velocity
+            .store(Vector3::new(velocity.x, fall.velocity_y, velocity.z));
+    }
+    fall.distance
+}
+
 pub static TARGET_VETO: abi::MobTargetVetoV1 = abi::MobTargetVetoV1 {
     size: size_of::<abi::MobTargetVetoV1>(),
     register: stage_target_veto,
