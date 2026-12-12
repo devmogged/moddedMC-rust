@@ -4151,6 +4151,7 @@ pub struct JournaledGroundTakeV1Placed {
 
 pub const GROUND_ITEM_CELLS: &str = "moddedmc:ground_item_cells";
 
+/// Journal an item pickup with a saved archive and a loaded group of cells.
 #[repr(C)]
 pub struct GroundItemCellsV1 {
     pub size: usize,
