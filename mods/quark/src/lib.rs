@@ -56,6 +56,7 @@ mod potted_plants;
 mod rainbow_lamps;
 mod redstone_randomizer;
 mod renewable_spore_blossoms;
+mod safer_creatures;
 mod simple_harvest;
 mod slabs_to_blocks;
 mod spawner_replacer;
@@ -423,6 +424,7 @@ impl Mod for Quark {
             moddedmc_api::mobs::require_dragon_fight_drops()?;
             moddedmc_api::crafting::require()?.require_native_exact_remainders()?;
         }
+        safer_creatures::require()?;
         slabs_to_blocks::require()?;
         mixed_exclusion::require()?;
         spawner_replacer::require()?;
@@ -537,6 +539,7 @@ impl Mod for Quark {
         variant_furnaces::register(content, physics, registry)?;
         anvil_tweaks::register(registry)?;
         environmental_rules::register(registry)?;
+        safer_creatures::register(registry)?;
         slabs_to_blocks::register(registry)?;
         mixed_exclusion::register(registry)?;
         spawner_replacer::register(registry)?;

@@ -1,0 +1,26 @@
+# Quark 4.1-490 SaferCreaturesModule. Compare real impacts on stone.
+mods target/mods/quark.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd tp tester 3008.5 301 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3000 300 3000 if loaded 3015 310 3015
+cmd fill 3000 300 3000 3015 300 3015 minecraft:stone
+cmd tick freeze
+await 10 The game is frozen
+cmd summon minecraft:rabbit 3003.5 306.5 3004.5 {PersistenceRequired:1b,Health:3.0f,Tags:["short_fall"]}
+cmd summon minecraft:rabbit 3006.5 310.5 3004.5 {PersistenceRequired:1b,Health:3.0f,Tags:["long_fall"]}
+cmd summon minecraft:pig 3009.5 309.5 3004.5 {PersistenceRequired:1b,Health:10.0f,Tags:["control"]}
+cmd summon minecraft:slime 3012.5 309.5 3004.5 {PersistenceRequired:1b,Size:3,Tags:["slime_fall"]}
+cmd data merge entity @e[tag=slime_fall,limit=1] {Health:16.0f}
+cmd tick step 19
+wait 2
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=short_fall,nbt={Health:3.0f}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=long_fall,nbt={Health:3.0f}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=control,nbt={Health:6.0f}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=slime_fall,nbt={Health:16.0f}]
+bot quit
+stop
