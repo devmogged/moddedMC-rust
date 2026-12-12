@@ -130,7 +130,7 @@ pub fn load_all(
     let mut completed = HashSet::new();
     let mut seen = HashSet::new();
     let cache = dir.join(".cache");
-    let mut package_keys = package_keys(&pending);
+    let mut prepared_packages = prepare_packages(&pending, &cache);
     while !pending.is_empty() {
         let Some(index) = crate::load_order::next_ready(&pending, &completed) else {
             for candidate in pending {
@@ -146,10 +146,9 @@ pub fn load_all(
         let path = &candidate.path;
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         let extracted = match ext {
-            "mmc" => package_keys
+            "mmc" => prepared_packages
                 .remove(path)
-                .unwrap_or_else(|| Err("package was not hashed".to_owned()))
-                .and_then(|key| extract(path, &cache, &key)),
+                .unwrap_or_else(|| Err("package was not prepared".to_owned())),
             "jar" => convert(path, &cache).map(|lib| (lib, None)),
             e if e == EXT => Ok((path.clone(), None)),
             _ => continue,
@@ -214,22 +213,41 @@ fn stem(path: &Path) -> String {
         .map_or_else(|| "mod".into(), |s| s.to_string_lossy().into_owned())
 }
 
-/// Extracts this platform's library and the `data/` and `assets/` folders from a `.mmc` file,
-/// once per file content. Returns the library and the folder holding the other two.
-/// Hashing every package is most of a warm start's extraction time, so it runs in parallel.
-fn package_keys(
+/// Hashes and extracts all `.mmc` archives in parallel before dependency-ordered loading.
+/// On warm boots (cache hit), only the parallel file hash runs; on cold boots, archives extract
+/// concurrently across mods instead of serially.
+fn prepare_packages(
     pending: &[crate::load_order::Candidate],
-) -> HashMap<PathBuf, Result<String, String>> {
+    cache: &Path,
+) -> HashMap<PathBuf, Result<(PathBuf, Option<PathBuf>), String>> {
+    if pending
+        .iter()
+        .any(|c| c.path.extension().is_some_and(|ext| ext == "mmc"))
+    {
+        let _ = fs::create_dir_all(cache);
+    }
     pending
         .par_iter()
         .filter(|candidate| candidate.path.extension().is_some_and(|ext| ext == "mmc"))
         .map(|candidate| {
-            let key = hash_file(&candidate.path)
-                .map(|digest| package_key(&candidate.path, &digest))
-                .map_err(|e| e.to_string());
-            (candidate.path.clone(), key)
+            (
+                candidate.path.clone(),
+                extract_package(&candidate.path, cache),
+            )
         })
         .collect()
+}
+
+fn extract_package(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let key = hash_file(path)
+        .map(|digest| package_key(path, &digest))
+        .map_err(|e| e.to_string())?;
+    let out = cache.join(format!("{key}.{EXT}"));
+    let pack = cache.join(&key);
+    if out.exists() && pack.join(EXTRACTED).exists() {
+        return Ok((out, Some(pack)));
+    }
+    extract(path, cache)
 }
 
 fn package_key(path: &Path, digest: &[u8]) -> String {
@@ -250,12 +268,7 @@ fn hash_file(path: &Path) -> std::io::Result<sha2::digest::Output<Sha256>> {
     }
 }
 
-fn extract(path: &Path, cache: &Path, key: &str) -> Result<(PathBuf, Option<PathBuf>), String> {
-    let out = cache.join(format!("{key}.{EXT}"));
-    let pack = cache.join(key);
-    if out.exists() && pack.join(EXTRACTED).exists() {
-        return Ok((out, Some(pack)));
-    }
+fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>), String> {
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     // The file may have changed since it was hashed; name the extraction after what is read now.
     let key = package_key(path, &Sha256::digest(&bytes));
