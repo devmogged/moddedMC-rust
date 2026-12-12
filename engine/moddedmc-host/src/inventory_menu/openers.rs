@@ -61,10 +61,13 @@ impl Viewers {
 
     fn notify(&mut self, anchor: Anchor, world: Weak<World>) {
         self.changed.insert((anchor.world, anchor.pos), world);
+        HAS_CHANGED_VIEWERS.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
 static VIEWERS: LazyLock<Mutex<Viewers>> = LazyLock::new(Mutex::default);
+static HAS_CHANGED_VIEWERS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 pub(super) struct Viewer {
     anchor: Anchor,
@@ -134,6 +137,9 @@ pub(super) unsafe extern "C" fn count(raw: WorldRef, pos: Pos) -> u32 {
 }
 
 pub fn tick() {
+    if !HAS_CHANGED_VIEWERS.swap(false, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
     // Menu drops can run under a screen lock. Publish redstone updates from the game tick.
     let changed = std::mem::take(&mut lock(&VIEWERS).changed);
     for ((_, pos), world) in changed {

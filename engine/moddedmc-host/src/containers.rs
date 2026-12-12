@@ -1105,6 +1105,7 @@ unsafe extern "C" fn furnace_heat(
 // The retained inventory is the original block entity, not a position that
 // might now refer to another chest.
 static CHEST_VIEWERS: Mutex<Vec<(Arc<dyn Inventory>, u16)>> = Mutex::new(Vec::new());
+static HAS_CHEST_VIEWERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 // Resolve only loaded, reciprocal native chest halves, in vanilla RIGHT/LEFT order.
 fn chest_positions(world: &World, pos: BlockPos) -> Option<Vec<BlockPos>> {
@@ -1161,6 +1162,7 @@ unsafe extern "C" fn open_chest_for(raw: WorldRef, position: Pos, ticks: u16) ->
         return false;
     };
     let mut viewers = crate::lock(&CHEST_VIEWERS);
+    HAS_CHEST_VIEWERS.store(true, std::sync::atomic::Ordering::Release);
     let new_count = inventories
         .iter()
         .filter(|inventory| {
@@ -1187,7 +1189,11 @@ unsafe extern "C" fn open_chest_for(raw: WorldRef, position: Pos, ticks: u16) ->
 }
 
 pub fn tick_chest_viewers() {
-    crate::lock(&CHEST_VIEWERS).retain_mut(|(inventory, remaining)| {
+    if !HAS_CHEST_VIEWERS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
+    let mut viewers = crate::lock(&CHEST_VIEWERS);
+    viewers.retain_mut(|(inventory, remaining)| {
         *remaining = remaining.saturating_sub(1);
         if *remaining == 0 {
             inventory.on_close();
@@ -1196,6 +1202,9 @@ pub fn tick_chest_viewers() {
             true
         }
     });
+    if viewers.is_empty() {
+        HAS_CHEST_VIEWERS.store(false, std::sync::atomic::Ordering::Release);
+    }
 }
 
 pub static CONTAINERS: abi::ContainersV1 = abi::ContainersV1 {

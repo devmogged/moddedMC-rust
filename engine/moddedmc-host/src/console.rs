@@ -6,6 +6,8 @@
 
 use std::{fmt::Write as _, sync::Arc};
 
+static HAS_CONSOLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 use pumpkin_core::{
     block::entities::create_block_entity_for_state,
     command::{
@@ -48,6 +50,7 @@ struct Reload;
 impl CommandExecutor for Reload {
     fn execute(&self, context: &CommandContext) -> CommandExecutorResult {
         lock(&HOST.console).push(Request::Reload);
+        HAS_CONSOLE.store(true, std::sync::atomic::Ordering::Release);
         context
             .source
             .send_feedback(TextComponent::text("Mod configuration reload queued"), true);
@@ -78,6 +81,7 @@ impl EventRwHandler<ServerCommandEvent> for ConsoleHandler {
             event.set_cancelled(true);
             if let Some(request) = parse(args) {
                 lock(&HOST.console).push(request);
+                HAS_CONSOLE.store(true, std::sync::atomic::Ordering::Release);
             } else {
                 tracing::warn!(
                     "usage: moddedmc reload | moddedmc place <block-id> <count> <x> <y> <z> | moddedmc dump <block-id> [limit]"
@@ -113,6 +117,9 @@ fn parse(args: &str) -> Option<Request> {
 }
 
 pub fn run_queued(server: &Arc<Server>) {
+    if !HAS_CONSOLE.swap(false, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
     let requests = std::mem::take(&mut *lock(&HOST.console));
     if requests.is_empty() {
         return;

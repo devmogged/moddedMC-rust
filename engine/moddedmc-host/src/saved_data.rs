@@ -36,6 +36,7 @@ use uuid::Uuid;
 
 const CHECKPOINT_PREFIX: &str = "@menu/";
 const DROP_PREFIX: &str = "@drop/";
+static HAS_PENDING_DROPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 const TRANSFER_PREFIX: &str = "@transfer/";
 
 const MAX_TOTAL_BYTES: usize = 64 << 20;
@@ -630,7 +631,15 @@ fn load(path: &Path) -> Loaded {
 }
 
 fn get_or_load<'a>(all: &'a mut HashMap<PathBuf, Loaded>, path: &Path) -> &'a mut Loaded {
-    all.entry(path.to_owned()).or_insert_with(|| load(path))
+    all.entry(path.to_owned()).or_insert_with(|| {
+        let loaded = load(path);
+        if let Loaded::Ready(save) = &loaded
+            && save.values.keys().any(|key| key.starts_with(DROP_PREFIX))
+        {
+            HAS_PENDING_DROPS.store(true, std::sync::atomic::Ordering::Release);
+        }
+        loaded
+    })
 }
 
 unsafe extern "C" fn read(raw: WorldRef, handle: u64, out: Sink) -> bool {
@@ -1297,6 +1306,10 @@ fn pending_drops(
 /// Publish only decisions whose player/participant checkpoint has already
 /// been acknowledged. Never hold archive locks while awaiting world I/O.
 pub async fn publish_drops(server: &pumpkin_core::server::Server) {
+    if !HAS_PENDING_DROPS.swap(false, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    let mut any_remaining = false;
     for world in server.worlds.load_full().iter() {
         let Some(dimension) = menu_checkpoint::dimension_key(world) else {
             continue;
@@ -1309,6 +1322,9 @@ pub async fn publish_drops(server: &pumpkin_core::server::Server) {
             };
             pending_drops(&save.values, &dimension)
         };
+        if !pending.is_empty() || !batches.is_empty() {
+            any_remaining = true;
+        }
         for (key, bytes, drop) in pending {
             crash_at("host_before_drop_entity_persist");
             world
@@ -1325,6 +1341,9 @@ pub async fn publish_drops(server: &pumpkin_core::server::Server) {
                 .publish_durable_entities(&records, || acknowledge_drops(&path, entries))
                 .await;
         }
+    }
+    if any_remaining {
+        HAS_PENDING_DROPS.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -1352,6 +1371,9 @@ fn replace_values(save: &mut Save, path: &Path, values: HashMap<String, Vec<u8>>
     if let Err(error) = persist(path, &values) {
         tracing::error!("moddedmc: cannot commit {}: {error}", path.display());
         return false;
+    }
+    if values.keys().any(|key| key.starts_with(DROP_PREFIX)) {
+        HAS_PENDING_DROPS.store(true, std::sync::atomic::Ordering::Release);
     }
     save.values = values;
     save.dirty = false;
