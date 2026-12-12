@@ -64,6 +64,7 @@ mod safer_creatures;
 mod simple_harvest;
 mod slabs_to_blocks;
 mod spawner_replacer;
+mod spiral_spires;
 mod stone_palette;
 mod thatch_landing;
 mod trowel;
@@ -505,6 +506,7 @@ impl Mod for Quark {
         ancient_sapling_loot::require()?;
         chorus_behavior::require(content)?;
         chorus_generation::require()?;
+        spiral_spires::require()?;
         wood_signs::require(content)?;
         cut_vine::require(content)?;
         redstone_randomizer::require(content)?;
@@ -713,6 +715,7 @@ impl Mod for Quark {
                 chorus_behavior::entity_inside(world, pos, state, actor);
             })?;
         chorus_generation::register(registry)?;
+        spiral_spires::register(registry)?;
         iron_rod::register(content, physics, registry)?;
         hedges::register(content, physics, registry)?;
         content.on_neighbor_shape(registry, |args| {

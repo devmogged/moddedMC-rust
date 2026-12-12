@@ -112,7 +112,23 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     )
 }
 
-fn sources(source: Source) -> Vec<Pos> {
+pub(crate) fn chunk_seeds(world_seed: i64, salt: i64) -> impl Fn(i32, i32) -> i64 {
+    let mut world_random = JavaRandom::new(world_seed);
+    let x_seed = world_random.next_long();
+    let z_seed = world_random.next_long();
+    move |x, z| {
+        x_seed
+            .wrapping_mul(i64::from(x))
+            .wrapping_add(z_seed.wrapping_mul(i64::from(z)))
+            ^ world_seed
+            ^ salt
+    }
+}
+
+pub(crate) fn sources(source: Source) -> Vec<Pos> {
+    if source.tag == crate::spiral_spires::TAG && !crate::spiral_spires::candidate(source) {
+        return Vec::new();
+    }
     vec![Pos {
         x: source.chunk_x * 16 + 8,
         y: source.bottom_y,
@@ -120,7 +136,10 @@ fn sources(source: Source) -> Vec<Pos> {
     }]
 }
 
-fn generate(region: &mut Region<'_>, placement: Placement) {
+pub(crate) fn generate(region: &mut Region<'_>, placement: Placement) {
+    if placement.source.tag == crate::spiral_spires::TAG {
+        return crate::spiral_spires::generate(region, placement);
+    }
     let src = placement.source;
     // Zeta shares one random stream among all sources that decorate the target chunk.
     if (src.chunk_x, src.chunk_z) != (placement.chunk_x, placement.chunk_z) {
@@ -139,17 +158,7 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
     };
     let air =
         ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"].map(|id| content.state(id));
-    let world_seed = src.world_seed as i64;
-    let mut world_random = JavaRandom::new(world_seed);
-    let x_seed = world_random.next_long();
-    let z_seed = world_random.next_long();
-    let chunk_seed = |x, z| {
-        x_seed
-            .wrapping_mul(i64::from(x))
-            .wrapping_add(z_seed.wrapping_mul(i64::from(z)))
-            ^ world_seed
-            ^ SEED_XOR
-    };
+    let chunk_seed = chunk_seeds(src.world_seed as i64, SEED_XOR);
     let mut random = JavaRandom::new(chunk_seed(src.chunk_x, src.chunk_z));
     let chunk_radius = i32::from(host.config.radius.div_ceil(CHUNK_WIDTH));
     for x in src.chunk_x - chunk_radius..=src.chunk_x + chunk_radius {
@@ -242,7 +251,11 @@ impl JavaRandom {
         self.next(24) as f32 / (1u32 << 24) as f32
     }
 
-    fn next_double(&mut self) -> f64 {
+    pub(crate) fn next_boolean(&mut self) -> bool {
+        self.next(1) != 0
+    }
+
+    pub(crate) fn next_double(&mut self) -> f64 {
         let bits = (u64::from(self.next(26)) << 27) | u64::from(self.next(27));
         bits as f64 / (1u64 << 53) as f64
     }
