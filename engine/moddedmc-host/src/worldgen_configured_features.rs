@@ -74,7 +74,7 @@ unsafe extern "C" fn exclude_spring(reg: Reg, tag: Str, requires_block_below: bo
     }
     // SAFETY: the tag and staging registration are live for this synchronous call.
     let (staging, tag) = unsafe { (crate::native::staging(reg), tag.str()) };
-    if !crate::valid_id(tag) {
+    if !crate::valid_resource_id(tag) {
         return code::INVALID_DEFINITION;
     }
     staging
