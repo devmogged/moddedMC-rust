@@ -1,4 +1,4 @@
-# Quark 4.1-489 Abacus: release crafting, persistent binding and exact stack isolation.
+# Quark 4.1-490 Abacus: release crafting, persistent binding and exact stack isolation.
 mods target/mods/quark.mmc
 start
 botstart tester
@@ -86,6 +86,11 @@ await-cmd 5 7$ && data get entity tester Inventory[{Slot:0b}].components."minecr
 await-cmd 5 8$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
 cmd clear tester quark:abacus 0
 await 5 Found 2 matching item
+# The inclusive count reaches the cap at a Manhattan distance of 47.
+cmd item replace entity tester hotbar.0 with quark:abacus[minecraft:custom_data={"quark:bounds_pos":[I;983,105,1027]}]
+wait 0.5
+bot use 1030 105 1027 up
+await 5 Abacus: 48\+ blocks
 bot quit
 stop
 reject (?i)panicked|trapped|failed to register|carrier slots exhausted|some content pack assets are missing|\[bot\] error
