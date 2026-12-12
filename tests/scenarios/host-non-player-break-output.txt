@@ -1,0 +1,76 @@
+# Build tests/fixtures/host-non-player-break-output and stage its DLL.
+mods target/fixtures/host_non_player_break_output_fixture.dll
+start
+cmd forceload add 0 0 31 15
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8 if loaded 24 151 8
+cmd fill 13 150 7 17 152 9 minecraft:stone
+cmd setblock 14 151 8 abi_scopedbreak:lower
+cmd setblock 16 151 8 abi_scopedbreak:upper[waterlogged=true]
+await-cmd 5 ^Test passed$ && execute if block 14 151 8 abi_scopedbreak:lower if block 16 151 8 abi_scopedbreak:upper[waterlogged=true]
+cmd setblock 12 151 8 abi_scopedbreak:deny
+cmd setblock 11 151 8 abi_scopedbreak:pass
+cmd setblock 12 151 8 minecraft:stone destroy
+await abi scopedbreak deny
+await-cmd 5 ^Test passed$ && execute if block 12 151 8 abi_scopedbreak:deny
+cmd fill 11 151 8 12 151 8 minecraft:stone destroy
+await abi scopedbreak pass
+await-cmd 5 ^Test passed$ && execute if block 11 151 8 minecraft:stone if block 12 151 8 abi_scopedbreak:deny
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"abi_scopedbreak:pass",count:1}}]
+cmd setblock 12 151 8 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 12 151 8 minecraft:air
+cmd abi_scopedbreak_inspect
+await abi scopedbreak archive=None
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd abi_scopedbreak_drop
+await-crash 40
+expect injected process termination at host_before_transfer_commit
+start
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd abi_scopedbreak_inspect
+await abi scopedbreak archive=None
+await-cmd 5 ^Test passed$ && execute if block 14 151 8 abi_scopedbreak:lower if block 16 151 8 abi_scopedbreak:upper[waterlogged=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"abi_scopedbreak:lower"}}]
+stop
+
+start-crash host_after_transfer_commit
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd setblock 14 151 8 minecraft:air destroy
+await-crash 40
+expect injected process termination at host_after_transfer_commit
+start
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8
+cmd abi_scopedbreak_inspect
+await abi scopedbreak archive=Some\(\[1\]\)
+await-cmd 5 ^Test passed$ && execute if block 14 151 8 minecraft:air if block 16 151 8 minecraft:water[level=0]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"abi_scopedbreak:lower",count:1}}]
+stop
+
+start
+await-cmd 30 ^Test passed && execute if loaded 14 151 8 if loaded 16 151 8 if loaded 24 151 8
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"abi_scopedbreak:lower",count:1}}]
+cmd setblock 14 151 8 abi_scopedbreak:lower
+cmd setblock 16 151 8 abi_scopedbreak:upper[waterlogged=true]
+cmd abi_scopedbreak_nodrop
+await abi scopedbreak drop=false explosion=false radius=None committed=true
+await abi scopedbreak tag=0 passed=true
+await-cmd 5 ^Test passed$ && execute if block 14 151 8 minecraft:air if block 16 151 8 minecraft:water[level=0]
+cmd abi_scopedbreak_inspect
+await abi scopedbreak archive=Some\(\[1, 0\]\)
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"abi_scopedbreak:lower",count:1}}]
+cmd fill 20 149 4 29 156 12 minecraft:air
+cmd setblock 24 151 8 abi_scopedbreak:lower
+cmd setblock 25 151 8 abi_scopedbreak:upper[waterlogged=false]
+cmd setblock 24 151 9 abi_scopedbreak:deny
+cmd gamerule minecraft:tnt_explosion_drop_decay true
+cmd abi_scopedbreak_blast
+await abi scopedbreak drop=true explosion=true radius=Some\(4\.0\) committed=true
+await abi scopedbreak tag=3 passed=true
+await-cmd 5 ^Test passed$ && execute if block 24 151 8 minecraft:air if block 25 151 8 minecraft:air if block 24 151 9 abi_scopedbreak:deny
+cmd abi_scopedbreak_inspect
+await abi scopedbreak archive=Some\(\[1, 0, 3\]\)
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"abi_scopedbreak:lower",count:1}}]
+stop
