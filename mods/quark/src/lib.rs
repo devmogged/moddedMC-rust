@@ -28,6 +28,7 @@ mod corundum;
 mod crab_items;
 mod cut_vine;
 mod double_doors;
+mod dragon_scales;
 mod ender_watcher;
 mod endermosh;
 mod environmental_rules;
@@ -369,6 +370,15 @@ const STONE_BRICK_LAMP: BlockSpec = BlockSpec {
     ..STONE_LAMP
 };
 
+fn item_id(stack: &[u8]) -> Option<String> {
+    let mut fields: std::collections::HashMap<String, fastnbt::Value> =
+        fastnbt::from_bytes(stack).ok()?;
+    match fields.remove("id")? {
+        fastnbt::Value::String(id) => Some(id),
+        _ => None,
+    }
+}
+
 fn module_enabled(file: &str) -> bool {
     use std::{fs, io::ErrorKind};
 
@@ -409,6 +419,9 @@ impl Mod for Quark {
         anvil_tweaks::require()?;
         trowel::require()?;
         environmental_rules::require()?;
+        if module_enabled("dragon-scales.json") {
+            moddedmc_api::crafting::require()?.require_native_exact_remainders()?;
+        }
         slabs_to_blocks::require()?;
         mixed_exclusion::require()?;
         spawner_replacer::require()?;
@@ -528,6 +541,7 @@ impl Mod for Quark {
         spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        dragon_scales::register(registry)?;
         bottled_cloud::register(content, physics, registry)?;
         ancient_fruit::register(registry)?;
         if bottled_cloud::active() || ancient_fruit::active() {
