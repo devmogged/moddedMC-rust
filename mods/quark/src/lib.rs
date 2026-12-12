@@ -427,6 +427,11 @@ impl Mod for Quark {
         if module_enabled("slimes-to-magma-cubes.json") {
             moddedmc_api::mobs::require_slime_splits()?;
         }
+        if module_enabled("vexes-die-with-their-masters.json")
+            || module_enabled("zombie-villagers-on-normal.json")
+        {
+            moddedmc_api::mobs::require_mob_death_rules()?;
+        }
         safer_creatures::require()?;
         slabs_to_blocks::require()?;
         mixed_exclusion::require()?;
@@ -546,6 +551,16 @@ impl Mod for Quark {
             moddedmc_api::mobs::require_slime_splits()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
                 .magma_on(registry, "minecraft:hot_floor")?;
+        }
+        if module_enabled("vexes-die-with-their-masters.json") {
+            moddedmc_api::mobs::require_mob_death_rules()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .vexes_die_with_owner(registry);
+        }
+        if module_enabled("zombie-villagers-on-normal.json") {
+            moddedmc_api::mobs::require_mob_death_rules()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .guaranteed_villager_infection(registry);
         }
         safer_creatures::register(registry)?;
         slabs_to_blocks::register(registry)?;
