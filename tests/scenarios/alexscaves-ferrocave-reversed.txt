@@ -1,4 +1,4 @@
-# Seed 12345. Generate the west chunk before the start chunk.
+# With -Seed 12345. Generate the west chunk before the start chunk.
 mods target/mods/alexscaves.mmc
 start
 cmd difficulty peaceful

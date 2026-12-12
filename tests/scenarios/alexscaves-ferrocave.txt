@@ -1,4 +1,4 @@
-# Seed 12345. Locate the Ferrocave before generation, then enter and mine its floor in survival.
+# With -Seed 12345. Locate the Ferrocave before generation, then enter and mine its floor in survival.
 mods target/mods/alexscaves.mmc
 start
 cmd difficulty peaceful
