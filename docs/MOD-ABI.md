@@ -247,6 +247,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
+| [moddedmc:player_block_placements](#committed-player-block-placements-moddedmcplayer_block_placements-v1) | v1 | `observe` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | [moddedmc:player_death_with_kept_inventory](#player-death-with-retained-inventory-moddedmcplayer_death_with_kept_inventory-v1) | v1 | `observe` |
@@ -272,6 +273,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
+| [moddedmc:structure_cells](#structure-cells-moddedmcstructure_cells-v1) | v1 | `capture`, `transform_state` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |
@@ -1952,6 +1954,17 @@ The appended `moddedmc:block_world` v1 field `is_thundering(world)` reads the
 world's thunder state. Require `WorldExtension::Weather` before using it.
 `dimension_id(world)` returns the loaded world's static dimension identifier.
 Require `WorldExtension::DimensionId` before using it.
+
+### Committed player block placements (`moddedmc:player_block_placements` v1)
+
+`player_block_placements::require()?.observe(registry, callback)` registers an
+observer for successful Java player block-item uses.
+It covers vanilla and registered content items. The callback receives the
+borrowed world and player, final block position and runtime state, and a bool
+that is true for the main hand. The hand stack has been settled when the
+observer runs. The callback may act on the world or player through the usual
+SDK interfaces. It runs once per successful placement action, using the
+primary position for multi-block items.
 
 ### Automated block-item placement
 
@@ -7841,6 +7854,22 @@ checks the player's live merchant screen and finds its native villager by
 the trading player UUID and screen sync ID. The native check still requires
 zero trade XP and no active payment. The companion key prefix
 `moddedmc:merchant/` dispatches a normal press action within merchant screens.
+
+### Structure cells (`moddedmc:structure_cells` v1)
+
+`moddedmc:structure_cells` v1 starts with a byte size and provides two operations.
+`capture` accepts inclusive corners in either order and returns one uncompressed
+26.3 structure-template NBT compound, up to 65,536 cells. Relative positions
+begin at the lower corner. Air is omitted from the block list. The palette uses
+registry names and full state properties. The selection must fit entirely in the
+dimension's build range and be loaded. Block-entity data and entities are outside
+this snapshot contract. The mod owns player authorization, storage and placement.
+
+`transform_state` applies vanilla horizontal mirror before clockwise rotation to
+one exact runtime state. Mirror values are 0 for none, 1 for left/right (Z), and
+2 for front/back (X). Rotation is 0 through 3 quarter turns. Invalid arguments
+return `UNLOADED_STATE`. The mod transforms relative positions and checks the
+destination before writing them.
 
 ### Active content entity ticks
 

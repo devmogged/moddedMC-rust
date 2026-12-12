@@ -2321,6 +2321,7 @@ struct Runtime {
     pre_use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
+    player_block_placements: BTreeMap<usize, abi::PlayerBlockPlacedObserver>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -2369,6 +2370,7 @@ pub struct Hooks {
     pub pre_use_living: Option<abi::UseMobFn>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
     pub block_item_placed: Option<abi::BlockItemPlacedFn>,
+    pub player_block_placements: Option<abi::PlayerBlockPlacedObserver>,
     pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
     pub melee_damage: Option<abi::MeleeDamageFn>,
     pub use_block: Option<abi::UseBlockFn>,
@@ -2406,6 +2408,7 @@ struct Pending {
     pre_use_living: BTreeMap<usize, abi::UseMobFn>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
+    player_block_placements: BTreeMap<usize, abi::PlayerBlockPlacedObserver>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -2441,6 +2444,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     pre_use_living: BTreeMap::new(),
     player_placed: BTreeMap::new(),
     block_item_placed: BTreeMap::new(),
+    player_block_placements: BTreeMap::new(),
     player_block_permission: BTreeMap::new(),
     melee_damage: BTreeMap::new(),
     use_block: BTreeMap::new(),
@@ -6318,12 +6322,7 @@ pub fn register(
     if let Some(callback) = hooks.melee_damage {
         pending.melee_damage.insert(owner, callback);
     }
-    if let Some(callback) = hooks.player_placed {
-        pending.player_placed.insert(owner, callback);
-    }
-    if let Some(callback) = hooks.block_item_placed {
-        pending.block_item_placed.insert(owner, callback);
-    }
+    register_placement_hooks(&mut pending, owner, hooks);
     if let Some(callback) = hooks.player_block_permission {
         pending.player_block_permission.insert(owner, callback);
     }
@@ -6365,6 +6364,18 @@ pub fn register(
     }
     if let Some(callbacks) = hooks.redstone {
         pending.redstone.insert(owner, callbacks);
+    }
+}
+
+fn register_placement_hooks(pending: &mut Pending, owner: usize, hooks: &Hooks) {
+    if let Some(callback) = hooks.player_placed {
+        pending.player_placed.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.block_item_placed {
+        pending.block_item_placed.insert(owner, callback);
+    }
+    if let Some(callback) = hooks.player_block_placements {
+        pending.player_block_placements.insert(owner, callback);
     }
 }
 
@@ -7136,6 +7147,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         pre_use_living,
         player_placed,
         block_item_placed,
+        player_block_placements,
         player_block_permission,
         melee_damage,
         use_block,
@@ -7298,6 +7310,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         pre_use_living,
         player_placed,
         block_item_placed,
+        player_block_placements,
         player_block_permission,
         melee_damage,
         use_block,
@@ -12488,6 +12501,50 @@ pub unsafe extern "C" fn on_player_placed(reg: Reg, callback: abi::PlayerPlacedF
     }
     *slot = Some(callback);
     code::OK
+}
+
+pub static PLAYER_BLOCK_PLACEMENTS: abi::PlayerBlockPlacementsV1 = abi::PlayerBlockPlacementsV1 {
+    size: size_of::<abi::PlayerBlockPlacementsV1>(),
+    observe: observe_player_block_placements,
+};
+
+unsafe extern "C" fn observe_player_block_placements(
+    reg: Reg,
+    observer: abi::PlayerBlockPlacedObserver,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the mod borrows the live registrar for this call.
+    let hooks = &mut unsafe { native::staging(reg) }.content_hooks;
+    if hooks.player_block_placements.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    hooks.player_block_placements = Some(observer);
+    code::OK
+}
+
+pub fn player_block_placement_committed(
+    world: &Arc<World>,
+    player: &Arc<Player>,
+    hand: Hand,
+    position: BlockPos,
+    state: BlockStateId,
+) {
+    let Some(runtime) = RUNTIME.get() else { return };
+    let entity: &dyn EntityBase = player.as_ref();
+    for observer in runtime.player_block_placements.values() {
+        // SAFETY: the borrowed world and player stay live through each synchronous callback.
+        unsafe {
+            observer(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&entity).cast(),
+                abi_pos(position),
+                state.as_u32(),
+                matches!(hand, Hand::Right),
+            );
+        }
+    }
 }
 
 pub unsafe extern "C" fn on_block_item_placed(reg: Reg, callback: abi::BlockItemPlacedFn) -> i32 {

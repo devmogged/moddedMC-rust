@@ -1,0 +1,32 @@
+# Build tests/fixtures/abi-native-block-rules with the pack profile.
+mods target/fixtures/abi_native_block_rules.dll
+start
+await 15 abi_native_block_rules ready
+botstart tester
+await 10 \[bot\] joined as tester
+cmd tp tester 128.5 153 126.5 0 0
+await-cmd 20 ^Test passed && execute if loaded 126 150 126 if loaded 133 156 131
+cmd fill 126 151 126 133 155 131 minecraft:air
+cmd fill 126 150 126 133 150 131 minecraft:smooth_stone
+cmd tp tester 128.5 151 126.5 0 0
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:stone 2
+bot hotbar 0
+wait 0.5
+bot place 128 150 128 up
+await 10 abi placement 128 151 128 minecraft:stone main=true remaining=1 matches=true
+
+# The occupied destination rejects a repeated placement.
+bot place 128 150 128 up
+wait 0.5
+reject abi placement
+bot expect slot 36 minecraft:stone 1
+await 5 expect inventory ok slot 36 stone 1
+
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester weapon.offhand with abi_native_block_rules:placement_probe 2
+wait 0.5
+bot use 130 150 128 up off 0.5 1 0.5
+await 10 abi placement 130 151 128 abi_native_block_rules:placement_probe main=false remaining=1 matches=true
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

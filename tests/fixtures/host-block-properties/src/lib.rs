@@ -4,8 +4,9 @@ use fastnbt::Value;
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, block_fire, block_light,
     block_physics,
-    content::{self, Block, NeighborShape, State, WorldExtension},
+    content::{self, Block, BlockUpdate, Content, NeighborShape, State, World, WorldExtension},
     items, stacks,
+    structure_cells::{self, Mirror, Rotation},
 };
 
 const LAMP: &str = "abi_properties:lamp";
@@ -134,10 +135,23 @@ impl Mod for Fixture {
             .unwrap()
             .register(reg, FUEL, 1.0)?;
         reg.add_command("abi_properties_on", "Check lighting and fuel", 1)?;
-        reg.add_command("abi_properties_off", "Check lighting removal and fuel", 0)
+        reg.add_command("abi_properties_off", "Check lighting removal and fuel", 0)?;
+        reg.add_command(
+            "abi_structure_cells",
+            "Check structure capture and transforms",
+            2,
+        )
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag == 2 {
+            let result = content::require().ok().and_then(|api| {
+                let world = api.command_world(&command)?;
+                check_structure_cells(api, world)
+            });
+            moddedmc_api::info(&format!("abi structure cells passed={}", result.is_some()));
+            return i32::from(result.is_some());
+        }
         let passed = content::require()
             .ok()
             .and_then(|api| api.command_world(&command))
@@ -162,6 +176,72 @@ impl Mod for Fixture {
         moddedmc_api::info(&format!("abi properties tag={tag} passed={passed}"));
         i32::from(passed)
     }
+}
+
+fn check_structure_cells(api: Content, world: World<'_>) -> Option<()> {
+    let cells = structure_cells::require().ok()?;
+    let first = Pos {
+        x: 3000,
+        y: 300,
+        z: 3000,
+    };
+    let last = Pos { x: 3002, ..first };
+    let destination = Pos { z: 3002, ..first };
+    let ints = |values: [i32; 3]| Value::List(values.into_iter().map(Value::Int).collect());
+    let cell = |x, state| {
+        Value::Compound(HashMap::from([
+            ("pos".into(), ints([x, 0, 0])),
+            ("state".into(), Value::Int(state)),
+        ]))
+    };
+    let bytes = cells.capture(world, last, first)?;
+    let root: HashMap<String, Value> = fastnbt::from_bytes(&bytes).ok()?;
+    let Some(Value::List(palette)) = root.get("palette") else {
+        return None;
+    };
+    let [Value::Compound(stair), Value::Compound(stone)] = palette.as_slice() else {
+        return None;
+    };
+    let properties = [
+        ("facing", "north"),
+        ("half", "bottom"),
+        ("shape", "straight"),
+        ("waterlogged", "false"),
+    ];
+    let stair_properties = Value::Compound(
+        properties
+            .into_iter()
+            .map(|(name, value)| (name.into(), Value::String(value.into())))
+            .collect(),
+    );
+    if root.get("size") != Some(&ints([3, 1, 1]))
+        || root.get("blocks") != Some(&Value::List(vec![cell(0, 0), cell(2, 1)]))
+        || stair.get("id") != Some(&Value::String("minecraft:oak_stairs".into()))
+        || stair.get("properties") != Some(&stair_properties)
+        || stone.get("id") != Some(&Value::String("minecraft:stone".into()))
+    {
+        return None;
+    }
+
+    let mut states = [0; 2];
+    if !world.read(&[first, destination], &mut states) {
+        return None;
+    }
+    let [source, current] = states;
+    let transformed = cells.transform_state(source, Mirror::LeftRight, Rotation::Clockwise90)?;
+    let west = api
+        .state("minecraft:oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]")?;
+    let air = api.state("minecraft:air")?;
+    if transformed != west {
+        return None;
+    }
+    let update = BlockUpdate {
+        position: destination,
+        state: transformed,
+        flags: content::UPDATE_ALL,
+    };
+    (current == west || (current == air && world.compare_transition(update, air, None)))
+        .then_some(())
 }
 
 fn keep_falling_shape(update: NeighborShape<'_>) -> Option<u32> {
