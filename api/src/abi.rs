@@ -5519,6 +5519,7 @@ pub struct MixedItemTransferV2 {
 
 pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
 
+/// Consume an exact native slot stack under content block entity guards.
 #[repr(C)]
 pub struct GuardedItemDebitV1 {
     pub size: usize,
