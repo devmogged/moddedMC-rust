@@ -1,0 +1,11 @@
+{
+  "red_corundum": {"color": 16711680, "growth_ceiling": 24, "max_height": 4},
+  "orange_corundum": {"color": 16744448, "growth_ceiling": 24, "max_height": 4},
+  "yellow_corundum": {"color": 16776960, "growth_ceiling": 24, "max_height": 4},
+  "green_corundum": {"color": 65280, "growth_ceiling": 24, "max_height": 4},
+  "blue_corundum": {"color": 65535, "growth_ceiling": 24, "max_height": 4},
+  "indigo_corundum": {"color": 255, "growth_ceiling": 24, "max_height": 4},
+  "violet_corundum": {"color": 16711935, "growth_ceiling": 24, "max_height": 4},
+  "white_corundum": {"color": 16777215, "growth_ceiling": 24, "max_height": 4},
+  "black_corundum": {"color": 0, "growth_ceiling": 24, "max_height": 4}
+}
