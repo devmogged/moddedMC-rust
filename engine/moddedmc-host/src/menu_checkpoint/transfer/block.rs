@@ -1022,18 +1022,16 @@ pub fn settle_placement_with_player(
     let mut edits = archive.into_iter().collect::<Vec<_>>();
     let mut cells = Vec::with_capacity(plan.len());
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
-    let collision;
-    let mode = if let Some(mask) = collision_mask {
-        collision = plan
-            .iter()
+    let collision = collision_mask.map(|mask| {
+        plan.iter()
             .enumerate()
             .filter(|(index, _)| mask & (1 << index) != 0)
             .map(|(_, cell)| (cell.position, cell.after))
-            .collect::<Vec<_>>();
-        Settlement::Placement(&collision)
-    } else {
-        Settlement::Normal
-    };
+            .collect::<Vec<_>>()
+    });
+    let mode = collision
+        .as_deref()
+        .map_or(Settlement::Normal, Settlement::Placement);
     settle_cells(
         world,
         &dimension,
