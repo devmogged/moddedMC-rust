@@ -436,6 +436,45 @@ pub static GOAL_CONTROL: abi::MobGoalControlV1 = abi::MobGoalControlV1 {
     target_predicates,
 };
 
+pub static PIG_LITTERS: abi::PigLittersV1 = abi::PigLittersV1 {
+    size: size_of::<abi::PigLittersV1>(),
+    set_litter: set_pig_litter,
+};
+
+unsafe extern "C" fn set_pig_litter(
+    reg: Reg,
+    low: u32,
+    high: u32,
+    golden_carrots: bool,
+    min: u32,
+    max: u32,
+) -> i32 {
+    use pumpkin_core::entity::passive::pig::{PigLitter, has_pig_litter};
+    if low == 0 || high == 0 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the mod owns this live registration.
+    let slot = &mut unsafe { native::staging(reg) }.pig_litter;
+    if slot.is_some() || has_pig_litter() {
+        return code::DUPLICATE_ID;
+    }
+    *slot = Some(PigLitter {
+        base: [low, high],
+        golden_carrot_bonus: golden_carrots.then_some([min, max]),
+    });
+    code::OK
+}
+
+pub static ARMOR_STANDS: abi::ArmorStandsV1 = abi::ArmorStandsV1 {
+    size: size_of::<abi::ArmorStandsV1>(),
+    enable_arms: enable_stand_arms,
+};
+
+const unsafe extern "C" fn enable_stand_arms(reg: Reg) {
+    // SAFETY: the mod owns this live registration.
+    unsafe { native::staging(reg) }.stand_arms = true;
+}
+
 pub static EQUINE_SWIMMING: abi::EquineSwimmingV1 = abi::EquineSwimmingV1 {
     size: size_of::<abi::EquineSwimmingV1>(),
     set_lift: set_equine_lift,

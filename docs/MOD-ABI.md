@@ -136,6 +136,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
 | [moddedmc:archived_cell_transition](#archived-plain-cell-transition-moddedmcarchived_cell_transition-v1) | v1 | `compare` |
+| [moddedmc:armor_stands](#armor-stand-defaults-moddedmcarmor_stands-v1) | v1 | `enable_arms` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
@@ -250,6 +251,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1 | `attach` |
+| [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
@@ -2406,6 +2408,21 @@ spawn override. For this callback, `SpawnDefinition.biomes` holds a structure ID
 or tag expression. Within matching pieces, the new entries join the vanilla
 structure pool for that category, or create one if the structure has none.
 Use `StructureMobs::require_natural_spawns` to require the appended callback.
+
+## Pig litters (`moddedmc:pig_litters` v1)
+
+`mobs::require_pig_litters()?.set_litter(registry, [low, high], bonus)`
+sets the inclusive native pig litter size. Both endpoints must be positive.
+`Some([min, max])` enables golden carrot temptation and feeding and rolls
+an independent bonus per parent fed one during this love period. Either
+range accepts reversed endpoints. Only one module can register the rule.
+Logical carrier breeding keeps its own offspring factory.
+
+## Armor stand defaults (`moddedmc:armor_stands` v1)
+
+`mobs::require_armor_stands()?.enable_arms(registry)` sets the initial arm
+flag on new armor stands. Explicit `ShowArms` values take precedence.
+The native stand handles equipment exchange, disabled slots and drops.
 
 ## Equine swimming (`moddedmc:equine_swimming` v1)
 
