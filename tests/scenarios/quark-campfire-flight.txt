@@ -1,0 +1,54 @@
+# The bot requests a glide without simulating flight, so Motion records the server impulse.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd gamemode survival tester
+cmd tp tester 3008.5 280 3008.5
+await-cmd 60 ^Test passed$ && execute if loaded 3008 260 3008
+cmd fill 3007 257 3007 3009 281 3009 minecraft:air
+cmd setblock 3008 263 3008 minecraft:hay_block
+cmd setblock 3008 264 3008 minecraft:campfire[lit=true,signal_fire=true]
+cmd setblock 3008 272 3008 minecraft:stone
+cmd item replace entity tester armor.chest with minecraft:elytra
+bot glide
+await 10 \[bot\] did: glide
+await-cmd 5 entity data: 1b$ && data get entity tester FallFlying
+# Without the lift impulse the server continues applying gravity.
+wait 0.3
+await-cmd 4 entity data: -[0-9.]+d$ && data get entity tester Motion[1]
+# Stop on a solid obstruction, an unlit campfire or a non-signal fire.
+cmd setblock 3008 264 3008 minecraft:campfire[lit=false,signal_fire=true]
+cmd setblock 3008 272 3008 quark:grate
+wait 0.3
+await-cmd 4 entity data: -[0-9.]+d$ && data get entity tester Motion[1]
+cmd setblock 3008 263 3008 minecraft:stone
+cmd setblock 3008 264 3008 minecraft:campfire[lit=true,signal_fire=false]
+wait 0.3
+await-cmd 4 entity data: -[0-9.]+d$ && data get entity tester Motion[1]
+cmd setblock 3008 263 3008 minecraft:hay_block
+await-cmd 4 entity data: 0\.5d$ && data get entity tester Motion[1]
+cmd setblock 3008 264 3008 minecraft:soul_campfire[lit=true,signal_fire=true]
+await-cmd 4 entity data: -0\.75d$ && data get entity tester Motion[1]
+# Moving the fire down by one puts the player in the first reduced band.
+cmd setblock 3008 264 3008 minecraft:air
+cmd setblock 3008 262 3008 minecraft:hay_block
+cmd setblock 3008 263 3008 minecraft:campfire[lit=true,signal_fire=true]
+await-cmd 4 entity data: 0\.125d$ && data get entity tester Motion[1]
+cmd setblock 3008 263 3008 minecraft:air
+cmd setblock 3008 262 3008 minecraft:air
+cmd setblock 3008 259 3008 minecraft:hay_block
+cmd setblock 3008 260 3008 minecraft:soul_campfire[lit=true,signal_fire=true]
+await-cmd 4 entity data: -0\.75d$ && data get entity tester Motion[1]
+cmd setblock 3008 260 3008 minecraft:air
+cmd setblock 3008 258 3008 minecraft:hay_block
+cmd setblock 3008 259 3008 minecraft:campfire[lit=true,signal_fire=true]
+wait 0.3
+await-cmd 4 entity data: -(0\.[89]\d*|[1-9]\d*(\.\d+)?)d$ && data get entity tester Motion[1]
+bot quit
+stop

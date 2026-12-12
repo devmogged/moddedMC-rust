@@ -697,7 +697,14 @@ pub async fn control(
     args: &str,
 ) -> Result<(), String> {
     let mut writer = writer.lock().await;
-    if verb == "input" {
+    if verb == "glide" {
+        let packet = SPlayerCommand {
+            entity_id: VarInt(player.lock().await.id),
+            action: Action::StartFlyingElytra,
+            jump_boost: VarInt(0),
+        };
+        send_framed_packet(&mut *writer, &packet).await
+    } else if verb == "input" {
         let packet = player.lock().await.controls.keys(args)?;
         send_framed_packet(&mut *writer, &packet).await
     } else {
