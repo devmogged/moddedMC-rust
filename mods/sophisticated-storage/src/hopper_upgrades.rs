@@ -448,7 +448,8 @@ fn plan_push(
         if let Some(config) = config {
             let stack = crate::inventory::decode_stack(&template)?;
             let id = filters::item_id(&stack)?;
-            let allowed = if filters::flag(config, "filter_by_storage") {
+            let policy = filters::FilterKind::Contents.resolve(config);
+            let allowed = if policy.list == filters::ListMode::Storage {
                 (0..slots).any(|slot| {
                     target
                         .stack(slot)
@@ -456,7 +457,7 @@ fn plan_push(
                         .is_some_and(|sample| filters::matches_sample(config, &stack, id, &sample))
                 })
             } else {
-                filters::matches_filter(
+                policy.matches_filter(
                     hopper.effective_filter_slots(true, config),
                     config,
                     inventory,
@@ -528,13 +529,16 @@ fn plan_pull(
         if let Some(config) = config {
             let stack = crate::inventory::decode_stack(&offered)?;
             let id = filters::item_id(&stack)?;
-            if !filters::matches_filter(
-                hopper.effective_filter_slots(false, config),
-                config,
-                inventory,
-                &stack,
-                id,
-            ) {
+            if !filters::FilterKind::Contents
+                .resolve(config)
+                .matches_filter(
+                    hopper.effective_filter_slots(false, config),
+                    config,
+                    inventory,
+                    &stack,
+                    id,
+                )
+            {
                 continue;
             }
         }

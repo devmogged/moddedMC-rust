@@ -467,7 +467,7 @@ impl Tank {
             return 0;
         }
         if insert {
-            if voids(&self.data, fluid, "always") {
+            if voids(&self.data, fluid, filters::VoidMode::Always) {
                 self.record_void(request);
                 return request;
             }
@@ -475,8 +475,8 @@ impl Tank {
             let amount = request.min(capacity.saturating_sub(self.amount));
             self.amount += amount;
             if amount < request
-                && (voids(&self.data, fluid, "storage_overflow")
-                    || voids(&self.data, fluid, "slot_overflow"))
+                && (voids(&self.data, fluid, filters::VoidMode::StorageOverflow)
+                    || voids(&self.data, fluid, filters::VoidMode::SlotOverflow))
             {
                 self.record_void(request - amount);
                 request
@@ -524,7 +524,7 @@ impl Tank {
     }
 }
 
-fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
+fn voids(data: &Compound, fluid: &str, mode: filters::VoidMode) -> bool {
     stack_upgrades::installed(data).iter().any(|entry| {
         let Value::Compound(upgrade) = entry else {
             return false;
@@ -538,9 +538,8 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
         let Some(settings) = filters::settings(upgrade) else {
             return false;
         };
-        if settings.get("enabled") == Some(&Value::Byte(0))
-            || voiding::effective_mode(settings, "always", voiding::always_enabled(id)) != mode
-        {
+        let policy = voiding::kind(id, false).resolve(settings);
+        if settings.get("enabled") == Some(&Value::Byte(0)) || policy.void_mode != Some(mode) {
             return false;
         }
         let matched = filters::compound(settings, "filter_fluids").is_some_and(|samples| {
@@ -555,7 +554,7 @@ fn voids(data: &Compound, fluid: &str, mode: &str) -> bool {
                 sample.is_some_and(|sample| contained_filter_fluid(sample, fluid))
             })
         });
-        matched == (settings.get("is_allow_list") != Some(&Value::Byte(0)))
+        policy.allows(matched)
     })
 }
 
@@ -664,9 +663,13 @@ pub(crate) fn plan_pump(
         return None;
     };
     let available = if insert {
-        if ["always", "storage_overflow", "slot_overflow"]
-            .into_iter()
-            .any(|mode| voids(&root.data, fluid, mode))
+        if [
+            filters::VoidMode::Always,
+            filters::VoidMode::StorageOverflow,
+            filters::VoidMode::SlotOverflow,
+        ]
+        .into_iter()
+        .any(|mode| voids(&root.data, fluid, mode))
         {
             request
         } else {

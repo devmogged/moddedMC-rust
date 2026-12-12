@@ -191,11 +191,14 @@ impl Column {
         if stored != 0 && fluid != XP || stored == 0 && crate::locking::is_locked(&root.data) {
             return None;
         }
-        if super::voids(&root.data, XP, "always")
+        if super::voids(&root.data, XP, filters::VoidMode::Always)
             || stored >= capacity
-                && ["storage_overflow", "slot_overflow"]
-                    .iter()
-                    .any(|mode| super::voids(&root.data, XP, mode))
+                && [
+                    filters::VoidMode::StorageOverflow,
+                    filters::VoidMode::SlotOverflow,
+                ]
+                .into_iter()
+                .any(|mode| super::voids(&root.data, XP, mode))
         {
             let points = debit_points(orb, u32::MAX / MB_PER_POINT)?;
             let (pos, saved, mut tank) = self.into_root();
