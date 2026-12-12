@@ -1,0 +1,59 @@
+# Quark 4.1-489: actual survival use, water layers, blank maps and restart.
+seed 42
+area -8 96 -8 8 110 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 110 8 minecraft:air
+cmd setblock 0 100 0 minecraft:water_cauldron[level=2]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with minecraft:filled_map[minecraft:map_id=17,minecraft:custom_data={Marker:7}] 4
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 minecraft:water_cauldron[level=1]
+expect ^Test passed
+cmd clear TestClient minecraft:map 0
+expect Found 4 matching item
+cmd clear TestClient minecraft:filled_map 0
+expect No items were found
+client screenshot {"name":"map-washed"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":0}
+client wait_chunks {"timeout_ms":60000}
+cmd execute if block 0 100 0 minecraft:water_cauldron[level=1]
+expect ^Test passed
+cmd clear TestClient minecraft:map 0
+expect Found 4 matching item
+cmd item replace entity TestClient hotbar.0 with minecraft:filled_map[minecraft:map_id=18] 2
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 minecraft:cauldron
+expect ^Test passed
+cmd clear TestClient minecraft:map 0
+expect Found 2 matching item
+client screenshot {"name":"map-washed-restart"}
+# A new physical click, away from the cauldron, must still activate one blank
+# map. The consumed-use suppression must not survive a gesture boundary.
+client look_at {"pos":[0.5,105,-6.5]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:map 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:filled_map 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop
