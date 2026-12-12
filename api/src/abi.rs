@@ -5873,6 +5873,53 @@ pub struct BlockOutputV1BreakContext {
     pub protect_with_context: unsafe extern "C" fn(Reg, ProtectedBreakContextFn) -> i32,
 }
 
+/// Borrowed only during the non-player destruction callback. `loot_at`
+/// preserves the native tool/explosion context for another exact owned cell.
+#[repr(C)]
+pub struct NonPlayerBreakContext {
+    pub world: WorldRef,
+    pub position: Pos,
+    pub state: u32,
+    pub drop_items: bool,
+    pub explosion: bool,
+    /// Zero when explosion decay does not apply.
+    pub explosion_radius: f32,
+    pub loot_context: *const c_void,
+    pub loot_at: unsafe extern "C" fn(*const c_void, Pos, u32, Sink) -> bool,
+}
+
+pub type NonPlayerBreakOutputFn = unsafe extern "C" fn(*const NonPlayerBreakContext) -> i32;
+
+pub const BLOCK_BREAK_OUTPUT: &str = "moddedmc:block_break_output";
+
+/// Durable removal of a group of exact custom cells with a single output batch.
+#[repr(C)]
+pub struct BlockBreakOutputV1 {
+    pub size: usize,
+    /// Cell count, followed by the index of the cell where drops are published.
+    /// All cells and the optional archive must agree before any removal.
+    pub break_cells: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellEdit,
+        usize,
+        usize,
+        *const Str,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+    /// Intercept non-player destruction of registered cells without reserving writes.
+    pub on_non_player_break: unsafe extern "C" fn(Reg, NonPlayerBreakOutputFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(BlockBreakOutputV1, size) == 0);
+    assert!(std::mem::offset_of!(BlockBreakOutputV1, break_cells) == size_of::<usize>());
+    assert!(
+        std::mem::offset_of!(BlockBreakOutputV1, on_non_player_break) == 2 * size_of::<usize>()
+    );
+    assert!(size_of::<BlockBreakOutputV1>() == 3 * size_of::<usize>());
+};
+
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
 
 /// One exact saved compound edit. Empty expected/replacement denotes absence.

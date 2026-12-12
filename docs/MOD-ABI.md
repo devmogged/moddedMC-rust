@@ -8301,6 +8301,43 @@ before a protected cell changes and outside the ordinary mutation gate. The
 callback must complete the exact journaled replacement before returning true.
 Older protection callbacks still receive their original arguments.
 
+The independent `moddedmc:block_break_output` v1 table provides
+`BlockBreakOutputV1::break_cells` and `on_non_player_break`. SDK `BlockOutputs::require_multi_cell_break`
+checks availability. The call takes 1–8 distinct loaded custom cells, exact
+state/incarnation/NBT preimages, their air or water replacements, a member
+index for the drop position, up to 64 complete saved item stacks, and an
+optional registered archive CAS (including absent preimages). Entity-less
+cells use incarnation zero and no NBT. Zero stacks honor no-drop destruction.
+All preimages are validated and flushed under the same checkpoint; one
+durable decision commits the replacements and archive and defers the item
+batch through the existing publication journal. No player is synthesized.
+Call outside native mutation locks, such as the protected-break or completed
+player-break hook, and honor the supplied drop policy. Invalid, stale or
+duplicate cells, invalid stacks or a stale archive reject the entire call.
+
+`BlockBreakOutputV1::on_non_player_break` is an optional scoped
+interception for explicit non-player destruction of registered custom cells
+(native break, command destroy, and explosion). Use
+`BlockOutputs::require_non_player_break` to require it. It does not reserve
+ordinary state writes or placement as `protect_with_context` does. Existing
+protected callbacks and player mining callbacks retain precedence. The
+callback receives the original state and position, native drop policy,
+whether the destruction is explosive, and an optional decay radius. Return
+`Pass` without changing the world to let native destruction continue;
+`Denied` leaves the cell intact, including for explicit destroy commands;
+`Committed` means the mod has durably settled the removal and all drops.
+The host suppresses ordinary destruction and loot after a committed decision.
+`NonPlayerBreak::drops_at` rolls native loot for an exact loaded cell owned
+by the same mod, using the original tool, explosion and loot context.
+Call it once for the selected output member; it does not spawn stacks and
+returns an empty list when drops are disabled. The context and its loot
+function are borrowed for the callback only. Commit through `break_cells`
+or another exact output operation, outside native mutation guards. As with
+other journaled operations, unavailable checkpoints fail closed. If a live
+tick holds the mutation fence, break output allows up to four retries before
+settlement starts. Each attempt releases the entity gate before waiting.
+The callback, loot roll and journal decision run at most once.
+
 ## Small Ships helm services
 
 Small Ships publishes `smallships:operator` v1 for hull identity, heading,

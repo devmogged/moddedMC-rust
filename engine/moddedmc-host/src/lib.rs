@@ -370,6 +370,10 @@ pub fn attach(server: &Arc<Server>) {
         content::has_player_break_output,
         content::player_break_output,
     );
+    let _ = pumpkin_core::world::install_non_player_break_hook(
+        content::has_non_player_break_output,
+        content::non_player_break_output,
+    );
     let _ = pumpkin_core::world::install_protected_cell_hook(
         content::protected_cell,
         content::protected_break,
