@@ -106,6 +106,7 @@ mod worldgen_groups;
 mod worldgen_lookup;
 mod worldgen_piece_chests;
 mod worldgen_procedural_structures;
+mod worldgen_sampling;
 mod worldgen_structure_replacements;
 
 use std::{
