@@ -1,3 +1,4 @@
+mod codex;
 mod map_art;
 mod map_raster;
 mod map_search;
@@ -68,6 +69,7 @@ enum Phase {
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
+    codex::require()?;
     content.require_extension(WorldExtension::Dimension)?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
@@ -93,6 +95,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 }
 
 pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    codex::register(registry)?;
     items.add_item(
         registry,
         &Item {
@@ -134,8 +137,19 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
         .on_use_item(registry, use_item)
 }
 
+pub(crate) use codex::use_codex;
+
 fn finish_map(recipe: &Finish<'_>) -> Option<Finished> {
     let codex = fastnbt::from_bytes::<HashMap<String, Value>>(recipe.grid.get(4)?).ok()?;
+    let target = cave_biome(&codex)?;
+    let result = MapStack::decode(recipe.result)?.retarget(target)?;
+    Some(Finished {
+        result,
+        remainders: Vec::new(),
+    })
+}
+
+fn cave_biome(codex: &HashMap<String, Value>) -> Option<&str> {
     let data = match codex.get("components")? {
         Value::Compound(components) => match components.get("minecraft:custom_data")? {
             Value::Compound(data) => data,
@@ -146,11 +160,7 @@ fn finish_map(recipe: &Finish<'_>) -> Option<Finished> {
     let Value::String(target) = data.get("CaveBiome")? else {
         return None;
     };
-    let result = MapStack::decode(recipe.result)?.retarget(target)?;
-    Some(Finished {
-        result,
-        remainders: Vec::new(),
-    })
+    Some(target)
 }
 
 fn use_item(use_item: &mut UseItem<'_>) -> UseResult {

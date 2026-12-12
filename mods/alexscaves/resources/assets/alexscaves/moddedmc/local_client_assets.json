@@ -39,6 +39,14 @@
     "textures/misc/map/cave_map_player.png"
   ],
   "translations": [
+    "item.alexscaves.cave_codex.add",
+    "item.alexscaves.cave_codex.add_all",
+    "item.alexscaves.cave_codex.end",
+    "item.alexscaves.cave_book.general",
+    "item.alexscaves.cave_book.resources",
+    "item.alexscaves.cave_book.mobs",
+    "item.alexscaves.cave_book.utilities",
+    "item.alexscaves.cave_book.secrets",
     "biome.alexscaves.magnetic_caves",
     "biome.alexscaves.primordial_caves",
     "biome.alexscaves.toxic_caves",
