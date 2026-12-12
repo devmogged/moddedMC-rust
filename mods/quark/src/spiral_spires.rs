@@ -7,7 +7,7 @@ use moddedmc_api::{
     worldgen_features::{self, Feature, Features, Placement, Region, Source, Step},
 };
 
-use crate::chorus_generation::{self, JavaRandom, chunk_seeds};
+use crate::world_generation::{self, JavaRandom, chunk_seeds};
 
 pub(crate) const TAG: u64 = 1892;
 const CHUNK: i32 = 16;
@@ -72,8 +72,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             column_biome: false,
             below_base_surface: false,
         },
-        chorus_generation::sources,
-        chorus_generation::generate,
+        world_generation::sources,
+        world_generation::generate,
     )
 }
 

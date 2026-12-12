@@ -1,7 +1,7 @@
 //! Native pipe transport. Each ownership change uses the host's exact-image
 //! transaction rather than an insert followed by a separately saved debit.
 use super::{Connection, Face, PipeState, Progress, Transit, connections};
-use crate::{CONTENT, IDENTITY, chorus_generation::JavaRandom};
+use crate::{CONTENT, IDENTITY, world_generation::JavaRandom};
 use fastnbt::{ByteArray, IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,

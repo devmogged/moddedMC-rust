@@ -1,0 +1,82 @@
+# -Seed 12345. All samples are naturally generated. Load only one side of
+# each seam explicitly before restarting, then visit the neighboring chunk.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd difficulty peaceful
+cmd forceload add -17 -15
+cmd forceload add 135 -124
+cmd forceload add 150 -74
+cmd forceload add -2212 531
+cmd forceload add 319 541
+cmd forceload add 625 -260
+cmd execute in minecraft:the_end run forceload add 1775 1760
+await-cmd 60 ^Test passed && execute if loaded -17 35 -15 if loaded 135 116 -124 if loaded 150 64 -74 if loaded -2212 29 531 if loaded 319 56 541 if loaded 625 26 -260
+await-cmd 60 ^Test passed && execute in minecraft:the_end if loaded 1775 60 1760
+await-cmd 6 ^Test passed && execute if block -17 35 -15 quark:limestone if block -2212 29 531 quark:jasper if block 319 56 541 quark:shale
+await-cmd 6 ^Test passed && execute if block 135 116 -124 quark:permafrost
+# Ore veins can occupy individual cells. Check the deposit across the chunk.
+cmd clone 144 44 -80 159 82 -65 144 190 -80 filtered minecraft:calcite
+await 5 Successfully cloned [1-9][0-9]+ block
+# The shape and palette are seeded. Which exposed faces consume the random stream depends on the cave.
+cmd clone 624 16 -272 639 32 -257 624 180 -272 filtered quark:blue_corundum
+await 5 Successfully cloned [1-9][0-9]* block
+cmd clone 624 16 -272 639 32 -257 624 198 -272 filtered quark:blue_corundum_cluster
+await 5 Successfully cloned [1-9][0-9]* block
+cmd clone 624 16 -272 639 32 -257 624 216 -272 filtered quark:red_corundum
+await 5 Successfully cloned [1-9][0-9]* block
+cmd clone 624 16 -272 639 32 -257 624 234 -272 filtered quark:red_corundum_cluster
+await 5 Successfully cloned [1-9][0-9]* block
+await-cmd 6 ^Test passed && execute in minecraft:the_end if block 1775 60 1760 quark:myalite
+cmd save-all flush
+await 15 Saved the game
+reject (?i)panicked|trapped
+stop
+start
+expect loaded quark
+cmd forceload add -17 -15 -16 -15
+cmd forceload add 319 541 320 541
+cmd forceload add 625 -260
+cmd execute in minecraft:the_end run forceload add 1775 1760 1776 1760
+await-cmd 60 ^Test passed && execute if loaded -17 35 -15 if loaded -16 35 -15 if loaded 319 56 541 if loaded 320 56 541 if loaded 625 26 -260
+await-cmd 60 ^Test passed && execute in minecraft:the_end if loaded 1775 60 1760 if loaded 1776 60 1760
+await-cmd 6 ^Test passed && execute in minecraft:the_end if block 1775 60 1760 quark:myalite if block 1776 60 1760 quark:myalite
+await-cmd 6 ^Test passed && execute if block -17 35 -15 quark:limestone if block -16 35 -15 quark:limestone if block 319 56 541 quark:shale if block 320 56 541 quark:shale
+# The shape and palette are seeded. Which exposed faces consume the random stream depends on the cave.
+cmd clone 624 16 -272 639 32 -257 624 210 -272 filtered quark:blue_corundum
+await 5 Successfully cloned [1-9][0-9]* block
+cmd clone 624 16 -272 639 32 -257 624 228 -272 filtered quark:blue_corundum_cluster
+await 5 Successfully cloned [1-9][0-9]* block
+cmd clone 624 16 -272 639 32 -257 624 246 -272 filtered quark:red_corundum
+await 5 Successfully cloned [1-9][0-9]* block
+cmd clone 624 16 -272 639 32 -257 624 264 -272 filtered quark:red_corundum_cluster
+await 5 Successfully cloned [1-9][0-9]* block
+# Mine the face of the original limestone deposit in survival.
+cmd forceload add -19 -19 -15 -16
+await-cmd 30 ^Test passed && execute if loaded -19 35 -19 if loaded -15 35 -16
+# Seal the approach before draining this aquifer so the mined cell stays dry.
+cmd fill -19 34 -19 -15 38 -16 minecraft:stone
+await 5 Successfully filled
+cmd fill -18 35 -18 -16 37 -16 minecraft:air
+await 5 Successfully filled
+cmd fill -18 36 -15 -16 38 -15 minecraft:stone
+await-cmd 5 ^Test passed && execute if block -17 36 -15 minecraft:stone if block -17 35 -15 quark:limestone if block -16 35 -15 quark:limestone
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+cmd tp tester -16.5 35 -17.5 0 0
+await 5 Teleported tester
+wait 1
+bot dig start -17 35 -15 north
+wait 1
+bot dig finish
+await 5 did: dig finish
+await-cmd 6 ^Test passed && execute if block -17 35 -15 minecraft:air
+await-cmd 6 ^Test passed && execute if block -16 35 -15 quark:limestone
+await-cmd 6 ^Test passed && execute positioned -16.5 35.5 -14.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"quark:limestone",count:1}}]
+reject (?i)panicked|trapped
+bot quit
+stop

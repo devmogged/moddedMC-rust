@@ -1,0 +1,23 @@
+# -Seed 12345. Zeta's first roll in (-1,-1) is a large spike at (-2,-1).
+# Its 3x3 foot and cross both span the Z=0 chunk boundary.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run forceload add -2 -1
+await-cmd 50 ^Test passed && execute in minecraft:the_nether if loaded -2 31 -1
+await-cmd 6 ^Test passed && execute in minecraft:the_nether if block -2 31 -1 minecraft:obsidian if block -2 46 -1 minecraft:crying_obsidian if block -2 57 -1 minecraft:crying_obsidian if block -2 58 -1 minecraft:air
+await-cmd 6 ^Test passed && execute in minecraft:the_nether if block -2 52 -1 quark:blaze_lantern if block -2 51 -1 minecraft:spawner if block -2 50 -1 minecraft:chest
+await-cmd 6 ^Test passed && execute in minecraft:the_nether if data block -2 51 -1 SpawnData.entity{id:"minecraft:blaze"} if data block -2 50 -1 {LootTable:"minecraft:chests/nether_bridge"}
+cmd save-all flush
+await 15 Saved the game
+stop
+start
+expect loaded quark
+cmd execute in minecraft:the_nether run forceload add -2 -1 -2 0
+await-cmd 50 ^Test passed && execute in minecraft:the_nether if loaded -2 31 -1 if loaded -2 31 0
+await-cmd 6 ^Test passed && execute in minecraft:the_nether if block -2 52 -1 quark:blaze_lantern if data block -2 51 -1 SpawnData.entity{id:"minecraft:blaze"} if data block -2 50 -1 {LootTable:"minecraft:chests/nether_bridge"}
+await-cmd 6 ^Test passed && execute in minecraft:the_nether if block -2 31 0 minecraft:obsidian if block -2 49 0 minecraft:obsidian if block -3 49 0 minecraft:air if block -2 52 0 minecraft:air
+reject (?i)panicked|trapped
+stop

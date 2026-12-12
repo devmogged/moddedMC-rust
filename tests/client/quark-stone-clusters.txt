@@ -1,0 +1,58 @@
+# Keep natural cave selection and palette but force single crystals with all
+# exposed side clusters, so the exact pick does not depend on nearby ores.
+config-file ../fixtures/quark-world/crystal-faces.json quark/corundum.json
+seed 12345
+area 620 18 -268 631 30 -252
+properties gamemode=creative
+properties difficulty=peaceful
+properties view-distance=5
+properties simulation-distance=5
+gamerules deterministic
+start
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:spawn_mobs false
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if block 625 25 -260 quark:blue_corundum if block 624 25 -260 quark:blue_corundum_cluster[facing=south] if block 625 26 -260 quark:blue_corundum_cluster[facing=up] if block 626 20 -263 quark:red_corundum_cluster[facing=down] if block 626 21 -263 quark:red_corundum
+expect ^Test passed
+# Open just the approach to the south-facing crystal.
+cmd fill 624 24 -259 626 28 -255 minecraft:air
+cmd fill 624 23 -259 626 23 -255 minecraft:stone
+client camera {"pos":[624.5,24,-256.5],"yaw":180,"pitch":0}
+client wait_chunks
+client assert_model {"pos":[625,25,-260],"expected":"quark:block/blue_corundum"}
+client assert_model {"pos":[626,21,-263],"expected":"quark:block/red_corundum"}
+client assert_model {"pos":[624,25,-260],"expected":"quark:block/blue_corundum_cluster","lighting":true}
+client assert_result {"pointer":"/block_light","equals":11}
+client look_at {"pos":[624.5,25.5,-259.75]}
+client assert_pick {"expected":{"type":"block","block_pos":[624,25,-260]}}
+client screenshot {"name":"natural-corundum"}
+cmd execute in minecraft:the_nether run tp TestClient -1.5 50 3.5 180 0
+tick 80
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client wait_chunks
+cmd execute in minecraft:the_nether if data block -2 51 -1 SpawnData.entity{id:"minecraft:blaze"} if data block -2 50 -1 {LootTable:"minecraft:chests/nether_bridge"}
+expect ^Test passed
+client assert_model {"pos":[-2,52,-1],"expected":"quark:block/blaze_lantern","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client screenshot {"name":"obsidian-spike"}
+# Clear the spawner and access the original fortress loot from the side.
+cmd execute in minecraft:the_nether run setblock -2 49 2 minecraft:obsidian
+cmd execute in minecraft:the_nether run fill -2 50 0 -2 51 0 minecraft:air
+cmd execute in minecraft:the_nether run setblock -2 51 -1 minecraft:air
+cmd execute in minecraft:the_nether run tp TestClient -1.5 50 2.5 180 20
+tick 10
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client wait_chunks
+client look_at {"pos":[-1.5,50.5,-0.3]}
+client assert_pick {"expected":{"type":"block","block_pos":[-2,50,-1]}}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+cmd execute in minecraft:the_nether run data get block -2 50 -1 Items
+expect id: "minecraft:
+client-step 8 close_screen
+client assert_no_render_errors
+stop

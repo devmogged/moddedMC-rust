@@ -1,22 +1,15 @@
 //! Zeta WorldGenHandler and Quark's MonsterBoxGenerator.
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    worldgen_features::{Feature, Placement, Region, Source, Step},
+    worldgen_features::{Feature, Placement, Region, Step},
 };
 
 use super::{HOST, ID};
-use crate::{
-    CONTENT,
-    chorus_generation::{self, JavaRandom},
-};
+use crate::{CONTENT, world_generation as generation};
 
 pub(crate) const TAG: u64 = 0x6d6f_6e73_7465_7200;
 const STAGE: Step = Step::UndergroundDecoration;
 const CHUNK: i32 = 16;
-// Default Overworld order before MonsterBoxGenerator: four stone clusters,
-// corundum, then permafrost. Vanilla stone clusters are disabled by default.
-const PRECEDING_GENERATORS: i64 = 6;
-
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let Some(host) = HOST.get() else {
         return Ok(());
@@ -29,37 +22,35 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     {
         return Ok(());
     }
-    let dimensions: Vec<_> = config.dimensions.iter().map(String::as_str).collect();
-    host.features.register(
-        reg,
-        &Feature {
-            id: ID,
-            dimensions: &dimensions,
-            biomes: &[],
-            tag: TAG,
-            order: 6,
-            radius: 8,
-            step: STAGE,
-            column_biome: false,
-            below_base_surface: false,
-        },
-        chorus_generation::sources,
-        chorus_generation::generate,
-    )
+    for (index, dimension) in config.dimensions.iter().enumerate() {
+        let id = generation::feature_id(ID, index);
+        host.features.register(
+            reg,
+            &Feature {
+                id: &id,
+                dimensions: &[dimension],
+                biomes: &[],
+                tag: TAG + crate::stone_clusters::count_in(dimension),
+                order: 6,
+                radius: 8,
+                step: STAGE,
+                column_biome: false,
+                below_base_surface: false,
+            },
+            generation::sources,
+            generation::generate,
+        )?;
+    }
+    Ok(())
 }
 
-fn random(src: Source) -> JavaRandom {
-    let seed = src.world_seed as i64;
-    let mut rng = JavaRandom::new(seed);
-    let x = i64::from(src.chunk_x) * i64::from(CHUNK);
-    let z = i64::from(src.chunk_z) * i64::from(CHUNK);
-    let decoration = x
-        .wrapping_mul(rng.next_long() | 1)
-        .wrapping_add(z.wrapping_mul(rng.next_long() | 1))
-        ^ seed;
-    // Zeta starts the feature index at step * 10,000. WorldgenRandom adds
-    // the same stage offset again in setFeatureSeed.
-    JavaRandom::new(decoration.wrapping_add(20_000 * STAGE as i64 + PRECEDING_GENERATORS))
+pub(crate) fn generates_in(dimension: &str) -> bool {
+    HOST.get()
+        .is_some_and(|host| host.config.dimensions.iter().any(|dim| dim == dimension))
+}
+
+pub(crate) fn handles(tag: u64) -> bool {
+    (TAG..TAG + 256).contains(&tag)
 }
 
 pub(crate) fn generate(region: &mut Region<'_>, placement: Placement) {
@@ -69,7 +60,7 @@ pub(crate) fn generate(region: &mut Region<'_>, placement: Placement) {
     }
     let Some(host) = HOST.get() else { return };
     let config = &host.config;
-    let mut rng = random(src);
+    let mut rng = generation::decoration_random(src, STAGE, src.tag.wrapping_sub(TAG) as i64);
     let mut chance = config.chance;
     let low = config.min_y.max(src.bottom_y);
     let high = config.max_y.min(src.top_y);
