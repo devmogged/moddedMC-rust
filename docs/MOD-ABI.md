@@ -139,7 +139,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
 | `moddedmc:atomic_give` | v1, v2, v3, v4, v5 | `give_mob_or_drop` |
 | [moddedmc:attribute_modifiers](#named-attributes-moddedmcattribute_modifiers-v1) | v1 | `set`, `remove` |
-| `moddedmc:block_break_progress` | v1 | `allocate`, `set_stage` |
+| [moddedmc:block_break_progress](#block-break-progress-moddedmcblock_break_progress) | v1 | `allocate`, `set_stage` |
 | `moddedmc:block_displays` | v1 | `spawn`, `update`, `set_state`, `remove` |
 | [moddedmc:block_entity_presentation](#block-entity-presentation-moddedmcblock_entity_presentation-v1) | v1 | `publish` |
 | `moddedmc:block_fire` | v1 | `set` |
@@ -1682,7 +1682,7 @@ its replacement with the native player result. Queued native actions and
 projectiles are published after the source commits. This operation rejects stale
 cells, unsupported consumables and active player or menu checkpoints.
 
-## Block break progress
+## Block break progress (`moddedmc:block_break_progress`)
 
 The `moddedmc:block_break_progress` v1 table contains its byte size, `allocate() -> i32`
 and `set_stage(world, id, pos, stage: i8) -> bool` at consecutive word offsets.

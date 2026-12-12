@@ -6074,6 +6074,7 @@ pub const BLOCK_PHYSICS: &str = "moddedmc:block_physics";
 
 pub const BLOCK_BREAK_PROGRESS: &str = "moddedmc:block_break_progress";
 
+/// Transient block damage overlays for independent non-player miners.
 #[repr(C)]
 pub struct BlockBreakProgressV1 {
     pub size: usize,
