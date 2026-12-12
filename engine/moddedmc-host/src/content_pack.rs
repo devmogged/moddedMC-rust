@@ -3294,7 +3294,7 @@ impl Pack {
             tracing::warn!("moddedmc: invalid measurement tool {descriptor}");
             return Ok(());
         };
-        if tool.version != 1
+        if !matches!(tool.version, 1 | 2)
             || !(1..=128).contains(&tool.max_distance)
             || !valid_model(&tool.anchor_key)
             || !valid_model(&tool.model_prefix)
@@ -3304,7 +3304,8 @@ impl Pack {
             tracing::warn!("moddedmc: invalid measurement tool {descriptor}");
             return Ok(());
         }
-        for distance in 0..=tool.max_distance {
+        let first = u16::from(tool.version == 2);
+        for distance in first..=tool.max_distance {
             let model = format!("{}{distance}", tool.model_prefix);
             let path =
                 format!("assets/{namespace}/items/moddedmc/measurement/{item}/{distance}.json");

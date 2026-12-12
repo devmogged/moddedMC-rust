@@ -27,15 +27,30 @@ public final class MeasurementTools {
     private static final String DIRECTORY = "/moddedmc/measurement_tools/";
     private static final int MAX_DESCRIPTOR_BYTES = 4096;
     private static final int DEFAULT_COLOR = 0x66000000;
-    record Tool(Identifier item, String anchorKey, int unsetY, int maxDistance, int highlightColor) {
+    // A zero count limit retains the version 1 raw-distance model indices.
+    record Tool(Identifier item, String anchorKey, int unsetY, int maxDistance, int countLimit, int highlightColor) {
+        int reading(BlockPos anchor, BlockPos target) {
+            if (countLimit == 0) return distance(anchor, target, maxDistance);
+            return distance(anchor, target, countLimit - 1) + 1;
+        }
+
+        int modelIndex(int reading) {
+            return countLimit == 0 ? reading : 1 + (reading - 1) % maxDistance;
+        }
+
+        String label(int reading) {
+            int limit = countLimit == 0 ? maxDistance : countLimit;
+            return reading == limit ? limit + "+" : Integer.toString(countLimit == 0 ? reading + 1 : reading);
+        }
+
         Identifier variant(int distance) {
             return Identifier.fromNamespaceAndPath(item.getNamespace(),
                     "moddedmc/measurement/" + item.getPath() + "/" + distance);
         }
     }
-    private record Measurement(Tool tool, Identifier dimension, BlockPos anchor, BlockPos target, int distance) {
+    private record Measurement(Tool tool, Identifier dimension, BlockPos anchor, BlockPos target, int reading) {
         String label() {
-            return distance == tool.maxDistance() ? distance + "+" : Integer.toString(distance + 1);
+            return tool.label(reading);
         }
     }
     private record Drawn(Measurement measurement, String label, Identifier model) {}
@@ -64,7 +79,7 @@ public final class MeasurementTools {
                     Tool tool = parse(item, new String(bytes, StandardCharsets.UTF_8));
                     if (tool == null) continue;
                     boolean complete = true;
-                    for (int i = 0; i <= tool.maxDistance(); i++) {
+                    for (int i = tool.countLimit() == 0 ? 0 : 1; i <= tool.maxDistance(); i++) {
                         var variant = tool.variant(i);
                         if (zip.getEntry("assets/" + variant.getNamespace() + "/items/"
                                 + variant.getPath() + ".json") == null) {
@@ -75,7 +90,13 @@ public final class MeasurementTools {
                     if (complete) {
                         int color = rgba(ClientVisualPreferences.value(item.getNamespace(),
                                 item.getPath() + ".highlightColor"), DEFAULT_COLOR);
-                        tools.put(item, new Tool(item, tool.anchorKey(), tool.unsetY(), tool.maxDistance(), color));
+                        int limit = tool.countLimit();
+                        if (limit > 0) {
+                            String value = ClientVisualPreferences.value(item.getNamespace(),
+                                    item.getPath() + ".maxCountingRange");
+                            limit = countingRange(value, limit);
+                        }
+                        tools.put(item, new Tool(item, tool.anchorKey(), tool.unsetY(), tool.maxDistance(), limit, color));
                     }
                 }
             }
@@ -86,6 +107,16 @@ public final class MeasurementTools {
         return Map.copyOf(tools);
     }
 
+    static int countingRange(String value, int fallback) {
+        if (value == null) return fallback;
+        try {
+            int count = Integer.parseInt(value.trim());
+            return count > 0 ? count : fallback;
+        } catch (NumberFormatException invalid) {
+            return fallback;
+        }
+    }
+
     static Tool parse(Identifier item, String json) {
         try {
             var root = JsonParser.parseString(json).getAsJsonObject();
@@ -93,9 +124,10 @@ public final class MeasurementTools {
             int unset = root.get("unset_y").getAsBigDecimal().intValueExact();
             String key = root.get("anchor_key").getAsString();
             var anchor = Identifier.tryParse(key);
-            if (root.get("version").getAsBigDecimal().intValueExact() != 1 || max < 1 || max > 128
+            int version = root.get("version").getAsBigDecimal().intValueExact();
+            if ((version != 1 && version != 2) || max < 1 || max > 128
                     || anchor == null || !anchor.getNamespace().equals(item.getNamespace())) return null;
-            return new Tool(item, key, unset, max, DEFAULT_COLOR);
+            return new Tool(item, key, unset, max, version == 2 ? max : 0, DEFAULT_COLOR);
         } catch (RuntimeException invalid) {
             return null;
         }
@@ -125,7 +157,7 @@ public final class MeasurementTools {
         if (coordinates == null || coordinates.length != 3 || coordinates[1] == tool.unsetY()) return null;
         BlockPos anchor = new BlockPos(coordinates[0], coordinates[1], coordinates[2]);
         return new Measurement(tool, client.level.dimension().identifier(), anchor, target,
-                distance(anchor, target, tool.maxDistance()));
+                tool.reading(anchor, target));
     }
 
     private static ItemStack held(Minecraft client) {
@@ -149,7 +181,8 @@ public final class MeasurementTools {
 
     private static ItemStack variantStack(ItemStack stack, Measurement measurement) {
         ItemStack copy = stack.copy();
-        copy.set(DataComponents.ITEM_MODEL, measurement.tool().variant(measurement.distance()));
+        Tool tool = measurement.tool();
+        copy.set(DataComponents.ITEM_MODEL, tool.variant(tool.modelIndex(measurement.reading())));
         return copy;
     }
 
