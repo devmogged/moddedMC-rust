@@ -53,6 +53,18 @@ impl PlacementFilters {
 }
 
 impl ConfiguredFeatures {
+    /// Require exact fluid state and solid block queries in the placement region.
+    pub fn require_region_queries(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the named size-checked extension preserves the published v1 prefix.
+        unsafe {
+            require_interface::<abi::WorldgenConfiguredFeaturesV1Queries>(
+                abi::WORLDGEN_CONFIGURED_FEATURES,
+                1,
+            )
+        }
+        .map(|_| ())
+    }
+
     /// Register a codec type in this mod's namespace. The callback may run concurrently.
     pub fn register(
         self,

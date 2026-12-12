@@ -1,0 +1,9 @@
+{
+  "structures": [{ "structure": "abi_worldgen:cache", "weight": 1 }],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 19,
+    "spacing": 2,
+    "separation": 1
+  }
+}

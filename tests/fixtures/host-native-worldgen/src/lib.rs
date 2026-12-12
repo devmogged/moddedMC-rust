@@ -6,6 +6,7 @@ use moddedmc_api::{
     worldgen_block_entities,
     worldgen_configured_features::{self, Context as ConfiguredPlacement},
     worldgen_features::{self, Feature, Placement, Region, Source, Step},
+    worldgen_procedural_structures::{self as structures, Piece, PieceContext, Start},
 };
 use std::sync::OnceLock;
 
@@ -363,6 +364,36 @@ fn replace_vertical_surface(query: SurfaceQuery<'_>) -> Option<u32> {
     }
 }
 
+fn find_cache(
+    start: &mut Start<'_>,
+    context: moddedmc_api::abi::ProceduralStructureStart,
+) -> Option<Pos> {
+    if (context.chunk_x, context.chunk_z) != (0, 0) {
+        return None;
+    }
+    let first = pos(15, 307, 8);
+    start
+        .add_piece(first, pos(16, 307, 8), &[])
+        .then_some(first)
+}
+
+fn place_cache(piece: &mut Piece<'_>, context: PieceContext<'_>) {
+    let state = states();
+    let x = context.chunk_bounds[0].x.max(15);
+    let here = pos(x, 307, 8);
+    let other = pos(31 - x, 307, 8);
+    let mut nbt =
+        b"\x0a\0\0\x08\0\x09LootTable\0\x1eminecraft:chests/nether_bridge\x04\0\x0dLootTableSeed"
+            .to_vec();
+    nbt.extend(piece.next_i64().unwrap().to_be_bytes());
+    assert!(!piece.replace_with_block_entity(here, state.air, state.chest, &nbt));
+    nbt.push(0);
+    assert!(!piece.replace_with_block_entity(other, state.air, state.chest, &nbt));
+    assert!(!piece.replace_with_block_entity(here, state.gold, state.chest, &nbt));
+    assert!(piece.replace_with_block_entity(here, state.air, state.chest, &nbt));
+    assert!(!piece.replace_with_block_entity(here, state.chest, state.chest, &nbt));
+}
+
 struct Fixture;
 
 impl Mod for Fixture {
@@ -378,10 +409,18 @@ impl Mod for Fixture {
         worldgen_configured_features::require()?.require_region_queries()?;
         worldgen_biomes::require()?;
         worldgen_block_entities::require()?;
+        structures::require()?.require_block_entities()?;
         Ok(())
     }
 
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        structures::require().unwrap().register(
+            reg,
+            "abi_worldgen:cache",
+            0,
+            find_cache,
+            place_cache,
+        )?;
         reg.add_command(
             "abi_worldgen_spawner_edit",
             "Check and replace generated spawner",

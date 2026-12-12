@@ -15,6 +15,8 @@ await-cmd 60 Test passed && execute in abi_worldgen:target if block 8 300 8 mine
 await-cmd 20 Test passed && execute in abi_worldgen:target if block 8 304 8 abi_worldgen:marker
 await-cmd 20 Test passed && execute in abi_worldgen:target if block 8 305 8 minecraft:chest if block 8 306 8 minecraft:spawner
 await-cmd 10 minecraft:chests/nether_bridge && execute in abi_worldgen:target run data get block 8 305 8 LootTable
+await-cmd 10 minecraft:chests/nether_bridge && execute in abi_worldgen:target run data get block 15 307 8 LootTable
+await-cmd 10 minecraft:chests/nether_bridge && execute in abi_worldgen:target run data get block 16 307 8 LootTable
 await-cmd 10 minecraft:blaze && execute in abi_worldgen:target run data get block 8 306 8 SpawnData.entity.id
 cmd execute in abi_worldgen:target run abi_worldgen_spawner_edit
 await 10 native worldgen spawner edit verified
@@ -47,6 +49,8 @@ await-cmd 45 Test passed && execute in abi_worldgen:vertical unless biome 24 -59
 await-cmd 10 abi_worldgen:marker && execute in abi_worldgen:target run data get block 16 301 8 id
 reject (?i)panicked|trapped|failed to register|could not install native worldgen
 await-cmd 10 minecraft:chests/nether_bridge && execute in abi_worldgen:target run data get block 8 305 8 LootTable
+await-cmd 10 minecraft:chests/nether_bridge && execute in abi_worldgen:target run data get block 15 307 8 LootTable
+await-cmd 10 minecraft:chests/nether_bridge && execute in abi_worldgen:target run data get block 16 307 8 LootTable
 await-cmd 10 minecraft:zombie && execute in abi_worldgen:target run data get block 8 306 8 SpawnData.entity.id
 cmd execute in abi_worldgen:target run abi_worldgen_spawner_check
 await 10 native worldgen spawner edit verified
