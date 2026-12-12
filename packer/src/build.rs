@@ -354,7 +354,8 @@ fn build_drop_in(
 const RESOURCE_FOLDERS: [&str; 2] = ["data", "assets"];
 
 /// A `.mmc` like `scripts/pack-mod.ps1` makes: `mod.json`, the library for this platform and the
-/// crate's `resources/data/` and `resources/assets/` as `data/` and `assets/`.
+/// crate's `resources/data/` and `resources/assets/` as `data/` and `assets/`, with optional
+/// license and notice files at the archive root.
 fn write_mmc(
     repo: &Path,
     out: &Path,
@@ -400,6 +401,16 @@ fn write_mmc(
         zip.write_all(manifest.to_string().as_bytes())?;
         zip.start_file(entry, options)?;
         zip.write_all(&library_bytes)?;
+        for name in ["LICENSE.md", "NOTICE.md"] {
+            match fs::read(m.path.join(name)) {
+                Ok(contents) => {
+                    zip.start_file(name, options)?;
+                    zip.write_all(&contents)?;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
         for (folder, source, relative) in &resources {
             zip.start_file(format!("{folder}/{relative}"), options)?;
             zip.write_all(&fs::read(source)?)?;

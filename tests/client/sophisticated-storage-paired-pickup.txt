@@ -1,0 +1,55 @@
+# Collect into both halves through the primary filter, then inspect the result from the left.
+properties save-player-data=true
+seed 20261205
+area -6 145 -6 6 158 6
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 40 wait_ticks {"ticks":40}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:iron_chest 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+client camera {"pos":[1.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[1.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:iron_chest[facing=north,type=left,waterlogged=false] if block 1 149 0 sophisticatedstorage:iron_chest[facing=north,type=right,waterlogged=false]
+expect Test passed
+cmd data merge block 1 149 0 {UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:magnet_upgrade",count:1},{Slot:1b,id:"sophisticatedstorage:filter_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}}}],Items:[{Slot:0b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{batch:7}}}]}
+cmd data merge block 0 149 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:61,components:{"minecraft:custom_data":{batch:7}}}]}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+cmd summon minecraft:item 2.5 149.25 0.5 {Item:{id:"minecraft:diamond",count:3},PickupDelay:2000s,NoGravity:1b}
+cmd summon minecraft:item 2.5 149.25 0.5 {Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{batch:7}}},PickupDelay:2000s,NoGravity:1b}
+client-step 80 wait_ticks {"ticks":80}
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot"}}]
+expect Test passed
+cmd data get block 0 149 0 Items[{Slot:0b}].count
+expect following block data: 64$
+cmd data get block 1 149 0 Items[{Slot:0b}].count
+expect following block data: 64$
+client look_at {"pos":[0.5,149.45,0.05]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client screenshot {"name":"paired-filtered-magnet"}
+client close_screen
+client assert_no_render_errors
+stop

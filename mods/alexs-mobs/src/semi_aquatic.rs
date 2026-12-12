@@ -77,10 +77,7 @@ fn drag(motion: [f64; 3], has_target: bool) -> [f64; 3] {
 }
 
 pub(super) fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 
 pub(super) fn find_water(

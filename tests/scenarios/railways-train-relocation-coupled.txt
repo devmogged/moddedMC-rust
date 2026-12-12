@@ -1,0 +1,179 @@
+# #3128: occupied destination, then move a coupled two-carriage train between
+# two independent graphs. Signals must release the old section and reserve the new one.
+mods target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2447.5 101 2447.5 90 35
+await-cmd 20 ^Test passed$ && execute if loaded 2436 99 2446 if loaded 2457 104 2459
+cmd fill 2436 100 2446 2457 104 2459 minecraft:air
+cmd fill 2436 99 2446 2457 99 2459 minecraft:stone
+cmd fill 2437 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 2437 100 2455 2456 100 2455 create:track[shape=xo,turn=false,waterlogged=false]
+await-cmd 12 Create railway: Graphs=2 && railway 2447 100 2449
+
+# Bind the same coupler geometry used by the coupling regression.
+cmd gamemode survival tester
+cmd tp tester 2447.5 101 2448.5 90 35
+cmd item replace entity tester hotbar.8 with railways:track_coupler
+await 8 Replaced a slot on tester with \[Train Coupler\]
+bot hotbar 8
+wait 0.5
+bot use 2445 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:8b}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 0
+
+# Assemble the front carriage and retain a distinct item in its barrel.
+cmd gamemode creative tester
+cmd tp tester 2445.5 101 2447.5 90 35
+cmd item replace entity tester hotbar.0 with create:track_station
+await 8 Replaced a slot on tester with \[Train Station\]
+bot use 2444 100 2449
+wait 0.5
+bot use 2445 99 2450
+await-cmd 8 Track Station targets 2444 100 2449 Connected && station 2445 100 2450
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot use 2445 100 2450
+await-cmd 8 Assembling$ && station 2445 100 2450
+cmd item replace entity tester hotbar.0 with create:railway_casing
+await 8 Replaced a slot on tester with \[Train Casing\]
+bot use 2445 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2445 101 2449 create:small_bogey
+cmd setblock 2445 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2446 101 2449 minecraft:barrel
+cmd setblock 2446 102 2449 minecraft:stone
+cmd item replace block 2446 101 2449 container.0 with minecraft:iron_ingot 5
+cmd item replace entity tester hotbar.0 with create:super_glue
+await 8 Replaced a slot on tester with \[Super Glue\]
+bot use 2445 101 2449 south
+wait 0.5
+bot use 2446 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2446,y=101,z=2449.5,distance=..0.25]
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2445 100 2450
+bot input none
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2445 100 2450
+
+# Assemble the rear carriage with different cargo.
+cmd tp tester 2451.5 101 2447.5 90 35
+cmd item replace entity tester hotbar.0 with create:track_station
+await 8 Replaced a slot on tester with \[Train Station\]
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+await-cmd 8 Track Station targets 2449 100 2449 Connected && station 2451 100 2450
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot use 2451 100 2450
+await-cmd 8 Assembling$ && station 2451 100 2450
+cmd item replace entity tester hotbar.0 with create:railway_casing
+await 8 Replaced a slot on tester with \[Train Casing\]
+bot use 2450 100 2449
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:small_bogey
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2451 101 2449 minecraft:barrel
+cmd setblock 2451 102 2449 minecraft:stone
+cmd item replace block 2451 101 2449 container.0 with minecraft:gold_ingot 3
+cmd item replace entity tester hotbar.0 with create:super_glue
+await 8 Replaced a slot on tester with \[Super Glue\]
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2451 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.25]
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+bot input none
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+
+# The target rear wheel would overlap the front train's span. Rejection
+# must leave both trains docked and independently available for coupling.
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:wrench
+cmd tp tester 2450.5 101 2452.5 180 3
+wait 0.5
+bot use-item main
+await 6 Select a track to relocate the train
+cmd tp tester 2448.5 101 2447.5 90 35
+wait 0.5
+bot use 2446 100 2449 up main 0.5 0.25 0.5
+await 6 Cannot relocate train here
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2445 100 2450
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+
+# Install and pulse the bound coupler, preserving the established order.
+cmd tp tester 2447.5 101 2448.5 90 35
+bot hotbar 8
+wait 0.5
+bot use 2445 99 2446 up
+await-cmd 8 block data: \[I; 0, 0, 3\] && data get block 2445 100 2446 TargetTrack
+cmd setblock 2445 99 2446 minecraft:redstone_block
+await-cmd 8 Docked Carriages=2 WheelPoints=4$ && station 2445 100 2450
+
+# Install an entry signal looking towards each train section.
+bot hotbar 0
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with create:track_signal
+cmd tp tester 2455.5 101 2447.5 90 35
+wait 0.5
+bot use 2453 100 2449
+wait 0.5
+bot use 2453 99 2451
+await-cmd 8 Train Signal targets 2453 100 2449 Entry Red Powered=false && trainsignal 2453 100 2451
+cmd tp tester 2455.5 101 2453.5 90 35
+wait 0.5
+bot use 2453 100 2455
+wait 0.5
+bot use 2453 99 2457
+await-cmd 8 Train Signal targets 2453 100 2455 Entry Green Powered=false && trainsignal 2453 100 2457
+
+# A second graph with the same station and wheel geometry.
+cmd item replace entity tester hotbar.0 with create:track_station
+cmd tp tester 2445.5 101 2453.5 90 35
+wait 0.5
+bot use 2444 100 2455
+wait 0.5
+bot use 2445 99 2456
+await-cmd 8 Track Station targets 2444 100 2455 Connected && station 2445 100 2456
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:wrench
+cmd tp tester 2450.5 101 2452.5 180 3
+wait 0.5
+bot use-item main
+await 6 Select a track to relocate the train
+cmd tp tester 2453.5 101 2453.5 90 35
+wait 0.5
+bot use 2451 100 2455 up main 0.5 0.25 0.5
+await 8 Train relocated
+await-cmd 8 Docked Carriages=2 WheelPoints=4$ && station 2445 100 2456
+await-cmd 8 Train Signal targets 2453 100 2449 Entry Green Powered=false && trainsignal 2453 100 2451
+await-cmd 8 Train Signal targets 2453 100 2455 Entry Red Powered=false && trainsignal 2453 100 2457
+
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 Docked Carriages=2 WheelPoints=4$ && station 2445 100 2456
+await-cmd 8 Train Signal targets 2453 100 2449 Entry Green Powered=false && trainsignal 2453 100 2451
+await-cmd 8 Train Signal targets 2453 100 2455 Entry Red Powered=false && trainsignal 2453 100 2457
+cmd tp tester 2445.5 101 2458.5 180 35
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot hotbar 0
+bot input sneak
+wait 0.5
+bot use 2445 100 2456
+bot input none
+await-cmd 8 ^Test passed$ && execute if data block 2446 101 2455 Items[{Slot:0b,id:"minecraft:iron_ingot",count:5}]
+await-cmd 8 ^Test passed$ && execute if data block 2451 101 2455 Items[{Slot:0b,id:"minecraft:gold_ingot",count:3}]
+reject (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

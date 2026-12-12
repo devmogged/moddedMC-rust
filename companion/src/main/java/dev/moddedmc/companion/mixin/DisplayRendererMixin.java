@@ -1,6 +1,7 @@
 package dev.moddedmc.companion.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Transformation;
 import dev.moddedmc.companion.Companion;
 import dev.moddedmc.companion.DisplayVisibility;
 import dev.moddedmc.companion.TinyPotatoArt;
@@ -26,6 +27,7 @@ import net.minecraft.world.entity.Display;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -60,6 +62,14 @@ abstract class DisplayRendererMixin {
                 }
                 var custom = itemState.itemStack().get(DataComponents.CUSTOM_DATA);
                 var tag = custom == null ? null : custom.copyTag();
+                if (tag != null && tag.contains("moddedmc:display_tick_window")
+                        && !tag.getIntArray("moddedmc:display_tick_window").map(DisplayVisibility::inWindow).orElse(true)) {
+                    ((RigFrame.Holder) state).moddedmc$rigFrame(DisplayVisibility.HIDDEN);
+                    return;
+                }
+                if (tag != null && tag.getBooleanOr("moddedmc:block_display_origin", false)) {
+                    moddedmc$useBlockDisplayOrigin(state);
+                }
                 var lightOffset = tag == null ? null : tag.getIntArray("moddedmc:display_light_offset").orElse(null);
                 if (tag != null && tag.getBooleanOr("moddedmc:display_full_block_light", false)) {
                     state.lightCoords = LightCoordsUtil.pack(15, LightCoordsUtil.sky(state.lightCoords));
@@ -142,6 +152,23 @@ abstract class DisplayRendererMixin {
             }
             ((RigFrame.Holder) state).moddedmc$rigFrame(frame);
         }
+    }
+
+    @Unique
+    private static void moddedmc$useBlockDisplayOrigin(DisplayEntityRenderState state) {
+        var previous = state.renderState;
+        if (previous == null) return;
+        state.renderState = new Display.RenderState(
+                progress -> {
+                    var pose = previous.transformation().get(progress);
+                    // Item models start at the cube center. Shift before the model's local
+                    // orientation, using the interpolated block pose for the entire cube.
+                    var center = pose.leftRotation().transform(new Vector3f(pose.scale()).mul(0.5f))
+                            .add(pose.translation());
+                    return new Transformation(center, pose.leftRotation(), pose.scale(), pose.rightRotation());
+                },
+                previous.billboardConstraints(), previous.brightnessOverride(), previous.shadowRadius(),
+                previous.shadowStrength(), previous.glowColorOverride());
     }
 
     @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/DisplayEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V", at = @At("TAIL"))

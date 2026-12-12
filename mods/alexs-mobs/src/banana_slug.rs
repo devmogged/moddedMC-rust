@@ -108,8 +108,7 @@ fn slime_delay(roll: u64) -> u32 {
     24000 + (roll % 12000) as u32
 }
 fn pos(at: [f64; 3]) -> Pos {
-    let [x, y, z] = at.map(|n| n.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(at)
 }
 fn block_id(world: World<'_>, p: Pos) -> Option<String> {
     let mut raw = [content::UNLOADED_STATE];

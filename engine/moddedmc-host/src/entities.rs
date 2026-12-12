@@ -409,11 +409,7 @@ pub unsafe extern "C" fn has_scoreboard_tag(raw: abi::EntityRef, tag: Str) -> bo
     let (Some(base), tag) = (unsafe { entity(raw) }, unsafe { tag.str() }) else {
         return false;
     };
-    base.get_entity()
-        .scoreboard_tags
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .contains(tag)
+    base.get_entity().has_scoreboard_tag(tag)
 }
 
 pub unsafe extern "C" fn id(raw: abi::EntityRef) -> i32 {

@@ -1,0 +1,38 @@
+# Stage the connected models with scripts/stage-alexscaves-fixture-assets.py.
+seed 12345
+area -8 145 -10 8 158 8
+properties gamemode=creative
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 155 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -5 150 0 alexscaves:pewen_fence[east=true]
+cmd setblock -4 150 0 alexscaves:thornwood_fence[west=true]
+cmd setblock -2 150 0 alexscaves:candy_cane_pole[east=true]
+cmd setblock -1 150 0 alexscaves:stripped_candy_cane_pole[west=true]
+cmd setblock 1 150 0 alexscaves:metal_rebar[connect_x=true,connect_y=true,connect_z=true]
+cmd setblock 2 150 0 alexscaves:rusty_rebar[connect_x=true,connect_y=true,connect_z=false]
+cmd setblock 4 150 0 alexscaves:depth_glass[east=true]
+cmd setblock 5 150 0 alexscaves:depth_glass[west=true]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":14}
+client wait_chunks
+client-step 10 wait_ticks {"ticks":10}
+client assert_model {"pos":[-5,150,0],"expected":"alexscaves:block/moddedmc/connected/pewen_fence_2"}
+client assert_model {"pos":[-4,150,0],"expected":"alexscaves:block/moddedmc/connected/thornwood_fence_8"}
+client assert_model {"pos":[-2,150,0],"expected":"alexscaves:block/moddedmc/connected/candy_cane_pole_2"}
+client assert_model {"pos":[-1,150,0],"expected":"alexscaves:block/moddedmc/connected/stripped_candy_cane_pole_8"}
+client assert_model {"pos":[1,150,0],"expected":"alexscaves:block/moddedmc/connected/metal_rebar_7"}
+client assert_model {"pos":[2,150,0],"expected":"alexscaves:block/moddedmc/connected/rusty_rebar_3"}
+client assert_model {"pos":[4,150,0],"expected":"alexscaves:block/moddedmc/connected/depth_glass_20"}
+client assert_model {"pos":[5,150,0],"expected":"alexscaves:block/moddedmc/connected/depth_glass_10"}
+client screenshot {"name":"connected-fixtures","hide_hud":true}
+cmd setblock 5 150 0 minecraft:air
+client-step 8 wait_ticks {"ticks":8}
+client assert_model {"pos":[4,150,0],"expected":"alexscaves:block/moddedmc/connected/depth_glass_0"}
+client assert_no_render_errors
+stop

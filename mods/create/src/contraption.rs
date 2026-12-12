@@ -446,13 +446,19 @@ impl Blocks {
         }
     }
 
+    pub(crate) fn clear_break_progress(&mut self, world: World<'_>) {
+        for actor in &mut self.breakers {
+            actor.clear_overlay(world);
+        }
+    }
+
     pub fn tick_breakers(&mut self, world: World<'_>, before: Frame, after: Frame) -> (bool, bool) {
         let mut breakers = std::mem::take(&mut self.breakers);
         let (mut stalled, storage_changed) =
             crate::addon_mounted_energy::tick_docks(self, world, before, after);
         for actor in &mut breakers {
             if self.disabled_actors.disables(actor.block_id()) {
-                actor.disable();
+                actor.disable(world);
                 continue;
             }
             match actor.tick(world, before, after) {

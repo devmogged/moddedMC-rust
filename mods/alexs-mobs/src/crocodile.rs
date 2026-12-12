@@ -144,23 +144,16 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
+    p.center()
 }
 fn wet(mob: Entity<'_>) -> bool {
     mob.water_contact().is_some_and(|(water, _, _)| water)
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 fn habitat(world: World<'_>, p: Pos) -> bool {
     let (Ok(api), Ok(tags)) = (content::require(), tags::require()) else {

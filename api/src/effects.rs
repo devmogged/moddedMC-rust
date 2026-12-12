@@ -89,8 +89,6 @@ pub use abi::{
 
 pub mod boss_bar_flags {
     pub const DARKEN_SKY: u8 = 1;
-    pub const DRAGON_MUSIC: u8 = 2;
-    pub const CREATE_FOG: u8 = 4;
 }
 
 #[derive(Clone, Copy)]
@@ -491,16 +489,6 @@ impl Effects {
         };
         // SAFETY: checked prefix; the entity is borrowed for this call.
         unsafe { ((&raw const (*api).experience_orb_value).read())(orb.raw()) }
-    }
-
-    pub fn require_orb_absorption(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(offset_of!(abi::EffectsV1, absorb_experience_orb))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:effects.absorb_experience_orb",
-                version: 1,
-            })
     }
 
     /// Claim and discard an eligible live orb with this exact value. Credit the
@@ -1189,16 +1177,6 @@ impl Effects {
         };
         // SAFETY: table prefix checked; all data is borrowed for this call.
         unsafe { ((&raw const (*api).remove_boss_bar).read())(world.raw(), player, s(id)) }
-    }
-
-    pub fn require_tracked_boss_bar(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(offset_of!(abi::EffectsV1, tracked_boss_bar))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:effects.tracked_boss_bar",
-                version: 1,
-            })
     }
 
     /// Refresh each tick. A viewer sees the bar only while tracking the source.

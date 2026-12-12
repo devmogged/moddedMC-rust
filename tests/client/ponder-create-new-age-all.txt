@@ -1,0 +1,467 @@
+# Eight New Age 1.2.0 Ponder scene families, using the pinned release schematics and localization.
+# Screen opening and playback smoke. Dedicated scenarios cover wire, part and scene effect submissions.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+
+# wires: open the released tutorial from create_new_age:electrical_connector
+cmd item replace entity TestClient hotbar.0 with create_new_age:electrical_connector
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":40}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-wires-1","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":23}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-wires-2","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":130,"timeout_ms":60000}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-wires-3","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# energiser: open the released tutorial from create_new_age:basic_energiser
+cmd item replace entity TestClient hotbar.0 with create_new_age:basic_energiser
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":55}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-energiser-1","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":157,"timeout_ms":60000}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-energiser-2","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":105,"timeout_ms":60000}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":468,"max_tick":484,"contains_parts":[{"block":[4,1,3],"name":"belt_gold_ingot_0","model":"minecraft:gold_ingot","active":false,"ranges":{"progress":[0.5,1.45]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":500,"max_tick":527,"contains_parts":[{"block":[3,1,3],"name":"belt_gold_ingot_0","model":"minecraft:gold_ingot","active":true,"ranges":{"progress":[1.99,2.01]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":550,"max_tick":575,"parts":[]}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-energiser-3","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# generation: open the released tutorial from create_new_age:generator_coil
+cmd item replace entity TestClient hotbar.0 with create_new_age:generator_coil
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":50}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-generation-1","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":160,"timeout_ms":60000}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-generation-2","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":115,"timeout_ms":60000}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-generation-3","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# heater: open the released tutorial from create_new_age:heater
+cmd item replace entity TestClient hotbar.0 with create_new_age:heater
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":50}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-heater-1","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":35}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-heater-2","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":155,"timeout_ms":60000}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-heater-3","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# heating: open the released tutorial from create_new_age:heat_pipe
+cmd item replace entity TestClient hotbar.0 with create_new_age:heat_pipe
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":35}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-heating-1","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":80}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-heating-2","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":175,"timeout_ms":60000}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-heating-3","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# motor: open the released tutorial from create_new_age:basic_motor
+cmd item replace entity TestClient hotbar.0 with create_new_age:basic_motor
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":65}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-motor-1","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":168,"timeout_ms":60000}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-motor-2","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":150,"timeout_ms":60000}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-motor-3","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# motor_extension: open the released tutorial from create_new_age:advanced_motor_extension
+cmd item replace entity TestClient hotbar.0 with create_new_age:advanced_motor_extension
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":65}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-motor_extension-1","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":30}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-motor_extension-2","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":125,"timeout_ms":60000}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-motor_extension-3","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+# reactor: open the released tutorial from create_new_age:reactor_casing
+cmd item replace entity TestClient hotbar.0 with create_new_age:reactor_casing
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":45}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-reactor-1","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":25}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-reactor-2","wait_chunks":false}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":180,"timeout_ms":60000}
+client wait_ticks {"ticks":25}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screenshot {"name":"ponder-cna-reactor-3","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+client assert_no_render_errors
+stop

@@ -111,11 +111,7 @@ fn unit() -> f64 {
     random(1 << 24) as f64 / (1 << 24) as f64
 }
 fn pos(a: [f64; 3]) -> Pos {
-    Pos {
-        x: a[0].floor() as i32,
-        y: a[1].floor() as i32,
-        z: a[2].floor() as i32,
-    }
+    Pos::from_coords(a)
 }
 fn array(p: Pos) -> [i32; 3] {
     [p.x, p.y, p.z]
@@ -128,7 +124,7 @@ fn point(a: [i32; 3]) -> Pos {
     }
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
@@ -142,10 +138,7 @@ fn direction(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     }
 }
 fn water(w: World<'_>, p: Pos) -> bool {
-    matches!(
-        w.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    w.is_water(p)
 }
 fn wet(w: World<'_>, e: Entity<'_>, at: Pos) -> bool {
     e.water_contact().map_or_else(|| water(w, at), |c| c.0)

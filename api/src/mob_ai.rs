@@ -216,15 +216,6 @@ impl GoalControl {
         unsafe { (self.0.target_predicates)(mob.raw(), target) }
     }
 
-    pub fn set_target_changed_handler(
-        self,
-        handler: TargetChangedHandler,
-    ) -> Result<(), RegistrationError> {
-        TARGET_CHANGED
-            .set(handler)
-            .map_err(|_| RegistrationError::DuplicateId)
-    }
-
     pub fn on_target_changed(
         self,
         reg: &mut Registry<'_>,
@@ -955,16 +946,6 @@ impl MobAi {
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).add_vanilla_goal).read())(reg.reg, &def)
         })
-    }
-
-    pub fn require_spawn_goal(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(abi::MobAiV1, add_spawn_goal))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:mob_ai.add_spawn_goal",
-                version: 1,
-            })
     }
 
     pub fn require_vanilla_avoid(self) -> Result<(), InterfaceUnavailable> {

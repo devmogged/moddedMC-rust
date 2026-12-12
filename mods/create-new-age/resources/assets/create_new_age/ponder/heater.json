@@ -1,0 +1,26 @@
+{
+  "items": ["create_new_age:heater"],
+  "title": "create_new_age.ponder.heater.header",
+  "schematic": "create_new_age:heater",
+  "base_plate": {"x":0,"z":0,"size":5},
+  "steps": [
+    {"op":"show_base_plate"},
+    {"op":"show_section","from":[0,0,0],"to":[5,0,5],"dir":"up"},
+    {"op":"idle","ticks":10},
+    {"op":"show_section","from":[1,1,1],"to":[5,1,5],"dir":"down"},
+    {"op":"set_block","pos":[2,1,1],"state":"create_new_age:heater[blaze=none]","particles":false},
+    {"op":"idle","ticks":10},
+    {"op":"idle","ticks":10},
+    {"op":"text","ticks":100,"key":"create_new_age.ponder.heater.text_1","point":[2.6,1.5,2.4],"place_near":true},
+    {"op":"idle","ticks":110},
+    {"op":"show_section","from":[2,1,0],"to":[2,1,0],"dir":"up"},
+    {"op":"idle","ticks":20},
+    {"op":"text","ticks":90,"key":"create_new_age.ponder.heater.text_2","point":[2.6,1.5,2.4],"place_near":true},
+    {"op":"idle","ticks":30},
+    {"op":"set_block","pos":[2,1,1],"state":"create_new_age:heater[blaze=smouldering]","particles":false},
+    {"op":"idle","ticks":50},
+    {"op":"set_block","pos":[2,1,1],"state":"create_new_age:heater[blaze=kindled]","particles":false},
+    {"op":"idle","ticks":100},
+    {"op":"set_block","pos":[2,1,1],"state":"create_new_age:heater[blaze=seething]","particles":false}
+  ]
+}

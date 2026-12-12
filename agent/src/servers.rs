@@ -1222,10 +1222,16 @@ impl Servers {
         file.exe = exe;
         file.pack = Some(pack);
         let source = build.to_path_buf();
-        tokio::task::spawn_blocking(move || deploy_files(&dir, &source, &file))
-            .await
-            .map_err(internal)?
-            .map_err(internal)?;
+        tokio::task::spawn_blocking(move || {
+            deploy_files(&dir, &source, &file)?;
+            if let Err(e) = crate::mods::forget_removed(&dir) {
+                tracing::warn!("could not update the world's mod record: {e}");
+            }
+            io::Result::Ok(())
+        })
+        .await
+        .map_err(internal)?
+        .map_err(internal)?;
         drop(guard);
         info!("{name} now runs {}", build.display());
         Ok(())

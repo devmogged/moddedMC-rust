@@ -63,11 +63,7 @@ impl Default for State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(e)
     }
     fn save(&self, e: Entity<'_>) {
         if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self))
@@ -110,14 +106,10 @@ impl State {
     }
 }
 fn pos(at: [f64; 3]) -> Pos {
-    Pos {
-        x: at[0].floor() as i32,
-        y: at[1].floor() as i32,
-        z: at[2].floor() as i32,
-    }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]
+    p.center()
 }
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter()
@@ -130,10 +122,7 @@ fn wet(e: Entity<'_>) -> bool {
     e.water_contact().is_some_and(|(water, _, _)| water)
 }
 fn water(w: World<'_>, p: Pos) -> bool {
-    matches!(
-        w.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    w.is_water(p)
 }
 fn block(w: World<'_>, p: Pos) -> Option<String> {
     let mut state = [0];

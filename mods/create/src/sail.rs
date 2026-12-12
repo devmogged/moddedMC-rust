@@ -129,8 +129,7 @@ pub(crate) fn prefer_neighbor(states: &StateIds, support: u32, face: u8) -> Opti
 }
 
 fn state_at(world: World<'_>, pos: Pos) -> Option<u32> {
-    let mut state = [content::UNLOADED_STATE];
-    world.read(&[pos], &mut state).then_some(state[0])
+    world.block_state(pos)
 }
 
 fn edge_order(context: &UseBlock<'_>, axis: u8) -> Vec<(u8, [i32; 3])> {

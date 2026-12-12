@@ -1,6 +1,6 @@
 //! A server's drop-in mods: the `.mmc` files in its `mods/` folder (docs/DEVICES.md).
 
-use std::{path::Path, sync::Arc};
+use std::{collections::HashSet, io, path::Path, sync::Arc};
 
 use axum::{
     Json,
@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::{
     App,
@@ -44,6 +44,56 @@ fn mod_json(reader: impl std::io::Read + std::io::Seek) -> Option<ModJson> {
         return None;
     }
     serde_json::from_reader(std::io::Read::take(entry, MAX_MOD_JSON)).ok()
+}
+
+/// The server refuses a world that recorded a mod it can't load (`moddedmc/mods.txt` in the
+/// world). Mods the app removed on purpose, after a snapshot, leave that record here; a mod
+/// still in `mods/` stays recorded, so one that fails to load still stops the server.
+pub fn forget_removed(dir: &Path) -> io::Result<()> {
+    let table = crate::pumpkin_config::read_blocking(dir)?;
+    let Some(world) = crate::pumpkin_config::world(&table) else {
+        return Ok(());
+    };
+    let record = dir.join(world).join("moddedmc/mods.txt");
+    let saved = match std::fs::read_to_string(&record) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let mut present = HashSet::new();
+    for entry in std::fs::read_dir(dir.join("mods"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        if !valid_file(&file) {
+            continue;
+        }
+        match std::fs::File::open(entry.path())
+            .ok()
+            .and_then(mod_json)
+            .and_then(|j| j.id)
+        {
+            Some(id) => present.insert(id),
+            // A mod whose id can't be read might be any recorded one, so nothing is dropped.
+            None => return Ok(()),
+        };
+    }
+    let kept: String = saved.lines().filter(|id| present.contains(id.trim())).fold(
+        String::new(),
+        |mut text, id| {
+            text.push_str(id);
+            text.push('\n');
+            text
+        },
+    );
+    if kept == saved {
+        return Ok(());
+    }
+    let partial = record.with_extension("txt.partial");
+    std::fs::write(&partial, kept)?;
+    std::fs::rename(&partial, &record)
 }
 
 fn valid_file(file: &str) -> bool {
@@ -139,9 +189,14 @@ pub async fn delete(
         .with_stopped(&name, async |dir: &Path| {
             let mods = dir.join("mods");
             match tokio::fs::remove_file(mods.join(&file)).await {
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                other => other,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                other => other?,
             }
+            let dir = dir.to_owned();
+            if let Err(e) = tokio::task::spawn_blocking(move || forget_removed(&dir)).await? {
+                warn!("could not update the world's mod record: {e}");
+            }
+            Ok(())
         })
         .await;
     match result {

@@ -586,11 +586,7 @@ impl Capsid {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 
 pub fn use_capsid(click: &mut UseBlock<'_>) -> BlockUseResult {

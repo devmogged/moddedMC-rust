@@ -69,8 +69,19 @@ client wait_chunks
 tick 20
 client assert_model {"pos":[3,150,3],"expected":"create:moddedmc/display/redstone_link/6"}
 client assert_model {"pos":[6,150,3],"expected":"create:moddedmc/display/redstone_link/7"}
+# Remove the source while frozen, before the queued neighbor update can run.
 cmd setblock 3 150 2 minecraft:air
+cmd data get block 3 150 3 Transmit
+expect following block data: 15$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client camera {"pos":[5.5,150.0,6.5],"yaw":180,"pitch":20}
+client wait_chunks
 tick 20
+cmd data get block 3 150 3 Transmit
+expect following block data: 0$
 cmd execute if block 6 150 3 create:redstone_link[receiver=true,powered=false] if block 7 150 3 minecraft:redstone_lamp[lit=false]
 expect ^Test passed$
 client assert_model {"pos":[3,150,3],"expected":"create:moddedmc/display/redstone_link/4"}

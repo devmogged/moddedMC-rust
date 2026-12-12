@@ -1,0 +1,62 @@
+# New Age 1.2.0 Energiser beam on the depot and moving belt.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+
+cmd item replace entity TestClient hotbar.0 with create_new_age:basic_energiser
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":270,"timeout_ms":60000}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":270,"max_tick":295,"effect_kinds":["cuboid"],"effects":[]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":308,"max_tick":319,"effect_kinds":["cuboid"],"effects":[{"kind":"cuboid","block":[3,3,5],"center":[3.5,2.45,5.5],"argb":3362035400,"ranges":{"value":[0.29,0.55]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":336,"max_tick":347,"effect_kinds":["cuboid"],"effects":[{"kind":"cuboid","block":[3,3,5],"center":[3.5,2.45,5.5],"argb":3362035400,"ranges":{"value":[0.85,1.11]}}]}
+client screenshot {"name":"ponder-cna-energiser-depot-beam","wait_chunks":false}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":353,"max_tick":357,"effect_kinds":["cuboid"],"effects":[{"kind":"cuboid","block":[3,3,5],"center":[3.5,2.45,5.5],"argb":3362035400,"ranges":{"value":[0.05,0.8]}}]}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":361,"max_tick":375,"effect_kinds":["cuboid"],"effects":[]}
+client wait_ticks {"ticks":125,"timeout_ms":60000}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":505,"max_tick":532,"effect_kinds":["cuboid"],"effects":[{"kind":"cuboid","block":[3,3,3],"center":[3.5,2.45,3.5],"argb":3362035400,"ranges":{"value":[0.4,1.05]}}]}
+client screenshot {"name":"ponder-cna-energiser-belt-beam","wait_chunks":false}
+client assert_ponder_parts {"scene":"create_new_age:energiser","min_tick":550,"max_tick":570,"effect_kinds":["cuboid"],"effects":[]}
+client assert_no_render_errors
+stop

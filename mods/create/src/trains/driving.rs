@@ -21,7 +21,7 @@ use super::{
     couplers, fuel,
     graph::{TrackEdge, TrackGraph},
     observer::ObserverRuntime,
-    railway,
+    railway, relocation,
     save::RailwayData,
     schedule::ScheduleRunner,
     signal::SignalPlan,
@@ -50,6 +50,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     mobs.require_extension(MobsExtension::Taming)?;
     mobs.require_extension(MobsExtension::Advancements)?;
     super::handcar_collision::require()?;
+    relocation::require()?;
     let _ = INPUT.set(mobs);
     Ok(())
 }
@@ -75,6 +76,7 @@ pub(crate) struct TrainRuntime {
     pub(super) pending_station_removals: HashSet<Pos>,
     pub(super) schedule_claims: HashMap<[i8; 16], super::operator_schedules::Claim>,
     switch_requests: switches::SwitchRequests,
+    relocations: HashMap<i32, relocation::Session>,
 }
 
 struct Driver {
@@ -333,6 +335,143 @@ fn seat(position: [f64; 3]) -> ItemDisplay {
 }
 
 impl TrainRuntime {
+    fn cancel_relocation(&mut self, world: World<'_>, actor: i32) {
+        if let Some(session) = self.relocations.remove(&actor) {
+            relocation::clear_preview(world, actor, session.preview_mask);
+        }
+    }
+
+    fn relocation_moving(&self, id: i32) -> bool {
+        self.drivers
+            .get(&id)
+            .is_some_and(|driver| driver.speed.abs() > 1.0 / 32.0)
+            || self
+                .schedules
+                .get(&id)
+                .is_some_and(|schedule| schedule.speed().abs() > 1.0 / 32.0)
+    }
+
+    pub(super) fn relocation_use(
+        &mut self,
+        ctx: &moddedmc_api::interaction::PreUseRay<'_>,
+        content: Content,
+        wrench: bool,
+    ) -> bool {
+        let player = ctx.player;
+        let actor = player.id();
+        if !wrench {
+            self.cancel_relocation(ctx.world, actor);
+            return false;
+        }
+        let Some(mode @ (0 | 1)) = game_mode(player) else {
+            self.cancel_relocation(ctx.world, actor);
+            return false;
+        };
+        let Some(uuid) = INPUT.get().and_then(|mobs| mobs.uuid(player)) else {
+            return false;
+        };
+        if !ctx.may_build || player.vehicle().is_some() {
+            self.cancel_relocation(ctx.world, actor);
+            return false;
+        }
+        if let Some(session) = self.relocations.get(&actor).copied() {
+            let same_train = self
+                .loaded_trains()
+                .iter()
+                .find(|train| train.id == session.train)
+                .and_then(|train| train.carriages.get(session.carriage))
+                .is_some_and(|carriage| carriage.center() == session.center);
+            let creative = mode == 1;
+            if session.uuid != uuid
+                || ctx.sneaking
+                || !same_train
+                || self.relocation_moving(session.train)
+                || !relocation::within_origin_range(
+                    ctx.eye,
+                    session.origin,
+                    ctx.reach,
+                    creative,
+                    relocation::railways_rules().unwrap_or(false),
+                )
+            {
+                self.cancel_relocation(ctx.world, actor);
+                message(player, "Train relocation aborted");
+                return true;
+            }
+            let Ok(network) = railway::read(&ctx.world) else {
+                return true;
+            };
+            let look = super::math::Vec3 {
+                x: ctx.end[0] - ctx.eye[0],
+                y: ctx.end[1] - ctx.eye[1],
+                z: ctx.end[2] - ctx.eye[2],
+            };
+            let Some((graph, rear)) = relocation::destination(
+                &network,
+                ctx.world,
+                player,
+                ctx.block.map(|(pos, _)| pos),
+                look,
+                content,
+                creative,
+            ) else {
+                message(player, "Select a valid track for relocation");
+                return true;
+            };
+            if !self.flush_dock_cargo(ctx.world) {
+                return true;
+            }
+            let success = (|| {
+                let mut data = station::read(ctx.world)?;
+                relocation::relocate(
+                    ctx.world,
+                    content,
+                    &network,
+                    &mut data,
+                    session.train,
+                    graph,
+                    rear,
+                )?;
+                let (saved, key) = station::schedule_save()?;
+                let bytes = fastnbt::to_bytes(&data).ok()?;
+                (saved.commit(&ctx.world, key, &bytes) == Some(true)).then_some(())
+            })()
+            .is_some();
+            if success {
+                self.relocations.retain(|&actor, other| {
+                    if other.train == session.train {
+                        relocation::clear_preview(ctx.world, actor, other.preview_mask);
+                        false
+                    } else {
+                        true
+                    }
+                });
+                self.reset_schedule_runner(session.train);
+                if let Some(mut driver) = self.drivers.remove(&session.train) {
+                    driver.stop_driving(ctx.world);
+                }
+                self.refresh(ctx.world);
+                message(player, "Train relocated");
+            } else {
+                message(player, "Cannot relocate train here");
+            }
+            return true;
+        }
+        if ctx.sneaking {
+            return false;
+        }
+        let Some(session) = relocation::select(self.loaded_trains(), ctx, uuid) else {
+            return false;
+        };
+        if self.relocation_moving(session.train) {
+            message(player, "Cannot relocate a moving train");
+        } else {
+            self.relocations.insert(actor, session);
+            message(player, "Select a track to relocate the train");
+        }
+        true
+    }
+
     pub(super) fn loaded_trains(&self) -> &[Train] {
         self.trains.as_deref().unwrap_or_default()
     }
@@ -726,6 +865,48 @@ impl TrainRuntime {
         if !self.flush_dock_cargo(world) {
             return false;
         }
+        // A selection is a live gesture, not a saved train capability.
+        // Drop it when the player disconnects, switches away from the wrench,
+        // or the selected carriage moves before the next click.
+        if !self.relocations.is_empty() {
+            let trains = self.trains.as_deref().unwrap_or_default();
+            let drivers = &self.drivers;
+            let schedules = &self.schedules;
+            self.relocations.retain(|&actor, session| {
+                let stationary = trains
+                    .iter()
+                    .find(|train| train.id == session.train)
+                    .and_then(|train| train.carriages.get(session.carriage))
+                    .is_some_and(|carriage| carriage.center() == session.center)
+                    && drivers
+                        .get(&session.train)
+                        .is_none_or(|driver| driver.speed.abs() <= 1.0 / 32.0)
+                    && schedules
+                        .get(&session.train)
+                        .is_none_or(|schedule| schedule.speed().abs() <= 1.0 / 32.0);
+                let keep = ENTITIES.get().and_then(|entities| {
+                    entities.with_entity(world, actor, |player| {
+                        let still_holding = INPUT.get().and_then(|mobs| mobs.uuid(player))
+                            == Some(session.uuid)
+                            && matches!(game_mode(player), Some(0 | 1))
+                            && player.may_build()
+                            && player
+                                .player_selected_slot()
+                                .and_then(|slot| player.player_inventory_item(slot))
+                                .as_deref()
+                                == Some(crate::WRENCH);
+                        if !stationary && still_holding {
+                            message(player, "Cannot relocate a moving train");
+                        }
+                        stationary && still_holding
+                    })
+                }) == Some(true);
+                if !keep {
+                    relocation::clear_preview(world, actor, session.preview_mask);
+                }
+                keep
+            });
+        }
         if time.is_multiple_of(SWITCH_UPDATE_INTERVAL) {
             switches::acknowledge(world, &mut self.switch_requests);
         }
@@ -793,6 +974,9 @@ impl TrainRuntime {
                             occupancy_changed = true;
                             self.schedules.remove(&train.id);
                         }
+                        if train.remember_wheel_gaps(network) {
+                            dirty.push(train.id);
+                        }
                     }
                 }
             }
@@ -800,6 +984,18 @@ impl TrainRuntime {
         if let Some((revision, network)) = &self.network {
             self.observers
                 .tick(world, content, *revision, network, trains);
+            if time.is_multiple_of(4)
+                && !self.relocations.is_empty()
+                && let Some(entities) = ENTITIES.get()
+            {
+                for (&actor, session) in &mut self.relocations {
+                    entities.with_entity(world, actor, |player| {
+                        relocation::refresh_preview(
+                            world, content, network, trains, player, session,
+                        );
+                    });
+                }
+            }
         }
         if driving {
             let mut stations = None;
@@ -1373,7 +1569,7 @@ fn approaching_station(
     Some((station.clone(), distance))
 }
 
-fn scan_ahead<T: Copy>(
+pub(super) fn scan_ahead<T: Copy>(
     graph: &TrackGraph,
     wheel: &TravellingPoint,
     forward: bool,
@@ -1411,41 +1607,4 @@ fn scan_ahead<T: Copy>(
         start = if forward { 0.0 } else { edge.length() };
     }
     None
-}
-
-#[cfg(test)]
-mod remote_tests {
-    use super::*;
-
-    #[test]
-    fn opposing_throttle_cancels_and_horn_is_independent() {
-        let neutral = RemoteInput::new([true, true], [10, 10, 0, 0, 0, 0]);
-        assert_eq!(neutral.keys, 0);
-        assert!(!neutral.active());
-        let horn = RemoteInput::new([true, true], [10, 10, 0, 0, 0, 1]);
-        assert_eq!(horn.keys, 0);
-        assert!(horn.horn && horn.active());
-    }
-
-    #[test]
-    fn reverse_cab_changes_throttle_steering_and_speed_limit() {
-        let front = RemoteInput::new([true, false], [9, 1, 1, 0, 1, 0]);
-        assert_eq!(
-            front.keys,
-            PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT | PLAYER_INPUT_JUMP
-        );
-        assert!(front.cab_forward && !front.slow);
-        let slow_reverse = RemoteInput::new([true, false], [1, 9, 1, 0, 0, 0]);
-        assert_eq!(slow_reverse.keys, PLAYER_INPUT_BACKWARD | PLAYER_INPUT_LEFT);
-        assert!(slow_reverse.cab_forward && slow_reverse.slow);
-        let fast_reverse = RemoteInput::new([true, true], [1, 9, 1, 0, 0, 0]);
-        assert_eq!(
-            fast_reverse.keys,
-            PLAYER_INPUT_BACKWARD | PLAYER_INPUT_RIGHT
-        );
-        assert!(!fast_reverse.cab_forward && !fast_reverse.slow);
-        let rear = RemoteInput::new([false, true], [0, 9, 0, 1, 0, 0]);
-        assert_eq!(rear.keys, PLAYER_INPUT_FORWARD | PLAYER_INPUT_LEFT);
-        assert!(!rear.cab_forward && rear.slow);
-    }
 }

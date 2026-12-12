@@ -1,0 +1,36 @@
+# Missing paths are zero matches. Invalid targets are still command errors.
+start
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 150 1025
+cmd setblock 1025 149 1025 minecraft:stone
+cmd setblock 1025 150 1025 minecraft:chest
+cmd item replace block 1025 150 1025 container.0 with minecraft:diamond
+cmd summon minecraft:cow 1027 151 1025 {Tags:["path_control"],NoAI:1b,NoGravity:1b}
+cmd data merge storage test:paths {present:[{id:"one"},{id:"two"}]}
+cmd scoreboard objectives add paths dummy
+cmd scoreboard players set #entity paths 0
+cmd execute as @e[type=minecraft:cow,tag=path_control] if data entity @s UUID run scoreboard players add #entity paths 1
+cmd execute as @e[type=minecraft:cow,tag=path_control] unless data entity @s UUID run scoreboard players add #entity paths 4
+cmd execute as @e[type=minecraft:cow,tag=path_control] if data entity @s data.moddedmc.mob run scoreboard players add #entity paths 8
+cmd execute as @e[type=minecraft:cow,tag=path_control] unless data entity @s data.moddedmc.mob run scoreboard players add #entity paths 2
+await-cmd 3 #entity has 3 paths && scoreboard players get #entity paths
+cmd scoreboard players set #block paths 0
+cmd execute if data block 1025 150 1025 Items[{id:"minecraft:diamond"}] run scoreboard players add #block paths 1
+cmd execute unless data block 1025 150 1025 Items[{id:"minecraft:diamond"}] run scoreboard players add #block paths 4
+cmd execute if data block 1025 150 1025 Items[{id:"minecraft:emerald"}] run scoreboard players add #block paths 8
+cmd execute unless data block 1025 150 1025 Items[{id:"minecraft:emerald"}] run scoreboard players add #block paths 2
+await-cmd 3 #block has 3 paths && scoreboard players get #block paths
+cmd scoreboard players set #storage paths 0
+cmd execute if data storage test:paths present[].id run scoreboard players add #storage paths 1
+cmd execute unless data storage test:paths present[].id run scoreboard players add #storage paths 4
+cmd execute if data storage test:paths present[4].id run scoreboard players add #storage paths 8
+cmd execute unless data storage test:paths present[4].id run scoreboard players add #storage paths 2
+await-cmd 3 #storage has 3 paths && scoreboard players get #storage paths
+cmd scoreboard players set #invalid paths 0
+cmd execute unless data block 1025 149 1025 Items run scoreboard players add #invalid paths 1
+cmd execute unless data entity @e[tag=missing_target,limit=1] UUID run scoreboard players add #invalid paths 2
+await-cmd 3 #invalid has 0 paths && scoreboard players get #invalid paths
+await-cmd 3 Test passed && execute unless data storage test:paths missing.child
+await-cmd 3 Found no elements matching && data get storage test:paths missing.child
+reject (?i)panicked
+stop

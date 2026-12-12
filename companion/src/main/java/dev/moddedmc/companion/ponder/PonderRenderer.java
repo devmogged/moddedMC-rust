@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.BlockModelResolver;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -47,6 +48,21 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
     }
 
     record Box(AABB box, int color) {}
+
+    record Cuboid(List<Integer> block, Vector3f center, Vector3f size, @Nullable Quaternionf rotation,
+                  int color, float value) {
+        Map<String, Object> observation() {
+            return Map.of("kind", "cuboid", "block", block,
+                    "center", List.of(center.x, center.y, center.z),
+                    "size", List.of(size.x, size.y, size.z),
+                    "argb", Integer.toUnsignedLong(color), "value", value);
+        }
+    }
+
+    private static final int[] CUBOID_FACES = {
+            0, 2, 3, 1, 4, 5, 7, 6, 0, 1, 5, 4,
+            2, 6, 7, 3, 0, 4, 6, 2, 1, 3, 7, 5,
+    };
 
     /** An item lying on a block, such as a depot's. */
     record Held(Vector3f position, ItemStack item) {}
@@ -95,7 +111,8 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
 
     record Frame(String scene, float time, float animationTime, List<Part> parts, List<Animated> animated,
                  List<Box> outlines, List<Held> items, List<PonderWire.Draw> wires, List<LinkVisual> links,
-                 float pitch, float yaw, Vector3f center) {}
+                 List<Cuboid> cuboids, List<PonderFilterSlot.Highlight> filterHighlights,
+                 PonderSceneEffects.Frame effects, float pitch, float yaw, Vector3f center) {}
 
     // Keep mutable observation data out of the render state's structural hash.
     static final class Submission {
@@ -198,6 +215,20 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
             });
         }
         state.submitted().effects.clear();
+        frame.effects().submit(pose, collector, state.submitted().effects);
+        for (Cuboid cuboid : frame.cuboids()) {
+            pose.pushPose();
+            pose.translate(cuboid.center().x, cuboid.center().y, cuboid.center().z);
+            if (cuboid.rotation() != null) pose.rotate(cuboid.rotation());
+            pose.scale(cuboid.size().x, cuboid.size().y, cuboid.size().z);
+            submitCuboid(pose, collector, RenderTypes.lightning(), cuboid.color());
+            pose.popPose();
+            state.submitted().effects.add(cuboid.observation());
+        }
+        for (var highlight : frame.filterHighlights()) {
+            submitFilterOutline(pose, collector, highlight);
+            state.submitted().effects.add(highlight.observation());
+        }
         for (var link : frame.links()) {
             var texture=Identifier.parse("create:textures/block/link_details.png");
             var sprite=Identifier.parse("create:textures/particle/wifi_"+link.frame()+".png");
@@ -233,6 +264,35 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
         }
     }
 
+    private static void submitCuboid(PoseStack pose, SubmitNodeCollector collector, RenderType type, int color) {
+        collector.submitCustomGeometry(pose, type, (matrix, out) -> {
+            for (int corner : CUBOID_FACES) {
+                out.addVertex(matrix, (corner & 1) - 0.5f, ((corner >> 1) & 1) - 0.5f,
+                        (corner >> 2) - 0.5f).setColor(color);
+            }
+        });
+    }
+
+    private static void submitFilterOutline(PoseStack pose, SubmitNodeCollector collector, PonderFilterSlot.Highlight highlight) {
+        var extent = highlight.extent();
+        float width = highlight.lineWidth();
+        for (int axis = 0; axis < 3; axis++) {
+            int u = (axis + 1) % 3;
+            int v = (axis + 2) % 3;
+            var size = new Vector3f(width).setComponent(axis, 2 * extent.get(axis) + width);
+            for (int corner = 0; corner < 4; corner++) {
+                var center = new Vector3f(highlight.center());
+                center.setComponent(u, center.get(u) + ((corner & 1) == 0 ? -extent.get(u) : extent.get(u)));
+                center.setComponent(v, center.get(v) + ((corner & 2) == 0 ? -extent.get(v) : extent.get(v)));
+                pose.pushPose();
+                pose.translate(center.x, center.y, center.z);
+                pose.scale(size.x, size.y, size.z);
+                submitCuboid(pose, collector, RenderTypes.debugQuads(), highlight.color());
+                pose.popPose();
+            }
+        }
+    }
+
     // The released display_link/tube and glow are cuboids around raw model origin zero.
     // The source uses one full-bright translucent layer plus the additive glow layer.
     private static List<PonderWire.Quad> bulb(boolean glow) {
@@ -254,7 +314,7 @@ final class PonderRenderer extends PictureInPictureRenderer<PonderRenderer.State
     }
 
     private static void submitQuads(PoseStack pose,SubmitNodeCollector collector,
-                                    net.minecraft.client.renderer.rendertype.RenderType type,
+                                    RenderType type,
                                     List<PonderWire.Quad> quads,int color,int light) {
         collector.submitCustomGeometry(pose,type,(matrix,out)->{
             for (var quad:quads) for (var vertex:quad.vertices()) {

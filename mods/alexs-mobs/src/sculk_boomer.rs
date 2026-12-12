@@ -175,11 +175,7 @@ static OFFSETS: LazyLock<Vec<Pos>> = LazyLock::new(|| {
 });
 
 fn center(pos: Pos) -> [f64; 3] {
-    [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    ]
+    pos.center()
 }
 
 fn is_occluded(world: World<'_>, from: [f64; 3], to: [f64; 3]) -> bool {

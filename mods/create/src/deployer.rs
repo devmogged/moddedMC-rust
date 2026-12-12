@@ -364,7 +364,7 @@ impl HandDisplays {
         } else {
             POINTING_MODEL
         };
-        self.hand.show(world, hand_model, &display);
+        self.hand.show_exterior(world, hand_model, &display);
         if pose.along_first ^ (face_axis(pose.facing) == 2) {
             let half = std::f32::consts::FRAC_1_SQRT_2;
             display.rotation = [
@@ -374,7 +374,7 @@ impl HandDisplays {
                 (w - z) * half,
             ];
         }
-        self.pole.show(world, POLE_MODEL, &display);
+        self.pole.show_exterior(world, POLE_MODEL, &display);
         self.show_item(world, position, pose);
         self.pose = Some(pose);
     }

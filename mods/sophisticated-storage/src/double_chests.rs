@@ -147,8 +147,7 @@ fn offset(pos: Pos, direction: usize) -> Pos {
 }
 
 fn state(world: World<'_>, pos: Pos) -> Option<u32> {
-    let mut result = [UNLOADED_STATE];
-    (world.read(&[pos], &mut result) && result[0] != UNLOADED_STATE).then_some(result[0])
+    world.block_state(pos)
 }
 
 pub(crate) fn sneak_placement(p: &Placement<'_>, storage: &Storage, wet: bool) -> Option<u32> {
