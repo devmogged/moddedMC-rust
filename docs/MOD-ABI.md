@@ -189,6 +189,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
 | [moddedmc:ground_item_cells](#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1 | `compare` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
+| [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1 | `compare` |
 | [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
@@ -1354,6 +1355,11 @@ older hosts. A logical species may have a different class from its carrier.
 
 Call `compare(world, entity, cells, cell_count, key, stack, count, expected, replacement)` to settle one pickup.
 Commit one exact ground item debit, an initialized archive change and 1 to 8 distinct loaded custom block entities in one journal decision. Use `stacks::require_ground_item_cells()` and `multi_entity_cas::Participant`. Each cell must match its state, incarnation and complete saved NBT in the source world. Unchanged cells remain pinned as guards even if all replacements are unchanged. Stale, duplicate or unavailable cells and nested external checkpoints reject before debit. Recovery replays changed cells, the archive and the ground entity together. The caller owns item accounting.
+
+### Guarded native item consumption (`moddedmc:guarded_item_debit` v1)
+
+The call takes the same arguments as mixed item transfer v2 and only accepts extraction.
+Require `containers::require_guarded_item_debit()` when a rule deliberately consumes items, including a voiding filter. Compare the entire native slot and 1 to 8 distinct loaded content preimages under the same checkpoint. All content cells may remain unchanged. The native debit and any changed cells use one durable decision. Insertion, stale preimages, unavailable participants and duplicate positions reject. Regular v1 and v2 mixed transfers still require a content change.
 
 ### Connectionless player (`moddedmc:connectionless_player` v1)
 

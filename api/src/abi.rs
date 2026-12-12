@@ -5517,6 +5517,23 @@ pub struct MixedItemTransferV2 {
     pub compare: MixedItemCompare,
 }
 
+pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
+
+/// Consume an exact native slot stack under content block entity guards.
+#[repr(C)]
+pub struct GuardedItemDebitV1 {
+    pub size: usize,
+    /// Extract only. Exact content preimages can guard a debit without changing.
+    pub compare: MixedItemCompare,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(GuardedItemDebitV1, size) == 0);
+    assert!(std::mem::offset_of!(GuardedItemDebitV1, compare) == word);
+    assert!(std::mem::size_of::<GuardedItemDebitV1>() == 2 * word);
+};
+
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
 
 #[repr(C)]

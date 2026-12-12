@@ -30,13 +30,18 @@ use std::sync::Arc;
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
     size: size_of::<abi::MixedItemTransferV1>(),
-    compare: compare::<false>,
+    compare: compare::<false, false>,
 };
 
 // Version 2 extends admission and has the same table layout as version 1.
 pub static MIXED_ITEM_TRANSFER_V2: abi::MixedItemTransferV2 = abi::MixedItemTransferV2 {
     size: size_of::<abi::MixedItemTransferV2>(),
-    compare: compare::<true>,
+    compare: compare::<true, false>,
+};
+
+pub static GUARDED_ITEM_DEBIT: abi::GuardedItemDebitV1 = abi::GuardedItemDebitV1 {
+    size: size_of::<abi::GuardedItemDebitV1>(),
+    compare: compare::<true, true>,
 };
 
 struct EntityContentStorage<'a, 'w, 'g> {
@@ -623,7 +628,7 @@ fn resolve(
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-unsafe extern "C" fn compare<const TICKING: bool>(
+unsafe extern "C" fn compare<const TICKING: bool, const GUARDED_DEBIT: bool>(
     raw: WorldRef,
     position: Pos,
     face: u8,
@@ -635,7 +640,8 @@ unsafe extern "C" fn compare<const TICKING: bool>(
     entities: *const abi::ContentEntityEdit,
     count: usize,
 ) -> bool {
-    if raw.is_null()
+    if (GUARDED_DEBIT && insert)
+        || raw.is_null()
         || entities.is_null()
         || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
         || (expected.len != 0 && expected.ptr.is_null())
@@ -679,7 +685,11 @@ unsafe extern "C" fn compare<const TICKING: bool>(
         } else {
             NativeDelta::Extract(&moved)
         },
-        MixedDestination::Entities(&content),
+        if GUARDED_DEBIT {
+            MixedDestination::GuardedEntities(&content)
+        } else {
+            MixedDestination::Entities(&content)
+        },
     )
 }
 
