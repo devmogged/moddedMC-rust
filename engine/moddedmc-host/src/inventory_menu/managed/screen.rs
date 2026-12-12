@@ -70,6 +70,7 @@ pub(super) struct State {
     pub access: Vec<SlotAccess>,
     pub policies: Vec<u8>,
     pub controls: u64,
+    pub return_slots: u64,
     pub wide: Option<WideState>,
 }
 pub(super) type View = Arc<Mutex<Option<State>>>;
@@ -504,6 +505,70 @@ impl ManagedScreen {
         Some(menu)
     }
 
+    fn return_inputs(&self, player: &dyn InventoryPlayer) {
+        let mut remaining = lock(&self.view)
+            .as_ref()
+            .map_or(0, |state| state.return_slots);
+        while remaining != 0 {
+            let index = remaining.trailing_zeros() as usize;
+            remaining &= remaining - 1;
+            let mut view = lock(&self.view);
+            let Some(state) = view.as_mut() else {
+                return;
+            };
+            if state.stacks[index].is_empty() {
+                continue;
+            }
+
+            // A durable menu checkpoint can publish one overflow stack. Settle
+            // one slot per transaction so even a full inventory can close safely.
+            let mut proposed = state.stacks.clone();
+            let mut stack = std::mem::replace(&mut proposed[index], ItemStack::EMPTY.clone());
+            let before = PlayerSnapshot::capture(&self.player_inventory);
+            before.project(&self.trial_player);
+            self.trial_player.insert_stack_anywhere(&mut stack);
+            let after = PlayerSnapshot::capture(&self.trial_player);
+            let mut effects = Vec::new();
+            after.record_equipment_changes(&before, &self.player_inventory, &mut effects);
+            let cursor = lock(&self.inner.behaviour.cursor_stack).clone();
+            let save = player.prepare_menu_save(&cursor);
+            let drops = if stack.is_empty() {
+                &[][..]
+            } else {
+                std::slice::from_ref(&stack)
+            };
+            if !after.commit(&self.player_inventory, &before, |after| {
+                (self.persist)(
+                    player,
+                    &MenuTransfer {
+                        before_container: &state.stacks,
+                        after_container: &proposed,
+                        overflow: &[],
+                        before_player: &before,
+                        after_player: after,
+                        before_cursor: &cursor,
+                        after_cursor: &cursor,
+                        drops,
+                        player_save: save.as_ref(),
+                    },
+                    None,
+                    None,
+                )
+            }) {
+                // The backing record still owns this and all later inputs.
+                return;
+            }
+            state.stacks = proposed;
+            drop(view);
+            for effect in effects {
+                effect.apply(player);
+            }
+            for dropped in drops {
+                player.record_durable_menu_drop(dropped);
+            }
+        }
+    }
+
     pub(super) fn accept_cursor_clicks(&mut self, slots: u64) -> bool {
         if !self.has_controls(slots) {
             return false;
@@ -625,6 +690,7 @@ impl ScreenHandler for ManagedScreen {
             &self.inner.behaviour.cursor_stack,
             &move |player, transfer| persist(player, transfer, None, None),
         );
+        self.return_inputs(player);
     }
     fn send_content_updates(&mut self) {
         if !self.try_refresh() {
