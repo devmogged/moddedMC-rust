@@ -1,9 +1,20 @@
-use std::{collections::BTreeMap, ffi::c_void, sync::Mutex};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    ffi::c_void,
+    sync::{Mutex, OnceLock},
+};
 
 use moddedmc_api::abi::{self, Pos, Reg, Str, code};
-use pumpkin_data::{BlockDirection, structure_registry::full_id};
+use pumpkin_data::{
+    BlockDirection,
+    fluid::Fluid,
+    structure_registry::full_id,
+    tag::{RegistryKey, get_tag_ids},
+};
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::generation::{
+    feature::features::spring_feature::install_spring_filter,
     install_placement_filters,
     native_features::{
         MAX_RADIUS,
@@ -14,6 +25,7 @@ use pumpkin_world::generation::{
 pub struct Registrations {
     types: BTreeMap<String, FeatureType>,
     filters: BTreeMap<String, bool>,
+    springs: BTreeSet<(String, bool)>,
 }
 
 impl Registrations {
@@ -21,6 +33,7 @@ impl Registrations {
         Self {
             types: BTreeMap::new(),
             filters: BTreeMap::new(),
+            springs: BTreeSet::new(),
         }
     }
 }
@@ -47,6 +60,70 @@ pub static TABLE: abi::WorldgenConfiguredFeaturesV1Queries =
         fluid_at,
         block_solid,
     };
+
+pub static SPRINGS: abi::WorldgenSpringFiltersV1 = abi::WorldgenSpringFiltersV1 {
+    size: size_of::<abi::WorldgenSpringFiltersV1>(),
+    exclude: exclude_spring,
+};
+
+static SPRING_RULES: OnceLock<BTreeSet<(String, bool)>> = OnceLock::new();
+
+unsafe extern "C" fn exclude_spring(reg: Reg, tag: Str, requires_block_below: bool) -> i32 {
+    if crate::native::SERVER.get().is_some() || tag.len > 256 {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the tag and staging registration are live for this synchronous call.
+    let (staging, tag) = unsafe { (crate::native::staging(reg), tag.str()) };
+    if !crate::valid_id(tag) {
+        return code::INVALID_DEFINITION;
+    }
+    staging
+        .configured_features
+        .springs
+        .insert((tag.to_owned(), requires_block_below));
+    code::OK
+}
+
+#[derive(Default)]
+struct ResolvedSprings {
+    generation: Option<u64>,
+    excluded: BTreeSet<(u16, bool)>,
+}
+
+thread_local! {
+    static SPRING_CACHE: RefCell<ResolvedSprings> = RefCell::default();
+}
+
+fn allow_spring(fluid: &'static Fluid, requires_block_below: bool) -> bool {
+    let Some(rules) = SPRING_RULES.get() else {
+        return true;
+    };
+    let Some(server) = crate::native::SERVER.get() else {
+        // Spawn generation can start before the server is attached.
+        return !rules.iter().any(|(tag, below)| {
+            *below == requires_block_below
+                && get_tag_ids(RegistryKey::Fluid, tag).is_some_and(|ids| ids.contains(&fluid.id))
+        });
+    };
+    let manager = &server.datapack_manager;
+    let generation = manager.generation();
+    SPRING_CACHE.with_borrow_mut(|cache| {
+        if cache.generation != Some(generation) {
+            cache.excluded.clear();
+            for (tag, below) in rules {
+                if let Some(ids) = crate::tags::resolve_with_manager(manager, "fluid", tag) {
+                    cache.excluded.extend(
+                        ids.iter().filter_map(|name| {
+                            Fluid::from_registry_key(name).map(|f| (f.id, *below))
+                        }),
+                    );
+                }
+            }
+            cache.generation = Some(generation);
+        }
+        !cache.excluded.contains(&(fluid.id, requires_block_below))
+    })
+}
 
 struct Callback {
     tag: u64,
@@ -131,10 +208,17 @@ pub fn commit(registrations: Registrations) {
     let mut pending = crate::lock(&PENDING);
     pending.types.extend(registrations.types);
     pending.filters.extend(registrations.filters);
+    pending.springs.extend(registrations.springs);
 }
 
 pub fn install() {
     let registrations = std::mem::replace(&mut *crate::lock(&PENDING), Registrations::new());
+    if !registrations.springs.is_empty() {
+        SPRING_RULES.get_or_init(|| registrations.springs);
+        if let Err(error) = install_spring_filter(allow_spring) {
+            tracing::error!("moddedmc: could not install spring filter: {error}");
+        }
+    }
     if let Err(error) = configured::install(registrations.types) {
         tracing::error!("moddedmc: could not install configured feature types: {error}");
     }

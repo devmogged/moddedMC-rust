@@ -9375,6 +9375,22 @@ pub const WORLDGEN_FEATURES: &str = "moddedmc:worldgen_features";
 /// Native feature types placed by the normal datapack feature pipeline.
 pub const WORLDGEN_CONFIGURED_FEATURES: &str = "moddedmc:worldgen_configured_features";
 
+pub const WORLDGEN_SPRING_FILTERS: &str = "moddedmc:worldgen_spring_filters";
+
+/// Exclude spring configurations by fluid tag and support requirement.
+#[repr(C)]
+pub struct WorldgenSpringFiltersV1 {
+    pub size: usize,
+    pub exclude: unsafe extern "C" fn(Reg, Str, bool) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(WorldgenSpringFiltersV1, size) == 0);
+    assert!(std::mem::offset_of!(WorldgenSpringFiltersV1, exclude) == word);
+    assert!(size_of::<WorldgenSpringFiltersV1>() == 2 * word);
+};
+
 /// Context borrowed by one configured-feature placement callback.
 #[repr(C)]
 #[derive(Clone, Copy)]

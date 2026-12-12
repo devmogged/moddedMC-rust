@@ -298,6 +298,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
 | [moddedmc:worldgen_piece_chests](#piece-loot-chests-moddedmcworldgen_piece_chests-v1) | v1 | `register` |
 | [moddedmc:worldgen_procedural_structures](#native-procedural-structures-moddedmcworldgen_procedural_structures-v1) | v1, v2 | `replace_with_block_entity`, `next_i64` |
+| [moddedmc:worldgen_spring_filters](#spring-filters-moddedmcworldgen_spring_filters-v1) | v1 | `exclude` |
 | `moddedmc:worldgen_structure_groups` | v1 | `groups` |
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
 | [moddedmc:worldgen_structure_terrain](#structure-terrain-moddedmcworldgen_structure_terrain-v1) | v1 | `sample`, `ocean_floor`, `floor`, `align_floor` |
@@ -4978,6 +4979,16 @@ The first valid rule in ascending registration-ID order wins. Surface rules
 apply to fresh generation and use the engine's native block placement and
 block-entity initialization.
 
+
+### Spring filters (`moddedmc:worldgen_spring_filters` v1)
+
+Call `worldgen_configured_features::require_spring_filters()` before worlds load.
+During registration, `exclude` takes a namespaced fluid tag without a leading
+`#` and the exact `requires_block_below` value. Any matching rule vetoes
+generation of the spring before terrain reads, writes or fluid ticks. This
+applies to named and inline features. Initial generation before server attachment
+uses built-in fluid tags. Once attached, the host resolves merged tags and
+refreshes the cache after datapack reloads.
 
 ### Native configured features (`moddedmc:worldgen_configured_features` v1)
 
