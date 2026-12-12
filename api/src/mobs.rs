@@ -593,6 +593,28 @@ impl MobPresentation {
 }
 
 #[derive(Clone, Copy)]
+pub struct MobDeathRules(&'static abi::MobDeathRulesV1);
+
+pub fn require_mob_death_rules() -> Result<MobDeathRules, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v1 table.
+    unsafe { crate::require_interface(abi::MOB_DEATH_RULES, 1) }.map(MobDeathRules)
+}
+
+impl MobDeathRules {
+    /// Kill living vexes when their loaded summoner dies.
+    pub fn vexes_die_with_owner(self, registry: &mut Registry<'_>) {
+        // SAFETY: registration remains live during this call.
+        unsafe { (self.0.vexes_die_with_owner)(registry.reg) }
+    }
+
+    /// Always convert villagers killed by zombies on Normal or Hard.
+    pub fn guaranteed_villager_infection(self, registry: &mut Registry<'_>) {
+        // SAFETY: registration remains live during this call.
+        unsafe { (self.0.guaranteed_villager_infection)(registry.reg) }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct SlimeSplits(&'static abi::SlimeSplitsV1);
 
 pub fn require_slime_splits() -> Result<SlimeSplits, InterfaceUnavailable> {
