@@ -334,11 +334,6 @@ pub(crate) fn register(
             .set(key)
             .map_err(|_| RegistrationError::DuplicateId)?;
         host.breaks.on_player_break(reg, player_break)?;
-        // Tiny Potato owns the library-wide replacement hook when enabled.
-        // Pipes still need it when Tiny Potato is disabled.
-        if !super::super::tiny_potato::active() {
-            content.on_replaced(reg, replaced)?;
-        }
     }
     if active_ids().is_empty() {
         for kind in ["block", "item"] {

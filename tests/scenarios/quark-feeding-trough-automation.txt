@@ -1,0 +1,36 @@
+# The chute, pipes, Tiny Potato and Feeding Trough share registration hooks.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 Test passed && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 139 minecraft:stone
+cmd fill 128 150 128 143 155 139 minecraft:air
+cmd setblock 132 150 132 quark:feeding_trough
+cmd setblock 132 150 133 minecraft:comparator[facing=north]
+cmd setblock 132 150 134 minecraft:redstone_wire
+cmd setblock 133 150 132 minecraft:dropper[facing=west]
+cmd item replace block 133 150 132 container.0 with minecraft:diamond[minecraft:custom_data={Variant:1}] 2
+cmd setblock 134 150 132 minecraft:redstone_block
+await-cmd 8 block data: 1$ && data get block 133 150 132 Items[0].count
+await-cmd 8 block data: 1$ && data get block 132 150 132 Items[{Slot:0b}].components."minecraft:custom_data".Variant
+await-cmd 8 Test passed && execute if block 132 150 134 minecraft:redstone_wire[power=1]
+cmd setblock 134 150 132 minecraft:air
+cmd setblock 132 151 132 minecraft:hopper[facing=down]
+cmd item replace block 132 151 132 container.0 with minecraft:diamond[minecraft:custom_data={Variant:2}] 2
+await-cmd 8 block data: 2$ && data get block 132 150 132 Items[{Slot:1b}].count
+cmd setblock 132 151 132 minecraft:air
+cmd setblock 132 150 132 minecraft:air
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=132.5,distance=..2,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{Variant:1}}}}]
+await-cmd 5 Test passed && execute if entity @e[type=minecraft:item,x=132.5,y=150.5,z=132.5,distance=..2,nbt={Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Variant:2}}}}]
+await-cmd 5 Test passed && execute if block 132 150 134 minecraft:redstone_wire[power=0]
+cmd setblock 140 150 132 quark:tiny_potato
+cmd setblock 140 151 132 minecraft:hopper[facing=down]
+cmd item replace block 140 151 132 container.0 with minecraft:emerald
+await-cmd 8 block data: "minecraft:emerald" && data get block 140 150 132 Items[{Slot:0b}].id
+cmd setblock 140 149 132 minecraft:hopper[facing=down]
+await-cmd 8 block data: "minecraft:emerald" && data get block 140 149 132 Items[0].id
+reject (?i)panicked|trapped
+stop

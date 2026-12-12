@@ -194,23 +194,28 @@ pub(crate) fn register(
         },
     )?;
     physics.set(reg, ID, 0.25, 0.25, false, "minecraft:white_wool")?;
-    content.on_replaced(reg, replaced)?;
     content.on_clone_item(reg, clone_item)?;
     content.on_content_block_loot(reg, drop_item)?;
     let interaction = interaction::require().map_err(invalid)?;
     interaction.on_block_item_placed(reg, placed)
 }
 
-/// The SDK owns a single input callback per library; dispatch Quark's
-/// existing chute and optional potato through it rather than registering twice.
+/// Each item input hook is shared across the library.
 pub(crate) fn register_item_input(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     use super::pipe_routing::runtime as pipes;
+    use crate::trough;
     let mut blocks = Vec::new();
+    let mut outputs = Vec::new();
+    if trough::active() {
+        blocks.push(trough::ID);
+        outputs.push((trough::ID, 9));
+    }
     if crate::chute::active() {
         blocks.push(crate::chute::ID);
     }
     if HOST.get().is_some() {
         blocks.push(ID);
+        outputs.push((ID, 6));
     }
     blocks.extend_from_slice(pipes::active_ids());
     if blocks.is_empty() {
@@ -218,7 +223,9 @@ pub(crate) fn register_item_input(reg: &mut Registry<'_>) -> Result<(), Registra
     }
     let input = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     input.register(reg, &blocks, |offer| {
-        if is_potato(offer.state) {
+        if trough::is_trough(offer.state) {
+            trough::receive(offer)
+        } else if is_potato(offer.state) {
             receive(offer)
         } else if pipes::is_pipe(offer.state) {
             pipes::receive(offer)
@@ -226,18 +233,30 @@ pub(crate) fn register_item_input(reg: &mut Registry<'_>) -> Result<(), Registra
             crate::chute::receive(offer)
         }
     })?;
-    if HOST.get().is_some() {
-        input.register_output(reg, ID, 6, take)?;
-        input.register_hopper_entity_output(reg, &[ID], plan_entity_output)?;
+    let mut journaled: Vec<_> = outputs.iter().map(|&(id, _)| id).collect();
+    if !outputs.is_empty() {
+        input.register_outputs(reg, outputs, |query| {
+            if trough::is_trough(query.state) {
+                trough::take(query)
+            } else {
+                take(query)
+            }
+        })?;
+        input.register_hopper_entity_output(reg, &journaled, |output| {
+            if trough::is_trough(output.state) {
+                trough::plan_entity_output(output)
+            } else {
+                plan_entity_output(output)
+            }
+        })?;
     }
-    let mut journaled = pipes::active_ids().to_vec();
-    if HOST.get().is_some() {
-        journaled.push(ID);
-    }
+    journaled.extend_from_slice(pipes::active_ids());
     if !journaled.is_empty() {
         input.register_hopper_transfer(reg, &journaled, |transfer| {
             if pipes::is_pipe(transfer.state) {
                 pipes::transfer_hopper(transfer)
+            } else if trough::is_trough(transfer.state) {
+                trough::transfer_hopper(transfer)
             } else {
                 transfer_hopper(transfer)
             }
@@ -1386,10 +1405,7 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
 }
 
-fn replaced(world: World<'_>, event: &ContentEvent) {
-    // The SDK exposes one replacement callback per library. Dispatch pipe
-    // inventory drops through the same hook when both Oddities modules run.
-    super::pipe_routing::runtime::replaced(world, event);
+pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
     if !is_potato(event.previous)
         || is_potato(event.state)
         || matches!(event.reason, abi::MOVED_STATE_CHANGED | abi::UNLOADED)

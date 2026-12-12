@@ -70,6 +70,7 @@ mod spiral_spires;
 mod stone_palette;
 mod thatch_landing;
 mod torch_arrow;
+mod trough;
 mod trowel;
 mod utility_items;
 mod utility_recipe_flags;
@@ -545,6 +546,7 @@ impl Mod for Quark {
         ender_watcher::require(content)?;
         gravisand::require(content)?;
         rope::require(content)?;
+        trough::require(content)?;
         chute::require(content)?;
         mob_catalogue::require()?;
         oddities::require()?;
@@ -677,14 +679,25 @@ impl Mod for Quark {
         oddities::tiny_potato::register(content, physics, registry)?;
         oddities::totem::register(registry)?;
         oddities::pipe_routing::runtime::register(content, physics, registry)?;
+        automation_catalogue::register(content, physics, registry)?;
         let mut comparator_blocks = oddities::pipe_routing::runtime::active_ids().to_vec();
+        if trough::active() {
+            comparator_blocks.push(trough::ID);
+        }
         if oddities::tiny_potato::active() {
             comparator_blocks.push(oddities::tiny_potato::ID);
         }
         if !comparator_blocks.is_empty() {
+            content.on_replaced(registry, |world, event| {
+                oddities::tiny_potato::replaced(world, event);
+                oddities::pipe_routing::runtime::replaced(world, event);
+                trough::replaced(world, event);
+            })?;
             content.on_comparator_output(registry, &comparator_blocks, |world, pos, state| {
                 if oddities::pipe_routing::runtime::is_pipe(state) {
                     oddities::pipe_routing::runtime::comparator(world, pos, state)
+                } else if trough::is_trough(state) {
+                    trough::comparator(world, pos)
                 } else {
                     oddities::tiny_potato::comparator(world, pos, state)
                 }
@@ -695,6 +708,8 @@ impl Mod for Quark {
             .on_use_block(registry, |event| {
                 if let Some(result) = metal_buttons::use_block(event) {
                     result
+                } else if trough::is_trough(event.state) {
+                    trough::use_block(event)
                 } else if rope::is_rope(event.state) {
                     rope::use_block(event)
                 } else if bottled_cloud::is_cloud(event.state) {
@@ -714,9 +729,11 @@ impl Mod for Quark {
         redstone_randomizer::register(content, physics, registry)?;
         chute::register(content, physics, registry)?;
         oddities::tiny_potato::register_item_input(registry)?;
-        automation_catalogue::register(content, physics, registry)?;
         ender_watcher::register(registry)?;
         let mut active_blocks = Vec::new();
+        if trough::active() {
+            active_blocks.push(trough::ID);
+        }
         if ender_watcher::active() {
             active_blocks.push(ender_watcher::ID);
         }
@@ -727,8 +744,10 @@ impl Mod for Quark {
             content.on_active_entity_tick_end(
                 registry,
                 &active_blocks,
-                |world, _, pos, state, incarnation| {
-                    if bottled_cloud::is_cloud(state) {
+                |world, time, pos, state, incarnation| {
+                    if trough::is_trough(state) {
+                        trough::tick(world, time, pos, state, incarnation);
+                    } else if bottled_cloud::is_cloud(state) {
                         bottled_cloud::tick(world, pos, state, incarnation);
                     } else {
                         ender_watcher::tick(world, pos, state);

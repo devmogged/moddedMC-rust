@@ -1,21 +1,40 @@
 //! Released block states for the remaining building, automation and world blocks.
 use moddedmc_api::{
     RegistrationError, Registry,
-    abi::CollisionBox,
+    abi::{CollisionBox, CollisionContext},
     block_fire, block_light,
     block_physics::{BlockPhysics, StatePredicates},
     content::{Block, BlockMaterial, Content, State},
     resources,
 };
 
-use crate::{IDENTITY, gravisand::ID as GRAVISAND, module_enabled};
+use crate::{
+    IDENTITY, gravisand::ID as GRAVISAND, module_enabled, rope::ID as ROPE, trough::ID as TROUGH,
+};
 
 const GRATE: &str = "quark:grate";
-use crate::rope::ID as ROPE;
-const TROUGH: &str = "quark:feeding_trough";
 const WATCHER: &str = "quark:ender_watcher";
 const MONSTER_BOX: &str = "quark:monster_box";
 const TROUGH_OUTLINE: [CollisionBox; 1] = [shape([0, 0, 0], [16, 8, 16])];
+
+const ANIMAL_BARRIER: CollisionBox = shape([0, 0, 0], [16, 24, 16]);
+
+unsafe extern "C" fn trough_collision(
+    context: *const CollisionContext,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the host lends the context, world and actor for this callback.
+    let Some((_, actor)) = (unsafe { context.as_ref().and_then(|c| c.world_and_entity()) }) else {
+        return usize::MAX;
+    };
+    if actor.is_animal() != Some(true) || capacity == 0 || out.is_null() {
+        return usize::MAX;
+    }
+    // SAFETY: the host supplied at least one writable box.
+    unsafe { out.write(ANIMAL_BARRIER) };
+    1
+}
 
 const fn shape(min: [u8; 3], max: [u8; 3]) -> CollisionBox {
     CollisionBox {
@@ -244,8 +263,11 @@ pub(crate) fn register(
                 }
             }
             TROUGH => {
+                crate::trough::register(reg)?;
                 fire.set(reg, id, 0, 0, true, false)?;
-                for (full, bottom) in [(false, 2), (true, 6)] {
+                // Food changes the model. Non-animals always collide with the empty bowl.
+                let bottom = 2;
+                for full in [false, true] {
                     let collision = [
                         shape([0, 0, 0], [16, bottom, 16]),
                         shape([0, bottom, 0], [16, 8, 2]),
@@ -253,13 +275,15 @@ pub(crate) fn register(
                         shape([0, bottom, 2], [2, 8, 14]),
                         shape([14, bottom, 2], [16, 8, 14]),
                     ];
+                    let selector = format!("{id}[full={full}]");
                     content.set_state_shapes(
                         reg,
-                        &format!("{id}[full={full}]"),
+                        &selector,
                         &collision,
                         &TROUGH_OUTLINE,
-                        None,
+                        Some(trough_collision),
                     )?;
+                    content.set_collision_envelope(reg, &selector, &ANIMAL_BARRIER)?;
                 }
             }
             MONSTER_BOX => physics.set_state_predicates(
