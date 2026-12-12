@@ -311,6 +311,7 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             },
             Some(crate::blocks::place),
         )?;
+        crate::blocks::set_item_defaults(reg, tier.id, false)?;
         content.set_block_material(
             reg,
             tier.id,
