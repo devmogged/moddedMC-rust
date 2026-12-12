@@ -1,7 +1,10 @@
 //! Public non-entity meshes, projected only to nearby chunk-tracking viewers.
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{self, Pos, PrivateMeshQuad, Str, WorldMeshQuad, WorldRef};
@@ -42,6 +45,7 @@ struct Entry {
 
 type Meshes = HashMap<(Uuid, String), Entry>;
 static ACTIVE: LazyLock<Mutex<Meshes>> = LazyLock::new(Mutex::default);
+static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 fn header(key: &str, dimension: &str, show: bool, version: u8) -> Option<Vec<u8>> {
     if !crate::private_mesh::valid_id(key) || !crate::private_mesh::valid_id(dimension) {
@@ -290,6 +294,7 @@ fn publish_geometry(
         packet: packet.into_boxed_slice(),
     };
     let mut active = crate::lock(&ACTIVE);
+    HAS_ACTIVE.store(true, Ordering::Release);
     let entry = active
         .entry((world.uuid, key.to_owned()))
         .or_insert_with(|| Entry {
@@ -335,8 +340,12 @@ const fn delivery(was_visible: bool, visible: bool, dirty: bool) -> Option<bool>
 }
 
 pub fn tick(server: &Server) {
+    if !HAS_ACTIVE.load(Ordering::Acquire) {
+        return;
+    }
     let mut active = crate::lock(&ACTIVE);
     if active.is_empty() {
+        HAS_ACTIVE.store(false, Ordering::Release);
         return;
     }
     let worlds = server.worlds.load();
@@ -386,6 +395,9 @@ pub fn tick(server: &Server) {
         entry.dirty = false;
         descriptor.is_some()
     });
+    if active.is_empty() {
+        HAS_ACTIVE.store(false, Ordering::Release);
+    }
     if active.capacity() > 64 && active.len().saturating_mul(4) < active.capacity() {
         active.shrink_to_fit();
     }

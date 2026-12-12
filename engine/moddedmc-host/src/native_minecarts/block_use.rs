@@ -1,7 +1,10 @@
 use std::{
     collections::{HashMap, HashSet},
     ptr,
-    sync::{Arc, LazyLock, Mutex, Weak},
+    sync::{
+        Arc, LazyLock, Mutex, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::{abi, effects::SOUND_RECORDS};
@@ -51,9 +54,11 @@ struct Workbench {
 }
 
 static WORKBENCHES: LazyLock<Mutex<HashMap<Uuid, Workbench>>> = LazyLock::new(Mutex::default);
+static HAS_WORKBENCHES: AtomicBool = AtomicBool::new(false);
 static RECORD_USE: Mutex<()> = Mutex::new(());
 type CartIdentity = (Uuid, i32, Uuid);
 static ACTIVATORS: LazyLock<Mutex<HashSet<CartIdentity>>> = LazyLock::new(Mutex::default);
+static HAS_ACTIVATORS: AtomicBool = AtomicBool::new(false);
 static RECORD_COOLDOWNS: LazyLock<Mutex<HashMap<CartIdentity, u64>>> =
     LazyLock::new(Mutex::default);
 
@@ -81,11 +86,13 @@ fn activate(cart: &AbstractMinecart, powered: bool) -> bool {
         return false;
     };
     if powered && block.id == Block::JUKEBOX.id {
-        lock(&ACTIVATORS).insert((
+        let mut activators = lock(&ACTIVATORS);
+        activators.insert((
             entity.world.load().uuid,
             entity.entity_id,
             entity.entity_uuid,
         ));
+        HAS_ACTIVATORS.store(true, Ordering::Release);
     }
     true
 }
@@ -176,13 +183,17 @@ fn open_workbench(server: &Server, player: &Arc<Player>, target: &Arc<dyn Entity
     };
     if player.open_handled_screen(factory.as_ref(), None).is_some() {
         let screen = Arc::downgrade(&lock(&player.current_screen_handler));
-        lock(&WORKBENCHES).insert(
-            player.gameprofile.id,
-            Workbench {
-                player: Arc::downgrade(player),
-                screen,
-            },
-        );
+        {
+            let mut workbenches = lock(&WORKBENCHES);
+            workbenches.insert(
+                player.gameprofile.id,
+                Workbench {
+                    player: Arc::downgrade(player),
+                    screen,
+                },
+            );
+            HAS_WORKBENCHES.store(true, Ordering::Release);
+        };
         world.emit_game_event_with_context(
             GameEvent::ContainerOpen.name(),
             pos,
@@ -195,21 +206,31 @@ fn open_workbench(server: &Server, player: &Arc<Player>, target: &Arc<dyn Entity
 
 pub fn tick(server: &Server, time: u64) {
     tick_activators(server, time);
+    if !HAS_WORKBENCHES.load(Ordering::Acquire) {
+        return;
+    }
     let mut close = Vec::new();
-    lock(&WORKBENCHES).retain(|_, bench| {
-        let (Some(player), Some(screen)) = (bench.player.upgrade(), bench.screen.upgrade()) else {
-            return false;
-        };
-        if !Arc::ptr_eq(&lock(&player.current_screen_handler), &screen) {
-            return false;
+    {
+        let mut workbenches = lock(&WORKBENCHES);
+        workbenches.retain(|_, bench| {
+            let (Some(player), Some(screen)) = (bench.player.upgrade(), bench.screen.upgrade())
+            else {
+                return false;
+            };
+            if !Arc::ptr_eq(&lock(&player.current_screen_handler), &screen) {
+                return false;
+            }
+            // Java keeps the screen valid while *any* living workbench cart is nearby.
+            let valid = has_nearby_workbench(&player);
+            if !valid {
+                close.push((player, screen));
+            }
+            valid
+        });
+        if workbenches.is_empty() {
+            HAS_WORKBENCHES.store(false, Ordering::Release);
         }
-        // Java keeps the screen valid while *any* living workbench cart is nearby.
-        let valid = has_nearby_workbench(&player);
-        if !valid {
-            close.push((player, screen));
-        }
-        valid
-    });
+    }
     for (player, screen) in close {
         if Arc::ptr_eq(&lock(&player.current_screen_handler), &screen) {
             player.close_handled_screen();
@@ -240,10 +261,18 @@ fn has_nearby_workbench(player: &Player) -> bool {
 }
 
 fn tick_activators(server: &Server, time: u64) {
+    if !HAS_ACTIVATORS.load(Ordering::Acquire) {
+        return;
+    }
     let Ok(_record_use) = RECORD_USE.try_lock() else {
         return;
     };
-    let activators = std::mem::take(&mut *lock(&ACTIVATORS));
+    let activators = {
+        let mut guard = lock(&ACTIVATORS);
+        let taken = std::mem::take(&mut *guard);
+        HAS_ACTIVATORS.store(false, Ordering::Release);
+        taken
+    };
     if activators.is_empty() {
         return;
     }

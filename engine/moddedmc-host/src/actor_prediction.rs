@@ -1,7 +1,10 @@
 //! Client-only prediction for registered native actors with a clicked-hand callback.
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::abi::EntityRef;
@@ -19,6 +22,7 @@ struct Prediction {
 
 type Predictions = HashMap<(Uuid, Uuid), Prediction>;
 static ACTIVE: LazyLock<Mutex<Predictions>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 fn payload(id: i32, uuid: Uuid) -> [u8; 21] {
     let mut bytes = [0; 21];
@@ -39,6 +43,7 @@ pub unsafe extern "C" fn enable_empty_hand_only(raw: EntityRef) -> bool {
     let entity = actor.get_entity();
     let world = entity.world.load();
     let mut active = crate::lock(&ACTIVE);
+    HAS_ACTIVE.store(true, Ordering::Release);
     let entry = active
         .entry((world.uuid, entity.entity_uuid))
         .or_insert_with(|| Prediction {
@@ -53,8 +58,12 @@ pub unsafe extern "C" fn enable_empty_hand_only(raw: EntityRef) -> bool {
 }
 
 pub fn tick(server: &Server, time: u64) {
+    if !HAS_ACTIVE.load(Ordering::Acquire) {
+        return;
+    }
     let mut active = crate::lock(&ACTIVE);
     if active.is_empty() {
+        HAS_ACTIVE.store(false, Ordering::Release);
         return;
     }
     let worlds = server.worlds.load();
@@ -92,4 +101,7 @@ pub fn tick(server: &Server, time: u64) {
         std::mem::swap(&mut entry.viewers, &mut current);
         true
     });
+    if active.is_empty() {
+        HAS_ACTIVE.store(false, Ordering::Release);
+    }
 }

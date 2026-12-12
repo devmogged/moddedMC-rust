@@ -2,7 +2,10 @@
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
-    sync::{Arc, LazyLock, Mutex, Weak},
+    sync::{
+        Arc, LazyLock, Mutex, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::abi::{self, Pos, Str, WorldRef};
@@ -52,6 +55,7 @@ impl Alternate {
 
 type Snapshots = HashMap<(Uuid, BlockPos), Snapshot>;
 static ACTIVE: LazyLock<Mutex<Snapshots>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub static TABLE: abi::BlockEntityPresentationV1Variants = abi::BlockEntityPresentationV1Variants {
     base: abi::BlockEntityPresentationV1 {
@@ -230,6 +234,7 @@ fn store(
     };
     let entity = Arc::downgrade(&entity);
     let mut active = crate::lock(&ACTIVE);
+    HAS_ACTIVE.store(true, Ordering::Release);
     let entry = active.entry((world.uuid, pos)).or_insert_with(|| Snapshot {
         entity: entity.clone(),
         kind: kind.clone(),
@@ -316,8 +321,12 @@ impl Snapshot {
 }
 
 pub fn tick(server: &Server) {
+    if !HAS_ACTIVE.load(Ordering::Acquire) {
+        return;
+    }
     let mut active = crate::lock(&ACTIVE);
     if active.is_empty() {
+        HAS_ACTIVE.store(false, Ordering::Release);
         return;
     }
     let worlds = server.worlds.load();
@@ -377,6 +386,9 @@ pub fn tick(server: &Server) {
         entry.dirty = false;
         live
     });
+    if active.is_empty() {
+        HAS_ACTIVE.store(false, Ordering::Release);
+    }
     if active.capacity() > 64 && active.len().saturating_mul(4) < active.capacity() {
         active.shrink_to_fit();
     }
