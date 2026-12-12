@@ -22,6 +22,8 @@ const MAGNETIC_ENTITIES: &str = "alexscaves:ferromagnetic_entities";
 const MAGNETIZING: &str = "alexscaves:magnetizing";
 const PULL_STRENGTH: f64 = 0.2_f32 as f64;
 const SPECTATOR: i32 = 3;
+/// The host rejects block reads of more than this many positions at once.
+const READ_BATCH: usize = 4096;
 
 struct Api {
     entities: Entities,
@@ -82,28 +84,35 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             active.remove(&event.position);
         }
     }
-    active.retain(|&pos| {
-        let mut state = [UNLOADED_STATE];
-        if !world.read(&[pos], &mut state) {
-            return false;
+    let positions: Vec<Pos> = active.iter().copied().collect();
+    for batch in positions.chunks(READ_BATCH) {
+        let mut block_states = vec![UNLOADED_STATE; batch.len()];
+        if !world.read(batch, &mut block_states) {
+            for pos in batch {
+                active.remove(pos);
+            }
+            continue;
         }
-        let Some((color, direction)) = decode(state[0]) else {
-            return false;
-        };
-        if state[0] != states[color][direction][1] {
-            return false;
+        for (&pos, block_state) in batch.iter().zip(block_states) {
+            let Some((color, direction)) = decode(block_state) else {
+                active.remove(&pos);
+                continue;
+            };
+            if block_state != states[color][direction][1] {
+                active.remove(&pos);
+                continue;
+            }
+            if let Some(upgrades) = world
+                .block_entity(pos)
+                .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
+                .and_then(|nbt| Upgrades::read(&nbt))
+            {
+                let azure = color == 0;
+                let range = upgrades.range() + i32::from(!azure);
+                push_entities(world, api, pos, direction, range, azure);
+            }
         }
-        if let Some(upgrades) = world
-            .block_entity(pos)
-            .and_then(|bytes| fastnbt::from_bytes::<Compound>(&bytes).ok())
-            .and_then(|nbt| Upgrades::read(&nbt))
-        {
-            let azure = color == 0;
-            let range = upgrades.range() + i32::from(!azure);
-            push_entities(world, api, pos, direction, range, azure);
-        }
-        true
-    });
+    }
     if !active.is_empty() {
         ACTIVE
             .lock()

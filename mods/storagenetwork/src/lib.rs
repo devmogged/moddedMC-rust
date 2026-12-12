@@ -2299,15 +2299,18 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 current.remove(&event.position);
             }
         }
-        let count = current.len();
+        let due: Vec<Pos> = current
+            .iter()
+            .filter_map(|(&pos, &next_due)| (tick >= next_due).then_some(pos))
+            .collect();
+        let count = due.len();
         if count == 0 {
             return;
         }
         // Rotate the 128-port work window to prevent perpetual starvation of additional
-        // loaded cables. Scan only one small window per tick, even in heavily automated worlds.
+        // loaded cables. Scan only due ports in one small window per tick.
         let offset = ((tick.wrapping_mul(128)) as usize) % count;
-        current
-            .keys()
+        due.iter()
             .cycle()
             .skip(offset)
             .take(count.min(128))
@@ -2317,15 +2320,18 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return;
     };
+    let mut states = vec![content::UNLOADED_STATE; positions.len()];
+    if !world.read(&positions, &mut states) {
+        return;
+    }
     // Reuse the graph snapshot for every due port in the same cable component. One large
     // storage network with 128 ports costs one graph walk instead of 128 full world scans.
     let mut networks: Vec<Network> = Vec::new();
-    for site in positions {
-        let mut state = [content::UNLOADED_STATE];
-        if !world.read(&[site], &mut state) {
+    for (site, state) in positions.into_iter().zip(states) {
+        if state == content::UNLOADED_STATE {
             continue;
         }
-        let Some((definition, _)) = blocks::kind(api.content, state[0]) else {
+        let Some((definition, _)) = blocks::kind(api.content, state) else {
             continue;
         };
         let Some(policy) = filter::load(world, site, definition.id) else {
