@@ -5,7 +5,7 @@ use std::{ffi::c_void, io::Cursor};
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use pumpkin_core::world::World;
 use pumpkin_data::entity::EntityType;
-use pumpkin_nbt::{Nbt, deserializer::NbtReadHelperJava};
+use pumpkin_nbt::{Nbt, compound::NbtCompound, deserializer::NbtReadHelperJava};
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::generation::native_features::Region;
 
@@ -25,26 +25,28 @@ unsafe extern "C" fn replace_generated(
     state: u32,
     payload: Str,
 ) -> bool {
-    if payload.len == 0 || payload.len > MAX_PAYLOAD_BYTES {
-        return false;
-    }
     // SAFETY: the host lends an exclusive region to the synchronous generation callback.
     let Some(region) = (unsafe { raw.cast::<Region<'_>>().as_mut() }) else {
         return false;
     };
+    // SAFETY: the caller borrows the payload throughout this call.
+    let Some(data) = (unsafe { read_payload(payload) }) else {
+        return false;
+    };
+    region.replace_with_block_entity(Vector3::new(pos.x, pos.y, pos.z), expected, state, data)
+}
+
+/// # Safety
+/// The caller must lend readable bytes for the declared length.
+pub unsafe fn read_payload(payload: Str) -> Option<NbtCompound> {
+    if payload.len == 0 || payload.len > MAX_PAYLOAD_BYTES {
+        return None;
+    }
     // SAFETY: the payload is borrowed, and its size has been checked.
     let bytes = unsafe { payload.bytes() };
     let mut reader = Cursor::new(bytes);
-    let Ok(nbt) = Nbt::read(&mut NbtReadHelperJava::new(&mut reader)) else {
-        return false;
-    };
-    reader.position() == bytes.len() as u64
-        && region.replace_with_block_entity(
-            Vector3::new(pos.x, pos.y, pos.z),
-            expected,
-            state,
-            nbt.root_tag,
-        )
+    let nbt = Nbt::read(&mut NbtReadHelperJava::new(&mut reader)).ok()?;
+    (reader.position() == bytes.len() as u64).then_some(nbt.root_tag)
 }
 
 unsafe extern "C" fn spawner_target(raw: WorldRef, pos: Pos, out: Sink) -> bool {

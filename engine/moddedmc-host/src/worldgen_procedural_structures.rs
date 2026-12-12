@@ -7,10 +7,10 @@ use pumpkin_util::{
 };
 use pumpkin_world::generation::structure::native::{self, Context, Handler, Pieces, Region};
 
-pub static TABLE: abi::WorldgenProceduralStructuresV1BiomeSections =
-    abi::WorldgenProceduralStructuresV1BiomeSections {
+pub static TABLE: abi::WorldgenProceduralStructuresV2 = abi::WorldgenProceduralStructuresV2 {
+    base: abi::WorldgenProceduralStructuresV1BiomeSections {
         base: abi::WorldgenProceduralStructuresV1 {
-            size: size_of::<abi::WorldgenProceduralStructuresV1BiomeSections>(),
+            size: size_of::<abi::WorldgenProceduralStructuresV2>(),
             register,
             start_biome,
             start_ocean_floor,
@@ -22,7 +22,33 @@ pub static TABLE: abi::WorldgenProceduralStructuresV1BiomeSections =
             next_int,
         },
         fill_biome_sections,
+    },
+    replace_with_block_entity,
+    next_i64,
+};
+
+unsafe extern "C" fn replace_with_block_entity(
+    raw: *mut c_void,
+    pos: Pos,
+    expected: u32,
+    next: u32,
+    payload: Str,
+) -> bool {
+    // SAFETY: the engine lends the region exclusively to this piece callback.
+    let Some(region) = (unsafe { raw.cast::<Region<'_>>().as_mut() }) else {
+        return false;
     };
+    // SAFETY: the caller borrows the payload throughout this call.
+    let Some(data) = (unsafe { crate::worldgen_block_entities::read_payload(payload) }) else {
+        return false;
+    };
+    region.replace_with_block_entity(vector(pos), expected, next, data)
+}
+
+unsafe extern "C" fn next_i64(raw: *mut c_void) -> i64 {
+    // SAFETY: the engine lends the placement region for this synchronous call.
+    unsafe { raw.cast::<Region<'_>>().as_mut() }.map_or(0, Region::next_i64)
+}
 
 unsafe extern "C" fn fill_biome_sections(
     raw: *mut c_void,

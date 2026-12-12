@@ -9598,6 +9598,23 @@ pub struct WorldgenProceduralStructuresV1BiomeSections {
     pub fill_biome_sections: unsafe extern "C" fn(*mut c_void, i32, i32, Str) -> bool,
 }
 
+/// Place initialized block entities and draw loot seeds from the piece stream.
+#[repr(C)]
+pub struct WorldgenProceduralStructuresV2 {
+    pub base: WorldgenProceduralStructuresV1BiomeSections,
+    pub replace_with_block_entity: unsafe extern "C" fn(*mut c_void, Pos, u32, u32, Str) -> bool,
+    pub next_i64: unsafe extern "C" fn(*mut c_void) -> i64,
+}
+
+const _: () = {
+    let base = size_of::<WorldgenProceduralStructuresV1BiomeSections>();
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(WorldgenProceduralStructuresV2, base) == 0);
+    assert!(std::mem::offset_of!(WorldgenProceduralStructuresV2, replace_with_block_entity) == base);
+    assert!(std::mem::offset_of!(WorldgenProceduralStructuresV2, next_i64) == base + word);
+    assert!(size_of::<WorldgenProceduralStructuresV2>() == base + 2 * word);
+};
+
 const _: () = {
     assert!(std::mem::offset_of!(WorldgenProceduralStructuresV1BiomeSections, base) == 0);
     assert!(
