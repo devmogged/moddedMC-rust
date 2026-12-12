@@ -104,6 +104,7 @@ impl Mod for SophisticatedStorage {
         interaction.require_extension(InteractionExtension::BlockUse)?;
         interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
+        moddedmc_api::items::require_block_defaults()?;
         shulkers::require(content, interaction)?;
         packing::require(interaction)?;
         group_packing::require()?;
