@@ -2,8 +2,7 @@
 //! Registered native species keep their original 2.2.4 item IDs.
 //! The Spike Bug egg has epic rarity. The other eggs are ordinary stack-64
 //! SpawnEggItem registrations in the pinned NeoForge JAR.
-//! Flameborn Guard's source tint pair (0x161616 / 4354919) is retained in the
-//! release audit; the current Item ABI cannot apply custom spawn-egg colors.
+//! The local asset pack supplies the two original egg layers and the release tint pairs.
 
 use std::collections::HashMap;
 
@@ -366,11 +365,18 @@ pub fn register(
 ) -> Result<(), RegistrationError> {
     let epic = epic_egg_defaults()?;
     for egg in EGGS {
+        // 26.3 removed item/template_spawn_egg. Use a valid stock model when
+        // no local 1.21.1 textures were staged, as for the other legacy eggs.
+        let model = egg
+            .carrier
+            .strip_prefix("minecraft:")
+            .filter(|name| name.ends_with("_spawn_egg"))
+            .unwrap_or("pig_spawn_egg");
         let item = Item {
             id: &format!("legendary_monsters:{}", egg.id),
             display_name: egg.label,
             carrier: egg.carrier,
-            model: &format!("legendary_monsters:item/{}", egg.id),
+            model: &format!("minecraft:item/{model}"),
         };
         if egg.epic {
             defaults.add_item(registry, &item, &epic)?;
@@ -385,7 +391,7 @@ pub fn register(
                 id: &format!("legendary_monsters:{id}"),
                 display_name,
                 carrier: "minecraft:paper",
-                model: &format!("legendary_monsters:item/{id}"),
+                model: "minecraft:item/pig_spawn_egg",
             },
         )?;
     }

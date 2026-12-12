@@ -1,0 +1,28 @@
+# Check the item flying and breaking against stone without a vanilla potion splash.
+seed 12345
+area -4 145 -4 4 158 12
+properties gamemode=survival
+gamerules deterministic
+start
+cmd fill -4 150 -4 4 158 12 minecraft:air
+cmd fill -4 149 -4 4 149 12 minecraft:stone
+cmd fill -2 150 5 2 154 5 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":10}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with legendary_monsters:bottle_of_annihilation 2
+client hotbar_select {"slot":0}
+tick 10
+client-step 4 use {"ticks":1}
+cmd execute if entity @e[type=legendary_monsters:thrown_annihilation_bottle]
+expect ^Test passed
+client-step 15 wait_ticks {"ticks":12}
+client assert_particle {"id":"legendary_monsters:green_fire_strike","since_tick":0}
+client assert_sound {"id":"minecraft:entity.splash_potion.break","since_tick":0}
+cmd execute unless entity @e[type=legendary_monsters:thrown_annihilation_bottle]
+expect ^Test passed
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect following entity data: 1$
+client assert_no_render_errors
+stop

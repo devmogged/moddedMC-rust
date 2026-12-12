@@ -10,10 +10,10 @@ import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from legacy_spawn_eggs import egg_assets
+
 
 RELEASE_SHA256 = "131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0"
-PREFIX = "assets/alexscaves"
-MODEL = "alexscaves:item/moddedmc/legacy_spawn_egg"
 COLORS = {
     "teletor": (4406090, 24815),
     "magnetron": (16711722, 2109552),
@@ -74,22 +74,8 @@ def stage(release_jar, legacy_client, output, base_pack=None):
     if base_pack is not None:
         with ZipFile(base_pack) as base:
             files.update((name, base.read(name)) for name in base.namelist() if not name.endswith("/"))
-    with ZipFile(legacy_client) as java:
-        if json.loads(java.read("version.json"))["id"] != "1.20.1":
-            raise ValueError("Expected the original Minecraft 1.20.1 client JAR")
-        for layer, source in enumerate(("spawn_egg", "spawn_egg_overlay")):
-            files[f"{PREFIX}/textures/item/moddedmc/legacy_spawn_egg_{layer}.png"] = java.read(
-                f"assets/minecraft/textures/item/{source}.png"
-            )
-    files[f"{PREFIX}/models/item/moddedmc/legacy_spawn_egg.json"] = json.dumps({
-        "parent": "minecraft:item/generated",
-        "textures": {f"layer{layer}": f"alexscaves:item/moddedmc/legacy_spawn_egg_{layer}" for layer in (0, 1)},
-    })
-    for species, colors in COLORS.items():
-        files[f"{PREFIX}/moddedmc/item_definitions/spawn_egg_{species}.json"] = json.dumps({
-            "model": {"type": "minecraft:model", "model": MODEL,
-                      "tints": [{"type": "minecraft:constant", "value": color} for color in colors]},
-        })
+    colors = {f"spawn_egg_{species}": pair for species, pair in COLORS.items()}
+    files.update(egg_assets("alexscaves", colors, legacy_client, "1.20.1"))
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "x", compression=ZIP_DEFLATED) as pack:
         for name, data in sorted(files.items()):

@@ -9,7 +9,7 @@ use moddedmc_api::{
     native_entity::{self, ActorKind, Actors, Event, Phase, Spawn},
 };
 
-use crate::{dune_bomb, hovering_hurricane, shulker_mimic, terrain_attacks};
+use crate::{annihilation_bottle, dune_bomb, hovering_hurricane, shulker_mimic, terrain_attacks};
 
 static ACTORS: OnceLock<Actors> = OnceLock::new();
 static KIND: OnceLock<ActorKind> = OnceLock::new();
@@ -44,6 +44,9 @@ pub fn uuid() -> [u8; 16] {
 
 fn dispatch(event: Event<'_>) -> bool {
     if let Some(data) = event.actor.data() {
+        if data.starts_with(annihilation_bottle::PAYLOAD) {
+            return annihilation_bottle::event(event, data);
+        }
         if data.starts_with(dune_bomb::PAYLOAD) {
             return dune_bomb::tick(event, &data);
         }

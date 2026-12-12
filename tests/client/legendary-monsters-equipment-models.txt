@@ -1,0 +1,35 @@
+# Local Legendary Monsters 2.2.4 assets staged with the Minecraft 1.21.1 egg layers.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity @a hotbar.0 with legendary_monsters:somber_key
+tick 10
+client assert_item_context {"slot":"hand","item":"legendary_monsters:somber_key","context":"gui","expected":"legendary_monsters:somber_key","different":"legendary_monsters:sand_cannon"}
+client assert_result {"pointer":"/geometry/sprite","equals":"legendary_monsters:item/somber_key"}
+client assert_item_context {"slot":"hand","item":"legendary_monsters:somber_key","context":"firstperson_righthand","expected":"legendary_monsters:somber_key","different":"legendary_monsters:sand_cannon"}
+client assert_result {"pointer":"/geometry/sprite","equals":"legendary_monsters:item/somber_key_3d"}
+# Atom Splitter uses the 3D model in a frame and the 2D model on the ground.
+cmd item replace entity @a hotbar.0 with legendary_monsters:atom_splitter
+tick 10
+client assert_item_context {"slot":"hand","item":"legendary_monsters:atom_splitter","context":"fixed","expected":"legendary_monsters:atom_splitter","different":"legendary_monsters:sand_cannon"}
+client assert_result {"pointer":"/geometry/sprite","equals":"legendary_monsters:item/atom_splitter_3d"}
+client assert_item_context {"slot":"hand","item":"legendary_monsters:atom_splitter","context":"ground","expected":"legendary_monsters:atom_splitter","different":"legendary_monsters:sand_cannon"}
+client assert_result {"pointer":"/geometry/sprite","equals":"legendary_monsters:item/atom_splitter_2d"}
+cmd item replace entity @a hotbar.0 with legendary_monsters:flameborn_guard_spawn_egg
+tick 10
+client assert_item_tint {"expected_rgb":1447446}
+client assert_item_tint {"expected_rgb":4354919}
+cmd item replace entity @a hotbar.0 with legendary_monsters:cloud_golem_spawn_egg
+tick 10
+client assert_item_tint {"expected_rgb":16777215}
+client assert_item_tint {"expected_rgb":13434879}
+client assert_no_render_errors
+stop

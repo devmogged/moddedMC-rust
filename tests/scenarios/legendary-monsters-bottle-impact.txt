@@ -1,0 +1,52 @@
+# BottleOfAnnihilationItem. Hit a single mob, then persist an ownerless bottle in flight.
+mods target/mods/legendary-monsters.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd weather clear
+cmd forceload add 1024 1024
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 Test passed && execute if loaded 1024 199 1024
+cmd fill 1024 200 1024 1039 210 1039 minecraft:air
+cmd fill 1024 199 1024 1039 199 1039 minecraft:smooth_stone
+bot physics manual
+cmd tp tester 1026.5 200.1 1026.5 0 20
+await 15 \[bot\] teleported to .*1026\.5.*1026\.5
+bot physics-tick 10
+cmd gamemode survival tester
+cmd summon minecraft:pillager 1026.5 200 1030.5 {Tags:["direct"],NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:pillager 1028.5 200 1030.5 {Tags:["nearby"],NoAI:1b,PersistenceRequired:1b}
+cmd effect give @e[tag=direct] minecraft:fire_resistance 60
+cmd item replace entity tester hotbar.0 with legendary_monsters:bottle_of_annihilation 2
+bot hotbar 0
+bot look 0 20
+wait 0.5
+bot use-item main
+await-cmd 6 Found 1 matching item && clear tester legendary_monsters:bottle_of_annihilation 0
+await-cmd 6 data: (?:100|[1-9][0-9])s$ && data get entity @e[tag=direct,limit=1] Fire
+await-cmd 5 data: 23(?:\.0)?f$ && data get entity @e[tag=direct,limit=1] Health
+await-cmd 5 data: 24(?:\.0)?f$ && data get entity @e[tag=nearby,limit=1] Health
+await-cmd 5 data: (?:0|-\d+)s$ && data get entity @e[tag=nearby,limit=1] Fire
+cmd gamemode creative tester
+bot look -90 20
+wait 0.5
+bot use-item main
+await-cmd 5 Test passed && execute if entity @e[type=legendary_monsters:thrown_annihilation_bottle]
+await-cmd 5 Found 1 matching item && clear tester legendary_monsters:bottle_of_annihilation 0
+await-cmd 8 Test passed && execute unless entity @e[type=legendary_monsters:thrown_annihilation_bottle]
+cmd tick freeze
+cmd summon legendary_monsters:thrown_annihilation_bottle 1028.5 207 1030.5 {Motion:[0.0d,-0.05d,0.0d]}
+await-cmd 5 Test passed && execute if entity @e[type=legendary_monsters:thrown_annihilation_bottle]
+bot quit
+stop
+start
+cmd tick freeze
+cmd forceload add 1024 1024
+await-cmd 20 Test passed && execute if entity @e[type=legendary_monsters:thrown_annihilation_bottle]
+cmd tick step 30
+await-cmd 10 Test passed && execute unless entity @e[type=legendary_monsters:thrown_annihilation_bottle]
+await-cmd 5 data: 24(?:\.0)?f$ && data get entity @e[tag=nearby,limit=1] Health
+await-cmd 5 data: (?:0|-\d+)s$ && data get entity @e[tag=nearby,limit=1] Fire
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
