@@ -207,7 +207,13 @@ final class PonderScreen extends Screen {
             links.add(new PonderRenderer.LinkVisual(link.cell(), placement.tip(bulb), rotation,
                     placement.tip(sprite), link.sprite(time), PonderActors.LinkPulse.glow(link.age(time))));
         }
-        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, links, cuboids, DEFAULT_PITCH + dragPitch,
+        List<PonderFilterSlot.Highlight> filterHighlights = new ArrayList<>();
+        for (var slot : playback.filterSlots) {
+            var highlight = slot.sample(time);
+            if (highlight != null) filterHighlights.add(highlight);
+        }
+        return new PonderRenderer.Frame(scene().id.toString(), time, animationTime, parts, animated, outlines, items, wires, links,
+                cuboids, filterHighlights, DEFAULT_PITCH + dragPitch,
                 DEFAULT_YAW + playback.cameraYaw + dragYaw, center);
     }
 

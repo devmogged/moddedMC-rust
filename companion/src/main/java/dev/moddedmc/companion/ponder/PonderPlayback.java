@@ -113,6 +113,7 @@ final class PonderPlayback {
     final List<Text> texts = new ArrayList<>();
     final Map<String, Outline> outlines = new HashMap<>();
     final List<Controls> controls = new ArrayList<>();
+    final List<PonderFilterSlot> filterSlots = new ArrayList<>();
     final List<ShownItem> items = new ArrayList<>();
     final List<Indicator> indicators = new ArrayList<>();
     final Map<String, Wire> wires = new LinkedHashMap<>();
@@ -292,6 +293,8 @@ final class PonderPlayback {
                         : new Vector3f((from[0] + to[0] + 1) / 2f, (from[1] + to[1] + 1) / 2f, (from[2] + to[2] + 1) / 2f);
                 for (Live live : selected) live.transforms.add(new Transform(start, ticks, offset, pivot, degrees));
             }
+            case "filter_slot" -> filterSlots.add(PonderFilterSlot.at(start,
+                    PonderScene.integer(json, "ticks", 0), PonderScene.vec(json, "point"), PonderScene.direction(json)));
             case "text" -> {
                 Component text = json.has("key") ? Component.translatable(json.get("key").getAsString())
                         : Component.literal(json.get("text").getAsString());
