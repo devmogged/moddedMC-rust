@@ -1708,6 +1708,10 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 
 ## Legendary Monsters 2.2.4 (#35; pending graphical client)
 
+- **[review]** With local 2.2.4 assets staged by `scripts/stage-legendary-monsters-assets.py`, compare the Somber Key in the inventory and hand, the Atom Splitter on the ground and in an item frame, and both color layers of the Flameborn Guard and Cloud Golem eggs. The Resurrected Javelin, Shattered Greatsword and Tesseract still need their custom held renderers. The Soul Great Sword still needs its parry and summoning states.
+
+- **[review]** Throw a Bottle of Annihilation at a mob and at a wall. Compare the arc, camera-facing item, glass break sound and upright green flame against 2.2.4. Only a directly hit living target should take one damage and burn for five seconds. A nearby mob should be unaffected. Throw again in Creative and verify the stack count stays unchanged.
+
 - **[review]** Receive a Chorusling strike and compare the released Chorus Infection effect presentation and duration. The native attack, expiration, saved effect and clearing passed the fresh/restart protocol scenario; custom effect icons and the fruit's consumption-triggered infection (#1025) remain pending.
 
 - **[review]** Craft Shulker Helmet, Chorus Mask, Mossy Chestplate and Withered Ribcage. Compare original models, Epic rarity, tooltips, enchantability and applicable trims (Shulker Helmet is absent from the released trim tag). Equip and remove the Shulker, Mossy and Withered pieces while affected by levitation, poison and wither respectively. The native scenario verifies four recipes, exact attributes, worn-only removal and restart; the release's unreachable night-vision branch and unused Chorus Mask infection helper are intentionally not activated. Mossy key ability, custom wearable geometry and client tooltip styling remain open.

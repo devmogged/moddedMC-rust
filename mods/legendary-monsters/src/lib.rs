@@ -37,6 +37,7 @@ mod skeloraptor;
 mod somber_trapdoor;
 mod stratling;
 mod terrain_attacks;
+mod throwable;
 mod traps;
 mod wandering_eye;
 mod warped_fungussus;
@@ -263,6 +264,7 @@ impl Mod for LegendaryMonsters {
         let _ = EFFECTS.set(effects);
         actors::require()?;
         dune_bomb::require()?;
+        annihilation_bottle::require()?;
         sand_cannon::require()?;
         companions::require()?;
         skeletosaurus_egg::start()?;
@@ -355,8 +357,12 @@ impl Mod for LegendaryMonsters {
         interaction.on_player_placed(registry, somber_trapdoor::placed)?;
         interaction.on_player_will_destroy(registry, somber_trapdoor::destroy)?;
         interaction.on_use_block(registry, somber_trapdoor::use_block)?;
-        interaction.on_item_use_control(registry, sand_cannon::use_control)?;
+        interaction.on_item_use_control(registry, |context, elapsed| match context.item {
+            annihilation_bottle::ID => annihilation_bottle::use_control(context),
+            _ => sand_cannon::use_control(context, elapsed),
+        })?;
         actors::register(registry)?;
+        annihilation_bottle::register_projectile(registry)?;
         entity_catalog::register(registry)?;
         encounters::register(registry)?;
         companions::register(registry)?;

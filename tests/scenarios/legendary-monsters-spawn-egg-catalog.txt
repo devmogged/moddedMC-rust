@@ -22,10 +22,14 @@ bot hotbar 0
 bot use 1025 104 1027 up
 await-cmd 5 following entity data: "legendary_monsters:dune_sentinel" && data get entity @e[x=1025.5,y=105,z=1027.5,distance=..2,type=minecraft:iron_golem,limit=1] data.moddedmc.mob
 await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:dune_sentinel_spawn_egg 0
+# Freeze mob movement while checking the spawn point. A live Guardian can
+# leave this radius before the server processes the first selector.
+cmd tick freeze
 bot hotbar 1
 bot use 1027 104 1025 up
 await-cmd 5 ^Test passed[.] Count: 1$ && execute positioned 1027.5 105 1025.5 if entity @e[type=minecraft:iron_golem,distance=..4,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}]
 await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:ancient_guardian_spawn_egg 0
+cmd tick unfreeze
 bot hotbar 4
 bot use 1025 104 1023 up
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:the_obliterator_spawn_egg 0

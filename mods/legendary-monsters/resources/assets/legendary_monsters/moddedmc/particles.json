@@ -1,0 +1,8 @@
+{
+  "green_fire_strike": {
+    "lifetime": 10,
+    "start_size": 2.0,
+    "end_size": 2.0,
+    "upright_bounds": 3.0
+  }
+}
