@@ -20,13 +20,9 @@ moddedMC-rust is Pumpkin (a Rust Minecraft Java server, our fork) plus a content
 
 There are two Cargo workspaces. `engine/` builds the server with Pumpkin's lints and profiles; `scripts\engine.ps1 build` produces `engine\target\pack\pack-dev.exe`. The root workspace builds everything that only talks to the server through the ABI: `api`, `mods/*`, `recompiler/fabric-host` and `host`. Nothing in the root workspace has to match the server's build.
 
-## Engine changes (devmogged/mmc-engine, branch `moddedmc`)
+## Server startup
 
-1. **Embedding** (`crates/pumpkin`). `pumpkin::run(Launch)` starts the server. The pack binary uses `before_world_open` to load libraries and freeze real content against the configured world folder. `on_server_created` installs the commands and attaches the host event handlers. The stock Pumpkin binary uses `Launch::default()`.
-2. **`/forceload` fix**: forced chunks also take a chunk-load ticket (upstream only marked them active, so they never loaded). Upstreamable as is.
-3. **Dialog serialization** (`pumpkin-protocol/src/java/client/dialog.rs`): plugin-built Java dialogs are written in vanilla's network form (field names read from the 26.3 `net.minecraft.server.dialog` classes). Upstream returned an error that `try_send_packet` dropped. Inputs and item bodies are still left out.
-4. **Custom data write-through** (`World::set_block_entity_custom_data`): a write also updates the chunk's saved block-entity NBT and marks the chunk dirty. Upstream copies live block entities back into the chunk only in `save_block_entities`, and on player-leave unload the chunk has often already been written and dropped by then, so changes were lost. The same race still affects vanilla block-entity data (e.g. barrel contents); that is an upstream issue to report.
-5. **Client information** (`pumpkin-protocol`): reads `particle_status`, which 1.21.2+ clients send.
+The [pack binary](../engine/packs/dev) calls `pumpkin::run(Launch)`. Its `before_world_open` hook loads mod libraries and freezes the world’s content registry. The `on_server_created` hook installs commands and event handlers. The standalone Pumpkin binary uses `Launch::default()`.
 
 ## Mods
 
@@ -41,7 +37,7 @@ The full contract is [MOD-ABI.md](MOD-ABI.md). In short:
 
 ## Content host
 
-The [real content path](CONTENT.md) freezes blocks, states and item definitions before worlds open. The host stages their definitions and builds the Java resource pack. Mods use named C tables for placement, ordered world events, batched world access, block entity NBT and signed display rotation. The legacy path below still serves Counter and Wayshrine.
+The [content host](../engine/moddedmc-host) freezes blocks, states and item definitions before worlds open. The host stages their definitions and builds the Java resource pack. Mods use named C tables for placement, ordered world events, batched world access, block entity NBT and signed display rotation. The legacy path below still serves Counter and Wayshrine.
 
 - **Registration.** On the first server tick the host calls each mod's `register` with a staging registry; blocks, block entities and commands are committed only if it returns success. Legacy commands are open root literals. The commands interface adds typed arguments and operator permissions.
 - **Identity and state.** A custom block is a vanilla stand-in block with a block entity (barrel, dropper, dispenser). The host stores `moddedmc:{id, v, s}` (block id, state layout version, state bytes) as custom data on the stand-in's block entity, which Pumpkin already saves with the chunk. An ordinary barrel has no such data and stays vanilla.
@@ -54,7 +50,7 @@ The [real content path](CONTENT.md) freezes blocks, states and item definitions 
 
 ## Testing
 
-`scripts/scenario.ps1` starts the server, drives it from the console and from `moddedmc-bot`, and checks log lines. Console-only host commands `moddedmc place|dump` place content and print saved state. `tests/scenarios/m1-counter.txt` and `m2-wayshrine.txt` are the M1 and M2 acceptance tests; `tests/oracle/sethome.txt` runs the same Fabric scenario on a real Fabric server and on ours. The bot can also press dialog buttons (`click <action-id>`) and prints dialogs it receives.
+The [harness](HARNESS.md) compares gameplay with vanilla or an original mod. Use the [client harness](CLIENT-HARNESS.md) for rendering, sound and input. See [contributor checks](../CONTRIBUTING.md#verify-your-change) for commands and evidence.
 
 ## Known limits
 

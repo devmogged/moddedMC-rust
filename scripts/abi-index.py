@@ -1,13 +1,13 @@
-"""Writes the interface index in docs/MOD-ABI.md and README.md from api/src/abi.rs: every named interface, its
+"""Writes the interface index in docs/MOD-ABI.md from api/src/abi.rs: every named interface, its
 versions and the calls in its newest table. Run from the repo root after changing the ABI:
     python scripts/abi-index.py          rewrite the index
-    python scripts/abi-index.py --check  fail if either index is stale (CI)
+    python scripts/abi-index.py --check  fail if the index is stale (CI)
 """
 import re
 import sys
 from pathlib import Path
 
-ABI, DOC, README = Path("api/src/abi.rs"), Path("docs/MOD-ABI.md"), Path("README.md")
+ABI, DOC = Path("api/src/abi.rs"), Path("docs/MOD-ABI.md")
 START, END = "<!-- interface-index:start -->", "<!-- interface-index:end -->"
 
 
@@ -16,8 +16,7 @@ def slug(heading):
     return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
 
 
-def index(abi, doc, page=""):
-    """The index block; page is the path to MOD-ABI.md from the file it goes in."""
+def index(abi, doc):
     structs = {m[1]: m[2] for m in re.finditer(r"pub struct (\w+)\s*\{(.*?)\n\}", abi, re.S)}
     fn_aliases = set(re.findall(r"pub type (\w+)\s*=\s*(?:Option<\s*)?unsafe extern \"C\" fn", abi))
     is_fn = lambda ty: "fn(" in ty or "fn (" in ty or re.sub(r"^Option<\s*|\s*>$", "", ty.strip()) in fn_aliases
@@ -30,7 +29,7 @@ def index(abi, doc, page=""):
         body = structs[f"{camel}V{versions[-1]}"]
         calls = [f for f, ty in re.findall(r"pub (\w+):\s*(.*?)(?=,\s*\n\s*(?:///|#|pub |//)|,?\s*$)", body, re.S) if is_fn(ty)]
         heading = next((h for h in headings if f"`{name}`" in h), None)
-        link = f"[{name}]({page}#{slug(heading)})" if heading else f"`{name}`"
+        link = f"[{name}](#{slug(heading)})" if heading else f"`{name}`"
         rows.append(f"| {link} | {', '.join(f'v{v}' for v in versions)} | {', '.join(f'`{c}`' for c in calls)} |")
     rows.sort(key=lambda r: re.search(r"moddedmc:[a-z_0-9]+", r)[0])
     return "\n".join([
@@ -47,12 +46,11 @@ def index(abi, doc, page=""):
 
 if __name__ == "__main__":
     abi, doc = ABI.read_text(encoding="utf-8"), DOC.read_text(encoding="utf-8")
-    for path, page in ((DOC, ""), (README, "docs/MOD-ABI.md")):
-        text = path.read_text(encoding="utf-8")
-        assert START in text, f"{path} has no {START} marker"
-        new = re.sub(re.escape(START) + ".*?" + re.escape(END), lambda _: index(abi, doc, page), text, flags=re.S)
-        if "--check" in sys.argv:
-            if new != text:
-                sys.exit(f"{path} interface index is stale: run python scripts/abi-index.py")
-        else:
-            path.write_text(new, encoding="utf-8", newline="\n")
+    if doc.count(START) != 1 or doc.count(END) != 1 or doc.index(START) > doc.index(END):
+        sys.exit(f"{DOC} needs one pair of interface index markers")
+    new = doc[:doc.index(START)] + index(abi, doc) + doc[doc.index(END) + len(END):]
+    if "--check" in sys.argv:
+        if new != doc:
+            sys.exit(f"{DOC} interface index is stale: run python scripts/abi-index.py")
+    else:
+        DOC.write_text(new, encoding="utf-8", newline="\n")

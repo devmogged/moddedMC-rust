@@ -4,6 +4,14 @@ The companion is a required Fabric mod for joining moddedMC servers with loaded 
 
 The companion implements shared client capabilities. A pack supplies rig descriptors, assets and state for the mods installed on that server. The animated display descriptor below is the existing example. A creative item catalog or new control bindings would also use shared code and per-pack definitions. A feature that needs its own client code can use an optional add-on.
 
+## Install
+
+Use the companion JAR from the [server’s release](https://github.com/devmogged/moddedMC-rust/releases) in your Fabric 26.3 profile’s `mods/` folder. If it is missing, use your host’s build or build from the same revision as the server. See [Join a server](../README.md#join-a-server).
+
+## Build (developers)
+
+With JDK 25 or newer, run `.\gradlew.bat build` on Windows or `./gradlew build` on Unix from `companion/`. Use `build/libs/moddedmc-companion-0.1.0.jar`. The JAR bundles the Fabric networking modules. Your launcher supplies Fabric Loader 0.20.1 or newer and Minecraft 26.3.
+
 ## Release JAR sound assets
 
 A mod with registered blocks or items can ship
@@ -234,14 +242,6 @@ avoid overlapping sound IDs across mods.
 
 For Saint's Dragons, the server runs the Rust `.mmc` and players use our 26.3 companion. The upstream 0.9.88 Fabric JAR targets Minecraft 1.20.1 and expects its Java-side registries and networking.
 
-## Install
-
-Download [moddedmc-companion.jar](https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar) and put it in your Fabric 26.3 instance's `mods/` folder. For a pre-release server, get the companion from its matching release instead.
-
-## Build (developers)
-
-With JDK 25 or newer, run `./gradlew build` from `companion/` (`gradlew.bat build` on Windows). Use `build/libs/moddedmc-companion-0.1.0.jar`. The JAR includes the Fabric networking modules it needs. Fabric Loader 0.20.1 and Minecraft 26.3 come from the launcher.
-
 ## Configuration negotiation
 
 The Java configuration custom payload channel is `moddedmc:negotiate`. Integers are unsigned and big-endian. The host sends an empty challenge followed by a vanilla configuration ping. A companion replies to the challenge with a two-byte protocol version and four-byte capability mask. The server answers with its version and the intersection of client capabilities and features used by the running pack. Malformed hello lengths and incompatible protocol versions are ignored.
@@ -272,12 +272,6 @@ On a ZIP cache miss, the companion requests gzip over HTTP. Minecraft checks the
 The companion keeps at most 512 MiB of cached manifests, blobs and old assembled packs after each download attempt, evicting the least recently used files. Newly assembled ZIPs use Minecraft's download directory and are retained while the resource pack manager references them (up to a separate 512 MiB); they are released after removal or cancellation. When Minecraft opens its download queue, the companion removes its abandoned ZIPs and temporary pack files from earlier runs while leaving active and vanilla downloads alone. Player action key bindings and categories are rebuilt for each server catalog and removed on disconnect; customized keys persist by action ID.
 
 An untargeted pressed-only player action can use `moddedmc:active_use_attack/<item_model>` as its default key. The companion consumes the existing, rebindable Attack click before vanilla input handling only while the player actively uses the specified non-vanilla item model outside a screen. No new key or packet type is introduced. The server callback must independently validate the current using hand, stack, timer, and any action cooldown before applying a change. Bindings are cleared when the catalog changes or the connection closes.
-
-The remaining [audit #106](https://github.com/devmogged/moddedMC-rust/issues/106)
-cases are covered by [PackCacheTest](../companion/src/test/java/dev/moddedmc/companion/PackCacheTest.java)
-and [ActionKeyMappingsTest](../companion/src/test/java/dev/moddedmc/companion/ActionKeyMappingsTest.java).
-They check eviction with active packs, abandoned-download cleanup, removal
-of old server bindings, and preference restoration on reconnect.
 
 ## Vanilla boat acceleration (version 1)
 
@@ -760,15 +754,6 @@ Saint's Dragons 0.9.88 supplies GeckoLib geometry for Dragonlord and Blood
 Tempest; Draconian uses the vanilla humanoid model with four released outer
 texture frames and a static inner texture. Nulljaw's cloak is a dragon ability,
 not a wearable set. No armor glowmask is present in that release.
-
-To exercise the renderer, enable the [test resource pack](../companion/src/test/resources/rig-pack) on a 26.3 Fabric client with the companion and GeckoLib. Run the following in a world with commands enabled.
-
-```mcfunction
-summon minecraft:item_display ~ ~ ~2 {Tags:["rig_test"],item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"rig_test:hinge"}}}
-data merge entity @e[type=minecraft:item_display,tag=rig_test,limit=1] {item:{id:"minecraft:paper",count:1,components:{"minecraft:item_model":"rig_test:hinge","minecraft:custom_data":{"moddedmc:rig_clip":"animation.hinge.park"}}}}
-```
-
-The first command shows a swinging arm and the second parks it upright. The item model is a gold block on a stock client with the test pack enabled.
 
 ### Local FOV and moving audio (version 1)
 

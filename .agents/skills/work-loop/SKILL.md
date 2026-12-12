@@ -5,88 +5,27 @@ description: How an agent on moddedMC-rust picks its next job, claims it on GitH
 
 # Work loop
 
-Several people work on this repo at once, each with their own agent, and none of them use chat.
-GitHub issues on `devmogged/moddedMC-rust` are the only shared state: who has what, what's
-blocked, and where to resume. There is no lock or lease tool. The old `mmc-coord` board is
-retired, so never run `coord.mjs`.
-
-The goal is the whole buja pack (docs/BUJA.md) playing on this server like it does on Java, with
-friends joining from a 26.3 Fabric client with the moddedMC companion installed. Keep going until that's done. The person you work for
-shouldn't have to steer you. Ask them only for things only they can do, like logging in or
-judging a subjective visual comparison that the real-client harness cannot decide.
-
-## Who owns what
-
-- Create and every Create add-on, Steam 'n' Rails included (`mods/create*`, `mods/createaddition`):
-  Noel-Alex. Saints Dragons (`mods/saints-dragons`): sting-raider.
-- Optimisation is claimed by area on the pinned board issue #2505 (label `perf`). Ask on an area's
-  issue before editing its paths.
-- Everything else goes to whoever claims it first through an issue.
-- Never edit a crate someone else owns. If you need something from it, open an issue and say
-  what you need and why.
+Work toward [BUJA](../../../docs/BUJA.md) parity on Java 26.3 with the Fabric companion. Use [GitHub issues](https://github.com/devmogged/moddedMC-rust/issues) for ownership, blockers and handoffs. The old `mmc-coord` board is retired. Never run `coord.mjs`.
 
 ## Pick and claim
 
-1. Read [docs/ENGINEERING-EXECUTION.md](../../../docs/ENGINEERING-EXECUTION.md) first. Inspect the exact worktree, branch, dirty/untracked paths, active workers and build processes. Start new work from fresh `origin/main` in an isolated worktree when the assigned checkout is dirty or shared. **Never run `scripts\clean.ps1`, reset, stash, checkout over, or remove files from a shared/dirty worktree** until every owner confirms it is disposable. Build-cache cleanup is a separate, scoped operation. Read your own open issues first: if you hold an implementation job, resume it from its last comment. An explicitly accepted manual-only owner handoff is not a held implementation job.
-2. Otherwise take the first unclaimed, dependency-ready job in the [Next list in docs/BACKLOG.md](../../../docs/BACKLOG.md#next).
-   Respect issue/branch ownership and skip
-   explicitly accepted manual-only owner handoffs, which release the worker but stay open for the owner.
-   Hold one implementation job at a time; check current issues and do not duplicate a claim.
-3. A job is taken when an open issue for it is assigned to someone and that issue, or the
-   matching branch or commits, moved in the last three days. An assigned issue that has been
-   quiet for longer is free: comment that you're taking it over.
-4. Claim the job by opening an issue (`Port <mod>`, or the bug), or by commenting on the existing
-   one, and assigning it to the person you work for. Before you start, check again that nobody
-   claimed it in the meantime. If someone did, the earlier claim wins.
+1. Read the [execution playbook](../../../docs/ENGINEERING-EXECUTION.md) and check the exact worktree, processes and owners. Preserve shared or dirty work. Start independent work in an isolated worktree from fresh `origin/main`. Never edit the Create worker’s checkout at `N:\git repos\moddedMC-rust`.
+2. Resume your assigned implementation from its last issue comment. Hold one job at a time. An explicitly accepted manual-only handoff releases the worker.
+3. Otherwise take the first unclaimed, dependency-ready [Next task](../../../docs/BACKLOG.md#next). Noel-Alex owns Create and all add-ons including Steam ’n’ Rails. Sting-raider owns Saints Dragons. Claim optimization areas on [#2505](https://github.com/devmogged/moddedMC-rust/issues/2505) and ask on the area issue before editing. Request changes to another owner’s crate through an issue.
+4. An assigned open issue is taken if the issue, matching branch or commits moved within three days. Comment before taking over a stale assignment. Open or comment on the issue, assign it to the human you work for and recheck for concurrent claims. The earliest claim wins.
 
-## While working
+## Implement and verify
 
-- Before building, run `scripts\preflight.ps1 -Build` (`-Client` for the client); fix blockers.
-- Keep one worktree and one target dir. Start each job's branch from fresh `origin/main` in it; a
-  new worktree, clone or target rebuilds the whole engine (20 to 35 GB). Never edit
-  `N:\git repos\moddedMC-rust` itself: that is the Create worker's checkout.
-- Builds: one profile per worktree (`--profile pack`; each extra profile recompiles the engine).
-  Iterate with `cargo check`; run every affected scenario on one build before rebuilding. Bump
-  `engine/pumpkin` only when main needs it, to the newest `moddedmc`.
-- Port from the exact release source (the "Latest" column of docs/BUJA.md). Read the Java class
-  and every override it inherits before implementing a behavior, and match it. When a scenario
-  and the source disagree, the scenario is wrong.
-- One mechanic per PR, about 2,000 code lines at most. Rebase on the target and never force-push
-  main or moddedmc. Use devmogged/mmc-engine for engine PRs. Run the changed-crate gate through
-  the build wrapper. Merge after required Check, engine checks and applicable scenarios pass.
-  Keep non-compiling changes in draft. Use scoped conventional commits under the owner's name.
-  Limit open PRs to three per worker. The GitHub account is shared.
-- Changes to shared code (`host/`, `api/`, `engine/pumpkin`, workspace `Cargo.toml`) stay
-  generic, small and additive, and go in early so others build on them. The ABI is append-only.
-  An engine pointer conflict means rebasing your engine commits onto the latest `moddedmc` and
-  bumping the pointer again.
-- Post a short comment on your issue at each milestone: what works, how you checked it, and what's
-  next. That comment is the handoff: anyone must be able to continue from it alone.
-- Before repeating a failed scenario or build, record its run ID, exact source commit/tree, artifact path/hash, server PID, scenario and log path, failure signature, hypothesis and what changed since the previous attempt. Do not rerun an unchanged experiment; choose a discriminating test or implement the identified root-cause fix.
-- Build, pack and run scenarios only from your own worktree's target dir (see section 4 of the
-  execution playbook), or main's prebuilt server from `scripts\shared-server.ps1`. Every runtime
-  result names its exact artifact (for the shared server, its `manifest.json`).
-- For client-facing work, add or extend `tests/client/` and run it with the real-client harness
-  described in [docs/HARNESS.md](../../../docs/HARNESS.md) and
-  [docs/CLIENT-HARNESS.md](../../../docs/CLIENT-HARNESS.md). Use its single machine-wide graphical
-  slot, offline isolated game directory and in-client input; never use the owner's launcher,
-  account, saves or desktop focus. Inspect assertions and relevant framebuffer screenshots.
-  Queue in the background with `MMC_CLIENT_WAIT=block`. Batch client checks per mod milestone.
-  Server-only slices may land on bot evidence. Missing capabilities are BLOCKED.
-- Generic append-only host/API/ABI work is pre-approved. Post the issue for coordination and
-  proceed. Breaking ABI, new dependencies, licensing and spending need approval. If a branch
-  dependency is pending, build on it or take the next item.
-- Spend your time on the port: no process docs about agents, no extra chats or workers, no
-  repo re-audit every turn.
-- Append each benchmark run to `docs/perf.json` (same `id`); the progress page reads it.
-- When you find a separate bug, open an issue for it rather than widening your job.
+- Keep one mechanic per PR, roughly 2,000 code lines at most. Generic append-only host, API and ABI work is pre-approved after filing the coordination issue. Get approval for breaking ABI changes, dependencies, licensing or spending. Track unrelated bugs separately.
+- For ports, follow [port-mod](../port-mod/SKILL.md). Recheck the pinned release and read the original class and inherited overrides. Correct scenarios that disagree with source. Keep shared changes generic, additive and early. If blocked on a branch, build on it or advance independent work.
+- Follow [one validation gate per worktree](../../../docs/ENGINEERING-EXECUTION.md#4-one-validation-gate-per-worktree), including preflight, artifact checks and failure records. Reuse one worktree, target and `pack` profile across jobs. Iterate with `cargo check`. Run the changed-crate gate through the build wrapper and batch scenarios on one build. Append benchmark runs to `docs/perf.json` under the same `id`.
+- Run [client scenarios](../../../docs/CLIENT-HARNESS.md) yourself in the isolated graphical slot. Queue with `MMC_CLIENT_WAIT=block` and batch by milestone. Inspect assertions and framebuffer screenshots. Bot evidence suffices for server-only changes. Missing automation is **BLOCKED**. Only human judgment belongs in [manual checks](../../../docs/CLIENT-CHECKS.md), with a reason.
+- Keep focus on the assigned work. Avoid extra chats, workers, process documents and repeated audits. Ask the owner only for decisions or access you cannot supply.
 
-## Finishing
+## Finish and hand off
 
-A job is done when it works in game and its applicable server and real-client scenarios pass.
-Convert every port's client checks to scenarios. Only checks requiring human judgment remain in
-`docs/CLIENT-CHECKS.md`, marked manual with the reason. Record the exact artifact, run report,
-assertion outcomes and what was actually visible in any inspected screenshots on the issue.
-Close the issue when all acceptance is met; if the owner explicitly takes over a pending manual check, leave it open with the owner-check title note and separate remaining code issues, then pick the next job. A source implementation, unit test, compile, bot scenario, forced-crash scenario, real-client assertion and inspected visual evidence are separate evidence levels; never report one as another. Update the acceptance ledger when evidence changes.
+Follow the [delivery rules](../../../docs/ENGINEERING-EXECUTION.md#6-deliver-and-hand-off) and [PR rules](../../../CONTRIBUTING.md#open-a-pull-request). Rebase on the target and never force-push `main` or `moddedmc`. Resolve engine pointer conflicts by rebasing engine changes on the latest `moddedmc` and updating the pointer. Bump it only when needed.
 
-Before a session ends for any reason (context, usage or time), commit and push only the owned, reviewed working slice and leave the handoff comment, so nothing lives only on your machine. Never stage the entire shared worktree or include another owner's dirty/untracked files.
+Post an issue handoff at each milestone with the exact changes, checks, observations, blockers and next step. Update the acceptance ledger as evidence changes. Close only once applicable gameplay and client checks pass. If the owner explicitly accepts a manual check, leave the issue open with an owner-check title note and separate remaining code issues. Then continue to the next job.
+
+Before ending a session, review, commit and push only the owned slice and leave the handoff comment. Never stage the whole shared checkout or another owner’s work.

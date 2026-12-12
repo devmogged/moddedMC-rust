@@ -1,6 +1,6 @@
 # Interface plan for the next ports
 
-Release each table with the first port that needs it and pin its version. Preserve [CONTENT.md](CONTENT.md)'s append-only per-world registry ids, vanilla view and companion view.
+Release each table with the first port that needs it and pin its version. Preserve append-only per-world registry IDs and both vanilla and companion views.
 
 ## 1. Create
 

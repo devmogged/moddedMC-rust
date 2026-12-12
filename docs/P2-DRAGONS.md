@@ -2,7 +2,7 @@
 
 Port of [Saint's Dragons](https://modrinth.com/mod/saints-dragons) 0.9.88 (Fabric and Forge, Minecraft 1.20.1, released 2026-10-06), from [LilRicefield/saints-dragons](https://github.com/LilRicefield/saints-dragons) at commit `13aeb2eb2c` (the version bump the release was built from). The code is MIT. The [upstream license](https://github.com/LilRicefield/saints-dragons/blob/1.20.1/LICENSE.md) requires Leon Saint's written permission to reuse the models, textures, animations or sounds in this port, including reuse from a local JAR.
 
-The [parity checklist](P2-DRAGONS-PARITY.md) tracks the full release, including all 101 creative-tab entries.
+The [archived parity checklist](https://github.com/devmogged/moddedMC-rust/blob/775113bd1f91d048b1f580647cab7483f46c5588/docs/P2-DRAGONS-PARITY.md) tracks the full release, including all 101 creative-tab entries.
 
 ## Size
 
@@ -61,7 +61,7 @@ Each ships with P2a and is pinned at v1 (INTERFACES-PLAN.md). Mechanics stay in 
 
 | Need | Where it comes from |
 | --- | --- |
-| Register an entity type: id, size, category, attributes, carrier, saved mod state | New. CONTENT.md step 3. |
+| Register an entity type: id, size, category, attributes, carrier, saved mod state | See [entity interfaces](MOD-ABI.md#interface-index). |
 | Spawn, find by id, move, remove | `abi/interfaces` `entities/1` (`spawn`, `position`, `move_to`, `remove`), rebuilt on `moddedmc:entities` with its borrowed-entity model. |
 | AI goals with priorities and control flags, run in the entity tick | `abi/interfaces` `add_goal` and `ModApi::goal_event` (can start, continue, start, tick, stop; move, look, jump, target flags) over Pumpkin's goal selector. |
 | Ground navigation to a point, holding the target | `abi/interfaces` `walk_to` (navigator re-issued each tick, arrival radius 1.5). Flight is the mod's own movement through `move_by`. |

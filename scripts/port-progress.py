@@ -1,4 +1,4 @@
-"""Measures how much of each original mod the Rust port has, for the README chart and the progress site.
+"""Measures how much of each original mod the Rust port has, for the progress site and its SVG chart.
 
 For each port it downloads the original release from Modrinth (cached in cache/port-jars/), lists the
 blocks, items and mobs the original adds (from its en_us lang file), and counts how many of them the

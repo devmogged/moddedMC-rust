@@ -59,6 +59,26 @@ Stats come from the server itself: pack servers started with `MODDEDMC_STATS=1` 
 
 The server list also reports `update_pending`: true for a running managed server when the executable it would start next differs from its launch file (size or modification time). Installing a new runtime swaps a freshly written executable into place; the agent checks only file metadata when polling and clears the flag after restarting. Stopped or external servers and older agent responses default to false.
 
+## Run from source
+
+After [building the server](../README.md#build-from-source), run these commands from the repository root in PowerShell for command-line hosting.
+
+```powershell
+cargo build -p moddedmc --release
+.\target\release\moddedmc.exe run --dir myserver --server engine\target\pack\pack-dev.exe --tunnel playit
+```
+
+Put mods in `myserver\mods`. Link Playit once with `playit` or use `--tunnel tailscale` for the tailnet address. The console prints the join address. Telemetry starts off in new server folders.
+
+For desktop development, start the local agent from the repository root.
+
+```powershell
+cargo build -p moddedmc-agent --release
+.\target\release\moddedmc-agent.exe
+```
+
+In a second terminal with Node.js installed, run `cd app`, `npm install` and `npm run tauri dev`. Use `npm run dev` for the browser preview with sample data.
+
 ## Install
 
 The app installs the agent:
