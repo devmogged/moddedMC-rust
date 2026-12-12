@@ -93,7 +93,7 @@ client-step 16 slot_click {"slot":41,"button":0}
 cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{enabled:0b}}}}]}
 expect Test passed
 client close_screen
-cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:diamond",count:3},PickupDelay:2000s}
+cmd summon minecraft:item 0.5 150.2 0.5 {Item:{id:"minecraft:diamond",count:3},PickupDelay:32767s}
 client-step 50 wait_ticks {"ticks":50}
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3}}]
 expect Test passed
@@ -106,7 +106,7 @@ cmd execute if data block 0 149 0 {UpgradeItems:[{components:{"minecraft:custom_
 expect Test passed
 client close_screen
 client-step 50 wait_ticks {"ticks":50}
-cmd execute if data block 0 149 0 Items[{id:"minecraft:diamond",count:3}]
+cmd execute if data block 0 149 0 Items[{id:"minecraft:diamond",count:3}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3}}]
 expect Test passed
 client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24}
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade
