@@ -146,7 +146,9 @@ final class PonderPlayback {
     private void step() {
         // Ponder ticks visible block entities before executing the next scene instructions.
         for (Live live : blocks.values()) {
-            if (live.visible && live.hiddenAt == Integer.MIN_VALUE && live.cuboid != null) live.cuboid.tick();
+            if (!live.visible || live.hiddenAt != Integer.MIN_VALUE) continue;
+            if (live.cuboid != null) live.cuboid.tick();
+            if (live.animation != null && live.animation.ticksBeforeInstructions()) live.animation.tick();
         }
         while (next < scene.steps.size() && scene.steps.get(next).start() <= tick) {
             var step = scene.steps.get(next++);
@@ -160,7 +162,7 @@ final class PonderPlayback {
             live.previousAngle = live.angle;
             // Create's kinetic visuals turn 0.3 degrees per tick per RPM.
             live.angle = (live.angle + live.speed * Mth.TWO_PI / 1200f) % Mth.TWO_PI;
-            if (live.animation != null) live.animation.tick();
+            if (live.animation != null && !live.animation.ticksBeforeInstructions()) live.animation.tick();
         }
         actors.tick(blocks);
         if (cameraStart != Integer.MIN_VALUE) {

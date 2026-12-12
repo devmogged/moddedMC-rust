@@ -131,14 +131,16 @@ final class PonderPartAnimation {
 
     private final Motion motion;
     private final List<Part> parts;
-    private final boolean staticOverlay;
+    private final boolean staticOverlay, tickBeforeInstructions;
     private Quaternionf orientation;
 
-    private PonderPartAnimation(Motion motion, List<Part> parts, Quaternionf orientation, boolean staticOverlay) {
+    private PonderPartAnimation(Motion motion, List<Part> parts, Quaternionf orientation,
+                                boolean staticOverlay, boolean tickBeforeInstructions) {
         this.motion = motion;
         this.parts = parts;
         this.orientation = orientation;
         this.staticOverlay = staticOverlay;
+        this.tickBeforeInstructions = tickBeforeInstructions;
     }
 
     static PonderPartAnimation parse(JsonObject json) {
@@ -166,7 +168,8 @@ final class PonderPartAnimation {
                     p.has("end_color") ? (int)number(p, "end_color", 0, 0, 0xFFFFFF) : null));
         }
         var result = new PonderPartAnimation(motion, List.copyOf(parts), rotation(json),
-                json.has("static_overlay") && json.get("static_overlay").getAsBoolean());
+                json.has("static_overlay") && json.get("static_overlay").getAsBoolean(),
+                json.has("tick_before_instructions") && json.get("tick_before_instructions").getAsBoolean());
         if (json.has("initial")) result.update(json.getAsJsonObject("initial"));
         return result;
     }
@@ -175,6 +178,7 @@ final class PonderPartAnimation {
     void tick() { motion.tick(); }
     void orient(JsonObject json) { orientation = rotation(json); }
     boolean staticOverlay() { return staticOverlay; }
+    boolean ticksBeforeInstructions() { return tickBeforeInstructions; }
 
     List<Pose> poses(float time, float partial) {
         return poses(time, partial, 0, 0);
