@@ -1,4 +1,4 @@
-# Alex's Caves 2.0.2 Nuclear Siren audio from redstone, including powered reload and removal.
+# Alex's Caves 2.0.2 Nuclear Siren sound and sonar from redstone, including powered reload and removal.
 area 1024 104 1024 1030 108 1030
 properties gamemode=survival
 properties save-player-data=true
@@ -14,8 +14,11 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 freeze
 client camera {"pos":[1026.5,105,1029.5],"yaw":180,"pitch":20}
 client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client assert_particle {"id":"alexscaves:nuclear_siren_sonar","count":0}
 cmd setblock 1025 105 1026 minecraft:redstone_block
 client-step 24 assert_sound {"id":"alexscaves:nuclear_siren","timeout_ms":12000}
+client-step 36 assert_particle {"id":"alexscaves:nuclear_siren_sonar"}
 cmd execute if block 1026 105 1026 alexscaves:nuclear_siren[powered=true,waterlogged=false]
 expect Test passed
 client disconnect
@@ -27,11 +30,16 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 freeze
 cmd setblock 1025 105 1026 minecraft:air
 client-step 7 assert_sound {"id":"alexscaves:nuclear_siren","stopped":true,"timeout_ms":12000}
+client-step 22 wait_ticks {"ticks":22}
+client assert_particle {"id":"alexscaves:nuclear_siren_sonar","count":0}
 cmd execute if block 1026 105 1026 alexscaves:nuclear_siren[powered=false,waterlogged=false]
 expect Test passed
 cmd setblock 1025 105 1026 minecraft:redstone_block
 client-step 24 assert_sound {"id":"alexscaves:nuclear_siren","timeout_ms":12000}
+client-step 36 assert_particle {"id":"alexscaves:nuclear_siren_sonar"}
 cmd setblock 1026 105 1026 minecraft:air
 client-step 7 assert_sound {"id":"alexscaves:nuclear_siren","stopped":true,"timeout_ms":12000}
+client-step 22 wait_ticks {"ticks":22}
+client assert_particle {"id":"alexscaves:nuclear_siren_sonar","count":0}
 client assert_no_render_errors
 stop

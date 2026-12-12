@@ -740,6 +740,16 @@ A `.mmc` is a zip with
 
 `assets/<namespace>/moddedmc/oversized_models.json` lists model directory prefixes ending in `/`. The host halves oversized cuboids in those directories about the model center so Java 26.3 can load their coordinates. Provide explicit face UVs. Native block models that inherit the adjusted geometry use a static item display. The Fixed item display context restores the original size when a mod spawns a display for the same model.
 
+An item model in `display_parts.json` can emit a `horizontal_pulse` with a custom
+`particle` id, `period` (1 to 1200 client ticks), `ticks` within that period,
+`radius` and vertical `height` in blocks. Each pulse emits one particle per
+horizontal face. The display's age keeps the phase through item changes.
+A `wave` profile in `particles.json` draws double-sided quads facing the emission
+direction. It grows to `end_size` during `lifetime` and fades over the last
+`fade_out_fraction`. Its fields control acceleration, linear acceleration decay
+and drag growth, the age after which collision starts, and the RGB color and
+rate of the color transition.
+
 A display model can declare a positional loop under `loop_sound` in `assets/<namespace>/moddedmc/rigs/<model>.json`. A model in `display_parts.json` may include `loop_sound` alongside its `model` field. The descriptor takes a sound `id`, `volume`, `pitch`, and optional `fade_in_ticks` and `initial_volume`. An item display with `moddedmc:loop_full_volume` in its custom data starts at full volume when a client first tracks it. The loop stops when the model is removed or replaced.
 
 Pane multipart models may use boolean or string connection conditions. For overlays inheriting vanilla geometry, provide the matching Java client jar alongside the mod jars in `MODDEDMC_ASSET_JARS` (platform path separator) or as `cache/minecraft-26.3.jar`. The host checks the client protocol version and derives rotated elements from the installed templates. Native pane connectivity follows the registered physical pane state set, not a glass or bars recipe tag.

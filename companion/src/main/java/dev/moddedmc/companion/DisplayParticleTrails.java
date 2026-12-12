@@ -8,10 +8,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
@@ -23,9 +25,43 @@ import net.minecraft.world.phys.Vec3;
 /** Local display trails use the tracked trajectory rather than per-particle network packets. */
 final class DisplayParticleTrails {
     private static final FileToIdConverter FILES = FileToIdConverter.json("moddedmc/rigs");
+    private static final FileToIdConverter PARTS = FileToIdConverter.json("items/moddedmc/parts");
+    private static final Map<ItemDisplay, Integer> lastPulse = new WeakHashMap<>();
+    private static Map<Identifier, Pulse> pulses = Map.of();
     private static Map<Identifier, List<Layer>> definitions;
     private static Map<UUID, Vec3> previous = Map.of();
     private static ClientLevel level;
+
+    record Pulse(Identifier particle, boolean[] ticks, double radius, double height) {
+        static Pulse read(JsonObject row) {
+            int period = row.get("period").getAsInt();
+            var times = row.getAsJsonArray("ticks");
+            double radius = number(row, "radius", 0);
+            double height = number(row, "height", 0);
+            if (period < 1 || period > 1200 || times.isEmpty() || times.size() > period
+                    || radius < 0 || radius > 8 || Math.abs(height) > 8)
+                throw new IllegalArgumentException("Invalid display pulse");
+            var ticks = new boolean[period];
+            for (var time : times) {
+                int tick = time.getAsInt();
+                if (tick < 0 || tick >= period) throw new IllegalArgumentException("Invalid pulse tick");
+                ticks[tick] = true;
+            }
+            return new Pulse(Identifier.parse(row.get("particle").getAsString()), ticks, radius, height);
+        }
+
+        boolean emit(Minecraft client, ItemDisplay display) {
+            int age = display.tickCount;
+            if (!ticks[Math.floorMod(age, ticks.length)] || lastPulse.getOrDefault(display, -1) == age) return false;
+            lastPulse.put(display, age);
+            var center = display.position().add(0, height, 0);
+            for (var face : Direction.Plane.HORIZONTAL) {
+                var direction = new Vec3(face.getStepX(), 0, face.getStepZ());
+                CustomParticles.emitLocal(client, particle, center.add(direction.scale(radius)), direction, 1);
+            }
+            return true;
+        }
+    }
 
     record Layer(Identifier particle, int samples, double spread, double radialMin, double radialAdd,
                  double drift, double motion, double rise, int every, float size, boolean head) {
@@ -80,17 +116,29 @@ final class DisplayParticleTrails {
                 if (samples <= 128) found.put(FILES.fileToId(file), List.copyOf(layers));
             } catch (IOException | RuntimeException ignored) {}
         });
+        var emitters = new HashMap<Identifier, Pulse>();
+        PARTS.listMatchingResources(client.getResourceManager()).forEach((file, resource) -> {
+            try (var reader = resource.openAsReader()) {
+                var part = JsonParser.parseReader(reader).getAsJsonObject();
+                if (!part.has("horizontal_pulse")) return;
+                var id = PARTS.fileToId(file);
+                emitters.put(id.withPath("moddedmc/parts/" + id.getPath()),
+                        Pulse.read(part.getAsJsonObject("horizontal_pulse")));
+            } catch (IOException | RuntimeException ignored) {}
+        });
+        pulses = Map.copyOf(emitters);
         return Map.copyOf(found);
     }
 
     private static void tick(Minecraft client) {
         if (client.level != level || !Companion.negotiated()) {
             previous = Map.of();
+            lastPulse.clear();
             level = client.level;
         }
         if (!Companion.negotiated() || level == null || client.isPaused()) return;
         if (definitions == null) definitions = load(client);
-        if (definitions.isEmpty()) return;
+        if (definitions.isEmpty() && pulses.isEmpty()) return;
         var next = new HashMap<UUID, Vec3>();
         var random = level.getRandom();
         int budget = 4096;
@@ -99,7 +147,10 @@ final class DisplayParticleTrails {
             var state = display.itemRenderState();
             if (state == null) continue;
             var model = state.itemStack().get(DataComponents.ITEM_MODEL);
-            var layers = model == null ? null : definitions.get(model);
+            if (model == null) continue;
+            var pulse = pulses.get(model);
+            if (pulse != null && budget >= 4 && pulse.emit(client, display)) budget -= 4;
+            var layers = definitions.get(model);
             if (layers == null || next.size() >= 128) continue;
             var center = display.position();
             var old = previous.get(display.getUUID());
