@@ -191,6 +191,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:placed_consumable](docs/MOD-ABI.md#placed-consumables-moddedmcplaced_consumable) | v1 | `finish` |
 | [moddedmc:placement_presentation](docs/MOD-ABI.md#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](docs/MOD-ABI.md#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
+| [moddedmc:player_block_placements](docs/MOD-ABI.md#committed-player-block-placements-moddedmcplayer_block_placements-v1) | v1 | `observe` |
 | [moddedmc:player_damage](docs/MOD-ABI.md#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
 | [moddedmc:player_death](docs/MOD-ABI.md#player-death-drops-moddedmcplayer_death-v1) | v1 | `on_drops` |
 | [moddedmc:player_death_with_kept_inventory](docs/MOD-ABI.md#player-death-with-retained-inventory-moddedmcplayer_death_with_kept_inventory-v1) | v1 | `observe` |
@@ -216,6 +217,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawner_ticks](docs/MOD-ABI.md#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](docs/MOD-ABI.md#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
 | [moddedmc:staged_actor_spawn](docs/MOD-ABI.md#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
+| [moddedmc:structure_cells](docs/MOD-ABI.md#structure-cells-moddedmcstructure_cells-v1) | v1 | `capture`, `transform_state` |
 | [moddedmc:structure_mobs](docs/MOD-ABI.md#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
 | `moddedmc:tags` | v1 | `values`, `contains` |

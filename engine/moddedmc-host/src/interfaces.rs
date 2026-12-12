@@ -257,6 +257,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::BLOCK_FIRE).cast()
         }
+        (abi::STRUCTURE_CELLS, 1) => ptr::from_ref(&crate::structure_cells::TABLE).cast(),
         (abi::BREWING, 1) => ptr::from_ref(&crate::brewing::BREWING).cast(),
         (abi::JOURNALED_PROJECTILE_LAUNCH, 1) => {
             ptr::from_ref(&crate::journaled_projectiles::JOURNALED_LAUNCH).cast()
@@ -499,6 +500,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::player_transactions::STAGED_ACTOR_PAIR).cast()
         }
         (abi::SERVICES, 1) => ptr::from_ref(&crate::services::SERVICES).cast(),
+        (abi::PLAYER_BLOCK_PLACEMENTS, 1) => {
+            ptr::from_ref(&crate::content::PLAYER_BLOCK_PLACEMENTS).cast()
+        }
         (abi::PLAYER_ACTIONS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_actions::PLAYER_ACTIONS).cast()
