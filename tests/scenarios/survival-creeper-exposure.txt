@@ -1,0 +1,66 @@
+# Java 26.3 survival regression, seed 12345. The floor touches the ray endpoint.
+# Check the same geometry with a stationary Creeper and a naturally swelling one.
+start
+botstart survivor
+await 90 \[bot\] joined as survivor
+bot physics manual
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd time set midnight
+cmd tp survivor 5.5 151 6.5
+await 45 \[bot\] teleported to .*5\.5.*151\.0.*6\.5
+await-cmd 45 Test passed && execute if loaded 6 151 6
+cmd fill 0 150 0 12 150 12 minecraft:stone
+cmd fill 0 151 0 12 155 12 minecraft:air
+cmd gamemode survival survivor
+cmd effect give survivor minecraft:resistance 60 2 true
+cmd setblock 6 151 5 minecraft:dirt
+wait 4
+cmd op survivor
+await 15 Made survivor a server operator
+cmd tick freeze
+cmd summon minecraft:creeper 8.0 151 6.5 {Tags:["fixed"],PersistenceRequired:1b,NoAI:1b,ignited:1b}
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:creeper,tag=fixed]
+cmd tick sprint 100
+await 45 \[bot\] chat: .*commands\.tick\.sprint\.report
+cmd execute unless entity @e[type=minecraft:creeper,tag=fixed] if block 6 151 5 minecraft:dirt
+await 10 Test passed
+cmd data get entity survivor Health
+await 10 following entity data: 11[.]841666f$
+
+cmd effect give survivor minecraft:instant_health 1 4 true
+cmd tick sprint 35
+await 45 \[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tp survivor 5.5 151 6.5
+cmd data get entity survivor Health
+await 10 following entity data: 20(?:[.]0)?f$
+cmd summon minecraft:creeper 8.0 151 6.5 {Tags:["natural"],PersistenceRequired:1b}
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:creeper,tag=natural]
+cmd tick sprint 100
+await 45 \[bot\] chat: .*commands\.tick\.sprint\.report
+cmd execute unless entity @e[type=minecraft:creeper,tag=natural] if block 6 151 5 minecraft:dirt
+await 10 Test passed
+cmd data get entity survivor Health
+await 10 following entity data: 11[.]841666f$
+
+cmd effect give survivor minecraft:instant_health 1 4 true
+cmd tick sprint 35
+await 45 \[bot\] chat: .*commands\.tick\.sprint\.report
+cmd tp survivor 5.5 151 6.5
+cmd data get entity survivor Health
+await 10 following entity data: 20(?:[.]0)?f$
+# A solid wall between the two must still block every sample.
+cmd fill 6 151 4 6 154 8 minecraft:stone
+cmd summon minecraft:creeper 8.0 151 6.5 {Tags:["covered"],PersistenceRequired:1b,NoAI:1b,ignited:1b}
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:creeper,tag=covered]
+cmd tick sprint 100
+await 45 \[bot\] chat: .*commands\.tick\.sprint\.report
+cmd execute unless entity @e[type=minecraft:creeper,tag=covered] if block 6 151 5 minecraft:stone
+await 10 Test passed
+cmd data get entity survivor Health
+await 10 following entity data: 19[.]6f$
+cmd tick unfreeze
+bot quit
+stop
