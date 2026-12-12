@@ -1,0 +1,66 @@
+# Quark 4.1-490 TorchArrow. Exercise the native bow, dispenser and pickup paths.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 104 1025
+cmd fill 1024 104 1024 1038 104 1038 minecraft:stone
+cmd fill 1024 105 1024 1038 113 1038 minecraft:air
+cmd fill 1024 105 1034 1038 109 1034 minecraft:stone
+cmd tp tester 1025.5 105 1025.5 0 0
+cmd gamemode survival tester
+cmd clear tester
+cmd recipe give tester quark:tools/crafting/torch_arrow
+await 10 Unlocked 1 recipe
+cmd item replace entity tester hotbar.0 with minecraft:bow
+cmd item replace entity tester hotbar.1 with quark:torch_arrow 2
+await-cmd 10 Test passed && execute if entity @a[name=tester,nbt={Inventory:[{Slot:1b,id:"quark:torch_arrow",count:2}]}]
+bot look 0 0
+bot use-item main
+wait 1.3
+bot release-item
+await-cmd 10 Test passed && execute if block 1025 106 1033 minecraft:wall_torch[facing=north] unless entity @e[type=minecraft:arrow]
+await-cmd 10 entity data: 1$ && data get entity tester Inventory[{Slot:1b}].count
+# Fire on a direct hit still goes through the normal arrow damage path.
+cmd summon minecraft:pillager 1025.5 105 1030.5 {NoAI:1b,Silent:1b,Tags:["target"]}
+bot use-item main
+wait 1.3
+bot release-item
+await-cmd 10 entity data: [1-9][0-9]*s && data get entity @e[tag=target,limit=1] Fire
+await-cmd 10 Test passed && execute unless entity @a[name=tester,nbt={Inventory:[{id:"quark:torch_arrow"}]}]
+# Dispensers shoot the registered arrow rather than ejecting the item.
+cmd setblock 1029 106 1030 minecraft:dispenser[facing=south]
+cmd item replace block 1029 106 1030 container.0 with quark:torch_arrow
+cmd setblock 1028 106 1030 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1029 106 1033 minecraft:wall_torch[facing=north] unless entity @e[type=minecraft:arrow]
+# The crossbow must save the custom ammunition while charged.
+cmd tp tester 1036.5 105 1025.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:crossbow
+cmd item replace entity tester hotbar.1 with quark:torch_arrow
+await-cmd 10 Test passed && execute if entity @a[name=tester,nbt={Inventory:[{id:"quark:torch_arrow"}]}]
+bot look 0 0
+bot use-item main
+wait 1.6
+bot release-item
+await-cmd 10 entity data: .*quark:torch_arrow && data get entity tester Inventory[{Slot:0b}].components."minecraft:charged_projectiles"
+bot use-item main
+await-cmd 10 Test passed && execute if block 1036 106 1033 minecraft:wall_torch[facing=north] unless entity @e[type=minecraft:arrow]
+# A floor contact makes a standing torch. A ceiling hit embeds the original arrow.
+cmd summon minecraft:arrow 1031.5 108 1028.5 {Motion:[0.0d,-1.0d,0.0d],item:{id:"quark:torch_arrow",count:1}}
+await-cmd 10 Test passed && execute if block 1031 105 1028 minecraft:torch
+cmd setblock 1033 108 1028 minecraft:stone
+cmd summon minecraft:arrow 1033.5 105 1028.5 {Motion:[0.0d,1.0d,0.0d],pickup:1b,item:{id:"quark:torch_arrow",count:1},Tags:["miss"]}
+await-cmd 10 Test passed && execute if block 1033 107 1028 minecraft:air if entity @e[tag=miss,nbt={inGround:1b,item:{id:"quark:torch_arrow"}}]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 30 Test passed && execute if block 1031 105 1028 minecraft:torch if block 1025 106 1033 minecraft:wall_torch[facing=north] if entity @e[tag=miss,nbt={inGround:1b,item:{id:"quark:torch_arrow"}}]
+cmd execute at @e[tag=miss,limit=1] run tp tester ~ ~ ~
+await-cmd 10 Test passed && execute unless entity @e[tag=miss] if entity @a[name=tester,nbt={Inventory:[{id:"quark:torch_arrow",count:1}]}]
+bot quit
+stop

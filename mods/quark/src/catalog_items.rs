@@ -114,6 +114,11 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             resources.disable_pack_item(reg, &id)?;
             continue;
         }
+        // The stock client checks for arrow ammunition before starting a draw.
+        let carrier = match path {
+            "torch_arrow" => "minecraft:arrow",
+            _ => "minecraft:paper",
+        };
         let mut components = fastnbt::nbt!({"minecraft:max_stack_size": stack_limit});
         if let fastnbt::Value::Compound(fields) = &mut components
             && let Some(rarity) = rarity
@@ -124,7 +129,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             );
         }
         let stack = fastnbt::to_bytes(&fastnbt::nbt!({
-            "id": "minecraft:paper",
+            "id": carrier,
             "components": components
         }))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -133,7 +138,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             &Item {
                 id: &id,
                 display_name,
-                carrier: "minecraft:paper",
+                carrier,
                 model: &format!("quark:item/{path}"),
             },
             &stack,
