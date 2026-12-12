@@ -1,0 +1,22 @@
+{
+  "nuclear_siren_idle": {
+    "model": {"type": "minecraft:empty"}
+  },
+  "nuclear_siren_loop": {
+    "horizontal_pulse": {
+      "particle": "alexscaves:nuclear_siren_sonar",
+      "period": 18,
+      "ticks": [9, 12, 15],
+      "radius": 0.5,
+      "height": 0.2
+    },
+    "model": {"type": "minecraft:empty"},
+    "loop_sound": {
+      "id": "alexscaves:nuclear_siren",
+      "volume": 1.0,
+      "pitch": 1.0,
+      "fade_in_ticks": 20,
+      "initial_volume": 0.1
+    }
+  }
+}

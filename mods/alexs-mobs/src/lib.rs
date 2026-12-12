@@ -1827,3 +1827,15 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         _ => false,
     }
 }
+
+pub(crate) fn load_mob_state<T: serde::de::DeserializeOwned + Default>(mob: Entity<'_>) -> T {
+    mobs::require()
+        .ok()
+        .and_then(|m| m.state(mob))
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn save_mob_state<T: serde::Serialize>(mob: Entity<'_>, state: &T) -> bool {
+    mobs::require().is_ok_and(|m| serde_json::to_vec(state).is_ok_and(|b| m.set_state(mob, &b)))
+}

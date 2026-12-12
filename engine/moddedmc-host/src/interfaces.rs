@@ -194,6 +194,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 3) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V3).cast()
         }
+        (abi::ADMITTED_CELL_PLACEMENT, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::ADMITTED_CELL_PLACEMENT).cast()
+        }
         (abi::ACTOR_HOPPER, 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::containers::actor_hopper::ACTOR_HOPPER_V2).cast()
@@ -213,6 +216,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::NATIVE_CONTAINER_WITHDRAW, 4) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW_V4).cast()
+        }
+        (abi::GUARDED_ITEM_DEBIT, 1) => {
+            ptr::from_ref(&crate::containers::GUARDED_ITEM_DEBIT).cast()
         }
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
@@ -328,6 +334,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
         }
         (abi::JOURNALED_GROUND_TAKE, 1) => ptr::from_ref(&crate::stacks::JOURNALED_TAKE).cast(),
+        (abi::GROUND_ITEM_CELLS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_CELLS).cast(),
         (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
         (abi::GROUND_ITEM_OUTPUTS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_OUTPUTS).cast(),
         (abi::PLAYER_PAIR_SLOTS, 1) => {
@@ -371,6 +378,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::DISPLAYS, 1) => ptr::from_ref(&crate::stacks::DISPLAYS_TABLE).cast(),
         (abi::ITEM_DISPLAY_ALTERNATIVES, 1) => {
             ptr::from_ref(&crate::stacks::ITEM_DISPLAY_ALTERNATIVES_TABLE).cast()
+        }
+        (abi::BLOCK_BREAK_PROGRESS, 1) => {
+            ptr::from_ref(&crate::effects::BLOCK_BREAK_PROGRESS).cast()
         }
         (abi::EFFECTS, 1) => ptr::from_ref(&crate::effects::EFFECTS).cast(),
         (abi::WORLD_EXPLOSION, 1) => ptr::from_ref(&crate::effects::WORLD_EXPLOSION).cast(),
@@ -446,6 +456,13 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::INVENTORY_MENU).cast()
         }
+        (abi::INVENTORY_MENU_RETURN, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::inventory_menu::RETURN).cast()
+        }
+        (abi::INVENTORY_MENU_RETURN_SLOT, 1) => {
+            ptr::from_ref(&crate::inventory_menu::RETURN_SLOT).cast()
+        }
         (abi::INVENTORY_MENU_RECOVERY, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::RECOVERY).cast()
@@ -519,6 +536,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),
+        (abi::BLOCK_BREAK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::BREAK_OUTPUT).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::ACTOR_TRANSACTIONS).cast()
@@ -547,6 +565,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ENCHANTMENTS, 1) => ptr::from_ref(&crate::enchantments::ENCHANTMENTS).cast(),
         (abi::BLOCK_DISPLAYS, 1) => ptr::from_ref(&crate::block_displays::BLOCK_DISPLAYS).cast(),
         (abi::INTERACTION, 1) => ptr::from_ref(&crate::interaction::INTERACTION).cast(),
+        (abi::PLAYER_SWING, 1) => ptr::from_ref(&crate::interaction::PLAYER_SWING).cast(),
         (abi::STACK_DATA_CAPACITY, 1) => {
             static STACK_DATA_CAPACITY: abi::StackDataCapacityV1 = abi::StackDataCapacityV1 {
                 size: size_of::<abi::StackDataCapacityV1>(),
@@ -594,6 +613,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLDGEN_PROCEDURAL_STRUCTURES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_procedural_structures::TABLE).cast()
+        }
+        (abi::WORLDGEN_PIECE_CHESTS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_piece_chests::TABLE).cast()
         }
         (abi::WORLDGEN_STRUCTURE_REPLACEMENTS, 1) => {
             native::request_pre_world();

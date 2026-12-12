@@ -51,7 +51,7 @@ pub use archive_insert::{ARCHIVE_SLOT_TRANSFER, ARCHIVE_SLOT_TRANSFER_V3};
 pub use archive_insert::{extract_to, insert_from};
 pub use ground_insert::GROUND_INSERT;
 pub use mixed::replace_dispenser_slot;
-pub use mixed::{MIXED_ITEM_TRANSFER, MIXED_ITEM_TRANSFER_V2};
+pub use mixed::{GUARDED_ITEM_DEBIT, MIXED_ITEM_TRANSFER, MIXED_ITEM_TRANSFER_V2};
 pub use mixed::{
     NATIVE_CONTAINER_WITHDRAW, NATIVE_CONTAINER_WITHDRAW_V2, NATIVE_CONTAINER_WITHDRAW_V3,
     NATIVE_CONTAINER_WITHDRAW_V4,

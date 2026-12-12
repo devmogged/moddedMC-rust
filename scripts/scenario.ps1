@@ -23,6 +23,7 @@
 #   botstart <name>          join with moddedmc-bot (its output goes into the log)
 #   botselect <name>         switch the active bot when multiple are connected
 #   measure <seconds>        log server memory and CPU use over a window
+#   probe <name> <query>     record the count an `execute if ...` query reports, so A/B runs compare game state
 #   timer-start <name>       start a named elapsed-time measurement in a benchmark
 #   timer-stop <name>        record elapsed time for the named measurement
 #   bot <step>               send a step to the bot: cmd <command> | use <x> <y> <z> | quit
@@ -226,6 +227,18 @@ function Get-PeakRssBytes([Diagnostics.Process]$Process) {
         }
     }
     return $Process.WorkingSet64
+}
+
+# Linux only: splits resident memory into anonymous (heap, stacks) and file-backed (binary, mods).
+function Get-RssSplit([Diagnostics.Process]$Process) {
+    $rollup = "/proc/$($Process.Id)/smaps_rollup"
+    if (-not $IsLinux -or -not (Test-Path -LiteralPath $rollup)) { return @{} }
+    $kb = @{}
+    foreach ($line in Get-Content -LiteralPath $rollup -ErrorAction SilentlyContinue) {
+        if ($line -match '^(Rss|Anonymous):\s+(\d+)\s+kB') { $kb[$Matches[1]] = [long]$Matches[2] }
+    }
+    if ($kb.Count -ne 2) { return @{} }
+    @{ anon_bytes = $kb.Anonymous * 1024; file_bytes = ($kb.Rss - $kb.Anonymous) * 1024 }
 }
 
 function Write-Measurement($record) {
@@ -443,6 +456,12 @@ try {
             'mods' {
                 if ($Vanilla) { throw 'A vanilla scenario cannot stage mods' }
                 foreach ($m in $arg -split '\s+') {
+                    # A -ModsDirectory archive replaces the named file, which then need not exist (perf-ab on a fresh VM).
+                    $leaf = Split-Path $m -Leaf
+                    if ($explicitArchives.Contains($leaf)) {
+                        Write-Host "  keeping -ModsDirectory archive $leaf"
+                        continue
+                    }
                     foreach ($source in Get-Item -Path (Join-Path $root $m) -Force) {
                         if ($explicitArchives.Contains($source.Name)) {
                             Write-Host "  keeping -ModsDirectory archive $($source.Name)"
@@ -539,7 +558,7 @@ try {
                             if ($entry.Value.HasExited) { throw "bot $($entry.Key) exited during measure" }
                         }
                         $elapsed = $window.Elapsed.TotalSeconds
-                        Write-Measurement @{ event = 'memory'; seconds = $elapsed; rss_bytes = $script:p.WorkingSet64; peak_rss_bytes = (Get-PeakRssBytes $script:p); private_bytes = $script:p.PrivateMemorySize64 }
+                        Write-Measurement (@{ event = 'memory'; seconds = $elapsed; rss_bytes = $script:p.WorkingSet64; peak_rss_bytes = (Get-PeakRssBytes $script:p); private_bytes = $script:p.PrivateMemorySize64 } + (Get-RssSplit $script:p))
                         if ($Vanilla -and $elapsed -ge $nextTickQuery) {
                             $script:p.StandardInput.WriteLine('tick query')
                             $nextTickQuery += 5
@@ -558,6 +577,33 @@ try {
                 Write-Host "  $line"
             }
             'wait' { Start-Sleep -Milliseconds ([int]([double]$arg * 1000)) }
+            'probe' {
+                $name, $query = $arg -split '\s+', 2
+                if ($name -notmatch '^[\w-]+$' -or -not $query) { throw 'probe requires a name and an execute query' }
+                # Skip replies still arriving for earlier retried queries.
+                $null = Get-NewLines
+                Start-Sleep -Milliseconds 300
+                $null = Get-NewLines
+                $script:cursor = $script:all.Count
+                $script:p.StandardInput.WriteLine($query)
+                $deadline = [Diagnostics.Stopwatch]::StartNew()
+                $value = $null
+                do {
+                    $new = @(Get-NewLines)
+                    for ($i = 0; $i -lt $new.Count -and $null -eq $value; $i++) {
+                        if ($new[$i] -match 'Test passed, count: (\d+)') { $value = [long]$Matches[1] }
+                        elseif ($new[$i] -match 'Test passed') { $value = 1 }
+                        elseif ($new[$i] -match 'Test failed') { $value = 0 }
+                        if ($null -ne $value) { $script:cursor += $i + 1 }
+                    }
+                    if ($null -eq $value) { Start-Sleep -Milliseconds 25 }
+                } while ($null -eq $value -and $deadline.Elapsed.TotalSeconds -lt 10)
+                if ($null -eq $value) { Write-Host "  FAIL: probe $name got no reply" -ForegroundColor Red; $failures++ }
+                else {
+                    $script:log.Enqueue("[probe] $name=$value")
+                    Write-Host "  probe $name=$value"
+                }
+            }
             { $_ -in 'expect', 'expect-all', 'await', 'await-cmd' } {
                 if ($_ -in 'await', 'await-cmd') {
                     $seconds = 5

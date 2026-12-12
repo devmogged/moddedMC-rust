@@ -42,9 +42,9 @@ expect Train Signal targets 2449 100 2449 Entry Green Powered=false
 cmd clear tester create:track_signal 0
 wait 0.5
 expect No items were found
-bot expect entity minecraft:block_display near 2452 100 2451 within 0.1 count 1
+bot expect entity minecraft:item_display near 2452.5 100.5 2451.5 within 0.1 count 1
 wait 0.5
-expect ^\[bot\] expect entity ok minecraft:block_display near 2452 100 2451
+expect ^\[bot\] expect entity ok minecraft:item_display near 2452\.5 100\.5 2451\.5
 
 # A powered downstream entry signal stops the upstream cross signal.
 cmd item replace entity tester weapon.mainhand with create:wrench
@@ -90,9 +90,9 @@ wait 1
 cmd trainsignal 2452 100 2451
 wait 0.5
 expect Train Signal targets 2452 100 2449 Cross Invalid Powered=false
-bot expect entity minecraft:block_display near 2452 100 2451 within 0.1 count 0
+bot expect entity minecraft:item_display near 2452.5 100.5 2451.5 within 0.1 count 2
 wait 0.5
-expect ^\[bot\] expect entity ok minecraft:block_display near 2452 100 2451
+expect ^\[bot\] expect entity ok minecraft:item_display near 2452\.5 100\.5 2451\.5
 reject (?i)panicked|trapped|\[bot\] error
 bot quit
 stop

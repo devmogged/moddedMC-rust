@@ -608,7 +608,7 @@ fn tick_distribution(world: World<'_>, states: &StateIds, kinetics: &mut Kinetic
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5)
+    pos.center()
 }
 
 pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {

@@ -1,7 +1,7 @@
 //! Item, fluid and energy endpoints bound to an exact item in a live player slot.
 
-use super::{fluid_handlers, require};
-use crate::{InterfaceUnavailable, abi, content::World, entities::Entity};
+use super::fluid_handlers;
+use crate::{abi, content::World, entities::Entity};
 use std::ffi::c_void;
 
 pub const VERSION: u32 = 1;
@@ -49,18 +49,6 @@ pub struct Table {
 
 #[derive(Clone, Copy)]
 pub struct CarriedStorage(&'static Table);
-
-/// Resolve a provider by its published `<package>:carried_storage` service name.
-pub fn for_provider(name: &'static str) -> Result<CarriedStorage, InterfaceUnavailable> {
-    if !name.ends_with(":carried_storage") {
-        return Err(InterfaceUnavailable {
-            name,
-            version: VERSION,
-        });
-    }
-    // SAFETY: carried-storage providers use this exact public C table.
-    unsafe { require(name, VERSION) }.map(CarriedStorage)
-}
 
 /// The exact saved stack must identify the carrier that the caller intends
 /// to query or transfer through. Raw handles never outlive the borrowed call.

@@ -80,7 +80,7 @@ impl State {
             })
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|m| serde_json::to_vec(self).is_ok_and(|b| m.set_state(mob, &b)))
+        crate::save_mob_state(mob, self)
     }
     // EntityMoose.java:206-218. Returns true only when the antler is shed.
     fn advance_antlers(&mut self, roll: u32) -> bool {

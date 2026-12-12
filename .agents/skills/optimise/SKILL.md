@@ -5,12 +5,7 @@ description: Make moddedMC-rust faster, lighter or cheaper on the wire, with pro
 
 # Optimise with proof
 
-The owner wants wins the size of the earlier ones:
-- Pump v2 storage: 9.65% of Anvil.
-- Parallel entity islands: redstone clocks 1x → 100x capacity, mob farm 1x → 50x+.
-- Item flood worst tick: 1,234 ms → 36 ms.
-- Rendered-block index: Toxic Caves 8.3 → 18.9 TPS.
-- Gzip pack: -49% bytes.
+The owner wants wins the size of the earlier ones: Pump v2 storage at 9.65% of Anvil, mob farm capacity 50x+, item flood worst tick 1,234 ms → 36 ms.
 
 Each of those started with a measurement that showed where the cost was. A PR that shaves allocations across 100 call sites without a profile showing they are hot is not that kind of work. Don't open it.
 
@@ -24,6 +19,8 @@ The same world gives the same result, in less time, memory, disk or bandwidth. P
 - culled particles or sounds;
 - a shorter lease or radius;
 - skipped work that the player can notice.
+
+**Porting less is not an optimisation either:** a dropped or simplified mechanic, or a constant changed from the original, is a missing feature. Skipping work is fine when the result stays identical.
 
 If such a trade-off is worth offering, put it behind the `performance` engine preset (or the mod's config), keep `vanilla` the default, and report its numbers separately. Before you change any interval, find what depends on it, such as client leases, cooldowns or interpolation, and check the change against that.
 
@@ -44,8 +41,6 @@ Read `docs/perf/STATUS.md` first; it has the targets and current numbers. As of 
    - bytes by packet id and custom-payload channel (perf.ps1 reports both);
    - RSS by subsystem;
    - tick time by native callback per mod.
-
-   Earlier finds that started this way: 90,000 display entities, 268,789 block states with only 27,413 distinct property maps, and 6.87M positions copied per tick for 63 displays.
 2. **Profile the hot path.** Use `perf record -g` with `perf report`, or `cargo flamegraph`, on the `pack` binary during a bench. Fix the top entries, not whatever is easy to grep for.
 3. **Change the structure.** Indexes instead of scans, data that isn't sent or stored at all, work that runs in parallel. Micro-tuning comes last.
 4. **Measure A/B on the same machine.** Interleave base and head, at least 3 pairs, and take medians.
@@ -64,13 +59,12 @@ scripts/perf-ab.sh origin/main tests/bench/p1-create-factory-304.txt 3 create
 - **Mods only:** when the change is only in `mods/`, `perf-ab.sh` downloads CI's prebuilt server (`scripts/vm-binaries.sh`) and builds just the listed mods, about 30 s each.
 - **Engine or api:** compiling `pumpkin_data` alone needs 8.4 GB of RAM, more than a small VM has. When the `moddedmc-laptop` MCP tools are connected, push your branch (and its mmc-engine branch) and use them instead:
   - `build`, `check`, `test` and `bench` run on the owner's laptop with 32 threads;
-  - poll `job_status` until the job finishes.
+  - `job_status` waits up to 50 s for the job and, once it's done, returns `result` (the bench table, or the compiler errors). Just call it again while the job runs: no sleeps, no `lines`.
 - **Profiling:** `perf record -g --call-graph dwarf -p <pid>` works for your own processes. When it doesn't, use the `timers` in perf.ps1's `summary.json`.
 - **Focused microbenchmarks are good evidence** for a single hot function. Time the exact code path on real data in a scratch binary, the way the #3026 numbers below were measured. Keep that binary out of the PR.
-- **Disk:** delete `cache/perf-ab/<run>` once its numbers are in the PR.
 
 - **Benches:**
-  - `tests/bench/`: lag machines, `perf-explore`, `perf-idle`, `perf-boot`, and Create factories, trains and windmills.
+  - `tests/bench/`: lag machines, `perf-explore`, `perf-idle`, `perf-boot` (cold and warm boot rows), and Create factories, trains and windmills.
   - New scenarios come from `scripts/new-perf-scenario.ps1`.
 - **The CI perf gate is not your proof.** It only benchmarks the server without mods, and only when a file in `tests/bench/optimised-paths.txt` changed. A mod or host PR "passes" it without being measured. When your PR lands, add its hot files to that list so the gate protects them.
 - **Client-visible changes:**
@@ -82,15 +76,15 @@ scripts/perf-ab.sh origin/main tests/bench/p1-create-factory-304.txt 3 create
 The PR description must include:
 - a table of every changed metric (TPS, mean, p99, RSS, wire bytes per channel), each with base → head medians, the pair count and both commit SHAs;
 - the exact commands you ran;
-- what proves the output is unchanged.
+- proof the output is unchanged: the bench "Game state" table shows SAME for every probe (add a `probe` line if none covers your system), plus covering gametests or scenarios;
+- an answer for each "Behaviour tripwires" line in the test-delta comment.
 
 Don't quote computed figures ("55% fewer bytes") as results; measure them on the wire. If you couldn't measure something, say so and don't call it a win. Update `docs/perf/STATUS.md` when a headline number moves.
 
-## Mistakes already made (12-10 review)
+## Mistakes already made (12-10 and 12-11 reviews)
 
-- **#3001** raised a presentation refresh from 20 to 45 ticks against a 60-tick client lease, so one late packet now hides the model. That's a lower setting, not a win.
-- **#3026** freed RAM by reopening the pack zip and re-reading its whole index on every asset request.
-  - Measured on the full 97,275-file pack: 644 ms per request, against 0.6 ms with an index parsed once.
-  - The companion fetches assets one at a time, so a first join could take hours.
-  - Saving RAM by making a path 1,000x slower is a regression.
+- **#3039** sent Ferrouslime visuals every fourth tick without interpolation, so the heads stepped; #3175 reverted it.
+
+- **#3001** stretched a refresh from 20 to 45 ticks against a 60-tick client lease, so one late packet hides the model.
+- **#3026** freed RAM by re-reading the pack zip index on every asset request: 644 ms instead of 0.6 ms each, so a first join could take hours. Saving RAM by making a path 1,000x slower is a regression.
 - **About 24 PRs, 12k diff lines, no measurements:** mostly cuts to allocations and FFI calls on code no profile had shown to be hot.

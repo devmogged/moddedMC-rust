@@ -1,14 +1,18 @@
 //! Create 6.0.10's stationary drill and contraption block breaking.
 
+use std::sync::OnceLock;
+
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
+    block_break_progress::{BlockBreakProgress, BreakerId},
     content::{self, Block, Content, ShapeBox, State, World},
+    effects::{SOUND_BLOCKS, SOUND_NEUTRAL},
     entities::{ENTITY_ITEM, Entity},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CONTENT, DIRECTIONS, STACKS, STONE, StateIds, TAGS,
+    CONTENT, DIRECTIONS, EFFECTS, STACKS, STONE, StateIds, TAGS,
     belt_tunnel::{read, shift},
     collider::Frame,
     kinetics::{Be, FACES, Kind, Kinetics, face_axis, positive},
@@ -123,6 +127,35 @@ pub(crate) fn can_break_moving(world: World<'_>, pos: Pos, saw: bool) -> bool {
     moving_breakable(world, pos, saw).is_some()
 }
 
+pub(crate) static BREAK_PROGRESS: OnceLock<BlockBreakProgress> = OnceLock::new();
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Overlay(Option<(BreakerId, Pos)>);
+
+impl Overlay {
+    fn show(&mut self, world: World<'_>, target: Pos, progress: i32) {
+        if let Some(api) = BREAK_PROGRESS.get() {
+            let (id, _) = *self.0.get_or_insert_with(|| (api.allocate(), target));
+            api.set_stage(world, id, target, progress as i8);
+        }
+    }
+
+    pub(crate) fn clear(&mut self, world: World<'_>) {
+        if let Some((id, target)) = self.0.take()
+            && let Some(api) = BREAK_PROGRESS.get()
+        {
+            api.set_stage(world, id, target, -1);
+        }
+    }
+}
+
+fn hit(world: World<'_>, pos: Pos, state: u32, source: u8) {
+    if let Some(effects) = EFFECTS.get() {
+        let center = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5);
+        effects.play_block_hit_sound(world, center, state, source, 0.25, 1.0);
+    }
+}
+
 const IDLE: i32 = -1;
 const LAZY_TICK_RATE: u64 = 10;
 
@@ -131,6 +164,8 @@ const LAZY_TICK_RATE: u64 = 10;
 pub(crate) struct Stationary {
     progress: i32,
     next_tick: i32,
+    #[serde(skip)]
+    pub(crate) overlay: Overlay,
 }
 
 impl Stationary {
@@ -162,6 +197,7 @@ impl Stationary {
         let Some((hardness, block)) = breakable_block(world, target, state)
             .filter(|(_, block)| !saw || saw::is_sawable(block))
         else {
+            self.overlay.clear(world);
             self.progress = 0;
             self.next_tick = IDLE;
             return;
@@ -170,7 +206,9 @@ impl Stationary {
         let break_speed = (speed / 100.0).abs();
         self.progress = self.progress.clamp(0, 9);
         self.progress += ((break_speed / hardness) as i32).clamp(1, 10 - self.progress);
+        hit(world, pos, state, SOUND_BLOCKS);
         if self.progress < 10 {
+            self.overlay.show(world, target, self.progress);
             self.next_tick = (hardness / break_speed) as i32;
             return;
         }
@@ -178,6 +216,7 @@ impl Stationary {
         if break_and_drop(world, target, [0.0; 3]) && saw {
             saw::cut_tree(world, target, facing, &block);
         }
+        self.overlay.clear(world);
         self.progress = 0;
         self.next_tick = IDLE;
     }
@@ -253,21 +292,26 @@ pub(crate) fn entity_inside(world: World<'_>, pos: Pos, entity: Entity<'_>, dama
 pub struct BreakProgress {
     progress: i32,
     ticks_until_next_progress: i32,
+    #[serde(skip)]
+    overlay: Overlay,
 }
 
 impl BreakProgress {
     /// The number of intervening ticks is truncated before the next progress increment.
-    fn tick(&mut self, hardness: f32, speed: f32) -> bool {
+    fn tick(&mut self, world: World<'_>, target: Pos, hardness: f32, speed: f32) -> bool {
         if self.ticks_until_next_progress > 0 {
             self.ticks_until_next_progress -= 1;
             return false;
         }
         self.progress = self.progress.clamp(0, 9);
         self.progress += ((speed / hardness) as i32).clamp(1, 10 - self.progress);
+        hit(world, target, read(world, target), SOUND_NEUTRAL);
         if self.progress == 10 {
+            self.overlay.clear(world);
             *self = Self::default();
             return true;
         }
+        self.overlay.show(world, target, self.progress);
         self.ticks_until_next_progress = (hardness / speed) as i32;
         false
     }
@@ -309,8 +353,17 @@ impl BlockBreakingMovementBehaviour {
         }
     }
 
-    pub(crate) fn disable(&mut self) {
+    pub(crate) fn clear_overlay(&mut self, world: World<'_>) {
+        self.breaker.overlay.clear(world);
+    }
+
+    pub(crate) fn disable(&mut self, world: World<'_>) {
         self.moving = false;
+        self.cancel_break(world);
+    }
+
+    fn cancel_break(&mut self, world: World<'_>) {
+        self.clear_overlay(world);
         self.breaking_pos = None;
         self.breaker = BreakProgress::default();
     }
@@ -361,9 +414,8 @@ impl BlockBreakingMovementBehaviour {
         let local_motion = next.to_local(before);
         let advance: f64 = (0..3).map(|i| (point[i] - local_motion[i]) * step[i]).sum();
         if advance < -1.0e-9 {
-            self.breaking_pos = None;
+            self.cancel_break(world);
             self.last_pos = None;
-            self.breaker = BreakProgress::default();
             return Tick::Travel;
         }
         let speed = motion
@@ -381,8 +433,7 @@ impl BlockBreakingMovementBehaviour {
             let center = next.to_world(self.local.map(|n| f64::from(n) + 0.5));
             let [dx, dy, dz] = std::array::from_fn(|i| (after[i] - center[i]).abs());
             if dy >= dx.max(dz) {
-                self.breaking_pos = None;
-                self.breaker = BreakProgress::default();
+                self.cancel_break(world);
                 self.last_pos = Some(grid);
                 return Tick::Travel;
             }
@@ -401,11 +452,10 @@ impl BlockBreakingMovementBehaviour {
             return Tick::Travel;
         };
         let Some((hardness, block)) = self.breakable(world, target) else {
-            self.breaking_pos = None;
-            self.breaker = BreakProgress::default();
+            self.cancel_break(world);
             return Tick::Travel;
         };
-        if !self.breaker.tick(hardness, self.speed) {
+        if !self.breaker.tick(world, target, hardness, self.speed) {
             return Tick::Stalled;
         }
         self.breaking_pos = None;

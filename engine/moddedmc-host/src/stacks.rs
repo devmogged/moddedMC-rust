@@ -38,7 +38,10 @@ use crate::{
         self,
         transfer::{
             Edit, ReplayError, Storage, Target, Transfer,
-            block::{ContentEntitySettlement, LiveCellStorage, decode_participant, wait},
+            block::{
+                ContentEntitySettlement, MixedDestination, decode_participant, wait,
+                with_fenced_destination,
+            },
             entity as records,
         },
     },
@@ -777,23 +780,38 @@ pub fn commit_ground_take(
 
 struct PlacedGround<'a> {
     world: &'a World,
-    cell: ContentEntitySettlement,
+    cells: Vec<ContentEntitySettlement>,
 }
 
-struct GroundOutputStorage<'a, 'g, 'o> {
+struct GroundOutputStorage<'a, 'g, 'o, 'c> {
     source: records::LiveEntityStorage<'a, 'g>,
     outputs: OutputAbsence<'o>,
+    cells: Option<&'c mut dyn Storage>,
 }
 
-impl Storage for GroundOutputStorage<'_, '_, '_> {
+impl Storage for GroundOutputStorage<'_, '_, '_, '_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if matches!(target, Target::Entity(id) if self.outputs.ids.contains(id)) {
             return self.outputs.read(target);
+        }
+        if matches!(target, Target::Cell { .. }) {
+            return self
+                .cells
+                .as_mut()
+                .ok_or(ReplayError::Unavailable)?
+                .read(target);
         }
         self.source.read(target)
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if matches!(edit.target, Target::Cell { .. }) {
+            return self
+                .cells
+                .as_mut()
+                .ok_or(ReplayError::Unavailable)?
+                .apply(edit);
+        }
         self.source.apply(edit)
     }
 }
@@ -815,49 +833,37 @@ fn commit_live_ground(
         .collect();
     let server = storage.server;
     let gate = storage.gate;
-    let dimension = storage.dimension.clone();
-    let mut storage = GroundOutputStorage {
-        source: storage,
-        outputs: OutputAbsence {
-            server,
-            world,
-            ids: &ids,
-        },
-    };
-    let outcome = if let Some(placed) = placed {
-        let ContentEntitySettlement {
-            position,
-            expected,
-            replacement,
-        } = placed.cell;
-        let state = expected.state;
-        let pos = [position.0.x, position.0.y, position.0.z];
-        let (outcome, change) = world.with_block_checkpoint(gate, position, |checkpoint| {
-            let (mut participants, edit) = LiveCellStorage::prepare(
+    let commit = |edits: Vec<Edit>, cells: Option<&mut dyn Storage>| {
+        transfer.edits.extend(edits);
+        let mut participants = GroundOutputStorage {
+            source: storage,
+            outputs: OutputAbsence {
                 server,
-                checkpoint,
-                dimension,
-                pos,
-                expected,
-                state,
-                Some(replacement),
-                storage,
-            )?;
-            transfer.edits.extend(edit);
-            Some(commit_ground_take(&path, &transfer, &mut participants))
-        })?;
-        debug_assert!(change.is_none());
-        outcome
-    } else {
-        commit_ground_take(&path, &transfer, &mut storage)
-    };
-    match outcome {
-        TransferOutcome::Rejected(_) => None,
-        TransferOutcome::CommittedPending(_) => {
-            saved_data::fail_stop("ground collection requires recovery")
+                world,
+                ids: &ids,
+            },
+            cells,
+        };
+        match commit_ground_take(&path, &transfer, &mut participants) {
+            TransferOutcome::Rejected(_) => false,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("ground collection requires recovery")
+            }
+            TransferOutcome::Applied => true,
         }
-        TransferOutcome::Applied => Some(()),
-    }
+    };
+    let Some(placed) = placed else {
+        return commit(Vec::new(), None).then_some(());
+    };
+    let (applied, changes) = with_fenced_destination(
+        world,
+        gate,
+        &[],
+        MixedDestination::GuardedEntities(&placed.cells),
+        |_, _, _, _, edits, cells| commit(edits, Some(cells)),
+    )?;
+    debug_assert!(changes.is_empty());
+    applied.then_some(())
 }
 
 fn journal_take(
@@ -1467,7 +1473,41 @@ unsafe extern "C" fn compare_placed_item(
     expected: Str,
     replacement: Str,
 ) -> bool {
-    if count == 0
+    // SAFETY: the existing v1 callback borrows exactly one descriptor.
+    unsafe {
+        compare_item_cells(
+            raw_world,
+            raw,
+            cell,
+            1,
+            key,
+            stack,
+            count,
+            expected,
+            replacement,
+        )
+    }
+}
+
+pub static GROUND_ITEM_CELLS: abi::GroundItemCellsV1 = abi::GroundItemCellsV1 {
+    size: size_of::<abi::GroundItemCellsV1>(),
+    compare: compare_item_cells,
+};
+
+unsafe extern "C" fn compare_item_cells(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    cells: *const abi::ContentEntityEdit,
+    cell_count: usize,
+    key: u64,
+    stack: Str,
+    count: u32,
+    expected: Str,
+    replacement: Str,
+) -> bool {
+    if cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cell_count)
+        || count == 0
         || stack.len == 0
         || stack.len > abi::MAX_STACK_BYTES
         || stack.ptr.is_null()
@@ -1476,11 +1516,20 @@ unsafe extern "C" fn compare_placed_item(
     {
         return false;
     }
-    // SAFETY: the world and cell descriptor are borrowed for this call.
-    let (Some(world), Some(cell)) = (
-        unsafe { world(raw_world) },
-        unsafe { cell.as_ref() }.and_then(decode_participant),
-    ) else {
+    // SAFETY: the caller borrows a live world and cell_count initialized descriptors.
+    let (Some(world), cells) = (unsafe {
+        (
+            world(raw_world),
+            std::slice::from_raw_parts(cells, cell_count),
+        )
+    }) else {
+        return false;
+    };
+    let Some(cells) = cells
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()
+    else {
         return false;
     };
     // SAFETY: the nonempty bounded bytes were checked above.
@@ -1491,7 +1540,7 @@ unsafe extern "C" fn compare_placed_item(
         key,
         stack,
         None,
-        Some(PlacedGround { world, cell }),
+        Some(PlacedGround { world, cells }),
         |dimension, id, record, owner| {
             ground_archive_transfer(
                 dimension,
@@ -1539,7 +1588,10 @@ unsafe extern "C" fn compare_placed_experience(
         amount,
         archive,
         None,
-        Some(PlacedGround { world, cell }),
+        Some(PlacedGround {
+            world,
+            cells: vec![cell],
+        }),
     )
     .is_some()
 }

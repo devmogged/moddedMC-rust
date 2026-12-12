@@ -24,7 +24,7 @@ final class PonderPartAnimation {
 
     private record Sample(float progress, float extension, float scale, boolean active) {}
 
-    private sealed interface Motion permits Pulse, Chase, Timer, Bearing {
+    private sealed interface Motion permits Pulse, Chase, Timer, Bearing, Flap {
         void update(JsonObject data);
         default void tick() {}
         Sample sample(float time, float partial, float phase, float turns);
@@ -129,16 +129,46 @@ final class PonderPartAnimation {
         }
     }
 
+    private static final class Flap implements Motion {
+        final String impulseKey;
+        final float decay;
+        float value, previous;
+
+        Flap(JsonObject json) {
+            impulseKey = key(json, "impulse");
+            decay = number(json, "decay", 0.05f, 0, 1);
+        }
+
+        @Override public void update(JsonObject data) {
+            if (!data.has(impulseKey)) return;
+            previous = value;
+            value = number(data, impulseKey, 0, -1, 1);
+        }
+
+        @Override public void tick() {
+            previous = value;
+            value = Mth.equal((double) value, 0) ? 0 : (float) (value - (double) value * decay);
+        }
+
+        @Override public Sample sample(float time, float partial, float phase, float turns) {
+            float flap = Mth.lerp(partial, previous, value);
+            float angle = Mth.sin((float) ((1 - Math.abs(flap)) * Math.PI * phase)) * flap;
+            return new Sample(flap < 0 ? angle * 0.5f : angle, 0, 1, flap != 0);
+        }
+    }
+
     private final Motion motion;
     private final List<Part> parts;
-    private final boolean staticOverlay;
+    private final boolean staticOverlay, tickBeforeInstructions;
     private Quaternionf orientation;
 
-    private PonderPartAnimation(Motion motion, List<Part> parts, Quaternionf orientation, boolean staticOverlay) {
+    private PonderPartAnimation(Motion motion, List<Part> parts, Quaternionf orientation,
+                                boolean staticOverlay, boolean tickBeforeInstructions) {
         this.motion = motion;
         this.parts = parts;
         this.orientation = orientation;
         this.staticOverlay = staticOverlay;
+        this.tickBeforeInstructions = tickBeforeInstructions;
     }
 
     static PonderPartAnimation parse(JsonObject json) {
@@ -148,6 +178,7 @@ final class PonderPartAnimation {
             case "chase" -> new Chase(spec);
             case "timer" -> new Timer(spec);
             case "bearing" -> new Bearing();
+            case "flap" -> new Flap(spec);
             default -> throw new IllegalArgumentException("Unknown part motion");
         };
         var rows = json.getAsJsonArray("parts");
@@ -166,7 +197,8 @@ final class PonderPartAnimation {
                     p.has("end_color") ? (int)number(p, "end_color", 0, 0, 0xFFFFFF) : null));
         }
         var result = new PonderPartAnimation(motion, List.copyOf(parts), rotation(json),
-                json.has("static_overlay") && json.get("static_overlay").getAsBoolean());
+                json.has("static_overlay") && json.get("static_overlay").getAsBoolean(),
+                json.has("tick_before_instructions") && json.get("tick_before_instructions").getAsBoolean());
         if (json.has("initial")) result.update(json.getAsJsonObject("initial"));
         return result;
     }
@@ -175,6 +207,7 @@ final class PonderPartAnimation {
     void tick() { motion.tick(); }
     void orient(JsonObject json) { orientation = rotation(json); }
     boolean staticOverlay() { return staticOverlay; }
+    boolean ticksBeforeInstructions() { return tickBeforeInstructions; }
 
     List<Pose> poses(float time, float partial) {
         return poses(time, partial, 0, 0);

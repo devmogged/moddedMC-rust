@@ -1,0 +1,70 @@
+# Each player researches each biome independently. A completed page costs nothing.
+mods target\mods\alexscaves.mmc
+start
+cmd difficulty peaceful
+botstart reader
+await 35 \[bot\] joined as reader
+cmd gamemode survival reader
+cmd item replace entity reader hotbar.0 with alexscaves:cave_codex[minecraft:custom_data={CaveBiome:"alexscaves:magnetic_caves",kept:17}] 5
+bot hotbar 0
+bot use-item main
+await 8 item.alexscaves.cave_book.general
+await 8 sound: entity.experience_orb.pickup
+await-cmd 8 Found 4 matching item && clear reader alexscaves:cave_codex 0
+await-cmd 5 17$ && data get entity reader Inventory[{id:"alexscaves:cave_codex"}].components."minecraft:custom_data".kept
+bot use-item main
+await 8 item.alexscaves.cave_book.resources
+await-cmd 8 Found 3 matching item && clear reader alexscaves:cave_codex 0
+bot quit
+stop
+start
+botstart reader
+await 35 \[bot\] joined as reader
+bot use-item main
+await 8 item.alexscaves.cave_book.mobs
+await-cmd 8 Found 2 matching item && clear reader alexscaves:cave_codex 0
+bot use-item main
+await 8 item.alexscaves.cave_book.utilities
+await-cmd 8 Found 1 matching item && clear reader alexscaves:cave_codex 0
+bot use-item main
+await 8 (?=.*color red)(?=.*item.alexscaves.cave_codex.end)
+wait 1
+await-cmd 5 Found 1 matching item && clear reader alexscaves:cave_codex 0
+cmd item replace entity reader weapon.offhand with alexscaves:cave_codex[minecraft:custom_data={CaveBiome:"alexscaves:toxic_caves"}] 5
+cmd gamemode creative reader
+bot use-item off
+await 8 item.alexscaves.cave_book.general
+wait 1
+await-cmd 5 Found 6 matching item && clear reader alexscaves:cave_codex 0
+cmd gamemode survival reader
+bot use-item off
+await 8 item.alexscaves.cave_book.resources
+await-cmd 8 Found 5 matching item && clear reader alexscaves:cave_codex 0
+bot use-item off
+await 8 item.alexscaves.cave_book.mobs
+await-cmd 8 Found 4 matching item && clear reader alexscaves:cave_codex 0
+bot use-item off
+await 8 item.alexscaves.cave_book.utilities
+await-cmd 8 Found 3 matching item && clear reader alexscaves:cave_codex 0
+bot use-item off
+await 8 (?=.*light_purple)(?=.*item.alexscaves.cave_book.secrets)
+await-cmd 8 Found 2 matching item && clear reader alexscaves:cave_codex 0
+bot use-item off
+await 8 (?=.*color red)(?=.*item.alexscaves.cave_codex.end)
+wait 1
+await-cmd 5 Found 2 matching item && clear reader alexscaves:cave_codex 0
+cmd item replace entity reader weapon.offhand with alexscaves:cave_codex
+bot use-item off
+wait 1
+await-cmd 5 Found 2 matching item && clear reader alexscaves:cave_codex 0
+bot quit
+botstart student
+await 35 \[bot\] joined as student
+cmd gamemode survival student
+cmd item replace entity student hotbar.0 with alexscaves:cave_codex[minecraft:custom_data={CaveBiome:"alexscaves:magnetic_caves"}]
+bot use-item main
+await 8 item.alexscaves.cave_book.general
+await-cmd 8 No items were found && clear student alexscaves:cave_codex 0
+reject (?i)panicked|failed to register|trapped
+bot quit
+stop

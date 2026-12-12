@@ -1243,3 +1243,50 @@ The safe continuation and replay log are in
 chamber and combat diagnostic saves/logs are retained separately. Actual rod
 pickup, pearls, the stronghold, dragon, gateway, End ship and complete
 real-client acceptance remain open.
+
+### Naturally mined fortress gold
+
+The prior terrain surveys identified a generated eight-block Nether gold
+vein nine blocks from the protected retreat. The same survivor used 14
+ordinary waypoints and 27 excavations, including all eight gold ore blocks,
+to reach (-843.83653, 77, -582.53035). The excavation checks required solid
+floors and roofs, protected side walls, and no adjacent lava or fire. The
+survivor picked up 32 gold nuggets, kept full health and food, and retained
+89 stone-pick uses. No grants, artificial spawning, teleports, mode changes
+or difficulty changes were used. The stopped player inventory matched the
+live observation exactly; the retreat source remained unchanged.
+
+The [gold vein checkpoint](../tests/scenarios/survival-natural-fortress-gold-vein-checkpoint.txt)
+passed two cold boots, including the exact 37 inventory entries, full health
+and food, all 27 excavations, the intact generated spawner and staging floor.
+All 33 corrected packages loaded in 396.4121 ms and 362.4833 ms using
+published manifest `d8932ebf049d17de` (source
+`2457084c95a532e6121e090549684b00f555acd1`, not a new main build).
+Fixture SHA-256 `D3A753E5DB18B373D42BA58448341726221D3D0D3DBA3C965B3B64CE4F982588`.
+The verified 55-file world and 33-archive manifests, route driver, original
+observations and replay log are retained in
+`cache/handoffs/cos-2683-fortress-gold-vein-save/`. The acquired nuggets are
+available for crafting and bartering; no successful barter or rod pickup
+has been established yet.
+
+### Gold ingots from the natural vein
+
+The original survivor placed the acquired portable crafting table on the
+protected vein floor at (-844, 77, -585) and crafted three gold ingots from
+27 of the 32 naturally mined nuggets using ordinary inventory clicks. Five
+nuggets remain. The table remains in the sheltered passage until inventory
+space is available; no equipment or resources were discarded. The survivor
+retained 89 stone-pick uses, health 20 and food 20.
+
+The [gold crafting checkpoint](../tests/scenarios/survival-natural-fortress-gold-craft-v2-checkpoint.txt)
+passed two cold boots with 38 exact inventory entries, the generated spawner,
+the placed crafting table, the staging floor, and the other 26 excavated cells
+still clear. All 33 corrected packages loaded in 931.3817 ms and 693.4977 ms
+using the same published manifest `d8932ebf049d17de`, source
+`2457084c95a532e6121e090549684b00f555acd1` (not a fresh main build).
+Fixture SHA-256 `E7747352BC2173288BEC631076F8D453D769AD2AD6BC40D5CFACBC2B53F92070`.
+The stopped save, exact 55 world and 33 archive hashes, live crafting logs,
+and restart log are preserved at
+`cache/handoffs/cos-2683-fortress-gold-craft-v2-save/`.
+Barter, actual rod and pearl pickup, subsequent progression, and complete
+real-client acceptance remain open.

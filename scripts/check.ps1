@@ -110,6 +110,23 @@ cargo fmt --check @selected
 if ($LASTEXITCODE) { 'check: rustfmt failed (run with -Fix)'; exit 1 }
 cargo clippy --all-targets @selected -- -D warnings
 if ($LASTEXITCODE) { 'check: clippy failed'; exit 1 }
-cargo test --tests @selected  # --tests covers lib and bin unit tests and accepts bin-only crates
-if ($LASTEXITCODE) { 'check: tests failed'; exit 1 }
+$allMeta = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages
+$testPackages = @(foreach ($name in $packages) {
+    $pkg = $allMeta | Where-Object { $_.name -eq $name } | Select-Object -First 1
+    if ($null -eq $pkg) { continue }
+    $dir = Split-Path $pkg.manifest_path -Parent
+    $hasTestsDir = (Test-Path (Join-Path $dir 'tests')) -and ((Get-ChildItem -Path (Join-Path $dir 'tests') -Filter '*.rs' -Recurse -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0)
+    $hasInlineTests = $false
+    if (-not $hasTestsDir -and (Test-Path (Join-Path $dir 'src'))) {
+        $hasInlineTests = $null -ne (Get-ChildItem -Path (Join-Path $dir 'src') -Filter '*.rs' -Recurse -ErrorAction SilentlyContinue | Select-String -Pattern '#\[([a-zA-Z0-9_]+::)?test\]' -Quiet)
+    }
+    if ($hasTestsDir -or $hasInlineTests) { $name }
+})
+if ($testPackages.Count -gt 0) {
+    $testSelected = foreach ($name in $testPackages) { '-p'; $name }
+    cargo test --tests @testSelected  # --tests covers lib and bin unit tests and accepts bin-only crates
+    if ($LASTEXITCODE) { 'check: tests failed'; exit 1 }
+} else {
+    Write-Host 'check: no unit/integration tests in selected packages; skipping cargo test'
+}
 'check: passed'

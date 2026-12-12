@@ -34,16 +34,10 @@ struct State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(e)
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(e, &b);
-        }
+        crate::save_mob_state(e, self);
     }
     fn stop_clapping(&mut self) {
         self.clapping = false;
@@ -82,8 +76,7 @@ impl State {
     }
 }
 fn pos(v: [f64; 3]) -> Pos {
-    let [x, y, z] = v.map(|n| n.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(v)
 }
 fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()

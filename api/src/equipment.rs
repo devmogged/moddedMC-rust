@@ -888,16 +888,6 @@ impl Equipment {
         })
     }
 
-    pub fn require_attack_strength(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(abi::EquipmentV1, attack_strength))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:equipment.attack_strength",
-                version: 1,
-            })
-    }
-
     pub fn attack_strength(self, player: Entity<'_>) -> Option<f64> {
         let api = self
             .0
@@ -1001,16 +991,6 @@ impl Equipment {
             .map(|_| ())
             .ok_or(InterfaceUnavailable {
                 name: "moddedmc:equipment.vanilla_spawn",
-                version: 1,
-            })
-    }
-
-    pub fn require_spawn_drop_rules(self) -> Result<(), InterfaceUnavailable> {
-        self.0
-            .upto(std::mem::offset_of!(abi::EquipmentV1, regional_difficulty))
-            .map(|_| ())
-            .ok_or(InterfaceUnavailable {
-                name: "moddedmc:equipment.spawn_drop_rules",
                 version: 1,
             })
     }

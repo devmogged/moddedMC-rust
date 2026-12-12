@@ -652,6 +652,13 @@ pub struct MechanicalPiston {
 }
 
 impl MechanicalPiston {
+    pub(crate) fn clear_displays(&mut self, world: World<'_>) {
+        if let Some(blocks) = self.mounted_blocks() {
+            blocks.clear_break_progress(world);
+        }
+        self.displays.clear(world);
+    }
+
     pub(crate) fn mounted_blocks(&mut self) -> Option<&mut Blocks> {
         Some(&mut self.data.contraption.as_mut()?.blocks)
     }
@@ -764,7 +771,7 @@ impl MechanicalPiston {
                 flags: content::UPDATE_ALL,
             }]);
         }
-        self.displays.clear(world);
+        self.clear_displays(world);
         self.data = PistonData::default();
         true
     }
@@ -953,7 +960,7 @@ fn apply_slime(block: PistonBlock, context: &mut UseBlock<'_>, held: &[u8]) -> B
 pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinetics) {
     for (pos, block, mut piston) in kinetics.dropped_pistons.drain(..) {
         if !piston.disassemble(world, checks, pos, block, true) {
-            piston.displays.clear(world);
+            piston.clear_displays(world);
             if let Some(contraption) = piston.data.contraption {
                 contraption
                     .blocks

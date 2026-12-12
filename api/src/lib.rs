@@ -22,6 +22,7 @@
 pub mod abi;
 pub mod anvil;
 pub mod arrow_recovery;
+pub mod block_break_progress;
 pub mod block_displays;
 pub mod block_entity_presentation;
 pub mod block_fire;
@@ -70,6 +71,7 @@ pub mod placement_presentation;
 pub mod player_actions;
 pub mod player_damage;
 pub mod player_death;
+pub mod player_swing;
 pub mod player_transactions;
 pub mod private_container;
 pub mod private_mesh;
@@ -97,6 +99,7 @@ pub mod worldgen_configured_features;
 pub mod worldgen_features;
 mod worldgen_groups;
 pub mod worldgen_lookup;
+pub mod worldgen_piece_chests;
 pub mod worldgen_procedural_structures;
 pub mod worldgen_structure_replacements;
 
@@ -109,6 +112,35 @@ use std::{
 };
 
 pub use abi::{ABI_VERSION, Pos};
+
+impl Pos {
+    #[must_use]
+    pub fn from_coords(coords: [f64; 3]) -> Self {
+        Self {
+            x: coords[0].floor() as i32,
+            y: coords[1].floor() as i32,
+            z: coords[2].floor() as i32,
+        }
+    }
+
+    #[must_use]
+    pub fn center(self) -> [f64; 3] {
+        [
+            f64::from(self.x) + 0.5,
+            f64::from(self.y) + 0.5,
+            f64::from(self.z) + 0.5,
+        ]
+    }
+
+    #[must_use]
+    pub const fn offset(self, x: i32, y: i32, z: i32) -> Self {
+        Self {
+            x: self.x + x,
+            y: self.y + y,
+            z: self.z + z,
+        }
+    }
+}
 use abi::{HostApi, ModApi, PlayerRef, Reg, Sink, Str, code};
 
 static HOST: AtomicPtr<HostApi> = AtomicPtr::new(std::ptr::null_mut());

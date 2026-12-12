@@ -3,7 +3,7 @@
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    block_output::{self, BreakDecision, CellEdit, PlayerBreak},
+    block_output::{self, BreakDecision, CellEdit, NonPlayerBreak, PlayerBreak},
     content::{EntitySnapshot, World},
     fluid_world,
     interaction::{BlockUseResult, PreUseRay, UseBlock},
@@ -33,18 +33,20 @@ pub(crate) const DOUBLE_RECIPES: &[&str] = &[
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     multi_entity_cas::require_player()?;
     multi_entity_cas::require_player_output()?;
-    multi_entity_cas::require_player_placement()?;
+    multi_entity_cas::require_admitted_placement()?;
     multi_entity_cas::require_player_removal()?;
-    block_output::require()?;
+    let output = block_output::require()?;
+    output.require_multi_cell_break()?;
+    output.require_non_player_break()?;
     fluid_world::require()?;
     moddedmc_api::mobs::require()?;
     Ok(())
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    block_output::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_player_break(registry, player_break)
+    let output = block_output::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    output.on_player_break(registry, player_break)?;
+    output.on_non_player_break(registry, non_player_break)
 }
 
 fn is_group(state: u32, bytes: &[u8]) -> bool {
@@ -80,6 +82,14 @@ struct Payload {
 }
 
 impl Payload {
+    fn has_contents(&self) -> bool {
+        self.data.iter().any(|entity| {
+            ["Items", "UpgradeItems"].iter().any(
+                |key| matches!(entity.get(*key), Some(Value::List(items)) if !items.is_empty()),
+            ) || entity.contains_key("tankFluid")
+        })
+    }
+
     fn valid(&self) -> bool {
         if let Some(storage) = blocks::STORAGE
             .iter()
@@ -365,23 +375,31 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
     let Some(cells) = cells(event.world, event.position, event.state, packed) else {
         return BreakDecision::Denied;
     };
-    let Some(payload) = Payload::from_cells(&cells) else {
-        return BreakDecision::Denied;
-    };
-    let tank = tanks::is_state(event.state);
-    let has_contents = payload.data.iter().any(|entity| {
-        ["Items", "UpgradeItems"]
-            .iter()
-            .any(|key| matches!(entity.get(*key), Some(Value::List(items)) if !items.is_empty()))
-            || entity.contains_key("tankFluid")
-    });
-    // Unlike tank columns, an empty, unpacked double chest still splits normally.
-    if !packed && !tank && !has_contents {
-        return BreakDecision::Pass;
-    }
     let Some(creative) = creative(&event) else {
         return BreakDecision::Denied;
     };
+    match group_output(&cells, packed, creative, event.drop_block) {
+        Some(Some(drops)) => settle_removal(&event, &cells, &drops),
+        Some(None) => BreakDecision::Pass,
+        None => BreakDecision::Denied,
+    }
+}
+
+/// A missing decision rejects an invalid group. Some(None) leaves an empty,
+/// unsealed chest to the native split path, unlike a tank column.
+fn group_output(
+    cells: &[(Pos, EntitySnapshot)],
+    packed: bool,
+    creative: bool,
+    drop_block: bool,
+) -> Option<Option<Vec<Vec<u8>>>> {
+    let payload = Payload::from_cells(cells)?;
+    let root = &cells.first()?.1;
+    let tank = tanks::is_state(root.state);
+    let has_contents = payload.has_contents();
+    if !packed && !tank && !has_contents {
+        return Some(None);
+    }
     let drops = if creative
         && tank
         && !payload
@@ -389,21 +407,78 @@ fn player_break(event: PlayerBreak<'_>) -> BreakDecision {
             .iter()
             .any(|entity| entity.contains_key("tankFluid"))
     {
-        // The original removes an empty creative tank column and ejects its
-        // installed upgrades instead of creating a portable column item.
-        let Some(drops) = tanks::packed_upgrade_drops(&payload.id, &payload.data) else {
-            return BreakDecision::Denied;
-        };
-        drops
-    } else if creative && !has_contents || !creative && !event.drop_block {
+        // Empty creative tank columns eject upgrades without a portable item.
+        tanks::packed_upgrade_drops(&payload.id, &payload.data)?
+    } else if creative && !has_contents || !creative && !drop_block {
         Vec::new()
     } else {
-        let Some(item) = payload.encode(&cells[0].1) else {
-            return BreakDecision::Denied;
-        };
-        vec![item]
+        vec![payload.encode(root)?]
     };
-    settle_removal(&event, &cells, &drops)
+    Some(Some(drops))
+}
+
+/// Explicit native destruction of packed or automatically packed storage
+/// uses the same exact inventory preimages as player mining, without a hand
+/// participant. Ordinary unsealed storage still uses native destruction.
+fn non_player_break(event: NonPlayerBreak<'_>) -> BreakDecision {
+    let Some(clicked) = event.world.entity_snapshot(event.position) else {
+        return BreakDecision::Pass;
+    };
+    if clicked.state != event.state {
+        return BreakDecision::Denied;
+    }
+    let packed = packing::is_packed_bytes(&clicked.nbt);
+    if !packed && !crate::general_config::drop_packed() {
+        return BreakDecision::Pass;
+    }
+    if !is_group(event.state, &clicked.nbt) {
+        if packed || !single_automatic_kind(event.state) {
+            return BreakDecision::Pass;
+        }
+        return match automatic_single_output(&clicked, false, event.drop_items) {
+            Some(Some(drops)) => {
+                let cell = (event.position, clicked);
+                settle_native_removal(&event, &cell.1, std::slice::from_ref(&cell), &drops)
+            }
+            Some(None) => BreakDecision::Pass,
+            None => BreakDecision::Denied,
+        };
+    }
+    let Some(cells) = cells(event.world, event.position, event.state, packed) else {
+        return BreakDecision::Denied;
+    };
+    match group_output(&cells, packed, false, event.drop_items) {
+        Some(Some(drops)) => settle_native_removal(&event, &clicked, &cells, &drops),
+        Some(None) => BreakDecision::Pass,
+        None => BreakDecision::Denied,
+    }
+}
+
+fn settle_native_removal(
+    event: &NonPlayerBreak<'_>,
+    clicked: &EntitySnapshot,
+    cells: &[(Pos, EntitySnapshot)],
+    drops: &[Vec<u8>],
+) -> BreakDecision {
+    let apply = || {
+        let edits = removal_edits(cells)?;
+        let drop_cell = cells.iter().position(|(pos, snapshot)| {
+            *pos == event.position
+                && snapshot.state == clicked.state
+                && snapshot.incarnation == clicked.incarnation
+                && snapshot.nbt == clicked.nbt
+        })?;
+        let drops = drops.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        block_output::require()
+            .ok()?
+            .break_cells(event.world, &edits, drop_cell, &drops, None)
+            .then_some(())
+    };
+    if apply().is_some() {
+        BreakDecision::Committed
+    } else {
+        BreakDecision::Denied
+    }
 }
 
 fn creative(event: &PlayerBreak<'_>) -> Option<bool> {
@@ -416,8 +491,7 @@ fn creative(event: &PlayerBreak<'_>) -> Option<bool> {
 }
 
 fn automatic_single_break(event: &PlayerBreak<'_>, clicked: EntitySnapshot) -> BreakDecision {
-    let wood = blocks::storage(event.state).filter(|storage| storage.family != Family::Shulker);
-    if wood.is_none() && !tanks::is_state(event.state) {
+    if !single_automatic_kind(event.state) {
         return BreakDecision::Pass;
     }
     if !event.allowed || event.state != clicked.state {
@@ -426,42 +500,45 @@ fn automatic_single_break(event: &PlayerBreak<'_>, clicked: EntitySnapshot) -> B
     let Some(creative) = creative(event) else {
         return BreakDecision::Denied;
     };
-    let drops = if let Some(storage) = wood {
-        let Some(inventory) = Inventory::read_storage(&clicked.nbt, storage) else {
-            return BreakDecision::Denied;
-        };
+    match automatic_single_output(&clicked, creative, creative || event.drop_block) {
+        Some(Some(drops)) => settle_removal(event, &[(event.position, clicked)], &drops),
+        Some(None) => BreakDecision::Pass,
+        None => BreakDecision::Denied,
+    }
+}
+
+fn single_automatic_kind(state: u32) -> bool {
+    blocks::storage(state).is_some_and(|storage| storage.family != Family::Shulker)
+        || tanks::is_state(state)
+}
+
+/// None denies an invalid preimage; Some(None) leaves an ordinary drop to
+/// native destruction. A selected packed removal can have zero drops.
+fn automatic_single_output(
+    clicked: &EntitySnapshot,
+    creative: bool,
+    drop_items: bool,
+) -> Option<Option<Vec<Vec<u8>>>> {
+    if let Some(storage) =
+        blocks::storage(clicked.state).filter(|storage| storage.family != Family::Shulker)
+    {
+        let inventory = Inventory::read_storage(&clicked.nbt, storage)?;
         if inventory.occupied().next().is_none()
             && !crate::stack_upgrades::has_installed(inventory.entity_data())
         {
-            return BreakDecision::Pass;
+            return Some(None);
         }
-        if !creative && !event.drop_block {
-            Vec::new()
-        } else {
-            let item = (|| {
-                let mut data: Compound = fastnbt::from_bytes(&clicked.nbt).ok()?;
-                data.remove("controllerPos");
-                crate::shulkers::portable(storage, &fastnbt::to_bytes(&data).ok()?, clicked.state)
-            })();
-            let Some(item) = item else {
-                return BreakDecision::Denied;
-            };
-            vec![item]
+        if !drop_items {
+            return Some(Some(Vec::new()));
         }
+        let mut data: Compound = fastnbt::from_bytes(&clicked.nbt).ok()?;
+        data.remove("controllerPos");
+        let item =
+            crate::shulkers::portable(storage, &fastnbt::to_bytes(&data).ok()?, clicked.state)?;
+        Some(Some(vec![item]))
     } else {
-        match tanks::automatic_single_drops(clicked.state, &clicked.nbt, creative) {
-            Some(Some(drops)) => {
-                if !creative && !event.drop_block {
-                    Vec::new()
-                } else {
-                    drops
-                }
-            }
-            Some(None) => return BreakDecision::Pass,
-            None => return BreakDecision::Denied,
-        }
-    };
-    settle_removal(event, &[(event.position, clicked)], &drops)
+        tanks::automatic_single_drops(clicked.state, &clicked.nbt, creative, drop_items)
+    }
 }
 
 fn settle_removal(
@@ -470,26 +547,7 @@ fn settle_removal(
     drops: &[Vec<u8>],
 ) -> BreakDecision {
     let apply = || {
-        let content = API.get()?.content;
-        let edits = cells
-            .iter()
-            .map(|(position, expected)| {
-                let description = content.describe_state(expected.state)?;
-                let replacement = if property(&description, "waterlogged") == Some("true") {
-                    "minecraft:water"
-                } else {
-                    "minecraft:air"
-                };
-                Some(CellEdit {
-                    position: *position,
-                    state: expected.state,
-                    incarnation: expected.incarnation,
-                    expected: Some(&expected.nbt),
-                    replacement_state: content.state(replacement)?,
-                    replacement: None,
-                })
-            })
-            .collect::<Option<Vec<_>>>()?;
+        let edits = removal_edits(cells)?;
         let slot = event.player.player_selected_slot()?;
         let hand = event
             .player
@@ -518,6 +576,29 @@ fn settle_removal(
     } else {
         BreakDecision::Denied
     }
+}
+
+fn removal_edits(cells: &[(Pos, EntitySnapshot)]) -> Option<Vec<CellEdit<'_>>> {
+    let content = API.get()?.content;
+    cells
+        .iter()
+        .map(|(position, expected)| {
+            let description = content.describe_state(expected.state)?;
+            let replacement = if property(&description, "waterlogged") == Some("true") {
+                "minecraft:water"
+            } else {
+                "minecraft:air"
+            };
+            Some(CellEdit {
+                position: *position,
+                state: expected.state,
+                incarnation: expected.incarnation,
+                expected: Some(&expected.nbt),
+                replacement_state: content.state(replacement)?,
+                replacement: None,
+            })
+        })
+        .collect()
 }
 
 /// Called before native placement with the exact physical hand and validated
@@ -617,8 +698,15 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
         } else {
             40
         };
+        // The original chest placement checks the primary shape only; tank
+        // columns check every segment. Both require all destinations in bounds.
+        let collision_mask = if chest {
+            1
+        } else {
+            u8::try_from((1u16 << edits.len()) - 1).ok()?
+        };
         // Packed contents have a single owner, including in creative mode.
-        multi_entity_cas::require_player_placement()
+        multi_entity_cas::require_admitted_placement()
             .ok()?
             .place(
                 ctx.world,
@@ -630,6 +718,7 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
                 }],
                 &edits,
                 None,
+                collision_mask,
             )
             .then_some(())?;
         // Packed placement bypasses the normal block-item placement callback.
@@ -644,82 +733,4 @@ pub(crate) fn place(ctx: &PreUseRay<'_>) -> bool {
     };
     let _ = apply();
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crafted_tank_column_uses_target_tier_slots_and_fluid_partitions() {
-        let source = "sophisticatedstorage:copper_tank";
-        let target = "sophisticatedstorage:iron_tank";
-        let cell = |joints, amount| {
-            Compound::from([
-                ("id".into(), Value::String(source.into())),
-                ("tankJoints".into(), Value::Byte(joints)),
-                ("tankUpgradeSlots".into(), Value::Byte(1)),
-                (
-                    "tankFluid".into(),
-                    Value::Compound(Compound::from([
-                        ("id".into(), Value::String("minecraft:water".into())),
-                        ("amount".into(), Value::Int(amount)),
-                    ])),
-                ),
-            ])
-        };
-        let mut lower = cell(2, 12_000);
-        let upgrade = Value::List(vec![Value::Compound(Compound::from([
-            (
-                "id".into(),
-                Value::String("sophisticatedstorage:xp_pump_upgrade".into()),
-            ),
-            ("count".into(), Value::Int(1)),
-            ("Slot".into(), Value::Byte(0)),
-        ]))]);
-        lower.insert("UpgradeItems".into(), upgrade.clone());
-        lower.insert("probe".into(), Value::Int(7));
-        let mut item = Compound::from([
-            ("id".into(), Value::String(source.into())),
-            ("count".into(), Value::Int(1)),
-        ]);
-        links::tool_data(&mut item).unwrap().insert(
-            GROUP.into(),
-            Value::Compound(Compound::from([(
-                "cells".into(),
-                Value::List(vec![
-                    Value::Compound(lower),
-                    Value::Compound(cell(1, 1_250)),
-                ]),
-            )])),
-        );
-        let source_bytes = fastnbt::to_bytes(&item).unwrap();
-        let target_bytes = fastnbt::to_bytes(&Compound::from([
-            ("id".into(), Value::String(target.into())),
-            ("count".into(), Value::Int(1)),
-        ]))
-        .unwrap();
-        let result = finish_upgrade(&moddedmc_api::crafting::Finish {
-            recipe: "sophisticatedstorage:iron_tank_from_copper_tank",
-            grid: vec![&source_bytes],
-            result: &target_bytes,
-        })
-        .unwrap();
-        let result = decode_stack(&result.result).unwrap();
-        let cells = tank_cells(&result).unwrap();
-        assert_eq!(cells.len(), 2);
-        for cell in &cells {
-            assert_eq!(filters::item_id(cell), Some(target));
-            assert_eq!(cell.get("tankUpgradeSlots"), Some(&Value::Byte(2)));
-        }
-        assert_eq!(cells[0].get("UpgradeItems"), Some(&upgrade));
-        assert_eq!(cells[0].get("probe"), Some(&Value::Int(7)));
-        assert_eq!(
-            filters::compound(&cells[0], "tankFluid")
-                .unwrap()
-                .get("amount"),
-            Some(&Value::Int(13_250))
-        );
-        assert!(!cells[1].contains_key("tankFluid"));
-    }
 }

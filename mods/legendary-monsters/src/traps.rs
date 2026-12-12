@@ -134,7 +134,7 @@ fn sound(world: World<'_>, pos: Pos, id: &str, volume: f32, pitch: f32) {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
+    pos.center()
 }
 
 fn eligible(entity: Entity<'_>) -> bool {

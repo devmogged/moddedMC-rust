@@ -486,7 +486,7 @@ fn find_recipe<'a>(recipes: &'a RecipeBook, item: &Value) -> Option<&'a Recipe> 
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5)
+    pos.center()
 }
 
 fn eject(world: World<'_>, pos: Pos, facing: u8, item: &Value, bypass: bool) -> bool {

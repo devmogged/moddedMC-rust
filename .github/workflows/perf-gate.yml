@@ -19,6 +19,7 @@ on:
       - 'api/**'
       - 'Cargo.toml'
       - 'rust-toolchain.toml'
+      - '.github/workflows/perf-gate.yml'
 
 permissions:
   contents: read
@@ -34,7 +35,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write # publishes the binaries to the linux-binaries release for cloud agents
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
     steps:
@@ -42,10 +43,26 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+      - name: Resolve pumpkin submodule revision
+        id: pumpkin
+        shell: bash
+        run: echo "sha=$(git -C engine/pumpkin rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+      # Cargo 1.100 stores compiled crates under target/pack/build/<crate>/<hash>/, which
+      # Swatinem/rust-cache@v2.7.8 does not preserve (and its default key includes the job ID,
+      # preventing PR runs from sharing main's cache). Cache target/pack/build directly under a
+      # shared key so PR runs reuse main's compiled dependencies and pumpkin crates.
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        id: cargo_cache
         with:
-          workspaces: engine
-          key: perf-gate-pack
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            engine/target/pack/build
+          key: cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
+          restore-keys: |
+            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v1-perf-gate-pack-${{ runner.os }}-
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: cache/mc-${{ env.MC_VERSION }}/server.jar
@@ -73,6 +90,14 @@ jobs:
           cp target/pack/pack-dev "$RUNNER_TEMP/perf-gate-base/pack-dev"
           cp target/pack/moddedmc-bot "$RUNNER_TEMP/perf-gate-base/moddedmc-bot"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/perf-gate-base/commit.txt"
+      - name: Prune engine workspace crates before caching
+        if: steps.cargo_cache.outputs.cache-hit != 'true'
+        working-directory: engine
+        shell: bash
+        run: |
+          for pkg in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name') moddedmc-api; do
+            rm -rf "target/pack/build/$pkg"
+          done
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ runner.temp }}/perf-gate-base
@@ -148,12 +173,23 @@ jobs:
       - name: Fetch the engine submodule
         if: steps.scope.outputs.needed == 'true'
         run: git submodule update --init --recursive
-      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+      - name: Resolve pumpkin submodule revision
+        if: steps.scope.outputs.needed == 'true'
+        id: pumpkin
+        shell: bash
+        run: echo "sha=$(git -C engine/pumpkin rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         if: steps.scope.outputs.needed == 'true'
         with:
-          workspaces: engine
-          key: perf-gate-pack
-          save-if: false
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            engine/target/pack/build
+          key: cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-${{ steps.pumpkin.outputs.sha }}
+          restore-keys: |
+            cargo-v1-perf-gate-pack-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock', 'rust-toolchain.toml', 'engine/.cargo/config.toml') }}-
+            cargo-v1-perf-gate-pack-${{ runner.os }}-
       # Restore only: a PR run must never publish a baseline under main's key.
       - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         if: steps.scope.outputs.needed == 'true'
@@ -230,6 +266,7 @@ jobs:
         env:
           BASE: ${{ steps.scope.outputs.base }}
           BUILD_CHANGED: ${{ steps.scope.outputs.build_changed }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           $ErrorActionPreference = 'Stop'
           $headDir = Join-Path $env:RUNNER_TEMP 'perf-gate-head'
@@ -264,5 +301,14 @@ jobs:
             Write-Host 'First two pairs failed the gate; running two more to confirm.'
             Invoke-Pair; Invoke-Pair
           }
-          node scripts/perf-gate.mjs --base $bases.ToArray() --head $heads.ToArray() --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY
+          node scripts/perf-gate.mjs --base $bases.ToArray() --head $heads.ToArray() --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY --json-out "$env:RUNNER_TEMP/perf-sample.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Share the final A/B medians with Pages
+        if: steps.scope.outputs.mode == 'ab' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: perf-gate-sample
+          path: ${{ runner.temp }}/perf-sample.json
+          retention-days: 30
+          overwrite: true

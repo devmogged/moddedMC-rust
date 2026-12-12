@@ -93,16 +93,10 @@ impl Default for State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        mobs::require()
-            .ok()
-            .and_then(|m| m.state(e))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        crate::load_mob_state(e)
     }
     fn save(&self, e: Entity<'_>) {
-        if let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) {
-            m.set_state(e, &b);
-        }
+        crate::save_mob_state(e, self);
     }
     fn fly(&mut self, m: mobs::Mobs, e: Entity<'_>, enabled: bool) {
         self.flying = enabled && m.age(e).unwrap_or(0) >= 0;
@@ -161,11 +155,10 @@ fn day(world: World<'_>) -> bool {
         .is_some_and(|t| !t.fixed_time && t.ticks.rem_euclid(24000) < 12000)
 }
 fn pos(at: [f64; 3]) -> Pos {
-    let [x, y, z] = at.map(|v| v.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(at)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5]
+    p.center()
 }
 fn block(world: World<'_>, p: Pos) -> Option<String> {
     let mut out = [content::UNLOADED_STATE];

@@ -546,5 +546,5 @@ pub(super) fn use_colony(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 }
 
 fn center(pos: Pos) -> [f64; 3] {
-    [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
+    pos.center()
 }

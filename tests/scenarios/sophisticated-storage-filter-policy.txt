@@ -1,0 +1,57 @@
+# A stale Contents flag must not turn a plain Void filter into a storage lookup.
+mods target/mods/sophisticated-storage.mmc
+start
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 Test passed && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:1}],UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:void_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{filter_by_storage:1b,filter_items:{"0":{id:"minecraft:dirt",count:1}}}}}}]}
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5
+await Teleported alice
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+wait 1
+bot expect slot 39 minecraft:lime_dye 1
+botstart bob
+await 20 \[bot\] joined as bob
+cmd gamemode survival bob
+cmd tp bob 1024.5 100 1023.5
+await Teleported bob
+bot use 1025 100 1025 north
+wait 1
+bot inventory-click 33 left
+wait 1
+bot expect slot 39 minecraft:lime_dye 1
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.1 with minecraft:dirt
+cmd item replace block 1025 101 1025 container.2 with minecraft:emerald
+await-cmd 8 ^Found no elements matching Items\[0\]$ && data get block 1025 101 1025 Items[0]
+await-cmd 5 Test passed && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:emerald",count:2}]
+await-cmd 5 ^Found no elements matching Items.*dirt && data get block 1025 100 1025 Items[{id:"minecraft:dirt"}]
+# Changing the policy updates the other viewer and persists the selected list.
+bot inventory-click 39 left
+wait 1
+bot expect slot 39 minecraft:red_dye 1
+botselect alice
+bot expect slot 39 minecraft:red_dye 1
+bot inventory-close
+bot quit
+botselect bob
+bot inventory-close
+bot quit
+stop
+
+start
+await-cmd 30 Test passed && execute if loaded 1025 100 1025
+cmd item replace block 1025 101 1025 container.1 with minecraft:dirt
+cmd item replace block 1025 101 1025 container.2 with minecraft:emerald
+await-cmd 8 ^Found no elements matching Items\[0\]$ && data get block 1025 101 1025 Items[0]
+await-cmd 5 Test passed && execute if data block 1025 100 1025 {Items:[{Slot:0b,id:"minecraft:emerald",count:2},{Slot:1b,id:"minecraft:dirt",count:1}]}
+reject (?i)panicked|failed to register
+stop

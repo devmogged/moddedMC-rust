@@ -92,6 +92,7 @@ mod trade_compost;
 mod visibility_tags;
 mod world_lifecycle;
 mod world_mesh;
+mod world_mods;
 mod world_points;
 mod worldgen_biomes;
 mod worldgen_block_entities;
@@ -99,13 +100,14 @@ mod worldgen_configured_features;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
+mod worldgen_piece_chests;
 mod worldgen_procedural_structures;
 mod worldgen_structure_replacements;
 
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        Arc, LazyLock, Mutex, MutexGuard, Once, PoisonError, RwLock, RwLockReadGuard,
+        Arc, LazyLock, Mutex, MutexGuard, Once, OnceLock, PoisonError, RwLock, RwLockReadGuard,
         RwLockWriteGuard, Weak,
         atomic::{AtomicBool, Ordering},
     },
@@ -265,6 +267,7 @@ pub struct Staging<'a> {
     worldgen_biome_selectors: Vec<pumpkin_world::generation::native_biomes::Selector>,
     worldgen_surface_rules: Vec<pumpkin_world::generation::native_biomes::SurfaceRule>,
     procedural_structures: pumpkin_world::generation::structure::native::Registry,
+    piece_chests: Vec<worldgen_piece_chests::PieceChest>,
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
@@ -307,6 +310,7 @@ struct Host {
 
 static HOST: LazyLock<Host> = LazyLock::new(Host::default);
 static HAS_MODS: AtomicBool = AtomicBool::new(false);
+static LOADED_MODS: OnceLock<HashSet<String>> = OnceLock::new();
 
 // A panic elsewhere must not take the content host down with it.
 fn lock<T: ?Sized>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -324,7 +328,7 @@ pub fn load_mods() {
     static LOAD: Once = Once::new();
     LOAD.call_once(|| {
         let started = Instant::now();
-        let count = native::load_all(std::path::Path::new("mods"), |module, provider, package| {
+        let loaded = native::load_all(std::path::Path::new("mods"), |module, provider, package| {
             let eager = module.pre_world || provider;
             let index = {
                 let mut mods = lock(&HOST.mods);
@@ -344,6 +348,8 @@ pub fn load_mods() {
         worldgen_configured_features::install();
         worldgen_biomes::install();
         worldgen_procedural_structures::install();
+        let count = loaded.len();
+        let _ = LOADED_MODS.set(loaded);
         if count != 0 {
             HAS_MODS.store(true, Ordering::Relaxed);
             tracing::info!("moddedmc: loaded {count} mods in {:?}", started.elapsed());
@@ -365,6 +371,10 @@ pub fn attach(server: &Arc<Server>) {
     let _ = pumpkin_core::world::install_player_break_hook(
         content::has_player_break_output,
         content::player_break_output,
+    );
+    let _ = pumpkin_core::world::install_non_player_break_hook(
+        content::has_non_player_break_output,
+        content::non_player_break_output,
     );
     let _ = pumpkin_core::world::install_protected_cell_hook(
         content::protected_cell,
@@ -846,6 +856,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         worldgen_biome_selectors,
         worldgen_surface_rules,
         procedural_structures,
+        piece_chests,
         structure_replacements,
         loot_pools,
         loot_tables,
@@ -922,6 +933,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             worldgen_biome_selectors: Vec::new(),
             worldgen_surface_rules: Vec::new(),
             procedural_structures: pumpkin_world::generation::structure::native::Registry::new(),
+            piece_chests: Vec::new(),
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
@@ -994,6 +1006,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.worldgen_biome_selectors,
             staging.worldgen_surface_rules,
             staging.procedural_structures,
+            staging.piece_chests,
             staging.structure_replacements,
             staging.loot_pools,
             staging.loot_tables,
@@ -1094,6 +1107,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     worldgen_configured_features::commit(configured_features);
     worldgen_biomes::commit(worldgen_biome_selectors, worldgen_surface_rules);
     worldgen_procedural_structures::commit(procedural_structures);
+    worldgen_piece_chests::commit(piece_chests);
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);

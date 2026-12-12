@@ -295,13 +295,9 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     state.merge_cooldown = state.merge_cooldown.saturating_sub(1);
     let age = u32::try_from(mob.age().unwrap_or(0)).unwrap_or(0);
     state.visual_ticks = age;
-    if age <= 1
-        || age.is_multiple_of(4)
-        || state.attack_ticks > 0
-        || state.merge_progress < MERGE_DURATION
-    {
-        publish_visual(world, mob, mobs, &mut state);
-    }
+    // The heads bob with the tick count and turn with the body, and the parts carry no
+    // interpolation, so a skipped tick shows as a stutter.
+    publish_visual(world, mob, mobs, &mut state);
     let saved_ticks = original.visual_ticks;
     state.visual_ticks = saved_ticks;
     if state != original {
@@ -824,8 +820,7 @@ fn split(world: World<'_>, parent: Entity<'_>, state: &State) -> bool {
 }
 
 fn block_pos(position: [f64; 3]) -> Pos {
-    let [x, y, z] = position.map(|value| value.floor() as i32);
-    Pos { x, y, z }
+    Pos::from_coords(position)
 }
 
 fn len_squared(vector: [f64; 3]) -> f64 {

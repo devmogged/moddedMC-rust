@@ -1,4 +1,18 @@
 {
+  "nuclear_siren_sonar": {
+    "lifetime": 8,
+    "start_size": 0.4,
+    "end_size": 0.8,
+    "fade_out_fraction": 0.5,
+    "wave": {
+      "acceleration": 0.055,
+      "acceleration_decay": 0.1,
+      "drag_growth": 0.65,
+      "collide_after": 3,
+      "fade_color": 60928,
+      "color_rate": 0.1
+    }
+  },
   "hazmat_breathe": {
     "lifetime": 30,
     "start_size": 0.1,

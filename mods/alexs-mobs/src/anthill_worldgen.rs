@@ -150,11 +150,7 @@ fn generate(region: &mut Region<'_>, placement: Placement) {
 }
 
 fn offset(pos: Pos, x: i32, y: i32, z: i32) -> Pos {
-    Pos {
-        x: pos.x + x,
-        y: pos.y + y,
-        z: pos.z + z,
-    }
+    pos.offset(x, y, z)
 }
 
 fn place(region: &mut Region<'_>, pos: Pos, state: u32) {

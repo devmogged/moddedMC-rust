@@ -76,6 +76,7 @@ pub struct Transaction {
     world: WorldRef,
     owner: &'static str,
     pub committed: bool,
+    return_slot: Option<usize>,
     before_slots: Option<Vec<Option<bytes::Bytes>>>,
     checkpoint: Option<Pending>,
     checkpoint_required: bool,
@@ -205,11 +206,25 @@ impl Transaction {
             world,
             owner,
             committed: false,
+            return_slot: None,
             before_slots: None,
             checkpoint: None,
             checkpoint_required: false,
             checkpoint_committed: false,
         }
+    }
+
+    pub const fn with_return_slot(mut self, slot: Option<usize>) -> Self {
+        self.return_slot = slot;
+        self
+    }
+
+    pub unsafe extern "C" fn return_slot(transaction: *mut c_void) -> i32 {
+        // SAFETY: callers borrow the same live transaction as before_slots.
+        unsafe { transaction.cast::<Self>().as_ref() }
+            .and_then(|change| change.return_slot)
+            .and_then(|slot| i32::try_from(slot).ok())
+            .unwrap_or(-1)
     }
 
     pub fn with_before_slots(mut self, before_slots: Vec<Option<bytes::Bytes>>) -> Self {

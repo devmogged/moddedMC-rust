@@ -1,5 +1,5 @@
 # Real client links an internal reciprocal pair, captures it, and observes
-# the restored wire after a bearing turns it through one quarter revolution.
+# both connector models while mounted, and the restored wire after a quarter turn.
 seed 67
 area -8 145 -8 8 158 8
 properties gamemode=creative
@@ -20,22 +20,26 @@ cmd setblock 1 152 0 createaddition:connector[facing=west,mode=none,variant=defa
 cmd setblock 0 152 -1 createaddition:large_connector[facing=south,mode=none,variant=default,rotation=none]
 client join
 client wait_resource_pack
-client camera {"pos":[3.5,150,-3.5],"yaw":45,"pitch":-8}
+client camera {"pos":[2.5,150,-2.5],"yaw":45,"pitch":-8}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with createaddition:copper_spool
 client hotbar_select {"slot":0}
-client look_at {"pos":[1.5,152.5,0.5]}
+client look_at {"pos":[1.15625,152.5,0.5]}
 client-step 8 use {"ticks":1}
-client look_at {"pos":[0.5,152.5,-0.5]}
+client look_at {"pos":[0.5,152.5,-0.21875]}
 client-step 8 use {"ticks":1}
 cmd createaddition_wire 1 152 0
 expect nodes=1 healthy=true
 client-step 20 wait_ticks {"ticks":20}
+client camera {"pos":[3.5,150,-3.5],"yaw":45,"pitch":-8}
 client screenshot {"name":"wire-contraption-before","hide_hud":true}
 cmd kinetics 0 150 0 5
-tick 45
+tick 30
 cmd execute if block 1 152 0 minecraft:air if block 0 152 -1 minecraft:air
 expect Test passed
+client assert_item_displays {"pos":[0,152,0],"display_radius":4,"model":"createaddition:moddedmc/display/connector/16","count":1,"pose":true}
+client assert_item_displays {"pos":[0,152,0],"display_radius":4,"model":"createaddition:moddedmc/display/large_connector/8","count":1,"pose":true}
+client-step 15 assert_item_display_interpolation {"models":["createaddition:moddedmc/display/connector/16","createaddition:moddedmc/display/large_connector/8"],"ticks":15}
 client screenshot {"name":"wire-contraption-mounted","hide_hud":true}
 cmd kinetics 0 150 0 0
 tick 20
@@ -46,6 +50,8 @@ expect nodes=1 healthy=true
 cmd createaddition_wire -1 152 0
 expect nodes=1 healthy=true
 client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,152,0],"display_radius":4,"model":"createaddition:moddedmc/display/connector/16","count":0}
+client assert_item_displays {"pos":[0,152,0],"display_radius":4,"model":"createaddition:moddedmc/display/large_connector/8","count":0}
 client screenshot {"name":"wire-contraption-settled","hide_hud":true}
 client disconnect
 restart

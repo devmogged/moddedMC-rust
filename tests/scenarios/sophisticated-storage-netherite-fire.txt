@@ -1,0 +1,42 @@
+# Dropped storage uses the item damage tag, independent of the placed block's blast resistance.
+mods target\mods\sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 200 1025
+cmd fill 1025 199 1025 1031 200 1031 minecraft:stone
+cmd fill 1026 200 1026 1030 200 1030 minecraft:lava
+await 10 Successfully filled 25 block
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:netherite_chest",count:3,components:{"minecraft:custom_data":{Probe:1}}},Tags:["protected"],PickupDelay:32767s}
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:netherite_barrel",count:3,components:{"minecraft:custom_data":{Probe:2}}},Tags:["protected"],PickupDelay:32767s}
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:limited_netherite_barrel_1",count:3,components:{"minecraft:custom_data":{Probe:3}}},Tags:["protected"],PickupDelay:32767s}
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:limited_netherite_barrel_2",count:3,components:{"minecraft:custom_data":{Probe:4}}},Tags:["protected"],PickupDelay:32767s}
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:limited_netherite_barrel_3",count:3,components:{"minecraft:custom_data":{Probe:5}}},Tags:["protected"],PickupDelay:32767s}
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:limited_netherite_barrel_4",count:3,components:{"minecraft:custom_data":{Probe:6}}},Tags:["protected"],PickupDelay:32767s}
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:netherite_shulker_box",count:1,components:{"minecraft:custom_data":{Probe:7}}},Tags:["protected"],PickupDelay:32767s}
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:netherite_tank",count:3,components:{"minecraft:custom_data":{Probe:8}}},Tags:["protected"],PickupDelay:32767s}
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:diamond_chest",count:3,components:{"minecraft:custom_data":{Probe:9}}},Tags:["control"],PickupDelay:32767s}
+cmd summon minecraft:item 1028.5 201 1028.5 {Item:{id:"sophisticatedstorage:diamond_tank",count:3,components:{"minecraft:custom_data":{Probe:10}}},Tags:["control"],PickupDelay:32767s}
+cmd execute if entity @e[tag=control]
+await 5 ^Test passed[.] Count: 2$
+cmd tick unfreeze
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=control]
+wait 2
+cmd execute if entity @e[tag=protected]
+await 5 ^Test passed[.] Count: 8$
+cmd save-all flush
+await 30 Saved the game
+stop
+start
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed[.] Count: 8$ && execute if entity @e[tag=protected]
+wait 2
+cmd execute if entity @e[tag=protected]
+await 5 ^Test passed[.] Count: 8$
+await-cmd 5 following entity data: 8$ && data get entity @e[tag=protected,nbt={Item:{id:"sophisticatedstorage:netherite_tank",count:3}},limit=1] Item.components."minecraft:custom_data".Probe
+# Fire resistance must not make an item invulnerable to other damage.
+cmd damage @e[tag=protected,limit=1] 10 minecraft:generic
+await-cmd 5 ^Test passed[.] Count: 7$ && execute if entity @e[tag=protected]
+stop

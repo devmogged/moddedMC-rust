@@ -62,6 +62,34 @@ bot inventory-click 4 shift-left
 await-cmd 8 Found 1 matching item && clear engineer alexscaves:waste_drum 0
 await-cmd 8 Found no elements matching && data get block 1039 105 1026 Items[{Slot:4b}].id
 bot inventory-close
+bot quit
+# The siren tracks a critical core independently of its redstone block state.
+cmd setblock 1036 105 1026 alexscaves:nuclear_siren[powered=false,waterlogged=false]
+cmd setblock 1036 105 1027 minecraft:comparator[facing=north]
+cmd setblock 1036 105 1028 minecraft:redstone_wire
+cmd data merge block 1039 105 1026 {Waste:599}
+wait 2
+await-cmd 8 Test passed && execute if block 1036 105 1028 minecraft:redstone_wire[power=0]
+cmd data merge block 1039 105 1026 {Waste:600}
+await-cmd 8 Test passed && execute if block 1036 105 1026 alexscaves:nuclear_siren[powered=false] if block 1036 105 1028 minecraft:redstone_wire[power=15]
+await-cmd 8 following block data: 1039$ && data get block 1036 105 1026 NearestFurnaceX
+stop
+
+start
+await-cmd 30 Test passed && execute if block 1036 105 1028 minecraft:redstone_wire[power=15]
+await-cmd 8 following block data: 1026$ && data get block 1036 105 1026 NearestFurnaceZ
+cmd setblock 1035 105 1026 minecraft:redstone_block
+await-cmd 8 Test passed && execute if block 1036 105 1026 alexscaves:nuclear_siren[powered=true]
+cmd data merge block 1039 105 1026 {Waste:599}
+await-cmd 8 Found no elements matching && data get block 1036 105 1026 NearestFurnaceX
+await-cmd 8 Test passed && execute if block 1036 105 1028 minecraft:redstone_wire[power=15]
+cmd setblock 1035 105 1026 minecraft:air
+await-cmd 8 Test passed && execute if block 1036 105 1028 minecraft:redstone_wire[power=0]
+cmd data merge block 1039 105 1026 {Waste:600}
+await-cmd 8 Test passed && execute if block 1036 105 1028 minecraft:redstone_wire[power=15]
+botstart engineer
+await 25 \[bot\] joined as engineer
+bot physics manual
 cmd tp engineer 1040.5 105 1029.5
 await 15 \[bot\] teleported to .*1040\.5.*1029\.5
 bot look 180 0
@@ -71,6 +99,7 @@ bot dig start 1040 105 1027 south
 wait 6
 bot dig finish
 await-cmd 15 Test passed && execute if block 1039 105 1026 minecraft:air if block 1040 106 1027 minecraft:air
+await-cmd 8 Test passed && execute if block 1036 105 1028 minecraft:redstone_wire[power=0]
 bot quit
 reject (?i)panicked|failed to register
 stop

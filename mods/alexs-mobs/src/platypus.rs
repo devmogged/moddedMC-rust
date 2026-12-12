@@ -92,14 +92,10 @@ fn tag(registry: &str, tag: &str, id: &str) -> bool {
     tags::require().is_ok_and(|t| t.contains(registry, tag, id))
 }
 fn pos(v: [f64; 3]) -> Pos {
-    Pos {
-        x: v[0].floor() as i32,
-        y: v[1].floor() as i32,
-        z: v[2].floor() as i32,
-    }
+    Pos::from_coords(v)
 }
 fn center(p: Pos) -> [f64; 3] {
-    [p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5]
+    p.center()
 }
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
@@ -127,10 +123,7 @@ fn air(world: World<'_>, p: Pos) -> bool {
     })
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    matches!(
-        world.fluid_id(p).as_deref(),
-        Some("minecraft:water" | "minecraft:flowing_water")
-    )
+    world.is_water(p)
 }
 fn habitat(world: World<'_>, p: Pos) -> bool {
     let below = Pos { y: p.y - 1, ..p };

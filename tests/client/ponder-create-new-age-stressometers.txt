@@ -1,0 +1,103 @@
+# New Age 1.2.0 stressometer models and needle movement in the released tutorials.
+seed 12345
+area -4 96 -4 4 104 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd fill -4 99 -4 4 99 4 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,100,0.5],"yaw":0,"pitch":0}
+
+cmd item replace entity TestClient hotbar.0 with create_new_age:advanced_motor_extension
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":80,"timeout_ms":120000}
+client assert_ponder_parts {"scene":"create_new_age:motor_extension","min_tick":80,"max_tick":94,"contains_parts":[{"block":[1,1,2],"name":"head_north","model":"create:moddedmc/parts/kinetic_gauge/stress"},{"block":[1,1,2],"name":"needle_north","model":"create:moddedmc/parts/kinetic_gauge/dial","ranges":{"progress":[0.99,1]}},{"block":[1,1,2],"name":"head_south","model":"create:moddedmc/parts/kinetic_gauge/stress"},{"block":[1,1,2],"name":"needle_south","model":"create:moddedmc/parts/kinetic_gauge/dial","ranges":{"progress":[0.99,1]}}],"timeout_ms":30000}
+client wait_ticks {"ticks":172,"timeout_ms":120000}
+client assert_ponder_parts {"scene":"create_new_age:motor_extension","min_tick":259,"max_tick":267,"contains_parts":[{"block":[1,1,2],"name":"head_north","model":"create:moddedmc/parts/kinetic_gauge/stress"},{"block":[1,1,2],"name":"needle_north","model":"create:moddedmc/parts/kinetic_gauge/dial","ranges":{"progress":[0.57,0.82]}},{"block":[1,1,2],"name":"head_south","model":"create:moddedmc/parts/kinetic_gauge/stress"},{"block":[1,1,2],"name":"needle_south","model":"create:moddedmc/parts/kinetic_gauge/dial","ranges":{"progress":[0.57,0.82]}}],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:motor_extension","min_tick":290,"max_tick":307,"contains_parts":[{"block":[1,1,2],"name":"head_north","model":"create:moddedmc/parts/kinetic_gauge/stress"},{"block":[1,1,2],"name":"needle_north","model":"create:moddedmc/parts/kinetic_gauge/dial","ranges":{"progress":[0.499,0.507]}},{"block":[1,1,2],"name":"head_south","model":"create:moddedmc/parts/kinetic_gauge/stress"},{"block":[1,1,2],"name":"needle_south","model":"create:moddedmc/parts/kinetic_gauge/dial","ranges":{"progress":[0.499,0.507]}}],"timeout_ms":30000}
+client screenshot {"name":"ponder-cna-extension-stressometer","wait_chunks":false}
+client screen_key {"key":"escape"}
+client close_screen
+
+cmd item replace entity TestClient hotbar.0 with create_new_age:generator_coil
+client wait_ticks {"ticks":10}
+client open_screen {"screen":"inventory"}
+client read_screen {"tooltip_slot":36}
+client screen_move {"dx":-72,"dy":67}
+client key_press {"mapping":"key.forward","phase":"hold","ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client read_screen {"tooltip_slot":36}
+client wait_ticks {"ticks":1}
+client key_press {"mapping":"key.forward","phase":"release","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.ponder.PonderScreen"}
+client screen_key {"key":"key.keyboard.r"}
+client wait_ticks {"ticks":745,"timeout_ms":120000}
+client assert_ponder_parts {"scene":"create_new_age:generation","min_tick":751,"max_tick":781,"contains_parts":[{"block":[4,3,8],"name":"head_east","model":"create:moddedmc/parts/kinetic_gauge/stress"},{"block":[4,3,8],"name":"needle_east","model":"create:moddedmc/parts/kinetic_gauge/dial","ranges":{"progress":[0.2,0.25]}}],"timeout_ms":30000}
+client wait_ticks {"ticks":174,"timeout_ms":120000}
+client assert_ponder_parts {"scene":"create_new_age:generation","min_tick":952,"max_tick":970,"contains_parts":[{"block":[4,3,8],"name":"head_east","model":"create:moddedmc/parts/kinetic_gauge/stress"},{"block":[4,3,8],"name":"needle_east","model":"create:moddedmc/parts/kinetic_gauge/dial","ranges":{"progress":[0.44,0.5]}}],"timeout_ms":30000}
+client assert_ponder_parts {"scene":"create_new_age:generation","min_tick":1004,"max_tick":1030,"contains_parts":[{"block":[4,3,8],"name":"head_east","model":"create:moddedmc/parts/kinetic_gauge/stress"},{"block":[4,3,8],"name":"needle_east","model":"create:moddedmc/parts/kinetic_gauge/dial","ranges":{"progress":[0.96,1]}}],"timeout_ms":30000}
+client screenshot {"name":"ponder-cna-generation-stressometer","wait_chunks":false}
+client assert_no_render_errors
+stop

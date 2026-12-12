@@ -13,7 +13,7 @@ cmd setblock 2708 105 2710 minecraft:chest[facing=north]{LootTable:"minecraft:ch
 cmd gamemode survival tester
 wait 0.5
 bot use 2708 105 2710 north
-await-cmd 10 block data: 1$ && data get block 2708 105 2710 Items[{id:"minecraft:diamond_spear"}].count
+await-cmd 10 minecraft:smite: 3 && data get block 2708 105 2710 Items[{id:"minecraft:diamond_spear"}].components
 await-cmd 10 Found no elements matching && data get block 2708 105 2710 Items[{id:"quark:music_disc_endermosh"}].count
 bot inventory-close
 reject (?i)panicked|trapped|failed to register|invalid endermosh|cannot read endermosh|\[bot\] error
