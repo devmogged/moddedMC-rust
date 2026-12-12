@@ -4,7 +4,9 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos,
     abi::UNLOADED_STATE,
     content::{Content, World, WorldExtension},
+    equipment::{self, HandWear},
     interaction::PreUseRay,
+    resources::{self, Resources},
     stacks::{self, ItemStacks, StacksExtension},
     tags::{self, Tags},
 };
@@ -12,39 +14,28 @@ use moddedmc_api::{
 use crate::CONTENT;
 
 // SimpleHarvestModule's default rules. Cocoa retains its attachment face.
-const RELEASE_CROPS: [(&str, &str); 9] = [
-    ("minecraft:wheat[age=7]", "minecraft:wheat[age=0]"),
-    ("minecraft:carrots[age=7]", "minecraft:carrots[age=0]"),
-    ("minecraft:potatoes[age=7]", "minecraft:potatoes[age=0]"),
-    ("minecraft:beetroots[age=3]", "minecraft:beetroots[age=0]"),
-    (
-        "minecraft:nether_wart[age=3]",
-        "minecraft:nether_wart[age=0]",
-    ),
-    (
-        "minecraft:cocoa[age=2,facing=north]",
-        "minecraft:cocoa[age=0,facing=north]",
-    ),
-    (
-        "minecraft:cocoa[age=2,facing=south]",
-        "minecraft:cocoa[age=0,facing=south]",
-    ),
-    (
-        "minecraft:cocoa[age=2,facing=east]",
-        "minecraft:cocoa[age=0,facing=east]",
-    ),
-    (
-        "minecraft:cocoa[age=2,facing=west]",
-        "minecraft:cocoa[age=0,facing=west]",
-    ),
+const RELEASE_CROPS: [&str; 9] = [
+    "minecraft:wheat[age=7]",
+    "minecraft:carrots[age=7]",
+    "minecraft:potatoes[age=7]",
+    "minecraft:beetroots[age=3]",
+    "minecraft:nether_wart[age=3]",
+    "minecraft:cocoa[age=2,facing=north],minecraft:cocoa[age=0,facing=north]",
+    "minecraft:cocoa[age=2,facing=south],minecraft:cocoa[age=0,facing=south]",
+    "minecraft:cocoa[age=2,facing=east],minecraft:cocoa[age=0,facing=east]",
+    "minecraft:cocoa[age=2,facing=west],minecraft:cocoa[age=0,facing=west]",
 ];
 
 struct Crop {
-    block: &'static str,
+    block: String,
     replant: u32,
 }
 
 struct Config {
+    enabled: bool,
+    costs_durability: bool,
+    search: bool,
+    blocks: Option<Vec<String>>,
     empty_hand_harvest: bool,
     regular_hoe_radius: i32,
     high_tier_hoe_radius: i32,
@@ -53,6 +44,10 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            enabled: true,
+            costs_durability: false,
+            search: true,
+            blocks: None,
             empty_hand_harvest: true,
             regular_hoe_radius: 2,
             high_tier_hoe_radius: 3,
@@ -70,6 +65,12 @@ impl Config {
                 (1..=5).contains(&value).then_some(value)
             };
             match key.as_str() {
+                "enabled" => result.enabled = value.as_bool()?,
+                "harvestingCostsDurability" => result.costs_durability = value.as_bool()?,
+                "doHarvestingSearch" => result.search = value.as_bool()?,
+                "harvestableBlocks" => {
+                    result.blocks = Some(serde_json::from_value(value.clone()).ok()?);
+                }
                 "emptyHandHarvest" => result.empty_hand_harvest = value.as_bool()?,
                 "regularHoeRadius" => result.regular_hoe_radius = radius()?,
                 "highTierHoeRadius" => result.high_tier_hoe_radius = radius()?,
@@ -100,6 +101,8 @@ struct Api {
     config: Config,
     stacks: ItemStacks,
     tags: Tags,
+    wear: HandWear,
+    resources: Resources,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
@@ -111,10 +114,71 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     stacks.require_extension(StacksExtension::Match)?;
     let _ = API.set(Api {
         config: Config::load(),
+        wear: equipment::require_hand_wear()?,
+        resources: resources::require()?,
         stacks,
         tags: tags::require()?,
     });
     Ok(())
+}
+
+fn split_rule(rule: &str) -> (&str, Option<&str>) {
+    let mut properties = false;
+    for (index, byte) in rule.bytes().enumerate() {
+        match byte {
+            b'[' => properties = true,
+            b']' => properties = false,
+            b',' if !properties => return (&rule[..index], Some(&rule[index + 1..])),
+            _ => {}
+        }
+    }
+    (rule, None)
+}
+
+fn crop_rules(content: Content, api: &Api) -> HashMap<u32, Crop> {
+    let mut crops = HashMap::<u32, Crop>::new();
+    let mut register = |rule: &str| {
+        let (mature, reset) = split_rule(rule);
+        let block = mature.split('[').next().unwrap_or_default();
+        let (Some(state), Some(replant)) =
+            (content.state(mature), content.state(reset.unwrap_or(block)))
+        else {
+            return;
+        };
+        crops.insert(
+            state,
+            Crop {
+                block: block.to_owned(),
+                replant,
+            },
+        );
+    };
+    // Ported CropBlock subclasses declare their mature states. The general
+    // crops tag includes bushes and budding tomatoes that Quark skips.
+    if api.config.search {
+        for id in api.resources.list("moddedmc/crops").unwrap_or_default() {
+            let Some(bytes) = api.resources.read(&id) else {
+                continue;
+            };
+            let Ok(entries) = serde_json::from_slice::<Vec<String>>(&bytes) else {
+                moddedmc_api::error(&format!("quark: invalid crop definitions in {id}"));
+                continue;
+            };
+            for rule in entries {
+                register(&rule);
+            }
+        }
+    }
+    if let Some(rules) = &api.config.blocks {
+        for rule in rules {
+            register(rule);
+        }
+    } else {
+        for rule in RELEASE_CROPS {
+            register(rule);
+        }
+    }
+    crops
 }
 
 pub fn click(ray: &PreUseRay<'_>) -> bool {
@@ -122,21 +186,10 @@ pub fn click(ray: &PreUseRay<'_>) -> bool {
     else {
         return false;
     };
-    let crops = CROPS.get_or_init(|| {
-        RELEASE_CROPS
-            .into_iter()
-            .filter_map(|(mature, reset)| {
-                let state = content.state(mature)?;
-                Some((
-                    state,
-                    Crop {
-                        block: mature.split_once('[')?.0,
-                        replant: content.state(reset)?,
-                    },
-                ))
-            })
-            .collect()
-    });
+    if !api.config.enabled {
+        return false;
+    }
+    let crops = CROPS.get_or_init(|| crop_rules(*content, api));
 
     let is_hoe = api.stacks.in_tag(ray.stack_nbt, "minecraft:hoes") == Some(true);
     if !api.config.empty_hand_harvest && !is_hoe {
@@ -172,6 +225,9 @@ pub fn click(ray: &PreUseRay<'_>) -> bool {
             }
         }
     }
+    if harvested && is_hoe && api.config.costs_durability {
+        api.wear.damage(ray.player, ray.main_hand, ray.stack_nbt, 1);
+    }
     harvested
 }
 
@@ -190,7 +246,7 @@ fn crop_at<'a>(
         return None;
     }
     let crop = crops.get(&state[0])?;
-    (!tags.contains("block", "quark:simple_harvest_blacklisted", crop.block))
+    (!tags.contains("block", "quark:simple_harvest_blacklisted", &crop.block))
         .then_some((state[0], crop))
 }
 

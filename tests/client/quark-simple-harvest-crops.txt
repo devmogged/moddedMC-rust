@@ -1,0 +1,35 @@
+# Farmer's Delight 1.3.4 crops and Quark 4.1-490 Simple Harvest.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -8 149 -8 8 157 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd fill -1 148 3 1 148 3 minecraft:farmland[moisture=7]
+cmd setblock -1 149 3 farmersdelight:cabbages[age=7]
+cmd setblock 0 149 3 farmersdelight:onions[age=7]
+cmd setblock 1 149 3 farmersdelight:tomatoes[age=3,ropelogged=false]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,0.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_hoe
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.5,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,149,3]}}
+client assert_model {"pos":[0,149,3],"expected":"farmersdelight:block/onions_stage3"}
+client assert_model {"pos":[-1,149,3],"expected":"farmersdelight:block/cabbages_stage7"}
+client assert_model {"pos":[1,149,3],"expected":"farmersdelight:block/tomatoes_stage3"}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 149 3 farmersdelight:onions[age=0] if block -1 149 3 farmersdelight:cabbages[age=0] if block 1 149 3 farmersdelight:tomatoes[age=0,ropelogged=false]
+expect Test passed
+client assert_model {"pos":[0,149,3],"expected":"farmersdelight:block/onions_stage0"}
+client assert_model {"pos":[-1,149,3],"expected":"farmersdelight:block/cabbages_stage0"}
+client assert_model {"pos":[1,149,3],"expected":"farmersdelight:block/tomatoes_stage0"}
+client assert_no_render_errors
+stop

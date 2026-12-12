@@ -150,6 +150,8 @@ fn states() -> Option<&'static States> {
 
 pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_state_shapes()?;
+    content.require_block_entityless()?;
+    content.require_block_itemless()?;
     content.require_random_tick()?;
     content.require_extension(WorldExtension::RawBrightness)?;
     content.require_extension(WorldExtension::DescribeState)?;
@@ -219,41 +221,52 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             None,
         )?;
-        if matches!(kind, CABBAGE | RICE | PANICLES | BUDDING | TOMATO | HANGING) {
-            // The original crops have no collision but do have selection geometry.
-            // Explicit empty collision also keeps their client carriers transparent
-            // when a live block update causes skylight to be recalculated.
-            for properties in data.variants.keys() {
-                let outline = if matches!(kind, TOMATO | HANGING) {
-                    TOMATO_OUTLINE
-                } else {
-                    let age = properties
-                        .strip_prefix("age=")
-                        .and_then(|properties| properties.split(',').next())
-                        .and_then(|age| age.parse::<usize>().ok())
-                        .ok_or(RegistrationError::InvalidDefinition)?;
-                    let (inset, height) = match kind {
-                        RICE | PANICLES => RICE_OUTLINE.get(age).copied(),
-                        CABBAGE => [2., 3., 5., 7., 8., 9., 9., 10.]
-                            .get(age)
-                            .map(|height| (0., *height)),
-                        _ => [2., 6., 10., 14., 14.].get(age).map(|height| (0., *height)),
-                    }
+        // Age, rope and support are block state properties. No crop stores a block entity.
+        content.set_block_entityless(registry, NAMES[kind])?;
+        // Rice already has the same block and item ID.
+        if kind != RICE {
+            let planting_item = match kind {
+                ONION => Some("farmersdelight:onion"),
+                CABBAGE => Some("farmersdelight:cabbage_seeds"),
+                BUDDING => Some("farmersdelight:tomato_seeds"),
+                _ => None,
+            };
+            content.set_block_itemless(registry, NAMES[kind], planting_item)?;
+        }
+        // The original crops have no collision but do have selection geometry.
+        // Explicit empty collision also keeps their client carriers transparent
+        // when a live block update causes skylight to be recalculated.
+        for properties in data.variants.keys() {
+            let outline = if matches!(kind, TOMATO | HANGING) {
+                TOMATO_OUTLINE
+            } else {
+                let age = properties
+                    .strip_prefix("age=")
+                    .and_then(|properties| properties.split(',').next())
+                    .and_then(|age| age.parse::<usize>().ok())
                     .ok_or(RegistrationError::InvalidDefinition)?;
-                    let inset = inset / 16.;
-                    CollisionBox {
-                        min: [inset, 0., inset],
-                        max: [1. - inset, height / 16., 1. - inset],
-                    }
-                };
-                content.set_state_shapes(
-                    registry,
-                    &format!("{}[{properties}]", NAMES[kind]),
-                    &[],
-                    &[outline],
-                    None,
-                )?;
-            }
+                let (inset, height) = match kind {
+                    ONION => Some((0., 2. + age as f64)),
+                    RICE | PANICLES => RICE_OUTLINE.get(age).copied(),
+                    CABBAGE => [2., 3., 5., 7., 8., 9., 9., 10.]
+                        .get(age)
+                        .map(|height| (0., *height)),
+                    _ => [2., 6., 10., 14., 14.].get(age).map(|height| (0., *height)),
+                }
+                .ok_or(RegistrationError::InvalidDefinition)?;
+                let inset = inset / 16.;
+                CollisionBox {
+                    min: [inset, 0., inset],
+                    max: [1. - inset, height / 16., 1. - inset],
+                }
+            };
+            content.set_state_shapes(
+                registry,
+                &format!("{}[{properties}]", NAMES[kind]),
+                &[],
+                &[outline],
+                None,
+            )?;
         }
     }
     let ticking: Vec<_> = NAMES.into_iter().chain(crate::soil::TICKING).collect();
