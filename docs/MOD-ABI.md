@@ -4327,6 +4327,12 @@ conductor tag allows the model to apply through one intervening block. The
 stock keeper hat keeps priority beside a Stock Ticker. Create maintains the
 display as burners, supported blocks and loaded chunks change.
 
+An item display can restrict its visibility to a repeating interval by setting
+`moddedmc:display_tick_window` in custom data to an NBT int array
+`[period, start, end]`. The start is inclusive and the end exclusive. The clock
+is shared by all displays in a client session and stops while paused. Invalid
+intervals leave normal visibility unchanged.
+
 Display-only add-ons can ship `assets/<namespace>/moddedmc/display_parts.json`
 without registering a block or item in that namespace. Central Kitchen
 references the chef hat models from the pinned 2.6.2b jar. Provide that jar
