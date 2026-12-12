@@ -808,7 +808,7 @@ pub fn with_fenced_content(
     })
 }
 
-pub(crate) fn with_fenced_destination(
+pub fn with_fenced_destination(
     world: &World,
     gate: &tokio::sync::MutexGuard<'_, ()>,
     native_positions: &[BlockPos],
