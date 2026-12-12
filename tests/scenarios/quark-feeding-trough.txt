@@ -1,0 +1,72 @@
+# Two players, a hopper and a pair of animals share the same nine slots.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-trough/feeding.json quark/feeding-trough.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 157 143 minecraft:air
+botstart alice
+await 15 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 132.5 150 129.5 0 0
+await 10 \[bot\] teleported to
+cmd item replace entity alice hotbar.0 with quark:feeding_trough
+bot place 132 149 132 up
+await-cmd 5 Test passed && execute if block 132 150 132 quark:feeding_trough[full=false]
+cmd item replace entity alice hotbar.0 with minecraft:wheat 4
+bot use 132 150 132 north main 0.5 0.25 0
+wait 0.4
+botstart bob
+await 15 \[bot\] joined as bob
+cmd gamemode survival bob
+cmd tp bob 135.5 150 132.5 90 0
+wait 0.5
+bot use 132 150 132 east main 1 0.25 0.5
+wait 0.4
+botselect alice
+bot inventory-click 36 shift-left
+await-cmd 5 Test passed && execute if block 132 150 132 quark:feeding_trough[full=true]
+await-cmd 5 block data: 4$ && data get block 132 150 132 Items[0].count
+botselect bob
+bot inventory-click 0 shift-left
+await-cmd 5 Found 4 matching item && clear bob minecraft:wheat 0
+await-cmd 5 Test passed && execute if block 132 150 132 quark:feeding_trough[full=false]
+bot inventory-close
+botselect alice
+bot inventory-close
+await-cmd 5 No items were found && clear alice minecraft:wheat 0
+cmd setblock 132 151 132 minecraft:hopper[facing=down]
+cmd item replace block 132 151 132 container.0 with minecraft:iron_ingot
+await-cmd 5 block data: "minecraft:iron_ingot" && data get block 132 150 132 Items[0].id
+cmd item replace block 132 151 132 container.0 with minecraft:wheat 3
+await-cmd 6 block data: 3$ && data get block 132 150 132 Items[1].count
+cmd setblock 132 151 132 minecraft:air
+bot quit
+botselect bob
+bot quit
+stop
+start
+botstart alice
+await 15 \[bot\] joined as alice
+await-cmd 15 Test passed && execute if block 132 150 132 quark:feeding_trough[full=true]
+await-cmd 5 block data: 3$ && data get block 132 150 132 Items[1].count
+# Native temptation brings two cows in from beyond eating range. The iron is untouched.
+cmd fill 129 150 131 138 151 131 minecraft:glass
+cmd fill 129 150 139 138 151 139 minecraft:glass
+cmd fill 129 150 132 129 151 138 minecraft:glass
+cmd fill 138 150 132 138 151 138 minecraft:glass
+cmd summon minecraft:cow 132.5 150 137.5 {Tags:["trough_a"],Age:0}
+cmd summon minecraft:cow 135.5 150 136.5 {Tags:["trough_b"],Age:0}
+await-cmd 18 block data: 1$ && data get block 132 150 132 Items[1].count
+await-cmd 12 Test passed && execute positioned 132 150 132 if entity @e[type=minecraft:cow,tag=!trough_a,tag=!trough_b,distance=..12,limit=1]
+await-cmd 5 block data: "minecraft:iron_ingot" && data get block 132 150 132 Items[0].id
+cmd setblock 132 149 132 minecraft:hopper[facing=down]
+await-cmd 6 block data: "minecraft:iron_ingot" && data get block 132 149 132 Items[0].id
+await-cmd 6 block data: "minecraft:wheat" && data get block 132 149 132 Items[1].id
+await-cmd 5 Test passed && execute if block 132 150 132 quark:feeding_trough[full=false]
+reject (?i)panicked|trapped
+bot quit
+stop

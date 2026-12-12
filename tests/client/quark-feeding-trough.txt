@@ -1,0 +1,48 @@
+# Open, stock, reopen and empty the same trough from a real 26.3 client.
+seed 42
+area -8 145 -8 8 160 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 150 -8 8 159 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:smooth_stone
+cmd setblock 0 150 3 quark:feeding_trough
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:wheat 7
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.25,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,150,3]}}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Feeding Trough"}
+client-step 10 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client-step 10 wait_ticks {"ticks":10}
+cmd data get block 0 150 3 Items[0].count
+expect following block data: 7$
+cmd execute if block 0 150 3 quark:feeding_trough[full=true]
+expect ^Test passed
+client screenshot {"name":"feeding-trough-stocked"}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+client screenshot {"name":"feeding-trough-full","hide_hud":true}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Feeding Trough"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if block 0 150 3 quark:feeding_trough[full=false]
+expect ^Test passed
+cmd clear TestClient minecraft:wheat 0
+expect Found 7 matching item
+client screenshot {"name":"feeding-trough-empty","hide_hud":true}
+client assert_no_render_errors
+stop
