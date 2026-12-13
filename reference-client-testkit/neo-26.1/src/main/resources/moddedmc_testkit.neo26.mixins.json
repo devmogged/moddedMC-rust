@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.moddedmc.testkit.neo26",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["WindowMixin", "MouseHandlerMixin", "SectionCompileMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

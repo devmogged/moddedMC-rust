@@ -423,6 +423,14 @@ public final class Testkit implements FabricClientGameTest {
     private static JsonObject stack(ItemStack s) {
         return Wire.object("item", BuiltInRegistries.ITEM.getKey(s.getItem()).toString(), "count", s.getCount());
     }
+    private static JsonObject itemProperties(ItemStack stack) {
+        var model = stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+        var repair = stack.get(net.minecraft.core.component.DataComponents.REPAIRABLE);
+        var tag = repair == null ? null : repair.items().unwrapKey().map(key -> key.location().toString()).orElse(null);
+        return Wire.object("model", model == null ? null : model.toString(),
+            "name", stack.getHoverName().getString(), "stack_size", stack.getMaxStackSize(),
+            "durability", stack.getMaxDamage(), "repair_tag", tag);
+    }
     private static void namedWidgets(ContainerEventHandler parent, String label, List<AbstractWidget> matches) {
         for (var child : parent.children()) {
             if (child instanceof AbstractWidget widget) {
@@ -473,6 +481,20 @@ public final class Testkit implements FabricClientGameTest {
                 if (!FabricLoader.getInstance().isModLoaded("jei")) throw blocked("PREREQUISITE", "JEI is not loaded");
                 info.add("jei", JeiScreen.read(screen, Wire.string(a, "jei_recipe")));
             }
+            if (a.has("creative_tab")) {
+                if (!(screen instanceof CreativeModeInventoryScreen)) {
+                    throw blocked("PREREQUISITE", "Open the Creative inventory first");
+                }
+                var id = Identifier.parse(Wire.string(a, "creative_tab"));
+                var tab = BuiltInRegistries.CREATIVE_MODE_TAB.getOptional(id)
+                        .orElseThrow(() -> fail("ASSERTION", "Unknown Creative tab " + id));
+                var models = new JsonArray();
+                for (var stack : tab.getDisplayItems()) {
+                    var model = stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+                    models.add(model == null ? null : model.toString());
+                }
+                info.add("creative_tab", Wire.object("count", models.size(), "models", models));
+            }
             if (a.has("button_label")) {
                 String label = Wire.string(a, "button_label");
                 var matches = namedWidgets(screen, label);
@@ -519,9 +541,12 @@ public final class Testkit implements FabricClientGameTest {
                 JsonArray slots = new JsonArray();
                 int tooltipSlot = integer(a, "tooltip_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
                 int barSlot = integer(a, "bar_slot", 0, Math.max(0, menu.slots.size() - 1), -1);
+                boolean properties = a.has("include_item_properties") && a.get("include_item_properties").getAsBoolean();
+                boolean tooltips = bool(a, "include_tooltips", false);
                 for (var slot : menu.slots) {
                     ItemStack value = slot.getItem();
                     JsonObject item = stack(value);
+                    if (properties && !value.isEmpty()) item.add("properties", itemProperties(value));
                     if (a.has("include_damage") && a.get("include_damage").getAsBoolean())
                         item.addProperty("damage", value.getDamageValue());
                     if (barSlot == slot.index) {
@@ -529,7 +554,7 @@ public final class Testkit implements FabricClientGameTest {
                             "width", value.getBarWidth(), "color", value.getBarColor()));
                     }
                     item.addProperty("index", slot.index);
-                    item.add("tooltip", Wire.GSON.toJsonTree(tooltipSlot == slot.index
+                    item.add("tooltip", Wire.GSON.toJsonTree(tooltipSlot == slot.index || (tooltips && !value.isEmpty())
                         ? Screen.getTooltipFromItem(mc, slot.getItem()).stream().map(c -> c.getString()).toList() : null));
                     slots.add(item);
                 }

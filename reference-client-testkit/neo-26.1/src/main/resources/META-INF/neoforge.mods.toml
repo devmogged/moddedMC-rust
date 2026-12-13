@@ -1,0 +1,19 @@
+modLoader="javafml"
+loaderVersion="[11,)"
+license="MIT"
+
+[[mods]]
+modId="moddedmc_testkit"
+version="0.1.0"
+displayName="moddedMC 26.1 reference client testkit"
+description="Harness-only observation and control of the isolated original client."
+
+[[dependencies.moddedmc_testkit]]
+modId="neoforge"
+type="required"
+versionRange="[26.1.2.130,26.1.2.131)"
+ordering="NONE"
+side="CLIENT"
+
+[[mixins]]
+config="moddedmc_testkit.neo26.mixins.json"
