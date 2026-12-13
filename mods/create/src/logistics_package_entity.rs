@@ -112,7 +112,16 @@ fn occupied(world: World<'_>, point: [f64; 3], width: f32, height: f32) -> bool 
     let r = f64::from(width) * 0.5;
     let min = [point[0] - r, point[1], point[2] - r];
     let max = [point[0] + r, point[1] + f64::from(height), point[2] + r];
+    {
+        let visuals = VISUALS.lock().unwrap_or_else(PoisonError::into_inner);
+        if visuals.as_ref().is_none_or(HashMap::is_empty) {
+            return false;
+        }
+    }
     let candidates = entities.entities_in(world, min, max, 0);
+    if candidates.is_empty() {
+        return false;
+    }
     let visuals = VISUALS.lock().unwrap_or_else(PoisonError::into_inner);
     candidates.iter().any(|id| {
         visuals
