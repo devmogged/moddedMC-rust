@@ -212,7 +212,7 @@ impl std::hash::Hash for ModelTintPositionNoise {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Hash)]
 pub struct BlockAssets {
     pub model_tints: BTreeMap<u8, ModelTint>,
     pub id: String,
@@ -221,7 +221,7 @@ pub struct BlockAssets {
     pub states: Vec<StateAssets>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Hash)]
 pub struct ItemAssets {
     pub id: String,
     pub model: String,
@@ -229,7 +229,7 @@ pub struct ItemAssets {
 }
 
 /// A pack declaration, never an authoritative item component.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Hash, serde::Serialize)]
 pub struct ItemGauge {
     pub data_key: String,
     pub capacity: i32,
@@ -240,7 +240,7 @@ pub struct ItemGauge {
     pub wear: Option<ItemWear>,
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Hash, serde::Serialize)]
 pub struct ItemWear {
     pub prefix: String,
     pub offset: u16,
@@ -279,7 +279,7 @@ struct MeasurementTool {
     model_prefix: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Hash)]
 pub struct FluidAssets<'a> {
     pub block: &'a str,
     pub still: &'a str,
@@ -313,7 +313,48 @@ pub struct StateAssets {
     pub glass_render: Option<GlassRender>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+impl std::hash::Hash for StateAssets {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let Self {
+            model,
+            rotating_model,
+            overflow_body,
+            x,
+            y,
+            orientation,
+            bounded,
+            uvlock,
+            straight_stair_display,
+            block_display_carrier,
+            scaffolding,
+            trapdoor,
+            wall,
+            pane,
+            multipart,
+            beacon_color,
+            glass_render,
+        } = self;
+        model.hash(state);
+        rotating_model.hash(state);
+        overflow_body.hash(state);
+        x.hash(state);
+        y.hash(state);
+        orientation.map(f32::to_bits).hash(state);
+        bounded.hash(state);
+        uvlock.hash(state);
+        straight_stair_display.hash(state);
+        block_display_carrier.hash(state);
+        scaffolding.hash(state);
+        trapdoor.hash(state);
+        wall.hash(state);
+        pane.hash(state);
+        multipart.hash(state);
+        beacon_color.hash(state);
+        glass_render.hash(state);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GlassRender {
     Cutout,
     Translucent,

@@ -31,7 +31,7 @@ pub fn has_wall_shape(states: &[RegisteredState]) -> bool {
     })
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Hash)]
 pub struct WallSelector {
     post: bool,
     sides: [&'static str; 4],

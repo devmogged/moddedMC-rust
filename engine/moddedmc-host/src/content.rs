@@ -2137,7 +2137,49 @@ pub fn has_complete_geometry(
     if states.is_empty() || !states.len().is_multiple_of(expected) {
         return false;
     }
-    let mut groups = HashMap::<Vec<(&str, &str)>, HashSet<_>>::new();
+    // Common case (most slabs, stairs, and walls): single geometry group with no extra properties.
+    if states.len() == expected {
+        let mut seen = HashSet::with_capacity(expected);
+        let mut expected_extra: Option<Vec<(&str, &str)>> = None;
+        for state in states {
+            let Some(shape) = shape(state) else {
+                return false;
+            };
+            if shape.iter().any(|property| {
+                state
+                    .properties
+                    .get(property.key_str())
+                    .is_none_or(|value| value != property.value_str())
+            }) {
+                return false;
+            }
+            if state.properties.len() != shape.len() {
+                let extra: Vec<(&str, &str)> = state
+                    .properties
+                    .iter()
+                    .filter(|(key, _)| {
+                        !shape
+                            .iter()
+                            .any(|property| property.key_str() == key.as_str())
+                    })
+                    .map(|(key, value)| (key.as_str(), value.as_str()))
+                    .collect();
+                match &expected_extra {
+                    None => expected_extra = Some(extra),
+                    Some(prev) if prev != &extra => return false,
+                    Some(_) => {}
+                }
+            } else if expected_extra.as_ref().is_some_and(|prev| !prev.is_empty()) {
+                return false;
+            }
+            if !seen.insert(shape) {
+                return false;
+            }
+        }
+        return seen.len() == expected;
+    }
+    let mut groups =
+        HashMap::<Vec<(&str, &str)>, HashSet<_>>::with_capacity(states.len() / expected);
     for state in states {
         let Some(shape) = shape(state) else {
             return false;
@@ -6777,35 +6819,43 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
             "minecraft:hanging_sign" => Some(&Item::SPRUCE_HANGING_SIGN),
             _ => None,
         };
+        let is_connected = connected.contains(&index);
+        let empty_tints = BTreeMap::new();
         let mut states = Vec::with_capacity(block.states.len());
         for (state_index, state) in block.states.iter_mut().enumerate() {
-            let shape_key = state.outline_shape.as_ref().map(|outline| {
-                let bits = |boxes: &[pumpkin_util::math::boundingbox::BoundingBox]| -> Vec<_> {
-                    boxes
-                        .iter()
-                        .map(|b| {
-                            [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
-                        })
-                        .collect()
-                };
-                (bits(&state.shape), bits(outline))
-            });
             let visual = &mut state.visual;
             if has_gate_properties(state.physical.id.to_block()) {
                 visual.uvlock = true;
             }
-            // A display-only state draws the empty model, a state with neither draws a note block.
-            let look = (
-                visual.model.clone(),
-                connected.contains(&index).then(|| block.id.clone()),
-                visual.rotating_model.is_empty(),
-                visual.x.rem_euclid(360),
-                visual.y.rem_euclid(360),
-                visual.beacon_color,
-                block.model_tints.clone(),
-                block.sound_profile.as_ref().map(|_| block.id.clone()),
-                shape_key,
-            );
+            // Build `look` lazily only on paths that consult `assigned` (double slabs and the
+            // fallback carrier pool), avoiding per-state String/BTreeMap/Vec clones on stairs,
+            // walls, panes, doors, trapdoors, glass, ladders, and signs.
+            let make_look = |state: &RegisteredState| {
+                let shape_key = state.outline_shape.as_ref().map(|outline| {
+                    let bits = |boxes: &[pumpkin_util::math::boundingbox::BoundingBox]| -> Vec<_> {
+                        boxes
+                            .iter()
+                            .map(|b| {
+                                [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]
+                                    .map(f64::to_bits)
+                            })
+                            .collect()
+                    };
+                    (bits(&state.shape), bits(outline))
+                });
+                let visual = &state.visual;
+                (
+                    visual.model.clone(),
+                    is_connected.then(|| block.id.clone()),
+                    visual.rotating_model.is_empty(),
+                    visual.x.rem_euclid(360),
+                    visual.y.rem_euclid(360),
+                    visual.beacon_color,
+                    block.model_tints.clone(),
+                    block.sound_profile.as_ref().map(|_| block.id.clone()),
+                    shape_key,
+                )
+            };
             let (carrier, replacement) = if sign_carrier.is_some() {
                 visual.model.clear();
                 (state.physical.id, state.physical.id)
@@ -6864,8 +6914,9 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                 let shared_cube = (props.r#type
                     == pumpkin_data::block_properties::SlabType::Double
                     && !props.waterlogged)
-                    .then(|| assigned.get(&look).copied())
+                    .then(|| assigned.get(&make_look(state)).copied())
                     .flatten();
+                let visual = &mut state.visual;
                 shared_cube.unwrap_or_else(|| {
                     let (carrier, replacement) =
                         slab_carrier.unwrap_or(crate::content_slab::DISPLAY_CARRIER);
@@ -6876,6 +6927,8 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     (props.to_state_id(carrier), props.to_state_id(replacement))
                 })
             } else {
+                let look = make_look(state);
+                let visual = &mut state.visual;
                 match assigned.entry(look) {
                     Entry::Occupied(entry) => *entry.get(),
                     Entry::Vacant(entry) => {
@@ -6934,7 +6987,6 @@ fn block_definitions(blocks: &mut [(usize, Registration)]) -> io::Result<Vec<Blo
                     )));
                 }
             }
-            let empty_tints = BTreeMap::new();
             let carrier_tints = if model_carrier {
                 &block.model_tints
             } else {
