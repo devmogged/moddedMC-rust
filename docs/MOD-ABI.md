@@ -4186,6 +4186,28 @@ replacement empties the slot. It returns false on a stale read or an older provi
 `Table::find_first(world, player, matches)` returns the first worn stack, with its slot
 type and index, that the predicate accepts, like `CuriosApi.findFirstCurio`.
 
+### Curios storage v1
+
+`curios:storage` is a separate optional service for accessories that reference
+another mod's inventory. Its `repr(C)` table contains a byte size, then
+`foreign_clear` and `exchange`. Existing `curios:accessories` consumers are unchanged.
+
+- `foreign_clear` checks the saved worn stacks of all players, including offline
+  players. A nullable UUID excludes one owner whose local inventory the caller
+  checks separately. The synchronous predicate only inspects borrowed stack
+  bytes. A match, an unavailable archive or a callback failure rejects the check.
+- `exchange` borrows a `RawExchange` with a player UUID, slot name, index,
+  exact before and after stack bytes, the caller's saved key and both images of
+  its archive. The provider rechecks the slot and commits both registered
+  archives with `SavedData::compare_transfer`. Both records must already be
+  durable. A stale image changes neither record. The caller must never write
+  its replacement separately or retry with a weaker operation.
+
+All fields and callbacks are borrowed until return. Use
+`services::curios::storage::lookup()` after startup. If an older Curios provider
+offers only accessory reads, do not initialize storage through a separate
+stack write.
+
 ### Create stationary energy v1 routing suffix
 
 The `create:stationary_energy` v1 table retains its original `Table` prefix.
