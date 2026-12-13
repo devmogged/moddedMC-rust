@@ -18,4 +18,12 @@ Prepare resources before packaging a fresh checkout. The packer includes only fi
 
 The default profile supplies 450 original recipe IDs and three native crafting finishers under `epic-knights`. Tin, silver and bronze ingredients require a mod or datapack that supplies the matching conventional tags. Recipe presence alone does not establish that a player can craft the output.
 
-Run the scenarios matching `tests/scenarios/epic-knights-*.txt` and `tests/client/epic-knights-*.txt` against the prepared package. The two release-dependent Python tests require the environment variables above.
+Minecraft 26.3 picks white wool slabs by default for three white wool blocks in a row. In BUJA, use Polymorph to select `magistuarmory:woolen_fabric_from_wool` for four fabric. The release's string recipe also works standalone.
+
+Run `tests/scenarios/*epic-knights*.txt` and `tests/client/epic-knights-*.txt` against the prepared package. Build Polymorph for the wool selection scenario. The optional-metal fixture supplies test-only tag members and never enters the package.
+
+To generate Survival crafting checks for the standalone grid recipes, use the [release importer](../../docs/PORT-IMPORT.md). Keep its generated scenarios local. The white wool case needs the separate Polymorph selection described above.
+
+```powershell
+python -B scripts/port_jar.py $env:EPIC_KNIGHTS_RELEASE_JAR --port mods/epic-knights --select "magistuarmory/recipe/*" --craft cache/epic-survival.txt --partial --json
+```
