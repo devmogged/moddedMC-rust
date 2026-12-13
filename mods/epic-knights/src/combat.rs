@@ -20,12 +20,16 @@ use moddedmc_api::{
 use std::{
     cell::Cell,
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 const CLICK_ACTION: &str = "magistuarmory:lance_click/";
 const CLICK_WINDOW: i64 = 5;
 static LANCE_CLICKS: LazyLock<Mutex<HashMap<i32, LanceClick>>> = LazyLock::new(Mutex::default);
+static HAS_LANCE_CLICKS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 struct LanceClick {
@@ -85,15 +89,20 @@ fn attack_click(world: World<'_>, player: Entity<'_>, _target: Entity<'_>, id: &
             tier: tier.id,
         },
     );
+    HAS_LANCE_CLICKS.store(true, Ordering::Release);
 }
 
 pub fn expire_lance_clicks(world: World<'_>) {
+    if !HAS_LANCE_CLICKS.load(Ordering::Acquire) {
+        return;
+    }
     let mut clicks = LANCE_CLICKS.lock().unwrap();
     if !clicks.is_empty()
         && let (Some(now), Some(dimension)) = (world.game_time(), world.dimension_id())
     {
         clicks.retain(|_, click| click.dimension != dimension || click.scale(now) > 0.0);
     }
+    HAS_LANCE_CLICKS.store(!clicks.is_empty(), Ordering::Release);
 }
 
 fn lance_click_scale(world: World<'_>, player: Entity<'_>, tier: Tier) -> f64 {
@@ -105,10 +114,13 @@ fn lance_click_scale(world: World<'_>, player: Entity<'_>, tier: Tier) -> f64 {
     else {
         return 0.0;
     };
-    LANCE_CLICKS
-        .lock()
-        .unwrap()
-        .remove(&player.id())
+    if !HAS_LANCE_CLICKS.load(Ordering::Acquire) {
+        return 0.0;
+    }
+    let mut clicks = LANCE_CLICKS.lock().unwrap();
+    let click = clicks.remove(&player.id());
+    HAS_LANCE_CLICKS.store(!clicks.is_empty(), Ordering::Release);
+    click
         .filter(|click| {
             click.dimension == dimension && click.vehicle == vehicle && click.tier == tier.id
         })
@@ -336,22 +348,18 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
 }
 
 // LanceItem.java:164-168,218-223 (10.18): raise on impact and while cooling down.
-pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
+pub fn sync_lance(world: World<'_>, player: Entity<'_>, selected: Option<u32>, main: Option<&str>) {
     if crate::config::general().disable_lance {
         return;
     }
-    let Some(slot) = player.player_selected_slot() else {
+    let (Some(slot), Some(item)) = (selected, main) else {
         return;
     };
-    let Some(item) = player.player_inventory_item(slot) else {
-        return;
-    };
-    let Some((weapon, tier)) = weapon_profile(&item).filter(|(w, _)| w.id == "chivalrylance")
-    else {
+    let Some((weapon, tier)) = weapon_profile(item).filter(|(w, _)| w.id == "chivalrylance") else {
         return;
     };
     if !equipment::require().is_ok_and(|api| api.player_stack_cooldown(player, slot, None)) {
-        raise_lance(world, player, slot, &item);
+        raise_lance(world, player, slot, item);
         return;
     }
     let Some(stack) = player
@@ -899,6 +907,7 @@ fn before_hit(
                         tier: tier.id,
                     },
                 );
+                HAS_LANCE_CLICKS.store(true, Ordering::Release);
             }
             bonus = charge_bonus(speed, mount.minimum, weight, weapon.damage(tier));
             if bonus > 0.0 {

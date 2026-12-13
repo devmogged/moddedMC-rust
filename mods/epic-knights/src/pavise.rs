@@ -14,7 +14,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 const UPPER: &str = "magistuarmory:pavise_upper_collision";
@@ -26,6 +29,7 @@ static DISPLAYS: LazyLock<Mutex<HashMap<Cell, i32>>> = LazyLock::new(|| Mutex::n
 // Breaking one half must remove the other. Defer the companion write until
 // the native replacement callback has finished removing the original cell.
 static REMOVALS: LazyLock<Mutex<Vec<(Cell, bool)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+static HAS_REMOVALS: AtomicBool = AtomicBool::new(false);
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let api = content::require()?;
@@ -622,6 +626,7 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .push(((world.id(), event.position), upper));
+    HAS_REMOVALS.store(true, Ordering::Release);
 }
 
 fn will_destroy(event: &PlayerWillDestroy<'_>) {
@@ -635,15 +640,19 @@ fn will_destroy(event: &PlayerWillDestroy<'_>) {
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
-    let removals = {
+    let removals = if !HAS_REMOVALS.load(Ordering::Acquire) {
+        Vec::new()
+    } else {
         let mut pending = REMOVALS.lock().unwrap_or_else(PoisonError::into_inner);
         if pending.is_empty() {
+            HAS_REMOVALS.store(false, Ordering::Release);
             Vec::new()
         } else {
             let (ours, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *pending)
                 .into_iter()
                 .partition(|((id, _), _)| *id == world.id());
             *pending = others;
+            HAS_REMOVALS.store(!pending.is_empty(), Ordering::Release);
             ours
         }
     };
