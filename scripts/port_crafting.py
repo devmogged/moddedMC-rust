@@ -1,8 +1,10 @@
-"""Turn original crafting and stonecutting recipes into Survival bot checks."""
+"""Build server scenarios from release recipes and track every skipped case."""
 
 import json
 import re
 from pathlib import Path
+
+from port_cooking import cooking_steps, station
 
 ID = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+")
 TYPES = {"minecraft:crafting_shaped", "minecraft:crafting_shapeless"}
@@ -67,6 +69,8 @@ def simple_result(value):
 
 
 def stonecut_result(value):
+    if not isinstance(value, dict) or value.get("type") != "minecraft:stonecutting":
+        raise ValueError("choose a stonecutting recipe")
     if "count" in value:
         raise ValueError("ambiguous stonecutting counts")
     return simple_result(value)
@@ -181,9 +185,10 @@ def scenario(args, release, names, conditions):
         "await-cmd 45 ^Test passed$ && execute if loaded 4 152 3",
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
-        "cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"),
-        "cmd gamemode survival crafter",
     ]
+    if not args.cook:
+        lines.append("cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"))
+    lines.append("cmd gamemode survival crafter")
     prior = previous_run(args.retry_failed) if args.retry_failed else None
     cases, skipped, matched = [], [], []
     for name in names:
@@ -200,12 +205,16 @@ def scenario(args, release, names, conditions):
                     raise ValueError("absent from filtered pack")
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
-            if args.stonecut:
-                if not isinstance(value, dict) or value.get("type") != "minecraft:stonecutting":
-                    raise ValueError("choose a stonecutting recipe")
+            if args.stonecut or args.cook:
+                case = {"path": name}
+                if args.cook:
+                    block, ticks = station(value)
+                    case.update(recipe=recipe_id, station=block, ticks=ticks)
+                    output, count = simple_result(value)
+                else:
+                    output, count = stonecut_result(value)
                 source = ingredient(value.get("ingredient"), tags)
-                output, count = stonecut_result(value)
-                case = {"path": name, "input": source, "output": output, "count": count}
+                case.update(input=source, output=output, count=count)
                 if source in aliases:
                     used.add(source)
                     case.update(original_input=source, input=aliases[source])
@@ -267,5 +276,7 @@ def scenario(args, release, names, conditions):
         raise ValueError(f"unused input aliases: {', '.join(sorted(unused))}")
     if args.stonecut:
         lines.extend(cutting_steps(cases))
+    if args.cook:
+        lines.extend(cooking_steps(cases))
     lines.extend(["bot quit", "stop"])
     return "\n".join(lines) + "\n", cases, skipped, matched
