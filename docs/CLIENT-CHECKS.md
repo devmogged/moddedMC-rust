@@ -2003,8 +2003,8 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 ## Quark Wraith and Soul Bead (issue #2092)
 
 - **[auto]** The [Java 26.3 scenario](../tests/client/quark-wraith.txt) passed 24 steps. It checked the Wraith's translucent body and arms, absent shadow, hitbox, mycelium particles and the bead's dust and falling dust.
-- **[auto]** [Combat](../tests/scenarios/quark-wraith.txt) checked fire immunity, neutrality, retaliation, Slowness II, saved voice and loot. The [bead scenario](../tests/scenarios/quark-soul-bead.txt) covered a dimension without a target, survival and Creative use in the Nether, a restart and expiry.
-- **[manual]** Compare the Wraith's swaying and borrowed voice pitch against 4.1-490. Use a Soul Bead near a fortress, then follow its rising spiral. Record the drift, particle density and sound falloff in both games.
+- **[auto]** [Combat](../tests/scenarios/quark-wraith.txt) checked fire immunity, neutrality, retaliation, Slowness II, loot and pig sounds before and after a restart. The single-voice fixture cannot distinguish restoring the voice from choosing it again. The [bead scenario](../tests/scenarios/quark-soul-bead.txt) covered a dimension without a target, survival and Creative use in the Nether, a restart and expiry.
+- **[manual]** Compare the Wraith's swaying and borrowed voice pitch against 4.1-490. Use a Soul Bead near a fortress, then follow its rising spiral. Record the drift, particle density and sound falloff in both games. The probes identify particles, sounds and model parts but cannot judge how the movement looks or the voices blend during play.
 
 ## Quark Forgotten (issue #2092)
 
