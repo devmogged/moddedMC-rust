@@ -244,6 +244,9 @@ pub fn neighbor_shape(query: NeighborShape<'_>) -> Option<u32> {
 /// Chunk loading and command placement can bypass player placement. Refresh each
 /// affected cable once, preserving its water and selected inventory arm.
 pub fn refresh(api: Runtime, world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let mut positions = std::collections::HashSet::new();
     for event in events {
         if event.reason == content::UNLOADED {

@@ -208,6 +208,9 @@ pub fn refresh(api: Runtime, world: World<'_>, pos: Pos) {
 }
 
 pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !tick.is_multiple_of(20) {
+        return;
+    }
     with_sites(api, world, |dimension, sites| {
         if events.is_empty() && (!tick.is_multiple_of(20) || sites.leases.is_empty()) {
             return;

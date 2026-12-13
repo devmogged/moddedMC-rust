@@ -9,7 +9,7 @@ use crate::{
 };
 
 const OFF_HAND: u32 = 40;
-const HUD_INTERVAL: u64 = 10;
+pub(crate) const HUD_INTERVAL: u64 = 10;
 
 #[derive(Deserialize)]
 struct SavedCompass {

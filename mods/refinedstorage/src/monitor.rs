@@ -336,7 +336,9 @@ fn render(
 
 /// Refresh every half-second, including while no Autocrafter is ticking.
 pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
-    if !now.is_multiple_of(10) {
+    if !now.is_multiple_of(10)
+        || !crate::HAS_MONITOR_SESSIONS.load(std::sync::atomic::Ordering::Acquire)
+    {
         return;
     }
     let Ok(_guard) = OPERATIONS.try_lock() else {

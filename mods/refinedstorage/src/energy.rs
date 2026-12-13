@@ -381,6 +381,11 @@ pub fn usable(
     Ok(net)
 }
 
+#[inline]
+pub(crate) fn has_controllers() -> bool {
+    HAS_CONTROLLERS.load(Ordering::Acquire)
+}
+
 pub fn tick(
     api: Runtime,
     world: World<'_>,

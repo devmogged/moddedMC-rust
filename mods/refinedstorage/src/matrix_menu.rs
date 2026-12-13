@@ -263,6 +263,11 @@ pub fn queue(dimension: &str, site: Pos) {
     }
 }
 
+#[inline]
+pub(crate) fn has_pending() -> bool {
+    HAS_REFRESH.load(Ordering::Acquire)
+}
+
 /// Refreshes the queued Grids of this dimension.
 pub fn tick(api: Runtime, world: World<'_>, dimension: &str) {
     if !HAS_REFRESH.load(Ordering::Acquire) {

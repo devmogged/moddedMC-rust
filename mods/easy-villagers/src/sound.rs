@@ -80,14 +80,15 @@ pub(crate) fn inventory(world: World<'_>) {
     if !settings.villager_inventory_sounds {
         return;
     }
-    let (Some(runtime), Some(now), Some(dimension)) =
-        (RUNTIME.get(), world.game_time(), world.dimension_id())
-    else {
+    let (Some(runtime), Some(now)) = (RUNTIME.get(), world.game_time()) else {
         return;
     };
     if now < 0 || !(now as u64).is_multiple_of(settings.villager_sound_amount) {
         return;
     }
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
     // A frozen world can run repeated host callbacks at the same game time.
     {
         let Ok(mut last) = INVENTORY_SAMPLE.lock() else {

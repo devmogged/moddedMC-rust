@@ -1231,12 +1231,22 @@ fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
     let Some(host) = HOST.get() else {
         return;
     };
+    let run_hud = time.is_multiple_of(hud::HUD_INTERVAL);
+    let run_teleports = has_teleports();
+    let run_work = HAS_RUNTIME_WORK.load(std::sync::atomic::Ordering::Relaxed);
+    if !run_hud && !run_teleports && !run_work {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
-    hud::tick(host, world, dimension, time);
-    teleport::tick(host, world, dimension);
-    if !HAS_RUNTIME_WORK.load(std::sync::atomic::Ordering::Relaxed) {
+    if run_hud {
+        hud::tick(host, world, dimension, time);
+    }
+    if run_teleports {
+        teleport::tick(host, world, dimension);
+    }
+    if !run_work {
         return;
     }
     // Cap total work per world tick, not per player; rotate pending jobs for fairness.
