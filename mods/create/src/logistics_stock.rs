@@ -29,7 +29,7 @@ use std::{
     hash::{BuildHasher, Hasher},
     sync::{
         LazyLock, Mutex, OnceLock, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -339,8 +339,12 @@ pub(crate) fn has_link(world: World<'_>, pos: Pos) -> bool {
 type StockSample = Vec<(Value, i32)>;
 type MonitorCache = HashMap<(usize, Frequency), std::sync::Arc<StockSample>>;
 static MONITOR_SUMMARIES: LazyLock<Mutex<MonitorCache>> = LazyLock::new(Mutex::default);
+static HAS_MONITOR_SUMMARIES: AtomicBool = AtomicBool::new(false);
 
 fn invalidate_summaries() {
+    if !HAS_MONITOR_SUMMARIES.swap(false, Ordering::AcqRel) {
+        return;
+    }
     MONITOR_SUMMARIES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -586,6 +590,7 @@ pub(crate) fn monitor_summary(world: World<'_>, freq: Frequency) -> std::sync::A
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(key, value.clone());
+    HAS_MONITOR_SUMMARIES.store(true, Ordering::Release);
     value
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -760,16 +765,23 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-        let positions = loaded
-            .get_or_insert_with(HashMap::new)
-            .entry(world.id())
-            .or_default();
+        let worlds = loaded.get_or_insert_with(HashMap::new);
+        let positions = if let Some(existing) = worlds.get_mut(&world.id()) {
+            existing
+        } else if events.is_empty() {
+            return;
+        } else {
+            worlds.entry(world.id()).or_default()
+        };
         for event in events {
             if event.reason == content::UNLOADED || state(event.state).is_none() {
                 positions.remove(&event.position);
             } else {
                 positions.insert(event.position);
             }
+        }
+        if positions.is_empty() && events.is_empty() {
+            return;
         }
         positions.iter().copied().collect::<Vec<_>>()
     };

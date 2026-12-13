@@ -13,7 +13,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock, PoisonError, atomic::Ordering},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 const ACCESS: [Access; 18] = [Access {
@@ -24,7 +27,9 @@ static CURSOR: OnceLock<Cursor> = OnceLock::new();
 static MENUS: OnceLock<Actions> = OnceLock::new();
 static KIND: OnceLock<MenuKind> = OnceLock::new();
 static REQUESTS: LazyLock<Mutex<HashMap<(usize, i32), Request>>> = LazyLock::new(Mutex::default);
+static HAS_REQUESTS: AtomicBool = AtomicBool::new(false);
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> = LazyLock::new(Mutex::default);
+static HAS_SESSIONS: AtomicBool = AtomicBool::new(false);
 
 struct Request {
     slot: u32,
@@ -70,6 +75,7 @@ pub(super) fn request(world: World<'_>, player: Entity<'_>, raw: Option<Vec<u8>>
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert((world.id(), player.id()), Request { slot, item });
+    HAS_REQUESTS.store(true, Ordering::Release);
 }
 
 fn encode(mut item: Value, config: &Configuration) -> Option<Vec<u8>> {
@@ -186,6 +192,7 @@ fn show(
     let (menus, kind) = (*MENUS.get()?, *KIND.get()?);
     {
         let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        HAS_SESSIONS.store(true, Ordering::Release);
         sessions.retain(|_, s| s.owner != player.name());
         sessions.insert(id, session);
     }
@@ -214,40 +221,56 @@ fn show(
 pub(crate) fn tick(world: World<'_>) {
     // Opening a stock inventory from a held-stack callback can reenter that
     // inventory. Defer until the world tick, after its transaction commits.
-    let requests = {
-        let mut pending = REQUESTS.lock().unwrap_or_else(PoisonError::into_inner);
-        let keys: Vec<_> = pending
-            .keys()
-            .filter(|k| k.0 == world.id())
-            .copied()
-            .collect();
-        keys.into_iter()
-            .filter_map(|key| pending.remove(&key).map(|r| (key.1, r)))
-            .collect::<Vec<_>>()
-    };
+    let has_requests = HAS_REQUESTS.load(Ordering::Acquire);
+    let has_sessions = HAS_SESSIONS.load(Ordering::Acquire);
+    if !has_requests && !has_sessions {
+        return;
+    }
     let Some(entities) = crate::ENTITIES.get() else {
         return;
     };
-    for (id, req) in requests {
-        entities.with_entity(world, id, |entity| open(world, entity, req));
+    if has_requests {
+        let requests = {
+            let mut pending = REQUESTS.lock().unwrap_or_else(PoisonError::into_inner);
+            let keys: Vec<_> = pending
+                .keys()
+                .filter(|k| k.0 == world.id())
+                .copied()
+                .collect();
+            let list = keys
+                .into_iter()
+                .filter_map(|key| pending.remove(&key).map(|r| (key.1, r)))
+                .collect::<Vec<_>>();
+            HAS_REQUESTS.store(!pending.is_empty(), Ordering::Release);
+            list
+        };
+        for (id, req) in requests {
+            entities.with_entity(world, id, |entity| open(world, entity, req));
+        }
     }
-    let sessions: Vec<_> = SESSIONS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .iter()
-        .filter(|(_, s)| s.world == world.id())
-        .map(|(&id, s)| (id, s.clone()))
-        .collect();
-    for (id, session) in sessions {
-        if session.expires <= moddedmc_api::tick_count()
-            || !entities
-                .with_entity(world, session.player, |entity| matching(entity, &session))
-                .unwrap_or(false)
-        {
-            SESSIONS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&id);
+    if HAS_SESSIONS.load(Ordering::Acquire) {
+        let sessions: Vec<_> = {
+            let guard = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+            if guard.is_empty() {
+                HAS_SESSIONS.store(false, Ordering::Release);
+                return;
+            }
+            guard
+                .iter()
+                .filter(|(_, s)| s.world == world.id())
+                .map(|(&id, s)| (id, s.clone()))
+                .collect()
+        };
+        for (id, session) in sessions {
+            if session.expires <= moddedmc_api::tick_count()
+                || !entities
+                    .with_entity(world, session.player, |entity| matching(entity, &session))
+                    .unwrap_or(false)
+            {
+                let mut guard = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+                guard.remove(&id);
+                HAS_SESSIONS.store(!guard.is_empty(), Ordering::Release);
+            }
         }
     }
 }

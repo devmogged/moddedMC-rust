@@ -1429,15 +1429,14 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
     }
     for pos in positions {
-        let Some((_, s, _)) = snapshot(world, pos) else {
+        let Some((before, s, mut fields)) = snapshot(world, pos) else {
             visual::clear(world, pos);
             continue;
         };
         let support = shift(pos, s.outward() ^ 1);
         let support_state = read(world, support);
         let restock = if support_state == content::UNLOADED_STATE {
-            snapshot(world, pos)
-                .and_then(|(_, _, fields)| boolean(&fields, "Restocker").then_some(support))
+            boolean(&fields, "Restocker").then_some(support)
         } else {
             packager::is_packager(support_state).then_some(support)
         };
@@ -1452,9 +1451,6 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
         if let Some(p) = restock {
             let _ = stock::sample_packager(world, p);
         }
-        let Some((before, _, mut fields)) = snapshot(world, pos) else {
-            continue;
-        };
         let old = fields.clone();
         if now % 40 == 0 {
             reconcile_panel_links(world, pos, &mut fields);

@@ -34,14 +34,13 @@ pub(crate) fn register_providers(registry: &mut Registry<'_>) -> Result<(), Regi
 }
 
 pub(crate) fn tick(world: World<'_>, time: u64) {
+    if !time.is_multiple_of(INSPECT_INTERVAL) {
+        return;
+    }
     let Some(tooltips) = TOOLTIPS.get() else {
         return;
     };
-    let wearers = if time.is_multiple_of(INSPECT_INTERVAL) {
-        curios_wearers(world)
-    } else {
-        Vec::new()
-    };
+    let wearers = curios_wearers(world);
     tooltips.update_worn(world, time, ID, &wearers);
 }
 
