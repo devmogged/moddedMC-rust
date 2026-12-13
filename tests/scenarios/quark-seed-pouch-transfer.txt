@@ -1,0 +1,83 @@
+# Quark 4.1-490. Exercise the cursor-held pouch and a capacity not divisible
+# by a stack. Deposit into a partially filled chest and reopen the world.
+mods target/mods/quark.mmc
+config-file ../../tests/fixtures/quark-seed-pouch/seed-pouch.json quark/seed-pouch.json
+start
+expect moddedmc: loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 130.5 151 130.5 0 0
+await-cmd 40 ^Test passed$ && execute if loaded 128 150 128 if loaded 139 156 138
+cmd fill 128 150 128 139 150 138 minecraft:stone
+cmd fill 128 151 128 139 155 138 minecraft:air
+cmd setblock 132 151 130 minecraft:chest
+cmd item replace block 132 151 130 container.0 with minecraft:wheat_seeds 60
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with quark:seed_pouch
+cmd item replace entity tester hotbar.1 with minecraft:wheat_seeds 64
+cmd item replace entity tester hotbar.2 with minecraft:wheat_seeds 10
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:paper 1
+bot expect inventory-within 5 slot 37 minecraft:wheat_seeds 64
+bot expect inventory-within 5 slot 38 minecraft:wheat_seeds 10
+bot inventory-click 36 left
+bot inventory-click 37 right
+bot inventory-click 38 right
+bot expect inventory-within 5 slot 38 minecraft:wheat_seeds 4
+# An empty destination takes exactly one stack. Reinsert and put down the pouch.
+bot inventory-click 39 right
+bot expect inventory-within 5 slot 39 minecraft:wheat_seeds 64
+bot inventory-click 39 right
+bot inventory-click 36 left
+await-cmd 6 following entity data: 70$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 5 Found 4 matching && clear tester minecraft:wheat_seeds 0
+bot input sneak
+wait 0.25
+bot use 132 151 130 west main 0.0 0.5 0.5
+await-cmd 6 following block data: 64$ && data get block 132 151 130 Items[{Slot:0b,id:"minecraft:wheat_seeds"}].count
+await-cmd 6 following block data: 64$ && data get block 132 151 130 Items[{Slot:1b,id:"minecraft:wheat_seeds"}].count
+await-cmd 6 following block data: 2$ && data get block 132 151 130 Items[{Slot:2b,id:"minecraft:wheat_seeds"}].count
+bot input none
+# The hand is empty after the three deposits and can now take a different crop.
+cmd item replace entity tester hotbar.3 with minecraft:cocoa_beans 10
+bot expect inventory-within 5 slot 39 minecraft:cocoa_beans 10
+bot inventory-click 39 left
+bot inventory-click 36 right
+await-cmd 6 following entity data: 10$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+cmd fill 129 151 133 131 153 133 minecraft:jungle_log
+await-cmd 30 ^Test passed && execute if block 129 151 133 minecraft:jungle_log if block 131 153 133 minecraft:jungle_log
+bot hotbar 0
+bot input sneak
+wait 0.25
+bot use 130 152 133 north main 0.5 0.5 0.0
+await-cmd 6 following entity data: 1$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 5 ^Test passed && execute if block 129 151 132 minecraft:cocoa if block 130 152 132 minecraft:cocoa if block 131 153 132 minecraft:cocoa
+bot input none
+cmd gamemode creative tester
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,gamemode=creative]
+cmd setblock 130 152 132 minecraft:air
+bot use 130 152 133 north main 0.5 0.5 0.0
+await-cmd 5 ^Test passed && execute if block 130 152 132 minecraft:cocoa
+await-cmd 6 following entity data: 1$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+cmd gamemode survival tester
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 130.5 151 130.5 0 0
+await-cmd 45 ^Test passed && execute if loaded 132 151 130
+await-cmd 6 following block data: 64$ && data get block 132 151 130 Items[{Slot:0b,id:"minecraft:wheat_seeds"}].count
+await-cmd 6 following block data: 64$ && data get block 132 151 130 Items[{Slot:1b,id:"minecraft:wheat_seeds"}].count
+await-cmd 6 following block data: 2$ && data get block 132 151 130 Items[{Slot:2b,id:"minecraft:wheat_seeds"}].count
+await-cmd 5 Found 4 matching && clear tester minecraft:wheat_seeds 0
+await-cmd 6 following entity data: 1$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 6 ^Test passed && execute if block 129 151 132 minecraft:cocoa if block 130 152 132 minecraft:cocoa if block 131 153 132 minecraft:cocoa
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

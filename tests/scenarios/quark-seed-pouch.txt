@@ -1,0 +1,79 @@
+# Quark 4.1-490. Fill a Seed Pouch in the player's own menu, collect drops,
+# then plant once and sneak-plant the rest of a nine-cell square.
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 130.5 151 130.5 0 0
+await-cmd 40 ^Test passed$ && execute if loaded 128 150 128 if loaded 139 156 138
+cmd fill 128 150 128 139 150 138 minecraft:stone
+cmd fill 128 151 128 139 155 138 minecraft:air
+cmd fill 129 150 132 131 150 134 minecraft:farmland[moisture=7]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with quark:seed_pouch
+cmd item replace entity tester hotbar.1 with minecraft:wheat_seeds 32
+bot hotbar 0
+bot expect inventory-within 5 slot 36 minecraft:paper 1
+bot expect inventory-within 5 slot 37 minecraft:wheat_seeds 32
+bot inventory-click 37 left
+bot inventory-click 36 right
+await-cmd 6 following entity data: 32$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 5 No items were found && clear tester minecraft:wheat_seeds 0
+cmd summon minecraft:item 130.5 151.1 130.5 {Item:{id:"minecraft:wheat_seeds",count:4},PickupDelay:0s}
+await-cmd 6 following entity data: 36$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 5 No items were found && clear tester minecraft:wheat_seeds 0
+bot use 130 150 133 up main 0.5 1.0 0.5
+await-cmd 6 following entity data: 35$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 5 ^Test passed && execute if block 130 151 133 minecraft:wheat[age=0]
+# The occupied center is skipped, with no extra debit.
+bot input sneak
+wait 0.25
+bot use 130 150 133 up main 0.5 1.0 0.5
+await-cmd 6 following entity data: 27$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 6 ^Test passed && execute if block 129 151 132 minecraft:wheat[age=0] if block 130 151 132 minecraft:wheat[age=0] if block 131 151 132 minecraft:wheat[age=0]
+await-cmd 6 ^Test passed && execute if block 129 151 133 minecraft:wheat[age=0] if block 130 151 133 minecraft:wheat[age=0] if block 131 151 133 minecraft:wheat[age=0]
+await-cmd 6 ^Test passed && execute if block 129 151 134 minecraft:wheat[age=0] if block 130 151 134 minecraft:wheat[age=0] if block 131 151 134 minecraft:wheat[age=0]
+bot input none
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 130.5 151 130.5 0 0
+await-cmd 45 ^Test passed && execute if loaded 130 151 133
+await-cmd 6 following entity data: 27$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 5 ^Test passed && execute if block 129 151 132 minecraft:wheat if block 130 151 133 minecraft:wheat if block 131 151 134 minecraft:wheat
+# Taking the last seeds returns the original empty pouch.
+bot inventory-click 36 right
+bot inventory-click 37 left
+bot expect inventory-within 5 slot 37 minecraft:wheat_seeds 27
+await-cmd 8 Found 27 matching && clear tester minecraft:wheat_seeds 0
+await-cmd 5 Found 1 matching && clear tester quark:seed_pouch 0
+# Refill from the cursor with a different item and fertilize the center.
+cmd item replace entity tester hotbar.2 with minecraft:bone_meal 4
+bot expect inventory-within 5 slot 38 minecraft:bone_meal 4
+bot inventory-click 38 left
+bot inventory-click 36 right
+await-cmd 6 following entity data: 4$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+bot hotbar 0
+bot use 130 151 133 up main 0.5 1.0 0.5
+await-cmd 6 following entity data: 3$ && data get entity tester Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 5 ^Test passed && execute if block 130 151 133 minecraft:wheat unless block 130 151 133 minecraft:wheat[age=0]
+# A pouch in the offhand collects matching drops but leaves renamed ones alone.
+bot inventory-click 36 left
+bot inventory-click 45 left
+await-cmd 6 following entity data: 3$ && data get entity tester Inventory[{Slot:-106b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+cmd summon minecraft:item 130.5 151.1 130.5 {Item:{id:"minecraft:bone_meal",count:2,components:{"minecraft:custom_name":"Special"}},PickupDelay:0s}
+await-cmd 6 Found 2 matching && clear tester minecraft:bone_meal 0
+cmd summon minecraft:item 130.5 151.1 130.5 {Item:{id:"minecraft:bone_meal",count:5},PickupDelay:0s}
+await-cmd 6 following entity data: 8$ && data get entity tester Inventory[{Slot:-106b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+await-cmd 6 Found 2 matching && clear tester minecraft:bone_meal 0
+reject (?i)panicked|trapped|failed to register|invalid local client assets|missing mob texture|\[bot\] error
+bot quit
+stop
