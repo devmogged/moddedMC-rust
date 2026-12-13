@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "alexscaves:galena",
+  "result": {
+    "id": "alexscaves:galena_bricks",
+    "count": 1
+  }
+}
