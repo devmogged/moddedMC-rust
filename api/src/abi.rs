@@ -7807,6 +7807,39 @@ pub const ARROW_RECOVERY: &str = "moddedmc:arrow_recovery";
 /// Durable held-stack and registered mob state exchange with optional item return.
 pub const MOB_HAND_TRANSACTION: &str = "moddedmc:mob_hand_transaction";
 
+pub const MOB_CONTAINERS: &str = "moddedmc:mob_containers";
+
+/// Capture a mob into one held container or release it and return the empty container.
+#[repr(C)]
+pub struct MobContainersV1 {
+    pub size: usize,
+    pub capture: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        target: EntityRef,
+        context: *mut c_void,
+        encode: CaptureMobFn,
+    ) -> bool,
+    /// Returns 1 for main hand, 0 for offhand and -1 on failure.
+    pub release: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        kind: Str,
+        saved: Str,
+        at: Vec3,
+        empty_container: Str,
+    ) -> i32,
+}
+
+#[test]
+fn mob_containers_v1_layout() {
+    use std::mem::offset_of;
+    assert_eq!(offset_of!(MobContainersV1, size), 0);
+    assert_eq!(offset_of!(MobContainersV1, capture), 8);
+    assert_eq!(offset_of!(MobContainersV1, release), 16);
+    assert_eq!(size_of::<MobContainersV1>(), 24);
+}
+
 pub const MOB_REPLACEMENT: &str = "moddedmc:mob_replacement";
 
 pub const ACTOR_RIDER_TRANSACTION: &str = "moddedmc:actor_rider_transaction";

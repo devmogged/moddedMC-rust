@@ -234,6 +234,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3 | `compare_player` |
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing` |
+| [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release` |
 | [moddedmc:mob_death_rules](#mob-death-rules-moddedmcmob_death_rules-v1) | v1 | `vexes_die_with_owner`, `guaranteed_villager_infection` |
 | [moddedmc:mob_goals](#native-goals-for-registered-mobs-moddedmcmob_goals-v1) | v1 | `add` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
@@ -8557,6 +8558,30 @@ Station assembly places the small bogey by default and switches the existing
 block between sizes without spending another casing. Narrow and wide gauges
 each accept one default pair. Monorail registers one fixed-size bogey by passing
 an empty large ID. Call `Tracks::require_bogey_sizes` before use.
+
+### Mob containers (`moddedmc:mob_containers` v1)
+
+Request `interaction::require_mob_containers()` during initialization.
+
+- `capture` uses the physical hand from a live mob interaction. The encoder
+  receives the checkpointed root without passengers. It must only inspect
+  those bytes and return one filled item or decline. A single container
+  becomes the filled item in place. A stack loses one container and the
+  player receives the filled item in inventory or as an overflow drop.
+  Creative players also spend one container. The mob removal and all outputs
+  share a journal entry.
+- `release` uses the physical hand from a block interaction. Supply a mob
+  identifier, the saved root, a loaded destination and one serialized empty
+  container. Empty root bytes request a fresh vanilla mob. Survival returns
+  the empty container in place. Creative keeps the filled container and
+  releases a copy with a fresh UUID. The host checks the carrier type,
+  collisions, passengers and duplicate identities before publication.
+  The SDK returns the physical hand for follow-up effects on success.
+  The ABI result is 1 for main hand, 0 for offhand and -1 on failure.
+
+Both operations require player saves. On success return `UseResult::Consume`
+and leave the hand alone. On failure neither participant changes. The mod
+chooses the eligible mobs and container items and handles feedback.
 
 ### Mob and hand transactions (`moddedmc:mob_hand_transaction` v1)
 

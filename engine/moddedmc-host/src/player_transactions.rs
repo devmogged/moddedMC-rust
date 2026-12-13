@@ -2007,6 +2007,16 @@ pub struct Edit {
     replacement: ItemStack,
 }
 
+impl Edit {
+    pub const fn new(slot: usize, expected: ItemStack, replacement: ItemStack) -> Self {
+        Self {
+            slot,
+            expected,
+            replacement,
+        }
+    }
+}
+
 /// A validated held-stack edit used by the guarded player teleport commit.
 pub struct TravelHandChange {
     main_hand: bool,
@@ -3051,9 +3061,9 @@ pub fn publish_mob_from_hand(
     expected: ItemStack,
     mob: &dyn EntityBase,
 ) -> bool {
-    let Some(output) = mob_publication(world, mob).filter(|_| !expected.is_empty()) else {
+    if expected.is_empty() {
         return false;
-    };
+    }
     let replacement = if expected.item_count == 1 {
         ItemStack::EMPTY.clone()
     } else {
@@ -3063,6 +3073,19 @@ pub fn publish_mob_from_hand(
         slot,
         expected,
         replacement,
+    };
+    publish_mob_with_hand_edit(world, player, hands, edit, mob)
+}
+
+pub fn publish_mob_with_hand_edit(
+    world: &World,
+    player: &Player,
+    hands: crate::interaction::ItemHands,
+    edit: Edit,
+    mob: &dyn EntityBase,
+) -> bool {
+    let Some(output) = mob_publication(world, mob) else {
+        return false;
     };
     spawn_from_player(
         world,
@@ -6127,11 +6150,62 @@ pub fn capture_transfer(
     Some(transfer)
 }
 
+#[derive(Clone, Copy)]
+pub enum CaptureDestination {
+    Inventory(Option<crate::interaction::TransactionHand>),
+    Container(crate::interaction::TransactionHand),
+}
+
+impl CaptureDestination {
+    const fn hand(self) -> Option<crate::interaction::TransactionHand> {
+        match self {
+            Self::Inventory(hand) => hand,
+            Self::Container(hand) => Some(hand),
+        }
+    }
+
+    fn plan(
+        self,
+        world: &World,
+        player: &Player,
+        image: Image,
+        filled: ItemStack,
+    ) -> Option<(Vec<Edit>, Vec<TransferEdit>)> {
+        let slot = match self {
+            Self::Inventory(_) => capture_slot(&image.slots, usize::from(image.selected))?,
+            Self::Container(hand) => hand.slot,
+        };
+        let expected = image.slots.get(slot)?.clone();
+        if matches!(self, Self::Container(_)) {
+            if expected.is_empty() {
+                return None;
+            }
+            if expected.item_count > 1 {
+                let replacement = expected.copy_with_count(expected.item_count - 1);
+                let edit = Edit {
+                    slot,
+                    expected,
+                    replacement,
+                };
+                return mob_hand_edits(world, player, image, edit, &filled);
+            }
+        }
+        Some((
+            vec![Edit {
+                slot,
+                expected,
+                replacement: filled,
+            }],
+            Vec::new(),
+        ))
+    }
+}
+
 pub fn capture_callback_mob(
     world: &World,
     player: &Player,
     target: &dyn EntityBase,
-    staged: Option<crate::interaction::TransactionHand>,
+    destination: CaptureDestination,
     encode: impl FnOnce(&[u8]) -> Option<ItemStack>,
 ) -> bool {
     let actor = target.get_entity();
@@ -6157,12 +6231,11 @@ pub fn capture_callback_mob(
                 return None;
             }
             let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
-            let selected = usize::from(image.selected);
-            let selected_stack = image.slots.get(selected)?;
-            if staged.is_some_and(|hand| !hand.matches(player, selected, selected_stack)) {
+            if let Some(hand) = destination.hand()
+                && !hand.matches(player, hand.slot, image.slots.get(hand.slot)?)
+            {
                 return None;
             }
-            let slot = capture_slot(&image.slots, selected)?;
             let mutation = actor.try_checkpoint_mutation()?;
             if !living.is_alive()
                 || actor.removed.load(std::sync::atomic::Ordering::Acquire)
@@ -6181,17 +6254,13 @@ pub fn capture_callback_mob(
             if bytes.len() > abi::MAX_STACK_BYTES {
                 return None;
             }
-            let replacement = encode(&bytes).filter(|stack| stack.item_count == 1)?;
-            let edit = Edit {
-                slot,
-                expected: ItemStack::EMPTY.clone(),
-                replacement,
-            };
-            let edits = std::slice::from_ref(&edit);
-            let prepared = prepare(player.inventory(), edits)?;
+            let filled =
+                encode(&bytes).filter(|stack| stack.item_count == 1 && !stack.is_empty())?;
+            let (edits, publications) = destination.plan(world, player, image, filled)?;
+            let prepared = prepare(player.inventory(), &edits)?;
             let path = saved_data::world_save_path(world);
             let (checkpoint, metadata) =
-                direct_player_checkpoint(player, &prepared, save, edits, path.clone())?;
+                direct_player_checkpoint(player, &prepared, save, &edits, path.clone())?;
             let before = server
                 .player_data_storage
                 .save_menu_preimage(
@@ -6203,7 +6272,7 @@ pub fn capture_callback_mob(
             if Image::from_nbt(checkpoint.player, &before)?.encode()? != checkpoint.before {
                 return None;
             }
-            let transfer = capture_transfer(
+            let mut transfer = capture_transfer(
                 &record,
                 &storage.dimension,
                 menu_checkpoint::transfer::block::player_participant(
@@ -6212,25 +6281,31 @@ pub fn capture_callback_mob(
                     checkpoint.after,
                 ),
             )?;
+            transfer.edits.extend(publications);
+            let mut storage = PublicationStorage {
+                world,
+                server: &server,
+                edits: &transfer.edits,
+                inner: &mut storage,
+            };
             commit_actor_decision(&path, &transfer, &mut storage)?;
             player.menu_checkpoint.store(metadata);
-            prepared.commit(edits);
-            if let Some(hand) = staged {
-                hand.mirror(edit.slot, &edit.replacement);
+            prepared.commit(&edits);
+            if let Some(hand) = destination.hand() {
+                for edit in &edits {
+                    hand.mirror(edit.slot, &edit.replacement);
+                }
             }
             actor
                 .removed
                 .store(true, std::sync::atomic::Ordering::Release);
             drop(mutation);
-            Some(edit)
+            Some(edits)
         });
-    if let Some(edit) = result {
+    if result.is_some() {
         actor.remove();
-        player.sync_hand_slot(edit.slot, edit.replacement);
-        true
-    } else {
-        false
     }
+    sync_give(player, result)
 }
 
 unsafe extern "C" fn compare(
