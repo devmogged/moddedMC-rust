@@ -30,18 +30,23 @@ use std::sync::Arc;
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
     size: size_of::<abi::MixedItemTransferV1>(),
-    compare: compare::<false, false>,
+    compare: compare::<1, false>,
 };
 
 // Version 2 extends admission and has the same table layout as version 1.
 pub static MIXED_ITEM_TRANSFER_V2: abi::MixedItemTransferV2 = abi::MixedItemTransferV2 {
     size: size_of::<abi::MixedItemTransferV2>(),
-    compare: compare::<true, false>,
+    compare: compare::<2, false>,
+};
+
+pub static MIXED_ITEM_TRANSFER_V3: abi::MixedItemTransferV3 = abi::MixedItemTransferV3 {
+    size: size_of::<abi::MixedItemTransferV3>(),
+    compare: compare::<3, false>,
 };
 
 pub static GUARDED_ITEM_DEBIT: abi::GuardedItemDebitV1 = abi::GuardedItemDebitV1 {
     size: size_of::<abi::GuardedItemDebitV1>(),
-    compare: compare::<true, true>,
+    compare: compare::<2, true>,
 };
 
 struct EntityContentStorage<'a, 'w, 'g> {
@@ -456,7 +461,7 @@ unsafe fn withdraw_cell<const DEFAULT_ENTITY: bool>(
         after,
         entity,
     };
-    settle_native::<false>(
+    settle_native::<1>(
         world,
         block_pos(debit.position),
         debit.state,
@@ -484,7 +489,7 @@ pub fn settle_menu_transfer(
         change.state,
         change.face,
         change.slot,
-        false,
+        1,
     ) else {
         return false;
     };
@@ -609,14 +614,17 @@ struct NativeCell {
     state: BlockStateId,
     entity: Arc<dyn BlockEntity>,
     chunk: SyncChunk,
+    ticks: bool,
 }
 
 impl NativeCell {
-    fn capture(world: &World, position: BlockPos, allow_ticking: bool) -> Option<Self> {
+    fn capture(world: &World, position: BlockPos, version: u8) -> Option<Self> {
         let state = world.get_block_state_id_if_loaded(&position)?;
         let entity = world.get_block_entity(&position)?;
+        let kind = entity.resource_location();
+        let ticks = ticking_inventory(kind) || (version >= 3 && kind == "minecraft:crafter");
         // Do not unpack deferred loot or invoke a native placement/output hook.
-        if !ticking_inventory(entity.resource_location()) || !allow_ticking {
+        if !ticks || version < 2 {
             let mut image = NbtCompound::new();
             entity.write_internal(&mut image);
             if !supported(&image) {
@@ -634,6 +642,7 @@ impl NativeCell {
             state,
             entity,
             chunk,
+            ticks,
         })
     }
 
@@ -673,14 +682,14 @@ fn resolve(
     expected_state: u32,
     face: u8,
     logical: u32,
-    allow_ticking: bool,
+    version: u8,
 ) -> Option<(Vec<NativeCell>, usize, Handler, usize)> {
     let side = if face == NO_FACE {
         None
     } else {
         Some(*BlockDirection::all().get(usize::from(face))?)
     };
-    let first = NativeCell::capture(world, position, allow_ticking)?;
+    let first = NativeCell::capture(world, position, version)?;
     if first.state.as_u32() != expected_state {
         return None;
     }
@@ -691,7 +700,7 @@ fn resolve(
             if pos == position {
                 return Some(cells[0].state);
             }
-            let cell = NativeCell::capture(world, pos, allow_ticking)?;
+            let cell = NativeCell::capture(world, pos, version)?;
             let state = cell.state;
             cells.push(cell);
             Some(state)
@@ -718,7 +727,7 @@ fn resolve(
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-unsafe extern "C" fn compare<const TICKING: bool, const GUARDED_DEBIT: bool>(
+unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
     raw: WorldRef,
     position: Pos,
     face: u8,
@@ -763,7 +772,7 @@ unsafe extern "C" fn compare<const TICKING: bool, const GUARDED_DEBIT: bool>(
     else {
         return false;
     };
-    settle_native::<TICKING>(
+    settle_native::<VERSION>(
         world,
         block_pos(position),
         expected_state,
@@ -800,7 +809,7 @@ pub fn replace_dispenser_slot(
     replacement: &ItemStack,
     content: ContentEntitySettlement,
 ) -> bool {
-    settle_native::<false>(
+    settle_native::<1>(
         world,
         position,
         expected_state,
@@ -813,7 +822,7 @@ pub fn replace_dispenser_slot(
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-fn settle_native<const TICKING: bool>(
+fn settle_native<const VERSION: u8>(
     world: &World,
     position: BlockPos,
     expected_state: u32,
@@ -824,7 +833,7 @@ fn settle_native<const TICKING: bool>(
     destination: MixedDestination<'_>,
 ) -> bool {
     let Some((native, index, handler, physical)) =
-        resolve(world, position, expected_state, face, slot, TICKING)
+        resolve(world, position, expected_state, face, slot, VERSION)
     else {
         return false;
     };
@@ -833,8 +842,7 @@ fn settle_native<const TICKING: bool>(
     if matches!(delta, NativeDelta::Replace(_)) && cell.state.to_block().id != Block::DISPENSER.id {
         return false;
     }
-    let ticks = ticking_inventory(cell.entity.resource_location());
-    let _tick_gate = if ticks {
+    let _tick_gate = if cell.ticks {
         let Some(gate) = world.try_block_entity_tick_checkpoint() else {
             return false;
         };
@@ -890,13 +898,13 @@ fn settle_native<const TICKING: bool>(
                     }
                 }
             };
-            if ticks {
+            if cell.ticks {
                 return cell.entity.try_inventory_checkpoint(
                     &mut |current, trial| {
                         match delta {
                             NativeDelta::Insert(moved) => {
-                                // For the admitted cooking inventories, slot() applied the face
-                                // mapping and the inventory-aware check is the native placement rule.
+                                // slot() applied the face mapping. Validate against the locked
+                                // inventory so the placement rule never relocks it.
                                 archive_insert::insert_delta(
                                     &handler, physical, expected, moved, current, trial, false,
                                 )

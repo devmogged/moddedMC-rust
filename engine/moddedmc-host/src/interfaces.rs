@@ -240,6 +240,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MIXED_ITEM_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V2).cast()
         }
+        (abi::MIXED_ITEM_TRANSFER, 3) => {
+            ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER_V3).cast()
+        }
         (abi::MIXED_FLUID_TRANSFER, 3) => {
             ptr::from_ref(&crate::fluid_world::PLAYER_FLUID_TRANSFER).cast()
         }
