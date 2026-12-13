@@ -1,0 +1,15 @@
+{
+  "entity.foxhound.ambient": {"subtitle": "quark.subtitles.foxhound_ambient", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.ambient"}]},
+  "entity.foxhound.death": {"subtitle": "quark.subtitles.foxhound_death", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.death"}]},
+  "entity.foxhound.growl": {"subtitle": "quark.subtitles.foxhound_growl", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.growl"}]},
+  "entity.foxhound.hurt": {"subtitle": "quark.subtitles.foxhound_hurt", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.hurt"}]},
+  "entity.foxhound.pant": {"subtitle": "quark.subtitles.foxhound_ambient", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.pant"}]},
+  "entity.foxhound.shake": {"subtitle": "quark.subtitles.foxhound_shake", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.shake"}]},
+  "entity.foxhound.whine": {"subtitle": "quark.subtitles.foxhound_ambient", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.whine"}]},
+  "entity.shiba.ambient": {"subtitle": "quark.subtitles.shiba_ambient", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.ambient"}]},
+  "entity.shiba.death": {"subtitle": "quark.subtitles.shiba_dead", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.death"}]},
+  "entity.shiba.hurt": {"subtitle": "quark.subtitles.shiba_hurt", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.hurt"}]},
+  "entity.shiba.pant": {"subtitle": "quark.subtitles.shiba_ambient", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.pant"}]},
+  "entity.shiba.step": {"subtitle": "subtitles.block.generic.footsteps", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.step"}]},
+  "entity.shiba.whine": {"subtitle": "quark.subtitles.shiba_ambient", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.whine"}]}
+}

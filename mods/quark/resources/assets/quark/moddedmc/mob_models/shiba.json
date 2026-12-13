@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "coordinates": "citadel_model_pixels_radians",
+  "texture_size": [
+    80,
+    48
+  ],
+  "textures": [
+    "quark:textures/entity/shiba/shiba0.png",
+    "quark:textures/entity/shiba/shiba1.png",
+    "quark:textures/entity/shiba/shiba2.png",
+    "quark:textures/entity/shiba/shiba_rare.png",
+    "quark:textures/entity/shiba/shiba_doge.png",
+    "quark:textures/entity/shiba/shiba_rad.png",
+    "quark:textures/entity/shiba/collar.png"
+  ],
+  "variant_textures": {
+    "normal0": "quark:textures/entity/shiba/shiba0.png",
+    "normal1": "quark:textures/entity/shiba/shiba1.png",
+    "normal2": "quark:textures/entity/shiba/shiba2.png",
+    "rare": "quark:textures/entity/shiba/shiba_rare.png",
+    "doge": "quark:textures/entity/shiba/shiba_doge.png",
+    "rad": "quark:textures/entity/shiba/shiba_rad.png"
+  },
+  "overlay_textures": {
+    "collar": "quark:textures/entity/shiba/collar.png"
+  },
+  "shadow_radius": 0.5,
+  "keyframes": {},
+  "parts": [
+    {"name":"main","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[]},
+    {"name":"head","parent":"main","pivot":[0,15,-5],"rotation":[0,0,0],"cubes":[{"uv":[16,0],"origin":[-4,-10,-4],"size":[8,11,6],"inflate":0.0,"mirror":false},{"uv":[44,0],"origin":[-1.5,-6,-8],"size":[3,3,4],"inflate":0.0,"mirror":false}]},
+    {"name":"rEar","parent":"head","pivot":[3,-12,2],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[-1,0,-3],"size":[2,2,3],"inflate":0.0,"mirror":false}]},
+    {"name":"lEar","parent":"head","pivot":[-3,-12,2],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[-1,0,-3],"size":[2,2,3],"inflate":0.0,"mirror":true}]},
+    {"name":"tongue","parent":"head","pivot":[0,-4,-8],"rotation":[0,0,0],"cubes":[{"uv":[36,34],"origin":[-1,0,-3],"size":[2,0,3],"inflate":0.0,"mirror":false}]},
+    {"name":"torso","parent":"main","pivot":[0,13,-7],"rotation":[1.5708,0,0],"cubes":[{"uv":[36,10],"origin":[-3,0,-4],"size":[6,14,8],"inflate":0.0,"mirror":false}]},
+    {"name":"tail","parent":"torso","pivot":[0,14,4],"rotation":[0,0,0],"cubes":[{"uv":[0,32],"origin":[-2,-3,-3],"size":[4,6,6],"inflate":0.0,"mirror":false}]},
+    {"name":"rFrontLeg","parent":"main","pivot":[3,16,-5],"rotation":[0,0,0],"cubes":[{"uv":[0,21],"origin":[-2,0,-1],"size":[3,8,3],"inflate":0.0,"mirror":false}]},
+    {"name":"lFrontLeg","parent":"main","pivot":[-3,16,-5],"rotation":[0,0,0],"cubes":[{"uv":[0,21],"origin":[-1,0,-1],"size":[3,8,3],"inflate":0.0,"mirror":true}]},
+    {"name":"rBackLeg","parent":"main","pivot":[3,15,4],"rotation":[0,0,0],"cubes":[{"uv":[12,18],"origin":[-2,-1,-2],"size":[3,10,4],"inflate":0.0,"mirror":false}]},
+    {"name":"lBackLeg","parent":"main","pivot":[-3,15,4],"rotation":[0,0,0],"cubes":[{"uv":[12,18],"origin":[-1,-1,-2],"size":[3,10,4],"inflate":0.0,"mirror":true}]}
+  ]
+}

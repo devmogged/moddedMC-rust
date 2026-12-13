@@ -111,25 +111,10 @@ fn prepare(
     mob: Entity<'_>,
     roll: impl FnOnce() -> u32,
 ) -> Option<()> {
-    const DYES: [&str; 16] = [
-        "white",
-        "orange",
-        "magenta",
-        "light_blue",
-        "yellow",
-        "lime",
-        "pink",
-        "gray",
-        "light_gray",
-        "cyan",
-        "purple",
-        "blue",
-        "brown",
-        "green",
-        "red",
-        "black",
-    ];
-    let rune = config.runes.then(roll).and_then(|n| DYES.get(n as usize));
+    let rune = config
+        .runes
+        .then(roll)
+        .and_then(|n| shared::DYES.get(n as usize));
     let difficulty = host.equipment.regional_difficulty(mob)?;
     let cost = 5 + (17. * ((difficulty - 2.) * 0.5).clamp(0., 1.)).round() as i32;
     let weapon = |id: &str| {

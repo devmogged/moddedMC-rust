@@ -22,5 +22,22 @@
   "item.bucket.fill_crab",
   "item.bucket.empty_crab",
   "entity.soul_bead.idle",
-  "item.soul_powder.spawn"
+  "item.soul_powder.spawn",
+  "block.potato.hurt",
+  "entity.foxhound.ambient",
+  "entity.foxhound.crackle",
+  "entity.foxhound.death",
+  "entity.foxhound.eat",
+  "entity.foxhound.growl",
+  "entity.foxhound.hurt",
+  "entity.foxhound.pant",
+  "entity.foxhound.shake",
+  "entity.foxhound.whine",
+  "entity.shiba.ambient",
+  "entity.shiba.death",
+  "entity.shiba.eat_arrow",
+  "entity.shiba.hurt",
+  "entity.shiba.pant",
+  "entity.shiba.step",
+  "entity.shiba.whine"
 ]

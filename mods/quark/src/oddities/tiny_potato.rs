@@ -607,18 +607,29 @@ fn placed(event: &mut BlockItemPlaced<'_>) {
     }
 }
 
+fn potato_item() -> Stack {
+    Stack(Compound::from([
+        ("id".into(), Value::String(ID.into())),
+        ("count".into(), Value::Int(1)),
+    ]))
+}
+
+pub(crate) fn angry_item() -> Option<Vec<u8>> {
+    Potato {
+        root: Compound::from([("angery".into(), Value::Byte(1))]),
+        slots: Default::default(),
+    }
+    .named_item(potato_item())
+}
+
 fn clone_item(world: World<'_>, pos: Pos, state: u32, _include_data: bool) -> CloneItemResult {
     if !is_potato(state) {
         return CloneItemResult::Default;
     }
-    let stack = Stack(Compound::from([
-        ("id".into(), Value::String(ID.into())),
-        ("count".into(), Value::Int(1)),
-    ]));
     world
         .entity_snapshot(pos)
         .and_then(|s| Potato::read(&s.nbt))
-        .and_then(|p| p.named_item(stack))
+        .and_then(|p| p.named_item(potato_item()))
         .map_or(CloneItemResult::Default, CloneItemResult::Stack)
 }
 

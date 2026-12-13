@@ -1,0 +1,50 @@
+# The 600-tick Tiny Potato transformation resumes from the saved countdown.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+start
+expect moddedmc: loaded quark
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd summon minecraft:wolf 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Tags:["fox"],data:{moddedmc:{mob:"quark:foxhound"}}}
+await-cmd 8 "quark:foxhound" && data get entity @e[tag=fox,limit=1] data.moddedmc.mob
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with quark:tiny_potato 2
+wait 0.5
+bot use-entity wolf 132.5 150 132.5 main
+await 5 \[bot\] sound: quark:entity\.foxhound\.eat
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd tick freeze
+await 5 The game is frozen
+cmd tick sprint 240t
+await 15 commands.tick.sprint.report
+await-cmd 4 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:tiny_potato"}}]
+cmd save-all flush
+await 15 Saved the game
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 137.5 150 129.5
+await-cmd 12 ^Test passed && execute if entity @e[tag=fox]
+cmd tick freeze
+await 5 The game is frozen
+cmd tick sprint 370t
+await 15 commands.tick.sprint.report
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:tiny_potato"}}]
+await-cmd 5 block\.quark\.tiny_potato\.angry && data get entity @e[type=minecraft:item,nbt={Item:{id:"quark:tiny_potato"}},limit=1] Item
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:tiny_potato",components:{"minecraft:custom_data":{"quark:is_angry":1b}}}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

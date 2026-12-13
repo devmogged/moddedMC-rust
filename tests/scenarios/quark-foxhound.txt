@@ -1,0 +1,91 @@
+# Quark 4.1-490. Set only the coal roll to certainty.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/foxhound-tame.json quark/foxhounds.json
+start
+expect moddedmc: loaded quark
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd summon minecraft:wolf 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Tags:["fox"],data:{moddedmc:{mob:"quark:foxhound"}}}
+await-cmd 6 "quark:foxhound" && data get entity @e[tag=fox,limit=1] data.moddedmc.mob
+cmd gamemode survival tester
+cmd damage @e[tag=fox,limit=1] 4 minecraft:in_fire
+wait 0.5
+await-cmd 5 following entity data: 8f$ && data get entity @e[tag=fox,limit=1] Health
+cmd item replace entity tester hotbar.0 with minecraft:bone 3
+bot use-entity wolf 132.5 150 132.5 main
+wait 0.4
+await-cmd 4 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+cmd item replace entity tester hotbar.0 with minecraft:coal 3
+bot use-entity wolf 132.5 150 132.5 main
+wait 0.4
+await-cmd 4 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 4 ^Test passed && execute unless data entity @e[tag=fox,limit=1] Owner
+cmd effect give tester minecraft:fire_resistance 120 0 true
+bot use-entity wolf 132.5 150 132.5 main
+await-cmd 4 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 4 ^Test passed && execute if entity @e[tag=fox,nbt={Sitting:1b,Health:30f}] if data entity @e[tag=fox,limit=1] Owner
+await-cmd 4 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/tame_foxhound=true}]
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 1.2
+bot input sneak
+wait 0.3
+bot use-entity wolf 132.5 150 132.5 main
+await 5 \[bot\] sound: entity\.wolf\.whine
+bot input none
+cmd damage @e[tag=fox,limit=1] 6 minecraft:generic
+await-cmd 4 following entity data: 24f$ && data get entity @e[tag=fox,limit=1] Health
+cmd item replace entity tester hotbar.0 with minecraft:cooked_beef 4
+bot use-entity wolf 132.5 150 132.5 main
+await-cmd 4 following entity data: 30f$ && data get entity @e[tag=fox,limit=1] Health
+await-cmd 4 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+# Native Wolf.onDamage cancels the sit order. The next click must order it to sit again.
+await-cmd 4 ^Test passed && execute if entity @e[tag=fox,nbt={Sitting:0b}]
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use-entity wolf 132.5 150 132.5 main
+await-cmd 4 ^Test passed && execute if entity @e[tag=fox,nbt={Sitting:1b}]
+cmd save-all flush
+await 15 Saved the game
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 132.5 150 129.5 0 0
+await-cmd 15 ^Test passed && execute if entity @e[tag=fox,nbt={Sitting:1b,Health:30f}] if data entity @e[tag=fox,limit=1] Owner
+# Publish both new occupants and settle their first tick before starting any furnace.
+cmd summon minecraft:wolf 136.5 150 132.5 {NoAI:1b,Tags:["pair"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],data:{moddedmc:{mob:"quark:foxhound"}}}
+cmd summon minecraft:wolf 136.5 150 132.5 {NoAI:1b,Tags:["pair"],Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],data:{moddedmc:{mob:"quark:foxhound"}}}
+await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[tag=pair,nbt={data:{moddedmc:{mob:"quark:foxhound"}}}]
+wait 0.5
+cmd tick freeze
+await 5 The game is frozen
+# Let the tick processing the freeze finish before loading the three furnaces.
+wait 0.5
+cmd setblock 132 149 132 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:cobblestone",count:2},{Slot:1b,id:"minecraft:coal",count:1}]}
+cmd setblock 134 149 132 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:cobblestone",count:2},{Slot:1b,id:"minecraft:coal",count:1}]}
+cmd setblock 136 149 132 minecraft:furnace{Items:[{Slot:0b,id:"minecraft:cobblestone",count:2},{Slot:1b,id:"minecraft:coal",count:1}]}
+cmd tick sprint 20t
+await 10 commands.tick.sprint.report
+await-cmd 5 following block data: 20s$ && data get block 134 149 132 cooking_time_spent
+await-cmd 5 following block data: 30s$ && data get block 132 149 132 cooking_time_spent
+# A second occupant adds no extra heat.
+await-cmd 5 following block data: 30s$ && data get block 136 149 132 cooking_time_spent
+await-cmd 4 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/foxhound_speed_up_furnace=true}]
+cmd tick unfreeze
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use-entity wolf 132.5 150 132.5 main
+await-cmd 4 ^Test passed && execute if entity @e[tag=fox,nbt={Sitting:0b}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
