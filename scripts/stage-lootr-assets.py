@@ -1,4 +1,4 @@
-"""Stage authorized Lootr Fabric 1.25.42.124 artwork without committing it."""
+"""Stage authorized Lootr Fabric artwork without committing it."""
 
 import argparse
 import json
@@ -35,8 +35,8 @@ def stage(jar, output):
     files = {}
     with ZipFile(jar) as source:
         metadata = json.loads(read(source, "fabric.mod.json"))
-        if (metadata.get("id"), metadata.get("version")) != ("lootr", "1.25.42.124"):
-            raise ValueError("Expected Lootr Fabric 1.25.42.124")
+        if (metadata.get("id"), metadata.get("version")) != ("lootr", "1.26.43.125"):
+            raise ValueError("Expected Lootr Fabric 1.26.43.125")
         textures = sorted({f"textures/{sprite}.png" for values in SPRITES.values() for sprite in values})
         for texture in textures:
             data = read(source, PREFIX + texture)

@@ -15,6 +15,8 @@ const CREATE_CART_EXPLICIT: u64 = 16;
 const CUSTOM_CHEST: u64 = 17;
 const CUSTOM_AREA: u64 = 18;
 const CUSTOM_MAP: u64 = 19;
+const CREATE_FRAME: u64 = 20;
+const CREATE_FRAME_EXPLICIT: u64 = 21;
 const AREA_COORDS: [&str; 6] = ["x1", "y1", "z1", "x2", "y2", "z2"];
 
 pub(super) fn add_conversion_nodes(nodes: &mut Vec<Node<'static>>) {
@@ -254,25 +256,11 @@ fn reference_data(source: &[u8], id: &str) -> Option<Vec<u8>> {
 }
 
 pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
-    let parent = nodes.len() as u32;
-    nodes.push(Node {
-        parent: None,
-        name: "cart",
-        argument: Argument::Literal,
-        tag: Some(CREATE_CART),
-    });
-    nodes.push(Node {
-        parent: Some(parent),
-        name: "table",
-        argument: Argument::Identifier,
-        tag: Some(CREATE_CART_EXPLICIT),
-    });
-    for (index, variant) in variants::VARIANTS.iter().enumerate() {
+    let mut add = |name, tag, explicit| {
         let parent = nodes.len() as u32;
-        let tag = CREATE_BASE + index as u64 * 2;
         nodes.push(Node {
             parent: None,
-            name: variant.id.trim_start_matches("lootr:"),
+            name,
             argument: Argument::Literal,
             tag: Some(tag),
         });
@@ -280,14 +268,30 @@ pub(super) fn add_creation_nodes(nodes: &mut Vec<Node<'static>>) {
             parent: Some(parent),
             name: "table",
             argument: Argument::Identifier,
-            tag: Some(tag + 1),
+            tag: Some(explicit),
         });
+    };
+    add("cart", CREATE_CART, CREATE_CART_EXPLICIT);
+    add("item_frame", CREATE_FRAME, CREATE_FRAME_EXPLICIT);
+    for (index, variant) in variants::VARIANTS.iter().enumerate() {
+        let tag = CREATE_BASE + index as u64 * 2;
+        let name = variant.id.trim_start_matches("lootr:");
+        add(name, tag, tag + 1);
+        // Preserve existing scripts using block IDs alongside the release command names.
+        match name {
+            "decorated_pot" => add("pot", tag, tag + 1),
+            "suspicious_sand" => add("sand", tag, tag + 1),
+            "suspicious_gravel" => add("gravel", tag, tag + 1),
+            _ => {}
+        }
     }
 }
 
 pub(super) fn is_creation_tag(tag: u64) -> bool {
-    matches!(tag, CREATE_CART | CREATE_CART_EXPLICIT)
-        || (CREATE_BASE..CREATE_BASE + 2 * variants::VARIANTS.len() as u64).contains(&tag)
+    matches!(
+        tag,
+        CREATE_CART | CREATE_CART_EXPLICIT | CREATE_FRAME | CREATE_FRAME_EXPLICIT
+    ) || (CREATE_BASE..CREATE_BASE + 2 * variants::VARIANTS.len() as u64).contains(&tag)
 }
 
 fn table_id(value: &str) -> Option<String> {
@@ -330,6 +334,29 @@ fn creation_table(
         .choose(&mut rand::rng())
 }
 
+fn frame_item(stacks: ItemStacks, requested: Option<String>) -> Option<Vec<u8>> {
+    use fastnbt::Value;
+
+    // ItemFrameCommandType interprets the argument as an item key, even when
+    // it names no loot table. Missing items select from the live registry.
+    let id = requested
+        .filter(|id| id != "minecraft:air" && stacks.registry_id(id).is_some())
+        .unwrap_or_else(|| {
+            // Rejection sampling keeps sparse modded IDs equally likely without
+            // enumerating the registry on the server thread.
+            (0..=u16::MAX)
+                .filter_map(|_| stacks.registry_name(u32::from(rand::random::<u16>())))
+                .find(|id| id != "minecraft:air")
+                .unwrap_or_else(|| "minecraft:chest".into())
+        });
+    fastnbt::to_bytes(&HashMap::from([
+        ("id", Value::String(id)),
+        ("count", Value::Int(1)),
+        ("components", Value::Compound(HashMap::new())),
+    ]))
+    .ok()
+}
+
 pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
     let (Some(runtime), Ok(commands)) = (RUNTIME.get().copied(), commands::require()) else {
         return 0;
@@ -337,6 +364,43 @@ pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
     let Some(world) = runtime.api.content.command_world(command) else {
         return 0;
     };
+    let Some((point, [yaw, pitch])) = commands.origin(command) else {
+        return 0;
+    };
+    // CommandLootr casts each source coordinate to int before constructing BlockPos.
+    let Some(pos) = source_block(point.map(f64::trunc)) else {
+        return 0;
+    };
+    if matches!(tag, CREATE_FRAME | CREATE_FRAME_EXPLICIT) {
+        let requested = if tag == CREATE_FRAME_EXPLICIT {
+            let Some(id) = commands
+                .string(command, "table")
+                .and_then(|id| table_id(&id))
+            else {
+                commands.failure(command, "Invalid item identifier.");
+                return 0;
+            };
+            Some(id)
+        } else {
+            creation_table(runtime, world, commands, command, false)
+        };
+        const UP: u8 = 1;
+        return if let Some(stack) = frame_item(runtime.api.stacks, requested)
+            && runtime
+                .api
+                .private_frames
+                .spawn(world, pos, UP, "lootr", &stack)
+        {
+            command.reply("Created Lootr item frame.");
+            1
+        } else {
+            commands.failure(
+                command,
+                "Could not create a Lootr item frame at the command source.",
+            );
+            0
+        };
+    }
     let explicit = if tag < CREATE_BASE {
         tag == CREATE_CART_EXPLICIT
     } else {
@@ -351,12 +415,6 @@ pub(super) fn create(tag: u64, command: &Command<'_>) -> i32 {
                 "No eligible loot tables."
             },
         );
-        return 0;
-    };
-    let Some((point, [yaw, pitch])) = commands.origin(command) else {
-        return 0;
-    };
-    let Some(pos) = source_block(point) else {
         return 0;
     };
     if matches!(tag, CREATE_CART | CREATE_CART_EXPLICIT) {
