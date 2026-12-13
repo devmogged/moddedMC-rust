@@ -35,6 +35,7 @@ struct Api {
 
 static API: OnceLock<Api> = OnceLock::new();
 static ACTIVE: LazyLock<Mutex<HashMap<&'static str, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
@@ -57,15 +58,22 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(api), Some(dimension), Some(states)) = (API.get(), world.dimension_id(), ids())
     else {
         return;
     };
-    let mut active = ACTIVE
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .remove(dimension)
-        .unwrap_or_default();
+    let mut active = {
+        let mut map = ACTIVE.lock().unwrap_or_else(|error| error.into_inner());
+        let active = map.remove(dimension).unwrap_or_default();
+        if active.is_empty() && events.is_empty() {
+            HAS_ACTIVE.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
+            return;
+        }
+        active
+    };
     for event in events {
         if decode(event.previous).is_none() && decode(event.state).is_none() {
             continue;
@@ -113,12 +121,11 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
     }
+    let mut map = ACTIVE.lock().unwrap_or_else(|error| error.into_inner());
     if !active.is_empty() {
-        ACTIVE
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .insert(dimension, active);
+        map.insert(dimension, active);
     }
+    HAS_ACTIVE.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
 }
 
 fn push_entities(world: World<'_>, api: &Api, pos: Pos, direction: usize, range: i32, azure: bool) {
