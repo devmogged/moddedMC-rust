@@ -3,6 +3,7 @@ package dev.moddedmc.companion.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Transformation;
 import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.DisplayMotion;
 import dev.moddedmc.companion.DisplayVisibility;
 import dev.moddedmc.companion.TinyPotatoArt;
 import dev.moddedmc.companion.rig.DisplayRigs;
@@ -55,13 +56,13 @@ abstract class DisplayRendererMixin {
         moddedmc$totemLabels.remove(state);
         if (entity instanceof Display.ItemDisplay item) {
             var itemState = item.itemRenderState();
+            var custom = itemState == null ? null : itemState.itemStack().get(DataComponents.CUSTOM_DATA);
+            var tag = custom == null ? null : custom.copyTag();
             if (itemState != null) {
                 if (Companion.hidesDisplay(itemState.itemStack())) {
                     ((RigFrame.Holder) state).moddedmc$rigFrame(DisplayVisibility.HIDDEN);
                     return;
                 }
-                var custom = itemState.itemStack().get(DataComponents.CUSTOM_DATA);
-                var tag = custom == null ? null : custom.copyTag();
                 if (tag != null && tag.contains("moddedmc:display_tick_window")
                         && !tag.getIntArray("moddedmc:display_tick_window").map(DisplayVisibility::inWindow).orElse(true)) {
                     ((RigFrame.Holder) state).moddedmc$rigFrame(DisplayVisibility.HIDDEN);
@@ -70,8 +71,14 @@ abstract class DisplayRendererMixin {
                 if (tag != null && tag.getBooleanOr("moddedmc:block_display_origin", false)) {
                     moddedmc$useBlockDisplayOrigin(state);
                 }
+                if (tag != null && tag.contains("moddedmc:display_motion")) {
+                    tag.getCompound("moddedmc:display_motion")
+                            .ifPresent(motion -> DisplayMotion.apply(item, state, delta, motion));
+                }
                 var lightOffset = tag == null ? null : tag.getIntArray("moddedmc:display_light_offset").orElse(null);
-                if (tag != null && tag.getBooleanOr("moddedmc:display_full_block_light", false)) {
+                if (tag != null && tag.getBooleanOr("moddedmc:display_full_bright", false)) {
+                    state.lightCoords = LightCoordsUtil.pack(15, 15);
+                } else if (tag != null && tag.getBooleanOr("moddedmc:display_full_block_light", false)) {
                     state.lightCoords = LightCoordsUtil.pack(15, LightCoordsUtil.sky(state.lightCoords));
                 } else if (lightOffset != null && lightOffset.length == 3
                         && Math.abs((long) lightOffset[0]) <= 1024
@@ -146,7 +153,7 @@ abstract class DisplayRendererMixin {
             RigFrame frame = ArcFrames.extract(item, delta);
             if (frame == null) frame = FluidBoxes.extract(item, state.lightCoords);
             if (frame == null) frame = PatternedCloth.extract(item, state.lightCoords, delta);
-            if (frame == null) frame = DisplayMeshes.extract(item, state.lightCoords, delta);
+            if (frame == null) frame = DisplayMeshes.extract(item, state.lightCoords, delta, tag);
             if (frame == null && moddedmc$hasGeckoLib) {
                 frame = DisplayRigs.extract(item, state.lightCoords, delta);
             }

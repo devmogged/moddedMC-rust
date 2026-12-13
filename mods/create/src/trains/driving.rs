@@ -1291,6 +1291,7 @@ impl TrainRuntime {
                 for (carriage, display) in train.carriages.iter().zip(shown) {
                     let (frame, _) = carriage.transform();
                     if state_at(world, offset(frame.anchor, [0, -1, 0])).is_some() {
+                        display.set_carriage(carriage, train.schedule.is_some());
                         display.show(world, carriage, moving, mount);
                     } else {
                         display.clear(world);
@@ -1298,6 +1299,7 @@ impl TrainRuntime {
                 }
             } else if let Some(shown) = self.shown.get_mut(&train.id) {
                 for (carriage, display) in train.carriages.iter().zip(shown) {
+                    display.set_carriage(carriage, train.schedule.is_some());
                     display.animate_docked_doors(world, carriage);
                 }
             }

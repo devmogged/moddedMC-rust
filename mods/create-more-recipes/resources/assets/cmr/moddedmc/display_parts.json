@@ -8,6 +8,14 @@
   "snowman_cooler/goggles_small": "cmr:block/snowman_cooler/accessories/goggles_small",
   "snowman_cooler/train_hat": "cmr:block/snowman_cooler/accessories/train_hat",
   "snowman_cooler/logistics_hat": "cmr:block/snowman_cooler/accessories/logistics_hat",
+  "snowman_cooler/flame": {
+    "obj": "create:models/block/blaze_burner/blaze_flame.obj",
+    "textures": {"m_0": "cmr:textures/block/snowman_flame_scroll.png"}
+  },
+  "snowman_cooler/flame_super": {
+    "obj": "create:models/block/blaze_burner/blaze_flame.obj",
+    "textures": {"m_0": "cmr:textures/block/snowman_flame_super_scroll.png"}
+  },
   "block_spout/top": "create:block/spout/top",
   "block_spout/middle": "create:block/spout/middle",
   "block_spout/bottom": "cmr:block/block_spout/bottom"

@@ -1,27 +1,20 @@
-//! Stationary projection of the released SnowmanCoolerRenderer.
-//! Viewer-local animation, full-bright lighting and scrolling flames need #926.
+//! Stationary SnowmanCoolerRenderer. Each companion turns toward its own viewer.
 use super::{CoolerEntry, Heat};
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     content::{Content, UNLOADED_STATE, World, WorldExtension},
-    entities::{self, Entities, EntitiesExtension},
     stacks::{self, Displays, ItemDisplay},
 };
 use std::{collections::HashMap, sync::OnceLock};
 
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static DISPLAYS: OnceLock<Displays> = OnceLock::new();
-static ENTITIES: OnceLock<Entities> = OnceLock::new();
 const PREFIX: &str = "cmr:moddedmc/parts/snowman_cooler/";
 
 pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::DescribeState)?;
     let _ = CONTENT.set(content);
     let _ = DISPLAYS.set(stacks::require_displays()?);
-    let entities = entities::require()?;
-    entities.require_extension(EntitiesExtension::Movement)?;
-    entities.require_extension(EntitiesExtension::Players)?;
-    let _ = ENTITIES.set(entities);
     Ok(())
 }
 
@@ -76,15 +69,6 @@ fn stock_keeper(world: World<'_>, pos: Pos) -> bool {
         })
 }
 
-fn facing_angle(facing: usize) -> f64 {
-    [0., 90., 180., 270.][facing]
-}
-
-fn chase_angle(current: f64, target: f64, factor: f64, limit: f64) -> f64 {
-    let delta = (target - current + 180.).rem_euclid(360.) - 180.;
-    (current + (delta * factor).clamp(-limit, limit)).rem_euclid(360.)
-}
-
 fn head_y(pos: Pos, tick: u64, heat: Heat, animation: f64) -> f64 {
     let phase =
         (i64::from(pos.x) * 31 + i64::from(pos.y) * 17 + i64::from(pos.z)).rem_euclid(13) as f64;
@@ -92,25 +76,70 @@ fn head_y(pos: Pos, tick: u64, heat: Heat, animation: f64) -> f64 {
         - animation * 0.175 * 0.75
 }
 
-fn pose(pos: Pos, y: f64, yaw: f64, scale: f32) -> ItemDisplay {
-    let half = (yaw.to_radians() * 0.5) as f32;
+fn pose(pos: Pos, y: f64, scale: f32) -> ItemDisplay {
     ItemDisplay {
         position: [
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 0.5 + y,
             f64::from(pos.z) + 0.5,
         ],
-        rotation: [0., half.sin(), 0., half.cos()],
+        rotation: [0., 0., 0., 1.],
         scale,
         context: 0,
         interpolation: 1,
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Appearance {
+    model: &'static str,
+    facing: usize,
+    active: bool,
+    parent: Option<i32>,
+    flame: Option<Heat>,
+}
+
+impl Appearance {
+    fn stack(self) -> Option<Vec<u8>> {
+        let hat = matches!(self.model, "train_hat" | "logistics_hat");
+        let yaw = [0.0f32, 270.0, 180.0, 90.0][self.facing];
+        let mut data = fastnbt::nbt!({
+            "moddedmc:display_full_bright": 1i8,
+            "moddedmc:display_motion": {
+                "parent": self.parent.unwrap_or(-1),
+                "yaw": yaw,
+                "offset": if hat { 180.0f32 } else { 0.0 },
+                "follow": i8::from(!self.active),
+                "rate": if self.active { 0.125f32 } else { 0.25 },
+                "limit": if self.active { 180.0f32 } else { 5.0 },
+                "corner_origin": i8::from(self.flame.is_some())
+            }
+        });
+        if let (Some(heat), fastnbt::Value::Compound(fields)) = (self.flame, &mut data) {
+            // Each 32px texture repeats a 16px tile in both directions.
+            let speed = 1.0 / 32.0 + heat as u8 as f32 / 64.0;
+            fields.insert(
+                "moddedmc:display_sheet".into(),
+                fastnbt::nbt!({
+                    "scale": 0.5f32, "u": speed / 2.0, "v": speed
+                }),
+            );
+        }
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:paper", "count": 1i32,
+            "components": {
+                "minecraft:item_model": format!("{PREFIX}{}", self.model),
+                "minecraft:custom_data": data
+            }
+        }))
+        .ok()
+    }
+}
+
 #[derive(Default)]
 struct Part {
     id: Option<i32>,
-    model: &'static str,
+    appearance: Option<Appearance>,
 }
 impl Part {
     fn clear(&mut self, world: World<'_>, displays: Displays) {
@@ -122,7 +151,7 @@ impl Part {
         &mut self,
         world: World<'_>,
         displays: Displays,
-        model: &'static str,
+        appearance: Appearance,
         pose: ItemDisplay,
     ) {
         if let Some(id) = self.id
@@ -130,11 +159,8 @@ impl Part {
         {
             self.id = None;
         }
-        if self.id.is_none() || self.model != model {
-            let Ok(stack) = fastnbt::to_bytes(&fastnbt::nbt!({
-                "id": "minecraft:paper", "count": 1i32,
-                "components": {"minecraft:item_model": format!("{PREFIX}{model}")}
-            })) else {
+        if self.id.is_none() || self.appearance != Some(appearance) {
+            let Some(stack) = appearance.stack() else {
                 return;
             };
             if let Some(id) = self.id
@@ -145,15 +171,14 @@ impl Part {
             if self.id.is_none() {
                 self.id = displays.spawn_item(world, &stack, &pose);
             }
-            self.model = model;
+            self.appearance = Some(appearance);
         }
     }
 }
 
 #[derive(Default)]
 pub(super) struct Visual {
-    parts: [Part; 3],
-    yaw: Option<f64>,
+    parts: [Part; 4],
     animation: f64,
     stock: bool,
 }
@@ -164,7 +189,7 @@ pub(super) fn tick(
     coolers: &HashMap<Pos, CoolerEntry>,
     visuals: &mut HashMap<Pos, Visual>,
 ) {
-    let (Some(&displays), Some(&entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
+    let Some(&displays) = DISPLAYS.get() else {
         return;
     };
     visuals.retain(|pos, visual| {
@@ -177,22 +202,9 @@ pub(super) fn tick(
             false
         }
     });
-    if coolers.is_empty() {
-        return;
-    }
-    let players: Vec<_> = entities
-        .players(world)
-        .into_iter()
-        .filter_map(|id| {
-            entities
-                .with_entity(world, id, |entity| entity.view())
-                .flatten()
-        })
-        .map(|view| view.position)
-        .collect();
     for (&pos, entry) in coolers {
         let visual = visuals.entry(pos).or_default();
-        if visual.yaw.is_none() || time.is_multiple_of(10) {
+        if visual.parts[0].id.is_none() || time.is_multiple_of(10) {
             visual.stock = stock_keeper(world, pos);
         }
         let heat = if visual.stock && entry.state_heat == Heat::Idle {
@@ -202,45 +214,29 @@ pub(super) fn tick(
         };
         let active = entry.state_heat != Heat::Idle && active_above(world, pos);
         visual.animation += (if active { 1. } else { 0. } - visual.animation) * 0.25;
-        let facing = facing_angle(entry.facing);
-        // All viewers share one display. Use the nearest player until #926 can
-        // reproduce the original independent camera-facing angles.
-        let target = if active {
-            facing
-        } else {
-            players
-                .iter()
-                .map(|p| {
-                    let dx = p[0] - f64::from(pos.x) - 0.5;
-                    let dz = p[2] - f64::from(pos.z) - 0.5;
-                    (dx * dx + dz * dz, -dz.atan2(dx).to_degrees() - 90.)
-                })
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .map_or(facing, |(_, yaw)| yaw)
-        };
-        let yaw = chase_angle(
-            visual.yaw.unwrap_or(facing),
-            target,
-            if active { 0.125 } else { 0.25 },
-            if active { f64::MAX } else { 5. },
-        );
-        visual.yaw = Some(yaw);
         let y = head_y(pos, time, heat, visual.animation);
         let inert = heat == Heat::Idle;
-        visual.parts[0].show(
-            world,
-            displays,
-            model(heat, visual.animation * 0.175 > 0.125),
-            pose(pos, y, yaw, 1.),
-        );
+        let above = visual.animation * 0.175 > 0.125;
+        let mut appearance = Appearance {
+            model: model(heat, above),
+            facing: entry.facing,
+            active,
+            parent: None,
+            flame: None,
+        };
+        visual.parts[0].show(world, displays, appearance, pose(pos, y, 1.));
+        appearance.parent = visual.parts[0].id;
         if entry.goggles {
             visual.parts[1].show(
                 world,
                 displays,
-                if inert { "goggles_small" } else { "goggles" },
+                Appearance {
+                    model: if inert { "goggles_small" } else { "goggles" },
+                    ..appearance
+                },
                 // Anchor inside the cooler, near the actual goggles geometry.
                 // The model is translated up by four pixels to preserve its pose.
-                pose(pos, y + 0.25, yaw, 1.),
+                pose(pos, y + 0.25, 1.),
             );
         } else {
             visual.parts[1].clear(world, displays);
@@ -256,16 +252,36 @@ pub(super) fn tick(
             visual.parts[2].show(
                 world,
                 displays,
-                hat,
+                Appearance {
+                    model: hat,
+                    ..appearance
+                },
                 pose(
                     pos,
                     y + if inert { 0.5 } else { 0.75 },
-                    yaw + 180.,
                     if inert { 0.75 } else { 1. },
                 ),
             );
         } else {
             visual.parts[2].clear(world, displays);
+        }
+        if above && !inert {
+            visual.parts[3].show(
+                world,
+                displays,
+                Appearance {
+                    model: if heat == Heat::Freezing {
+                        "flame_super"
+                    } else {
+                        "flame"
+                    },
+                    flame: Some(heat),
+                    ..appearance
+                },
+                pose(pos, 0., 1.),
+            );
+        } else {
+            visual.parts[3].clear(world, displays);
         }
     }
 }

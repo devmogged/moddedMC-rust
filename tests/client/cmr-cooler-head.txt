@@ -40,16 +40,19 @@ client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cool
 cmd setblock 0 150 1 create:basin
 client-step 40 wait_ticks {"ticks":40}
 client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/active"}
+client-step 15 assert_display_mesh {"pos":[0,149,1],"model":"cmr:moddedmc/parts/snowman_cooler/flame","count":1,"uv_ticks":10,"layers":[{"texture":"cmr:textures/block/snowman_flame_scroll.png","quads":24,"full_bright":false,"packed_light":15728880}]}
 client look_at {"pos":[0.5,149.5,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,149,1]}
 client-step 8 use {"ticks":1}
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/super_active"}
+client-step 15 assert_display_mesh {"pos":[0,149,1],"model":"cmr:moddedmc/parts/snowman_cooler/flame_super","count":1,"uv_ticks":10,"layers":[{"texture":"cmr:textures/block/snowman_flame_super_scroll.png","quads":24,"full_bright":false,"packed_light":15728880}]}
 client screenshot {"name":"cmr-head-super-active","hide_hud":true}
 cmd setblock 0 150 1 minecraft:air
 cmd setblock 1 149 1 create:stock_ticker
 client-step 40 wait_ticks {"ticks":40}
 client assert_model {"pos":[0,149,1],"expected":"cmr:moddedmc/parts/snowman_cooler/super"}
+client assert_display_mesh {"pos":[0,149,1],"model":"cmr:moddedmc/parts/snowman_cooler/flame_super","count":0}
 client assert_model {"pos":[0,150,1],"expected":"cmr:moddedmc/parts/snowman_cooler/logistics_hat"}
 client screenshot {"name":"cmr-head-hat","hide_hud":true}
 client disconnect

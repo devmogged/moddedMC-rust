@@ -39,6 +39,7 @@ cmd execute if entity @e[type=minecraft:block_display,x=6.5,y=152.5,z=6.5,distan
 expect ^Test passed\. Count: 4$
 client screenshot {"name":"cmr-mounting","hide_hud":true}
 client-step 15 wait_ticks {"ticks":15}
+client assert_item_displays {"pos":[6,152,6],"display_radius":3,"model":"cmr:moddedmc/parts/snowman_cooler/idle","count":1}
 client screenshot {"name":"cmr-mounted","hide_hud":true}
 cmd kinetics 6 150 6 0
 tick 20
@@ -53,6 +54,7 @@ expect block data: 3$
 client-step 20 wait_ticks {"ticks":20}
 client assert_model {"pos":[6,152,5],"expected":"cmr:moddedmc/parts/snowman_cooler/inert"}
 client assert_model {"pos":[5,152,6],"expected":"cmr:moddedmc/parts/block_spout/top"}
+client assert_item_displays {"pos":[6,152,6],"display_radius":3,"model":"cmr:moddedmc/parts/snowman_cooler/idle","count":0}
 client screenshot {"name":"cmr-settled","hide_hud":true}
 client assert_no_render_errors
 stop

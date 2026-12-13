@@ -33,6 +33,8 @@ await-cmd 5 block data: 2$ && data get block 2259 281 2260 Template.Items[0].cou
 cmd kinetics 2260 279 2260 5
 await-cmd 8 ^Test passed$ && execute if block 2261 281 2260 minecraft:air if block 2260 281 2259 minecraft:air if block 2259 281 2260 minecraft:air
 # No mounted machine should spill its inventory on assembly.
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/super","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:-1}}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/goggles","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:-1}}}}}]
 await-cmd 8 ^Test passed$ && execute positioned 2260 281 2260 unless entity @e[type=minecraft:item,distance=..6]
 cmd save-all flush
 await 15 Saved the game
@@ -42,12 +44,17 @@ start
 botstart tester
 await 30 \[bot\] joined as tester
 await-cmd 15 ^Test passed$ && execute if block 2261 281 2260 minecraft:air if block 2260 281 2259 minecraft:air if block 2259 281 2260 minecraft:air
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/super","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:-1}}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/goggles","minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:-1}}}}}]
 await-cmd 16 block data: [6-9][0-9](\.[0-9]+)?f$ && data get block 2260 280 2260 Bearing.Angle
 cmd kinetics 2260 279 2260 0
 await-cmd 8 Speed=0\b && kinetics 2260 279 2260
 await-cmd 8 ^Test passed$ && execute if block 2260 281 2259 cmr:snowman_cooler[facing=south,snowman=freezing] if block 2259 281 2260 cmr:block_spout if block 2260 281 2261 cmr:smithing_press[facing=west]
 await-cmd 5 block data: 1b$ && data get block 2260 281 2259 Goggles
 await-cmd 5 block data: 2$ && data get block 2260 281 2259 fuelLevel
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:custom_data":{"moddedmc:display_motion":{camera:1b,travel_axis:-1}}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/super"}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/snowman_cooler/goggles"}}}]
 await-cmd 5 block data: 499$ && data get block 2259 281 2260 Tanks[0].TankContent.Fluid.amount
 await-cmd 5 block data: 7$ && data get block 2259 281 2260 Tanks[0].Custom
 await-cmd 5 block data: 2$ && data get block 2260 281 2261 Template.Items[0].count

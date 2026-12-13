@@ -148,7 +148,7 @@ impl ModelDisplay {
         });
     }
 
-    fn show_item<B: AsRef<[u8]>>(
+    pub(crate) fn show_item<B: AsRef<[u8]>>(
         &mut self,
         world: World<'_>,
         model: &str,

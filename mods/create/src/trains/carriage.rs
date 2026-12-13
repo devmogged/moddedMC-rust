@@ -1146,6 +1146,13 @@ impl CarriageDisplays {
             .control_doors(world, &mut carriage.blocks, frame, mode, first_movement)
     }
 
+    pub(super) fn set_carriage(&mut self, carriage: &Carriage, scheduled: bool) {
+        if let Some(direction) = carriage.assembly_direction {
+            self.blocks
+                .set_carriage(face_axis(direction), carriage.flywheel_angle, scheduled);
+        }
+    }
+
     pub(super) fn animate_docked_doors(&mut self, world: World<'_>, carriage: &Carriage) {
         self.portable.stop_rumble(world);
         let (frame, translation) = carriage.transform();
@@ -1182,10 +1189,6 @@ impl CarriageDisplays {
                 }
             }
             return;
-        }
-        if let Some(direction) = carriage.assembly_direction {
-            self.blocks
-                .set_carriage_flywheel_angle(face_axis(direction), carriage.flywheel_angle);
         }
         self.blocks
             .show_moving(world, &carriage.blocks, frame, translation);
