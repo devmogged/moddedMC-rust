@@ -915,6 +915,13 @@ For content candles, the `moddedmc:candles_without_hand_extinguish` block tag le
 
 ### Real content tables
 
+After item registration, the host groups vanilla and modded items by their default
+`minecraft:equippable` slot in the item tags `moddedmc:equippable/<slot>`.
+Recipes can reference these tags without listing the other installed mods.
+Datapacks can change their membership on reload. A component patch on one stack
+does not change its item's tag membership. Use `ItemStacks::component` to check
+the effective value when a recipe needs it.
+
 | Interface | Function | Contract |
 | --- | --- | --- |
 | `moddedmc:content` v1 (appended at offset 96) | `set_model_tint(reg, block, index, kind, rgb, item_rgb)` | Declare a model tint index for a staged block. Kind 0 is fixed RGB; 1, 2 and 3 use biome grass, foliage and water respectively. The item fallback is RGB; undeclared item indices default to white. |

@@ -7464,6 +7464,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         .into_iter()
         .filter_map(|(id, owner)| Some((Item::from_registry_key(&id)?.id, owner)))
         .collect();
+    crate::equipment::install_slot_tags(runtime.item_owners.keys().copied())?;
     runtime.dispenser_actions = dispenser_actions
         .into_iter()
         .filter_map(|(id, callback)| Some((Item::from_registry_key(&id)?.id, callback)))

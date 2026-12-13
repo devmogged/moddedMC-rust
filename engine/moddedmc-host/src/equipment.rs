@@ -28,7 +28,7 @@ use pumpkin_core::{
         loot::{LootContextParameters, generate_loot_from_handle},
     },
 };
-use pumpkin_data::data_component_impl::EquipmentSlot;
+use pumpkin_data::data_component_impl::{EquipmentSlot, EquippableImpl};
 use pumpkin_data::entity::EntityType;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
@@ -38,6 +38,32 @@ use pumpkin_nbt::Nbt;
 use pumpkin_util::Hand;
 
 use crate::{lock, native};
+
+/// Expose default slots to recipes after all mods have registered their items.
+/// A stack's component patch is handled separately by the crafting finisher.
+pub fn install_slot_tags(custom: impl Iterator<Item = u16>) -> std::io::Result<()> {
+    let mut tags = HashMap::<String, Vec<String>>::new();
+    for item in (0..Item::VANILLA_COUNT)
+        .chain(custom)
+        .filter_map(Item::from_id)
+    {
+        let stack = ItemStack::new(1, item);
+        let Some(equipment) = stack.get_data_component::<EquippableImpl>() else {
+            continue;
+        };
+        tags.entry(format!("moddedmc:equippable/{}", equipment.slot.to_name()))
+            .or_default()
+            .push(item.identifier().into_owned());
+    }
+    for items in tags.values_mut() {
+        items.sort_unstable();
+        items.dedup();
+    }
+    if !pumpkin_core::data::datapack::install_builtin_item_tags(tags) {
+        return Err(std::io::Error::other("repeated item slot tag registration"));
+    }
+    Ok(())
+}
 
 pub static HAND_WEAR: abi::PlayerHandWearV1 = abi::PlayerHandWearV1 {
     size: size_of::<abi::PlayerHandWearV1>(),
