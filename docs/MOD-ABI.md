@@ -175,6 +175,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt`, `on_clone_item`, `set_block_entityless`, `set_potted_plant`, `set_state_map_color`, `set_axe_stripped`, `set_sign_pair`, `on_content_block_loot`, `on_active_entity_tick_end`, `set_multipart_model`, `trigger_bred_entities`, `set_collision_envelope`, `set_sign_text_color` |
 | `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe`, `finish_packaged_recipe`, `smithing_menu_ingredient`, `register_native_serializer`, `recipe_catalog`, `register_native_serializer_exact`, `menu_context`, `select_recipe_id`, `register_fallback_serializer` |
 | [moddedmc:cross_world_player_pair_slots](#cross-world-paired-player-slots-moddedmccross_world_player_pair_slots-v1) | v1 | `compare` |
+| [moddedmc:death_inventories](#death-inventories-moddedmcdeath_inventories-v1) | v1 | `provide`, `on_drops` |
 | [moddedmc:dimension_destinations](#dimension-destinations-moddedmcdimension_destinations-v1) | v1 | `destination`, `personal_respawn` |
 | `moddedmc:dimension_travel` | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 | `journaled_dimension_followers` |
 | [moddedmc:dispense_mobs](#dispenser-mob-publication-moddedmcdispense_mobs-v1) | v1 | `register` |
@@ -2960,6 +2961,31 @@ and an earlier claimant's batch is not delivered to later observers.
 
 `tests/scenarios/abi-player-death-context.txt` checks exact fatal attribution,
 empty-batch observation and the legacy claim ordering.
+
+## Death inventories (`moddedmc:death_inventories` v1)
+
+Use `player_death::require_inventories()` to register either a provider
+with `provide::<I>(registry, key)` or a recipient with `on_drops`. These
+share the one death registration per mod with the earlier death hooks.
+Retained inventories still use the separate observer below.
+
+Before offering a batch to recipients, the host lends each provider the
+player UUID and its own saved-data archive. `DeathInventory::plan` must
+leave live state untouched. Return a changed archive and the nonempty
+saved ItemStack NBT images removed from it. The host skips planning when
+there are no combined recipients. It accepts up to 256 additional stacks
+per death, with 8 MiB each for all stack bytes and all provider archive
+images (before and after together). The transfer journal's total size
+and participant limits also apply.
+
+Combined recipients see the ordinary death context followed by additional
+drops. Use `Drop::is_additional()` to identify their batch-local ordinals
+starting at 41. A death with only additional drops can be claimed. Earlier
+interfaces see only native slots. One successful `Death::claim` journals
+the recipient archive, player debit and every included provider edit
+together. A stale preimage rejects the transfer. Each provider outside a
+committed claim gets one `unclaimed` call to perform normal drop handling,
+including when a legacy recipient claimed the player's native slots.
 
 ## Player death with retained inventory (`moddedmc:player_death_with_kept_inventory` v1)
 

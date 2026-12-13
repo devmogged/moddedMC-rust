@@ -11,12 +11,21 @@ use pumpkin_core::{
 use pumpkin_nbt::Nbt;
 use pumpkin_util::math::vector3::Vector3;
 
-use crate::{native, player_transactions, saved_data};
+use crate::{
+    menu_checkpoint::transfer::{Edit, Target},
+    native, player_transactions, saved_data,
+};
 
 #[derive(Clone, Copy)]
 pub enum Callback {
     Legacy(abi::PlayerDeathCallback),
     Context(abi::PlayerDeathCauseCallback),
+    Combined(abi::PlayerDeathCauseCallback),
+    Inventory {
+        key: u64,
+        plan: abi::DeathInventoryPlan,
+        unclaimed: abi::DeathInventoryFallback,
+    },
 }
 
 static CALLBACKS: native::HookList<(&'static str, Callback)> = native::HookList::new();
@@ -30,6 +39,36 @@ pub static PLAYER_DEATH: abi::PlayerDeathV1Context = abi::PlayerDeathV1Context {
     },
     on_drops_with_context,
 };
+
+pub static DEATH_INVENTORIES: abi::DeathInventoriesV1 = abi::DeathInventoriesV1 {
+    size: size_of::<abi::DeathInventoriesV1>(),
+    provide,
+    on_drops: on_combined,
+};
+
+unsafe extern "C" fn provide(
+    reg: Reg,
+    key: u64,
+    plan: abi::DeathInventoryPlan,
+    unclaimed: abi::DeathInventoryFallback,
+) -> i32 {
+    // SAFETY: this is the live registrar for the provider.
+    unsafe {
+        stage(
+            reg,
+            Callback::Inventory {
+                key,
+                plan,
+                unclaimed,
+            },
+        )
+    }
+}
+
+unsafe extern "C" fn on_combined(reg: Reg, callback: abi::PlayerDeathCauseCallback) -> i32 {
+    // SAFETY: the live registrar and callback belong to the requesting mod.
+    unsafe { stage(reg, Callback::Combined(callback)) }
+}
 
 pub static PLAYER_DEATH_WITH_KEPT_INVENTORY: abi::PlayerDeathWithKeptInventoryV1 =
     abi::PlayerDeathWithKeptInventoryV1 {
@@ -129,6 +168,7 @@ struct Claim<'a> {
     player: &'a Player,
     world: &'a World,
     drops: &'a [PlayerInventoryDrop],
+    inventories: &'a [Edit],
     owner: &'static str,
     committed: bool,
 }
@@ -139,7 +179,7 @@ unsafe extern "C" fn claim(transaction: *mut c_void, key: u64, value: Str) -> bo
         return false;
     };
     if transaction.committed
-        || transaction.drops.is_empty()
+        || (transaction.drops.is_empty() && transaction.inventories.is_empty())
         || value.len > abi::MAX_SAVED_DATA_BYTES
         || (value.len != 0 && value.ptr.is_null())
     {
@@ -156,12 +196,110 @@ unsafe extern "C" fn claim(transaction: *mut c_void, key: u64, value: Str) -> bo
         transaction.world,
         transaction.player,
         transaction.drops,
+        transaction.inventories,
         key,
         expected,
         replacement,
     )
     .is_some();
     transaction.committed
+}
+
+#[derive(Default)]
+struct Offer {
+    replacement: Option<Vec<u8>>,
+    stacks: Vec<Vec<u8>>,
+}
+
+unsafe extern "C" fn receive_inventory(
+    ctx: *mut c_void,
+    replacement: Str,
+    stacks: *const Str,
+    count: usize,
+) {
+    // SAFETY: the host supplies this exclusive output for the synchronous plan.
+    let offer = unsafe { &mut *ctx.cast::<Offer>() };
+    if offer.replacement.is_some()
+        || !(1..=abi::MAX_ADDITIONAL_DEATH_DROPS).contains(&count)
+        || stacks.is_null()
+        || replacement.len > abi::MAX_SAVED_DATA_BYTES
+        || (replacement.len != 0 && replacement.ptr.is_null())
+    {
+        return;
+    }
+    // SAFETY: the provider lends this bounded slice and its stack bytes.
+    let stacks = unsafe { std::slice::from_raw_parts(stacks, count) };
+    let mut bytes = 0;
+    for &stack in stacks {
+        if crate::stacks::read_exact_stack(stack).is_none_or(|s| s.is_empty()) {
+            return;
+        }
+        bytes += stack.len;
+        if bytes > abi::MAX_SAVED_DATA_BYTES {
+            return;
+        }
+    }
+    // SAFETY: all images were length checked and are copied before returning.
+    unsafe {
+        offer.replacement = Some(replacement.bytes().to_vec());
+        offer.stacks = stacks.iter().map(|stack| stack.bytes().to_vec()).collect();
+    }
+}
+
+#[derive(Default)]
+struct Inventories {
+    edits: Vec<Edit>,
+    stacks: Vec<Vec<u8>>,
+    owners: Vec<&'static str>,
+}
+
+impl Inventories {
+    fn collect(world: &World, player: &[u8; 16], callbacks: &[(&'static str, Callback)]) -> Self {
+        let mut result = Self::default();
+        if !callbacks
+            .iter()
+            .any(|(_, cb)| matches!(cb, Callback::Combined(_)))
+        {
+            return result;
+        }
+        let mut remaining_images = abi::MAX_SAVED_DATA_BYTES;
+        let mut remaining_drops = abi::MAX_SAVED_DATA_BYTES;
+        for &(owner, callback) in callbacks {
+            let Callback::Inventory { key, plan, .. } = callback else {
+                continue;
+            };
+            let Some((name, Some(before))) = saved_data::death_claim_archive(world, owner, key)
+            else {
+                continue;
+            };
+            let mut offer = Offer::default();
+            let ctx = (&raw mut offer).cast();
+            // SAFETY: the UUID, preimage and exclusive output live for this call.
+            unsafe { plan(player, Str::new(&before), ctx, receive_inventory) };
+            let Some(after) = offer.replacement else {
+                continue;
+            };
+            let images = before.len() + after.len();
+            let drops = offer.stacks.iter().map(Vec::len).sum::<usize>();
+            if before == after
+                || images > remaining_images
+                || drops > remaining_drops
+                || result.stacks.len() + offer.stacks.len() > abi::MAX_ADDITIONAL_DEATH_DROPS
+            {
+                continue;
+            }
+            remaining_images -= images;
+            remaining_drops -= drops;
+            result.edits.push(Edit {
+                target: Target::Archive(name),
+                before: Some(before),
+                after: Some(after),
+            });
+            result.stacks.extend(offer.stacks);
+            result.owners.push(owner);
+        }
+        result
+    }
 }
 
 fn dispatch(
@@ -186,7 +324,7 @@ fn dispatch(
     else {
         return false;
     };
-    let entries: Vec<_> = drops
+    let mut entries: Vec<_> = drops
         .iter()
         .zip(&saved)
         .map(|(drop, stack)| abi::PlayerDeathStack {
@@ -194,17 +332,28 @@ fn dispatch(
             stack: Str::new(stack),
         })
         .collect();
+    let uuid = player.gameprofile.id.as_bytes();
+    let inventories = Inventories::collect(world, uuid, &callbacks);
+    entries.extend(inventories.stacks.iter().enumerate().map(|(index, stack)| {
+        abi::PlayerDeathStack {
+            slot: abi::FIRST_ADDITIONAL_DEATH_SLOT + index as u32,
+            stack: Str::new(stack),
+        }
+    }));
     let damage_type = damage_type_name(world, cause);
     let causing_player = cause.causing_player.map(|uuid| *uuid.as_bytes());
-    callbacks.iter().copied().any(|(owner, callback)| {
+    let raw_world = ptr::from_ref(world).cast();
+    let mut combined = false;
+    let claimed = callbacks.iter().copied().any(|(owner, callback)| {
         if drops.is_empty() && matches!(callback, Callback::Legacy(_)) {
             return false;
         }
-        let raw_world = ptr::from_ref(world).cast();
+        let include = matches!(callback, Callback::Combined(_));
         let mut transaction = Claim {
             player,
             world,
             drops,
+            inventories: if include { &inventories.edits } else { &[] },
             owner,
             committed: false,
         };
@@ -214,7 +363,7 @@ fn dispatch(
             player_uuid: *player.gameprofile.id.as_bytes(),
             position: [position.x, position.y, position.z],
             drops: entries.as_ptr(),
-            count: entries.len(),
+            count: if include { entries.len() } else { drops.len() },
             transaction: (&raw mut transaction).cast(),
             claim,
         };
@@ -223,7 +372,8 @@ fn dispatch(
                 // SAFETY: the world, player, transaction and saved stacks are live for this call.
                 unsafe { callback(&raw const context) };
             }
-            Callback::Context(callback) => {
+            Callback::Inventory { .. } => return false,
+            Callback::Context(callback) | Callback::Combined(callback) => {
                 let extended = abi::PlayerDeathContextWithCause {
                     base: context,
                     causing_player_uuid: causing_player.as_ref().map_or(ptr::null(), ptr::from_ref),
@@ -233,6 +383,24 @@ fn dispatch(
                 unsafe { callback(&raw const extended) };
             }
         }
+        combined = include && transaction.committed;
         transaction.committed
-    })
+    });
+    // Legacy recipients only claim the player's own slots. Settle independent
+    // inventories once, even when an earlier recipient stopped dispatch.
+    for &(owner, callback) in callbacks.iter() {
+        if let Callback::Inventory { unclaimed, .. } = callback
+            && !(combined && inventories.owners.contains(&owner))
+        {
+            // SAFETY: the world and UUID are live for this callback.
+            unsafe {
+                unclaimed(
+                    raw_world,
+                    uuid,
+                    abi::Vec3([position.x, position.y, position.z]),
+                );
+            }
+        }
+    }
+    claimed
 }

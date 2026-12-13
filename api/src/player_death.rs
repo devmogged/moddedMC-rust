@@ -1,5 +1,5 @@
 //! Pending player death drops. A mod may take the whole batch after storing it.
-use std::sync::OnceLock;
+use std::{ffi::c_void, sync::OnceLock};
 
 use crate::{
     InterfaceUnavailable, Player, RegistrationError, Registry, abi,
@@ -42,9 +42,106 @@ pub struct Death<'a> {
 
 pub struct Drop<'a> {
     /// Hotbar 0–8, storage 9–35, feet 36, legs 37, chest 38, head 39, offhand 40.
+    /// Additional drops have batch-local ordinals starting at 41.
     pub slot: u32,
     /// Vanilla saved item stack, in named-root Java NBT.
     pub stack: &'a [u8],
+}
+
+impl Drop<'_> {
+    pub fn is_additional(&self) -> bool {
+        self.slot >= abi::FIRST_ADDITIONAL_DEATH_SLOT
+    }
+}
+
+/// A replacement for the provider's saved archive and the items leaving it.
+pub struct InventoryPlan {
+    pub replacement: Vec<u8>,
+    pub drops: Vec<Vec<u8>>,
+}
+
+/// An inventory that can supply extra drops to a player's death batch.
+pub trait DeathInventory {
+    /// Plan against the borrowed archive without mutating live state.
+    fn plan(player: [u8; 16], archive: &[u8]) -> Option<InventoryPlan>;
+
+    /// Apply ordinary drop rules if no recipient committed this inventory.
+    fn unclaimed(world: World<'_>, player: [u8; 16], position: [f64; 3]);
+}
+
+#[derive(Clone, Copy)]
+pub struct DeathInventories(&'static abi::DeathInventoriesV1);
+
+pub fn require_inventories() -> Result<DeathInventories, InterfaceUnavailable> {
+    content::require()?;
+    // SAFETY: the host publishes the complete v1 inventory table.
+    unsafe { require_interface(abi::DEATH_INVENTORIES, 1) }.map(DeathInventories)
+}
+
+impl DeathInventories {
+    pub fn provide<I: DeathInventory>(
+        self,
+        registry: &mut Registry<'_>,
+        key: Key,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registrar is live and both trampolines are static.
+        RegistrationError::from_code(unsafe {
+            (self.0.provide)(registry.reg, key.0, plan::<I>, unclaimed::<I>)
+        })
+    }
+
+    /// A successful claim also commits every contributing inventory edit.
+    pub fn on_drops(
+        self,
+        registry: &mut Registry<'_>,
+        claim: Claim,
+    ) -> Result<(), RegistrationError> {
+        CLAIM
+            .set(claim)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the callback borrows the same cause context as the v1 death hook.
+        RegistrationError::from_code(unsafe {
+            (self.0.on_drops)(registry.reg, dispatch_with_context)
+        })
+    }
+}
+
+unsafe extern "C" fn plan<I: DeathInventory>(
+    player: *const [u8; 16],
+    archive: abi::Str,
+    ctx: *mut c_void,
+    emit: abi::DeathInventoryEmit,
+) {
+    guard("death inventory plan", (), || {
+        // SAFETY: the host lends the UUID and archive for this callback.
+        let (player, archive) = unsafe { (*player, archive.bytes()) };
+        let Some(plan) = I::plan(player, archive) else {
+            return;
+        };
+        let drops: Vec<_> = plan.drops.iter().map(|s| abi::Str::new(s)).collect();
+        // SAFETY: the host copies the replacement and stacks before returning.
+        unsafe {
+            emit(
+                ctx,
+                abi::Str::new(&plan.replacement),
+                drops.as_ptr(),
+                drops.len(),
+            )
+        };
+    });
+}
+
+unsafe extern "C" fn unclaimed<I: DeathInventory>(
+    world: abi::WorldRef,
+    player: *const [u8; 16],
+    position: abi::Vec3,
+) {
+    guard("unclaimed death inventory", (), || {
+        if let Some(world) = World::borrowed(world) {
+            // SAFETY: the host lends the UUID for the callback.
+            I::unclaimed(world, unsafe { *player }, position.0);
+        }
+    });
 }
 
 impl<'a> Death<'a> {

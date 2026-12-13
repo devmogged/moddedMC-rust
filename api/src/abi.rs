@@ -8724,6 +8724,32 @@ pub struct PlayerDeathV1Context {
     pub on_drops_with_context: unsafe extern "C" fn(Reg, PlayerDeathCauseCallback) -> i32,
 }
 
+/// Combine saved inventories and vanilla death drops in one claim.
+pub const DEATH_INVENTORIES: &str = "moddedmc:death_inventories";
+pub const FIRST_ADDITIONAL_DEATH_SLOT: u32 = 41;
+pub const MAX_ADDITIONAL_DEATH_DROPS: usize = 256;
+
+pub type DeathInventoryEmit = unsafe extern "C" fn(*mut c_void, Str, *const Str, usize);
+pub type DeathInventoryPlan =
+    unsafe extern "C" fn(*const [u8; 16], Str, *mut c_void, DeathInventoryEmit);
+pub type DeathInventoryFallback = unsafe extern "C" fn(WorldRef, *const [u8; 16], Vec3);
+
+/// Register a saved inventory provider or a recipient for the combined batch.
+#[repr(C)]
+pub struct DeathInventoriesV1 {
+    pub size: usize,
+    pub provide: unsafe extern "C" fn(Reg, u64, DeathInventoryPlan, DeathInventoryFallback) -> i32,
+    pub on_drops: unsafe extern "C" fn(Reg, PlayerDeathCauseCallback) -> i32,
+}
+
+#[test]
+fn death_inventories_v1_layout() {
+    assert_eq!(std::mem::offset_of!(DeathInventoriesV1, size), 0);
+    assert_eq!(std::mem::offset_of!(DeathInventoriesV1, provide), 8);
+    assert_eq!(std::mem::offset_of!(DeathInventoriesV1, on_drops), 16);
+    assert_eq!(std::mem::size_of::<DeathInventoriesV1>(), 24);
+}
+
 pub const PLAYER_DEATH_WITH_KEPT_INVENTORY: &str = "moddedmc:player_death_with_kept_inventory";
 
 /// Read-only death context for an accepted death with inventory retention enabled.
