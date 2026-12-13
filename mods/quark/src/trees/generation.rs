@@ -21,14 +21,6 @@ pub(super) struct Blossom {
 
 pub(super) fn load(trees: &[Family]) -> Vec<Blossom> {
     let config = world_generation::read("blossom-trees.json");
-    let previous = ["fairy-rings.json", "fallen-logs.json"].map(|file| {
-        let module = world_generation::read(file);
-        if module["enabled"] == false {
-            Vec::new()
-        } else {
-            world_generation::dimensions(&module["dimensions"], "minecraft:overworld")
-        }
-    });
     let mut features: Vec<Blossom> = Vec::new();
     for (tree, family) in trees.iter().enumerate() {
         let Some(color) = family.path.strip_suffix("_blossom") else {
@@ -60,10 +52,7 @@ pub(super) fn load(trees: &[Family]) -> Vec<Blossom> {
             };
             // Zeta uses object identity to break weight ties. Keep release
             // registration order stable across processes and chunk replays.
-            let preceding = previous
-                .iter()
-                .filter(|dims| dims.contains(&dimension))
-                .count()
+            let preceding = crate::woodland::preceding(&dimension)
                 + features.iter().filter(|f| f.dimension == dimension).count();
             features.push(Blossom {
                 tree,

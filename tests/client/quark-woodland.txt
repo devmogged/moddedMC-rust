@@ -1,0 +1,36 @@
+# Discover a hollow fallen oak and a fairy ring in an unedited forest.
+seed 12345
+area -482 64 -332 -456 106 -302
+properties gamemode=survival
+properties difficulty=peaceful
+properties view-distance=5
+properties simulation-distance=4
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-461.5,92,-310.5],"yaw":0,"pitch":20}
+client wait_chunks
+client assert_model {"pos":[-463,93,-308],"expected":"quark:block/hollow_oak_log_horizontal"}
+client assert_model {"pos":[-461,93,-308],"expected":"quark:block/hollow_oak_log_horizontal"}
+cmd execute if block -462 94 -308 minecraft:moss_carpet
+expect ^Test passed
+client look_at {"pos":[-461.5,93.5,-307.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[-462,93,-308]}}
+client screenshot {"name":"fallen-oak","hide_hud":true}
+client camera {"pos":[-476.5,93,-325.5],"yaw":180,"pitch":20}
+client wait_chunks
+cmd execute if block -477 93 -329 minecraft:poppy if block -477 66 -326 minecraft:emerald_ore
+expect ^Test passed
+client look_at {"pos":[-476.34,93.3,-328.62]}
+client assert_pick {"expected":{"type":"block","block_pos":[-477,93,-329]}}
+cmd gamemode spectator TestClient
+client camera {"pos":[-476.5,98,-325.5],"yaw":180,"pitch":89}
+client wait_chunks
+client screenshot {"name":"poppy-ring","hide_hud":true}
+client assert_no_render_errors
+stop

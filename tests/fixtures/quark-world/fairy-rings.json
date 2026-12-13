@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "forestChance": 1.0,
+  "plainsChance": 1.0,
+  "ores": [
+    "minecraft:gold_block"
+  ]
+}
