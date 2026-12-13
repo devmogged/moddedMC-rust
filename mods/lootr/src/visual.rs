@@ -130,6 +130,7 @@ struct Lid {
     shape_state: Option<u32>,
 }
 
+static HAS_LIDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static LIDS: LazyLock<Mutex<HashMap<String, HashMap<Pos, Lid>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -234,11 +235,19 @@ pub(super) fn watch_lid(world: World<'_>, pos: Pos) {
             .or_default()
             .entry(pos)
             .or_default();
+        HAS_LIDS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
 pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
-    let Some(mut entries) = LIDS.lock().ok().and_then(|mut lids| lids.remove(dimension)) else {
+    if !HAS_LIDS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let Some(mut entries) = LIDS.lock().ok().and_then(|mut lids| {
+        let removed = lids.remove(dimension);
+        HAS_LIDS.store(!lids.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        removed
+    }) else {
         return;
     };
     entries.retain(|pos, lid| {
@@ -321,6 +330,7 @@ pub(super) fn tick_lids(runtime: Runtime, world: World<'_>, dimension: &str) {
     {
         // Keep the sampled progress if another viewer opened while this tick ran.
         lids.entry(dimension.into()).or_default().extend(entries);
+        HAS_LIDS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
