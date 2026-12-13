@@ -31,6 +31,7 @@ static MOBS: OnceLock<Mobs> = OnceLock::new();
 static EFFECTS: OnceLock<Effects> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, (usize, u32)>> = OnceLock::new();
 static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn properties(face: usize, light: u32) -> String {
     format!("facing={},light={light}", FACES[face])
@@ -381,6 +382,9 @@ fn pull_at(world: World<'_>, center: [f64; 3], entities: Entities, additive: boo
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut worlds = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
     let loaded = worlds.entry(world.id()).or_default();
     for event in events {
@@ -398,8 +402,13 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
     }
     if loaded.is_empty() {
+        HAS_LOADED.store(
+            worlds.values().any(|l| !l.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         return;
     }
+    HAS_LOADED.store(true, std::sync::atomic::Ordering::Relaxed);
     let Some((&entities, (&xp, (&mobs, &effects)))) = ENTITIES
         .get()
         .zip(EXPERIENCE.get().zip(MOBS.get().zip(EFFECTS.get())))
@@ -430,4 +439,8 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
         true
     });
+    HAS_LOADED.store(
+        worlds.values().any(|l| !l.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }

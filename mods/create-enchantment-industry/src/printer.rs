@@ -68,6 +68,7 @@ struct Preview {
 
 type LoadedPreviews = HashMap<usize, HashMap<Pos, Preview>>;
 static PREVIEWS: LazyLock<Mutex<LoadedPreviews>> = LazyLock::new(Mutex::default);
+static HAS_PREVIEWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn require(c: Content) -> Result<(), InterfaceUnavailable> {
     let _ = CONTENT.set(c);
@@ -346,6 +347,9 @@ impl Preview {
 }
 
 pub(crate) fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_PREVIEWS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(&displays) = DISPLAYS.get() else {
         return;
     };
@@ -364,7 +368,15 @@ pub(crate) fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
             preview.clear(world, displays);
         }
     }
-    if previews.is_empty() || !ticks.is_multiple_of(4) {
+    if previews.is_empty() {
+        HAS_PREVIEWS.store(
+            worlds.values().any(|p| !p.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        return;
+    }
+    HAS_PREVIEWS.store(true, std::sync::atomic::Ordering::Relaxed);
+    if !ticks.is_multiple_of(4) {
         return;
     }
     let viewers = crate::blaze_display::has_viewers(world);
