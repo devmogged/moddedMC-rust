@@ -1,0 +1,31 @@
+# -Seed 12345, unmodified BlossomTreesModule defaults. No placed logs or leaves.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add -381 470
+cmd forceload add -815 -91
+cmd forceload add -1779 -1619
+cmd forceload add -4192 -4266
+cmd forceload add 553 701
+await-cmd 60 ^Test passed && execute if loaded -381 103 470 if loaded -815 114 -91 if loaded -1779 68 -1619 if loaded -4192 118 -4266 if loaded 553 100 701
+await-cmd 5 ^Test passed && execute if block -381 103 470 quark:blossom_log[axis=y] if block -381 113 470 quark:yellow_blossom_leaves[distance=1,persistent=false]
+await-cmd 5 ^Test passed && execute if block -815 114 -91 quark:blossom_log if block -815 122 -91 quark:orange_blossom_leaves[distance=1]
+await-cmd 5 ^Test passed && execute if block -1779 68 -1619 quark:blossom_log if block -1779 87 -1619 quark:lavender_blossom_leaves[distance=1]
+await-cmd 5 ^Test passed && execute if block -4192 118 -4266 quark:blossom_log if block -4192 128 -4266 quark:red_blossom_leaves[distance=1]
+await-cmd 5 ^Test passed && execute if block 553 100 701 quark:blossom_log if block 553 114 701 quark:blue_blossom_leaves[distance=1]
+cmd save-all flush
+await 15 Saved the game
+stop
+start
+expect loaded quark
+cmd forceload add -817 -91 -815 -91
+cmd forceload add -4193 -4266 -4192 -4266
+await-cmd 60 ^Test passed && execute if loaded -817 119 -90 if loaded -815 114 -91 if loaded -4193 128 -4266 if loaded -4192 128 -4266
+# The orange branch and the red crown both cross negative chunk coordinates.
+await-cmd 5 ^Test passed && execute if block -817 119 -90 quark:blossom_log[axis=x] if block -816 119 -90 quark:blossom_log if block -815 114 -91 quark:blossom_log
+await-cmd 5 ^Test passed && execute if block -4193 128 -4266 quark:red_blossom_leaves[distance=2] if block -4192 128 -4266 quark:red_blossom_leaves[distance=1]
+reject (?i)panicked|trapped|failed to register
+stop

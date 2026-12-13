@@ -1,0 +1,51 @@
+# Natural Sunny Trumpet and a survival player using bone meal on an Ashen sapling.
+seed 12345
+area -390 99 458 -370 218 480
+properties gamemode=survival
+properties difficulty=peaceful
+properties view-distance=5
+properties simulation-distance=4
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -387 199 462 -375 199 476 minecraft:grass_block
+cmd setblock -381 200 470 quark:ancient_sapling
+cmd setblock -381 212 470 minecraft:glass
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-380.5,200,467.5],"yaw":0,"pitch":20}
+client wait_chunks
+client assert_model {"pos":[-381,200,470],"expected":"quark:block/ancient_sapling"}
+cmd item replace entity TestClient hotbar.0 with minecraft:bone_meal 2
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[-380.5,200.35,470.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[-381,200,470]}}
+client-step 15 use {"ticks":1}
+cmd clear TestClient minecraft:bone_meal 0
+expect Found 1 matching item
+client assert_sound {"id":"minecraft:item.bone_meal.use","since_tick":0}
+client assert_particle {"id":"minecraft:happy_villager","since_tick":0}
+cmd gamerule minecraft:random_tick_speed 4096
+tick 200
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if block -381 200 470 quark:ancient_log if block -381 211 470 quark:ancient_leaves[distance=1]
+expect ^Test passed
+client camera {"pos":[-380.5,200,463.5],"yaw":0,"pitch":-35}
+client wait_chunks
+client assert_model {"pos":[-381,200,470],"expected":"quark:block/ancient_log"}
+client assert_model {"pos":[-381,211,470],"expected":"quark:block/ancient_leaves"}
+client screenshot {"name":"grown-ashen"}
+cmd gamemode spectator TestClient
+client camera {"pos":[-380.5,109,459.5],"yaw":0,"pitch":8}
+client wait_chunks
+cmd execute if block -381 103 470 quark:blossom_log if block -381 113 470 quark:yellow_blossom_leaves[distance=1]
+expect ^Test passed
+client assert_model {"pos":[-381,103,470],"expected":"quark:block/blossom_log"}
+client assert_model {"pos":[-381,113,470],"expected":"quark:block/yellow_blossom_leaves"}
+client screenshot {"name":"natural-trumpet"}
+client assert_no_render_errors
+stop

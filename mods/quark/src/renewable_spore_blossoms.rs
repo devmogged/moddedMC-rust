@@ -73,6 +73,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .on_bonemeal(reg, |world, actor, pos, state| {
             crate::petals::bonemeal(world, pos, state)
                 || crate::chorus_behavior::bonemeal(world, pos, state)
+                || crate::trees::bonemeal(world, pos, state)
                 || bonemeal(world, actor, pos, state)
         })
 }

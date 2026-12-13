@@ -44,7 +44,7 @@ enum Kind {
 pub(crate) struct Cluster {
     id: String,
     dimension: String,
-    biomes: config::Biomes,
+    biomes: world_generation::Biomes,
     kind: Kind,
     rarity: i32,
     min_y: i32,
@@ -170,20 +170,14 @@ impl Cluster {
         let Some(host) = HOST.get() else { return };
         let src = placement.source;
         let center = placement.anchor;
-        if let Some(filter) = &self.biomes.additional {
+        if self.biomes.needs_filter() {
             let Some(biome) = region.noise_biome_at(Pos {
                 y: src.top_y - 1,
                 ..center
             }) else {
                 return;
             };
-            if filter.entries.iter().any(|id| {
-                id == &biome
-                    || id
-                        .strip_prefix('#')
-                        .is_some_and(|tag| host.tags.contains("worldgen/biome", tag, &biome))
-            }) == filter.blacklist
-            {
+            if !self.biomes.matches(host.tags, &biome) {
                 return;
             }
         }

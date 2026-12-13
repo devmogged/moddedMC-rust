@@ -2,7 +2,8 @@
 
 This crate is a native Rust adaptation of Quark 1.21.1 by Vazkii and the Quark
 contributors. The Monster Box, stone clusters, underground styles, Nether
-obsidian spikes and their data use [4.1-490](https://modrinth.com/mod/quark/version/EAcIW3dC).
+obsidian spikes, Ashen and Trumpet trees and their data use
+[4.1-490](https://modrinth.com/mod/quark/version/EAcIW3dC).
 Earlier ports use 4.1-489, available at
 https://github.com/VazkiiMods/Quark/tree/release-4.1-489%2B1.21.1 and the original project at
 https://github.com/VazkiiMods/Quark.

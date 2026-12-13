@@ -1,8 +1,119 @@
 //! Zeta WorldGenHandler and the single feature callback pair shared by Quark.
+use std::fs;
+
 use moddedmc_api::{
     Pos,
+    tags::Tags,
     worldgen_features::{Placement, Region, Source, Step},
 };
+use serde_json::Value;
+
+pub(crate) struct Biomes {
+    pub allow: Vec<String>,
+    additional: Option<Filter>,
+}
+
+struct Filter {
+    entries: Vec<String>,
+    blacklist: bool,
+}
+
+impl Biomes {
+    // CompoundBiomeConfig requires both tag and biome filters. The feature
+    // registry can evaluate one allowlist directly at the source column.
+    pub(crate) fn load(value: &Value, defaults: &[&str], deny: bool) -> Option<Self> {
+        if value.is_array() {
+            let allow = strings(value, &[]);
+            return (!allow.is_empty()).then_some(Self {
+                allow,
+                additional: None,
+            });
+        }
+        let tags = &value["tags"];
+        let names = &value["biomes"];
+        let tagged = defaults.first().is_some_and(|s| s.starts_with('#'));
+        let mut tag_ids = strings(
+            tags.get("biomeTagStrings").unwrap_or(&tags["biomeTags"]),
+            if tagged { defaults } else { &[] },
+        );
+        for entry in &mut tag_ids {
+            if !entry.starts_with('#') {
+                entry.insert(0, '#');
+            }
+        }
+        let ids = strings(
+            names.get("biomeStrings").unwrap_or(&names["biomes"]),
+            if tagged { &[] } else { defaults },
+        );
+        let tag_filter = Filter {
+            entries: tag_ids,
+            blacklist: tags["isBlacklist"].as_bool().unwrap_or(!tagged || deny),
+        };
+        let name_filter = Filter {
+            entries: ids,
+            blacklist: names["isBlacklist"].as_bool().unwrap_or(tagged || deny),
+        };
+        let mut filters = [tag_filter, name_filter];
+        if filters.iter().any(|f| !f.blacklist && f.entries.is_empty()) {
+            return None;
+        }
+        if filters[0].blacklist {
+            filters.swap(0, 1);
+        }
+        let [first, second] = filters;
+        if !first.blacklist {
+            Some(Self {
+                allow: first.entries,
+                additional: (!second.entries.is_empty()).then_some(second),
+            })
+        } else {
+            let entries: Vec<_> = first.entries.into_iter().chain(second.entries).collect();
+            Some(Self {
+                allow: Vec::new(),
+                additional: (!entries.is_empty()).then_some(Filter {
+                    entries,
+                    blacklist: true,
+                }),
+            })
+        }
+    }
+
+    pub(crate) fn needs_filter(&self) -> bool {
+        self.additional.is_some()
+    }
+
+    pub(crate) fn matches(&self, tags: Tags, biome: &str) -> bool {
+        let matches = |id: &String| {
+            id == biome
+                || id
+                    .strip_prefix('#')
+                    .is_some_and(|tag| tags.contains("worldgen/biome", tag, biome))
+        };
+        (self.allow.is_empty() || self.allow.iter().any(matches))
+            && self
+                .additional
+                .as_ref()
+                .is_none_or(|filter| filter.entries.iter().any(matches) != filter.blacklist)
+    }
+}
+
+pub(crate) fn read(file: &str) -> Value {
+    fs::read_to_string(moddedmc_api::data_dir().join(file))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn strings(value: &Value, default: &[&str]) -> Vec<String> {
+    value.as_array().map_or_else(
+        || default.iter().map(|s| String::from(*s)).collect(),
+        |list| {
+            list.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        },
+    )
+}
 
 pub(crate) fn feature_id(base: &str, dimension_index: usize) -> String {
     if dimension_index == 0 {
@@ -12,7 +123,7 @@ pub(crate) fn feature_id(base: &str, dimension_index: usize) -> String {
     }
 }
 
-pub(crate) fn dimensions(value: &serde_json::Value, default: &str) -> Vec<String> {
+pub(crate) fn dimensions(value: &Value, default: &str) -> Vec<String> {
     let list = value.get("dimensions").unwrap_or(value).as_array();
     let mut ids = list.map_or_else(
         || vec![default.to_owned()],
@@ -68,6 +179,9 @@ pub(crate) fn chunk_seeds(world_seed: i64, salt: i64) -> impl Fn(i32, i32) -> i6
 }
 
 pub(crate) fn sources(source: Source) -> Vec<Pos> {
+    if crate::trees::handles(source.tag) {
+        return crate::trees::source(source).into_iter().collect();
+    }
     if let Some(cluster) = crate::stone_clusters::lookup(source.tag) {
         return cluster.source(source).into_iter().collect();
     }
@@ -84,6 +198,9 @@ pub(crate) fn sources(source: Source) -> Vec<Pos> {
 }
 
 pub(crate) fn generate(region: &mut Region<'_>, placement: Placement) {
+    if crate::trees::handles(placement.source.tag) {
+        return crate::trees::generate(region, placement);
+    }
     if let Some(cluster) = crate::stone_clusters::lookup(placement.source.tag) {
         return cluster.generate(region, placement);
     }

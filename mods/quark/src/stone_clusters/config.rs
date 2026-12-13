@@ -1,83 +1,12 @@
 //! Release defaults from BigStoneClustersModule, VanillaStoneClustersModule,
 //! PermafrostModule and CorundumModule.
-use std::{fs, sync::OnceLock};
+use std::sync::OnceLock;
 
 use moddedmc_api::{worldgen_features::MAX_RADIUS, worldgen_sampling::Sampling};
 use serde_json::Value;
 
 use super::{Cluster, Kind, styles::Crystals};
-use crate::world_generation;
-
-pub(super) struct Biomes {
-    pub allow: Vec<String>,
-    pub additional: Option<Filter>,
-}
-
-pub(super) struct Filter {
-    pub entries: Vec<String>,
-    pub blacklist: bool,
-}
-
-impl Biomes {
-    // CompoundBiomeConfig requires both tag and biome filters. The feature
-    // registry can evaluate one allowlist directly at the source column.
-    fn load(value: &Value, defaults: &[&str], deny: bool) -> Option<Self> {
-        if value.is_array() {
-            let allow = strings(value, &[]);
-            return (!allow.is_empty()).then_some(Self {
-                allow,
-                additional: None,
-            });
-        }
-        let tags = &value["tags"];
-        let names = &value["biomes"];
-        let tagged = defaults.first().is_some_and(|s| s.starts_with('#'));
-        let mut tag_ids = strings(
-            tags.get("biomeTagStrings").unwrap_or(&tags["biomeTags"]),
-            if tagged { defaults } else { &[] },
-        );
-        for entry in &mut tag_ids {
-            if !entry.starts_with('#') {
-                entry.insert(0, '#');
-            }
-        }
-        let ids = strings(
-            names.get("biomeStrings").unwrap_or(&names["biomes"]),
-            if tagged { &[] } else { defaults },
-        );
-        let tag_filter = Filter {
-            entries: tag_ids,
-            blacklist: tags["isBlacklist"].as_bool().unwrap_or(!tagged || deny),
-        };
-        let name_filter = Filter {
-            entries: ids,
-            blacklist: names["isBlacklist"].as_bool().unwrap_or(tagged || deny),
-        };
-        let mut filters = [tag_filter, name_filter];
-        if filters.iter().any(|f| !f.blacklist && f.entries.is_empty()) {
-            return None;
-        }
-        if filters[0].blacklist {
-            filters.swap(0, 1);
-        }
-        let [first, second] = filters;
-        if !first.blacklist {
-            Some(Self {
-                allow: first.entries,
-                additional: (!second.entries.is_empty()).then_some(second),
-            })
-        } else {
-            let entries: Vec<_> = first.entries.into_iter().chain(second.entries).collect();
-            Some(Self {
-                allow: Vec::new(),
-                additional: (!entries.is_empty()).then_some(Filter {
-                    entries,
-                    blacklist: true,
-                }),
-            })
-        }
-    }
-}
+use crate::world_generation::{self, Biomes, read, strings};
 
 #[derive(Clone, Copy)]
 struct Defaults {
@@ -111,24 +40,6 @@ const CORUNDUM: Defaults = Defaults {
     size: [36, 14],
     variation: [8, 6],
 };
-
-fn read(file: &str) -> Value {
-    fs::read_to_string(moddedmc_api::data_dir().join(file))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
-}
-
-fn strings(value: &Value, default: &[&str]) -> Vec<String> {
-    value.as_array().map_or_else(
-        || default.iter().map(|s| String::from(*s)).collect(),
-        |list| {
-            list.iter()
-                .filter_map(|v| v.as_str().map(String::from))
-                .collect()
-        },
-    )
-}
 
 pub(super) fn hash(name: &str) -> i64 {
     i64::from(
