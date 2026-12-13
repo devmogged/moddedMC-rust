@@ -462,6 +462,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::player_death::PLAYER_DEATH).cast()
         }
+        (abi::DEATH_INVENTORIES, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_death::DEATH_INVENTORIES).cast()
+        }
         (abi::PLAYER_DEATH_WITH_KEPT_INVENTORY, 1) => {
             ptr::from_ref(&crate::player_death::PLAYER_DEATH_WITH_KEPT_INVENTORY).cast()
         }

@@ -540,11 +540,15 @@ fn complete_archive(outcome: TransferOutcome) -> Option<()> {
 pub fn death_claim_transfer(
     before: &Image,
     drops: &[pumpkin_core::entity::player::PlayerInventoryDrop],
+    inventories: &[TransferEdit],
     key: String,
     expected: Option<Vec<u8>>,
     replacement: Vec<u8>,
 ) -> Option<(Transfer, Image)> {
-    if drops.is_empty() || before.slots.len() != 41 || expected.as_ref() == Some(&replacement) {
+    if (drops.is_empty() && inventories.is_empty())
+        || before.slots.len() != 41
+        || expected.as_ref() == Some(&replacement)
+    {
         return None;
     }
     let mut seen = [false; 41];
@@ -569,7 +573,7 @@ pub fn death_claim_transfer(
         slots: vec![ItemStack::EMPTY.clone(); 41],
         cursor: before.cursor.clone(),
     };
-    let transfer = Transfer {
+    let mut transfer = Transfer {
         id: Uuid::new_v4(),
         edits: vec![
             TransferEdit {
@@ -584,6 +588,7 @@ pub fn death_claim_transfer(
             },
         ],
     };
+    transfer.edits.extend_from_slice(inventories);
     Some((transfer, after))
 }
 
@@ -593,6 +598,7 @@ pub fn commit_death_claim(
     world: &World,
     player: &Player,
     drops: &[pumpkin_core::entity::player::PlayerInventoryDrop],
+    inventories: &[TransferEdit],
     key: String,
     expected: Option<Vec<u8>>,
     replacement: Vec<u8>,
@@ -617,7 +623,7 @@ pub fn commit_death_claim(
                 return None;
             }
             let (transfer, after) =
-                death_claim_transfer(&before, drops, key, expected, replacement)?;
+                death_claim_transfer(&before, drops, inventories, key, expected, replacement)?;
             let mut nbt = save.nbt.clone();
             after.write_nbt(&mut nbt)?;
             let metadata = menu_checkpoint::metadata(&nbt)?;
