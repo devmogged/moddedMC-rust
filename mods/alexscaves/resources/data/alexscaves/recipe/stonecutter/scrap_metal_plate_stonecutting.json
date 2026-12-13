@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "alexscaves:scrap_metal",
+  "result": {
+    "id": "alexscaves:scrap_metal_plate",
+    "count": 2
+  }
+}

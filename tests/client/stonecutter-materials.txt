@@ -1,0 +1,52 @@
+# A vanilla ingredient can offer vanilla and Quark outputs together. Take all
+# three choices, then cut a single Alex's Caves scrap block into two plates.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 minecraft:stonecutter
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with minecraft:cut_sandstone 3
+cmd item replace entity TestClient hotbar.1 with alexscaves:scrap_metal
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.4,0.5]}
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":29,"button":0,"mode":"quick_move"}
+client-step 12 screen_click {"dx":-28,"dy":-60}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client-step 12 screen_click {"dx":-12,"dy":-60}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":3,"button":0}
+client-step 12 screen_click {"dx":4,"dy":-60}
+client assert_result {"pointer":"/handled","equals":true}
+client screenshot {"name":"cut-sandstone-options"}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":4,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:cut_sandstone_slab",count:2}] if data entity TestClient Inventory[{id:"quark:sandstone_bricks",count:1}] if data entity TestClient Inventory[{id:"quark:cut_sandstone_vertical_slab",count:2}]
+expect Test passed
+client-step 12 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 12 screen_click {"dx":-28,"dy":-60}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client screenshot {"name":"scrap-metal-plates"}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":5,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:12b,id:"alexscaves:scrap_metal_plate",count:2}] unless data entity TestClient Inventory[{id:"alexscaves:scrap_metal"}]
+expect Test passed
+client assert_no_render_errors
+stop
