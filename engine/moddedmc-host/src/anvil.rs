@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, PoisonError, RwLock},
 };
 
 use moddedmc_api::abi::{self, Reg, Str, code};
@@ -13,7 +13,6 @@ use pumpkin_inventory::{
 
 use crate::{
     crafting::saved_stack,
-    lock,
     native::{HookList, staging},
     stacks::read_exact_stack,
     tags, valid_resource_id,
@@ -130,7 +129,7 @@ pub struct Registration {
     exempt_tags: BTreeSet<String>,
 }
 
-static RULES: LazyLock<Mutex<Registration>> = LazyLock::new(Mutex::default);
+static RULES: LazyLock<RwLock<Registration>> = LazyLock::new(RwLock::default);
 
 pub static ANVIL_RULES: abi::AnvilRulesV1 = abi::AnvilRulesV1 {
     size: size_of::<abi::AnvilRulesV1>(),
@@ -183,7 +182,7 @@ pub fn commit(reg: Registration) {
     {
         return;
     }
-    let mut rules = lock(&RULES);
+    let mut rules = RULES.write().unwrap_or_else(PoisonError::into_inner);
     for (item, materials) in reg.materials {
         rules.materials.entry(item).or_default().extend(materials);
     }
@@ -197,7 +196,7 @@ pub fn commit(reg: Registration) {
 }
 
 fn repair_material(input: &ItemStack, addition: &ItemStack) -> Option<bool> {
-    let rules = lock(&RULES);
+    let rules = RULES.read().unwrap_or_else(PoisonError::into_inner);
     let id = input.item.identifier();
     if rules.disabled.contains(id.as_ref()) {
         return Some(false);
@@ -214,7 +213,7 @@ fn repair_material(input: &ItemStack, addition: &ItemStack) -> Option<bool> {
 }
 
 fn prevents_wear(addition: &ItemStack) -> bool {
-    let rules = lock(&RULES);
+    let rules = RULES.read().unwrap_or_else(PoisonError::into_inner);
     if addition.is_empty() {
         return rules.exempt_empty;
     }

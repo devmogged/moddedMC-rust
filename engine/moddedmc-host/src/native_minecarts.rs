@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock, PoisonError, RwLock},
 };
 
 use moddedmc_api::abi::{self, Pos, Reg, Str, WorldRef, code};
@@ -17,7 +17,7 @@ use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::vector3::Vector3;
 use pumpkin_world::block::BlockStateCodec;
 
-use crate::{content, lock, native, stacks};
+use crate::{content, native, stacks};
 
 mod block_use;
 pub use block_use::{UseCart, install, tick};
@@ -33,7 +33,7 @@ pub struct Registration {
     block_use: bool,
 }
 
-static VARIANTS: LazyLock<Mutex<HashMap<String, Registration>>> = LazyLock::new(Mutex::default);
+static VARIANTS: LazyLock<RwLock<HashMap<String, Registration>>> = LazyLock::new(RwLock::default);
 
 pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     size: size_of::<abi::NativeMinecartsV1>(),
@@ -51,7 +51,10 @@ unsafe extern "C" fn stage(reg: Reg, id: Str, display: Str) -> i32 {
     let Some(block) = Block::from_registry_key(display) else {
         return code::INVALID_DEFINITION;
     };
-    if lock(&VARIANTS).contains_key(id)
+    if VARIANTS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains_key(id)
         || staging.native_minecarts.iter().any(|entry| entry.id == id)
     {
         return code::DUPLICATE_ID;
@@ -83,7 +86,7 @@ unsafe extern "C" fn stage_block_use(reg: Reg, id: Str) -> i32 {
 }
 
 pub fn commit(registrations: Vec<Registration>) {
-    let mut variants = lock(&VARIANTS);
+    let mut variants = VARIANTS.write().unwrap_or_else(PoisonError::into_inner);
     for entry in registrations {
         tracing::info!("moddedmc: registered native minecart {}", entry.id);
         variants.insert(entry.id.clone(), entry);
@@ -105,7 +108,12 @@ unsafe extern "C" fn place(
     ) else {
         return false;
     };
-    let Some(display) = lock(&VARIANTS).get(id).map(|entry| entry.display) else {
+    let Some(display) = VARIANTS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(id)
+        .map(|entry| entry.display)
+    else {
         return false;
     };
     let position = content::block_pos(pos);

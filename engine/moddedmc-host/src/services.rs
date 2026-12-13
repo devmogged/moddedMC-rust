@@ -1,10 +1,10 @@
 //! Named, versioned C tables shared among separately loaded native mods.
 
 use std::{
-    collections::BTreeMap,
+    collections::HashMap,
     ffi::c_void,
     ptr,
-    sync::{LazyLock, Mutex, PoisonError},
+    sync::{LazyLock, PoisonError, RwLock},
 };
 
 use moddedmc_api::abi::{self, Reg, Str, code};
@@ -17,11 +17,15 @@ pub struct Registration {
     pub table: usize,
 }
 
-static TABLES: LazyLock<Mutex<BTreeMap<(String, u32), usize>>> =
-    LazyLock::new(|| Mutex::new(BTreeMap::new()));
+static TABLES: LazyLock<RwLock<HashMap<u32, HashMap<String, usize>>>> =
+    LazyLock::new(RwLock::default);
 
-fn tables() -> std::sync::MutexGuard<'static, BTreeMap<(String, u32), usize>> {
-    TABLES.lock().unwrap_or_else(PoisonError::into_inner)
+fn read_tables() -> std::sync::RwLockReadGuard<'static, HashMap<u32, HashMap<String, usize>>> {
+    TABLES.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn write_tables() -> std::sync::RwLockWriteGuard<'static, HashMap<u32, HashMap<String, usize>>> {
+    TABLES.write().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub static SERVICES: abi::ServicesV1 = abi::ServicesV1 {
@@ -71,7 +75,9 @@ unsafe extern "C" fn publish(reg: Reg, name: Str, version: u32, table: *const c_
         .services
         .iter()
         .any(|entry| entry.name == name && entry.version == version)
-        || tables().contains_key(&(name.to_owned(), version))
+        || read_tables()
+            .get(&version)
+            .is_some_and(|entries| entries.contains_key(name))
     {
         return code::DUPLICATE_ID;
     }
@@ -84,22 +90,28 @@ unsafe extern "C" fn publish(reg: Reg, name: Str, version: u32, table: *const c_
 }
 
 pub fn commit(staged: Vec<Registration>) {
-    let mut registry = tables();
+    let mut registry = write_tables();
     for entry in staged {
-        registry.insert((entry.name, entry.version), entry.table);
+        registry
+            .entry(entry.version)
+            .or_default()
+            .insert(entry.name, entry.table);
     }
 }
 
 pub fn available(staged: &[Registration]) -> bool {
-    let registry = tables();
-    staged
-        .iter()
-        .all(|entry| !registry.contains_key(&(entry.name.clone(), entry.version)))
+    let registry = read_tables();
+    staged.iter().all(|entry| {
+        !registry
+            .get(&entry.version)
+            .is_some_and(|entries| entries.contains_key(&entry.name))
+    })
 }
 
 pub fn lookup(name: &str, version: u32) -> *const c_void {
-    tables()
-        .get(&(name.to_owned(), version))
+    read_tables()
+        .get(&version)
+        .and_then(|entries| entries.get(name))
         .copied()
         .map_or(ptr::null(), |address| address as *const c_void)
 }

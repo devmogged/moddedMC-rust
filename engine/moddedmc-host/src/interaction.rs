@@ -6,7 +6,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
     ptr,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, OnceLock, PoisonError, RwLock},
 };
 
 use moddedmc_api::abi::{self, Str};
@@ -182,7 +182,7 @@ pub struct PreActions {
     recipe_dropped: Option<abi::RecipeDroppedFn>,
 }
 
-static MINED_LOOT: Mutex<BTreeMap<String, abi::PlayerMinedLootFn>> = Mutex::new(BTreeMap::new());
+static MINED_LOOT: RwLock<BTreeMap<String, abi::PlayerMinedLootFn>> = RwLock::new(BTreeMap::new());
 
 static ENTITY_BLOCK_PLACEMENTS: crate::native::HookList<abi::EntityBlockPlacementFn> =
     crate::native::HookList::new();
@@ -396,7 +396,10 @@ unsafe extern "C" fn on_player_mined_loot(
 }
 
 fn intercepts_mined_loot(tool: &ItemStack) -> bool {
-    crate::lock(&MINED_LOOT).contains_key(tool.item.registry_key)
+    MINED_LOOT
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains_key(tool.item.registry_key)
 }
 
 fn dispatch_mined_loot(
@@ -407,7 +410,9 @@ fn dispatch_mined_loot(
     tool: &ItemStack,
     drops: &mut [ItemStack],
 ) {
-    let Some(callback) = crate::lock(&MINED_LOOT)
+    let Some(callback) = MINED_LOOT
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
         .get(tool.item.registry_key)
         .copied()
     else {
@@ -869,7 +874,7 @@ fn register_mined_loot(actions: &PreActions) {
     let Some((tool, callback)) = &actions.mined_loot else {
         return;
     };
-    let mut callbacks = crate::lock(&MINED_LOOT);
+    let mut callbacks = MINED_LOOT.write().unwrap_or_else(PoisonError::into_inner);
     if callbacks.is_empty()
         && !pumpkin_core::block::install_player_mined_loot(
             intercepts_mined_loot,
