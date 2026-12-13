@@ -132,6 +132,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1 | `place_player` |
+| [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
@@ -2011,6 +2012,25 @@ Any mod may opt in; the last successful registration in host registration
 order wins independently for each item/property, including repeated calls
 within one mod. Failed registration transactions publish no overrides.
 Overrides are process-local and rebuilt on restart from enabled mods.
+
+### Anvil recipes (`moddedmc:anvil_recipes` v1)
+
+Request `anvil::require_recipes()` at startup. The 16-byte table contains
+its size at byte 0 and `register(Reg, AnvilPreviewFn, AnvilTakenFn)` at
+byte 8. Implement `anvil::AnvilRecipe` to handle two occupied input slots.
+
+- Preview borrows the two saved stacks, a rename-present flag and the
+  validated UTF-8 name. It can run repeatedly, including in hosted anvil
+  queries, and must have no side effects. Return `None` to pass. The first
+  valid response in registration order wins, with vanilla as the fallback.
+- The synchronous `AnvilCommitFn` sink accepts one saved output item, a
+  positive level cost, the entire left count and a positive right count
+  that fits the input. The native result slot enforces the Survival cost
+  limit and consumes the specified items and levels on take.
+- The take observer borrows a player entity, both original inputs and the
+  output after a native anvil combination completes, including vanilla
+  combinations. Preview, cancellation and rename-only operations do not
+  fire it. The menu remains locked. Do not re-enter it or edit inventory.
 
 ### Anvil rules (`moddedmc:anvil_rules`)
 
