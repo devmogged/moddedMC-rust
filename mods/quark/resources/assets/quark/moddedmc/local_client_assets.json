@@ -27,6 +27,8 @@
   ],
   "translations": [
     "item.quark.ancient_tome",
+    "item.quark.seed_pouch",
+    "quark.jei.hint.seed_pouch",
     "quark.jei.hint.ancient_tome",
     "quark.misc.ancient_tome_tooltip",
     "quark.misc.ancient_tome_tooltip_any",

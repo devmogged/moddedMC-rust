@@ -1,0 +1,63 @@
+# Craft the release recipe, fill the pouch in the open crafting menu,
+# inspect both names with the Java client, then plant the full square.
+seed 12345
+area -2 148 -5 5 156 3
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -2 149 -5 5 149 3 minecraft:stone
+cmd fill -2 150 -5 5 155 3 minecraft:air
+cmd setblock 0 150 0 minecraft:crafting_table
+cmd fill 1 149 -1 3 149 1 minecraft:farmland[moisture=7]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with minecraft:string
+cmd item replace entity TestClient hotbar.1 with minecraft:leather 3
+cmd item replace entity TestClient hotbar.2 with minecraft:wheat_seeds 10
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.01]}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client-step 4 slot_click {"slot":37,"button":0}
+client-step 4 slot_click {"slot":2,"button":0}
+client-step 4 slot_click {"slot":38,"button":0}
+client-step 4 slot_click {"slot":4,"button":1}
+client-step 4 slot_click {"slot":6,"button":1}
+client-step 4 slot_click {"slot":8,"button":1}
+client-step 4 slot_click {"slot":39,"button":0}
+client-step 4 slot_click {"slot":5,"button":1}
+client-step 4 slot_click {"slot":39,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Seed Pouch"}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":39,"button":0}
+client-step 10 slot_click {"slot":37,"button":1}
+client read_screen {"tooltip_slot":37}
+client assert_result {"pointer":"/slots/37/tooltip/0","equals":"Seed Pouch (Wheat Seeds)"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/39/count","equals":0}
+client-step 5 close_screen
+cmd data get entity TestClient Inventory[{Slot:0b,id:"quark:seed_pouch"}].components."minecraft:custom_data"."quark:item_count"
+expect following entity data: 9$
+client hotbar_select {"slot":0}
+client-step 8 sneak {"phase":"hold"}
+client look_at {"pos":[2.5,149.92,0.5]}
+client-step 12 use {"ticks":1}
+client-step 8 sneak {"phase":"release"}
+cmd execute if block 1 150 -1 minecraft:wheat if block 2 150 -1 minecraft:wheat if block 3 150 -1 minecraft:wheat
+expect ^Test passed
+cmd execute if block 1 150 0 minecraft:wheat if block 2 150 0 minecraft:wheat if block 3 150 0 minecraft:wheat
+expect ^Test passed
+cmd execute if block 1 150 1 minecraft:wheat if block 2 150 1 minecraft:wheat if block 3 150 1 minecraft:wheat
+expect ^Test passed
+cmd clear TestClient quark:seed_pouch 0
+expect Found 1 matching
+cmd clear TestClient minecraft:wheat_seeds 0
+expect No items were found
+stop

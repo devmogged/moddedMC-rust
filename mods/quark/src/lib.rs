@@ -68,6 +68,7 @@ mod redstone_randomizer;
 mod renewable_spore_blossoms;
 mod rope;
 mod safer_creatures;
+mod seed_pouch;
 mod simple_harvest;
 mod slabs_to_blocks;
 mod slime_bucket;
@@ -505,6 +506,7 @@ impl Mod for Quark {
         pig_litters::require()?;
         poison_potato::require(content)?;
         slime_bucket::require(content)?;
+        seed_pouch::require(content)?;
         if poison_potato::enabled() || slime_bucket::enabled() {
             use moddedmc_api::interaction::{self, InteractionExtension};
             interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
@@ -671,6 +673,7 @@ impl Mod for Quark {
         catalog_items::register(registry)?;
         ancient_tomes::register(registry)?;
         slime_bucket::register(registry)?;
+        seed_pouch::register(registry)?;
         if poison_potato::enabled() || slime_bucket::enabled() {
             use moddedmc_api::interaction::{self, UseResult};
             interaction::require()
@@ -897,6 +900,7 @@ impl Mod for Quark {
                 "quark:diamond_heart" => mob_catalogue::use_heart(args),
                 "quark:crab_bucket" => mob_catalogue::empty_bucket(args),
                 slime_bucket::ID => slime_bucket::release(args),
+                seed_pouch::ID => seed_pouch::use_pouch(args),
                 "quark:trowel" => trowel::use_trowel(args),
                 _ => abacus::use_abacus(args),
             })?;
