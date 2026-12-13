@@ -6,10 +6,10 @@
                     "GHG"
                 ],
     "key":  {
-                "D":  "minecraft:diamond",
-                "G":  "minecraft:gold_ingot",
+                "D":  "#c:gems/diamond",
+                "G":  "#c:ingots/gold",
                 "H":  "minecraft:hopper",
-                "R":  "minecraft:redstone",
+                "R":  "#c:dusts/redstone",
                 "S":  "sophisticatedbackpacks:smelting_upgrade"
             },
     "result":  {

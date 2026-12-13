@@ -7,7 +7,7 @@
   ],
   "key": {
     "B": "sophisticatedbackpacks:iron_backpack",
-    "G": "minecraft:gold_ingot"
+    "G": "#c:ingots/gold"
   },
   "result": {
     "id": "sophisticatedbackpacks:gold_backpack",

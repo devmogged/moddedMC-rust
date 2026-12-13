@@ -1,0 +1,94 @@
+# Match both members of #c:chests/wooden in a real Survival crafting table.
+mods target/mods/sophisticated-backpacks.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd setblock 4 152 3 minecraft:crafting_table
+cmd gamemode survival crafter
+
+# sophisticatedbackpacks/recipe/backpack.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with minecraft:string
+cmd item replace entity crafter inventory.1 with minecraft:leather
+cmd item replace entity crafter inventory.2 with minecraft:string
+cmd item replace entity crafter inventory.3 with minecraft:string
+cmd item replace entity crafter inventory.4 with minecraft:chest
+cmd item replace entity crafter inventory.5 with minecraft:string
+cmd item replace entity crafter inventory.6 with minecraft:leather
+cmd item replace entity crafter inventory.7 with minecraft:leather
+cmd item replace entity crafter inventory.8 with minecraft:leather
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 12 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+bot inventory-click 4 left
+bot inventory-click 14 left
+bot inventory-click 5 left
+bot inventory-click 15 left
+bot inventory-click 6 left
+bot inventory-click 16 left
+bot inventory-click 7 left
+bot inventory-click 17 left
+bot inventory-click 8 left
+bot inventory-click 18 left
+bot inventory-click 9 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"sophisticatedbackpacks:backpack"}]}]
+await-cmd 10 ^Found 1 matching item && clear crafter sophisticatedbackpacks:backpack 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+
+# sophisticatedbackpacks/recipe/backpack.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with minecraft:string
+cmd item replace entity crafter inventory.1 with minecraft:leather
+cmd item replace entity crafter inventory.2 with minecraft:string
+cmd item replace entity crafter inventory.3 with minecraft:string
+cmd item replace entity crafter inventory.4 with minecraft:trapped_chest
+cmd item replace entity crafter inventory.5 with minecraft:string
+cmd item replace entity crafter inventory.6 with minecraft:leather
+cmd item replace entity crafter inventory.7 with minecraft:leather
+cmd item replace entity crafter inventory.8 with minecraft:leather
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 12 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+bot inventory-click 4 left
+bot inventory-click 14 left
+bot inventory-click 5 left
+bot inventory-click 15 left
+bot inventory-click 6 left
+bot inventory-click 16 left
+bot inventory-click 7 left
+bot inventory-click 17 left
+bot inventory-click 8 left
+bot inventory-click 18 left
+bot inventory-click 9 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"sophisticatedbackpacks:backpack"}]}]
+await-cmd 10 ^Found 1 matching item && clear crafter sophisticatedbackpacks:backpack 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+stop

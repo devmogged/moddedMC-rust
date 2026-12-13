@@ -7,7 +7,7 @@
     "mmm"
   ],
   "key": {
-    "m": "minecraft:copper_ingot",
+    "m": "#c:ingots/copper",
     "b": "sophisticatedstorage:barrel"
   },
   "result": {

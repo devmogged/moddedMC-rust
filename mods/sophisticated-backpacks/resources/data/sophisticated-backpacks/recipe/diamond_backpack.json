@@ -7,7 +7,7 @@
   ],
   "key": {
     "B": "sophisticatedbackpacks:gold_backpack",
-    "D": "minecraft:diamond"
+    "D": "#c:gems/diamond"
   },
   "result": {
     "id": "sophisticatedbackpacks:diamond_backpack",

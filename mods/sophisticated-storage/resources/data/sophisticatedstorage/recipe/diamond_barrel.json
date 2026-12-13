@@ -7,7 +7,7 @@
     "ddd"
   ],
   "key": {
-    "d": "minecraft:diamond",
+    "d": "#c:gems/diamond",
     "b": "sophisticatedstorage:gold_barrel"
   },
   "result": {

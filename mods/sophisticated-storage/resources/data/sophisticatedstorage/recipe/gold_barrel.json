@@ -7,7 +7,7 @@
     "ggg"
   ],
   "key": {
-    "g": "minecraft:gold_ingot",
+    "g": "#c:ingots/gold",
     "b": "sophisticatedstorage:iron_barrel"
   },
   "result": {

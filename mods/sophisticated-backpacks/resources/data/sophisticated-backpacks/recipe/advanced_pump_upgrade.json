@@ -6,11 +6,11 @@
                     "RRR"
                 ],
     "key":  {
-                "D":  "minecraft:diamond",
-                "G":  "minecraft:gold_ingot",
+                "D":  "#c:gems/diamond",
+                "G":  "#c:ingots/gold",
                 "I":  "minecraft:dispenser",
                 "P":  "sophisticatedbackpacks:pump_upgrade",
-                "R":  "minecraft:redstone"
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:advanced_pump_upgrade",

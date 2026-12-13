@@ -7,9 +7,9 @@
                 ],
     "key":  {
                 "C":  "sophisticatedbackpacks:compacting_upgrade",
-                "D":  "minecraft:diamond",
-                "G":  "minecraft:gold_ingot",
-                "R":  "minecraft:redstone"
+                "D":  "#c:gems/diamond",
+                "G":  "#c:ingots/gold",
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:advanced_compacting_upgrade",
