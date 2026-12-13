@@ -104,19 +104,27 @@ pub fn load_all(
     let Ok(entries) = fs::read_dir(dir) else {
         return HashSet::new();
     };
-    let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|ext| matches!(ext, "mmc" | "jar") || ext == EXT)
+        })
+        .collect();
     files.sort();
-    let mut pending = Vec::new();
-    for path in files.into_iter().filter(|p| p.is_file()) {
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if !matches!(ext, "mmc" | "jar") && ext != EXT {
-            continue;
-        }
-        match crate::load_order::inspect(path.clone()) {
-            Ok(candidate) => pending.push(candidate),
-            Err(error) => tracing::error!("moddedmc: {}: {error}", path.display()),
-        }
-    }
+    let cache = dir.join(".cache");
+    let cached_keys = if files
+        .iter()
+        .any(|p| p.extension().is_some_and(|ext| ext == "mmc"))
+    {
+        load_package_keys(&cache)
+    } else {
+        HashMap::new()
+    };
+    let mut pending = inspect_packages(files, &cached_keys);
     let _ = PACKAGED_MODS.set(
         pending
             .iter()
@@ -129,8 +137,7 @@ pub fn load_all(
         .collect();
     let mut completed = HashSet::new();
     let mut seen = HashSet::new();
-    let cache = dir.join(".cache");
-    let mut prepared_packages = prepare_packages(&pending, &cache);
+    let mut prepared_packages = prepare_packages(&pending, &cache, &cached_keys);
     while !pending.is_empty() {
         let Some(index) = crate::load_order::next_ready(&pending, &completed) else {
             for candidate in pending {
@@ -221,6 +228,10 @@ struct CachedPackageKey {
     mtime_secs: u64,
     mtime_nanos: u32,
     key: String,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    dependencies: Vec<String>,
 }
 
 fn file_stamp(path: &Path) -> Option<(u64, u64, u32)> {
@@ -231,6 +242,49 @@ fn file_stamp(path: &Path) -> Option<(u64, u64, u32)> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?;
     Some((meta.len(), modified.as_secs(), modified.subsec_nanos()))
+}
+
+fn inspect_packages(
+    files: Vec<PathBuf>,
+    cached_keys: &HashMap<String, CachedPackageKey>,
+) -> Vec<crate::load_order::Candidate> {
+    let inspected: Vec<_> = files
+        .into_par_iter()
+        .map(|path| {
+            let is_mmc = path.extension().is_some_and(|ext| ext == "mmc");
+            if is_mmc {
+                let file_name = path
+                    .file_name()
+                    .map_or_default(|n| n.to_string_lossy().into_owned());
+                if let (Some((len, mtime_secs, mtime_nanos)), Some(entry)) =
+                    (file_stamp(&path), cached_keys.get(&file_name))
+                    && entry.len == len
+                    && entry.mtime_secs == mtime_secs
+                    && entry.mtime_nanos == mtime_nanos
+                    && entry.id.is_some()
+                {
+                    return (
+                        path.clone(),
+                        Ok(crate::load_order::Candidate {
+                            path,
+                            id: entry.id.clone(),
+                            dependencies: entry.dependencies.clone(),
+                        }),
+                    );
+                }
+            }
+            let res = crate::load_order::inspect(path.clone());
+            (path, res)
+        })
+        .collect();
+    let mut pending = Vec::with_capacity(inspected.len());
+    for (path, res) in inspected {
+        match res {
+            Ok(candidate) => pending.push(candidate),
+            Err(error) => tracing::error!("moddedmc: {}: {error}", path.display()),
+        }
+    }
+    pending
 }
 
 fn load_package_keys(cache: &Path) -> HashMap<String, CachedPackageKey> {
@@ -261,6 +315,7 @@ fn save_package_keys(cache: &Path, keys: &HashMap<String, CachedPackageKey>) {
 fn prepare_packages(
     pending: &[crate::load_order::Candidate],
     cache: &Path,
+    cached_keys: &HashMap<String, CachedPackageKey>,
 ) -> HashMap<PathBuf, Result<(PathBuf, Option<PathBuf>), String>> {
     if !pending
         .iter()
@@ -269,7 +324,6 @@ fn prepare_packages(
         return HashMap::new();
     }
     let _ = fs::create_dir_all(cache);
-    let cached_keys = load_package_keys(cache);
     let results: Vec<_> = pending
         .par_iter()
         .filter(|candidate| candidate.path.extension().is_some_and(|ext| ext == "mmc"))
@@ -288,7 +342,22 @@ fn prepare_packages(
                 let out = cache.join(format!("{}.{EXT}", entry.key));
                 let pack = cache.join(&entry.key);
                 if out.exists() && pack.join(EXTRACTED).exists() {
-                    return (path.clone(), Ok((out, Some(pack))), None);
+                    let backfill = (entry.id != candidate.id
+                        || entry.dependencies != candidate.dependencies)
+                        .then(|| {
+                            (
+                                file_name.clone(),
+                                CachedPackageKey {
+                                    len,
+                                    mtime_secs,
+                                    mtime_nanos,
+                                    key: entry.key.clone(),
+                                    id: candidate.id.clone(),
+                                    dependencies: candidate.dependencies.clone(),
+                                },
+                            )
+                        });
+                    return (path.clone(), Ok((out, Some(pack))), backfill);
                 }
             }
             match extract_package_with_key(path, cache) {
@@ -301,6 +370,8 @@ fn prepare_packages(
                                 mtime_secs,
                                 mtime_nanos,
                                 key,
+                                id: candidate.id.clone(),
+                                dependencies: candidate.dependencies.clone(),
                             },
                         )
                     });
@@ -331,43 +402,28 @@ fn extract_package_with_key(
     path: &Path,
     cache: &Path,
 ) -> Result<(PathBuf, Option<PathBuf>, String), String> {
-    let key = hash_file(path)
-        .map(|digest| package_key(path, &digest))
-        .map_err(|e| e.to_string())?;
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    let key = package_key(path, &Sha256::digest(&bytes));
     let out = cache.join(format!("{key}.{EXT}"));
     let pack = cache.join(&key);
     if out.exists() && pack.join(EXTRACTED).exists() {
         return Ok((out, Some(pack), key));
     }
-    extract(path, cache)
+    extract_bytes(&bytes, &key, cache)
 }
 
 fn package_key(path: &Path, digest: &[u8]) -> String {
     format!("{}-{}", stem(path), short_hex(digest))
 }
 
-/// The same digest as [`hash`] without holding the whole file in memory.
-fn hash_file(path: &Path) -> std::io::Result<sha2::digest::Output<Sha256>> {
-    let mut file = fs::File::open(path)?;
-    let mut digest = Sha256::new();
-    let mut buffer = vec![0; 64 * 1024];
-    loop {
-        let read = file.read(&mut buffer)?;
-        if read == 0 {
-            return Ok(digest.finalize());
-        }
-        digest.update(&buffer[..read]);
-    }
-}
-
-fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>, String), String> {
-    let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    // The file may have changed since it was hashed; name the extraction after what is read now.
-    let key = package_key(path, &Sha256::digest(&bytes));
+fn extract_bytes(
+    bytes: &[u8],
+    key: &str,
+    cache: &Path,
+) -> Result<(PathBuf, Option<PathBuf>, String), String> {
     let out = cache.join(format!("{key}.{EXT}"));
-    let pack = cache.join(&key);
-    let mut zip =
-        zip::ZipArchive::new(std::io::Cursor::new(bytes.as_slice())).map_err(|e| e.to_string())?;
+    let pack = cache.join(key);
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut manifest = String::new();
     zip.by_name("mod.json")
         .map_err(|_| "not a mod package: no mod.json".to_owned())?
@@ -396,7 +452,7 @@ fn extract(path: &Path, cache: &Path) -> Result<(PathBuf, Option<PathBuf>, Strin
         temp.persist(&out).map_err(|e| e.to_string())?
     };
     extract_resources(&mut zip, &pack)?;
-    Ok((out, Some(pack), key))
+    Ok((out, Some(pack), key.to_owned()))
 }
 
 /// Marks fully extracted resources, so an interrupted extraction is redone.
