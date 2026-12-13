@@ -2101,7 +2101,7 @@ fn launch_round(
 fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
     dockyard::tick(world, time, events);
     wind::tick(world);
-    let (Some(api), Some(dimension)) = (API.get(), world.dimension_id()) else {
+    let Some(api) = API.get() else {
         return;
     };
     // Vanilla boat acceleration is simulated by the driving companion.
@@ -2123,6 +2123,9 @@ fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
     if !HAS_SHOTS.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
     let shots: Vec<_> = {
         let mut guard = SHOTS.lock().unwrap();
         if guard.is_empty() {

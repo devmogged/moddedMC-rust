@@ -641,8 +641,14 @@ fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {
 
 fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::cabinet::tick(world, tick, events);
-    crate::canvas_signs::tick(world, events);
     crate::cabinet::basket::tick(world, events);
+    crate::pot::tick(world, events);
+    crate::skillet::tick(world, events);
+    crate::stove::tick(world, events);
+    if events.is_empty() {
+        return;
+    }
+    crate::canvas_signs::tick(world, events);
     crate::rope_fence::tick(world, events);
     crate::soil::tick(world, events);
     crate::pies::tick(world, events);
@@ -650,9 +656,6 @@ fn check_support(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     crate::decor::update_signal_smoke(world, events);
     crate::wild::tick(world, events);
     crate::board::tick(world, events);
-    crate::pot::tick(world, events);
-    crate::skillet::tick(world, events);
-    crate::stove::tick(world, events);
     crate::safety_net::tick(world, events);
     let Some(ids) = states() else { return };
     for event in events {
