@@ -28,7 +28,7 @@ impl Matcher {
                 == Some(item)
     }
 
-    fn ingredient(&self, cell: &str) -> Result<Vec<u8>, char> {
+    fn ingredient(&self, cell: &str, exclude: Option<&str>) -> Result<Vec<u8>, char> {
         if cell.is_empty() {
             return Ok(Vec::new());
         }
@@ -38,9 +38,13 @@ impl Matcher {
                 problem = 'T';
                 self.tags
                     .values("item", tag)
-                    .and_then(|ids| ids.into_iter().find(|item| self.registered(item)))
+                    .and_then(|ids| {
+                        ids.into_iter().find(|item| {
+                            Some(item.as_str()) != exclude && self.registered(item)
+                        })
+                    })
             } else {
-                self.registered(choice).then(|| choice.to_owned())
+                (Some(choice) != exclude && self.registered(choice)).then(|| choice.to_owned())
             };
             if let Some(item) = selected {
                 return fastnbt::to_bytes(&fastnbt::nbt!({"id": item, "count": 1i32}))
@@ -74,7 +78,13 @@ impl Matcher {
         };
         let grid = cells
             .iter()
-            .map(|cell| self.ingredient(cell))
+            .enumerate()
+            .map(|(index, cell)| {
+                // A recoloring witness should actually change the color.
+                let exclude = (*kind == "refinedstorage:recoloring" && index == 0)
+                    .then_some(*output);
+                self.ingredient(cell, exclude)
+            })
             .collect::<Result<Vec<_>, _>>()?;
         if grid.len() == 9 {
             let choices = self

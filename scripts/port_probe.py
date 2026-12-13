@@ -137,7 +137,7 @@ def responses(name, log, queries, results):
             yield group, results[status]
 
 
-def run(name, probe, entries, args, prepare, apply_results, success):
+def run(name, probe, entries, args, prepare, apply_results, success, *, changes=None):
     start = time.monotonic()
     directory = new_workspace(name + "-")
     packages = getattr(args, "verify_" + name)
@@ -152,6 +152,8 @@ def run(name, probe, entries, args, prepare, apply_results, success):
         counts = Counter(check["status"] for check in report["checks"])
         counts["review"] = len(report["review"])
         report["counts"] = counts
+        if changes:
+            report["changed_inputs"] = changes(report["checks"])
         totals.update(counts)
     gaps = sum(value for key, value in totals.items() if key not in success)
     result = dict(output=str(directory), packages=reports, support_packages=support,
@@ -169,5 +171,7 @@ def run(name, probe, entries, args, prepare, apply_results, success):
             if counts[label] > 1:
                 label += f" ({Path(report['jar']).name})"
             print(label, ", ".join(f"{n} {k}" for k, n in report["counts"].items() if n) or "no entries")
+            for delta in report.get("changed_inputs", [])[:5]:
+                print(f"  {delta['path']} with {delta['choice']}: {delta['baseline']} -> {delta['status']}")
         print(f"See {directory / 'results.json'} for individual checks and skipped files.")
     return int(gaps > 0)

@@ -34,6 +34,56 @@ class RecipeProbeTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 probe.query(path, invalid)
 
+    def test_audited_wrappers_preserve_the_release_serializer_and_reject_drift(self):
+        path = "demo/recipe/upgrade.json"
+        wrapped = dict(SHAPED, type="sophisticatedcore:upgrade_next_tier")
+        native = probe.query(path, SHAPED)
+        self.assertEqual(probe.query(path, wrapped), (wrapped["type"], *native[1:]))
+        color = dict(type="refinedstorage:recoloring", color="light_blue",
+                     ingredient="#demo:boxes", result="demo:light_blue_box")
+        self.assertEqual(probe.query(path, color)[6:8], ("#demo:boxes", "minecraft:light_blue_dye"))
+        upgrade = dict(type="refinedstorage:storage_container_upgrade", part="demo:part",
+                       sources=["demo:a", "demo:b"], result="demo:box")
+        self.assertEqual(probe.query(path, upgrade)[6:8], ("demo:a,demo:b", "demo:part"))
+        for invalid in (dict(color, color="blue_dye"), dict(wrapped, predicate=True),
+                        dict(wrapped, type="sophisticatedstorage:double_chest_tier_upgrade"),
+                        dict(upgrade, sources=[]), dict(upgrade, sources=["#demo:boxes"]),
+                        dict(color, result={"id": "demo:x", "components": {}})):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                probe.query(path, invalid)
+
+    def test_variations_keep_repeated_cells_together_and_report_optional_members(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "tags.jar"
+            with zipfile.ZipFile(source, "w") as archive:
+                for name, entries in {"plates": ["#demo:inner", "demo:b"], "inner": ["demo:a"],
+                                      "uncertain": [{"id": "demo:a", "required": False}]}.items():
+                    archive.writestr(f"data/demo/tags/item/{name}.json", json.dumps(dict(values=entries)))
+            loader = probe.Release(source)
+            review = []
+            path = "demo/recipe/mill.json"
+            row = probe.query(path, SHAPED)
+            cases = list(probe.witnesses(row, loader, path, review))
+            self.assertEqual(cases[0], (row, None))
+            self.assertEqual([(r[7], r[9], r[10]) for r, _ in cases[1:]], [
+                ("demo:a", "demo:gear,demo:part", "demo:a"),
+                ("demo:b", "demo:gear,demo:part", "demo:b"),
+                ("#demo:plates", "demo:gear", "#demo:plates"),
+                ("#demo:plates", "demo:part", "#demo:plates"),
+            ])
+            self.assertFalse(review)
+            uncertain = dict(SHAPED, key={"A": "#demo:uncertain", "B": "demo:part"})
+            self.assertEqual(len(list(probe.witnesses(probe.query(path, uncertain), loader, path, review))), 1)
+            self.assertEqual(review[0]["ingredient"], "#demo:uncertain")
+
+    def test_only_distinct_outcomes_need_follow_up(self):
+        base = dict(path="demo/recipe/widget.json", status="conditional matched")
+        a = dict(ingredient="#demo:blocks", choice="demo:a")
+        b = dict(a, choice="demo:b")
+        checks = [base, dict(base, variation=a), dict(base, variation=b, status="conditional no match")]
+        self.assertEqual(probe.changed_inputs(checks), [
+            dict(b, path=base["path"], baseline=base["status"], status="conditional no match")])
+
     def test_one_query_can_have_different_condition_evidence_per_release(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
