@@ -1456,7 +1456,8 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let (Some(&stacks), Some(&displays)) = (STACKS.get(), DISPLAYS.get()) else {
         return;
     };
-    for controller in kinetics.belt_inventory_controllers() {
+    let controllers = kinetics.take_belt_inventory_controllers();
+    for &controller in &controllers {
         let Some(chain) = Chain::of(kinetics, controller) else {
             continue;
         };
@@ -1488,6 +1489,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             be.inventory = Some(inventory);
         }
     }
+    kinetics.recycle_positions(controllers);
 }
 
 /// Fast in-memory check before `fan::tick` queries blockstate catalysts for a belt tile.

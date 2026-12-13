@@ -783,10 +783,10 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) -> Vec<NativeA
             );
         }
     }
-    let positions = kinetics.positions_of(crate::kinetics::KindBucket::Deployer);
-    if positions.is_empty() {
+    if !kinetics.has_kind(crate::kinetics::KindBucket::Deployer) {
         return actions;
     }
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::Deployer);
     let recipes = processing_recipes::current();
     kinetics.recipes.clone_from(&recipes);
     for &pos in &positions {
@@ -874,7 +874,7 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) -> Vec<NativeA
     for action in &mut actions {
         action.actor = kinetics.deployer_actors.remove(&action.pos);
     }
-    for pos in positions {
+    for &pos in &positions {
         let pose = kinetics.get(pos).and_then(|be| {
             let Kind::Deployer {
                 facing,
@@ -903,6 +903,7 @@ pub fn tick(world: World<'_>, time: u64, kinetics: &mut Kinetics) -> Vec<NativeA
                 .show(world, pos, pose, held);
         }
     }
+    kinetics.recycle_positions(positions);
     actions
 }
 

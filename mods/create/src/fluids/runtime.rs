@@ -1251,7 +1251,8 @@ pub fn tick_valves(world: World<'_>, kinetics: &mut Kinetics) -> bool {
     };
     let topology = LoadedTopology { world, states };
     let mut changed = false;
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Valve) {
+    let valves = kinetics.take_positions_of(crate::kinetics::KindBucket::Valve);
+    for &pos in &valves {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -1281,6 +1282,7 @@ pub fn tick_valves(world: World<'_>, kinetics: &mut Kinetics) -> bool {
             }]) == 1;
         }
     }
+    kinetics.recycle_positions(valves);
     changed
 }
 

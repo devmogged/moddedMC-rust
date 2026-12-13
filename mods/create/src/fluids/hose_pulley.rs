@@ -178,7 +178,8 @@ fn is_pulley(state: u32) -> bool {
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::HosePulley) {
+    let pulleys = kinetics.take_positions_of(crate::kinetics::KindBucket::HosePulley);
+    for &pos in &pulleys {
         if let Some(be) = kinetics.get(pos) {
             let rpm = be.get_speed();
             if let Some(pulley) = kinetics.hose_pulleys.blocks.get_mut(&pos)
@@ -188,6 +189,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             }
         }
     }
+    kinetics.recycle_positions(pulleys);
     let Some(fluids) = fluids() else { return };
     let pending = &mut kinetics.hose_pulleys.resets;
     for _ in 0..SEARCHED_PER_TICK {

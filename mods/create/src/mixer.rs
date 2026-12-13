@@ -202,14 +202,14 @@ impl Mixer {
 }
 
 pub fn tick(world: World<'_>, time: u64, states: &StateIds, kinetics: &mut Kinetics) {
-    let positions = kinetics.positions_of(crate::kinetics::KindBucket::Mixer);
-    if positions.is_empty() {
+    if !kinetics.has_kind(crate::kinetics::KindBucket::Mixer) {
         return;
     }
     let Some(book) = crate::processing_recipes::current() else {
         return;
     };
-    for pos in positions {
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::Mixer);
+    for &pos in &positions {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -221,6 +221,7 @@ pub fn tick(world: World<'_>, time: u64, states: &StateIds, kinetics: &mut Kinet
         }
         mixer.show(world, pos, rpm);
     }
+    kinetics.recycle_positions(positions);
 }
 
 impl MixerData {

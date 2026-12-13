@@ -151,7 +151,8 @@ pub(crate) fn is_pair(wheel_pos: Pos, wheel: Kind, pos: Pos, controller: Kind) -
 }
 
 pub(crate) fn award_running(world: World<'_>, kinetics: &mut crate::kinetics::Kinetics) {
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::SpeedController) {
+    let controllers = kinetics.take_positions_of(crate::kinetics::KindBucket::SpeedController);
+    for &pos in &controllers {
         if matches!(
             kinetics.kind(offset(pos, FACES[1])),
             Some(Kind::Large(0 | 2))
@@ -162,6 +163,7 @@ pub(crate) fn award_running(world: World<'_>, kinetics: &mut crate::kinetics::Ki
             owner.award(world, "create:speed_controller");
         }
     }
+    kinetics.recycle_positions(controllers);
 }
 
 pub(crate) fn conveyed(

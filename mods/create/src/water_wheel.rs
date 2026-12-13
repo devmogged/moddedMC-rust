@@ -80,7 +80,8 @@ pub(crate) fn tick(
 ) {
     if time.is_multiple_of(LAZY_TICKS) {
         large_water_wheel::refresh_parts(world, states, &mut kinetics.pending_wheel_parts);
-        for pos in kinetics.positions_of(crate::kinetics::KindBucket::FluidWheel) {
+        let wheels = kinetics.take_positions_of(crate::kinetics::KindBucket::FluidWheel);
+        for &pos in &wheels {
             if let Some(Kind::LargeWaterWheel(axis)) = kinetics.kind(pos)
                 && !large_water_wheel::refresh_axle(world, states, pos, axis)
             {
@@ -88,6 +89,7 @@ pub(crate) fn tick(
             }
             update(world, pos, kinetics, level);
         }
+        kinetics.recycle_positions(wheels);
     } else {
         let mut checked = HashSet::new();
         for event in events {

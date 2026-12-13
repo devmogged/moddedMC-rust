@@ -436,8 +436,8 @@ pub(crate) fn tick(
         }
     }
 
-    let setters = kinetics.positions_of(crate::kinetics::KindBucket::PoweredShaft);
-    for pos in setters {
+    let setters = kinetics.take_positions_of(crate::kinetics::KindBucket::PoweredShaft);
+    for &pos in &setters {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -477,6 +477,7 @@ pub(crate) fn tick(
             convert_shaft(world, pos, axis, false);
         }
     }
+    kinetics.recycle_positions(setters);
 
     let mut engines: Vec<_> = kinetics
         .steam_engines

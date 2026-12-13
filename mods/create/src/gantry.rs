@@ -347,7 +347,8 @@ pub fn refresh_lines(world: World<'_>, level: &mut dyn Level, kinetics: &mut Kin
         return;
     }
     let mut visited = HashSet::new();
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::GantryShaft) {
+    let shafts = kinetics.take_positions_of(crate::kinetics::KindBucket::GantryShaft);
+    for &pos in &shafts {
         let Some(Kind::GantryShaft(shaft)) = kinetics.kind(pos) else {
             continue;
         };
@@ -387,6 +388,7 @@ pub fn refresh_lines(world: World<'_>, level: &mut dyn Level, kinetics: &mut Kin
             }
         }
     }
+    kinetics.recycle_positions(shafts);
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -653,7 +655,8 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             gantry.blocks.drop_contents(world, position, |item| item);
         }
     }
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::GantryCarriage) {
+    let carriages = kinetics.take_positions_of(crate::kinetics::KindBucket::GantryCarriage);
+    for &pos in &carriages {
         let Some(Kind::GantryCarriage(carriage)) = kinetics.kind(pos) else {
             continue;
         };
@@ -686,7 +689,9 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             );
         }
     }
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::GantryShaft) {
+    kinetics.recycle_positions(carriages);
+    let shafts = kinetics.take_positions_of(crate::kinetics::KindBucket::GantryShaft);
+    for &pos in &shafts {
         let Some(be) = kinetics.get_mut(pos).filter(|be| !be.gantries.is_empty()) else {
             continue;
         };
@@ -704,4 +709,5 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             be.dirty |= dirty;
         }
     }
+    kinetics.recycle_positions(shafts);
 }

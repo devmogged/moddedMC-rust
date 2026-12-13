@@ -394,14 +394,14 @@ fn take_landed_items(
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
-    let positions = kinetics.positions_of(crate::kinetics::KindBucket::Millstone);
-    if positions.is_empty() {
+    if !kinetics.has_kind(crate::kinetics::KindBucket::Millstone) {
         return;
     }
     let Some(recipes) = crate::processing_recipes::current() else {
         return;
     };
-    for pos in positions {
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::Millstone);
+    for &pos in &positions {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -412,4 +412,5 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         be.dirty |= millstone.tick(speed, &recipes);
         be.dirty |= take_landed_items(world, pos, millstone, &recipes);
     }
+    kinetics.recycle_positions(positions);
 }
