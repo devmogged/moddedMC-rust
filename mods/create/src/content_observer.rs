@@ -437,6 +437,9 @@ fn source_signal(
 }
 
 pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
+    if kinetics.content_observers.is_empty() {
+        return;
+    }
     let mut observers = std::mem::take(&mut kinetics.content_observers);
     for (&pos, observer) in &mut observers {
         let Some(&previous) = states.observers.get(&read(world, pos)) else {

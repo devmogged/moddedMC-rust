@@ -114,21 +114,26 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics, states: &StateIds) {
         return;
     };
     players_on_belts(world, kinetics, states, entities);
-    for controller in kinetics.belt_controllers() {
+    let active_controllers: Vec<Pos> = kinetics
+        .iter_kind(crate::kinetics::KindBucket::Belt)
+        .filter(|&pos| {
+            kinetics.get(pos).is_some_and(|be| {
+                be.controller == Some(pos)
+                    && be.get_speed() != 0.0
+                    && be
+                        .passengers
+                        .as_ref()
+                        .is_some_and(|passengers| !passengers.is_empty())
+            })
+        })
+        .collect();
+    for controller in active_controllers {
         let Some(be) = kinetics.get_mut(controller) else {
             continue;
         };
         let (Kind::Belt(belt), speed) = (be.kind, be.get_speed()) else {
             continue;
         };
-        if speed == 0.0
-            || be
-                .passengers
-                .as_ref()
-                .is_none_or(std::collections::HashMap::is_empty)
-        {
-            continue;
-        }
         let mut passengers = be.passengers.take().unwrap_or_default();
         let left_after = if belt.slope == Slope::Horizontal {
             1
@@ -157,7 +162,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics, states: &StateIds) {
             keep
         });
         if let Some(be) = kinetics.get_mut(controller) {
-            be.passengers = Some(passengers);
+            be.passengers = (!passengers.is_empty()).then_some(passengers);
         }
     }
 }

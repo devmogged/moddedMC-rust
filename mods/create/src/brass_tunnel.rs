@@ -612,6 +612,9 @@ fn center(pos: Pos) -> [f64; 3] {
 }
 
 pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
+    if kinetics.brass_tunnels.is_empty() {
+        return;
+    }
     let mut active: Vec<_> = kinetics
         .brass_tunnels
         .iter()

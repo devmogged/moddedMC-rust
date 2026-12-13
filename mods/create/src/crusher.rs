@@ -741,17 +741,25 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
     let Some(recipes) = crate::processing_recipes::current() else {
         return;
     };
-    for pos in kinetics.crushers.keys().copied().collect::<Vec<_>>() {
-        let Some(mut controller) = kinetics.crushers.remove(&pos) else {
-            continue;
-        };
+    let mut occupied = Vec::new();
+    for (&pos, controller) in &mut kinetics.crushers {
         if controller.speed != 0.0 {
             if let Some(id) = controller.processing_entity {
                 controller.tick_entity(world, pos, id, &recipes);
             } else if controller.occupied() {
-                controller.tick_inventory(world, kinetics, pos, &recipes);
+                occupied.push(pos);
+                continue;
             }
         }
+        if controller.dirty {
+            controller.dirty = !controller.save(world, pos);
+        }
+    }
+    for pos in occupied {
+        let Some(mut controller) = kinetics.crushers.remove(&pos) else {
+            continue;
+        };
+        controller.tick_inventory(world, kinetics, pos, &recipes);
         if controller.dirty {
             controller.dirty = !controller.save(world, pos);
         }

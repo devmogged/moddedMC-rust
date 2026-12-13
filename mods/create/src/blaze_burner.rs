@@ -445,6 +445,9 @@ pub fn event(world: World<'_>, burners: &mut HashMap<Pos, Burner>, event: &Conte
 }
 
 pub fn tick(world: World<'_>, burners: &mut HashMap<Pos, Burner>) {
+    if burners.is_empty() {
+        return;
+    }
     let Some(states) = states() else { return };
     for (&pos, burner) in burners {
         if burner.creative || burner.fuel == 0 {
