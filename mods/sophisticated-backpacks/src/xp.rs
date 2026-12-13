@@ -405,7 +405,7 @@ fn accessible(
     placed: Option<&PlacedCarrier>,
 ) -> bool {
     match placed {
-        None => store.root_lockout(id, tier).is_none() && has_bag(entity, id, tier),
+        None => store.root_lockout(id, tier).is_none() && has_bag(world, entity, id, tier),
         Some(placement) => {
             store.placed.get(&id) == Some(placement)
                 && world.dimension_id() == Some(placement.dimension.as_str())
@@ -513,7 +513,7 @@ fn exchange_at(
         let [x, y, z] = placement.position;
         Some((moddedmc_api::Pos { x, y, z }, cell))
     } else {
-        if !unique_carrier(snapshot.slots.iter().cloned(), id, tier) {
+        if !worn::unique(world, entity, &snapshot.slots, id, tier) {
             return None;
         }
         None
@@ -765,7 +765,7 @@ fn mend_at(
         let [x, y, z] = placement.position;
         Some((moddedmc_api::Pos { x, y, z }, cell))
     } else {
-        if !unique_carrier(snapshot.slots.iter().cloned(), id, tier) {
+        if !worn::unique(world, entity, &snapshot.slots, id, tier) {
             return None;
         }
         None

@@ -740,9 +740,9 @@ fn capture(
         .get(hand as usize)
         .and_then(|raw| single_bag(raw))
         != Some((id, tier))
-        || !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        || !worn::unique(world, player, &snapshot.slots, id, tier)
         || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
-        || !no_foreign_carrier(world, Some(player.id()), id)
+        || !no_foreign_carrier(world, Some(player), id)
     {
         return UseResult::Fail;
     }
@@ -952,8 +952,8 @@ pub(super) fn release_from_menu(
         || !active(context)
         || !authorized_context(world, player, context)
         || (context.parent.is_some()
-            && (carries_id(player, context.bag)
-                || !no_foreign_carrier(world, Some(player.id()), context.bag)
+            && (carries_id(world, player, context.bag)
+                || !no_foreign_carrier(world, Some(player), context.bag)
                 || stack_bag(&cursor).is_some_and(|(bag, _)| bag == context.bag)))
     {
         return false;

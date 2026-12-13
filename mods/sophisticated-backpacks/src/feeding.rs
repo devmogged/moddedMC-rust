@@ -100,14 +100,14 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Some(mut store) = read(world) else { return };
     if store.root_lockout(id, tier).is_some()
         || !store.idle_upgrade_root(id)
-        || !no_foreign_carrier(world, Some(entity.id()), id)
+        || !no_foreign_carrier(world, Some(entity), id)
     {
         return;
     }
     let Some(snapshot) = host.transfers.snapshot(entity) else {
         return;
     };
-    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+    if !worn::unique(world, entity, &snapshot.slots, id, tier)
         || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
     {
         return;

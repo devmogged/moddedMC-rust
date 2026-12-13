@@ -87,10 +87,14 @@ pub(super) fn inventory_tick_slot(slot: u32, selected: u8) -> bool {
     )
 }
 
-pub(super) fn jukebox_keep_alive(entity: Entity<'_>, id: u64, tier: u8) -> bool {
+pub(super) fn jukebox_keep_alive(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> bool {
     let only_worn = config().only_worn_backpack_triggers_upgrades;
     // The caller already verified unique physical custody.
-    if !only_worn {
+    if !only_worn
+        || worn::carried(world, entity)
+            .iter()
+            .any(|bag| single_bag(&bag.raw) == Some((id, tier)))
+    {
         return true;
     }
     let selected = entity.player_selected_slot();
@@ -104,8 +108,8 @@ pub(super) fn jukebox_keep_alive(entity: Entity<'_>, id: u64, tier: u8) -> bool 
     })
 }
 
-pub(super) fn active_carrier(entity: Entity<'_>, id: u64, tier: u8) -> bool {
-    jukebox_keep_alive(entity, id, tier)
+pub(super) fn active_carrier(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> bool {
+    jukebox_keep_alive(world, entity, id, tier)
 }
 
 pub(super) fn tick(world: World<'_>, host: &Host, now: u64) {
@@ -115,17 +119,18 @@ pub(super) fn tick(world: World<'_>, host: &Host, now: u64) {
     }
     for id in host.entities.players(world) {
         host.entities.with_entity(world, id, |entity| {
-            let count = [38, 40]
-                .into_iter()
-                .chain(0..36)
-                .filter(|&slot| {
-                    entity
-                        .player_inventory_item(slot)
-                        .as_deref()
-                        .and_then(tier)
-                        .is_some()
-                })
-                .count();
+            let count = worn::carried(world, entity).len()
+                + [38, 40]
+                    .into_iter()
+                    .chain(0..36)
+                    .filter(|&slot| {
+                        entity
+                            .player_inventory_item(slot)
+                            .as_deref()
+                            .and_then(tier)
+                            .is_some()
+                    })
+                    .count();
             if let Some(amplifier) = config.amplifier(count)
                 && !entity.add_effect(&config.nerf_effect, 80, amplifier, false, false)
                 && config.nerf_effect != "minecraft:slowness"

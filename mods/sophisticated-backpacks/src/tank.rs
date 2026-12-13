@@ -869,7 +869,7 @@ pub(super) fn exchange_cursor(
             let [x, y, z] = session.position;
             Some((moddedmc_api::Pos { x, y, z }, cell))
         } else {
-            if !unique_carrier(snapshot.slots.iter().cloned(), root, tier) {
+            if !worn::unique(world, entity, &snapshot.slots, root, tier) {
                 return None;
             }
             None
@@ -964,7 +964,7 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                     && authorized_context(world, e, ctx)
                     && (ctx.placed.is_some() || {
                         let (id, tier) = ctx.root();
-                        nerfs::active_carrier(e, id, tier)
+                        nerfs::active_carrier(world, e, id, tier)
                     })
             })
             .unwrap_or(false)

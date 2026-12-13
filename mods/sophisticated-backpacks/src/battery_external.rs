@@ -60,17 +60,10 @@ impl Carried {
         let before = host.transfers.read(world, key)??;
         let store = Store::decode(&before)?;
         let root = store.canonical(id);
-        if !unique_carrier(
-            snapshot
-                .slots
-                .iter()
-                .filter(|slot| !slot.is_empty())
-                .cloned(),
-            id,
-            tier,
-        ) || store.placed.contains_key(&id)
+        if !worn::unique(world, player, &snapshot.slots, id, tier)
+            || store.placed.contains_key(&id)
             || store.nested(id)
-            || !no_foreign_carrier(world, Some(player.id()), id)
+            || !no_foreign_carrier(world, Some(player), id)
             || ACTIVE.lock().ok()?.contains_key(&root)
         {
             return None;

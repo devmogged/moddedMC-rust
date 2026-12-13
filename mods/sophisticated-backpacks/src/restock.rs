@@ -73,14 +73,16 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
     UseResult::Success
 }
 
-fn key_carrier(at: impl FnMut(u32) -> Stack) -> Option<(u64, u8)> {
-    let mut at = at;
-    first_openable_bag(|slot| {
-        let stack = at(slot)?;
-        carrier(&stack)?;
-        Some(single_bag(&stack))
-    })
-    .flatten()
+fn key_carrier(
+    world: World<'_>,
+    player: Entity<'_>,
+    at: impl FnMut(u32) -> Stack,
+) -> Option<(u64, u8)> {
+    let bag = worn::first(world, player, at)?;
+    let Identity::Existing(id) = bag.identity else {
+        return None;
+    };
+    Some((id, bag.tier))
 }
 
 pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
@@ -111,7 +113,7 @@ pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
         let _ = api.at(world, hit.block, hit.face)?;
         api.player_may_access(world, player, hit.block)
             .then_some(())?;
-        let (id, tier) = key_carrier(|slot| player.player_inventory_stack(slot))?;
+        let (id, tier) = key_carrier(world, player, |slot| player.player_inventory_stack(slot))?;
         let store = read_shared(world)?;
         if store.root_lockout(id, tier).is_some() || !has_interaction_upgrade(&store, id) {
             return None;
@@ -170,13 +172,16 @@ fn load(
     let id = request.id;
     let tier = request.tier;
     let matches_source = if request.by_key {
-        key_carrier(|slot| snapshot.slots.get(slot as usize).cloned()) == Some((id, tier))
+        key_carrier(world, entity, |slot| {
+            snapshot.slots.get(slot as usize).cloned()
+        }) == Some((id, tier))
     } else {
         [usize::from(snapshot.selected), 40]
             .into_iter()
             .any(|index| single_bag(&snapshot.slots[index]) == Some((id, tier)))
     };
-    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+    if !worn::unique(world, entity, &snapshot.slots, id, tier)
+        || !no_foreign_carrier(world, Some(entity), id)
         || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
         || !matches_source
     {

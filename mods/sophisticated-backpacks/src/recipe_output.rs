@@ -84,7 +84,7 @@ impl Delivery {
             let [x, y, z] = session.position;
             Some((Pos { x, y, z }, cell))
         } else {
-            if !unique_carrier(snapshot.slots.iter().cloned(), root, tier) {
+            if !worn::unique(world, entity, &snapshot.slots, root, tier) {
                 return Err(invalid_carrier);
             }
             None

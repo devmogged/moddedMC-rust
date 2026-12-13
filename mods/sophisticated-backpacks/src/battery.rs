@@ -301,7 +301,7 @@ pub(super) fn tick(world: World<'_>) {
                     && authorized_context(world, e, ctx)
                     && (ctx.placed.is_some() || {
                         let (id, tier) = ctx.root();
-                        nerfs::active_carrier(e, id, tier)
+                        nerfs::active_carrier(world, e, id, tier)
                     })
             })
             .unwrap_or(false)

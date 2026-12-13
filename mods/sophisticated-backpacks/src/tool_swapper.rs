@@ -206,12 +206,15 @@ fn run(
     }
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
-    for raw in &snapshot.slots {
+    let worn = worn::carried(world, entity);
+    let carriers = || worn.iter().map(|bag| &bag.raw).chain(&snapshot.slots);
+    for raw in carriers() {
         let Some((id, tier)) = single_bag(raw) else {
             continue;
         };
         let canonical = store.canonical(id);
-        if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+        if !unique_carrier(carriers(), id, tier)
+            || !no_foreign_carrier(world, Some(entity), id)
             || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
             || store.root_lockout(id, tier).is_some()
             || ACTIVE
