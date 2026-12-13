@@ -1,6 +1,9 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -37,6 +40,7 @@ struct Host {
 static HOST: OnceLock<Host> = OnceLock::new();
 type Baskets = HashMap<&'static str, HashSet<Pos>>;
 static LOADED_BASKETS: LazyLock<Mutex<Baskets>> = LazyLock::new(Mutex::default);
+static HAS_LOADED_BASKETS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 pub(super) struct Basket {
@@ -297,6 +301,9 @@ fn collect(world: World<'_>, pos: Pos, host: &Host) -> Option<()> {
 }
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_LOADED_BASKETS.load(Ordering::Acquire) {
+        return;
+    }
     let Some((host, dimension)) = HOST.get().zip(world.dimension_id()) else {
         return;
     };
@@ -324,7 +331,12 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
                     positions.insert(event.position);
                 }
             }
-            positions.iter().copied().collect()
+            let collected: Vec<_> = positions.iter().copied().collect();
+            HAS_LOADED_BASKETS.store(
+                active.values().any(|positions| !positions.is_empty()),
+                Ordering::Release,
+            );
+            collected
         }
     };
     for event in events {

@@ -1,6 +1,9 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
-    sync::{LazyLock, Mutex, OnceLock, PoisonError, RwLock},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError, RwLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -105,6 +108,7 @@ static STATES: OnceLock<[[[Option<u32>; 2]; 3]; 4]> = OnceLock::new();
 // Empty loaded pots still animate when heated; only active pots need inventory processing.
 type LoadedPots = HashMap<&'static str, HashMap<Pos, bool>>;
 static POTS: LazyLock<Mutex<LoadedPots>> = LazyLock::new(Mutex::default);
+static HAS_POTS: AtomicBool = AtomicBool::new(false);
 type Recipes = Vec<(String, CookingRecipe)>;
 static RECIPES: RwLock<(u64, Recipes)> = RwLock::new((0, Vec::new()));
 
@@ -611,17 +615,20 @@ fn mark_active(world: World<'_>, pos: Pos, active: bool) {
             .entry(dimension)
             .or_default()
             .insert(pos, active);
+        HAS_POTS.store(true, Ordering::Release);
     }
 }
 
 fn forget_pot(world: World<'_>, pos: Pos) {
-    if let Some(dimension) = world.dimension_id()
-        && let Some(positions) = POTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_mut(dimension)
-    {
-        positions.remove(&pos);
+    if let Some(dimension) = world.dimension_id() {
+        let mut pots = POTS.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(positions) = pots.get_mut(dimension) {
+            positions.remove(&pos);
+        }
+        HAS_POTS.store(
+            pots.values().any(|positions| !positions.is_empty()),
+            Ordering::Release,
+        );
     }
 }
 
@@ -669,6 +676,9 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 update_menu(world, pos, &snapshot, &mut pot, false);
             }
         }
+    }
+    if !HAS_POTS.load(Ordering::Acquire) {
+        return;
     }
     let Some(dimension) = world.dimension_id() else {
         return;

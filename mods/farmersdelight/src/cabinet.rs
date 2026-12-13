@@ -2,7 +2,10 @@ pub(super) mod basket;
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -61,6 +64,7 @@ struct Host {
 static HOST: OnceLock<Host> = OnceLock::new();
 type OpenCabinets = HashMap<&'static str, HashSet<Pos>>;
 static OPEN: LazyLock<Mutex<OpenCabinets>> = LazyLock::new(Mutex::default);
+static HAS_OPEN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 struct CabinetState {
@@ -393,13 +397,15 @@ pub(super) fn use_block(args: &UseBlock<'_>) -> Option<BlockUseResult> {
             .entry(dimension)
             .or_default()
             .insert(pos);
+        HAS_OPEN.store(true, Ordering::Release);
     }
     change_open(args.world, pos, snapshot.state, true);
     Some(BlockUseResult::Consume)
 }
 
 pub(super) fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
-    if !tick.is_multiple_of(5) && events.is_empty() {
+    let check_open = tick.is_multiple_of(5) && HAS_OPEN.load(Ordering::Acquire);
+    if !check_open && events.is_empty() {
         return;
     }
     let Some((host, menu, dimension)) = HOST
@@ -415,14 +421,18 @@ pub(super) fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             change_open(world, event.position, event.state, false);
         }
     }
-    if !tick.is_multiple_of(5) {
+    if !check_open {
         return;
     }
-    let open = OPEN
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(dimension)
-        .unwrap_or_default();
+    let open = {
+        let mut all = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+        let removed = all.remove(dimension).unwrap_or_default();
+        HAS_OPEN.store(
+            all.values().any(|positions| !positions.is_empty()),
+            Ordering::Release,
+        );
+        removed
+    };
     if open.is_empty() {
         return;
     }
@@ -456,6 +466,7 @@ pub(super) fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             .entry(dimension)
             .or_default()
             .extend(remaining);
+        HAS_OPEN.store(true, Ordering::Release);
     }
 }
 
