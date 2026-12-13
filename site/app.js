@@ -14,6 +14,19 @@
     $(a.hash.slice(1)).open = true;
   }));
   openGuide();
+  const watch = $("watch");
+  const showcase = $("showcase");
+  const video = showcase.querySelector("video");
+  if (showcase.showModal) {
+    watch.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      showcase.showModal();
+      if (!video.src) video.src = watch.href;
+      video.play().catch(() => { /* Native playback controls remain available. */ });
+    });
+    showcase.addEventListener("close", () => video.pause());
+  }
   const data = window.PROGRESS;
   if (!data) return;
   $("missing-data").hidden = true;

@@ -56,6 +56,23 @@ h1 img { filter: drop-shadow(0 3px 0 #181a38); display: block; width: 100%; heig
 .button:hover { color: var(--deep); background: #ffd294; }
 .secondary:hover { color: white; background: #545984; }
 .button:active { transform: translateY(3px); }
+.brand img:first-child { image-rendering: auto; }
+.watch {
+  position: absolute; left: 74%; bottom: 14%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: .8rem; padding: .8rem 1.15rem;
+  background: #12142ef5; color: var(--text); border: 2px solid var(--peach); border-radius: 6px;
+  box-shadow: 0 5px #101025; white-space: nowrap; font-size: 1.08rem; font-weight: bold; text-decoration: none;
+}
+.watch svg, .watch span { color: var(--peach); }
+.watch span { font-size: .9rem; }
+.watch:hover { background: var(--panel); }
+#showcase { padding: 0; width: min(95vw, 1100px); border: 1px solid var(--line); border-radius: 10px; background: var(--deep); color: var(--text); }
+#showcase::backdrop { background: #07081cd9; }
+#showcase form { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .4rem 1rem; }
+#showcase video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 72dvh; background: black; }
+#showcase p { padding: .8rem 1rem; }
+.walkthrough { margin: 0 0 1.3rem; }
+.walkthrough a { font-weight: bold; }
 main > .wrap > section + section { margin-top: clamp(3.5rem, 7vw, 6rem); }
 .guides, .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
 .guides details, .comparison, article { background: var(--panel); border-radius: 10px; padding: clamp(1rem, 2.1vw, 1.8rem); }
@@ -161,6 +178,8 @@ footer p { flex-basis: 100%; font-weight: normal; max-width: 90ch; }
   .github { order: -1; }
   .bar .brand { order: -2; }
   .hero { display: flex; flex-direction: column-reverse; }
+  .watch { left: 50%; bottom: 8vw; font-size: 1rem; }
+  .walkthrough { margin-top: 1rem; }
   .hero .wrap { min-height: auto; padding-block: 2.5rem .75rem; }
   .intro { width: 100%; max-width: 560px; margin: auto; }
   .intro p { max-width: none; }
