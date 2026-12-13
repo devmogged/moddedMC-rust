@@ -99,7 +99,10 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
     mode.add_argument("--verify-tags", type=Path, metavar="MODS", help="check release tags against trusted .mmc packages")
-    parser.add_argument("--select", action="append", default=[], help="canonical tag path pattern for --verify-tags")
+    mode.add_argument("--verify-recipes", type=Path, metavar="MODS",
+                      help="run release recipe inputs against trusted .mmc packages")
+    parser.add_argument("--select", action="append", default=[], help="canonical path pattern for either verification mode")
+    parser.add_argument("--loaded-mods", help="comma-separated Java mod IDs for recipe loader conditions")
     parser.add_argument("--blocks", action="store_true", help="trial generated blocks with placement, loot and restart")
     parser.add_argument("--eat", action="store_true", help="also verify nutrition and saturation in Survival")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
@@ -109,23 +112,29 @@ def main(argv=None):
         parser.error("--limit must be positive")
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
-    if args.select and not args.verify_tags:
-        parser.error("--select requires --verify-tags")
-    if args.bin_dir and not (args.trial or args.verify_tags):
-        parser.error("--bin-dir requires --trial or --verify-tags")
+    verifying = args.verify_tags or args.verify_recipes
+    if args.select and not verifying:
+        parser.error("--select requires --verify-tags or --verify-recipes")
+    if args.loaded_mods is not None and not args.verify_recipes:
+        parser.error("--loaded-mods requires --verify-recipes")
+    if args.bin_dir and not (args.trial or verifying):
+        parser.error("--bin-dir requires a trial or verification mode")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    if (args.trial or args.verify_tags) and (args.recipe_type or args.methods):
+    if (args.trial or verifying) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
     try:
         entries, _ = decode(args.manifest.read_bytes(), args.manifest)
-        if args.trial or args.verify_tags:
+        if args.trial or verifying:
             if not isinstance(entries, list) or not entries:
                 raise ValueError("expected a nonempty JSON array of releases")
             for entry in entries:
                 validate(entry)
             if args.verify_tags:
                 from port_tags import verify
+                return verify(entries, args)
+            if args.verify_recipes:
+                from port_recipe_probe import verify
                 return verify(entries, args)
             from port_trial import trial
             return trial(entries, args)

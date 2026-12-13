@@ -1,0 +1,66 @@
+"""Read-only release inputs, query framing and conservative condition handling."""
+
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import port_recipe_probe as probe
+
+SHAPED = {
+    "type": "minecraft:crafting_shaped", "pattern": [" A", "BA"],
+    "key": {"A": {"tag": "demo:plates"}, "B": ["demo:gear", {"item": "demo:part"}]},
+    "result": {"item": "demo:mill", "count": 2},
+}
+
+
+class RecipeProbeTest(unittest.TestCase):
+    def test_release_slots_alternatives_and_machine_roles(self):
+        path = "demo/recipe/sub/item.json"
+        self.assertEqual(probe.query(path, SHAPED), (
+            "minecraft:crafting_shaped", "demo:sub/item", "demo:mill", "2", "0", "0",
+            "", "#demo:plates", "", "demo:gear,demo:part", "#demo:plates", "", "", "", ""))
+        result = {"id": "demo:alloy"}
+        blasting = dict(type="minecraft:blasting", result=result, ingredient="demo:ore", experience=1.5)
+        self.assertEqual(probe.query(path, blasting)[4:], ("100", "1.5", "demo:ore"))
+        smithing = dict(type="minecraft:smithing_transform", result=result, addition="demo:addition",
+                        base="demo:base", template="demo:template")
+        self.assertEqual(probe.query(path, smithing)[6:], ("demo:template", "demo:base", "demo:addition"))
+        for invalid in (dict(blasting, experience=True), dict(blasting, cookingtime=0),
+                        dict(blasting, ingredient={"tag": "demo:x", "count": 2}),
+                        dict(blasting, ingredient="#demo:x\tother:foo"), dict(smithing, template=""),
+                        dict(SHAPED, result=dict(result, components={"damage": 1}))):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                probe.query(path, invalid)
+
+    def test_one_query_can_have_different_condition_evidence_per_release(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            records = []
+            for package in ("first", "second"):
+                (root / f"{package}.mmc").write_bytes(b"fixture")
+                jar = root / f"{package}.jar"
+                with zipfile.ZipFile(jar, "w") as archive:
+                    recipe = dict(SHAPED)
+                    if package == "second":
+                        recipe["conditions"] = [{"type": "demo:feature"}]
+                    archive.writestr("data/demo/recipes/mill.json", json.dumps(recipe))
+                    disabled = dict(SHAPED, conditions=[{"type": "forge:mod_loaded", "modid": "missing"}])
+                    archive.writestr("data/demo/recipes/disabled.json", json.dumps(disabled))
+                    archive.writestr("data/demo/recipes/bad.json", json.dumps(dict(SHAPED, result={})))
+                records.append(dict(port=f"mods/{package}", jar=str(jar)))
+            directory = root / "trial"
+            directory.mkdir()
+            reports, queries = probe.prepare(records, directory, root, [], mods={"demo"})
+            self.assertEqual(len(queries), 1)
+            data = (directory / "crates" / probe.PROBE / "src/recipes.tsv").read_text()
+            self.assertEqual(data.count("\n"), 1)
+            self.assertEqual(len(data.rstrip("\n").split("\t")), 15)
+            probe.apply_results("  ok: port_recipes 0 C\n", queries)
+            self.assertEqual([r["checks"][0]["status"] for r in reports],
+                             ["selectable conflict", "conditional selectable conflict"])
+            self.assertEqual(reports[0]["disabled"], ["demo/recipe/disabled.json"])
+            self.assertEqual(reports[0]["review"][0]["path"], "demo/recipe/bad.json")
+            with self.assertRaises(ValueError):
+                probe.apply_results("  ok: port_recipes 0 YZ\n", queries)

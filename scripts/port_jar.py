@@ -113,6 +113,19 @@ def target_recipe(value, basin_bucket=None):
     if not isinstance(value, dict):
         return value
     kind = value.get("type")
+    if isinstance(kind, str) and kind in VANILLA_RECIPES:
+        # Output IDs changed with the registry too. Other fields may just be text with the same spelling.
+        result = value.get("result")
+        if isinstance(result, dict):
+            result = {key: convert(v) if key in {"item", "id"} and isinstance(v, str) else v
+                      for key, v in result.items()}
+        elif isinstance(result, str):
+            result = convert(result)
+        if "result" in value:
+            value = dict(value, result=result)
+        if kind == "minecraft:smithing_transform":
+            value = {key: convert(v) if key in {"template", "base", "addition"} else v
+                     for key, v in value.items()}
     if isinstance(kind, str) and kind in BASIN_TYPES and not value.keys() & CONDITIONS:
         return normalize_basin(value, basin_bucket)
     if isinstance(kind, str) and kind in GRIND_TYPES | FAN_TYPES and not value.keys() & CONDITIONS:

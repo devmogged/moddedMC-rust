@@ -80,6 +80,19 @@ The trial builds temporary native packages and runs a real server and bot. It ne
 
 Keep the short summary for successful runs. Inspect `cache/port-trials/native-*/declarations.json` for exact factories, unsupported declarations, input hashes, release updates and changed classes. The same directory holds the generated Rust, packages, scenario and logs. Each item must appear under its own ID with the expected stack count. With `--eat`, a Survival player consumes every generated food and the bot checks hunger and saturation. The trial uses local JARs as asset sources and never installs them as server plugins. It leaves existing ports alone.
 
+## Check thousands of recipe inputs in one server boot
+
+```sh
+python scripts/port_batch.py cache/releases.json --verify-recipes target/mods --port-number 25587
+python scripts/port_batch.py cache/releases.json --verify-recipes target/mods --select "demo/recipe/*" --loaded-mods minecraft,create,demo
+```
+
+Use prebuilt, trusted native packages for the releases and their dependencies. The checker copies the named packages and builds a temporary console command under `cache/port-trials/recipes-*/`. Java jars supply reference data and local art. The command submits a sample from each supported release recipe to the running server's read-only matchers. It uses the first registered alternative or live tag member for each cell. It never creates an inventory or transfers an item.
+
+Read `results.json` in the trial directory for package and release hashes, inputs, expected outputs, and results by path. Crafting checks compare recipe ID, item and count, separating first matches, selectable conflicts and the same output under a different ID. Smelting, blasting and smoking also compare time and experience. The stonecutter and smithing interfaces expose output stacks only, so these checks cover item and count. Smithing trims, custom serializers and component-bearing outputs need separate tests.
+
+Pass the Java pack's mod IDs to evaluate supported loader conditions. The report lists known disabled recipes separately. An unresolved condition gets a conditional result even if the server matches the input. This leaves the original default for review. Differences, unresolved conditions and unsupported definitions return status 1. Filter with `--select` for a focused check. A match proves just that input. Use the Survival scenarios below to check alternative ingredients, consumption, remainders, output delivery and persistence.
+
 ## Check shared tags in the running pack
 
 ```sh
