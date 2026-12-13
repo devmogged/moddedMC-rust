@@ -1074,21 +1074,67 @@ impl Kinetics {
         }
     }
 
-    /// Belt controllers in ticker order.
-    pub fn belt_controllers(&self) -> Vec<Pos> {
+    /// Belt controllers with active passengers and non-zero speed, in ticker order.
+    pub fn belt_passenger_controllers(&self) -> Vec<Pos> {
         let entries = &self.by_kind[KindBucket::Belt as usize];
         if entries.is_empty() {
             return Vec::new();
         }
-        entries
-            .iter()
-            .filter_map(|&(pos, serial)| {
-                self.bes
-                    .get(&pos)
-                    .is_some_and(|be| be.serial == serial && be.controller == Some(pos))
-                    .then_some(pos)
-            })
-            .collect()
+        let mut active = Vec::new();
+        for &(pos, serial) in entries {
+            if let Some(be) = self.bes.get(&pos)
+                && be.serial == serial
+                && be.controller == Some(pos)
+                && be.get_speed() != 0.0
+                && be.passengers.as_ref().is_some_and(|p| !p.is_empty())
+            {
+                active.push(pos);
+            }
+        }
+        active
+    }
+
+    /// Belt controllers whose inventory has items or queued insertions, in ticker order.
+    ///
+    /// Empty belt inventories are updated in place (slope disassembly / direction flip)
+    /// without allocating or invoking full tick + display rendering.
+    pub fn belt_inventory_controllers(&mut self) -> Vec<Pos> {
+        let entries = &self.by_kind[KindBucket::Belt as usize];
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        let mut active = Vec::new();
+        for &(pos, serial) in entries {
+            let Some(be) = self.bes.get_mut(&pos) else {
+                continue;
+            };
+            if be.serial != serial || be.controller != Some(pos) {
+                continue;
+            }
+            let Kind::Belt(belt) = be.kind else {
+                continue;
+            };
+            let speed = be.get_speed();
+            let Some(inv) = be.inventory.as_mut() else {
+                continue;
+            };
+            if inv.is_idle() {
+                if !crate::belt_movement::can_transport_objects(belt) {
+                    be.inventory = None;
+                    be.dirty = true;
+                } else if speed != 0.0 {
+                    let positive_order =
+                        crate::belt_inventory::direction_aware_speed_positive(belt, speed);
+                    if inv.positive_order != positive_order {
+                        inv.positive_order = positive_order;
+                        be.dirty = true;
+                    }
+                }
+                continue;
+            }
+            active.push(pos);
+        }
+        active
     }
 
     pub fn kind(&self, pos: Pos) -> Option<Kind> {
