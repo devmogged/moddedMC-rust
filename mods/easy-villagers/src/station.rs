@@ -1,4 +1,4 @@
-//! Persistent vanilla-barrel-backed auto trader. Native block entity snapshots
+//! Persistent Auto Trader. Native block entity snapshots
 //! use the host's incarnation + NBT compare operation to serialize concurrent
 //! player, hopper and tick mutations against the same 4+4 inventory.
 
@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    content::{Block, BlockMaterial, Content, EntitySnapshot, State, World},
+    Pos,
+    content::{EntitySnapshot, World},
     interaction::{BlockUseResult, UseBlock},
     item_input::{Offer, Take},
 };
@@ -338,39 +338,6 @@ impl Station {
     }
 }
 
-pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    content.add_block(
-        reg,
-        &Block {
-            id: BLOCK,
-            display_name: "Auto Trader",
-            entity: BLOCK,
-            item_model: "minecraft:block/barrel",
-            states: &[State {
-                properties: "",
-                physical: "minecraft:barrel",
-                model: "minecraft:block/barrel",
-                rotating_model: "",
-                x: 0,
-                y: 0,
-                orientation: [0.0, 0.0, 0.0, 1.0],
-                shape: &[],
-            }],
-        },
-        None,
-    )?;
-    content.set_block_material(
-        reg,
-        BLOCK,
-        &BlockMaterial {
-            template: "minecraft:barrel",
-            hardness: Some(2.5),
-            map_color: None,
-        },
-    )?;
-    Ok(())
-}
-
 /// An actor-visible deposit or extraction is accepted only if the exact block
 /// entity instance and saved NBT still match. Before committing a new machine
 /// payload, validate the entire 64KiB persisted state.
@@ -378,7 +345,7 @@ pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(runtime) = RUNTIME.get() else {
         return BlockUseResult::Fail;
     };
-    if !ctx.main_hand || runtime.content.state(BLOCK) != Some(ctx.state) {
+    if !ctx.main_hand || !crate::blocks::is_auto(ctx.state) {
         return BlockUseResult::Pass;
     }
     let Some(snapshot) = ctx.world.entity_snapshot(ctx.position) else {
@@ -589,7 +556,7 @@ pub fn receive(offer: Offer<'_>) -> u32 {
     let Some(runtime) = RUNTIME.get() else {
         return 0;
     };
-    if runtime.content.state(BLOCK) != Some(offer.state) {
+    if !crate::blocks::is_auto(offer.state) {
         return 0;
     }
     let Some(snapshot) = offer.world.entity_snapshot(offer.position) else {
@@ -634,7 +601,7 @@ pub fn receive(offer: Offer<'_>) -> u32 {
 
 pub fn take(take: Take<'_>) -> Option<Vec<u8>> {
     let snapshot = take.world.entity_snapshot(take.position)?;
-    if snapshot.state != take.state || RUNTIME.get()?.content.state(BLOCK) != Some(take.state) {
+    if snapshot.state != take.state || !crate::blocks::is_auto(take.state) {
         return None;
     }
     let mut station = Station::read(&snapshot.nbt)?;

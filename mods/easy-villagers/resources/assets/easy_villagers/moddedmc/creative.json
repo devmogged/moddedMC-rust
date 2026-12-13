@@ -1,0 +1,18 @@
+[
+  "villager",
+  {
+    "item": "villager",
+    "components": {
+      "minecraft:custom_data": {"easy_villagers_baby": true},
+      "minecraft:custom_model_data": {"flags": [true]}
+    }
+  },
+  "trader",
+  "auto_trader",
+  "farmer",
+  "breeder",
+  "converter",
+  "iron_farm",
+  "incubator",
+  "inventory_viewer"
+]

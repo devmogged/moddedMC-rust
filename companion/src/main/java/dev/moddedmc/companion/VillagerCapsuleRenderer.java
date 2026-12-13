@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.moddedmc.companion.mixin.ItemRenderStateAccessor;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -12,6 +13,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerData;
@@ -28,18 +30,20 @@ public final class VillagerCapsuleRenderer implements SpecialModelRenderer<Villa
         new Vector3f(-0.25f, -0.5f, -0.25f), new Vector3f(0.25f, 0.5f, 0.25f),
     };
 
-    public static boolean append(ItemStackRenderState state, ItemStack stack, Level level) {
+    public static void decorate(ItemStackRenderState state, ItemStack stack, Level level) {
         if (!Companion.negotiated() || !(level instanceof ClientLevel clientLevel)
-                || !MODEL.equals(stack.get(DataComponents.ITEM_MODEL))) return false;
+                || !MODEL.equals(stack.get(DataComponents.ITEM_MODEL))) return;
+        // Keep the baked display transform for the current hand, GUI or ground context.
+        var layers = (ItemRenderStateAccessor) state;
+        if (layers.moddedmc$layerCount() != 1) return;
         VillagerRenderState villager = INSTANCE.project(stack, clientLevel);
         state.appendModelIdentityElement(MODEL);
         state.appendModelIdentityElement(villager.villagerData);
         state.appendModelIdentityElement(villager.isBaby);
-        var layer = state.newLayer();
+        var layer = layers.moddedmc$layers()[0];
         layer.setUsesBlockLight(true);
         layer.setExtents(() -> BOUNDS);
         layer.setupSpecialModel(INSTANCE, villager);
-        return true;
     }
 
     private VillagerRenderState project(ItemStack stack, ClientLevel level) {
@@ -78,13 +82,9 @@ public final class VillagerCapsuleRenderer implements SpecialModelRenderer<Villa
         if (state == null) return;
         var dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
         var renderer = dispatcher.getRenderer(state);
-        poses.pushPose();
-        poses.translate(0.0, state.isBaby ? -0.23 : -0.5, 0.0);
-        poses.scale(0.5f, 0.5f, 0.5f);
-        state.lightCoords = light;
+        state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
         state.outlineColor = outline;
         renderer.submit(state, poses, collector, new CameraRenderState());
-        poses.popPose();
     }
 
     @Override

@@ -65,6 +65,7 @@ await 3 following block data: \[B;\s*\]$
 cmd data merge block 1027 101 1025 {EasyVillagersUtility:{CropAge:7}}
 await 3 Modified block data
 await-cmd 45 1027, 101, 1025 has the following block data: \[B; 10b && data get block 1027 101 1025 EasyVillagersUtility.Output[0]
+bot hotbar 7
 bot use 1027 101 1025
 wait 1
 cmd clear alice minecraft:wheat 0
@@ -72,16 +73,18 @@ await 3 Found 65 matching item
 cmd data get block 1027 101 1025 EasyVillagersUtility.Output[0]
 await 3 following block data: \[B;\s*\]$
 # Give the lower hopper exactly one free item of capacity.
-# Temporarily recover the resident so random crop growth cannot generate
-# an extra harvest during the transfer/conservation checks.
+# The first sneak click removes the crop. Keep the farmer installed and
+# hold the seed while the hopper drains a single item.
 cmd clear alice minecraft:wheat
 wait 1
+bot hotbar 0
 bot input sneak
 bot use 1027 101 1025
 bot input none
 wait 1
+bot expect slot 36 minecraft:wheat_seeds 1
 cmd clear alice easy_villagers:villager 0
-await 3 Found 1 matching item
+await 3 No items were found
 cmd setblock 1027 99 1025 minecraft:redstone_block
 cmd setblock 1027 100 1025 minecraft:hopper[facing=down]
 await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 minecraft:hopper[enabled=false]
@@ -96,22 +99,23 @@ cmd data get block 1027 100 1025 Items[0].id
 await 3 following block data: "minecraft:wheat_seeds"$
 cmd setblock 1027 99 1025 minecraft:redstone_block
 await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 minecraft:hopper[enabled=false]
+bot hotbar 6
 bot use 1027 101 1025
 wait 1
 cmd clear alice minecraft:wheat_seeds 0
-await 3 Found 63 matching item
+await 3 Found 64 matching item
 cmd data get block 1027 101 1025 EasyVillagersUtility.Output
 await 5 \[\[B;\s*\], \[B;\s*\], \[B; 10b, 0b, 0b, 8b, 0b, 2b, 105b, 100b, 0b, 15b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 119b, 104b, 101b, 97b, 116b, 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 64b, 0b\], \[B; 10b, 0b, 0b, 8b, 0b, 2b, 105b, 100b, 0b, 21b, 109b, 105b, 110b, 101b, 99b, 114b, 97b, 102b, 116b, 58b, 119b, 104b, 101b, 97b, 116b, 95b, 115b, 101b, 101b, 100b, 115b, 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 64b, 0b\]\]$
-cmd clear alice minecraft:wheat_seeds
+# Keep one seed for replanting and account for all 63 transferred seeds.
+cmd clear alice minecraft:wheat_seeds 63
 wait 1
-# Reinstall the same resident immediately before replacement; reset only
-# the growth counter to keep this check independent of random growth.
-cmd data merge block 1027 101 1025 {EasyVillagersUtility:{CropAge:0}}
 bot hotbar 0
+bot expect slot 36 minecraft:wheat_seeds 1
 bot use 1027 101 1025
 wait 1
-cmd clear alice easy_villagers:villager 0
-await 3 No items were found
+bot expect slot 36 minecraft:air 0
+cmd data get block 1027 101 1025 EasyVillagersUtility.Seed
+await 3 following block data: "minecraft:wheat_seeds"$
 # Test the oversized-station fallback with a valid 198 KiB saved payload.
 # Padding leaves the resident, progress and every tested stack intact.
 cmd tp alice 1023.5 101 1024.5

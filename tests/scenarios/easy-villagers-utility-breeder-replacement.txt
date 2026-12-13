@@ -113,6 +113,10 @@ cmd clear alice minecraft:bread 0
 await 3 Found 5 matching item
 cmd data get entity alice Inventory[{id:"minecraft:bread"}].components."minecraft:custom_data".Marker
 await 3 following entity data: 51$
+# Remove the empty station shell too. Either drop can occupy slot five.
+cmd clear alice easy_villagers:breeder 0
+await 3 Found 1 matching item
+cmd clear alice easy_villagers:breeder
 cmd clear alice minecraft:bread
 wait 1
 # Recover the final capsule through the real five-slot hopper menu.
@@ -120,14 +124,12 @@ bot use 1026 100 1025 west
 wait 1
 bot inventory-click 4 left
 wait 1
-bot inventory-click 37 left
-wait 1
-bot expect cursor minecraft:air 0
+bot expect cursor minecraft:paper 1
 bot inventory-close
+wait 1
 cmd clear alice easy_villagers:villager 0
 await 3 Found 6 matching item
-cmd data get block 1026 100 1025 Items
-await 3 following block data: \[\{[^{}]+\}, \{[^{}]+\}, \{[^{}]+\}, \{[^{}]+\}\]$
+await-cmd 3 ^Test passed$ && execute unless data block 1026 100 1025 Items[4]
 cmd data get block 1026 100 1025 Items[0].count
 await 3 following block data: 64$
 cmd data get block 1026 100 1025 Items[1].count
@@ -222,9 +224,9 @@ await-cmd 12 ^Test passed$ && execute unless data block 1026 102 1025 Items[0]
 cmd tick sprint 1200t
 await-cmd 180 The game is (running normally|lagging) && tick query
 cmd data get block 1026 101 1025 EasyVillagersUtility.Villagers
-await 3 \[\[B;\], \[B;\]\]$
+await 3 \[\[B;\s*\], \[B;\s*\]\]$
 cmd data get block 1026 101 1025 EasyVillagersUtility.Output
-await 3 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+await 3 \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$
 cmd data get block 1026 101 1025 EasyVillagersUtility.Input[0]
 await 3 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 6b
 bot input sneak
@@ -236,7 +238,7 @@ await 3 Found 6 matching item
 cmd data get entity alice Inventory[{id:"minecraft:bread"}].components."minecraft:custom_data".Marker
 await 3 following entity data: 92$
 cmd data get block 1026 101 1025 EasyVillagersUtility.Input
-await 3 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+await 3 \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$
 cmd clear alice easy_villagers:villager 0
 await 3 No items were found
 bot quit

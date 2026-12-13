@@ -85,12 +85,13 @@ wait 1
 cmd clear alice easy_villagers:villager 0
 await 3 No items were found
 wait 8
+# Assert the saturated resident is still held. Check age by UUID on release.
 cmd data get block 1026 101 1025 EasyVillagersUtility.Villagers[0]
-await 5 3b, 0b, 3b, 65b, 103b, 101b, 0b, 0b, (?:-?[1-9][0-9]*b, -?[0-9]+b|0b, (?:2[1-9]|[3-9][0-9]|1[0-9]{2}|-[0-9]+)b)
+await 5 following block data: \[B; 10b
 cmd data get block 1026 101 1025 EasyVillagersUtility.Output
 await 5 \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B; 10b[^\]]+\]\]$
 cmd data get block 1026 101 1025 EasyVillagersUtility.Input
-await 5 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+await 5 \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$
 cmd summon minecraft:villager 1025.5 101 1025.5 {UUID:[I;123,456,789,1080],NoAI:1b,Age:-24000,VillagerData:{type:"minecraft:plains",profession:"minecraft:none",level:1},Xp:15}
 await-cmd 10 following entity data: \[I; 123, 456, 789, 1080\]$ && execute positioned 1025.5 101 1025.5 run data get entity @e[type=minecraft:villager,distance=..0.6,limit=1] UUID
 bot hotbar 0
@@ -262,9 +263,9 @@ wait 1
 cmd clear alice easy_villagers:villager 0
 await 3 No items were found
 await-cmd 12 ^Test passed$ && execute unless data block 1026 102 1025 Items[0]
-await-cmd 25 following block data: \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B;\], \[B;\]\]$ && data get block 1026 101 1025 EasyVillagersUtility.Output
+await-cmd 25 following block data: \[\[B; 10b[^\]]+\], \[B; 10b[^\]]+\], \[B;\s*\], \[B;\s*\]\]$ && data get block 1026 101 1025 EasyVillagersUtility.Output
 cmd data get block 1026 101 1025 EasyVillagersUtility.Input
-await 3 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+await 3 \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$
 # Both outputs are real adult capsules, one per destination.
 cmd setblock 1026 99 1025 minecraft:redstone_block
 cmd setblock 1026 100 1025 minecraft:hopper[facing=down]
@@ -289,9 +290,9 @@ wait 1
 cmd clear alice easy_villagers:villager 0
 await 3 Found 1 matching item
 cmd data get block 1026 101 1025 EasyVillagersUtility.Output
-await 3 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+await 3 \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$
 cmd data get block 1026 101 1025 EasyVillagersUtility.Villagers
-await 3 \[\[B;\], \[B;\]\]$
+await 3 \[\[B;\s*\], \[B;\s*\]\]$
 # Recover the hopper capsule into an explicitly empty second hotbar slot.
 bot use 1026 100 1025 west
 wait 1

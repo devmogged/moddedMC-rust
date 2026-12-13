@@ -90,9 +90,9 @@ public final class BlockEntityPresentation {
     private record BrushView(Identifier kind, BlockState source, Brush brush, long received, int shown,
                              List<Entity> displays) {}
 
-    record Resident(Identifier type, Identifier profession, boolean baby, boolean zombified) {}
+    record Resident(Identifier type, Identifier profession, int level, boolean baby, boolean zombified) {}
     record State(BlockPos pos, Identifier kind, Identifier itemModel, Integer cropAge,
-                 List<Resident> residents, SignStyle sign, boolean shown, boolean curing, boolean golem,
+                 List<Resident> residents, SignStyle sign, boolean shown, Direction stationFacing, boolean golem,
                  Marker marker, Brush brush, Boolean potBreak, JsonObject nativeData) {
         String station() {
             return shown && kind.getNamespace().equals("easy_villagers") ? kind.getPath() : "";
@@ -188,18 +188,18 @@ public final class BlockEntityPresentation {
                 display.getSlot(0).set(stack);
             }
             for (int index = 0; index < state.residents().size(); index++) {
-                var resident = renderResident(state.residents().get(index), state.curing());
+                var resident = renderResident(state.residents().get(index));
                 place(visuals, state, resident, residentPose(station, index));
             }
             if (station.equals("breeder")) {
                 var bed = Blocks.BED.red().defaultBlockState();
-                placeBlock(visuals, state, bed.setValue(BedBlock.PART, BedPart.FOOT), 0, 0.19, 0.4f);
-                placeBlock(visuals, state, bed.setValue(BedBlock.PART, BedPart.HEAD), 0, -0.21, 0.4f);
+                placeBlock(visuals, state, bed.setValue(BedBlock.PART, BedPart.FOOT), 0, 0.1875, 0.4f);
+                placeBlock(visuals, state, bed.setValue(BedBlock.PART, BedPart.HEAD), 0, -0.2125, 0.4f);
             }
             if (station.equals("converter") || station.equals("iron_farm")) {
                 boolean iron = station.equals("iron_farm");
                 place(visuals, state, new StationZombie(level),
-                        new Pose(0.3125, 0, iron ? -0.3125 : 0, -90, iron ? 0.3f : 0.4f));
+                        new Pose(0.3125, 0, iron ? -0.3125 : 0, 90, iron ? 0.3f : 0.4f));
                 if (iron && state.golem()) {
                     place(visuals, state, new StationGolem(level), new Pose(0, 0, 0.1875, 0, 0.3f));
                 }
@@ -404,9 +404,9 @@ public final class BlockEntityPresentation {
     private static Pose residentPose(String station, int index) {
         return switch (station) {
             case "breeder" -> new Pose(index == 0 ? -0.3125 : 0.3125, 0, 0,
-                    index == 0 ? 90 : -90, 0.45f);
-            case "converter" -> new Pose(-0.3125, 0, 0, 90, 0.4f);
-            case "iron_farm" -> new Pose(-0.3125, 0, -0.3125, 90, 0.3f);
+                    index == 0 ? -90 : 90, 0.45f);
+            case "converter" -> new Pose(-0.3125, 0, 0, -90, 0.4f);
+            case "iron_farm" -> new Pose(-0.3125, 0, -0.3125, -90, 0.3f);
             case "trader", "auto_trader", "farmer" -> new Pose(0, 0, -0.25, 0, 0.45f);
             default -> new Pose(0, 0, 0, 0, 0.45f);
         };
@@ -418,9 +418,14 @@ public final class BlockEntityPresentation {
     }
 
     private static void place(List<Entity> visuals, State state, Entity entity, Pose pose) {
-        var carrier = level.getBlockState(state.pos());
-        Direction facing = carrier.hasProperty(BlockStateProperties.FACING)
-                ? carrier.getValue(BlockStateProperties.FACING) : Direction.SOUTH;
+        Direction facing = state.stationFacing();
+        // Older packs used an opaque barrel and placed the scene on its lid.
+        double floor = facing == null ? 1.0 : 1.0 / 16;
+        if (facing == null) {
+            var carrier = level.getBlockState(state.pos());
+            facing = carrier.hasProperty(BlockStateProperties.FACING)
+                    ? carrier.getValue(BlockStateProperties.FACING) : Direction.SOUTH;
+        }
         float baseYaw = facing.getAxis().isHorizontal() ? facing.toYRot() : 0;
         double angle = Math.toRadians(baseYaw);
         double x = pose.x() * Math.cos(angle) - pose.z() * Math.sin(angle);
@@ -435,7 +440,7 @@ public final class BlockEntityPresentation {
             living.setYBodyRot(yaw);
             living.setYHeadRot(yaw);
         }
-        add(entity, state.pos(), 0.5 + x, 1.0 + pose.y(), 0.5 + z);
+        add(entity, state.pos(), 0.5 + x, floor + pose.y(), 0.5 + z);
         visuals.add(entity);
     }
 
@@ -450,17 +455,17 @@ public final class BlockEntityPresentation {
         return null;
     }
 
-    private static LivingEntity renderResident(Resident state, boolean curing) {
+    private static LivingEntity renderResident(Resident state) {
         var fallback = Villager.createDefaultVillagerData();
         var registries = level.registryAccess();
         var type = registries.lookupOrThrow(Registries.VILLAGER_TYPE).get(state.type()).orElse(null);
         var profession = registries.lookupOrThrow(Registries.VILLAGER_PROFESSION)
                 .get(state.profession()).orElse(null);
         var data = new VillagerData(type == null ? fallback.type() : type,
-                profession == null ? fallback.profession() : profession, 1);
+                profession == null ? fallback.profession() : profession, state.level());
         LivingEntity visual;
         if (state.zombified()) {
-            var zombie = new PresentationZombie(level, curing);
+            var zombie = new PresentationZombie(level);
             zombie.setVillagerData(data);
             zombie.setBaby(state.baby());
             visual = zombie;
@@ -480,23 +485,19 @@ public final class BlockEntityPresentation {
         @Override public boolean isPushable() { return false; }
         @Override public boolean canCollideWith(Entity entity) { return false; }
         @Override public boolean canBeCollidedWith(Entity entity) { return false; }
-        @Override public void tick() { setYHeadRot((float) Math.sin(tickCount * 0.05) * 12 + getYRot()); }
+        @Override public void tick() {}
     }
 
+    // ConverterRenderer switches models by timer. Its zombie render state
+    // carries the profession and age, without a vanilla conversion shake.
     private static final class PresentationZombie extends ZombieVillager {
-        private final boolean curing;
+        PresentationZombie(ClientLevel level) { super(EntityTypes.ZOMBIE_VILLAGER, level); }
 
-        PresentationZombie(ClientLevel level, boolean curing) {
-            super(EntityTypes.ZOMBIE_VILLAGER, level);
-            this.curing = curing;
-        }
-
-        @Override public boolean isConverting() { return curing; }
         @Override public boolean isPickable() { return false; }
         @Override public boolean isPushable() { return false; }
         @Override public boolean canCollideWith(Entity entity) { return false; }
         @Override public boolean canBeCollidedWith(Entity entity) { return false; }
-        @Override public void tick() { setYHeadRot((float) Math.sin(tickCount * 0.05) * 12 + getYRot()); }
+        @Override public void tick() {}
     }
 
     private static final class StationZombie extends Zombie {
@@ -506,7 +507,7 @@ public final class BlockEntityPresentation {
         @Override public boolean isPushable() { return false; }
         @Override public boolean canCollideWith(Entity entity) { return false; }
         @Override public boolean canBeCollidedWith(Entity entity) { return false; }
-        @Override public void tick() { setYHeadRot(getYRot() + (float) Math.sin(tickCount * 0.09) * 10); }
+        @Override public void tick() {}
     }
 
     private static final class PresentationCrop extends BlockDisplay {
@@ -585,12 +586,12 @@ public final class BlockEntityPresentation {
             if (kind == null) return null;
             var snapshot = data.get("snapshot");
             if (snapshot.isJsonNull()) {
-                return new State(pos, kind, null, null, List.of(), null, false, false, false, null, null, null, null);
+                return new State(pos, kind, null, null, List.of(), null, false, null, false, null, null, null, null);
             }
             var fields = snapshot.getAsJsonObject();
             if (data.has("transient") && bool(data.get("transient"))) {
                 if (kind.getNamespace().equals("lootr") && kind.getPath().equals("decorated_pot")) {
-                    return new State(pos, kind, null, null, List.of(), null, false, false, false,
+                    return new State(pos, kind, null, null, List.of(), null, false, null, false,
                             null, null, bool(fields.get("pot_break")), null);
                 }
                 if (!brushable(kind)) {
@@ -601,7 +602,7 @@ public final class BlockEntityPresentation {
                 int face = hits == 0 ? 0 : integer(fields.get("brush_face"));
                 if (face < 0 || face > 5) return null;
                 String item = hits == 0 ? "" : fields.get("brush_item").getAsString();
-                return new State(pos, kind, null, null, List.of(), null, false, false, false, null,
+                return new State(pos, kind, null, null, List.of(), null, false, null, false, null,
                         new Brush(hits, Direction.from3DDataValue(face), item), null, null);
             }
             Marker marker = null;
@@ -615,6 +616,12 @@ public final class BlockEntityPresentation {
             var ageField = fields.get("crop_age");
             Integer age = ageField == null || ageField.isJsonNull() ? null : integer(ageField);
             if (age != null && age < 0) return null;
+            Direction stationFacing = null;
+            if (kind.getNamespace().equals("easy_villagers") && fields.has("facing")) {
+                int face = integer(fields.get("facing"));
+                if (face < 2 || face > 5) return null;
+                stationFacing = Direction.from3DDataValue(face);
+            }
             var residents = new ArrayList<Resident>(2);
             var images = fields.get("residents");
             if (images != null) {
@@ -624,8 +631,9 @@ public final class BlockEntityPresentation {
                     var resident = entry.getAsJsonObject();
                     var type = identifier(resident.get("type"));
                     var profession = identifier(resident.get("profession"));
-                    if (type == null || profession == null) return null;
-                    residents.add(new Resident(type, profession,
+                    int level = resident.has("level") ? integer(resident.get("level")) : 1;
+                    if (type == null || profession == null || level < 1 || level > 5) return null;
+                    residents.add(new Resident(type, profession, level,
                             bool(resident.get("baby")), bool(resident.get("zombified"))));
                 }
             }
@@ -643,8 +651,9 @@ public final class BlockEntityPresentation {
             }
             return new State(pos, kind, model == null || model.isJsonNull() ? null : identifier(model),
                     age, List.copyOf(residents), sign, true,
-                    optionalBool(fields.get("curing")), optionalBool(fields.get("golem")),
-                    marker, null, null, fields.has("facing") || fields.has("ambient_loop") || fields.has("timed_model") ? fields : null);
+                    stationFacing, optionalBool(fields.get("golem")),
+                    marker, null, null, (stationFacing == null && fields.has("facing"))
+                            || fields.has("ambient_loop") || fields.has("timed_model") ? fields : null);
         } catch (RuntimeException ignored) {
             return null;
         }

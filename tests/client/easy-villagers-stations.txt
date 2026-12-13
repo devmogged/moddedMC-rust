@@ -6,7 +6,7 @@ start
 cmd difficulty peaceful
 cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
 cmd fill -6 150 -6 6 155 6 minecraft:air
-cmd setblock 0 150 0 easy_villagers:auto_trader
+cmd setblock 0 150 0 easy_villagers:auto_trader[facing=east]
 cmd setblock 2 150 0 easy_villagers:inventory_viewer
 client join
 client wait_resource_pack {"required":true}
@@ -23,6 +23,8 @@ expect Found 1 matching item
 client look_at {"pos":[0.5,150.5,0.5]}
 client use {"ticks":1}
 client wait_ticks {"ticks":10}
+tick 2
+client entity_bounds {"entity":{"pos":[0,150,0],"type":"minecraft:villager"},"expected":{"pos":[0.25,150.0625,0.5],"profession_level":1,"pickable":false}}
 cmd item replace entity TestClient hotbar.0 with minecraft:book
 client use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.PackScreen"}

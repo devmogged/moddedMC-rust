@@ -1,0 +1,7 @@
+{
+  "parent": "easy_villagers:block/station",
+  "textures": {
+    "front": "minecraft:block/iron_block",
+    "back": "minecraft:block/iron_block"
+  }
+}

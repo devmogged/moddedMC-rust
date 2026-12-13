@@ -1,0 +1,53 @@
+# Use real inputs, then step the frozen game clock across the three renderer
+# boundaries. Only skip the long idle part of the cure.
+seed 195
+area -6 145 -6 6 158 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 easy_villagers:converter[facing=south]
+client join
+client wait_resource_pack {"required":true}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":18}
+client wait_chunks
+tick 4
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_model {"pos":[0,150,0],"expected":"easy_villagers:block/converter"}
+client entity_bounds {"entity":{"pos":[0,150,0],"type":"minecraft:zombie"},"expected":{"pos":[0.8125,150.0625,0.5],"head_yaw":90,"pickable":false},"ranges":{"scale":[0.3999,0.4001]}}
+cmd item replace entity TestClient hotbar.0 with easy_villagers:villager
+client wait_ticks {"ticks":5}
+client use {"ticks":1}
+client wait_ticks {"ticks":6}
+cmd item replace entity TestClient hotbar.0 with minecraft:golden_apple
+client wait_ticks {"ticks":5}
+client use {"ticks":1}
+client wait_ticks {"ticks":6}
+cmd item replace entity TestClient hotbar.0 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:weakness"}]
+client wait_ticks {"ticks":5}
+client use {"ticks":1}
+client wait_ticks {"ticks":6}
+tick 59
+cmd data get block 0 150 0 EasyVillagersUtility.Progress
+expect following block data: 59L$
+client entity_bounds {"entity":{"pos":[0,150,0],"type":"minecraft:villager"},"expected":{"pos":[0.1875,150.0625,0.5],"head_yaw":-90,"body_yaw":-90,"pickable":false},"ranges":{"scale":[0.3999,0.4001]}}
+client screenshot {"name":"converter-before"}
+tick 1
+client assert_sound {"id":"minecraft:entity.zombie.infect","since_tick":0}
+client entity_bounds {"entity":{"pos":[0,150,0],"type":"minecraft:zombie_villager"},"expected":{"pos":[0.1875,150.0625,0.5],"head_yaw":-90,"body_yaw":-90,"converting":false,"pickable":false}}
+tick 60
+client assert_sound {"id":"minecraft:entity.zombie_villager.cure","since_tick":0}
+client entity_bounds {"entity":{"pos":[0,150,0],"type":"minecraft:zombie_villager"},"expected":{"head_yaw":-90,"body_yaw":-90,"converting":false}}
+client screenshot {"name":"converter-curing"}
+cmd data merge block 0 150 0 {EasyVillagersUtility:{Progress:6119L}}
+tick 1
+client assert_sound {"id":"minecraft:entity.zombie_villager.converted","since_tick":0}
+client entity_bounds {"entity":{"pos":[0,150,0],"type":"minecraft:villager"},"expected":{"pos":[0.1875,150.0625,0.5],"head_yaw":-90,"body_yaw":-90,"pickable":false}}
+client screenshot {"name":"converter-cured"}
+client assert_no_render_errors
+client disconnect
+stop

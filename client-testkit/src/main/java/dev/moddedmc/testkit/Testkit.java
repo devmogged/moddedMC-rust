@@ -1686,9 +1686,13 @@ public final class Testkit implements FabricClientGameTest {
         requireConnected();
         var a = r.args();
         JsonElement key = a.get("entity");
-        if (key == null || !key.isJsonPrimitive()) throw new IllegalArgumentException("Expected entity id");
-        Integer id = key.getAsJsonPrimitive().isNumber() ? Wire.integer(a, "entity", 0, Integer.MAX_VALUE) : null;
-        String uuid = id == null ? UUID.fromString(Wire.string(a, "entity")).toString() : null;
+        if (key == null || key.isJsonNull()) throw new IllegalArgumentException("Expected entity selector");
+        var cell = key.isJsonObject() ? key.getAsJsonObject() : null;
+        BlockPos pos = cell == null ? null : BlockPos.containing(position(cell));
+        String type = cell == null ? null : Identifier.parse(Wire.string(cell, "type")).toString();
+        Integer id = key.isJsonPrimitive() && key.getAsJsonPrimitive().isNumber()
+                ? Wire.integer(a, "entity", Integer.MIN_VALUE, Integer.MAX_VALUE) : null;
+        String uuid = cell == null && id == null ? UUID.fromString(Wire.string(a, "entity")).toString() : null;
         JsonObject expected = a.has("expected") ? a.getAsJsonObject("expected") : new JsonObject();
         JsonObject ranges = a.has("ranges") ? a.getAsJsonObject("ranges") : new JsonObject();
         validateRanges(ranges);
@@ -1697,7 +1701,8 @@ public final class Testkit implements FabricClientGameTest {
             checkActive(r);
             var sample = ctx.computeOnClient(mc -> {
                 if (mc.level == null) return null;
-                Entity entity = RenderProbes.entity(mc, uuid, id);
+                Entity entity = pos == null ? RenderProbes.entity(mc, uuid, id)
+                        : SpatialProbes.uniqueEntityInCell(mc, pos, type);
                 return entity == null || entity.isRemoved() ? null : SpatialProbes.bounds(mc, entity);
             });
             if (sample != null) {

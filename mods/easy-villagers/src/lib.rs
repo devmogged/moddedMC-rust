@@ -1,9 +1,10 @@
-//! Easy Villagers, native stock-client edition: capture/release, persistent
+//! Easy Villagers, native server edition: capture/release, persistent
 //! utility stations, manual trading and automated trading.
 //!
 //! The dedicated vanilla-villager interaction and mob-storage host hooks are
 //! mandatory. Capture requires room for the capsule in the hand or inventory.
 
+mod blocks;
 mod capsule;
 mod config;
 mod sound;
@@ -42,6 +43,7 @@ struct Runtime {
     interaction: Interaction,
     defaults: ItemDefaults,
     content: Content,
+    physics: moddedmc_api::block_physics::BlockPhysics,
     block_output: moddedmc_api::block_output::BlockOutputs,
     mob_lookup: MobLookup,
     input: ItemInput,
@@ -84,6 +86,7 @@ impl Mod for EasyVillagers {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let content = content::require()?;
         content.require_extension(WorldExtension::CollisionShape)?;
+        content.require_extension(WorldExtension::DescribeState)?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::ContentEntityTransaction)?;
         content.require_extension(WorldExtension::BlockEntities)?;
@@ -135,6 +138,7 @@ impl Mod for EasyVillagers {
             interaction,
             defaults: items::require_defaults()?,
             content,
+            physics: moddedmc_api::block_physics::require()?,
             block_output: moddedmc_api::block_output::require()?,
             mob_lookup: mobs::require_lookup()?,
             input,
@@ -216,7 +220,7 @@ impl Mod for EasyVillagers {
         runtime
             .dispenser
             .register::<VillagerDispense>(registry, ITEM)?;
-        station::register(runtime.content, registry)?;
+        blocks::register(runtime.content, registry, station::BLOCK, "Auto Trader")?;
         utility::register(runtime.content, registry)?;
         utility::register_station_menus(runtime.menus, registry)?;
         runtime.interaction.on_use_block(registry, used_station)?;
@@ -231,6 +235,9 @@ impl Mod for EasyVillagers {
                 utility::BREEDER,
                 utility::INCUBATOR,
                 utility::CONVERTER,
+                utility::TRADER,
+                utility::FARMER,
+                utility::IRON_FARM,
             ],
             tick_active_station,
         )?;
@@ -297,10 +304,7 @@ impl Mod for EasyVillagers {
 }
 
 fn used_station(ctx: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResult {
-    let result = if RUNTIME
-        .get()
-        .is_some_and(|runtime| runtime.content.state(station::BLOCK) == Some(ctx.state))
-    {
+    let result = if blocks::is_auto(ctx.state) {
         station::used(ctx)
     } else {
         utility::used(ctx)
@@ -324,19 +328,13 @@ fn placed_station(
     publish_station(world, pos, state);
 }
 
-fn station_state_id(runtime: &Runtime) -> Option<u32> {
-    static STATE: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
-    *STATE.get_or_init(|| runtime.content.state(station::BLOCK))
-}
-
 fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
     let Some(runtime) = RUNTIME.get() else {
         return;
     };
-    let auto = station_state_id(runtime) == Some(state);
-    if !auto && !utility::has_presentation(state) {
+    let Some(block) = blocks::lookup(state) else {
         return;
-    }
+    };
     let Some(snapshot) = world
         .entity_snapshot(pos)
         .filter(|snapshot| snapshot.state == state)
@@ -344,9 +342,10 @@ fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
         return;
     };
     utility::banks::refresh(world, pos, state, snapshot.incarnation);
-    let data = if auto {
+    let data = if block.id == station::BLOCK {
         station::Station::read(&snapshot.nbt).map(|station| {
             presentation_json(
+                block.facing,
                 station.workstation.as_deref(),
                 (!station.machine.villager.is_empty())
                     .then_some(station.machine.villager.as_slice()),
@@ -356,7 +355,7 @@ fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
             .to_string()
         })
     } else {
-        utility::presentation(state, &snapshot.nbt)
+        utility::presentation(state, block.facing, &snapshot.nbt)
     };
     if let Some(data) = data {
         let _ = runtime.presentation.publish(world, pos, 32, &data);
@@ -364,6 +363,7 @@ fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
 }
 
 fn presentation_json<'a>(
+    facing: u8,
     model: Option<&str>,
     villagers: impl IntoIterator<Item = &'a [u8]>,
     crop_age: Option<i32>,
@@ -384,7 +384,12 @@ fn presentation_json<'a>(
                 })
                 .unwrap_or(default)
             };
+            let level = match data.and_then(|fields| fields.get("level")) {
+                Some(Value::Int(level)) => (*level).clamp(1, 5),
+                _ => 1,
+            };
             Some(serde_json::json!({
+                "level": level,
                 "type": appearance_id("type", "minecraft:plains"),
                 "profession": appearance_id("profession", "minecraft:none"),
                 "baby": matches!(nbt.get("Age"), Some(Value::Int(age)) if *age < 0),
@@ -393,6 +398,7 @@ fn presentation_json<'a>(
         })
         .collect();
     serde_json::json!({
+        "facing": facing,
         "item_model": model,
         "occupied": !residents.is_empty(),
         "crop_age": crop_age,
@@ -400,13 +406,12 @@ fn presentation_json<'a>(
     })
 }
 
-fn tick_stations(world: content::World<'_>, tick: u64, events: &[content::ContentEvent]) {
+fn tick_stations(world: content::World<'_>, _tick: u64, events: &[content::ContentEvent]) {
     for event in events {
         if event.reason != content::UNLOADED && event.reason != content::MOVED_STATE_CHANGED {
             publish_station(world, event.position, event.state);
         }
     }
-    utility::on_tick(world, tick, events);
     sound::inventory(world);
 }
 
@@ -417,7 +422,7 @@ fn tick_active_station(
     state: u32,
     incarnation: u64,
 ) {
-    let Some(runtime) = RUNTIME.get() else {
+    let Some(block) = blocks::lookup(state).filter(|block| utility::tick_due(block.id, now)) else {
         return;
     };
     let Some(snapshot) = world
@@ -426,7 +431,7 @@ fn tick_active_station(
     else {
         return;
     };
-    if runtime.content.state(station::BLOCK) == Some(state) {
+    if block.id == station::BLOCK {
         station::tick_active(world, now, pos, &snapshot);
     } else {
         utility::tick_active(world, now, pos, &snapshot);
@@ -436,8 +441,7 @@ fn tick_active_station(
 fn replaced_station(world: content::World<'_>, event: &content::ContentEvent) {
     if event.previous != event.state
         && let Some(runtime) = RUNTIME.get()
-        && (station_state_id(runtime) == Some(event.previous)
-            || utility::has_presentation(event.previous))
+        && blocks::lookup(event.previous).is_some()
     {
         // The host also clears snapshots when the original entity disappears.
         let _ = runtime.presentation.publish(world, event.position, 32, "");
@@ -448,7 +452,7 @@ fn station_loot(drop: content::NativeBlockDrop<'_>) -> Option<Vec<Vec<u8>>> {
     let runtime = RUNTIME.get()?;
     let stacks = runtime.stacks?;
     let saved = drop.block_entity?;
-    if runtime.content.state(station::BLOCK) == Some(drop.state) {
+    if blocks::is_auto(drop.state) {
         let station = station::Station::read(saved)?;
         portable_station_drop(stacks, &drop, station.has_saved_data(), || station.drops())
     } else {
@@ -474,10 +478,7 @@ fn portable_station_drop(
 }
 
 fn receive_station(offer: item_input::Offer<'_>) -> u32 {
-    if RUNTIME
-        .get()
-        .is_some_and(|runtime| runtime.content.state(station::BLOCK) == Some(offer.state))
-    {
+    if blocks::is_auto(offer.state) {
         station::receive(offer)
     } else {
         utility::receive(offer)
@@ -495,7 +496,7 @@ fn transfer_hopper(transfer: HopperTransfer<'_>) -> bool {
     else {
         return false;
     };
-    let replacement = if runtime.content.state(station::BLOCK) == Some(transfer.state) {
+    let replacement = if blocks::is_auto(transfer.state) {
         station::plan_hopper(
             transfer.position,
             &snapshot.nbt,
@@ -550,8 +551,7 @@ fn plan_hopper_entity_output(output: HopperEntityOutput<'_>) -> Option<Vec<u8>> 
         );
         return None;
     }
-    let runtime = RUNTIME.get()?;
-    if runtime.content.state(station::BLOCK) == Some(output.state) {
+    if blocks::is_auto(output.state) {
         station::plan_hopper(
             output.position,
             output.saved,
@@ -570,10 +570,7 @@ fn plan_hopper_entity_output(output: HopperEntityOutput<'_>) -> Option<Vec<u8>> 
 }
 
 fn extract_station(take: item_input::Take<'_>) -> Option<Vec<u8>> {
-    if RUNTIME
-        .get()
-        .is_some_and(|runtime| runtime.content.state(station::BLOCK) == Some(take.state))
-    {
+    if blocks::is_auto(take.state) {
         station::take(take)
     } else {
         utility::take(take)

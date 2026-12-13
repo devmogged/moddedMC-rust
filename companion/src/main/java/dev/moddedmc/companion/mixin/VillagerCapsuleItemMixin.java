@@ -14,9 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemModelResolver.class)
 abstract class VillagerCapsuleItemMixin {
-    @Inject(method = "appendItemLayers", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "appendItemLayers", at = @At("RETURN"))
     private void moddedmc$villagerCapsule(ItemStackRenderState state, ItemStack stack,
             ItemDisplayContext display, Level level, ItemOwner owner, int seed, CallbackInfo ci) {
-        if (VillagerCapsuleRenderer.append(state, stack, level)) ci.cancel();
+        VillagerCapsuleRenderer.decorate(state, stack, level);
     }
 }
