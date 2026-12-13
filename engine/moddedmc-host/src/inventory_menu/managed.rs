@@ -278,7 +278,12 @@ fn open_impl(
     let Some(player) = (unsafe { request.player.0.cast::<Player>().as_ref() }) else {
         return false;
     };
-    let Some(kind) = lock(&KINDS).get(&request.kind).copied() else {
+    let Some(kind) = KINDS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&request.kind)
+        .copied()
+    else {
         return false;
     };
     let Some(callback) = kind.managed else {
@@ -701,7 +706,11 @@ fn apply_replacement(
     recover: bool,
     persist: impl FnOnce(&pumpkin_core::world::World, Kind) -> bool,
 ) -> bool {
-    let kind = lock(&KINDS).get(&raw.kind).copied();
+    let kind = KINDS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&raw.kind)
+        .copied();
     if !(9..=54).contains(&raw.count)
         || !raw.count.is_multiple_of(9)
         || raw.stacks.is_null()

@@ -74,7 +74,9 @@ fn block_use_variant(entity: &Entity) -> Option<&'static Block> {
     let NbtTag::String(id) = entity.get_custom_data(DATA_NAMESPACE, VARIANT_KEY)? else {
         return None;
     };
-    lock(&VARIANTS)
+    VARIANTS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(id.as_ref())
         .filter(|entry| entry.block_use)
         .map(|entry| entry.display.to_block())
@@ -121,7 +123,9 @@ fn drop_items(
         return None;
     };
     let jukebox = {
-        let variants = lock(&VARIANTS);
+        let variants = VARIANTS
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let variant = variants.get(id.as_ref())?;
         variant.block_use && variant.display.to_block().id == Block::JUKEBOX.id
     };
