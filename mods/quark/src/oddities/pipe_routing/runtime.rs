@@ -83,6 +83,8 @@ struct Visual {
 type Loaded = HashMap<(&'static str, Pos), Visual>;
 static LOADED: LazyLock<Mutex<Loaded>> = LazyLock::new(Mutex::default);
 static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static OVERFLOW_EMPTY_WORLD: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(usize::MAX);
 
 fn enabled(resources: resources::Resources) -> bool {
     super::super::enabled(resources)
@@ -1041,23 +1043,29 @@ fn store_overflow(
             ),
         ]));
     let replacement = fastnbt::to_bytes(&archive).ok()?;
-    host.breaks
-        .break_drops_archive(
-            world,
-            cell,
-            drops,
-            ArchiveEdit {
-                key,
-                expected: expected.as_deref(),
-                replacement: &replacement,
-            },
-        )
-        .then_some(())
+    let stored = host.breaks.break_drops_archive(
+        world,
+        cell,
+        drops,
+        ArchiveEdit {
+            key,
+            expected: expected.as_deref(),
+            replacement: &replacement,
+        },
+    );
+    if stored {
+        OVERFLOW_EMPTY_WORLD.store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
+    }
+    stored.then_some(())
 }
 
 fn publish_overflow(host: &Host, world: World<'_>, dimension: &str) -> Option<()> {
     let key = *OVERFLOW_KEY.get()?;
     let (expected, mut archive) = read_overflow(host, world, key)?;
+    if archive.is_empty() {
+        OVERFLOW_EMPTY_WORLD.store(world.id(), std::sync::atomic::Ordering::Relaxed);
+        return None;
+    }
     let batches = archive.get_mut(dimension)?;
     let (index, pos) = batches.iter().enumerate().find_map(|(index, batch)| {
         let Value::IntArray(position) = batch.get("position")? else {
@@ -1460,17 +1468,28 @@ fn tick_one(host: &Host, world: World<'_>, pos: Pos, time: i64, visual: &mut Vis
 }
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    let overflow_pending =
+        OVERFLOW_EMPTY_WORLD.load(std::sync::atomic::Ordering::Relaxed) != world.id();
+    if events.is_empty()
+        && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed)
+        && !HAS_PENDING_DROPS.load(std::sync::atomic::Ordering::Relaxed)
+        && !overflow_pending
+    {
+        return;
+    }
     let Some((host, dimension)) = HOST.get().zip(world.dimension_id()) else {
         return;
     };
-    let Some(time) = world.game_time() else {
-        return;
-    };
-    let _ = publish_overflow(host, world, dimension);
+    if overflow_pending {
+        let _ = publish_overflow(host, world, dimension);
+    }
     publish_replaced_drops(host, world, dimension);
     if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
+    let Some(time) = world.game_time() else {
+        return;
+    };
     let mut loaded = LOADED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);

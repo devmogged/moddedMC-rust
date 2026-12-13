@@ -180,10 +180,13 @@ static PLAYER_TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static LINK_MUTATION: Mutex<()> = Mutex::new(());
 static NETWORKS: LazyLock<Mutex<HashMap<usize, crate::topology::Topology>>> =
     LazyLock::new(Mutex::default);
+static HAS_NETWORKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 type Lights = HashMap<Pos, StreetLight>;
 static LIGHTS: LazyLock<Mutex<HashMap<usize, Lights>>> = LazyLock::new(Mutex::default);
+static HAS_LIGHTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 type Removal = (Pos, Links);
 static REMOVED: LazyLock<Mutex<HashMap<usize, Vec<Removal>>>> = LazyLock::new(Mutex::default);
+static HAS_REMOVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn sync_network(world: World<'_>, position: Pos, links: Option<Links>) {
     let mut state = [content::UNLOADED_STATE];
@@ -199,6 +202,7 @@ fn sync_network(world: World<'_>, position: Pos, links: Option<Links>) {
     });
     network.sync(position, links);
     network.set_pull(position, pull);
+    HAS_NETWORKS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
@@ -680,6 +684,9 @@ pub fn pulls_from(world: World<'_>, pos: Pos, facing: &str) -> bool {
 /// Released NetworkTicker also pulls from extraction-capable supporting
 /// machines. Brushes have their own transient reservation path in machines::tick.
 fn tick_pulls(world: World<'_>) {
+    if !HAS_NETWORKS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(service) = crate::stationary::service() else {
         return;
     };
@@ -742,6 +749,9 @@ fn light_states() -> Option<&'static LightStates> {
 }
 
 fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_LIGHTS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(states) = light_states() else {
         return;
     };
@@ -763,8 +773,13 @@ fn tick_lights(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
     }
     if lights.is_empty() {
+        HAS_LIGHTS.store(
+            worlds.values().any(|l| !l.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         return;
     }
+    HAS_LIGHTS.store(true, std::sync::atomic::Ordering::Relaxed);
     lights.retain(|&pos, light| {
         let Some(snapshot) = world.entity_snapshot(pos) else {
             return false;
@@ -1539,6 +1554,7 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
             .entry(world.id())
             .or_default()
             .push((event.position, links));
+        HAS_REMOVED.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -1551,119 +1567,131 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             crate::lamp_post::update(content, world, event);
         }
     }
-    let removals = REMOVED
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&world.id());
-    let _lock = LINK_MUTATION.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(removals) = removals {
-        let mut removed_edges = std::collections::HashSet::new();
-        for (position, links) in removals {
-            sync_network(world, position, None);
-            for (other, wire) in links {
-                let a = (position.x, position.y, position.z);
-                let b = (other.x, other.y, other.z);
-                if !removed_edges.insert(if a <= b { (a, b) } else { (b, a) }) {
-                    continue;
-                }
-                if let Some(snapshot) = world
-                    .entity_snapshot(other)
-                    .filter(|s| is_connector(s.state))
-                {
-                    let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
-                        continue;
-                    };
-                    let Some(mut links) = read_links(&tag) else {
-                        continue;
-                    };
-                    if links.remove(&position) != Some(wire) {
+    let removals = if HAS_REMOVED.load(std::sync::atomic::Ordering::Relaxed) {
+        let mut map = REMOVED.lock().unwrap_or_else(PoisonError::into_inner);
+        let removed = map.remove(&world.id());
+        HAS_REMOVED.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        removed
+    } else {
+        None
+    };
+    let has_networks = HAS_NETWORKS.load(std::sync::atomic::Ordering::Relaxed);
+    if removals.is_some() || !events.is_empty() || has_networks {
+        let _lock = LINK_MUTATION.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(removals) = removals {
+            let mut removed_edges = std::collections::HashSet::new();
+            for (position, links) in removals {
+                sync_network(world, position, None);
+                for (other, wire) in links {
+                    let a = (position.x, position.y, position.z);
+                    let b = (other.x, other.y, other.z);
+                    if !removed_edges.insert(if a <= b { (a, b) } else { (b, a) }) {
                         continue;
                     }
-                    write_links(&mut tag, &links);
-                    if !fastnbt::to_bytes(&tag)
-                        .is_ok_and(|bytes| world.compare_entity(other, &snapshot, &bytes))
+                    if let Some(snapshot) = world
+                        .entity_snapshot(other)
+                        .filter(|s| is_connector(s.state))
                     {
-                        continue;
+                        let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
+                            continue;
+                        };
+                        let Some(mut links) = read_links(&tag) else {
+                            continue;
+                        };
+                        if links.remove(&position) != Some(wire) {
+                            continue;
+                        }
+                        write_links(&mut tag, &links);
+                        if !fastnbt::to_bytes(&tag)
+                            .is_ok_and(|bytes| world.compare_entity(other, &snapshot, &bytes))
+                        {
+                            continue;
+                        }
+                        sync_network(world, other, Some(links));
                     }
-                    sync_network(world, other, Some(links));
-                }
-                let stack = HashMap::from([
-                    ("id".to_owned(), Value::String(wire.item().into())),
-                    ("count".to_owned(), Value::Int(1)),
-                ]);
-                if let (Some(stacks), Ok(bytes)) = (STACKS.get(), fastnbt::to_bytes(&stack)) {
-                    stacks.spawn(
-                        world,
-                        [
-                            f64::from(position.x) + 0.5,
-                            f64::from(position.y) + 0.5,
-                            f64::from(position.z) + 0.5,
-                        ],
-                        [0., 0.1, 0.],
-                        &bytes,
-                    );
+                    let stack = HashMap::from([
+                        ("id".to_owned(), Value::String(wire.item().into())),
+                        ("count".to_owned(), Value::Int(1)),
+                    ]);
+                    if let (Some(stacks), Ok(bytes)) = (STACKS.get(), fastnbt::to_bytes(&stack)) {
+                        stacks.spawn(
+                            world,
+                            [
+                                f64::from(position.x) + 0.5,
+                                f64::from(position.y) + 0.5,
+                                f64::from(position.z) + 0.5,
+                            ],
+                            [0., 0.1, 0.],
+                            &bytes,
+                        );
+                    }
                 }
             }
         }
-    }
-    // A chunk unload removes its nodes from the active electrical graph.
-    // Saved positions remain untouched, so a later load can restore the edge.
-    for event in events {
-        if (event.reason == content::UNLOADED
-            && (is_connector(event.previous) || is_connector(event.state)))
-            || (is_connector(event.previous) && !is_connector(event.state))
-        {
-            sync_network(world, event.position, None);
-            continue;
-        }
-        if !matches!(event.reason, content::LOADED | content::STATE_CHANGED)
-            || !is_connector(event.state)
-        {
-            continue;
-        }
-        let Some(snapshot) = world.entity_snapshot(event.position) else {
-            continue;
-        };
-        let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
-            continue;
-        };
-        let Some(mut links) = read_links(&tag) else {
-            continue;
-        };
-        let before = links.len();
-        links.retain(|pos, _| {
-            let mut state = [content::UNLOADED_STATE];
-            !world.read(&[*pos], &mut state)
-                || state[0] == content::UNLOADED_STATE
-                || is_connector(state[0])
-        });
-        if links.len() != before {
-            write_links(&mut tag, &links);
-            let Ok(bytes) = fastnbt::to_bytes(&tag) else {
+        // A chunk unload removes its nodes from the active electrical graph.
+        // Saved positions remain untouched, so a later load can restore the edge.
+        for event in events {
+            if (event.reason == content::UNLOADED
+                && (is_connector(event.previous) || is_connector(event.state)))
+                || (is_connector(event.previous) && !is_connector(event.state))
+            {
+                sync_network(world, event.position, None);
+                continue;
+            }
+            if !matches!(event.reason, content::LOADED | content::STATE_CHANGED)
+                || !is_connector(event.state)
+            {
+                continue;
+            }
+            let Some(snapshot) = world.entity_snapshot(event.position) else {
                 continue;
             };
-            if !world.compare_entity(event.position, &snapshot, &bytes) {
+            let Ok(mut tag) = fastnbt::from_bytes::<Tag>(&snapshot.nbt) else {
                 continue;
+            };
+            let Some(mut links) = read_links(&tag) else {
+                continue;
+            };
+            let before = links.len();
+            links.retain(|pos, _| {
+                let mut state = [content::UNLOADED_STATE];
+                !world.read(&[*pos], &mut state)
+                    || state[0] == content::UNLOADED_STATE
+                    || is_connector(state[0])
+            });
+            if links.len() != before {
+                write_links(&mut tag, &links);
+                let Ok(bytes) = fastnbt::to_bytes(&tag) else {
+                    continue;
+                };
+                if !world.compare_entity(event.position, &snapshot, &bytes) {
+                    continue;
+                }
             }
+            sync_network(world, event.position, Some(links));
         }
-        sync_network(world, event.position, Some(links));
+        if HAS_NETWORKS.load(std::sync::atomic::Ordering::Relaxed)
+            && let Some(network) = NETWORKS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get_mut(&world.id())
+        {
+            network.tick();
+        }
+        drop(_lock);
     }
-    if let Some(network) = NETWORKS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get_mut(&world.id())
-    {
-        network.tick();
-    }
-    drop(_lock);
     // Rendering is read-only and deliberately outside the graph lock.
     if time.is_multiple_of(20) {
-        let edges = NETWORKS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&world.id())
-            .map(|network| network.visual_edges().collect::<Vec<_>>())
-            .unwrap_or_default();
+        let edges = if HAS_NETWORKS.load(std::sync::atomic::Ordering::Relaxed) {
+            NETWORKS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&world.id())
+                .map(|network| network.visual_edges().collect::<Vec<_>>())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         crate::wire_visuals::tick(world, edges);
     }
     if let Some(content) = CONTENT.get().copied() {
