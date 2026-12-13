@@ -1,6 +1,7 @@
 """Translate Create basin recipe variants and exercise the results on powered machines."""
 
 import json
+import math
 import re
 from collections import Counter
 
@@ -8,6 +9,13 @@ from port_cooking import sprint
 from port_crafting import ingredient, item
 
 BASIN_TYPES = {"create:mixing", "create:compacting"}
+
+
+def sample_size(chance):
+    """Bound the chance of missing a particular product under independent rolls."""
+    if chance < 0.005:
+        raise ValueError("very rare processing result")
+    return math.ceil(math.log(1e-10) / math.log1p(-chance)) if chance < 1 else 1
 
 
 def millibuckets(amount, bucket):
@@ -144,9 +152,14 @@ def case_for(value, tags, fluid_tags, block_tags):
     if recipe.get("processing_time", 0) > 500:
         raise ValueError("long processing time")
     products, liquids = [], []
+    rolls = 1
     for output in recipe["results"]:
         if output.get("chance", 1) != 1:
-            raise ValueError("random basin result")
+            if len(recipe["results"]) != 1:
+                raise ValueError("mixed random basin results")
+            rolls = sample_size(output["chance"])
+            if rolls > 256:
+                raise ValueError("basin sample exceeds the machine budget")
         if "amount" in output:
             if "components" in output:
                 paint(output["components"], output["id"])
@@ -179,7 +192,7 @@ def case_for(value, tags, fluid_tags, block_tags):
     if any(stack["amount"] > 1000 for stack in fluids + liquids):
         raise ValueError("fluid stack exceeds one basin tank")
     return dict(machine=recipe["type"], heat=heat, items=dict(items), fluids=fluids,
-                products=products, liquids=liquids)
+                products=products, liquids=liquids, rolls=rolls)
 
 
 def basin_steps(cases):
@@ -187,7 +200,10 @@ def basin_steps(cases):
     positions = [(x, z) for z in range(1, 16, 3) for x in range(2, 16, 3)]
     yield "cmd tick freeze"
     yield "await 10 The game is frozen"
-    for start in range(0, len(cases), len(positions)):
+    machines = [(i, case) for i, case in enumerate(cases) for _ in range(case["rolls"])]
+    if len(machines) > len(cases):
+        yield "cmd scoreboard objectives add port_basin dummy"
+    for start in range(0, len(machines), len(positions)):
         yield ""
         yield "cmd fill 0 151 0 15 155 15 minecraft:air"
         # Replacing a basin drops its contents. The next basin would collect
@@ -195,7 +211,7 @@ def basin_steps(cases):
         yield "cmd kill @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15]"
         yield "cmd fill 3 151 1 5 151 4 minecraft:stone"
         setup, checks = [], []
-        for (x, z), case in zip(positions, cases[start:start + len(positions)]):
+        for (x, z), (index, case) in zip(positions, machines[start:start + len(positions)]):
             pos = f"{x} 152 {z}"
             if case["heat"] != "none":
                 level = "kindled" if case["heat"] == "heated" else "seething"
@@ -219,12 +235,25 @@ def basin_steps(cases):
                 match["OutputItems"] = {"Items": case["products"]}
             if case["liquids"]:
                 match["OutputTanks"] = [{"TankContent": {"Fluid": f}} for f in case["liquids"]]
-            checks += [f'# {case["path"]}',
-                       f"cmd execute if data block {pos} {json.dumps(match, separators=(',', ':'))} "
-                       f"unless data block {pos} InputItems.Items[0] unless data block {pos} InputTanks[].TankContent.Fluid",
-                       "await 3 ^Test passed$"]
+            result = f"if data block {pos} {json.dumps(match, separators=(',', ':'))}"
+            empty = f"unless data block {pos} InputItems.Items[0] unless data block {pos} InputTanks[].TankContent.Fluid"
+            checks.append(f'# {case["path"]}')
+            if case["rolls"] > 1:
+                # No output can be a valid roll. Require the complete input
+                # first, then consumption on every run and a hit across runs.
+                setup += [f"cmd execute if data block {pos} {json.dumps(data, separators=(',', ':'))}",
+                          "await 3 ^Test passed$"]
+                checks += [f"cmd execute {empty}", "await 3 ^Test passed$",
+                           f"cmd execute {result} run scoreboard players add #hit{index} port_basin 1"]
+            else:
+                checks += [f"cmd execute {result} {empty}", "await 3 ^Test passed$"]
         yield from sprint(5)
         yield from setup
         yield from sprint(210)
         yield from checks
+    for index, case in enumerate(cases):
+        if case["rolls"] > 1:
+            yield f'# {case["path"]}'
+            yield f"cmd execute if score #hit{index} port_basin matches 1.."
+            yield "await 3 ^Test passed$"
     yield "cmd tick unfreeze"

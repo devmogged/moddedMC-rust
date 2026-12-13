@@ -13,14 +13,15 @@ from pathlib import Path
 
 from port_basin import BASIN_TYPES
 from port_cooking import STATIONS
+from port_conditions import enabled, mod_list
 from port_crafting import TYPES, opening, scenario
-from port_grinding import GRIND_TYPES
-from port_jar import CONDITIONS, Release, decode, plan, scaffold, write_files
+from port_processing import FAN_TYPES, GRIND_TYPES
+from port_jar import CONDITIONS, Release, decode, plan, scaffold, target_recipe, write_files
 from port_trial import build_and_run, new_workspace
 
 FAMILIES = {
     "craft": TYPES, "stonecut": {"minecraft:stonecutting"}, "cook": set(STATIONS),
-    "basin": BASIN_TYPES, "grind": GRIND_TYPES,
+    "basin": BASIN_TYPES, "grind": GRIND_TYPES, "fan": FAN_TYPES,
 }
 
 
@@ -57,6 +58,30 @@ def compare_package(path, expected):
                 raise ValueError(f"{path}: packaged data changed for {name}")
 
 
+def resolve_conditions(release, selected, mods, basin_bucket):
+    # Only the disposable trial is specialized for this mod list. Never strip
+    # conditions in a reusable port or an update against a prior release.
+    decisions = {}
+    if mods is None:
+        return decisions
+    for name in sorted(selected):
+        value = release.data[name][0]
+        if (name in release.issues or name.split("/")[1] != "recipe"
+                or not isinstance(value, dict) or not value.keys() & CONDITIONS):
+            continue
+        try:
+            active = enabled(value, mods)
+            decisions[name] = {"active": active, "conditions": {k: value[k] for k in value.keys() & CONDITIONS}}
+            if active:
+                target = target_recipe({k: v for k, v in value.items() if k not in CONDITIONS}, basin_bucket)
+                raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
+                _, release.converted[name] = decode(raw, name)
+                release.data[name] = target, raw
+        except ValueError as error:
+            release.issues[name] = str(error)
+    return decisions
+
+
 def generate(args, release, directory, dependencies):
     port = directory / "crates" / ("trial-" + release.sha256[:16])
     header = opening([*dependencies, port.name])
@@ -67,9 +92,11 @@ def generate(args, release, directory, dependencies):
         if not found:
             raise ValueError(f"no release data matched {pattern!r}")
         selected.update(found)
+    decisions = resolve_conditions(release, selected, args.loaded_mods, args.basin_bucket)
+    active = sorted(name for name in selected if name not in decisions or decisions[name]["active"])
     groups, skipped, resources = defaultdict(list), [], {}
     by_type = {kind: family for family, kinds in FAMILIES.items() for kind in kinds}
-    for row, _ in plan(release, None, None, sorted(selected), set(by_type)):
+    for row, _ in plan(release, None, None, active, set(by_type)):
         name = row["path"]
         value, raw = release.data[name]
         if row["status"] != "add":
@@ -80,7 +107,7 @@ def generate(args, release, directory, dependencies):
             groups[by_type[value["type"]]].append(name)
         else:
             skipped.append({"path": name, "reason": "no recipe check"})
-    if groups.keys() & {"basin", "grind"} and "create" not in dependencies:
+    if groups.keys() & {"basin", "grind", "fan"} and "create" not in dependencies:
         raise ValueError("Create recipes require --dependency <path>/create.mmc")
     # Write tags first so generated checks can choose examples from the new release.
     data = port / "resources/data"
@@ -115,6 +142,7 @@ def generate(args, release, directory, dependencies):
         "sha256": release.sha256, "dependencies": {name: dep.sha256 for name, dep in dependencies.items()},
         "cases": cases, "skipped": skipped, "tags": sorted(resources), "identical_in_dependencies": duplicates,
         "unselected": sorted(set(release.data) - selected),
+        "loaded_mods": sorted(args.loaded_mods) if args.loaded_mods else None, "conditions": decisions,
         "review": [e for e in release.changes(None) if e["kind"] in {"class", "mixin", "nested"}],
     }
     report = directory / "recipes.json"
@@ -142,6 +170,7 @@ def run(args):
         "status": "generated", "output": str(directory), "sha256": release.sha256,
         "recipes": {name: len(batch) for name, batch in report["cases"].items()},
         "identical_in_dependencies": len(report["identical_in_dependencies"]),
+        "inactive": sum(not row["active"] for row in report["conditions"].values()),
         "tags": len(report["tags"]), "skipped": len(report["skipped"]), "unselected": len(report["unselected"]),
         "review": dict(Counter(e["kind"] for e in report["review"])),
         "seconds": {"extract": round(generated - start, 2)},
@@ -166,6 +195,7 @@ def main(argv=None):
     parser.add_argument("--ingredient", action="append", default=[], help="tag example in namespace:tag=namespace:item form")
     parser.add_argument("--fluid", action="append", default=[], help="fluid tag example for basins")
     parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000))
+    parser.add_argument("--loaded-mods", type=mod_list, help="complete comma-separated Java mod IDs for this trial")
     parser.add_argument("--partial", action="store_true", help="skip unsupported entries and list them in recipes.json")
     parser.add_argument("--trial", action="store_true", help="build and run the generated checks")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")

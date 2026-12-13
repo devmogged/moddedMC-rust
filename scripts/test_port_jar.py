@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import port_jar
 import port_recipes
+from port_conditions import enabled
 
 RECIPE = "data/demo/recipe/widget.json"
 SHAPED = {"type": "minecraft:crafting_shaped", "pattern": [" S", "S "],
@@ -347,13 +348,14 @@ class ImportTest(unittest.TestCase):
                 self.assertTrue(cleared_drops)
         self.assertEqual(basins, 26)
 
-    def test_basin_partial_reports_ambiguous_conditions_and_random_results(self):
+    def test_basin_partial_reports_ambiguity_and_requires_consumption_on_missed_rolls(self):
         jar = self.jar({RECIPE: SHAPED})
         self.init(jar)
         base = {"type": "create:mixing", "ingredients": [{"type": "neoforge:tag", "tag": "c:milk", "amount": 250}],
                 "results": [{"id": "demo:sweet"}]}
         variants = {"ok": base, "conditional": dict(base, conditions=[]),
                     "random": dict(base, results=[{"id": "demo:a", "chance": 0.4}]),
+                    "mixed": dict(base, results=[{"id": "demo:a", "chance": 0.4}, {"id": "demo:b"}]),
                     "ambiguous": dict(base, results=[{"id": "demo:a", "item": "demo:b"}]),
                     "extra": dict(base, ingredients=[{"fluid": "railways:paint", "amount": 125,
                                                       "nbt": {"Color": "blue", "extra": True}}])}
@@ -365,6 +367,10 @@ class ImportTest(unittest.TestCase):
         report = self.invoke(*args, "--partial")
         self.assertEqual(len(report["skipped"]), 4)
         self.assertEqual(report["basins"][0]["fluids"], [{"id": "minecraft:milk", "amount": 250}])
+        random_case = report["basins"][1]
+        script = path.read_text()
+        self.assertEqual(script.count("cmd execute unless data block"), random_case["rolls"])
+        self.assertIn("if score #hit1 port_basin matches 1..", script)
 
     def test_grinding_splits_random_rolls_and_checks_bonus_above_the_base_count(self):
         self.init(self.jar({RECIPE: SHAPED}))
@@ -382,7 +388,7 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(script.count("cmd kill @e[type=minecraft:item,"), 2)
         self.assertIn('unless data block 2 153 4 Inventory.Items[{id:"demo:stone",count:42}]', script)
         self.assertIn("if score #hit0_1 port_hits matches 1..", script)
-        with patch("port_grinding.stack_limits", return_value={"demo:rock": 1}):
+        with patch("port_processing.stack_limits", return_value={"demo:rock": 1}):
             recipe["results"].pop()
             jar = self.jar({RECIPE: recipe})
             report = self.invoke(jar, "--port", self.crate, "--select", "*", "--grind", self.root / "single.txt")
@@ -407,6 +413,54 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(len(report["skipped"]), len(entries) - 1)
         self.assertEqual(report["grinds"][0]["input"], "demo:ore")
         self.assertIn('OutputInventory.Items[{id:"demo:dust",count:1}]', out.read_text())
+
+    def test_fan_uses_a_distinct_tag_example_and_checks_both_depot_locations(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        tag = self.crate / "resources/data/demo/tags/item/colors.json"
+        tag.parent.mkdir(parents=True)
+        tag.write_text(json.dumps({"values": ["demo:white", "demo:blue"]}))
+        recipe = {"type": "create:splashing", "ingredient": "#demo:colors",
+                  "results": [{"id": "demo:white"}, {"id": "demo:pebble", "chance": 0.25}]}
+        jar = self.jar({RECIPE: recipe})
+        out = self.root / "fan.txt"
+        args = [jar, "--port", self.crate, "--select", "*", "--fan", out]
+        self.invoke(*args, "--ingredient", "demo:colors=demo:white", status=2)
+        self.assertFalse(out.exists())
+        report = self.invoke(*args)
+        self.assertEqual(report["fans"][0]["input"], "demo:blue")
+        script = out.read_text()
+        self.assertIn('HeldItem:{Item:{id:"demo:pebble"}}', script)
+        self.assertIn('OutputBuffer.Items[{id:"demo:pebble"}]', script)
+
+    def test_conditional_trial_preserves_the_release_and_accounts_for_every_branch(self):
+        condition = {"condition": "fabric:all_mods_loaded", "values": ["addon", "other"]}
+        opposite = {"condition": "fabric:not", "value": condition}
+        def gated(rule):
+            return dict(SHAPED, **{"fabric:load_conditions": [rule]})
+
+        jar = self.jar({RECIPE: gated(condition), "data/demo/recipe/fallback.json": gated(opposite)})
+        self.assertFalse(enabled(gated(condition), {"addon"}))
+        self.assertTrue(enabled(gated(condition), {"addon", "other"}))
+        self.assertFalse(enabled(gated(opposite), {"addon", "other"}))
+        for loader in ("forge", "neoforge"):
+            rule = {"type": loader + ":mod_loaded", "modid": "addon"}
+            key = loader + ":conditions"
+            self.assertTrue(enabled({key: [rule]}, {"addon"}))
+            with self.assertRaisesRegex(ValueError, "unsupported"):
+                enabled({key: [rule, {"type": "unknown:custom"}]}, set())
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            enabled(dict(gated(condition), conditions=[]), set())
+        output = self.root / "out"
+        output.mkdir()
+        with patch("port_recipes.new_workspace", return_value=output), redirect_stdout(io.StringIO()):
+            port_recipes.main([jar, "--loaded-mods", "minecraft,addon"])
+        data = next((output / "crates").iterdir()) / "resources/data/demo/recipe"
+        self.assertFalse((data / "widget.json").exists())
+        self.assertEqual(json.loads((data / "fallback.json").read_bytes()), SHAPED)
+        self.assertEqual(json.loads((output / "summary.json").read_bytes())["inactive"], 1)
+        self.assertIn("fabric:load_conditions", port_jar.Release(jar).data["demo/recipe/fallback.json"][0])
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--init", "--write", status=1)
+        self.assertFalse(self.crate.exists())
 
     def test_isolated_recipe_trial_reports_dependency_matches_and_checks_packaged_odds(self):
         grinding = {"type": "create:milling", "ingredients": [{"tag": "demo:rocks"}],
