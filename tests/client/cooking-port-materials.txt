@@ -1,0 +1,55 @@
+# Three release ingredients share a furnace and the same piece of coal.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 minecraft:furnace[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with create:framed_glass_pane
+cmd item replace entity TestClient hotbar.1 with quark:dirty_glass
+cmd item replace entity TestClient hotbar.2 with alexscaves:metal_swarf
+cmd item replace entity TestClient hotbar.3 with minecraft:coal
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.FurnaceScreen"}
+client-step 10 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+tick 50
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:glass_pane"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"recovered-pane"}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":3,"button":0}
+client-step 10 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+tick 200
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:glass"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":4,"button":0}
+client-step 10 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+tick 200
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"recovered-scrap-metal"}
+client-step 10 slot_click {"slot":2,"button":0}
+client-step 10 slot_click {"slot":5,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:glass_pane",count:1}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:glass",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"alexscaves:scrap_metal",count:1}]
+expect Test passed
+client assert_no_render_errors
+stop

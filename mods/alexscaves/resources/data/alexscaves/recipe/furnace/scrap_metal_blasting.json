@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:blasting",
+  "ingredient": "alexscaves:metal_swarf",
+  "result": {
+    "id": "alexscaves:scrap_metal"
+  },
+  "experience": 0.1,
+  "cookingtime": 100
+}
