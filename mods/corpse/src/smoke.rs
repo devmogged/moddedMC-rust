@@ -9,7 +9,7 @@ use moddedmc_api::{
 const VIEW_RANGE: f64 = 64.0;
 const PARTICLE_COUNT: usize = 11;
 
-// Corpse 1.1.22+26.3: the client spawns a line of large smoke with
+// Corpse 1.1.22+26.4: the client spawns a line of large smoke with
 // independent horizontal jitter, one quarter block above the body.
 fn positions(
     [x, y, z]: [f64; 3],

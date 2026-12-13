@@ -10,15 +10,16 @@ use std::{
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, RegistrationError, Registry,
+    block_output::ArchiveEdit,
     content::World,
     entities::Entity,
     inventory_menu::{self, Access, Managed, ManagedChange, ManagedSlots, MenuKind, Validity},
     mobs::{self, Mobs},
     native_screen::{self, Layout, Role, Screens, Slot, State},
     player_actions::{self, ACTION_PRESSED, PlayerActions},
-    player_death::{self, Death, DeathWithKeptInventory},
+    player_death::{self, DeathInventory, DeathWithKeptInventory, InventoryPlan},
     resources::{self, Resources},
-    saved_data::{self, Key, SavedData},
+    saved_data::{self, CheckedSavedData, Key, SavedData},
     services,
     stacks::{self, ArchiveSpawn},
     tags::{self, Tags},
@@ -41,6 +42,7 @@ const SCREEN_BOTTOM: u16 = 83;
 #[derive(Clone, Copy)]
 struct Runtime {
     saved: SavedData,
+    checked: CheckedSavedData,
     key: Key,
     menus: Managed,
     menu: MenuKind,
@@ -53,6 +55,7 @@ struct Runtime {
 
 struct Interfaces {
     saved: SavedData,
+    checked: CheckedSavedData,
     menus: Managed,
     screens: Option<Screens>,
     tags: Tags,
@@ -64,7 +67,7 @@ struct Interfaces {
 
 static INTERFACES: OnceLock<Interfaces> = OnceLock::new();
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-/// Dimensions share one save key, so reads and writes go through this lock.
+/// Serialize local writers. A death claim can also change the archive in the host.
 static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
 static SLOT_CACHE: Mutex<Option<(u64, Vec<SlotType>)>> = Mutex::new(None);
 
@@ -113,8 +116,10 @@ struct Curios;
 impl Mod for Curios {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let menus = inventory_menu::require_managed()?;
+        inventory_menu::require_before_slots()?;
         let _ = INTERFACES.set(Interfaces {
             saved: saved_data::require()?,
+            checked: saved_data::require_checked()?,
             menus,
             screens: native_screen::require().ok(),
             tags: tags::require()?,
@@ -123,7 +128,7 @@ impl Mod for Curios {
             spawn: stacks::require_archive_spawn()?,
             actions: player_actions::require().ok(),
         });
-        player_death::require_context()?;
+        player_death::require_inventories()?;
         player_death::require_kept_inventory()?;
         services::require_host()?;
         Ok(())
@@ -137,9 +142,9 @@ impl Mod for Curios {
         let menu = interfaces
             .menus
             .register(registry, changed, |_| {}, valid, accepts, route)?;
-        player_death::require_context()
+        player_death::require_inventories()
             .map_err(|_| RegistrationError::InvalidDefinition)?
-            .on_drops(registry, died)?;
+            .provide::<WornInventory>(registry, key)?;
         player_death::require_kept_inventory()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .observe(registry, died_keeping_inventory)?;
@@ -156,6 +161,7 @@ impl Mod for Curios {
         services::curios::publish(registry, equipped, replace, slot_types)?;
         let _ = RUNTIME.set(Runtime {
             saved: interfaces.saved,
+            checked: interfaces.checked,
             key,
             menus: interfaces.menus,
             menu,
@@ -405,18 +411,42 @@ fn changed(mut event: ManagedChange<'_>) {
     }
     let world = event.change.world;
     let _guard = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut current = match runtime.saved.read(&world, runtime.key) {
-        Some(bytes) => match fastnbt::from_bytes::<Archive>(&bytes) {
+    let image = runtime.saved.read(&world, runtime.key);
+    let mut current = match image.as_deref() {
+        Some(bytes) => match fastnbt::from_bytes::<Archive>(bytes) {
             Ok(current) => current,
             Err(_) => return,
         },
         None => Archive::default(),
     };
+    let Some(before) = event.change.before_slots() else {
+        return;
+    };
+    if before.len() < cells.len()
+        || cells.iter().zip(before).any(|((id, index), slot)| {
+            current
+                .stacks(&owner, id)
+                .and_then(|stacks| stacks.get(*index))
+                .filter(|stack| !stack.is_empty())
+                .map(bytes_u8)
+                .as_deref()
+                != slot
+        })
+    {
+        return;
+    }
     for ((id, index), stack) in cells.iter().zip(&proposed) {
         current.set(&owner, id, *index, stack.as_deref());
     }
     if let Ok(record) = fastnbt::to_bytes(&current) {
-        let _ = event.change.commit(runtime.key, &record);
+        let _ = event.change.commit_checked(
+            runtime.checked,
+            ArchiveEdit {
+                key: runtime.key,
+                expected: image.as_deref(),
+                replacement: &record,
+            },
+        );
     }
 }
 
@@ -438,15 +468,74 @@ fn prevents_drop(stack: &[u8]) -> bool {
     }
 }
 
-fn died(death: Death<'_>) {
-    drop_worn(death.world, death.player_uuid, death.position, false);
+struct WornInventory;
+
+impl DeathInventory for WornInventory {
+    fn plan(player: [u8; UUID_BYTES], archive: &[u8]) -> Option<InventoryPlan> {
+        let mut current: Archive = fastnbt::from_bytes(archive).ok()?;
+        let slots = player_slots(*RUNTIME.get()?);
+        let mut drops = Vec::new();
+        for worn in death_items(&current, &player, &slots, false) {
+            current.set(&player, worn.slot, worn.index, None);
+            if !worn.destroy {
+                drops.push(worn.stack);
+            }
+        }
+        if drops.is_empty() {
+            return None;
+        }
+        Some(InventoryPlan {
+            replacement: fastnbt::to_bytes(&current).ok()?,
+            drops,
+        })
+    }
+
+    fn unclaimed(world: World<'_>, player: [u8; UUID_BYTES], position: [f64; 3]) {
+        drop_worn(world, player, position, false);
+    }
 }
 
 fn died_keeping_inventory(death: DeathWithKeptInventory<'_>) {
     drop_worn(death.world, death.player_uuid, death.position, true);
 }
 
+struct WornItem<'a> {
+    slot: &'a str,
+    index: usize,
+    stack: Vec<u8>,
+    destroy: bool,
+}
+
 // CuriosCommonEvents.handleDrops: with keepInventory only ALWAYS_DROP and DESTROY slots empty.
+fn death_items<'a>(
+    current: &Archive,
+    uuid: &[u8; UUID_BYTES],
+    slots: &'a [SlotType],
+    keep_inventory: bool,
+) -> Vec<WornItem<'a>> {
+    let mut items = Vec::new();
+    for slot in slots {
+        if slot.drop_rule == DropRule::AlwaysKeep
+            || (keep_inventory && slot.drop_rule == DropRule::Default)
+        {
+            continue;
+        }
+        let Some(stacks) = current.stacks(uuid, &slot.id) else {
+            continue;
+        };
+        for (index, bytes) in stacks.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
+            let stack = bytes_u8(bytes);
+            items.push(WornItem {
+                slot: &slot.id,
+                index,
+                destroy: slot.drop_rule == DropRule::Destroy || prevents_drop(&stack),
+                stack,
+            });
+        }
+    }
+    items
+}
+
 fn drop_worn(world: World<'_>, uuid: [u8; UUID_BYTES], position: [f64; 3], keep_inventory: bool) {
     let Some(&runtime) = RUNTIME.get() else {
         return;
@@ -458,50 +547,46 @@ fn drop_worn(world: World<'_>, uuid: [u8; UUID_BYTES], position: [f64; 3], keep_
         position[2],
     ];
     let _guard = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(mut current) = runtime
-        .saved
-        .read(&world, runtime.key)
-        .and_then(|bytes| fastnbt::from_bytes::<Archive>(&bytes).ok())
-    else {
+    let Some(mut before) = runtime.saved.read(&world, runtime.key) else {
         return;
     };
-    for slot in &slots {
-        if slot.drop_rule == DropRule::AlwaysKeep
-            || (keep_inventory && slot.drop_rule == DropRule::Default)
-        {
-            continue;
-        }
-        let worn: Vec<_> = current
-            .stacks(&uuid, &slot.id)
-            .map(|stacks| stacks.iter().map(bytes_u8).collect())
-            .unwrap_or_default();
-        for (index, stack) in worn
-            .iter()
-            .enumerate()
-            .filter(|(_, stack)| !stack.is_empty())
-        {
-            let (Ok(before), Some(after)) = (fastnbt::to_bytes(&current), {
-                current.set(&uuid, &slot.id, index, None);
-                fastnbt::to_bytes(&current).ok()
-            }) else {
-                return;
-            };
-            if slot.drop_rule == DropRule::Destroy || prevents_drop(stack) {
-                if runtime.saved.write(&world, runtime.key, &after) {
-                    continue;
-                }
-                return;
+    let Ok(mut current) = fastnbt::from_bytes::<Archive>(&before) else {
+        return;
+    };
+    for worn in death_items(&current, &uuid, &slots, keep_inventory) {
+        current.set(&uuid, worn.slot, worn.index, None);
+        let Ok(after) = fastnbt::to_bytes(&current) else {
+            return;
+        };
+        if worn.destroy {
+            if runtime.checked.write(
+                world,
+                ArchiveEdit {
+                    key: runtime.key,
+                    expected: Some(&before),
+                    replacement: &after,
+                },
+            ) {
+                before = after;
+                continue;
             }
-            let speed = f64::from(world.random_float().unwrap_or(0.0) * 0.5);
-            let angle = f64::from(world.random_float().unwrap_or(0.0)) * std::f64::consts::TAU;
-            let motion = [-angle.sin() * speed, 0.2, angle.cos() * speed];
-            if !runtime
-                .spawn
-                .spawn(world, origin, motion, stack, runtime.key, &before, &after)
-            {
-                return;
-            }
+            return;
         }
+        let speed = f64::from(world.random_float().unwrap_or(0.0) * 0.5);
+        let angle = f64::from(world.random_float().unwrap_or(0.0)) * std::f64::consts::TAU;
+        let motion = [-angle.sin() * speed, 0.2, angle.cos() * speed];
+        if !runtime.spawn.spawn(
+            world,
+            origin,
+            motion,
+            &worn.stack,
+            runtime.key,
+            &before,
+            &after,
+        ) {
+            return;
+        }
+        before = after;
     }
 }
 
@@ -572,12 +657,11 @@ fn replace(
         return false;
     }
     let _guard = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut current = match runtime.saved.read(&world, runtime.key) {
-        Some(bytes) => match fastnbt::from_bytes::<Archive>(&bytes) {
-            Ok(current) => current,
-            Err(_) => return false,
-        },
-        None => return false,
+    let Some(image) = runtime.saved.read(&world, runtime.key) else {
+        return false;
+    };
+    let Ok(mut current) = fastnbt::from_bytes::<Archive>(&image) else {
+        return false;
     };
     let held = current
         .stacks(player, slot)
@@ -591,8 +675,16 @@ fn replace(
         index,
         (!replacement.is_empty()).then_some(replacement),
     );
-    fastnbt::to_bytes(&current)
-        .is_ok_and(|record| runtime.saved.write(&world, runtime.key, &record))
+    fastnbt::to_bytes(&current).is_ok_and(|record| {
+        runtime.checked.write(
+            world,
+            ArchiveEdit {
+                key: runtime.key,
+                expected: Some(&image),
+                replacement: &record,
+            },
+        )
+    })
 }
 
 moddedmc_api::export_mod!(Curios);

@@ -2,7 +2,7 @@
 [pack]
 id = "buja"
 name = "BUJA"
-version = "3"
+version = "4"
 
 [mods]
 alexs-mobs = { path = "../../mods/alexs-mobs" }
@@ -19,6 +19,7 @@ create-new-age = { path = "../../mods/create-new-age" }
 create-recycle = { path = "../../mods/create-recycle" }
 create-ultimate-factory = { path = "../../mods/create-ultimate-factory" }
 createaddition = { path = "../../mods/createaddition" }
+curios = { path = "../../mods/curios" }
 easy-villagers = { path = "../../mods/easy-villagers" }
 epic-knights = { path = "../../mods/epic-knights" }
 farmersdelight = { path = "../../mods/farmersdelight" }

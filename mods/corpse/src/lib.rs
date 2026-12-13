@@ -1,4 +1,4 @@
-//! The server-side port of Corpse 1.1.22+26.3.
+//! The server-side port of Corpse 1.1.22+26.4.
 
 mod history;
 mod menus;
@@ -158,7 +158,9 @@ impl Mod for Corpse {
             .menus()
             .register(registry, menus::changed)?;
         interfaces.menus.on_action(registry, menus::clicked)?;
-        if let Ok(death) = player_death::require_context() {
+        if let Ok(death) = player_death::require_inventories() {
+            death.on_drops(registry, capture)?;
+        } else if let Ok(death) = player_death::require_context() {
             death.on_drops(registry, capture)?;
         } else {
             interfaces.death.on_drops(registry, capture)?;
@@ -307,19 +309,22 @@ fn capture(mut death: Death<'_>) {
     let Some(dimension) = death.world.dimension_id() else {
         return;
     };
-    if !death
-        .drops()
-        .all(|drop| runtime.interfaces.stacks.info(drop.stack).is_some())
-    {
-        return;
+    let mut items = Vec::new();
+    let mut additional = Vec::new();
+    for drop in death.drops() {
+        if runtime.interfaces.stacks.info(drop.stack).is_none() {
+            return;
+        }
+        let saved = SavedStack::new(drop.slot as i32, drop.stack);
+        if drop.is_additional() {
+            additional.push(saved);
+        } else {
+            items.push(saved);
+        }
     }
     let Some(profile) = runtime.interfaces.actors.player_profile(&death.player) else {
         return;
     };
-    let items: Vec<_> = death
-        .drops()
-        .map(|stack| SavedStack::new(stack.slot as i32, stack.stack))
-        .collect();
     let world = death.world;
     let player = death.player;
     let player_uuid = death.player_uuid;
@@ -328,7 +333,7 @@ fn capture(mut death: Death<'_>) {
         runtime,
         world,
         |id| {
-            Grave::player(
+            let mut grave = Grave::player(
                 id,
                 dimension,
                 &player,
@@ -336,10 +341,12 @@ fn capture(mut death: Death<'_>) {
                 position,
                 profile,
                 items,
-            )
+            );
+            grave.add_death_items(additional)?;
+            Some(grave)
         },
         |grave, bytes| {
-            if grave.items.is_empty() {
+            if grave.is_empty() {
                 commit_empty_grave(runtime, world, bytes)
             } else {
                 death.claim(runtime.key, bytes)
@@ -384,7 +391,7 @@ fn capture_kept(death: DeathWithKeptInventory<'_>) {
                 Vec::new(),
             );
             grave.kept_equipment = equipment;
-            grave
+            Some(grave)
         },
         |_, bytes| commit_empty_grave(runtime, death.world, bytes),
     );
@@ -400,12 +407,12 @@ fn commit_empty_grave(runtime: Runtime, world: World<'_>, bytes: &[u8]) -> bool 
 fn save_player_grave(
     runtime: Runtime,
     world: World<'_>,
-    create: impl FnOnce(i64) -> Grave,
+    create: impl FnOnce(i64) -> Option<Grave>,
     commit: impl FnOnce(&Grave, &[u8]) -> bool,
 ) {
     let saved = archive(runtime, world, |current| {
         let id = i64::from(u32::try_from(current.next_id.checked_add(1)?).ok()?);
-        let grave = create(id);
+        let grave = create(id)?;
         for old in &mut current.deaths {
             old.prune_history(grave.created_at);
         }
