@@ -16,6 +16,7 @@
 #   expect <regex>           fail unless a log line since the previous expect/start matches
 #   expect-all <regex> && <regex>  require each pattern in the same log window, in any order
 #   await [seconds] <regex>  wait for acknowledgement; default 5s when no timeout supplied
+#   await-all [seconds] <regex> && <regex>  wait for every pattern in any order
 #   await-cmd <seconds> <regex> && <query>  retry a read-only console query until acknowledged
 #   reject <regex>           fail if any log line since the previous expect/start matches
 #   stop                     send stop and wait for exit
@@ -604,8 +605,9 @@ try {
                     Write-Host "  probe $name=$value"
                 }
             }
-            { $_ -in 'expect', 'expect-all', 'await', 'await-cmd' } {
-                if ($_ -in 'await', 'await-cmd') {
+            { $_ -in 'expect', 'expect-all', 'await', 'await-all', 'await-cmd' } {
+                $waiting = $_ -in 'await', 'await-all', 'await-cmd'
+                if ($waiting) {
                     $seconds = 5
                     if ($arg -match '^([0-9]+(?:\.[0-9]+)?)\s+(.+)$') {
                         $seconds = [double]$Matches[1]
@@ -617,6 +619,9 @@ try {
                         if ($parts.Count -ne 2) { throw 'await-cmd requires a pattern and query separated by &&' }
                         $arg, $probe = $parts
                     }
+                }
+                $patterns = if ($_ -in 'expect-all', 'await-all') { $arg -split ' && ' } else { $arg }
+                if ($waiting) {
                     $deadline = [Diagnostics.Stopwatch]::StartNew()
                     $nextProbe = 0
                     do {
@@ -625,7 +630,11 @@ try {
                             $nextProbe = $deadline.ElapsedMilliseconds + $(if ($Benchmark) { 1000 } else { 250 })
                         }
                         $new = @(Get-NewLines)
-                        if ($new -match $arg) { break }
+                        $ready = $true
+                        foreach ($pattern in $patterns) {
+                            if (-not ($new -match $pattern)) { $ready = $false; break }
+                        }
+                        if ($ready) { break }
                         $script:p.Refresh()
                         if ($script:p.HasExited) { break }
                         if ($Benchmark -and ($bots.Values | Where-Object HasExited)) { throw 'A bot exited before the expected acknowledgement' }
@@ -634,7 +643,6 @@ try {
                 } else {
                     $new = @(Get-NewLines)
                 }
-                $patterns = if ($_ -eq 'expect-all') { $arg -split ' && ' } else { $arg }
                 $consumed = 0
                 foreach ($pattern in $patterns) {
                     $i = 0
