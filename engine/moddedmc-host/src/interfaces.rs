@@ -164,6 +164,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::trade_compost::VANILLA_ITEM_OVERRIDES).cast()
         }
         (abi::ANVIL_RULES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RULES).cast(),
+        (abi::ANVIL_RECIPES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RECIPES).cast(),
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
         (abi::BLOCK_REPLACEMENT_SELECTION, 1) => {
             ptr::from_ref(&crate::interaction::BLOCK_REPLACEMENT_SELECTION).cast()
