@@ -516,7 +516,9 @@ fn find_target(world: World<'_>, mob: Entity<'_>, chorusling: bool) -> Option<(i
             min,
             max,
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| is_target(world, id, chorusling));
@@ -680,7 +682,9 @@ fn watch_player(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
             min,
             max,
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {

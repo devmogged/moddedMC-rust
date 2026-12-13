@@ -64,7 +64,9 @@ pub(crate) fn pulse(content: Content, world: World<'_>, pos: Pos, range: i32) {
         min,
         max,
         -1,
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |entity| {
             if entity.flags() & ENTITY_ALIVE == 0 {

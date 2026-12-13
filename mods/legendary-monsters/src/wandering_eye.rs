@@ -230,7 +230,9 @@ fn select_target(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
         min,
         max,
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     );
     let ranked = nearby.into_iter().filter_map(|id| {
         let (priority, position) = ENTITIES.get()?.with_entity(world, id, classify)??;
@@ -282,7 +284,9 @@ fn sweep(world: World<'_>, mob: Entity<'_>) {
             min,
             max,
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter(|id| {
@@ -452,7 +456,9 @@ fn look(world: World<'_>, mob: Entity<'_>) {
             low,
             high,
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {

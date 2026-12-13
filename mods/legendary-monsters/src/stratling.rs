@@ -192,7 +192,10 @@ fn targeting(world: World<'_>, mob: Entity<'_>) {
             min,
             max,
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING
+                | moddedmc_api::abi::ENTITY_IS_PLAYER,
         ) {
             entities.with_entity(world, nearby, |peer| {
                 if mobs.kind(peer) == Some(ID)

@@ -168,7 +168,9 @@ pub fn select_target_in_range(
         min,
         max,
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         let candidate = entities
             .with_entity(world, id, |actor| {
@@ -265,7 +267,9 @@ pub fn sweep(
         min,
         max,
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |actor| {
             let (Some(target), Some(body)) = (actor.view(), actor.body()) else {

@@ -502,7 +502,9 @@ pub(crate) fn select_target(world: World<'_>, mob: Entity<'_>) {
         from.map(|n| n - FOLLOW),
         from.map(|n| n + FOLLOW),
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     );
     for id in nearby {
         let is_recent = retaliator == Some(id);
@@ -661,7 +663,9 @@ fn slash(world: World<'_>, mob: Entity<'_>, straight: bool) {
         low,
         high,
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     );
     victims.sort_unstable();
     victims.dedup();
@@ -826,7 +830,9 @@ pub(crate) fn watch_player(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]
             origin.map(|v| v - 3.0),
             origin.map(|v| v + 3.0),
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {

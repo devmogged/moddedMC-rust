@@ -312,7 +312,8 @@ impl ScheduledBlock for AxeTicks {
                 max,
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING,
             ) {
                 entities.with_entity(world, id, |entity| {
                     if eligible(entity) && entity.hurt(CUT, 13.0) {
