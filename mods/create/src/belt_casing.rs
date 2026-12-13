@@ -155,14 +155,15 @@ impl CasingDisplay {
 pub(crate) fn display(
     world: World<'_>,
     pos: Pos,
-    be: &Be,
+    kind: Kind,
+    belt_casing: Casing,
     kinetics: &mut Kinetics,
     states: &StateIds,
 ) -> bool {
-    let Kind::Belt(belt) = be.kind else {
+    let Kind::Belt(belt) = kind else {
         return false;
     };
-    let Some(material) = be.belt_casing.material() else {
+    let Some(material) = belt_casing.material() else {
         if let Some(mut visuals) = kinetics.belt_casing_displays.remove(&pos) {
             visuals.clear(world);
         }
