@@ -122,6 +122,9 @@ pub struct Mixer {
     displays: [i32; 2],
     angle: f32,
     shown: Option<(f32, f32)>,
+    head_countdown: u8,
+    last_head_speed: f32,
+    last_active: bool,
 }
 
 impl Mixer {
@@ -157,8 +160,8 @@ impl Mixer {
         } else {
             rpm
         };
-        self.angle = (self.angle + head_speed * std::f32::consts::TAU / 1200.0)
-            .rem_euclid(std::f32::consts::TAU);
+        let delta = head_speed * std::f32::consts::TAU / 1200.0;
+        self.angle = (self.angle + delta).rem_euclid(std::f32::consts::TAU);
         let stroke =
             f32::from(tick.min(STROKE_END.saturating_sub(tick))) / f32::from(PROCESSING_STROKE);
         let down = 7.0 / 16.0
@@ -168,6 +171,19 @@ impl Mixer {
                 0.0
             };
         let last = self.shown;
+        // When idle (constant `down`), interpolate the spinning head across small chords
+        // (<= 0.26 rad / ~15 deg, < 0.1 pixel chord deviation) so the client blends smoothly
+        // at constant angular speed with fewer metadata packets.
+        let steady_idle = !active
+            && !self.last_active
+            && head_speed != 0.0
+            && head_speed.to_bits() == self.last_head_speed.to_bits()
+            && last.is_some_and(|(y, _)| y == down);
+        let interp_ticks = if !active && head_speed != 0.0 {
+            (0.26 / delta.abs()).clamp(1.0, 8.0) as u32
+        } else {
+            1
+        };
         let position = [pos.x, pos.y, pos.z].map(|coord| f64::from(coord) + 0.5);
         for (index, ((model, _, _), id)) in DISPLAY_MODELS
             .into_iter()
@@ -180,14 +196,25 @@ impl Mixer {
             {
                 continue;
             }
-            let angle = if head { self.angle } else { 0.0 };
+            if head && *id != 0 && steady_idle && self.head_countdown > 0 {
+                self.head_countdown -= 1;
+                continue;
+            }
+            let (angle, transform_interpolation) = if head {
+                let target = (self.angle + delta * (interp_ticks - 1) as f32)
+                    .rem_euclid(std::f32::consts::TAU);
+                self.head_countdown = (interp_ticks - 1) as u8;
+                (target, interp_ticks as i32)
+            } else {
+                (0.0, 1)
+            };
             let (sin, cos) = angle.sin_cos();
             let shown = BlockDisplay {
                 position,
                 translation: [-(cos + sin) * 0.5, -0.5 - down, -(cos - sin) * 0.5],
                 rotation: [0.0, (angle / 2.0).sin(), 0.0, (angle / 2.0).cos()],
                 scale: [1.0; 3],
-                transform_interpolation: 1,
+                transform_interpolation,
                 position_interpolation: 0,
                 brightness: -1,
             };
@@ -198,6 +225,8 @@ impl Mixer {
             }
         }
         self.shown = Some((down, self.angle));
+        self.last_head_speed = head_speed;
+        self.last_active = active;
     }
 }
 

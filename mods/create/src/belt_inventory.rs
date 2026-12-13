@@ -63,6 +63,9 @@ pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
 }
 /// Ticks a display takes to reach each new position.
 const DISPLAY_INTERPOLATION: i32 = 2;
+/// Position-update stride (and matching linear interpolation duration) for steadily moving
+/// belt items on straight segments, where linear client interpolation is exact.
+const STEADY_BELT_STRIDE: u8 = 4;
 /// Save moving items' positions this often even when nothing else changed.
 const SAVE_INTERVAL: u32 = 20;
 /// The host's custom block entity write limit is 64 KiB. Leave room for the
@@ -98,6 +101,9 @@ pub struct TransportedItemStack {
     /// The item display drawing this stack, and what it was last told.
     #[serde(skip)]
     display: Option<(i32, ItemDisplay, u8)>,
+    /// Remaining ticks to defer position updates while gliding smoothly on a straight belt.
+    #[serde(skip)]
+    display_skip: u8,
     /// The item places a block, which `BeltRenderer` draws standing rather than lying flat.
     #[serde(skip)]
     block: Option<bool>,
@@ -185,6 +191,7 @@ impl TransportedItemStack {
             locked_externally: false,
             fan_processing: None,
             display: None,
+            display_skip: 0,
             block: None,
             upright: Some((presentation_generation(), upright)),
         }
@@ -1434,13 +1441,38 @@ pub fn render(
     for item in &mut inventory.items {
         let block = item.places_block(stacks);
         let upright = item.upright();
-        let shown = display_for(chain, item, block, upright);
+        let mut shown = transform(display_for(chain, item, block, upright));
         let billboard = if upright {
             VERTICAL_BILLBOARD
         } else {
             FIXED_BILLBOARD
         };
-        render_stack_pose(world, displays, item, transform(shown), billboard);
+        let straight_motion = item.pos != item.prev_pos
+            && !item.locked
+            && !item.locked_externally
+            && item.offset == item.prev_offset
+            && (chain.verticality() == 0
+                || (item.pos >= 0.5
+                    && item.pos <= chain.length as f32 - 0.5
+                    && item.prev_pos >= 0.5
+                    && item.prev_pos <= chain.length as f32 - 0.5));
+        if straight_motion
+            && let Some((_, last, mode)) = item.display
+            && mode == billboard
+            && last.rotation == shown.rotation
+            && last.scale == shown.scale
+            && last.context == shown.context
+        {
+            if item.display_skip > 0 {
+                item.display_skip -= 1;
+                continue;
+            }
+            shown.interpolation = i32::from(STEADY_BELT_STRIDE);
+            item.display_skip = STEADY_BELT_STRIDE - 1;
+        } else {
+            item.display_skip = 0;
+        }
+        render_stack_pose(world, displays, item, shown, billboard);
     }
 }
 

@@ -2520,11 +2520,11 @@ struct WorldState {
     // retain their existing ordering and have no incarnation guard.
     events: Vec<(usize, ContentEvent, Option<u64>)>,
     blocks: HashMap<Vector2<i32>, HashMap<ChunkBlockPos, BlockStateId>>,
-    overlay_blocks: HashMap<BlockPos, BlockStateId>,
+    overlay_blocks: Arc<HashMap<BlockPos, BlockStateId>>,
     displays: HashMap<BlockPos, Overlay>,
     static_offsets: Arc<HashMap<BlockPos, f32>>,
-    rotation: HashMap<BlockPos, (u8, f32)>,
-    animations: HashMap<BlockPos, String>,
+    rotation: Arc<HashMap<BlockPos, (u8, f32)>>,
+    animations: Arc<HashMap<BlockPos, String>>,
     door_motions: HashMap<BlockPos, content_doors::Motion>,
 }
 
@@ -2589,9 +2589,11 @@ impl WorldState {
             .or_default()
             .insert(ChunkBlockPos::from_world(pos), state);
         if has_overlay {
-            self.overlay_blocks.insert(pos, state);
-        } else {
-            self.overlay_blocks.remove(&pos);
+            if self.overlay_blocks.get(&pos) != Some(&state) {
+                Arc::make_mut(&mut self.overlay_blocks).insert(pos, state);
+            }
+        } else if self.overlay_blocks.contains_key(&pos) {
+            Arc::make_mut(&mut self.overlay_blocks).remove(&pos);
         }
     }
 
@@ -2603,15 +2605,23 @@ impl WorldState {
         if chunk.get().is_empty() {
             chunk.remove();
         }
-        self.overlay_blocks.remove(&pos);
+        if self.overlay_blocks.contains_key(&pos) {
+            Arc::make_mut(&mut self.overlay_blocks).remove(&pos);
+        }
         previous
     }
 
     fn unload_block(&mut self, pos: BlockPos, previous: BlockStateId) {
-        self.overlay_blocks.remove(&pos);
+        if self.overlay_blocks.contains_key(&pos) {
+            Arc::make_mut(&mut self.overlay_blocks).remove(&pos);
+        }
         self.clear_static_offset(pos);
-        self.rotation.remove(&pos);
-        self.animations.remove(&pos);
+        if self.rotation.contains_key(&pos) {
+            Arc::make_mut(&mut self.rotation).remove(&pos);
+        }
+        if self.animations.contains_key(&pos) {
+            Arc::make_mut(&mut self.animations).remove(&pos);
+        }
         self.door_motions.remove(&pos);
         if let Some(owner) = owner(previous) {
             HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
@@ -2638,6 +2648,9 @@ struct Overlay {
     phase: f32,
     state: BlockStateId,
     moving: bool,
+    last_axis: u8,
+    last_rpm: f32,
+    next_update_tick: u64,
     last_interval: i32,
     clip: String,
     static_offset: f32,
@@ -9606,8 +9619,10 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
             .get()
             .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u32()));
         w.track_block(pos, state, has_overlay);
-        if Block::from_state_id(old) != Block::from_state_id(state) {
-            w.animations.remove(&pos);
+        if Block::from_state_id(old) != Block::from_state_id(state)
+            && w.animations.contains_key(&pos)
+        {
+            Arc::make_mut(&mut w.animations).remove(&pos);
         }
         if old != state || reason == abi::MOVED_STATE_CHANGED {
             w.clear_static_offset(pos);
@@ -9615,8 +9630,12 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     } else {
         w.remove_block(pos);
         w.clear_static_offset(pos);
-        w.rotation.remove(&pos);
-        w.animations.remove(&pos);
+        if w.rotation.contains_key(&pos) {
+            Arc::make_mut(&mut w.rotation).remove(&pos);
+        }
+        if w.animations.contains_key(&pos) {
+            Arc::make_mut(&mut w.animations).remove(&pos);
+        }
     }
     if let Some(before) = before.filter(|before| Some(*before) != after) {
         HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
@@ -10093,6 +10112,9 @@ fn spawn_overlay(
         phase: 0.0,
         state,
         moving: true,
+        last_axis: u8::MAX,
+        last_rpm: f32::NAN,
+        next_update_tick: 0,
         last_interval: -1,
         clip: String::new(),
         static_offset: 0.0,
@@ -10121,9 +10143,9 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 return None;
             }
             Some((
-                w.overlay_blocks.clone(),
-                w.rotation.clone(),
-                w.animations.clone(),
+                Arc::clone(&w.overlay_blocks),
+                Arc::clone(&w.rotation),
+                Arc::clone(&w.animations),
                 Arc::clone(&w.static_offsets),
                 std::mem::take(&mut w.displays),
             ))
@@ -10139,7 +10161,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         }
         keep
     });
-    for (pos, state) in blocks {
+    for (&pos, &state) in blocks.iter() {
         let Some(model) = runtime.overlays.get(&state.as_u32()) else {
             continue;
         };
@@ -10159,10 +10181,20 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         }
         let (axis, rpm) = rotation.get(&pos).copied().unwrap_or((1, 0.0));
         let delta = rpm * std::f32::consts::TAU / 1200.0;
-        let interval = (1.5 / delta.abs()).clamp(1.0, 5.0) as u64;
+        // Single-axis quaternion SLERP gives exact constant angular velocity for any
+        // span strictly under pi radians. Target <= 2.5 rad (~143 deg, well under 180 deg)
+        // capped at 40 ticks (2 s), and emit immediately on any start/stop/speed/axis change.
+        let interval = if rpm == 0.0 {
+            1
+        } else {
+            (2.5 / delta.abs()).clamp(1.0, 40.0) as u64
+        };
         overlay.phase = (overlay.phase + delta).rem_euclid(std::f32::consts::TAU);
         let moving = rpm != 0.0;
-        if moving != overlay.moving || (moving && tick.is_multiple_of(interval)) {
+        let changed = moving != overlay.moving
+            || axis != overlay.last_axis
+            || rpm.to_bits() != overlay.last_rpm.to_bits();
+        if changed || (moving && tick >= overlay.next_update_tick) {
             let (sin, cos) = f32::midpoint(overlay.phase, delta * interval as f32).sin_cos();
             let mut spin = [0.0, 0.0, 0.0, cos];
             spin[usize::from(axis)] = sin;
@@ -10180,6 +10212,9 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
                 .display
                 .set_interpolation_start_delta_ticks(0);
             overlay.moving = moving;
+            overlay.last_axis = axis;
+            overlay.last_rpm = rpm;
+            overlay.next_update_tick = tick.saturating_add(interval);
         }
     }
     if let Some(w) = lock(&WORLDS).get_mut(&world.uuid) {
@@ -11360,7 +11395,12 @@ unsafe extern "C" fn rotate(raw: WorldRef, pos: Pos, axis: u8, rpm: f32) -> bool
     }) {
         return false;
     }
-    w.rotation.insert(pos, (axis, rpm));
+    if w.rotation
+        .get(&pos)
+        .is_none_or(|&(a, r)| a != axis || r.to_bits() != rpm.to_bits())
+    {
+        Arc::make_mut(&mut w.rotation).insert(pos, (axis, rpm));
+    }
     true
 }
 
@@ -11381,9 +11421,11 @@ pub unsafe extern "C" fn block_animation(raw: WorldRef, pos: Pos, clip: Str) -> 
         return false;
     }
     if clip.is_empty() {
-        w.animations.remove(&pos);
+        if w.animations.contains_key(&pos) {
+            Arc::make_mut(&mut w.animations).remove(&pos);
+        }
     } else if w.animations.get(&pos).is_none_or(|old| old != clip) {
-        w.animations.insert(pos, clip.to_owned());
+        Arc::make_mut(&mut w.animations).insert(pos, clip.to_owned());
     }
     true
 }
