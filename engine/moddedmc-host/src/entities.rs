@@ -2239,6 +2239,19 @@ fn flags_in(base: &dyn EntityBase, mask: u32) -> u32 {
     if mask & abi::ENTITY_IS_PLAYER != 0 && base.get_player().is_some() {
         flags |= abi::ENTITY_IS_PLAYER;
     }
+    if mask & abi::ENTITY_NO_EQUIPMENT != 0
+        && base.get_player().is_none()
+        && base.get_living_entity().is_some_and(|living| {
+            living
+                .entity_equipment
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .equipment
+                .is_empty()
+        })
+    {
+        flags |= abi::ENTITY_NO_EQUIPMENT;
+    }
     flags
 }
 

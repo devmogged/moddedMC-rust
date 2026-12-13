@@ -972,26 +972,22 @@ fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
             moddedmc_api::abi::ENTITY_HANGING
                 | moddedmc_api::abi::ENTITY_PUSH_IGNORED
                 | moddedmc_api::abi::ENTITY_NON_LIVING
-                | moddedmc_api::abi::ENTITY_IS_PLAYER,
+                | moddedmc_api::abi::ENTITY_IS_PLAYER
+                | moddedmc_api::abi::ENTITY_NO_EQUIPMENT,
         ) {
             entities.with_entity(world, id, |entity| {
-                if entity.view().is_some_and(|view| {
-                    view.kind & moddedmc_api::abi::ENTITY_LIVING != 0
-                        && view.kind & moddedmc_api::abi::ENTITY_PLAYER == 0
-                }) {
-                    let main = equipment.living_held_item(entity, true);
-                    let offhand = equipment.living_held_item(entity, false);
-                    sync_mob_penalties(equipment, entity, main.as_deref(), offhand.as_deref());
-                    if holding_heavy_shield(main.as_deref(), offhand.as_deref()) {
-                        entity.add_effect("minecraft:slowness", 40, 0, false, false);
-                    }
-                    if equipment
-                        .living_armor(entity)
-                        .as_ref()
-                        .is_some_and(wearing_jousting_armor)
-                    {
-                        entity.add_effect("minecraft:slowness", 40, 1, false, false);
-                    }
+                let main = equipment.living_held_item(entity, true);
+                let offhand = equipment.living_held_item(entity, false);
+                sync_mob_penalties(equipment, entity, main.as_deref(), offhand.as_deref());
+                if holding_heavy_shield(main.as_deref(), offhand.as_deref()) {
+                    entity.add_effect("minecraft:slowness", 40, 0, false, false);
+                }
+                if equipment
+                    .living_armor(entity)
+                    .as_ref()
+                    .is_some_and(wearing_jousting_armor)
+                {
+                    entity.add_effect("minecraft:slowness", 40, 1, false, false);
                 }
             });
         }
