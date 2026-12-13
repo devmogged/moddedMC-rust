@@ -44,7 +44,7 @@ PORTS = [
     ("Create Crafts & Additions", "createaddition", "neoforge-1.21.1-1.7.2", "createaddition", "createaddition"),
     ("Curios API", "curios", "17.0.2+26.3", "curios", "curios"),
     ("Easy Villagers", "easy-villagers", "neoforge-1.1.49+26.4", "easy_villagers", "easy-villagers"),
-    ("Epic Knights", "epic-knights-shields-armor-and-weapons", "10.18", "magistuarmory", "epic-knights"),
+    ("Epic Knights", "epic-knights-shields-armor-and-weapons", "Vdzcp58k", "magistuarmory", "epic-knights"),
     ("Explorer's Compass", "explorers-compass", "26.3-3.3.2-neoforge", "explorerscompass", "compasses"),
     ("Farmer's Delight", "farmers-delight", "1.21.1-1.3.4", "farmersdelight", "farmersdelight"),
     ("L_Ender's Cataclysm", "l_enders-cataclysm", "3.33", "cataclysm", None),
@@ -101,6 +101,8 @@ NON_REGISTRY_TRANSLATIONS = {
     "easy_villagers": {("item", "baby_villager")},
     # This legacy translation has no ModItems entry.
     "farmersdelight": {("item", "earthworm")},
+    # Epic Knights 10.18 keeps these names for metals supplied by other mods.
+    "magistuarmory": {("item", f"{metal}_ingot") for metal in ("bronze", "silver", "tin")},
     # The actual registered item is musket_upgrade_smithing_template.
     "musketmod": {("item", "musket_upgrade")},
     # Quark registers crystal_lamp blocks regardless of the recipe theme. The
@@ -240,6 +242,9 @@ def original(jar, ns):
             for k in json.loads(z.read(n).decode("utf-8-sig")):
                 if m := re.fullmatch(rf"(block|item|entity)\.{ns}\.([a-z0-9_/]+)", k):
                     keys.add((m[1], m[2]))
+    # The 10.18 item registry includes this hidden decoration without an English name.
+    if ns == "magistuarmory":
+        keys.add(("item", "cat_ears_decoration"))
     # Refined Storage builds color names from a shared translation at runtime.
     if ns == "refinedstorage":
         keys.update(("block", m[1]) for n in z.namelist()
