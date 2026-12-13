@@ -34,6 +34,7 @@ impl Mod for Fixture {
         mob_ai::require()?;
         mob_ai::require_goal_control()?;
         mob_ai::require_goals()?;
+        mob_ai::require_target_veto()?.require_active_filter()?;
         for ext in [
             MobsExtension::SpawnContext,
             MobsExtension::NaturalSpawns,
@@ -68,6 +69,10 @@ impl Mod for Fixture {
             },
         )?;
         ai.replace_goals(reg, PET)?;
+        let veto =
+            mob_ai::require_target_veto().map_err(|_| RegistrationError::InvalidDefinition)?;
+        veto.register_active_filter(reg, LOGICAL, can_target)?;
+        veto.register_active_filter(reg, PET, can_target)?;
         let goals = mob_ai::require_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
         goals.add(reg, PET, 1, NativeGoal::SitWhenOrderedTo)?;
         goals.add(
@@ -94,7 +99,7 @@ impl Mod for Fixture {
             PET,
             1,
             NativeGoal::UntamedTarget {
-                target: "minecraft:pig",
+                target: "",
                 check_visibility: false,
             },
         )?;
@@ -134,6 +139,11 @@ impl Mod for Fixture {
         ));
         i32::from(result)
     }
+}
+
+fn can_target(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
+    mobs::require().ok().and_then(|m| m.kind(mob)) != Some(PET)
+        || candidate.type_id().trim_start_matches("minecraft:") == "pig"
 }
 
 fn spawned(_: World<'_>, entity: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {

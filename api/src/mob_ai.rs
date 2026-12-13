@@ -191,6 +191,7 @@ impl TargetVeto {
     }
 
     /// Deny a candidate before nearest-target selection or end the running proactive goal.
+    /// Register the same dispatcher for each participating species in this mod.
     pub fn register_active_filter(
         self,
         reg: &mut Registry<'_>,
@@ -222,9 +223,9 @@ impl TargetVeto {
                 register_active_filter
             ))
             .ok_or(RegistrationError::InvalidDefinition)?;
-        ACTIVE_TARGET_FILTER
-            .set(handler)
-            .map_err(|_| RegistrationError::DuplicateId)?;
+        if !std::ptr::fn_addr_eq(*ACTIVE_TARGET_FILTER.get_or_init(|| handler), handler) {
+            return Err(RegistrationError::DuplicateId);
+        }
         // SAFETY: registration is borrowed and the field's presence was checked.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).register_active_filter).read())(reg.reg, s(kind), dispatch)

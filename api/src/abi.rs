@@ -282,6 +282,7 @@ pub struct NativeGoalDefinition {
     pub target: Str,
 }
 
+/// Registration-time native goals for fresh and restored logical mobs.
 #[repr(C)]
 pub struct MobGoalsV1 {
     pub size: usize,

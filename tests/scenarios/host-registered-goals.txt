@@ -12,8 +12,10 @@ await 20 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd tp tester 1026.5 180 1032.5
 cmd summon minecraft:pig 1036.5 180 1032.5 {NoAI:1b,Tags:["prey"]}
+cmd summon minecraft:cow 1030.5 180 1034.5 {NoAI:1b,Tags:["bystander"]}
 cmd summon minecraft:wolf 1030.5 180 1032.5 {Tags:["pet"],PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:pet"}}}
 await-cmd 16 ^Test passed && execute positioned 1036.5 180 1032.5 if entity @e[tag=pet,distance=..2.5]
+await-cmd 5 ^Test passed && execute if entity @e[tag=bystander,nbt={Health:10f}]
 cmd kill @e[tag=prey]
 cmd tp @e[tag=pet] 1033.5 180 1032.5
 # Owner is the offline UUID of tester.
