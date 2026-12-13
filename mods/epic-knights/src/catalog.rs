@@ -740,13 +740,12 @@ pub const MATERIALS: &[(&str, &str)] = &[
 ];
 // Woolen fabric is a plain ingredient (ModItems.java:236), not a tripwire item.
 // Keep its original stock model while using an inert carrier.
-pub fn material_model(path: &str, carrier: &str) -> String {
-    let model = if path == "woolen_fabric" {
+pub fn material_model<'a>(path: &str, carrier: &'a str) -> &'a str {
+    if path == "woolen_fabric" {
         "string"
     } else {
         carrier
-    };
-    format!("minecraft:item/{model}")
+    }
 }
 include!("armor_catalog.rs");
 

@@ -394,9 +394,7 @@ def main(jar, profiles=None, game=None):
         pavise_assets(archive, output)
         item_assets(archive, output, known, decoration_colors())
         textures = layered_assets(archive, output, known, layers) if layers is not None else set()
-        named_targets = {name for name in ARMOR_IDS | {"barding", "chainmail_horse_armor"}
-                         if "magistuarmory:" + name in known}
-        status_and_banner_assets(archive, output, textures, layers is not None, named_targets)
+        status_and_banner_assets(archive, output, textures, layers is not None)
         equipment_assets(archive, output)
         for entry in archive.namelist():
             if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern|damage_type|tags/damage_type)/[a-z0-9_/]+\.json", entry):

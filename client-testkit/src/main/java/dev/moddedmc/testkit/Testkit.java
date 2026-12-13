@@ -427,8 +427,11 @@ public final class Testkit implements FabricClientGameTest {
         var model = stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
         var repair = stack.get(net.minecraft.core.component.DataComponents.REPAIRABLE);
         var tag = repair == null ? null : repair.items().unwrapKey().map(key -> key.location().toString()).orElse(null);
+        var name = stack.getHoverName();
+        var key = name.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text
+                ? text.getKey() : null;
         return Wire.object("model", model == null ? null : model.toString(),
-            "name", stack.getHoverName().getString(), "stack_size", stack.getMaxStackSize(),
+            "name", name.getString(), "translation_key", key, "stack_size", stack.getMaxStackSize(),
             "durability", stack.getMaxDamage(), "repair_tag", tag);
     }
     private static void namedWidgets(ContainerEventHandler parent, String label, List<AbstractWidget> matches) {

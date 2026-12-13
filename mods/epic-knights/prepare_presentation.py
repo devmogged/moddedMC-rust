@@ -8,6 +8,16 @@ NAMESPACE = "magistuarmory"
 ASSETS = f"assets/{NAMESPACE}"
 MODEL = f"{NAMESPACE}:item/"
 
+# These 10.18 keys are global. Give the server pack private copies so that
+# installing another mod with e.g. "kgweight" cannot change either tooltip.
+TRAITS = (
+    "silvertools.hurt", "flamebladed.hurt", "halberd.hurt", "bonusattackreach",
+    "slowmovementspeed", "lance.rideronly", "lance.leftclick", "lance.bonusdamage",
+    "medieval_bag.rightclick", "armorpiercing", "twohandedi", "twohandedii",
+    "kgweight", "maxdamageblock", "twohandedpenalty_1", "twohandedpenalty_2",
+    "canbeplacedonground",
+)
+
 
 def write(output, path, contents):
     destination = output / path
@@ -19,10 +29,9 @@ def write_json(output, path, value):
     write(output, path, json.dumps(value, separators=(",", ":")).encode("utf-8"))
 
 
-def status_and_banner_assets(archive, output, extra_textures, equipment_overlays, named_targets):
+def status_and_banner_assets(archive, output, extra_textures, equipment_overlays):
     textures = set(extra_textures)
-    translations = {"effect.magistuarmory.laceration", "magistuarmory.decorated"}
-    translations.update(f"item.{NAMESPACE}.{name}" for name in named_targets)
+    translations = {"effect.magistuarmory.laceration"}
     for path in archive.namelist():
         if re.fullmatch(r"data/magistuarmory/banner_pattern/[a-z0-9_]+\.json", path):
             translations.add(json.loads(archive.read(path))["translation_key"])
@@ -32,15 +41,22 @@ def status_and_banner_assets(archive, output, extra_textures, equipment_overlays
             write(output, path, archive.read(path))
             textures.add(path.removeprefix(ASSETS + "/"))
         if re.fullmatch(rf"{ASSETS}/lang/[a-z_]+\.json", path):
-            language = archive.read(path)
+            entries = json.loads(archive.read(path))
+            for key in TRAITS:
+                if key in entries:
+                    entries[f"{NAMESPACE}.{key}"] = entries[key]
+            if "effect.laceration" in entries:
+                entries["effect.magistuarmory.laceration"] = entries["effect.laceration"]
             if path == f"{ASSETS}/lang/en_us.json":
-                translations.update(key for key in json.loads(language)
-                                    if key.startswith(("magistuarmory.withsurcoat.", "magistuarmory.withcaparison.")))
-            write(output, path, language)
+                # The release registers this decoration without an English name.
+                entries.setdefault("item.magistuarmory.cat_ears_decoration", "Cat Ears Decoration")
+                translations.update(key for key in entries if key.startswith(f"{NAMESPACE}."))
+            write_json(output, path, entries)
     if textures:
         write_json(output, f"{ASSETS}/moddedmc/local_client_assets.json", {
             "textures": sorted(textures),
             "translations": sorted(translations),
+            "item_translations": True,
             "equipment_overlays": equipment_overlays,
         })
 

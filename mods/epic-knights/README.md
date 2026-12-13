@@ -5,6 +5,8 @@ The release is All Rights Reserved. Keep the original JAR, generated resources a
 
 Install the prepared `.mmc` on the Rust server. Players use Minecraft 26.3 with Fabric and the moddedMC companion. The server supplies the models, sounds and item data. NeoForge 26.1.2 is only needed to run the original release for comparison.
 
+The package includes the release's German, English, French, Japanese, Polish, Russian and Simplified Chinese translations. Names, equipment descriptions and numeric tooltips follow the client's language. Custom names take precedence. The language scenario uses an isolated German client and also checks the English fallback for an untranslated item.
+
 The companion's **Server Mods** Creative tab lists the 459 visible items in the original search order. The medieval bag and cat ears stay out of Creative. The original release has no inventory model or English label for cat ears, so the port uses a plain fallback icon and readable name. The heater shield's inventory icon shows its outer face. In first person the player sees its wooden back, grip and rim. The shield profile scenario shows both sides next to a vanilla shield.
 
 Run the following from the repository root with Python 3.11+, JDK 25 and an isolated 26.3 client cache containing `client.jar`, `26.3.json` and `libraries/`. Set `JAVA_HOME` to the JDK directory. Adjust the two paths to the local copies.

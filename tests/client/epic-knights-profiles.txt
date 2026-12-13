@@ -23,6 +23,7 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/9/properties/durability","equals":301}
 client assert_result {"pointer":"/slots/10/properties/durability","equals":402}
 client assert_result {"pointer":"/slots/11/properties/durability","equals":865}
+client assert_result {"pointer":"/slots/11/properties/translation_key","equals":"item.magistuarmory.iron_heatershield"}
 client assert_result {"pointer":"/slots/11/properties/repair_tag","equals":"minecraft:planks"}
 client assert_result {"pointer":"/slots/12/properties/durability","equals":678}
 client assert_result {"pointer":"/slots/13/properties/durability","equals":420}

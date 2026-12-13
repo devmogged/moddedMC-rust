@@ -105,6 +105,18 @@ class PrepareResourcesTest(unittest.TestCase):
             self.assertEqual(crossbow["fallback"]["on_true"]["property"], "minecraft:crossbow/pull")
             pack = json.loads((assets / "moddedmc/local_client_assets.json").read_text())
             with ZipFile(jar) as archive:
+                original = json.loads(archive.read("assets/magistuarmory/lang/en_us.json"))
+                languages = [name for name in archive.namelist()
+                             if name.startswith("assets/magistuarmory/lang/") and name.endswith(".json")]
+                self.assertEqual(len(languages), 7)
+                for name in languages:
+                    release = json.loads(archive.read(name))
+                    prepared = json.loads((assets / "lang" / Path(name).name).read_bytes())
+                    self.assertEqual({key: prepared[key] for key in release}, release)
+                    for key in ("maxdamageblock", "kgweight", "lance.leftclick", "twohandedpenalty_1"):
+                        self.assertEqual(prepared.get("magistuarmory." + key), release.get(key))
+                        self.assertIn("magistuarmory." + key, pack["translations"])
+                    self.assertEqual(prepared["effect.magistuarmory.laceration"], release["effect.laceration"])
                 for name in ("mob_effect/laceration", "entity/banner/lion1", "entity/shield/lion1"):
                     texture = f"textures/{name}.png"
                     self.assertIn(texture, pack["textures"])
@@ -112,12 +124,12 @@ class PrepareResourcesTest(unittest.TestCase):
             self.assertIn("effect.magistuarmory.laceration", pack["translations"])
             self.assertIn("magistuarmory.decorated", pack["translations"])
             language = json.loads((assets / "lang/en_us.json").read_bytes())
-            named_targets = prepare.ARMOR_IDS | {"barding", "chainmail_horse_armor"}
-            self.assertEqual(len(named_targets), 72)
-            for target in named_targets:
-                key = f"item.magistuarmory.{target}"
-                self.assertIn(key, language)
-                self.assertIn(key, pack["translations"])
+            self.assertTrue(pack["item_translations"])
+            named_targets = {f"item.{name.replace(':', '.')}" for name in prepare.registered_ids()}
+            missing = "item.magistuarmory.cat_ears_decoration"
+            self.assertEqual(named_targets - original.keys(), {missing})
+            self.assertEqual(len(named_targets & original.keys()), 460)
+            self.assertEqual(language[missing], "Cat Ears Decoration")
             self.assertLessEqual(len(pack["translations"]), 256)
             for kind in ("surcoat", "caparison"):
                 keys = {key for key in language if key.startswith(f"magistuarmory.with{kind}.")}

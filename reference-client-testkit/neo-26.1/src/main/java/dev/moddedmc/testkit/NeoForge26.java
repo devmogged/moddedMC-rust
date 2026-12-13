@@ -5,6 +5,7 @@ import com.mojang.logging.LogUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -53,8 +54,11 @@ public final class NeoForge26 {
     public static final AtomicInteger COMPILING = new AtomicInteger();
     private static final List<String> COMMANDS = List.of("ping", "join", "reconnect", "disconnect",
             "camera", "wait_ticks", "wait_chunks", "use", "screenshot", "assert_no_render_errors",
-            "assert_render_diagnostics", "item_catalog", "open_screen", "close_screen", "shutdown");
+            "assert_render_diagnostics", "assert_sound", "item_catalog", "open_screen", "close_screen", "shutdown");
 
+    private record PlayedSound(String id, long tick) {}
+    private final ArrayDeque<PlayedSound> sounds = new ArrayDeque<>();
+    private long previousCommand, expiredThrough = -1;
     private final AtomicReference<String> renderError = new AtomicReference<>();
     private final ConcurrentSkipListSet<String> assetWarnings = new ConcurrentSkipListSet<>();
     private Minecraft mc;
@@ -118,6 +122,10 @@ public final class NeoForge26 {
                 throw new IOException("Unexpected reference directory or username");
             transport = new Transport(Integer.parseInt(System.getenv("MODDEDMC_TESTKIT_PORT")),
                     System.getenv("MODDEDMC_TESTKIT_TOKEN"), "26.1.2", "neoforge", COMMANDS);
+            mc.getSoundManager().addListener((sound, definition, range) -> {
+                if (sounds.size() == 4096) expiredThrough = sounds.removeFirst().tick();
+                sounds.addLast(new PlayedSound(sound.getIdentifier().toString(), ticks));
+            });
             transport.start(run, username);
         } catch (IOException | RuntimeException failure) {
             LogUtils.getLogger().error("Reference startup failed", failure);
@@ -141,6 +149,7 @@ public final class NeoForge26 {
                 terrain = null;
                 hideGui = mc.options.hideGui;
                 pending = start(request.command(), request.args());
+                previousCommand = ticks;
             }
             if (System.nanoTime() >= request.deadline()) {
                 fail("TIMEOUT", request.command() + " stalled on " + mc.screen + ", terrain=" + terrain);
@@ -176,6 +185,20 @@ public final class NeoForge26 {
         return switch (command) {
             case "ping" -> () -> object("connected", connected(), "client_tick", ticks);
             case "item_catalog" -> () -> catalog(string(args, "namespace"));
+            case "assert_sound" -> {
+                if (args.has("stopped") && args.get("stopped").getAsBoolean())
+                    throw new IllegalArgumentException("The reference adapter only records playback");
+                String id = string(args, "id");
+                long since = args.has("since_tick") ? integer(args, "since_tick", 0, Integer.MAX_VALUE) : previousCommand;
+                if (since > ticks) throw new IllegalArgumentException("Future observation tick");
+                yield () -> {
+                    if (since <= expiredThrough) throw new IllegalStateException("Sound history expired");
+                    var observed = sounds.stream().filter(s -> s.id().equals(id) && s.tick() >= since)
+                            .mapToLong(PlayedSound::tick).summaryStatistics();
+                    return observed.getCount() == 0 ? null :
+                            object("count", observed.getCount(), "tick", observed.getMax());
+                };
+            }
             case "open_screen" -> {
                 if (!connected() || mc.screen != null || !"inventory".equals(string(args, "screen"))) {
                     throw new IllegalStateException("Expected an in-world inventory request");
@@ -242,7 +265,10 @@ public final class NeoForge26 {
             var model = stack.get(DataComponents.ITEM_MODEL);
             var lines = Screen.getTooltipFromItem(mc, stack).stream().map(line -> line.getString()).toList();
             tooltips.add(id.toString(), GSON.toJsonTree(lines));
-            items.add(id.toString(), object("name", stack.getHoverName().getString(),
+            var name = stack.getHoverName();
+            var key = name.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text
+                    ? text.getKey() : null;
+            items.add(id.toString(), object("name", name.getString(), "translation_key", key,
                     "model", model == null ? null : model.toString(),
                     "stack_size", stack.getMaxStackSize(), "durability", stack.getMaxDamage(), "repair_tag", tag));
         }
