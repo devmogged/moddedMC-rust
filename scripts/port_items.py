@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import port_registrate
 from port_jar import decode
 
 FORGE = "net/minecraftforge/registries/DeferredRegister"
@@ -13,6 +14,7 @@ NEO = "net/neoforged/neoforge/registries/DeferredRegister"
 REGISTERS = {FORGE, NEO, NEO + "$Items"}
 ITEM = "net/minecraft/world/item/Item"
 PROPS = ITEM + "$Properties"
+RARITY = "net/minecraft/world/item/Rarity"
 FOOD = "net/minecraft/world/food/FoodProperties"
 BUILDER = FOOD + "$Builder"
 
@@ -28,7 +30,8 @@ class Registrations:
     def __call__(self, kind, name, raw):
         if kind == "class":
             if not name.startswith("META-INF/") and (b"/registries/DeferredRegister" in raw
-                                                     or b"/world/food/FoodProperties$Builder" in raw):
+                                                     or b"/world/food/FoodProperties$Builder" in raw
+                                                     or b"/CreateRegistrate" in raw):
                 if len(self.classes) + len(raw) > 64 << 20:
                     raise ValueError("registration classes exceed 64 MiB")
                 self.classes.extend(struct.pack(">I", len(raw)))
@@ -105,7 +108,9 @@ def registration_helper(code):
 
 def declarations(methods):
     registers = item_registries(methods)
-    for code in initializers(methods):
+    static = list(initializers(methods))
+    yield from port_registrate.declarations(methods, static)
+    for code in static:
         for i, op in enumerate(code):
             if i < 2:
                 continue
@@ -119,6 +124,11 @@ def declarations(methods):
             elif op[2] == "register" and i >= 3 and code[i - 1][0] == "SUPPLIER":
                 holder, key, factory = code[i - 3:i]
                 factory = factory[1:]
+            elif (op[1] == NEO + "$Items" and op[2] == "registerItem" and i >= 3
+                  and op[3] == "(Ljava/lang/String;Ljava/util/function/Function;)Lnet/neoforged/neoforge/registries/DeferredItem;"
+                  and code[i - 1][0] == "FACTORY"):
+                holder, key, factory = code[i - 3:i]
+                factory = factory[1:]
             elif op[2] == "registerSimpleItem" and op[3].startswith("(Ljava/lang/String;)"):
                 holder, key = code[i - 2:i]
                 factory = None
@@ -128,7 +138,7 @@ def declarations(methods):
                 continue
             ns = registers.get(holder[1:])
             if ns and re.fullmatch(r"[a-z0-9_./-]+", key[1]):
-                yield ns, key[1], factory
+                yield ns, key[1], factory, []
 
 
 def constructor(owner):
@@ -214,6 +224,11 @@ def properties(code, methods, values):
         op = code[i]
         if builder_call(op, PROPS, {"fireResistant", "m_41486_"}):
             components["minecraft:damage_resistant"] = {"types": "#minecraft:is_fire"}
+        elif (i + 1 < len(code) and op[:2] == ("GETSTATIC", RARITY)
+              and op[2] in {"COMMON", "UNCOMMON", "RARE", "EPIC"} and op[3] == f"L{RARITY};"
+              and builder_call(code[i + 1], PROPS, {"rarity", "m_41497_"}, f"L{RARITY};")):
+            components["minecraft:rarity"] = op[2].lower()
+            i += 1
         elif i + 1 < len(code) and op[0] == "INT" and builder_call(
                 code[i + 1], PROPS, {"stacksTo", "m_41487_"}, "I"):
             if not 1 <= int(op[1]) <= 99:
@@ -240,10 +255,44 @@ def properties(code, methods, values):
     return components
 
 
+def item_components(factory, modifiers, methods, values):
+    if modifiers is None:
+        raise ValueError("custom item builder")
+    if factory is None:
+        return {}
+    if factory[1] == "<init>":
+        if factory != (ITEM, "<init>", f"(L{PROPS};)V"):
+            raise ValueError("custom factory " + factory[0])
+        chain = constructor(PROPS)
+        for modifier in modifiers:
+            body = methods.get(modifier, [])
+            if (modifier[2] != f"(L{PROPS};)L{PROPS};" or body[:1] != [("ALOAD_0",)]
+                    or body[-1:] != [("ARETURN",)]):
+                raise ValueError("custom item modifier")
+            chain.extend(body[1:-1])
+    else:
+        code = methods.get(factory, [])
+        if not code:
+            result = factory[2].partition(")")[2]
+            if result.startswith("L") and result.endswith(";") and result != f"L{ITEM};":
+                raise ValueError("custom factory " + result[1:-1])
+            raise ValueError("unresolved supplier")
+        if code[:2] != [("NEW", ITEM), ("DUP",)]:
+            raise ValueError("custom factory " + (code[0][1] if code[0][0] == "NEW" else code[0][0]))
+        if modifiers or code[-2:] != [("INVOKESPECIAL", ITEM, "<init>", f"(L{PROPS};)V"), ("ARETURN",)]:
+            raise ValueError("custom item constructor")
+        chain = code[2:-2]
+        if factory[2] == f"(L{PROPS};)L{ITEM};" and chain[:1] == [("ALOAD_0",)]:
+            chain = constructor(PROPS) + chain[1:]
+        elif factory[2] != f"()L{ITEM};":
+            raise ValueError("custom item factory arguments")
+    return properties(chain, methods, values)
+
+
 def analyze(reg, methods):
     values = foods(methods)
     generated, skipped = {}, {}
-    for ns, path, factory in declarations(methods):
+    for ns, path, factory, modifiers in declarations(methods):
         key = f"{ns}:{path}"
         try:
             if key in generated or key in skipped:
@@ -251,17 +300,7 @@ def analyze(reg, methods):
                 raise ValueError("ambiguous registration")
             if len(key) > 256 or any(not part or part.endswith(".") for part in (ns, *path.split("/"))):
                 raise ValueError("invalid resource key")
-            if factory is None:
-                components = {}
-            else:
-                code = methods.get(factory, [])
-                if not code:
-                    raise ValueError("unresolved supplier")
-                if code[:2] != [("NEW", ITEM), ("DUP",)]:
-                    raise ValueError("custom factory " + (code[0][1] if code[0][0] == "NEW" else code[0][0]))
-                if code[-2:] != [("INVOKESPECIAL", ITEM, "<init>", f"(L{PROPS};)V"), ("ARETURN",)]:
-                    raise ValueError("custom item constructor")
-                components = properties(code[2:-2], methods, values)
+            components = item_components(factory, modifiers, methods, values)
             label = reg.labels.get(ns, {}).get(f"item.{ns}.{path.replace('/', '.')}")
             if not isinstance(label, str) or not label or len(label) > 256 or not label.isprintable():
                 raise ValueError("missing or invalid item label")
@@ -269,6 +308,8 @@ def analyze(reg, methods):
                 raise ValueError("missing item model")
             generated[key] = {"label": label, "model": f"{ns}:item/{path}", "components": components,
                               "factory": list(factory) if factory else None}
+            if modifiers:
+                generated[key]["modifiers"] = [list(modifier) for modifier in modifiers]
         except ValueError as error:
             skipped[key] = str(error)
     return generated, skipped

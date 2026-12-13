@@ -27,6 +27,43 @@ SOURCES = {
         public class DeferredRegister {
             public static DeferredRegister create(Object key, String id) { throw new AssertionError(); }
             public Supplier<Item> register(String name, Supplier<Item> factory) { throw new AssertionError(); }
+            public static Items createItems(String id) { throw new AssertionError(); }
+            public static class Items {
+                public DeferredItem registerItem(String id, java.util.function.Function<Item.Properties, Item> factory) {
+                    throw new AssertionError();
+                }
+            }
+        }
+        class DeferredItem {}
+    """,
+    "net/minecraft/world/item/Rarity": "public enum Rarity { RARE }",
+    "net/minecraft/tags/TagKey": "public class TagKey {}",
+    "com/tterrag/registrate/util/nullness/NonNullFunction": """
+        public interface NonNullFunction<P, T> { T apply(P props); }
+    """,
+    "com/tterrag/registrate/util/nullness/NonNullUnaryOperator": """
+        public interface NonNullUnaryOperator<T> { T apply(T props); }
+    """,
+    "com/tterrag/registrate/util/entry/ItemEntry": "public class ItemEntry {}",
+    "com/tterrag/registrate/builders/ItemBuilder": """
+        import com.tterrag.registrate.util.entry.ItemEntry;
+        import com.tterrag.registrate.util.nullness.NonNullUnaryOperator;
+        import net.minecraft.world.item.Item;
+        import net.minecraft.tags.TagKey;
+        public class ItemBuilder {
+            public ItemBuilder properties(NonNullUnaryOperator<Item.Properties> change) { return this; }
+            public ItemBuilder tag(TagKey... tags) { return this; }
+            public ItemBuilder extra() { return this; }
+            public ItemEntry register() { throw new AssertionError(); }
+        }
+    """,
+    "com/simibubi/create/foundation/data/CreateRegistrate": """
+        import com.tterrag.registrate.builders.ItemBuilder;
+        import com.tterrag.registrate.util.nullness.NonNullFunction;
+        import net.minecraft.world.item.Item;
+        public class CreateRegistrate {
+            public static CreateRegistrate create(String ns) { throw new AssertionError(); }
+            public ItemBuilder item(String id, NonNullFunction<Item.Properties, Item> factory) { throw new AssertionError(); }
         }
     """,
     "net/minecraft/world/food/FoodProperties": """
@@ -45,8 +82,44 @@ SOURCES = {
             public Item(Properties p) {}
             public static class Properties {
                 public Properties stacksTo(int count) { return this; }
+                public Properties rarity(Rarity rarity) { return this; }
                 public Properties food(FoodProperties p) { return this; }
                 public Properties unknown() { return this; }
+            }
+        }
+    """,
+    "demo/Ingredients": """
+        import com.simibubi.create.foundation.data.CreateRegistrate;
+        import com.tterrag.registrate.util.entry.ItemEntry;
+        import net.minecraft.world.item.*;
+        import net.minecraft.tags.TagKey;
+        import net.neoforged.neoforge.registries.DeferredRegister;
+        public class Ingredients {
+            static final CreateRegistrate REG = CreateRegistrate.create("demo");
+            static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("demo");
+            static final TagKey TAG = new TagKey();
+            static ItemEntry material(String name, TagKey... tags) {
+                return REG.item(name, Item::new).tag(tags).register();
+            }
+            static final ItemEntry A = material("flour", TAG);
+            static final ItemEntry B = REG.item("wire", Item::new).properties(p -> p.stacksTo(8)).register();
+            static final ItemEntry C = REG.item("other", Item::new).extra().register();
+            static final ItemEntry D = REG.item("unknown_props", Item::new).properties(p -> p.unknown()).register();
+            static final ItemEntry E = REG.item("conflict", Item::new).register();
+            static {
+                ITEMS.registerItem("ingot", Item::new);
+                ITEMS.registerItem("rare", p -> new Item(p.rarity(Rarity.RARE)));
+                ITEMS.registerItem("conflict", Item::new);
+                if (System.nanoTime() > 0) ITEMS.registerItem("optional", Item::new);
+            }
+        }
+    """,
+    "demo/Loop": """
+        import net.neoforged.neoforge.registries.DeferredRegister;
+        import net.minecraft.world.item.Item;
+        public class Loop {
+            static {
+                do { Ingredients.ITEMS.registerItem("loop", Item::new); } while (System.nanoTime() > 0);
             }
         }
     """,
@@ -105,15 +178,21 @@ class NativeTest(unittest.TestCase):
             for path in self.root.rglob("*.class"):
                 release.write(path, path.relative_to(self.root).as_posix())
             labels = {}
-            for key in ("apple", "cup", "custom", "choice", "unknown", "wrong", "more"):
+            for key in ("apple", "cup", "custom", "choice", "unknown", "wrong", "more", "flour", "wire", "ingot",
+                        "rare", "other", "unknown_props", "conflict", "optional", "loop"):
                 labels["item.demo." + key] = key.title()
                 release.writestr(f"assets/demo/models/item/{key}.json", "{}")
             labels["item.demo.cup"] = 'Joe "the guy"\\cup'
             release.writestr("assets/demo/lang/en_us.json", json.dumps(labels))
         release, items, skipped = port_native.extract(jar, [])
-        self.assertEqual(set(items), {"demo:apple", "demo:cup"})
-        self.assertEqual(set(skipped), {"demo:choice", "demo:custom", "demo:unknown"})
-        self.assertEqual(port_native.evidence(release, items, skipped)["other_models"], ["demo:more", "demo:wrong"])
+        self.assertEqual(set(items), {"demo:apple", "demo:cup", "demo:wire", "demo:ingot", "demo:rare", "demo:flour"})
+        self.assertEqual(set(skipped), {"demo:choice", "demo:custom", "demo:unknown", "demo:other",
+                                        "demo:unknown_props", "demo:conflict"})
+        self.assertEqual(skipped["demo:conflict"], "ambiguous registration")
+        self.assertEqual(port_native.evidence(release, items, skipped)["other_models"],
+                         ["demo:loop", "demo:more", "demo:optional", "demo:wrong"])
+        self.assertEqual(items["demo:wire"]["components"], {"minecraft:max_stack_size": 8})
+        self.assertEqual(items["demo:rare"]["components"], {"minecraft:rarity": "rare"})
         self.assertEqual(items["demo:cup"]["components"], {"minecraft:max_stack_size": 16})
         defaults = items["demo:apple"]["components"]
         self.assertEqual(defaults["minecraft:food"]["saturation"], 3.0)
