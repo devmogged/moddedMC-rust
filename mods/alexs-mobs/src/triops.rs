@@ -32,6 +32,7 @@ struct EggTimer {
     due: i64,
 }
 
+static HAS_EGGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static EGGS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, i64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -61,12 +62,18 @@ fn egg_site(world: World<'_>, pos: Pos) -> Option<bool> {
 static EGG_AIR_STATES: std::sync::OnceLock<(Option<u32>, Option<u32>)> = std::sync::OnceLock::new();
 
 pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_EGGS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut timers = {
         let mut map = EGGS.lock().unwrap_or_else(|e| e.into_inner());
         if events.is_empty() && !map.contains_key(&world.id()) {
+            HAS_EGGS.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
             return;
         }
-        map.remove(&world.id()).unwrap_or_default()
+        let removed = map.remove(&world.id()).unwrap_or_default();
+        HAS_EGGS.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        removed
     };
     let (Ok(c), Ok(m), Ok(es), Some(now)) = (
         content::require(),
@@ -78,6 +85,7 @@ pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
             EGGS.lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(world.id(), timers);
+            HAS_EGGS.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         return;
     };
@@ -159,6 +167,7 @@ pub(super) fn tick_eggs(world: World<'_>, events: &[ContentEvent]) {
             .entry(world.id())
             .or_default()
             .extend(timers);
+        HAS_EGGS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

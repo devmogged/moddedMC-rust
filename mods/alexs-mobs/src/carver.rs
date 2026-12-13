@@ -52,6 +52,7 @@ struct ExitLease {
 }
 
 static HELD: LazyLock<Mutex<HashMap<i32, Hold>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PORTALS: LazyLock<Mutex<HashMap<[u8; 16], Vec<ChunkTicket>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -68,12 +69,13 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 
 pub(super) fn tick(world: World<'_>, now: u64) {
     if now.is_multiple_of(20)
+        && HAS_HELD.load(std::sync::atomic::Ordering::Relaxed)
         && world.dimension_id() == Some(OVERWORLD)
         && let Some(time) = world.game_time()
     {
-        HELD.lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|_, hold| time <= hold.expires);
+        let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+        held.retain(|_, hold| time <= hold.expires);
+        HAS_HELD.store(!held.is_empty(), std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -338,6 +340,7 @@ pub(super) fn use_control(
         HELD.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, hold);
+        HAS_HELD.store(true, std::sync::atomic::Ordering::Relaxed);
         return ItemUseControl::Start(DURATION);
     }
     if ctx.phase != ItemUseStagePhase::Tick {
