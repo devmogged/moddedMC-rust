@@ -95,6 +95,12 @@ impl Default for OutputBufferData {
 }
 
 impl DepotBehaviour {
+    pub(crate) fn has_fan_processable_item(&self) -> bool {
+        self.held_item
+            .as_ref()
+            .is_some_and(|item| 0.5 - item.pos <= 0.51)
+    }
+
     pub(crate) fn fan_process(
         &mut self,
         world: World<'_>,
