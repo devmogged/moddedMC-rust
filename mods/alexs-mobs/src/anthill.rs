@@ -12,7 +12,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 pub(super) const HILL: &str = "alexsmobs:leafcutter_anthill";
@@ -31,6 +34,7 @@ const NEIGHBORS: [[i32; 3]; 6] = [
 ];
 type HillSchedule = HashMap<&'static str, HashMap<Pos, i64>>;
 static HILLS: LazyLock<Mutex<HillSchedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_HILLS: AtomicBool = AtomicBool::new(false);
 static HILL_STATES: OnceLock<[(u32, i32); 4]> = OnceLock::new();
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -263,6 +267,7 @@ fn schedule(world: World<'_>, pos: Pos, next: i64) {
             .entry(dimension)
             .or_default()
             .insert(pos, next);
+        HAS_HILLS.store(true, Ordering::Release);
     }
 }
 
@@ -403,6 +408,9 @@ fn release(
 }
 
 pub(super) fn neighboring_hill(world: World<'_>, at: [f64; 3]) -> Option<Pos> {
+    if !HAS_HILLS.load(Ordering::Acquire) {
+        return None;
+    }
     let dimension = world.dimension_id()?;
     HILLS
         .lock()
@@ -720,13 +728,7 @@ pub fn random_tick(world: World<'_>, pos: Pos, state: u32) {
 }
 
 pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
-    if events.is_empty()
-        && (!now.is_multiple_of(10)
-            || HILLS
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .is_empty())
-    {
+    if events.is_empty() && (!now.is_multiple_of(10) || !HAS_HILLS.load(Ordering::Acquire)) {
         return;
     }
     let (Some(dimension), Some(game_time)) = (world.dimension_id(), world.game_time()) else {
@@ -744,7 +746,13 @@ pub fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             due.remove(&event.position);
         }
     }
-    if !now.is_multiple_of(10) || due.is_empty() {
+    if due.is_empty() {
+        index.remove(&dimension);
+        HAS_HILLS.store(!index.is_empty(), Ordering::Release);
+        return;
+    }
+    HAS_HILLS.store(true, Ordering::Release);
+    if !now.is_multiple_of(10) {
         return;
     }
     let ready: Vec<_> = due

@@ -348,15 +348,11 @@ fn fleet_effect(_: World<'_>, _: Entity<'_>, _: effects::EffectInstance) -> bool
 }
 // The Java effect only comes from a player interaction. Tick the player's
 // modifier here so milk, death and other early removal also clear it.
-pub fn tick_fleet(world: World<'_>) {
-    let (Ok(es), Ok(fx), Ok(modifiers)) = (
-        entities::require(),
-        effects::require(),
-        mobs::require_attribute_modifiers(),
-    ) else {
+pub fn tick_fleet(world: World<'_>, es: entities::Entities, players: &[i32]) {
+    let (Ok(fx), Ok(modifiers)) = (effects::require(), mobs::require_attribute_modifiers()) else {
         return;
     };
-    for id in es.players(world) {
+    for &id in players {
         es.with_entity(world, id, |e| {
             let previous = e
                 .data(FLEET_DATA)

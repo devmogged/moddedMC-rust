@@ -428,15 +428,17 @@ fn tick_frontier_cap(player: Entity<'_>, head: &str) {
     }
 }
 
-pub fn tick_shells(world: World<'_>, now: u64) {
-    let (Ok(entities), Ok(equipment), Ok(effects)) = (
-        moddedmc_api::entities::require(),
-        moddedmc_api::equipment::require(),
-        effects::require(),
-    ) else {
+pub fn tick_shells(
+    world: World<'_>,
+    entities: moddedmc_api::entities::Entities,
+    players: &[i32],
+    now: u64,
+) {
+    let (Ok(equipment), Ok(effects)) = (moddedmc_api::equipment::require(), effects::require())
+    else {
         return;
     };
-    for id in entities.players(world) {
+    for &id in players {
         entities.with_entity(world, id, |player| {
             let Some(armor) = equipment.living_armor(player) else {
                 return;

@@ -180,25 +180,30 @@ fn track_feeders(world: World<'_>, now: u64, events: &[ContentEvent]) {
     super::anthill::tick(world, now, events);
     super::carver::tick(world, now);
     super::triops::tick_eggs(world, events);
-    super::jerboa::tick_fleet(world);
     super::pack6f_blocks::tick(world, events);
     super::sculk_boomer::tick(world, now, events);
-    super::rainbow_glass::tick(world, events);
-    super::pack6j_blocks::tick(world, events);
-    super::pack6m_blocks::tick(world, events);
     super::skunk_spray::tick(world);
-    super::gust::restore_maker_ticks(world, events);
-    super::pack6k_items::tick(world);
-    super::equipment::tick_shells(world, now);
     super::sea_bear::tick_spawner(world);
     super::pupfish_colony::tick(world, now);
     super::pack6_weapons::tick(world);
-    super::tendon_whip::tick_players(world);
-    super::pack3_peel::check_support(world, events);
     super::cachalot_whale::tick_beached_spawner(world, now);
+    if let Ok(es) = moddedmc_api::entities::require() {
+        let players = es.players(world);
+        if !players.is_empty() {
+            super::jerboa::tick_fleet(world, es, &players);
+            super::pack6k_items::tick(world, es, &players);
+            super::equipment::tick_shells(world, es, &players, now);
+            super::tendon_whip::tick_players(world, es, &players);
+        }
+    }
     if events.is_empty() {
         return;
     }
+    super::rainbow_glass::tick(world, events);
+    super::pack6j_blocks::tick(world, events);
+    super::pack6m_blocks::tick(world, events);
+    super::gust::restore_maker_ticks(world, events);
+    super::pack3_peel::check_support(world, events);
     let (Some(dimension), Ok(content)) = (world.dimension_id(), content::require()) else {
         return;
     };

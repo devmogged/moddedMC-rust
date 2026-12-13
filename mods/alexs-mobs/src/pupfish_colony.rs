@@ -1,7 +1,10 @@
 //! The release searches ungenerated overworld columns and saves the selected chunk.
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -28,6 +31,7 @@ struct Search {
 
 static KEY: OnceLock<saved_data::Key> = OnceLock::new();
 static SEARCH: LazyLock<Mutex<HashMap<usize, Search>>> = LazyLock::new(Mutex::default);
+static DONE_WORLD: AtomicUsize = AtomicUsize::new(0);
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     saved_data::require()?;
@@ -75,6 +79,10 @@ fn chunk_at(seed: u64, attempt: u64, distance: i32) -> [i32; 2] {
 }
 
 pub(super) fn tick(world: World<'_>, now: u64) {
+    let world_id = world.id();
+    if world_id != 0 && DONE_WORLD.load(Ordering::Acquire) == world_id {
+        return;
+    }
     if world.dimension_id() != Some("minecraft:overworld") {
         return;
     }
@@ -84,8 +92,14 @@ pub(super) fn tick(world: World<'_>, now: u64) {
     }
     let (expired, attempt) = {
         let mut searches = SEARCH.lock().unwrap_or_else(PoisonError::into_inner);
-        let state = searches.entry(world.id()).or_insert_with(|| load(world));
-        if state.selection.is_some() || now < state.next_tick {
+        let state = searches.entry(world_id).or_insert_with(|| load(world));
+        if state.selection.is_some() {
+            if world_id != 0 {
+                DONE_WORLD.store(world_id, Ordering::Release);
+            }
+            return;
+        }
+        if now < state.next_tick {
             return;
         }
         state.next_tick = now.saturating_add(10);
@@ -123,9 +137,12 @@ pub(super) fn tick(world: World<'_>, now: u64) {
         if let Some(state) = SEARCH
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get_mut(&world.id())
+            .get_mut(&world_id)
         {
             state.selection = Some(selection);
+        }
+        if world_id != 0 {
+            DONE_WORLD.store(world_id, Ordering::Release);
         }
         if let Colony::Found([x, z]) = selection {
             moddedmc_api::info(&format!("Pupfish spawning chunk: {x}, {z}"));

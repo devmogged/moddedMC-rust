@@ -13,13 +13,18 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::{
+    LazyLock, Mutex, OnceLock,
+    atomic::{AtomicU64, AtomicUsize, Ordering},
+};
 
 pub const KIND: &str = "alexsmobs:cachalot_whale";
 const BIOMES: &str = "minecraft:cold_ocean|minecraft:deep_cold_ocean|minecraft:frozen_ocean|minecraft:deep_frozen_ocean|minecraft:lukewarm_ocean|minecraft:deep_ocean|minecraft:deep_lukewarm_ocean|alexscaves:abyssal_chasm";
 static BEACH_KEY: OnceLock<saved_data::Key> = OnceLock::new();
 static BEACH_TIMER: LazyLock<Mutex<HashMap<usize, u64>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static NEXT_BEACH_WORLD: AtomicUsize = AtomicUsize::new(0);
+static NEXT_BEACH_TICK: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Serialize, Deserialize)]
 struct BeachSchedule {
@@ -119,6 +124,13 @@ fn spawn_beached(world: World<'_>, m: mobs::Mobs) -> bool {
 }
 
 pub(super) fn tick_beached_spawner(world: World<'_>, now: u64) {
+    let world_id = world.id();
+    if world_id != 0
+        && NEXT_BEACH_WORLD.load(Ordering::Acquire) == world_id
+        && now < NEXT_BEACH_TICK.load(Ordering::Acquire)
+    {
+        return;
+    }
     if world.dimension_id() != Some("minecraft:overworld") {
         return;
     }
@@ -132,11 +144,22 @@ pub(super) fn tick_beached_spawner(world: World<'_>, now: u64) {
     };
     {
         let mut timers = BEACH_TIMER.lock().unwrap_or_else(|e| e.into_inner());
-        let deadline = timers.entry(world.id()).or_insert(now.saturating_add(1200));
-        if now < *deadline || !world.is_thundering() {
+        let deadline = timers.entry(world_id).or_insert(now.saturating_add(1200));
+        if now < *deadline {
+            if world_id != 0 {
+                NEXT_BEACH_TICK.store(*deadline, Ordering::Release);
+                NEXT_BEACH_WORLD.store(world_id, Ordering::Release);
+            }
+            return;
+        }
+        if !world.is_thundering() {
             return;
         }
         *deadline = now.saturating_add(1200);
+        if world_id != 0 {
+            NEXT_BEACH_TICK.store(*deadline, Ordering::Release);
+            NEXT_BEACH_WORLD.store(world_id, Ordering::Release);
+        }
     }
     let mut schedule: BeachSchedule = data
         .read(&world, key)
