@@ -72,6 +72,7 @@ static STATES: OnceLock<CoolerStates> = OnceLock::new();
 static BLOCK_SPOUT_STATES: OnceLock<BlockSpoutStates> = OnceLock::new();
 static RECIPE_BOOK: Mutex<Option<Arc<RecipeBook>>> = Mutex::new(None);
 static WORLDS: Mutex<Option<HashMap<usize, WorldEntries>>> = Mutex::new(None);
+static HAS_ENTRIES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 const BLOCK_SPOUT_SHAPE: [ShapeBox; 2] = [
     ShapeBox {
@@ -492,6 +493,9 @@ impl CoolerEntry {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     smithing_runtime::tick(world, events);
+    if events.is_empty() && !HAS_ENTRIES.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let map = states();
     let Some(content) = CONTENT.get() else {
         return;
@@ -540,8 +544,15 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     cooler_effects::tick(world, time, &entries.coolers);
     if entries.spouts.is_empty() {
         spout_visuals::tick(world, &entries.spouts, &mut entries.spout_visuals);
+        HAS_ENTRIES.store(
+            worlds
+                .values()
+                .any(|e| !e.coolers.is_empty() || !e.spouts.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         return;
     }
+    HAS_ENTRIES.store(true, std::sync::atomic::Ordering::Relaxed);
     let (Some(&resources), Some(&content), Some(&tags), Some(&stacks), Some(&effects)) = (
         RESOURCES.get(),
         CONTENT.get(),
@@ -874,6 +885,7 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     let entry = coolers
         .entry(context.position)
         .or_insert_with(|| CoolerEntry::load(context.world, context.position, facing, heat));
+    HAS_ENTRIES.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut next = *entry;
     if context.with_item && id.as_deref() == Some("create:goggles") && !entry.goggles {
         next.goggles = true;
@@ -1186,6 +1198,7 @@ fn projectile_impact(impact: ProjectileImpact<'_>) -> bool {
         .coolers
         .entry(pos)
         .or_insert_with(|| CoolerEntry::load(impact.world, pos, facing, heat));
+    HAS_ENTRIES.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut next = *entry;
     if next.cooler.snowball_impact() && !next.save(impact.world, pos) {
         return false;
