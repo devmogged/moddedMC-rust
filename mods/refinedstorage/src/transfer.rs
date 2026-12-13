@@ -944,15 +944,41 @@ pub fn export_with_missing(
 }
 
 pub fn external_connections(world: World<'_>, net: &Network) -> Vec<(Endpoint, External)> {
+    connections(world, net, false)
+}
+
+/// Unloaded or unknown providers cannot participate in a saved-cell operation.
+pub(crate) fn has_unplanned_external(world: World<'_>, net: &Network) -> bool {
+    net.external.iter().any(|&(pos, face)| {
+        let mut state = [moddedmc_api::content::UNLOADED_STATE];
+        !endpoint(pos, face).is_some_and(|target| {
+            world.read(&[target.pos], &mut state) && crate::blocks::is_interface(state[0])
+        })
+    })
+}
+
+/// Same-mod Interfaces use the storage cell path, including for Grid clicks.
+pub(crate) fn interface_connections(world: World<'_>, net: &Network) -> Vec<(Endpoint, External)> {
+    connections(world, net, true)
+}
+
+fn connections(world: World<'_>, net: &Network, interfaces: bool) -> Vec<(Endpoint, External)> {
     let connected: Vec<_> = net
         .external
         .iter()
         .filter_map(|&(site, face)| {
+            let target = endpoint(site, face)?;
+            let mut state = [moddedmc_api::content::UNLOADED_STATE];
+            if !world.read(&[target.pos], &mut state)
+                || crate::blocks::is_interface(state[0]) != interfaces
+            {
+                return None;
+            }
             let policy = load_external(world, site)?;
             if !policy.enabled(world.has_neighbor_signal(site)) {
                 return None;
             }
-            Some((endpoint(site, face)?, policy, site))
+            Some((target, policy, site))
         })
         .collect();
     prioritize_external(connected)

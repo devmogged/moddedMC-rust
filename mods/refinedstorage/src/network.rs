@@ -13,6 +13,7 @@ pub enum Role {
     Cable,
     Drive,
     DiskInterface,
+    Interface,
     Storage,
     Grid,
     CraftingGrid,
@@ -58,6 +59,7 @@ impl Node {
             | Role::NetworkReceiver
             | Role::NetworkTransmitter
             | Role::DiskInterface
+            | Role::Interface
             | Role::AutocrafterManager => true,
             Role::Relay => side != self.face || self.relay_open,
             Role::Wireless => side == self.face,
@@ -79,6 +81,7 @@ pub fn placement_face(role: Role, support: u8, yaw: f32, pitch: f32) -> Option<u
         return None;
     }
     Some(match role {
+        Role::Interface => 0,
         Role::SecurityManager => {
             if !yaw.is_finite() {
                 return None;

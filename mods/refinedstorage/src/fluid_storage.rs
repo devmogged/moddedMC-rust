@@ -529,7 +529,7 @@ fn prepare_external(
 /// Replace one plain bucket and every affected cell in one durable transaction.
 /// A stack of empty buckets needs a separate free slot for the filled bucket.
 #[allow(clippy::too_many_arguments)]
-fn swap_bucket(
+pub(crate) fn swap_bucket(
     api: Runtime,
     world: World<'_>,
     player: Entity<'_>,

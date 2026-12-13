@@ -4,6 +4,7 @@
 use crate::{
     Runtime, disk,
     fluid_storage::{self, Resource},
+    interface::{Entry, FLUID_LIMIT, Interface},
     network::Network,
     settings::{self, Compound, Settings},
     stack::Stack,
@@ -447,9 +448,16 @@ impl Cell for disk::Disk {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Backend {
+    Drive,
+    Block(disk::Tier),
+    Interface,
+}
+
 pub struct Target {
     pub site: Pos,
-    tier: Option<disk::Tier>,
+    backend: Backend,
     pub policy: Policy,
     preimage: Option<Value>,
     state: u32,
@@ -462,13 +470,47 @@ impl Target {
         let root: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
         Some(Self {
             site,
-            tier,
+            backend: tier.map_or(Backend::Drive, Backend::Block),
             policy: Policy::decode(&root)?,
             preimage: root.get(KEY).cloned(),
             state: snapshot.state,
             incarnation: snapshot.incarnation,
         })
     }
+    fn interface(world: World<'_>, site: Pos, external: crate::transfer::External) -> Option<Self> {
+        let snapshot = world.entity_snapshot(site)?;
+        if !crate::blocks::is_interface(snapshot.state) {
+            return None;
+        }
+        let policy = Policy {
+            access: match (external.can_insert, external.can_extract) {
+                (true, true) => Access::Both,
+                (true, false) => Access::Insert,
+                (false, true) => Access::Extract,
+                _ => return None,
+            },
+            insert_priority: external.priority,
+            extract_priority: external.priority,
+            filters: external.filters,
+            fluid_filters: external.fluid_filters,
+            fuzzy: external.fuzzy,
+            allowlist: external.allowlist,
+            ..Default::default()
+        };
+        Some(Self {
+            site,
+            backend: Backend::Interface,
+            policy,
+            preimage: None,
+            state: snapshot.state,
+            incarnation: snapshot.incarnation,
+        })
+    }
+
+    pub(crate) fn is_interface(&self) -> bool {
+        matches!(self.backend, Backend::Interface)
+    }
+
     pub fn active(&self, world: World<'_>) -> bool {
         self.policy
             .redstone
@@ -489,9 +531,14 @@ impl Target {
         if !self.active(world) {
             return None;
         }
-        let edit = match self.tier {
-            None => disk::prepare_update(world, self.site, |drive| change(drive)),
-            Some(tier) => disk::prepare_block(world, self.site, tier, |disk| change(disk)),
+        let edit = match self.backend {
+            Backend::Drive => disk::prepare_update(world, self.site, |drive| change(drive)),
+            Backend::Block(tier) => {
+                disk::prepare_block(world, self.site, tier, |disk| change(disk))
+            }
+            Backend::Interface => {
+                settings::prepare::<Interface, _>(world, self.site, |state| change(state))
+            }
         }?;
         self.matches(&edit.0).then_some(edit)
     }
@@ -512,6 +559,9 @@ impl Target {
         insert: bool,
         actor: Option<&str>,
     ) -> Option<(EntitySnapshot, Vec<u8>, Moved)> {
+        if self.is_interface() && !self.policy.allows(item) {
+            return None;
+        }
         self.prepare(world, |cell| {
             let moved = self.policy.change_as(
                 cell,
@@ -571,9 +621,26 @@ impl Target {
             return None;
         }
         let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
-        match self.tier {
-            None => Some(disk::Drive::decode(&root)?.records().cloned().collect()),
-            Some(tier) => Some(disk::decode_block(&root, tier)?.items),
+        match self.backend {
+            Backend::Drive => Some(disk::Drive::decode(&root)?.records().cloned().collect()),
+            Backend::Block(tier) => Some(disk::decode_block(&root, tier)?.items),
+            Backend::Interface => Some(
+                Interface::decode(&root)?
+                    .stock
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|entry| {
+                        let Entry::Item(sample) = entry else {
+                            return None;
+                        };
+                        (self.policy.access != Access::Insert && self.policy.allows(&sample))
+                            .then_some(disk::Record {
+                                count: u64::from(sample.count),
+                                sample,
+                            })
+                    })
+                    .collect(),
+            ),
         }
     }
     /// Exact fluid ID/components remain separate from item keys.
@@ -586,8 +653,8 @@ impl Target {
             return None;
         }
         let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
-        match self.tier {
-            None => Some(
+        match self.backend {
+            Backend::Drive => Some(
                 disk::Drive::decode(&root)?
                     .disks
                     .into_iter()
@@ -595,7 +662,22 @@ impl Target {
                     .flat_map(|disk| disk.fluids)
                     .collect(),
             ),
-            Some(tier) => Some(disk::decode_block(&root, tier)?.fluids),
+            Backend::Block(tier) => Some(disk::decode_block(&root, tier)?.fluids),
+            Backend::Interface => Some(
+                Interface::decode(&root)?
+                    .stock
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|entry| {
+                        let Entry::Fluid(record) = entry else {
+                            return None;
+                        };
+                        (self.policy.access != Access::Insert
+                            && self.policy.allows_fluid(&record.resource))
+                        .then_some(record)
+                    })
+                    .collect(),
+            ),
         }
     }
     pub fn fluid_capacity(&self, world: World<'_>) -> Option<u64> {
@@ -604,9 +686,17 @@ impl Target {
             return None;
         }
         let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
-        match self.tier {
-            None => Some(disk::Drive::decode(&root)?.fluid_capacity()),
-            Some(tier) => Some(if tier.fluid() { tier.capacity() } else { 0 }),
+        match self.backend {
+            Backend::Drive => Some(disk::Drive::decode(&root)?.fluid_capacity()),
+            Backend::Block(tier) => Some(if tier.fluid() { tier.capacity() } else { 0 }),
+            Backend::Interface => Some(
+                Interface::decode(&root)?
+                    .stock
+                    .iter()
+                    .filter(|entry| !matches!(entry, Some(Entry::Item(_))))
+                    .count() as u64
+                    * FLUID_LIMIT,
+            ),
         }
     }
     /// Stage a partial fluid move, without committing. The quantities are
@@ -646,7 +736,9 @@ impl Target {
             if !self.policy.allows_fluid(resource) {
                 return None;
             }
-        } else if self.policy.access == Access::Insert {
+        } else if self.policy.access == Access::Insert
+            || self.is_interface() && !self.policy.allows_fluid(resource)
+        {
             return None;
         }
         let quantities = |stored| {
@@ -657,11 +749,18 @@ impl Target {
             };
             (accepted > 0).then_some((accepted, stored))
         };
-        let edit = match self.tier {
-            None => disk::prepare_update(world, self.site, |drive| {
+        let edit = match self.backend {
+            Backend::Interface => settings::prepare::<Interface, _>(world, self.site, |state| {
+                quantities(u64::from(state.move_fluid(
+                    resource,
+                    amount.min(u64::from(u32::MAX)) as u32,
+                    insert,
+                )))
+            }),
+            Backend::Drive => disk::prepare_update(world, self.site, |drive| {
                 quantities(change_drive(drive, resource, amount, insert, actor))
             }),
-            Some(tier) => disk::prepare_block(world, self.site, tier, |disk| {
+            Backend::Block(tier) => disk::prepare_block(world, self.site, tier, |disk| {
                 let stored = change_disk(disk, resource, amount, insert);
                 if stored > 0
                     && let Some((name, time)) = actor
@@ -682,8 +781,9 @@ impl Target {
             return None;
         }
         let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
-        match self.tier {
-            None => Some(
+        match self.backend {
+            Backend::Interface => Some(Vec::new()),
+            Backend::Drive => Some(
                 disk::Drive::decode(&root)?
                     .disks
                     .into_iter()
@@ -691,7 +791,7 @@ impl Target {
                     .flat_map(|disk| disk.fluid_tracked)
                     .collect(),
             ),
-            Some(tier) => Some(disk::decode_block(&root, tier)?.fluid_tracked),
+            Backend::Block(tier) => Some(disk::decode_block(&root, tier)?.fluid_tracked),
         }
     }
     pub fn tracked(&self, world: World<'_>) -> Option<Vec<disk::Tracked>> {
@@ -703,9 +803,10 @@ impl Target {
             return None;
         }
         let root = fastnbt::from_bytes::<Compound>(&snapshot.nbt).ok()?;
-        match self.tier {
-            None => Some(disk::Drive::decode(&root)?.tracked().cloned().collect()),
-            Some(tier) => Some(disk::decode_block(&root, tier)?.tracked),
+        match self.backend {
+            Backend::Interface => Some(Vec::new()),
+            Backend::Drive => Some(disk::Drive::decode(&root)?.tracked().cloned().collect()),
+            Backend::Block(tier) => Some(disk::decode_block(&root, tier)?.tracked),
         }
     }
 }
@@ -719,6 +820,9 @@ pub fn targets(api: Runtime, world: World<'_>, net: &Network, insert: bool) -> O
     for &site in &net.storage_blocks {
         let tier = storage_block_tier(api, world, site)?;
         targets.push(Target::at(world, site, Some(tier))?);
+    }
+    for (endpoint, policy) in crate::transfer::interface_connections(world, net) {
+        targets.push(Target::interface(world, endpoint.pos, policy)?);
     }
     targets.sort_by_key(|target| {
         Reverse(if insert {

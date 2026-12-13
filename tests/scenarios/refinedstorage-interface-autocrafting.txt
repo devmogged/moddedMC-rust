@@ -1,0 +1,73 @@
+# Nine requested planks require three logs. A disabled Autocrafter queues a
+# single job. The Interface must drop nine real outputs, never its samples.
+mods target/mods/refinedstorage.mmc
+start
+expect moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed && execute if loaded 1021 99 1021 if loaded 1031 105 1030
+cmd fill 1021 100 1021 1031 105 1030 minecraft:air
+await (Successfully filled|No blocks were filled)
+cmd fill 1021 99 1021 1031 99 1030 minecraft:stone
+await (Successfully filled|No blocks were filled)
+cmd difficulty peaceful
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1025 100 1024 refinedstorage:pattern_grid
+cmd setblock 1025 100 1026 refinedstorage:autocrafter[facing=up]
+cmd setblock 1026 100 1025 refinedstorage:interface
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:oak_log",count:1},amount:3L}]}}
+await Modified block data
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await Teleported tester
+cmd item replace entity tester hotbar.1 with minecraft:oak_log
+bot hotbar 8
+bot use 1025 100 1024
+wait 0.5
+bot inventory-click 82 left
+wait 0.4
+bot inventory-click 36 left
+wait 0.4
+bot inventory-click 82 left
+wait 0.4
+bot inventory-close
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 1025 100 1024
+await Pattern encoded with actual recipe identity and output
+bot use 1025 100 1026
+await Autocrafter Pattern installed
+bot hotbar 8
+bot use 1025 100 1026
+wait 0.5
+bot inventory-click 53 left
+wait 0.5
+bot inventory-close
+cmd data merge block 1026 100 1025 {refinedstorage_interface:{requested:{"0":{id:"minecraft:oak_planks",count:9},"7":{id:"minecraft:emerald",count:15}}}}
+await Modified block data
+cmd item replace entity tester hotbar.0 with refinedstorage:autocrafting_upgrade[minecraft:custom_data={mark:93}]
+bot hotbar 0
+bot use 1026 100 1025
+await Autocrafting Upgrade installed
+bot expect slot 36 minecraft:air 0
+await-cmd 10 following block data: 12L$ && data get block 1025 100 1026 refinedstorage_autocrafting.tasks[0].amount
+wait 1
+await-cmd 5 ^Test passed && execute unless data block 1025 100 1026 refinedstorage_autocrafting.tasks[1]
+cmd setblock 1025 101 1026 minecraft:redstone_block
+await-cmd 15 following block data: 9$ && data get block 1026 100 1025 refinedstorage_interface.stock."0".count
+await-cmd 5 ^Test passed && execute if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"},amount:3L}]
+cmd tp tester 1026.5 100 1022.5
+await Teleported tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+await Replaced a slot on tester
+bot dig start 1026 100 1025 north
+wait 4
+bot dig finish
+await-cmd 10 ^Test passed && execute if block 1026 100 1025 minecraft:air
+await-cmd 5 ^Test passed && execute positioned 1026.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:interface"}}] if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:oak_planks",count:9}}] unless entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:emerald"}}]
+await-cmd 5 following entity data: 93$ && data get entity @e[type=minecraft:item,x=1026.5,y=100.5,z=1025.5,distance=..1.5,nbt={Item:{id:"refinedstorage:autocrafting_upgrade"}},limit=1] Item.components."minecraft:custom_data".mark
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

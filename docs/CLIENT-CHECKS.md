@@ -2057,6 +2057,11 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 
 - **[review]** Set a north-facing Storage Monitor to diamonds with 1,264 in connected storage. Check that the diamond and count face outward, the count changes to 1,372 when stock changes, and both disappear when disconnected. Capture the readout before and after the stock change. The server scenario verified the two display entities, live text, restart, and disconnect. The combined client run reached the Monitor after passing the Manager and Builder checks. Its display probe used the owning cell before the display anchor moved there, so the corrected client readout remains unverified.
 
+### Refined Storage Interface (#46)
+
+- **[auto]** `tests/client/refinedstorage/interface.txt` checks both active states and the Machine Casing model, cursor samples, a stock withdrawal and automatic refill in Survival.
+- **[review]** The six-row menu uses standard slots and quantity buttons. Compare request amounts, fluid controls and transfer feedback with the Fabric 3.2.1 screen. Its custom quantity editor and per-slot status indicators still need a visual match.
+
 ### Sophisticated Storage barrel upgrade row (#2091)
 
 - **[review]** Put a Filter Upgrade in a barrel and use the Storage Tool in Upgrades Display mode on the front. Verify that the installed upgrade appears along the bottom edge, persists after restart, and disappears after toggling it off. The survival scenario verified the saved setting and display entity after restart. Both Java runs stopped in the installation setup before reaching the toggle. The client fixture now starts with an installed upgrade so the readout can be checked independently.

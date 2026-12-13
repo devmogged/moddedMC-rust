@@ -753,7 +753,7 @@ pub fn work(
     mut state: Constructor,
     now: u64,
 ) {
-    if !net.external.is_empty() {
+    if crate::transfer::has_unplanned_external(world, net) {
         return;
     }
     let Some(target) = network::neighbor(site, face) else {

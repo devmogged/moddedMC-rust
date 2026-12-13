@@ -14,6 +14,7 @@ fn next_face(role: Role, face: u8) -> Option<u8> {
     }
     match role {
         Role::Controller
+        | Role::Interface
         | Role::Cable
         | Role::Storage
         | Role::NetworkReceiver
