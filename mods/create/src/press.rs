@@ -316,15 +316,15 @@ fn sounding(world: World<'_>, pos: Pos, belt: bool, speed: f32) {
 }
 
 pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
-    let positions = kinetics.positions_of(crate::kinetics::KindBucket::Press);
-    if positions.is_empty() {
+    if !kinetics.has_kind(crate::kinetics::KindBucket::Press) {
         return;
     }
     kinetics.recipes = crate::processing_recipes::current();
     let Some(recipes) = kinetics.recipes.as_ref().cloned() else {
         return;
     };
-    for pos in positions {
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::Press);
+    for &pos in &positions {
         let below = above(pos, -2);
         let is_belt = matches!(kinetics.kind(below), Some(Kind::Belt(_)));
         let processing_space = is_belt || kinetics.depots.contains_key(&below);
@@ -399,6 +399,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
         }
         be.dirty |= press.data != previous;
     }
+    kinetics.recycle_positions(positions);
 }
 
 fn start_basin(

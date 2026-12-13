@@ -201,7 +201,8 @@ pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let Some(handlers) = handlers().filter(|handlers| !handlers.is_empty()) else {
         return;
     };
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Addon) {
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::Addon);
+    for &pos in &positions {
         let rpm = kinetics.get(pos).map_or(0.0, |be| be.get_speed());
         if rpm == 0.0 {
             continue;
@@ -258,4 +259,5 @@ pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             world.compare_entity(pos, &reserved, &old.nbt);
         }
     }
+    kinetics.recycle_positions(positions);
 }

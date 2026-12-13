@@ -925,6 +925,8 @@ pub struct Kinetics {
     order: Vec<(Pos, u64)>,
     /// Reusable tick-order scratch buffer to avoid a per-tick Vec allocation.
     scratch_order: Vec<(Pos, u64)>,
+    /// Reusable position scratch buffer to avoid per-tick Vec<Pos> allocations.
+    scratch_positions: Vec<Pos>,
     /// Per-kind position indices in ascending serial (ticker) order for O(k) subsystem ticks.
     by_kind: [Vec<(Pos, u64)>; KindBucket::COUNT],
     networks: HashMap<i64, Network>,
@@ -1009,6 +1011,57 @@ impl Kinetics {
         self.by_kind[bucket as usize].iter().map(|&(pos, _)| pos)
     }
 
+    pub fn take_positions_of(&mut self, bucket: KindBucket) -> Vec<Pos> {
+        let entries = &self.by_kind[bucket as usize];
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        let mut buf = std::mem::take(&mut self.scratch_positions);
+        buf.clear();
+        buf.extend(entries.iter().map(|&(pos, _)| pos));
+        buf
+    }
+
+    pub fn take_positions_of_two(&mut self, a: KindBucket, b: KindBucket) -> Vec<Pos> {
+        let ea = &self.by_kind[a as usize];
+        let eb = &self.by_kind[b as usize];
+        if ea.is_empty() && eb.is_empty() {
+            return Vec::new();
+        }
+        let mut out = std::mem::take(&mut self.scratch_positions);
+        out.clear();
+        if ea.is_empty() {
+            out.extend(eb.iter().map(|&(pos, _)| pos));
+            return out;
+        }
+        if eb.is_empty() {
+            out.extend(ea.iter().map(|&(pos, _)| pos));
+            return out;
+        }
+        out.reserve(ea.len() + eb.len());
+        let (mut i, mut j) = (0, 0);
+        while i < ea.len() && j < eb.len() {
+            if ea[i].1 <= eb[j].1 {
+                out.push(ea[i].0);
+                i += 1;
+            } else {
+                out.push(eb[j].0);
+                j += 1;
+            }
+        }
+        out.extend(ea[i..].iter().map(|&(pos, _)| pos));
+        out.extend(eb[j..].iter().map(|&(pos, _)| pos));
+        out
+    }
+
+    pub fn recycle_positions(&mut self, mut buf: Vec<Pos>) {
+        if buf.capacity() > self.scratch_positions.capacity() {
+            buf.clear();
+            self.scratch_positions = buf;
+        }
+    }
+
+    #[allow(dead_code)]
     pub fn positions_of(&self, bucket: KindBucket) -> Vec<Pos> {
         let entries = &self.by_kind[bucket as usize];
         if entries.is_empty() {
@@ -1017,6 +1070,7 @@ impl Kinetics {
         entries.iter().map(|&(pos, _)| pos).collect()
     }
 
+    #[allow(dead_code)]
     pub fn positions_of_two(&self, a: KindBucket, b: KindBucket) -> Vec<Pos> {
         let ea = &self.by_kind[a as usize];
         let eb = &self.by_kind[b as usize];
@@ -1075,12 +1129,13 @@ impl Kinetics {
     }
 
     /// Belt controllers with active passengers and non-zero speed, in ticker order.
-    pub fn belt_passenger_controllers(&self) -> Vec<Pos> {
+    pub fn take_belt_passenger_controllers(&mut self) -> Vec<Pos> {
         let entries = &self.by_kind[KindBucket::Belt as usize];
         if entries.is_empty() {
             return Vec::new();
         }
-        let mut active = Vec::new();
+        let mut active = std::mem::take(&mut self.scratch_positions);
+        active.clear();
         for &(pos, serial) in entries {
             if let Some(be) = self.bes.get(&pos)
                 && be.serial == serial
@@ -1098,12 +1153,13 @@ impl Kinetics {
     ///
     /// Empty belt inventories are updated in place (slope disassembly / direction flip)
     /// without allocating or invoking full tick + display rendering.
-    pub fn belt_inventory_controllers(&mut self) -> Vec<Pos> {
+    pub fn take_belt_inventory_controllers(&mut self) -> Vec<Pos> {
         let entries = &self.by_kind[KindBucket::Belt as usize];
         if entries.is_empty() {
             return Vec::new();
         }
-        let mut active = Vec::new();
+        let mut active = std::mem::take(&mut self.scratch_positions);
+        active.clear();
         for &(pos, serial) in entries {
             let Some(be) = self.bes.get_mut(&pos) else {
                 continue;

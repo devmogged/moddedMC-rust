@@ -793,7 +793,8 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
             be.dirty = true;
         }
     }
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Arm) {
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::Arm);
+    for &pos in &positions {
         let Some((mut arm, speed, Kind::Arm(ceiling))) = kinetics
             .get_mut(pos)
             .and_then(|be| Some((be.arm.take()?, be.get_speed(), be.kind)))
@@ -816,6 +817,7 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
             be.dirty |= changed;
         }
     }
+    kinetics.recycle_positions(positions);
     for (pos, item) in kinetics.dropped_arms.drain(..) {
         if let Some(stacks) = STACKS.get()
             && let Ok(bytes) = fastnbt::to_bytes(&item)

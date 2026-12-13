@@ -838,7 +838,8 @@ pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics, time: u64) {
         return;
     }
     let mut seen = HashSet::new();
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Crafter) {
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::Crafter);
+    for &pos in &positions {
         let Some(Kind::Crafter(block)) = kinetics.kind(pos) else {
             continue;
         };
@@ -859,4 +860,5 @@ pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics, time: u64) {
             }
         }
     }
+    kinetics.recycle_positions(positions);
 }

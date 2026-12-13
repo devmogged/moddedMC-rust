@@ -242,7 +242,8 @@ pub(crate) fn break_and_drop(world: World<'_>, pos: Pos, motion: [f64; 3]) -> bo
 
 pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics, time: u64) {
     let lazy_tick = time.is_multiple_of(LAZY_TICK_RATE);
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::DrillOrSaw) {
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::DrillOrSaw);
+    for &pos in &positions {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -260,6 +261,7 @@ pub(crate) fn tick(world: World<'_>, kinetics: &mut Kinetics, time: u64) {
             crate::saw_processing::tick(world, kinetics, pos, block, speed);
         }
     }
+    kinetics.recycle_positions(positions);
 }
 
 pub(crate) fn entity_inside(world: World<'_>, pos: Pos, entity: Entity<'_>, damage_type: &str) {

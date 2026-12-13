@@ -114,7 +114,8 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics, states: &StateIds) {
         return;
     };
     players_on_belts(world, kinetics, states, entities);
-    for controller in kinetics.belt_passenger_controllers() {
+    let controllers = kinetics.take_belt_passenger_controllers();
+    for &controller in &controllers {
         let Some(be) = kinetics.get_mut(controller) else {
             continue;
         };
@@ -160,6 +161,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics, states: &StateIds) {
             be.passengers = Some(passengers);
         }
     }
+    kinetics.recycle_positions(controllers);
 }
 
 /// `BeltBlock.updateEntityAfterFallOn` for players. Create's client runs it when its player

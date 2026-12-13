@@ -310,11 +310,10 @@ impl RopePulley {
                 return false;
             };
             if kinetics
-                .positions_of(crate::kinetics::KindBucket::Elevator)
-                .into_iter()
+                .iter_kind(crate::kinetics::KindBucket::Elevator)
                 .any(|other| {
                     kinetics
-                        .get_mut(other)
+                        .get(other)
                         .and_then(|be| be.pulley.as_ref())
                         .and_then(|pulley| pulley.data.elevator.as_ref())
                         .is_some_and(|other| motion.same_column(other))
@@ -839,10 +838,11 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
             pulley.data.blocks.drop_contents(world, pos, |item| item);
         }
     }
-    for pos in kinetics.positions_of_two(
+    let positions = kinetics.take_positions_of_two(
         crate::kinetics::KindBucket::Pulley,
         crate::kinetics::KindBucket::Elevator,
-    ) {
+    );
+    for &pos in &positions {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -856,4 +856,5 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
             be.dirty |= dirty;
         }
     }
+    kinetics.recycle_positions(positions);
 }

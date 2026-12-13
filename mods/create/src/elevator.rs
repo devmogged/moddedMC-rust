@@ -273,8 +273,7 @@ fn column_exists(world: World<'_>, states: &StateIds, pos: Pos, facing: u8) -> b
     }
     crate::with_world(world, |kinetics| {
         kinetics
-            .positions_of(crate::kinetics::KindBucket::Elevator)
-            .into_iter()
+            .iter_kind(crate::kinetics::KindBucket::Elevator)
             .filter_map(|pos| kinetics.get(pos)?.pulley.as_ref())
             .any(|pulley| pulley.is_in_elevator_column(pos, facing))
     }) || column_floors(world, states, pos, facing).any(|floor| floor != pos)
@@ -397,7 +396,8 @@ pub(crate) fn sync_floors(
     if changed.is_empty() {
         return;
     }
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Elevator) {
+    let elevators = kinetics.take_positions_of(crate::kinetics::KindBucket::Elevator);
+    for &pos in &elevators {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -405,6 +405,7 @@ pub(crate) fn sync_floors(
             be.dirty |= pulley.sync_elevator_floors(world, states, &changed);
         }
     }
+    kinetics.recycle_positions(elevators);
     for pos in changed {
         let Some(contact) = read_contact(world, states, pos).filter(|contact| contact.elevator)
         else {

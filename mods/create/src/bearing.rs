@@ -698,7 +698,8 @@ pub fn tick(
             }
         }
     }
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Bearing) {
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::Bearing);
+    for &pos in &positions {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -716,4 +717,5 @@ pub fn tick(
             }
         }
     }
+    kinetics.recycle_positions(positions);
 }

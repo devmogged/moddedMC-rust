@@ -968,7 +968,8 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             }
         }
     }
-    for pos in kinetics.positions_of(crate::kinetics::KindBucket::Piston) {
+    let positions = kinetics.take_positions_of(crate::kinetics::KindBucket::Piston);
+    for &pos in &positions {
         let Some(be) = kinetics.get_mut(pos) else {
             continue;
         };
@@ -985,4 +986,5 @@ pub fn tick(world: World<'_>, checks: &BlockMovementChecks, kinetics: &mut Kinet
             be.dirty |= dirty;
         }
     }
+    kinetics.recycle_positions(positions);
 }

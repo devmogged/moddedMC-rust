@@ -735,8 +735,7 @@ pub fn process_transported(
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
-    let fans = kinetics.positions_of(crate::kinetics::KindBucket::Fan);
-    if fans.is_empty() {
+    if !kinetics.has_kind(crate::kinetics::KindBucket::Fan) {
         return;
     }
     let (Some(recipes), Some(content), Some(resources)) = (
@@ -758,7 +757,8 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let Some(catalysts) = catalysts.as_ref() else {
         return;
     };
-    for origin in fans {
+    let fans = kinetics.take_positions_of(crate::kinetics::KindBucket::Fan);
+    for &origin in &fans {
         let Some(be) = kinetics.get_mut(origin) else {
             continue;
         };
@@ -817,4 +817,5 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             be.fan = Some(flow);
         }
     }
+    kinetics.recycle_positions(fans);
 }
