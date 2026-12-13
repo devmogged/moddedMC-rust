@@ -1223,6 +1223,22 @@ const ARMOR: [EquipmentSlot; 4] = [
     EquipmentSlot::FEET,
 ];
 
+fn armor_ids(living: &LivingEntity) -> [String; 4] {
+    let equipment = lock(&living.entity_equipment);
+    ARMOR.map(|slot| {
+        let key = equipment
+            .equipment
+            .get(&slot)
+            .filter(|stack| !stack.is_empty())
+            .map_or("air", |stack| stack.item.registry_key);
+        if key.contains(':') {
+            key.to_owned()
+        } else {
+            format!("minecraft:{key}")
+        }
+    })
+}
+
 const EMPTY_ARMOR_IDS: &[u8] = b"minecraft:air\nminecraft:air\nminecraft:air\nminecraft:air";
 
 unsafe fn emit_armor_ids(living: &LivingEntity, out: abi::Sink) {
