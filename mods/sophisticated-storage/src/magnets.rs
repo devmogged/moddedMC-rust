@@ -1,6 +1,9 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -54,6 +57,7 @@ struct Schedule {
 }
 static SCHEDULE: LazyLock<Mutex<HashMap<usize, Schedule>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_SCHEDULE: AtomicBool = AtomicBool::new(false);
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 static RANGE_CONFIG: OnceLock<RangeConfig> = OnceLock::new();
 
@@ -255,16 +259,29 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
     } else {
         schedule.magnets.remove(&position);
     }
+    HAS_SCHEDULE.store(
+        all.values()
+            .any(|schedule| !schedule.magnets.is_empty() || !schedule.contacts.is_empty()),
+        Ordering::Release,
+    );
 }
 
 pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     for event in events {
         if event.reason == content::UNLOADED {
-            if let Ok(mut all) = SCHEDULE.lock()
-                && let Some(schedule) = all.get_mut(&world.id())
+            if HAS_SCHEDULE.load(Ordering::Acquire)
+                && let Ok(mut all) = SCHEDULE.lock()
             {
-                schedule.magnets.remove(&event.position);
-                schedule.contacts.remove(&event.position);
+                if let Some(schedule) = all.get_mut(&world.id()) {
+                    schedule.magnets.remove(&event.position);
+                    schedule.contacts.remove(&event.position);
+                }
+                HAS_SCHEDULE.store(
+                    all.values().any(|schedule| {
+                        !schedule.magnets.is_empty() || !schedule.contacts.is_empty()
+                    }),
+                    Ordering::Release,
+                );
             }
         } else if [event.state, event.previous]
             .into_iter()
@@ -272,6 +289,9 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         {
             changed(world, event.position);
         }
+    }
+    if !HAS_SCHEDULE.load(Ordering::Acquire) {
+        return;
     }
     let (due, contacts) = SCHEDULE
         .lock()

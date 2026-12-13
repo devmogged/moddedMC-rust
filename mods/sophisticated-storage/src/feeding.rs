@@ -2,7 +2,10 @@
 //! consumable interface. Never mutate a food slot separately from its effects.
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -33,6 +36,7 @@ const COOLDOWN: u64 = 100;
 const STILL_HUNGRY: u64 = 10;
 type Schedule = HashMap<usize, HashMap<Pos, Vec<Option<u64>>>>;
 static SCHEDULE: LazyLock<Mutex<Schedule>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_SCHEDULE: AtomicBool = AtomicBool::new(false);
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -90,10 +94,10 @@ fn is_feeding(upgrade: &Compound) -> bool {
 
 pub(crate) fn changed(world: World<'_>, pos: Pos) {
     let container = Container::load(world, pos);
-    let Some(mut schedule) = SCHEDULE.lock().ok() else {
+    let Some(mut all) = SCHEDULE.lock().ok() else {
         return;
     };
-    let schedule = schedule.entry(world.id()).or_default();
+    let schedule = all.entry(world.id()).or_default();
     if let Some(container) = container {
         let owner = container.position;
         if owner != pos {
@@ -112,32 +116,45 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
             .unwrap_or_default();
         if !slots.iter().flatten().any(is_feeding) {
             schedule.remove(&owner);
-            return;
-        }
-        let due = schedule.entry(owner).or_default();
-        due.resize(slots.len(), None);
-        for (next, upgrade) in due.iter_mut().zip(&slots) {
-            *next = upgrade
-                .as_ref()
-                .filter(|upgrade| is_feeding(upgrade))
-                .map(|_| next.unwrap_or(0));
+        } else {
+            let due = schedule.entry(owner).or_default();
+            due.resize(slots.len(), None);
+            for (next, upgrade) in due.iter_mut().zip(&slots) {
+                *next = upgrade
+                    .as_ref()
+                    .filter(|upgrade| is_feeding(upgrade))
+                    .map(|_| next.unwrap_or(0));
+            }
         }
     } else {
         schedule.remove(&pos);
     }
+    HAS_SCHEDULE.store(
+        all.values().any(|positions| !positions.is_empty()),
+        Ordering::Release,
+    );
 }
 
 pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     for event in events {
         if event.reason == content::UNLOADED {
-            if let Ok(mut schedule) = SCHEDULE.lock()
-                && let Some(positions) = schedule.get_mut(&world.id())
+            if HAS_SCHEDULE.load(Ordering::Acquire)
+                && let Ok(mut schedule) = SCHEDULE.lock()
             {
-                positions.remove(&event.position);
+                if let Some(positions) = schedule.get_mut(&world.id()) {
+                    positions.remove(&event.position);
+                }
+                HAS_SCHEDULE.store(
+                    schedule.values().any(|positions| !positions.is_empty()),
+                    Ordering::Release,
+                );
             }
         } else if storage(event.state).is_some() || storage(event.previous).is_some() {
             changed(world, event.position);
         }
+    }
+    if !HAS_SCHEDULE.load(Ordering::Acquire) {
+        return;
     }
     let due = SCHEDULE
         .lock()

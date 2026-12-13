@@ -1,6 +1,9 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -40,6 +43,7 @@ type Faces = HashMap<(usize, Pos), Face>;
 type Dirty = HashMap<usize, HashSet<Pos>>;
 static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static DIRTY: LazyLock<Mutex<Dirty>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_DIRTY: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require_displays()?;
@@ -50,18 +54,30 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 pub(crate) fn changed(world: World<'_>, position: Pos) {
     if let Ok(mut dirty) = DIRTY.lock() {
         dirty.entry(world.id()).or_default().insert(position);
+        HAS_DIRTY.store(true, Ordering::Release);
     }
 }
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
-    let mut dirty = {
+    let has_dirty = HAS_DIRTY.load(Ordering::Acquire);
+    if events.is_empty() && !has_dirty {
+        return;
+    }
+    let mut dirty = if has_dirty {
         let Ok(mut map) = DIRTY.lock() else {
             return;
         };
         if events.is_empty() && !map.contains_key(&world.id()) {
             return;
         }
-        map.remove(&world.id()).unwrap_or_default()
+        let removed = map.remove(&world.id()).unwrap_or_default();
+        HAS_DIRTY.store(
+            map.values().any(|positions| !positions.is_empty()),
+            Ordering::Release,
+        );
+        removed
+    } else {
+        HashSet::new()
     };
     for event in events {
         if ![event.state, event.previous]
