@@ -638,12 +638,11 @@ fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&stack).ok()
 }
 
-fn sync_penalties(world: World<'_>, player: entities::Entity<'_>) {
+fn sync_penalties(world: World<'_>, player: entities::Entity<'_>, offhand_id: Option<&str>) {
     let Some(transactions) = TRANSACTIONS.get() else {
         return;
     };
-    let offhand = player.player_inventory_stack(40).unwrap_or_default();
-    let occupied = !offhand.is_empty();
+    let occupied = offhand_id.is_some();
     let mut changes = Vec::new();
     for slot in 0..36 {
         if !player
@@ -659,7 +658,14 @@ fn sync_penalties(world: World<'_>, player: entities::Entity<'_>) {
             changes.push((slot, before, after));
         }
     }
-    let after = penalty_stack(&offhand, occupied);
+    let offhand_is_weapon = offhand_id.is_some_and(|id| weapon_profile(id).is_some());
+    if changes.is_empty() && !offhand_is_weapon {
+        return;
+    }
+    let offhand = player.player_inventory_stack(40).unwrap_or_default();
+    let after = offhand_is_weapon
+        .then(|| penalty_stack(&offhand, occupied))
+        .flatten();
     if changes.is_empty() && after.is_none() {
         return;
     }
@@ -941,13 +947,12 @@ fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
     };
     for id in entities.players(world) {
         entities.with_entity(world, id, |player| {
-            let main = player
-                .player_selected_slot()
-                .and_then(|slot| player.player_inventory_item(slot));
+            let selected_slot = player.player_selected_slot();
+            let main = selected_slot.and_then(|slot| player.player_inventory_item(slot));
             let offhand = player.player_inventory_item(40);
             let heavy = holding_heavy_shield(main.as_deref(), offhand.as_deref());
-            sync_penalties(world, player);
-            combat::sync_lance(world, player);
+            sync_penalties(world, player, offhand.as_deref());
+            combat::sync_lance(world, player, selected_slot, main.as_deref());
             let jousting = (36..=39).any(|slot| {
                 player
                     .player_inventory_item(slot)

@@ -336,22 +336,23 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
 }
 
 // LanceItem.java:164-168,218-223 (10.18): raise on impact and while cooling down.
-pub fn sync_lance(world: World<'_>, player: Entity<'_>) {
+pub fn sync_lance(
+    world: World<'_>,
+    player: Entity<'_>,
+    selected_slot: Option<u32>,
+    main_item: Option<&str>,
+) {
     if crate::config::general().disable_lance {
         return;
     }
-    let Some(slot) = player.player_selected_slot() else {
+    let (Some(slot), Some(item)) = (selected_slot, main_item) else {
         return;
     };
-    let Some(item) = player.player_inventory_item(slot) else {
-        return;
-    };
-    let Some((weapon, tier)) = weapon_profile(&item).filter(|(w, _)| w.id == "chivalrylance")
-    else {
+    let Some((weapon, tier)) = weapon_profile(item).filter(|(w, _)| w.id == "chivalrylance") else {
         return;
     };
     if !equipment::require().is_ok_and(|api| api.player_stack_cooldown(player, slot, None)) {
-        raise_lance(world, player, slot, &item);
+        raise_lance(world, player, slot, item);
         return;
     }
     let Some(stack) = player
