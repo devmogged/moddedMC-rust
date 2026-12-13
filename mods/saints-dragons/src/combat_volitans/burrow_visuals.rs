@@ -13,6 +13,7 @@ use std::{
 
 static DISPLAYS: OnceLock<BlockDisplays> = OnceLock::new();
 static ACTIVE: Mutex<Option<HashMap<&'static str, Vec<Debris>>>> = Mutex::new(None);
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct Debris {
     id: i32,
@@ -104,6 +105,7 @@ fn spawn(world: World<'_>, state: u32, position: [f64; 3], yaw: f64, kind: Kind)
                 display,
                 kind,
             });
+        HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -314,61 +316,69 @@ fn falling_velocity(mut velocity: [f64; 3]) -> [f64; 3] {
 }
 
 pub(crate) fn tick(world: World<'_>) {
+    if !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
         return;
     };
     let mut lock = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(active) = lock.as_mut().and_then(|all| all.get_mut(dimension)) else {
-        return;
-    };
-    active.retain_mut(|debris| {
-        let age = display_tick(world).saturating_sub(debris.start);
-        let keep = match &mut debris.kind {
-            Kind::Ground => ground_height(age).is_some_and(|height| {
-                centered(&mut debris.display, height);
-                true
-            }),
-            Kind::Mound { local_height } => {
-                mound_frame(age).is_some_and(|(height, stretch, opacity)| {
-                    debris.display.scale = [opacity, stretch * opacity, opacity];
-                    centered(
-                        &mut debris.display,
-                        height + *local_height * (stretch - 1.0),
-                    );
+    if let Some(active) = lock.as_mut().and_then(|all| all.get_mut(dimension)) {
+        active.retain_mut(|debris| {
+            let age = display_tick(world).saturating_sub(debris.start);
+            let keep = match &mut debris.kind {
+                Kind::Ground => ground_height(age).is_some_and(|height| {
+                    centered(&mut debris.display, height);
                     true
-                })
-            }
-            Kind::Falling {
-                velocity,
-                grounded,
-                lifetime,
-            } => {
-                if age > *lifetime || (*grounded && age > 20) {
-                    false
-                } else {
-                    if !*grounded {
-                        let step = falling_velocity(*velocity);
-                        let next = add(debris.display.position, step);
-                        if step[1] < 0.0
-                            && world
-                                .collision_shape(cell(next))
-                                .is_some_and(|boxes| !boxes.is_empty())
-                        {
-                            *grounded = true;
-                        } else {
-                            debris.display.position = next;
-                            *velocity = step.map(|v| v * 0.98);
-                        }
-                    }
-                    true
+                }),
+                Kind::Mound { local_height } => {
+                    mound_frame(age).is_some_and(|(height, stretch, opacity)| {
+                        debris.display.scale = [opacity, stretch * opacity, opacity];
+                        centered(
+                            &mut debris.display,
+                            height + *local_height * (stretch - 1.0),
+                        );
+                        true
+                    })
                 }
+                Kind::Falling {
+                    velocity,
+                    grounded,
+                    lifetime,
+                } => {
+                    if age > *lifetime || (*grounded && age > 20) {
+                        false
+                    } else {
+                        if !*grounded {
+                            let step = falling_velocity(*velocity);
+                            let next = add(debris.display.position, step);
+                            if step[1] < 0.0
+                                && world
+                                    .collision_shape(cell(next))
+                                    .is_some_and(|boxes| !boxes.is_empty())
+                            {
+                                *grounded = true;
+                            } else {
+                                debris.display.position = next;
+                                *velocity = step.map(|v| v * 0.98);
+                            }
+                        }
+                        true
+                    }
+                }
+            };
+            if !keep {
+                displays.remove(world, debris.id);
+                false
+            } else {
+                displays.update(world, debris.id, &debris.display)
             }
-        };
-        if !keep {
-            displays.remove(world, debris.id);
-            false
-        } else {
-            displays.update(world, debris.id, &debris.display)
-        }
-    });
+        });
+    }
+    if lock
+        .as_ref()
+        .is_none_or(|all| all.values().all(Vec::is_empty))
+    {
+        HAS_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
 }

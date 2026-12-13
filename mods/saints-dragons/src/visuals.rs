@@ -156,6 +156,7 @@ static HURT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
 static INTERACTION_EAT: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(Mutex::default);
 // Dead carriers stop running visual goals; retain their rigs until the host removes them.
 static DYING: LazyLock<Mutex<HashMap<(usize, i32), DyingRig>>> = LazyLock::new(Mutex::default);
+static HAS_DYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct DyingRig {
     rig: Rig,
@@ -1091,6 +1092,7 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         true,
         false,
     );
+    HAS_DYING.store(true, std::sync::atomic::Ordering::Relaxed);
     DYING.lock().unwrap_or_else(PoisonError::into_inner).insert(
         (world.id(), mob.id()),
         DyingRig {
@@ -1101,35 +1103,38 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
 }
 
 fn sweep_dying(world: World<'_>, displays: &Displays, entities: &moddedmc_api::entities::Entities) {
-    DYING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .retain(|&(world_id, owner), dying| {
-            if world_id != world.id() {
-                return true;
-            }
-            if let Some(Some(view)) = entities.with_entity(world, owner, |mob| mob.view()) {
-                // Follow the carrier's death knockback/fall without restarting the death clip.
-                let delta: [f64; 3] =
-                    std::array::from_fn(|axis| view.position[axis] - dying.position[axis]);
-                if delta != [0.0; 3] {
-                    for (id, frame) in dying.rig.ids.iter().zip(&mut dying.rig.frames) {
-                        if *id == 0 {
-                            continue;
-                        }
-                        frame.position =
-                            std::array::from_fn(|axis| frame.position[axis] + delta[axis]);
-                        displays.update(world, *id, frame);
+    if !HAS_DYING.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let mut dying_map = DYING.lock().unwrap_or_else(PoisonError::into_inner);
+    dying_map.retain(|&(world_id, owner), dying| {
+        if world_id != world.id() {
+            return true;
+        }
+        if let Some(Some(view)) = entities.with_entity(world, owner, |mob| mob.view()) {
+            // Follow the carrier's death knockback/fall without restarting the death clip.
+            let delta: [f64; 3] =
+                std::array::from_fn(|axis| view.position[axis] - dying.position[axis]);
+            if delta != [0.0; 3] {
+                for (id, frame) in dying.rig.ids.iter().zip(&mut dying.rig.frames) {
+                    if *id == 0 {
+                        continue;
                     }
-                    dying.position = view.position;
+                    frame.position = std::array::from_fn(|axis| frame.position[axis] + delta[axis]);
+                    displays.update(world, *id, frame);
                 }
-                return true;
+                dying.position = view.position;
             }
-            for id in dying.rig.ids.into_iter().filter(|&id| id != 0) {
-                displays.remove(world, id);
-            }
-            false
-        });
+            return true;
+        }
+        for id in dying.rig.ids.into_iter().filter(|&id| id != 0) {
+            displays.remove(world, id);
+        }
+        false
+    });
+    if dying_map.is_empty() {
+        HAS_DYING.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// A captured/discarded mob has no death animation.

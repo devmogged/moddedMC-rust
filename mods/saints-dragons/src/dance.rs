@@ -15,6 +15,7 @@ use moddedmc_api::{
 const RANGE: i32 = 16;
 const INTERVAL: i32 = 10;
 static ACTIVE: LazyLock<Mutex<HashMap<i32, u64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn should_scan(age: i32, id: i32) -> bool {
     age.wrapping_add(id).rem_euclid(INTERVAL) == 0
@@ -25,17 +26,25 @@ fn nearby(world: World<'_>, center: Pos) -> bool {
 }
 
 pub fn forget(id: i32) {
-    ACTIVE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&id);
+    if !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    active.remove(&id);
+    if active.is_empty() {
+        HAS_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 pub fn sweep(now: u64) {
-    ACTIVE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .retain(|_, seen| now.saturating_sub(*seen) <= 40);
+    if !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    active.retain(|_, seen| now.saturating_sub(*seen) <= 40);
+    if active.is_empty() {
+        HAS_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
@@ -58,10 +67,11 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
         return false;
     }
     let latched = || {
-        ACTIVE
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains_key(&mob.id())
+        HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
+            && ACTIVE
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains_key(&mob.id())
     };
     // Ivy keeps checking the record while another action suppresses her dance.
     if !eligible && !latched() {
@@ -74,6 +84,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) -> bool {
         !eligible || latched()
     };
     if dancing {
+        HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
         ACTIVE
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

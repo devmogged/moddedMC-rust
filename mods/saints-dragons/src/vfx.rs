@@ -156,6 +156,7 @@ pub fn projectile(
     *handle = displays.spawn_item(world, &stack(model, HashMap::new()), &frame);
     if let Some(id) = *handle {
         active.push((id, display_tick(world) + 2));
+        HAS_ARCS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -196,6 +197,16 @@ fn arc_stack(delta: [f64; 3], blood: bool, lifetime: i32, seed: i32, scale: f32)
 
 type Active = HashMap<&'static str, Vec<(i32, u64)>>;
 static ARCS: LazyLock<Mutex<Active>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_ARCS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn track_arc(dimension: &'static str, id: i32, expires: u64) {
+    ARCS.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(dimension)
+        .or_default()
+        .push((id, expires));
+    HAS_ARCS.store(true, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// DragonWaterSplashEntity: a fixed 12-tick, oriented four-frame water wake.
 pub(crate) fn water_wake(world: World<'_>, at: [f64; 3], yaw: f32, scale: f32) -> bool {
@@ -222,11 +233,7 @@ pub(crate) fn water_wake(world: World<'_>, at: [f64; 3], yaw: f32, scale: f32) -
     let Some(id) = displays.spawn_item(world, &item, &display(at, 0.0)) else {
         return false;
     };
-    ARCS.lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .entry(dimension)
-        .or_default()
-        .push((id, display_tick(world) + 12));
+    track_arc(dimension, id, display_tick(world) + 12);
     true
 }
 
@@ -256,11 +263,7 @@ pub fn sonic_ring(world: World<'_>, origin: [f64; 3], yaw: f64, pitch: f64, scal
     let Some(id) = displays.spawn_item(world, &item, &display(origin, 0.0)) else {
         return false;
     };
-    ARCS.lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .entry(dimension)
-        .or_default()
-        .push((id, display_tick(world) + 16));
+    track_arc(dimension, id, display_tick(world) + 16);
     true
 }
 
@@ -343,11 +346,7 @@ fn ribbon(
         &ribbon_stack(delta, lifetime, flat, source, styles),
         &display(midpoint, 0.0),
     ) {
-        ARCS.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(dimension)
-            .or_default()
-            .push((id, display_tick(world) + lifetime as u64));
+        track_arc(dimension, id, display_tick(world) + lifetime as u64);
     }
 }
 
@@ -433,11 +432,7 @@ pub fn impact_ring(world: World<'_>, at: [f64; 3], visual_scale: f32) {
         &impact_ring_stack(visual_scale),
         &display(position, 0.0),
     ) {
-        ARCS.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(dimension)
-            .or_default()
-            .push((id, display_tick(world) + IMPACT_RING_DURATION));
+        track_arc(dimension, id, display_tick(world) + IMPACT_RING_DURATION);
     }
 }
 
@@ -475,11 +470,7 @@ fn ground_decal(
         )]),
     );
     if let Some(id) = displays.spawn_item(world, &data, &display(at, 0.0)) {
-        ARCS.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(dimension)
-            .or_default()
-            .push((id, display_tick(world) + u64::from(duration)));
+        track_arc(dimension, id, display_tick(world) + u64::from(duration));
     }
 }
 
@@ -516,11 +507,7 @@ fn impact_layer(
         )]),
     );
     if let Some(id) = displays.spawn_item(world, &data, &display(at, 0.0)) {
-        ARCS.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(dimension)
-            .or_default()
-            .push((id, display_tick(world) + duration as u64));
+        track_arc(dimension, id, display_tick(world) + duration as u64);
     }
 }
 
@@ -552,11 +539,7 @@ pub fn storm_particle(world: World<'_>, at: [f64; 3], size: f32) -> bool {
     let Some(id) = displays.spawn_item(world, &data, &display(at, 0.0)) else {
         return false;
     };
-    ARCS.lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .entry(dimension)
-        .or_default()
-        .push((id, display_tick(world) + 8));
+    track_arc(dimension, id, display_tick(world) + 8);
     true
 }
 
@@ -1156,32 +1139,32 @@ pub fn arc(world: World<'_>, from: [f64; 3], to: [f64; 3], blood: bool, lifetime
         &arc_stack(delta, blood, lifetime, seed, scale),
         &display(midpoint, 0.0),
     ) {
-        ARCS.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(dimension)
-            .or_default()
-            .push((id, display_tick(world) + lifetime as u64));
+        track_arc(dimension, id, display_tick(world) + lifetime as u64);
     }
 }
 
 pub fn tick(world: World<'_>) {
+    if !HAS_ARCS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
     let mut arcs = ARCS.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(active) = arcs.get_mut(dimension) else {
-        return;
-    };
-    if active.is_empty() {
-        return;
+    if let Some(active) = arcs.get_mut(dimension)
+        && !active.is_empty()
+    {
+        let now = display_tick(world);
+        active.retain(|&(id, expires)| {
+            if now >= expires {
+                remove(world, id);
+                false
+            } else {
+                true
+            }
+        });
     }
-    let now = display_tick(world);
-    active.retain(|&(id, expires)| {
-        if now >= expires {
-            remove(world, id);
-            false
-        } else {
-            true
-        }
-    });
+    if arcs.values().all(Vec::is_empty) {
+        HAS_ARCS.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
 }

@@ -1261,6 +1261,7 @@ impl Planner {
     }
 }
 static PLANNER: LazyLock<Mutex<Planner>> = LazyLock::new(|| Mutex::new(Planner::default()));
+static HAS_PLANNER_WORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn debug_snapshot(id: i32) -> serde_json::Value {
     let planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1316,6 +1317,7 @@ pub(crate) fn request_air(
     let Some(dimension) = world.dimension_id() else {
         return AirCommand::Failed;
     };
+    HAS_PLANNER_WORK.store(true, std::sync::atomic::Ordering::Relaxed);
     PLANNER
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -1458,6 +1460,7 @@ fn route_waypoint(
     };
     let id = mob.id();
     let now = tick_count();
+    HAS_PLANNER_WORK.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
     let age = mob.age().map_or(now, |age| age as u64);
     // Legacy waypoint, swim and swarm callers own their own completion.
@@ -1809,10 +1812,17 @@ pub fn blocked(id: i32) {
 /// The host exposes live cells rather than immutable
 /// snapshots; cache each cell on first access, and keep the controller's local check.
 pub fn tick(world: World<'_>, now: u64) {
+    if !HAS_PLANNER_WORK.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
     let mut planner = PLANNER.lock().unwrap_or_else(PoisonError::into_inner);
+    if planner.requests.is_empty() && planner.objectives.is_empty() {
+        HAS_PLANNER_WORK.store(false, std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
     let mut pellucida = None;
     advance(
         &mut planner,

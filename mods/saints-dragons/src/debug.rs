@@ -28,6 +28,7 @@ struct Selection {
 }
 static SELECTED: LazyLock<Mutex<HashMap<[u8; 16], Selection>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_SELECTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[derive(Clone, Copy)]
 struct Ray {
     from: [f64; 3],
@@ -286,6 +287,7 @@ fn toggle(
                 layers: 15,
             },
         );
+        HAS_SELECTED.store(true, std::sync::atomic::Ordering::Relaxed);
         drop(selected);
         if let Some(mobs) = MOBS.get() {
             mobs.message(player, &format!("Dragon debug: {name}"), true);
@@ -400,7 +402,7 @@ pub fn command(tag: u64, command: &Command<'_>) -> Option<i32> {
 }
 
 pub fn tick(world: World<'_>, time: u64) {
-    if !time.is_multiple_of(4) {
+    if !time.is_multiple_of(4) || !HAS_SELECTED.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
     let (Some(entities), Some(mobs), Some(ai)) = (ENTITIES.get(), MOBS.get(), MOB_AI.get()) else {
@@ -411,6 +413,7 @@ pub fn tick(world: World<'_>, time: u64) {
         .unwrap_or_else(PoisonError::into_inner)
         .is_empty()
     {
+        HAS_SELECTED.store(false, std::sync::atomic::Ordering::Relaxed);
         return;
     }
     let mut present = std::collections::HashSet::new();
@@ -479,10 +482,12 @@ pub fn tick(world: World<'_>, time: u64) {
         });
     }
     if let Some(dimension) = world.dimension_id() {
-        SELECTED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        let mut selected = SELECTED.lock().unwrap_or_else(PoisonError::into_inner);
+        selected
             .retain(|uuid, selection| selection.dimension != dimension || present.contains(uuid));
+        if selected.is_empty() {
+            HAS_SELECTED.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }
 

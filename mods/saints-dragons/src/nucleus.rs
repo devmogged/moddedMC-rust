@@ -134,6 +134,7 @@ pub fn require() -> Result<(), moddedmc_api::InterfaceUnavailable> {
 
 static STATE_IDS: OnceLock<(u32, u32)> = OnceLock::new();
 static NUCLEI: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
+static HAS_NUCLEI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn register(
     content: Content,
@@ -233,6 +234,7 @@ fn states() -> Option<(u32, u32)> {
 }
 
 fn track(world: World<'_>, pos: Pos) {
+    HAS_NUCLEI.store(true, std::sync::atomic::Ordering::Relaxed);
     NUCLEI
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -500,6 +502,9 @@ fn survival_near(world: World<'_>, pos: Pos) -> bool {
 }
 
 pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_NUCLEI.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some((locked, open)) = states() else {
         return;
     };
@@ -516,7 +521,12 @@ pub fn tick(world: World<'_>, _time: u64, events: &[ContentEvent]) {
                 positions.remove(&event.position);
             }
         }
-        positions.iter().copied().collect::<Vec<_>>()
+        let list = positions.iter().copied().collect::<Vec<_>>();
+        HAS_NUCLEI.store(
+            index.values().any(|s| !s.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        list
     };
     for pos in positions {
         let _mutation = MUTATIONS.lock().unwrap_or_else(PoisonError::into_inner);

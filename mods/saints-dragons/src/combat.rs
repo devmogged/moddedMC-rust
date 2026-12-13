@@ -266,22 +266,28 @@ impl Combat {
 }
 
 static COMBAT: Mutex<Option<HashMap<i32, Combat>>> = Mutex::new(None);
+static HAS_COMBAT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn with_combat<T>(mob: Entity<'_>, f: impl FnOnce(&mut Combat) -> T) -> T {
     let mut all = COMBAT.lock().unwrap_or_else(PoisonError::into_inner);
     let combat = all.get_or_insert_default().entry(mob.id()).or_default();
+    HAS_COMBAT.store(true, std::sync::atomic::Ordering::Relaxed);
     combat.seen = moddedmc_api::tick_count();
     f(combat)
 }
 
 pub fn sweep(now: u64) {
     if now.is_multiple_of(crate::ai::SWEEP_INTERVAL)
+        && HAS_COMBAT.load(std::sync::atomic::Ordering::Relaxed)
         && let Some(all) = COMBAT
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .as_mut()
     {
         all.retain(|_, combat| now.saturating_sub(combat.seen) < crate::ai::STATE_LEASE);
+        if all.is_empty() {
+            HAS_COMBAT.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }
 
@@ -1118,6 +1124,9 @@ fn controlling_rider(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
 
 /// Run furnace mutations at the serial content tick boundary, never on an AI island.
 pub fn heat_tick(world: World<'_>) {
+    if !HAS_COMBAT.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(entities) = ENTITIES.get() else {
         return;
     };

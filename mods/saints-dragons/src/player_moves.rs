@@ -69,6 +69,7 @@ impl Movement {
 
 static MOVEMENT: LazyLock<Mutex<HashMap<i32, Movement>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_MOVEMENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn state(states: &mut HashMap<i32, Movement>, id: i32, now: u64) -> &mut Movement {
     let state = states.entry(id).or_default();
@@ -233,11 +234,15 @@ pub fn tick(world: World<'_>, now: u64) {
             let armor_ids = armor.each_ref().map(String::as_str);
             let dragonlord = crate::armor::full_set(armor_ids, &crate::armor::DRAGONLORD);
             let tempest = crate::armor::full_set(armor_ids, &crate::armor::BLOOD_TEMPEST);
+            if !dragonlord && !tempest && !HAS_MOVEMENT.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
             let input = mobs.player_input(player).unwrap_or(0);
             let mut states = MOVEMENT.lock().unwrap_or_else(|e| e.into_inner());
             if !dragonlord && !tempest && !states.contains_key(&id) {
                 return;
             }
+            HAS_MOVEMENT.store(true, std::sync::atomic::Ordering::Relaxed);
             if !dragonlord
                 && !tempest
                 && states
@@ -301,11 +306,12 @@ pub fn tick(world: World<'_>, now: u64) {
             }
         });
     }
-    if now.is_multiple_of(20) {
-        MOVEMENT
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .retain(|_, s| now.saturating_sub(s.last_seen) <= 1);
+    if now.is_multiple_of(20) && HAS_MOVEMENT.load(std::sync::atomic::Ordering::Relaxed) {
+        let mut states = MOVEMENT.lock().unwrap_or_else(|e| e.into_inner());
+        states.retain(|_, s| now.saturating_sub(s.last_seen) <= 1);
+        if states.is_empty() {
+            HAS_MOVEMENT.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }
 
@@ -327,6 +333,7 @@ pub fn action(world: World<'_>, player: Entity<'_>, id: &str) {
     }
     let now = tick_count();
     let mut states = MOVEMENT.lock().unwrap_or_else(|e| e.into_inner());
+    HAS_MOVEMENT.store(true, std::sync::atomic::Ordering::Relaxed);
     let s = state(&mut states, player.id(), now);
     let armor_ids = armor.each_ref().map(String::as_str);
     if id == "saintsdragons:dragonlord_jump"

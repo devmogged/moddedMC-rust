@@ -73,6 +73,7 @@ struct Visual {
 
 static VISUALS: LazyLock<Mutex<HashMap<(&'static str, i32), Visual>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_VISUALS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn visual_stack(arrow: i32, impacted: bool) -> Vec<u8> {
     vfx::stack(
@@ -128,25 +129,30 @@ fn tick(world: World<'_>, arrow: Entity<'_>, impacted: bool) {
                 last_seen: now,
             },
         );
+        HAS_VISUALS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
 pub fn sweep(world: World<'_>) {
+    if !HAS_VISUALS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(displays), Some(dimension)) = (DISPLAYS.get(), world.dimension_id()) else {
         return;
     };
     let now = display_tick(world);
-    VISUALS
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .retain(|(dim, _), visual| {
-            if *dim == dimension && now.saturating_sub(visual.last_seen) > 2 {
-                displays.remove(world, visual.display);
-                false
-            } else {
-                true
-            }
-        });
+    let mut visuals = VISUALS.lock().unwrap_or_else(|err| err.into_inner());
+    visuals.retain(|(dim, _), visual| {
+        if *dim == dimension && now.saturating_sub(visual.last_seen) > 2 {
+            displays.remove(world, visual.display);
+            false
+        } else {
+            true
+        }
+    });
+    if visuals.is_empty() {
+        HAS_VISUALS.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 fn after_hurt(_item: &str, target: Entity<'_>) {
