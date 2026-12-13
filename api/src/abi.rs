@@ -9552,6 +9552,53 @@ pub struct WorldgenBiomesV1 {
         unsafe extern "C" fn(*mut std::ffi::c_void, Pos, *mut WorldgenClimate) -> bool,
 }
 
+/// Registry-backed environment samples available on generation threads.
+pub const WORLDGEN_ENVIRONMENT: &str = "moddedmc:worldgen_environment";
+
+/// Raw biome settings before temperature modifiers and altitude adjustments.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BiomeWeather {
+    pub temperature: f32,
+    pub downfall: f32,
+    pub has_precipitation: bool,
+}
+
+/// Read biome settings and sample plants on exclusive host-owned random streams.
+#[repr(C)]
+pub struct WorldgenEnvironmentV1 {
+    pub size: usize,
+    /// Does not write on failure.
+    pub weather: unsafe extern "C" fn(Str, *mut BiomeWeather) -> bool,
+    /// Java BlockState.isSolid, false for invalid states.
+    pub is_solid: unsafe extern "C" fn(u32) -> bool,
+    /// Each successful construction transfers one exclusive host handle.
+    pub legacy_random: unsafe extern "C" fn(u64) -> *mut c_void,
+    pub region_random: unsafe extern "C" fn(u64, i32, i32) -> *mut c_void,
+    pub next_int: unsafe extern "C" fn(*mut c_void, i32) -> i32,
+    pub next_float: unsafe extern "C" fn(*mut c_void) -> f32,
+    /// Draw from a biome's bone meal provider, or return UNLOADED_STATE.
+    pub bonemeal_plant: unsafe extern "C" fn(*mut c_void, Str, Pos) -> u32,
+    pub release_random: unsafe extern "C" fn(*mut c_void),
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(WorldgenEnvironmentV1, weather) == word);
+    assert!(std::mem::offset_of!(WorldgenEnvironmentV1, is_solid) == 2 * word);
+    assert!(std::mem::offset_of!(WorldgenEnvironmentV1, legacy_random) == 3 * word);
+    assert!(std::mem::offset_of!(WorldgenEnvironmentV1, region_random) == 4 * word);
+    assert!(std::mem::offset_of!(WorldgenEnvironmentV1, next_int) == 5 * word);
+    assert!(std::mem::offset_of!(WorldgenEnvironmentV1, next_float) == 6 * word);
+    assert!(std::mem::offset_of!(WorldgenEnvironmentV1, bonemeal_plant) == 7 * word);
+    assert!(std::mem::offset_of!(WorldgenEnvironmentV1, release_random) == 8 * word);
+    assert!(std::mem::size_of::<WorldgenEnvironmentV1>() == 9 * word);
+    assert!(std::mem::offset_of!(BiomeWeather, temperature) == 0);
+    assert!(std::mem::offset_of!(BiomeWeather, downfall) == 4);
+    assert!(std::mem::offset_of!(BiomeWeather, has_precipitation) == 8);
+    assert!(std::mem::size_of::<BiomeWeather>() == 12);
+};
+
 /// Immutable noise and terrain queries for drop-in world generators.
 pub const WORLDGEN_SAMPLING: &str = "moddedmc:worldgen_sampling";
 

@@ -101,6 +101,7 @@ mod world_points;
 mod worldgen_biomes;
 mod worldgen_block_entities;
 mod worldgen_configured_features;
+mod worldgen_environment;
 mod worldgen_features;
 mod worldgen_groups;
 mod worldgen_lookup;
