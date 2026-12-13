@@ -59,6 +59,7 @@ await 3 following block data: \[B;\s*\]$
 cmd data merge block 1027 101 1025 {EasyVillagersUtility:{Progress:4790L}}
 await 3 Modified block data
 await-cmd 45 1027, 101, 1025 has the following block data: \[B; 10b && data get block 1027 101 1025 EasyVillagersUtility.Output[0]
+bot hotbar 7
 bot use 1027 101 1025
 wait 1
 cmd clear alice minecraft:iron_ingot 0
@@ -80,6 +81,7 @@ cmd data get block 1027 100 1025 Items[0].id
 await 3 following block data: "minecraft:poppy"$
 cmd setblock 1027 99 1025 minecraft:redstone_block
 await-cmd 5 ^Test passed$ && execute if block 1027 100 1025 minecraft:hopper[enabled=false]
+bot hotbar 6
 bot use 1027 101 1025
 wait 1
 cmd clear alice minecraft:poppy 0

@@ -78,8 +78,12 @@ await 3 following entity data: 93$
 cmd item replace entity alice hotbar.0 with minecraft:clock
 bot use 1026 101 1025
 wait 1
-cmd data get block 1026 101 1025 EasyVillagersUtility.Selected
-await 3 following block data: 0
+# The first trade raised the librarian to level 4, adding two offers.
+await-cmd 5 following block data: 2$ && data get block 1026 101 1025 EasyVillagersUtility.Selected
+bot use 1026 101 1025
+await-cmd 5 following block data: 3$ && data get block 1026 101 1025 EasyVillagersUtility.Selected
+bot use 1026 101 1025
+await-cmd 5 following block data: 0$ && data get block 1026 101 1025 EasyVillagersUtility.Selected
 cmd item replace entity alice hotbar.0 with minecraft:emerald 4
 bot use 1026 101 1025
 wait 1

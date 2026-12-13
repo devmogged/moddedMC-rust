@@ -43,10 +43,10 @@ wait 3
 # The exhausted offer retains one emerald, four uses and 120 XP.
 cmd data get block 1026 101 1025 EasyVillagers.Input[0]
 await 5 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 1b
+# The console folds long byte arrays. Verify uses and XP on this exact
+# resident after recovery below, independent of field order in its NBT.
 cmd data get block 1026 101 1025 EasyVillagers.Villager
-await 5 3b, 0b, 4b, 117b, 115b, 101b, 115b, 0b, 0b, 0b, 4b
-cmd data get block 1026 101 1025 EasyVillagers.Villager
-await 5 3b, 0b, 2b, 88b, 112b, 0b, 0b, 0b, 120b
+await 5 following block data: \[B; 10b
 # Give the receiving hopper one unit of capacity, then request player
 # extraction without waiting for hopper completion. Either ordering is valid.
 cmd setblock 1026 99 1025 minecraft:redstone_block
@@ -146,9 +146,9 @@ await-cmd 12 ^Test passed$ && execute unless data block 1026 102 1025 Items[0]
 cmd data get block 1026 101 1025 EasyVillagers.Input[0]
 await 3 3b, 0b, 5b, 99b, 111b, 117b, 110b, 116b, 0b, 0b, 0b, 3b
 cmd data get block 1026 101 1025 EasyVillagers.Villager
-await 3 following block data: \[B;\]$
+await 3 following block data: \[B;\s*\]$
 cmd data get block 1026 101 1025 EasyVillagers.Output
-await 3 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+await 3 \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$
 cmd data get block 1026 101 1025 EasyVillagers.Trade
 await 3 following block data: 0$
 cmd data get block 1026 101 1025 EasyVillagers.NextRestock
@@ -162,7 +162,7 @@ await 3 Found 3 matching item
 cmd data get entity alice Inventory[{id:"minecraft:diamond"}].components."minecraft:custom_data".Marker
 await 3 following entity data: 91$
 cmd data get block 1026 101 1025 EasyVillagers.Input
-await 3 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+await 3 \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$
 cmd clear alice easy_villagers:villager 0
 await 3 No items were found
 # Fill every input slot through ordinary player deposits, leaving just one
@@ -219,19 +219,37 @@ cmd clear alice minecraft:diamond 0
 await 3 Found 2 matching item
 cmd data get entity alice Inventory[{id:"minecraft:diamond"}].components."minecraft:custom_data".Marker
 await 3 following entity data: 95$
+# A sneak withdrawal places the stack directly in the selected hand.
+# Count each stack and verify its marker before freeing that hand again.
 cmd clear alice minecraft:diamond
 bot input sneak
 bot use 1026 101 1025
-wait 1
-bot use 1026 101 1025
-wait 1
+bot input none
+await-cmd 5 following entity data: 64$ && data get entity alice Inventory[{Slot:8b}].count
+cmd data get entity alice Inventory[{Slot:8b}].components."minecraft:custom_data".Marker
+await 3 following entity data: 94$
+cmd clear alice minecraft:diamond 0
+await 3 Found 64 matching item
+cmd clear alice minecraft:diamond
+bot input sneak
 bot use 1026 101 1025
 bot input none
-wait 1
+await-cmd 5 following entity data: 64$ && data get entity alice Inventory[{Slot:8b}].count
+cmd data get entity alice Inventory[{Slot:8b}].components."minecraft:custom_data".Marker
+await 3 following entity data: 94$
 cmd clear alice minecraft:diamond 0
-await 3 Found 192 matching item
+await 3 Found 64 matching item
+cmd clear alice minecraft:diamond
+bot input sneak
+bot use 1026 101 1025
+bot input none
+await-cmd 5 following entity data: 64$ && data get entity alice Inventory[{Slot:8b}].count
+cmd data get entity alice Inventory[{Slot:8b}].components."minecraft:custom_data".Marker
+await 3 following entity data: 94$
+cmd clear alice minecraft:diamond 0
+await 3 Found 64 matching item
 cmd data get block 1026 101 1025 EasyVillagers.Input
-await 3 \[\[B;\], \[B;\], \[B;\], \[B;\]\]$
+await 3 \[\[B;\s*\], \[B;\s*\], \[B;\s*\], \[B;\s*\]\]$
 bot quit
 reject (?i)panic|panicked|failed to refund|failed to drop utility station contents|\[bot\] error:
 stop

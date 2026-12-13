@@ -1,0 +1,101 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "minecraft:block/iron_block",
+    "metal": "minecraft:block/iron_block",
+    "glass": {
+      "sprite": "minecraft:block/glass",
+      "force_translucent": true
+    }
+  },
+  "elements": [
+    {"from": [0, 0, 0], "to": [16, 1, 8], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#front"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [0, 0, 8], "to": [16, 1, 16], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#back"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [0, 1, 0], "to": [1, 15, 1], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#metal"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [0, 1, 15], "to": [1, 15, 16], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#metal"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [0, 15, 0], "to": [1, 16, 16], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#metal"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [15, 1, 0], "to": [16, 15, 1], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#metal"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [15, 1, 15], "to": [16, 15, 16], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#metal"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [15, 15, 0], "to": [16, 16, 16], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#metal"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [1, 15, 0], "to": [15, 16, 1], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#metal"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [1, 15, 15], "to": [15, 16, 16], "faces": {
+      "down": {"texture": "#metal"},
+      "up": {"texture": "#metal"},
+      "north": {"texture": "#metal"},
+      "south": {"texture": "#metal"},
+      "west": {"texture": "#metal"},
+      "east": {"texture": "#metal"}
+    }},
+    {"from": [0, 1, 0], "to": [16, 16, 16], "faces": {
+      "up": {"texture": "#glass"},
+      "north": {"texture": "#glass"},
+      "south": {"texture": "#glass"},
+      "west": {"texture": "#glass"},
+      "east": {"texture": "#glass"}
+    }}
+  ]
+}

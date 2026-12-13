@@ -1,14 +1,12 @@
 //! Survival utility stations from Easy Villagers 1.1.49+26.4.
 //!
-//! The vanilla barrel carrier only exposes stock-client interactions. All
-//! inventories, captured villagers and progress live in the same persisted
+//! Inventories, captured villagers and progress live in the same persisted
 //! block-entity record, and each actor uses an incarnation-aware CAS update.
-//! Rendering and bespoke Java GUIs need separate client capabilities.
 
 use std::{
     collections::{HashMap, HashSet},
     sync::{
-        Mutex, OnceLock,
+        OnceLock,
         atomic::{AtomicU64, Ordering},
     },
     time::{SystemTime, UNIX_EPOCH},
@@ -17,7 +15,7 @@ use std::{
 use fastnbt::{ByteArray, IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, BlockMaterial, Content, ContentEvent, EntitySnapshot, State, World},
+    content::{self, Content, EntitySnapshot, World},
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{
         self, Access, Action, Control, ManagedChange, ManagedSlots, MenuKind, Validity,
@@ -192,18 +190,21 @@ pub enum Kind {
 pub const BREEDER: &str = "easy_villagers:breeder";
 pub const INCUBATOR: &str = "easy_villagers:incubator";
 pub const CONVERTER: &str = "easy_villagers:converter";
+pub const TRADER: &str = "easy_villagers:trader";
+pub const FARMER: &str = "easy_villagers:farmer";
+pub const IRON_FARM: &str = "easy_villagers:iron_farm";
 pub const BLOCKS: [&str; 7] = [
-    "easy_villagers:trader",
+    TRADER,
     BREEDER,
     INCUBATOR,
     CONVERTER,
-    "easy_villagers:farmer",
-    "easy_villagers:iron_farm",
+    FARMER,
+    IRON_FARM,
     "easy_villagers:inventory_viewer",
 ];
 
 impl Kind {
-    fn ticks_after_simulation(self) -> bool {
+    fn ticks_individually(self) -> bool {
         matches!(self, Self::Breeder | Self::Incubator | Self::Converter)
     }
 
@@ -244,11 +245,7 @@ impl Kind {
     }
 }
 
-pub(crate) fn has_presentation(state: u32) -> bool {
-    from_state(state).is_some()
-}
-
-pub(crate) fn presentation(state: u32, saved: &[u8]) -> Option<String> {
+pub(crate) fn presentation(state: u32, facing: u8, saved: &[u8]) -> Option<String> {
     let kind = from_state(state)?;
     let machine = Machine::read(kind, saved)?;
     let model = match kind {
@@ -260,6 +257,7 @@ pub(crate) fn presentation(state: u32, saved: &[u8]) -> Option<String> {
     let zombified =
         kind == Kind::Converter && (60..120 + settings.converting_time).contains(&machine.progress);
     let mut visual = crate::presentation_json(
+        facing,
         model,
         machine.villagers.iter().flatten().map(Vec::as_slice),
         (kind == Kind::Farmer).then_some(machine.crop_age),
@@ -278,43 +276,13 @@ pub(crate) fn presentation(state: u32, saved: &[u8]) -> Option<String> {
 }
 
 fn from_state(state: u32) -> Option<Kind> {
-    let content = RUNTIME.get()?.content;
-    Kind::all()
-        .into_iter()
-        .find(|kind| content.state(kind.id()) == Some(state))
+    let id = crate::blocks::lookup(state)?.id;
+    Kind::all().into_iter().find(|kind| kind.id() == id)
 }
 
 pub fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in Kind::all() {
-        content.add_block(
-            reg,
-            &Block {
-                id: kind.id(),
-                display_name: kind.title(),
-                entity: kind.id(),
-                item_model: "minecraft:block/barrel",
-                states: &[State {
-                    properties: "",
-                    physical: "minecraft:barrel",
-                    model: "minecraft:block/barrel",
-                    rotating_model: "",
-                    x: 0,
-                    y: 0,
-                    orientation: [0.0, 0.0, 0.0, 1.0],
-                    shape: &[],
-                }],
-            },
-            None,
-        )?;
-        content.set_block_material(
-            reg,
-            kind.id(),
-            &BlockMaterial {
-                template: "minecraft:barrel",
-                hardness: Some(2.5),
-                map_color: None,
-            },
-        )?;
+        crate::blocks::register(content, reg, kind.id(), kind.title())?;
     }
     Ok(())
 }
@@ -1630,7 +1598,7 @@ fn newborn(parent: &[u8], pos: Pos, tick: i64, biome: Option<&str>) -> Option<Ve
         _ => "minecraft:plains".into(),
     };
     let variant = biome.map_or(original_variant, |biome| villager_type(biome).to_string());
-    fresh_villager(variant, -24000, random_seed(pos, tick))
+    fresh_villager(variant, capsule::BABY_AGE, random_seed(pos, tick))
 }
 
 pub(crate) fn fresh_villager(variant: String, age: i32, seed: u64) -> Option<Vec<u8>> {
@@ -2167,7 +2135,7 @@ impl Machine {
         {
             return false;
         }
-        let elapsed = if self.kind.ticks_after_simulation() {
+        let elapsed = if self.kind.ticks_individually() {
             // Residents only accrue ticks they spend in the active station.
             i64::from(self.last_tick != now)
         } else if self.last_tick > 0 && self.last_tick <= now {
@@ -2605,142 +2573,83 @@ fn add_cure_reputation(villager: &[u8], owner: [u8; 16]) -> Option<Vec<u8>> {
     Some(updated)
 }
 
-type Sites = HashMap<String, HashMap<Pos, Kind>>;
-static LOADED: OnceLock<Mutex<Sites>> = OnceLock::new();
-static HAS_SITES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-fn queue() -> &'static Mutex<Sites> {
-    LOADED.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
 fn breeding_boundary(now: i64, period: i64) -> bool {
     now >= 0 && now.rem_euclid(period) == 0
 }
 
-pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
-    if events.is_empty() && !HAS_SITES.load(std::sync::atomic::Ordering::Relaxed) {
+// The host owns the active block entities across unloads, moves and reloads.
+// Reject idle ticks before asking for a copy of the station's inventory.
+pub fn tick_due(id: &str, now: i64) -> bool {
+    !matches!(id, TRADER | FARMER | IRON_FARM) || breeding_boundary(now, INTERVAL as i64)
+}
+
+fn tick_interval(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot, kind: Kind) {
+    let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
         return;
+    };
+    let previous_progress = machine.progress;
+    let previous_crop = machine.crop_age;
+    let previous_slots = (machine.input.clone(), machine.output.clone());
+    let occupied = machine.villagers.iter().any(Option::is_some);
+    if occupied {
+        crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::AMBIENT);
+        if kind == Kind::IronFarm {
+            crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::ZOMBIE);
+        }
     }
-    let Some(dimension) = world.dimension_id() else {
+    let Some(runtime) = RUNTIME.get() else {
         return;
     };
-    let now = world.game_time().unwrap_or(-1);
-    let sites = {
-        let Ok(mut guard) = queue().lock() else {
-            return;
-        };
-        let sites = if let Some(existing) = guard.get_mut(dimension) {
-            existing
-        } else if events.is_empty() {
-            return;
+    let harvest = WorldHarvest { world, runtime };
+    let initialized = kind == Kind::Trader
+        && machine.villagers[0]
+            .as_mut()
+            .is_some_and(|villager| crate::trading::ensure_native_offers(world, pos, villager));
+    if (machine.tick(pos, now, None, &harvest, |_| false) || initialized)
+        && let Some(saved) = machine.write(pos)
+        && if machine.input != previous_slots.0 || machine.output != previous_slots.1 {
+            save_station_projection(world, pos, snapshot, &machine, &saved)
         } else {
-            guard.entry(dimension.into()).or_default()
-        };
-        for event in events {
-            if event.reason == content::UNLOADED || event.reason == content::MOVED_STATE_CHANGED {
-                sites.remove(&event.position);
-            } else if let Some(kind) = from_state(event.state)
-                && !kind.ticks_after_simulation()
-            {
-                sites.insert(event.position, kind);
-            } else {
-                sites.remove(&event.position);
-            }
+            world.compare_entity(pos, snapshot, &saved)
         }
-        let list = if sites.is_empty() || !breeding_boundary(now, INTERVAL as i64) {
-            Vec::new()
+    {
+        if occupied || previous_crop != machine.crop_age {
+            crate::publish_station(world, pos, snapshot.state);
         } else {
-            sites
-                .iter()
-                .map(|(pos, kind)| (*pos, *kind))
-                .collect::<Vec<_>>()
-        };
-        HAS_SITES.store(
-            guard.values().any(|s| !s.is_empty()),
-            std::sync::atomic::Ordering::Relaxed,
-        );
-        if list.is_empty() {
-            return;
+            banks::refresh(world, pos, snapshot.state, snapshot.incarnation);
         }
-        list
-    };
-    for (pos, kind) in sites {
-        let Some(snapshot) = world.entity_snapshot(pos) else {
-            continue;
-        };
-        if from_state(snapshot.state) != Some(kind) {
-            if let Ok(mut guard) = queue().lock()
-                && let Some(sites) = guard.get_mut(dimension)
-            {
-                sites.remove(&pos);
+        match kind {
+            Kind::Farmer if previous_crop > machine.crop_age => {
+                crate::sound::play(world, pos, crate::sound::FARMER);
             }
-            continue;
-        }
-        let Some(mut machine) = Machine::read(kind, &snapshot.nbt) else {
-            continue;
-        };
-        let previous_progress = machine.progress;
-        let previous_crop = machine.crop_age;
-        let previous_slots = (machine.input.clone(), machine.output.clone());
-        let occupied = machine.villagers.iter().any(Option::is_some);
-        if occupied {
-            crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::AMBIENT);
-            if kind == Kind::IronFarm {
-                crate::sound::ambient(world, pos, now, INTERVAL, crate::sound::ZOMBIE);
-            }
-        }
-        let Some(runtime) = RUNTIME.get() else {
-            continue;
-        };
-        let harvest = WorldHarvest { world, runtime };
-        let initialized = kind == Kind::Trader
-            && machine.villagers[0]
-                .as_mut()
-                .is_some_and(|villager| crate::trading::ensure_native_offers(world, pos, villager));
-        if (machine.tick(pos, now, None, &harvest, |_| false) || initialized)
-            && let Some(saved) = machine.write(pos)
-            && if kind != Kind::InventoryViewer
-                && (machine.input != previous_slots.0 || machine.output != previous_slots.1)
-            {
-                save_station_projection(world, pos, &snapshot, &machine, &saved)
-            } else {
-                world.compare_entity(pos, &snapshot, &saved)
-            }
-        {
-            if occupied || previous_crop != machine.crop_age {
-                crate::publish_station(world, pos, snapshot.state);
-            } else {
-                banks::refresh(world, pos, snapshot.state, snapshot.incarnation);
-            }
-            match kind {
-                Kind::Farmer if previous_crop > machine.crop_age => {
-                    crate::sound::play(world, pos, crate::sound::FARMER);
+            Kind::Trader if machine.progress != previous_progress => {
+                if let Some(workstation) = machine.workstation.as_deref() {
+                    crate::sound::work(world, pos, workstation);
                 }
-                Kind::Trader if machine.progress != previous_progress => {
-                    if let Some(workstation) = machine.workstation.as_deref() {
-                        crate::sound::work(world, pos, workstation);
-                    }
-                }
-                Kind::IronFarm if occupied => {
-                    let duration = crate::config::get().iron_farm_spawn_time;
-                    let after = if machine.progress < previous_progress {
-                        duration
-                    } else {
-                        machine.progress
-                    };
-                    for cue in crate::sound::iron_cues(previous_progress, after, duration) {
-                        crate::sound::play(world, pos, cue);
-                    }
-                }
-                _ => {}
             }
+            Kind::IronFarm if occupied => {
+                let duration = crate::config::get().iron_farm_spawn_time;
+                let after = if machine.progress < previous_progress {
+                    duration
+                } else {
+                    machine.progress
+                };
+                for cue in crate::sound::iron_cues(previous_progress, after, duration) {
+                    crate::sound::play(world, pos, cue);
+                }
+            }
+            _ => {}
         }
     }
 }
 
 pub fn tick_active(world: World<'_>, now: i64, pos: Pos, snapshot: &EntitySnapshot) {
-    let Some(kind) = from_state(snapshot.state).filter(|kind| kind.ticks_after_simulation()) else {
+    let Some(kind) = from_state(snapshot.state) else {
         return;
     };
+    if !kind.ticks_individually() {
+        return tick_interval(world, now, pos, snapshot, kind);
+    }
     let Some(runtime) = RUNTIME.get() else {
         return;
     };

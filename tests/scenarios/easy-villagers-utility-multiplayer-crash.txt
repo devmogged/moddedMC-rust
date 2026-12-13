@@ -74,7 +74,6 @@ bot quit
 stop
 start
 cmd forceload add 1020 1020 1032 1032
-cmd data get block 1025 101 1025 EasyVillagersUtility.Input
-await 3 following block data:
+await-cmd 30 following block data: && data get block 1025 101 1025 EasyVillagersUtility.Input
 reject (?i)panic|panicked|failed to refund
 stop

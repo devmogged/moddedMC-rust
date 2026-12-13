@@ -1,0 +1,7 @@
+{
+  "parent": "easy_villagers:block/station",
+  "textures": {
+    "front": "minecraft:block/lava_still",
+    "back": "minecraft:block/stone"
+  }
+}

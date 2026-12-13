@@ -70,7 +70,7 @@ enum StationKind {
 
 impl StationKind {
     fn read(state: u32) -> Option<Self> {
-        if RUNTIME.get()?.content.state(station::BLOCK) == Some(state) {
+        if crate::blocks::is_auto(state) {
             return Some(Self::AutoTrader);
         }
         match from_state(state)? {
@@ -238,23 +238,17 @@ fn unpack(value: u64) -> Pos {
 }
 
 pub(super) fn select_offer(event: Action<'_>) {
-    let Some(runtime) = RUNTIME.get() else {
-        return;
-    };
-    let Some(state) = runtime.content.state(station::BLOCK) else {
-        return;
-    };
     // The exact loaded incarnation identifies which coordinate encodes this button.
     let Some((position, snapshot, forward)) = [(event.tag, true), (!event.tag, false)]
         .into_iter()
         .find_map(|(tag, forward)| {
             let position = unpack(tag);
-            let snapshot = View {
-                position,
-                state,
-                incarnation: event.inventory / 4,
+            let snapshot = event.world.entity_snapshot(position)?;
+            if !crate::blocks::is_auto(snapshot.state)
+                || snapshot.incarnation != event.inventory / 4
+            {
+                return None;
             }
-            .snapshot(event.world)?;
             reachable(&event.player, position).then_some((position, snapshot, forward))
         })
     else {
@@ -267,7 +261,7 @@ pub(super) fn select_offer(event: Action<'_>) {
         && let Some(saved) = station.write(position)
         && event.world.compare_entity(position, &snapshot, &saved)
     {
-        refresh(event.world, position, state, snapshot.incarnation);
+        refresh(event.world, position, snapshot.state, snapshot.incarnation);
     }
 }
 

@@ -12,6 +12,7 @@ use fastnbt::{ByteArray, Value};
 
 pub const ITEM: &str = "easy_villagers:villager";
 pub const VILLAGER: &str = "minecraft:villager";
+pub const BABY_AGE: i32 = -24_000;
 const COMPONENT: &str = "minecraft:custom_data";
 const KEY: &str = "easy_villagers";
 const VERSION: i32 = 2;
@@ -199,15 +200,16 @@ pub fn decode_item(item: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 fn villager_data(components: &Compound) -> Result<(Vec<u8>, bool), Error> {
-    let record = components
-        .get(COMPONENT)
-        .map(compound)
-        .transpose()?
-        .and_then(|custom| custom.get(KEY));
-    let Some(record) = record else {
-        // VillagerData.getOrCreate initializes a plain Creative stack. Never
-        // replace an existing, unreadable capture with a different villager.
-        let fresh = crate::utility::fresh_villager("minecraft:plains".into(), 0, 0)
+    let custom = components.get(COMPONENT).map(compound).transpose()?;
+    let Some(record) = custom.and_then(|data| data.get(KEY)) else {
+        // Creative stacks are templates. Every use gets its own UUID, and an
+        // unreadable capture must never be replaced with a fresh villager.
+        let age = match custom.and_then(|data| data.get("easy_villagers_baby")) {
+            Some(Value::Byte(1)) => BABY_AGE,
+            None => 0,
+            _ => return Err(Error::Corrupt),
+        };
+        let fresh = crate::utility::fresh_villager("minecraft:plains".into(), age, 0)
             .ok_or(Error::Corrupt)?;
         return Ok((fresh, false));
     };

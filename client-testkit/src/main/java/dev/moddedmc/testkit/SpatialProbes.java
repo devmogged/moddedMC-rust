@@ -3,8 +3,12 @@ package dev.moddedmc.testkit;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.zombie.ZombieVillager;
+import net.minecraft.world.entity.npc.villager.VillagerDataHolder;
 import net.minecraft.world.phys.*;
 import java.util.List;
 import java.util.Locale;
@@ -28,6 +32,18 @@ public final class SpatialProbes {
             "max", List.of(b.maxX, b.maxY, b.maxZ));
     }
 
+    // Client-only displays have transient IDs that cannot be addressed by server commands.
+    static Entity uniqueEntityInCell(Minecraft mc, BlockPos pos, String type) {
+        Entity found = null;
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (entity.isRemoved() || !entity.blockPosition().equals(pos)
+                    || !type.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString())) continue;
+            if (found != null) return null;
+            found = entity;
+        }
+        return found;
+    }
+
     static JsonObject bounds(Minecraft mc, Entity entity) {
         AABB b = entity.getBoundingBox();
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(!mc.level.tickRateManager().isEntityFrozen(entity));
@@ -41,13 +57,24 @@ public final class SpatialProbes {
         } catch (ReflectiveOperationException ignored) {
             // The same testkit also runs on stock/reference clients.
         }
-        return Wire.object("entity", entity.getUUID().toString(), "runtime_id", entity.getId(),
+        var result = Wire.object("entity", entity.getUUID().toString(), "runtime_id", entity.getId(),
             "carrier_type", carrier, "logical_type", logical,
             "pos", vector(entity.position()), "bounds", box(b), "outline_bounds", box(outline),
             "width", b.getXsize(), "height", b.getYsize(), "depth", b.getZsize(),
             "eye_height", entity.getEyeHeight(), "pick_radius", entity.getPickRadius(),
             "pickable", entity.isPickable(), "debug_hitboxes",
             mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES));
+        if (entity instanceof LivingEntity living) {
+            result.addProperty("body_yaw", living.yBodyRot);
+            result.addProperty("head_yaw", living.getYHeadRot());
+            result.addProperty("scale", living.getScale());
+            result.addProperty("baby", living.isBaby());
+        }
+        if (entity instanceof VillagerDataHolder villager)
+            result.addProperty("profession_level", villager.getVillagerData().level());
+        if (entity instanceof ZombieVillager zombie)
+            result.addProperty("converting", zombie.isConverting());
+        return result;
     }
 
     static JsonObject target(Minecraft mc) {

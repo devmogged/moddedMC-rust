@@ -130,7 +130,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Breeder, farmer, iron farm, converter and auto trader blocks
 - [x] Integrated survival and replay checks
 - [x] Real-client capture, trading, station screens and celebration sounds
-- [ ] Resident animation comparison and Creative baby villager item
+- [x] [Resident poses and curing transitions](../tests/client/easy-villagers-converter.txt) and [Creative baby villager](../tests/client/easy-villagers-creative.txt)
 
 ## Epic Knights
 - [x] Equipment and dye recipes

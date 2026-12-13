@@ -1,0 +1,47 @@
+# The two Villager stacks must stay distinct on the Server Mods tab and after
+# the client sends the selected stack back through the Creative slot packet.
+seed 195
+area -6 145 -6 6 158 6
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:smooth_stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":25}
+client wait_chunks
+client-step 10 open_screen {"screen":"inventory"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"creative_tab":"moddedmc:server_mods"}
+client assert_result {"pointer":"/creative_tab/count","equals":10}
+client assert_result {"pointer":"/creative_tab/models/0","equals":"easy_villagers:villager"}
+client assert_result {"pointer":"/creative_tab/models/1","equals":"easy_villagers:villager"}
+client assert_result {"pointer":"/creative_tab/models/2","equals":"easy_villagers:trader"}
+client assert_result {"pointer":"/creative_tab/models/9","equals":"easy_villagers:inventory_viewer"}
+client screen_click {"dx":87,"dy":-58}
+client-step 4 wait_ticks {"ticks":4}
+client screen_click {"dx":-85,"dy":-80}
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"easy_villagers:villager"}
+client screenshot {"name":"creative-capsules"}
+client screen_click {"dx":-67,"dy":-43}
+client-step 5 screen_click {"dx":-85,"dy":52}
+client-step 5 wait_ticks {"ticks":5}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".easy_villagers_baby
+expect following entity data: 1b$
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,149.98,0.5]}
+client-step 4 use {"ticks":1}
+tick 2
+client wait_ticks {"ticks":10}
+cmd data get entity @e[type=minecraft:villager,limit=1] Age
+expect following entity data: -2[34]\d{3}$
+client screenshot {"name":"creative-baby"}
+client assert_no_render_errors
+client disconnect
+stop
