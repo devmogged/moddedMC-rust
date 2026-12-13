@@ -95,6 +95,7 @@ struct FireDamage {
 
 type Expiring = HashMap<usize, HashMap<[u8; 16], Removal>>;
 static EXPIRING: LazyLock<Mutex<Expiring>> = LazyLock::new(Mutex::default);
+static HAS_EXPIRING: AtomicBool = AtomicBool::new(false);
 static INVENTORY_REVISION: AtomicU64 = AtomicU64::new(0);
 type EmptyCache = HashMap<[u8; 16], (u64, bool)>;
 static EMPTY: LazyLock<Mutex<EmptyCache>> = LazyLock::new(Mutex::default);
@@ -900,6 +901,7 @@ impl Drop for Spill {
 }
 
 fn queue_removal(world: World<'_>, uuid: [u8; 16], removal: Removal) {
+    HAS_EXPIRING.store(true, Ordering::Relaxed);
     EXPIRING
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -970,10 +972,17 @@ impl FireDamage {
 }
 
 fn expire_queued(runtime: Runtime, world: World<'_>) {
-    let queued = EXPIRING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&world.id());
+    if !HAS_EXPIRING.load(Ordering::Relaxed) {
+        return;
+    }
+    let queued = {
+        let mut expiring = EXPIRING.lock().unwrap_or_else(PoisonError::into_inner);
+        let queued = expiring.remove(&world.id());
+        if expiring.is_empty() {
+            HAS_EXPIRING.store(false, Ordering::Relaxed);
+        }
+        queued
+    };
     let (Some(queued), Some(dimension)) = (queued, world.dimension_id()) else {
         return;
     };

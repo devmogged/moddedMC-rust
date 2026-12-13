@@ -565,12 +565,28 @@ fn execute_reserved_search(reserved: bool, transact: impl FnOnce() -> bool) -> b
     reserved && transact()
 }
 static RUNTIME: Mutex<Option<Runtime>> = Mutex::new(None);
+static HAS_TELEPORTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static HAS_RUNTIME_WORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn has_teleports() -> bool {
+    HAS_TELEPORTS.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 fn with_runtime<T>(f: impl FnOnce(&mut Runtime) -> T) -> T {
     let mut state = RUNTIME
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    f(state.get_or_insert_with(Runtime::default))
+    let rt = state.get_or_insert_with(Runtime::default);
+    let out = f(rt);
+    HAS_TELEPORTS.store(
+        !rt.teleports.is_empty(),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    HAS_RUNTIME_WORK.store(
+        !rt.jobs.is_empty() || !rt.menus.is_empty() || !rt.navigation.is_empty(),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    out
 }
 
 fn horizontal_distance(player: moddedmc_api::Position, target: Pos) -> i32 {
@@ -1220,6 +1236,9 @@ fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
     };
     hud::tick(host, world, dimension, time);
     teleport::tick(host, world, dimension);
+    if !HAS_RUNTIME_WORK.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     // Cap total work per world tick, not per player; rotate pending jobs for fairness.
     let jobs = with_runtime(|rt| {
         rt.menus.retain(|_, menu| menu.expires >= time);

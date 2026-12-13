@@ -2607,6 +2607,7 @@ fn add_cure_reputation(villager: &[u8], owner: [u8; 16]) -> Option<Vec<u8>> {
 
 type Sites = HashMap<String, HashMap<Pos, Kind>>;
 static LOADED: OnceLock<Mutex<Sites>> = OnceLock::new();
+static HAS_SITES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn queue() -> &'static Mutex<Sites> {
     LOADED.get_or_init(|| Mutex::new(HashMap::new()))
 }
@@ -2616,6 +2617,9 @@ fn breeding_boundary(now: i64, period: i64) -> bool {
 }
 
 pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_SITES.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -2642,13 +2646,22 @@ pub fn on_tick(world: World<'_>, _tick: u64, events: &[ContentEvent]) {
                 sites.remove(&event.position);
             }
         }
-        if sites.is_empty() || !breeding_boundary(now, INTERVAL as i64) {
+        let list = if sites.is_empty() || !breeding_boundary(now, INTERVAL as i64) {
+            Vec::new()
+        } else {
+            sites
+                .iter()
+                .map(|(pos, kind)| (*pos, *kind))
+                .collect::<Vec<_>>()
+        };
+        HAS_SITES.store(
+            guard.values().any(|s| !s.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        if list.is_empty() {
             return;
         }
-        sites
-            .iter()
-            .map(|(pos, kind)| (*pos, *kind))
-            .collect::<Vec<_>>()
+        list
     };
     for (pos, kind) in sites {
         let Some(snapshot) = world.entity_snapshot(pos) else {

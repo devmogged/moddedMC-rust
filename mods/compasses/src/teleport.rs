@@ -107,6 +107,9 @@ pub(super) fn request(player: &Player<'_>, selection: Selection) {
 }
 
 pub(super) fn tick(host: &Host, world: World<'_>, dimension: &str) {
+    if !crate::has_teleports() {
+        return;
+    }
     let now = moddedmc_api::tick_count();
     let jobs = with_runtime(|rt| {
         rt.teleports
