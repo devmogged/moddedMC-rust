@@ -6,7 +6,7 @@
                     "DDD"
                 ],
     "key":  {
-                "D":  "minecraft:diamond_block",
+                "D":  "#c:storage_blocks/diamond",
                 "S":  "sophisticatedbackpacks:stack_upgrade_starter_tier_to_tier_2_conversion"
             },
     "result":  {

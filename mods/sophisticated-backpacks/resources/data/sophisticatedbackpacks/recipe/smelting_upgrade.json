@@ -8,8 +8,8 @@
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
                 "F":  "minecraft:furnace",
-                "I":  "minecraft:iron_ingot",
-                "R":  "minecraft:redstone"
+                "I":  "#c:ingots/iron",
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:smelting_upgrade",

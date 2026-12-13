@@ -8,8 +8,8 @@
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
                 "P":  "minecraft:sticky_piston",
-                "R":  "minecraft:redstone",
-                "S":  "minecraft:string"
+                "R":  "#c:dusts/redstone",
+                "S":  "#c:strings"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:pickup_upgrade",

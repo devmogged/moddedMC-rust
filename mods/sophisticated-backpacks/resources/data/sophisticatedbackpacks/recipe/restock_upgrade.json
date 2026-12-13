@@ -7,10 +7,10 @@
                 ],
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
-                "C":  "#c:chests",
-                "I":  "minecraft:iron_ingot",
+                "C":  "#c:chests/wooden",
+                "I":  "#c:ingots/iron",
                 "P":  "minecraft:sticky_piston",
-                "R":  "minecraft:redstone"
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:restock_upgrade",

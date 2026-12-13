@@ -9,7 +9,7 @@
                 "C":  "minecraft:experience_bottle",
                 "E":  "minecraft:ender_eye",
                 "P":  "sophisticatedbackpacks:advanced_pump_upgrade",
-                "R":  "minecraft:redstone"
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:xp_pump_upgrade",

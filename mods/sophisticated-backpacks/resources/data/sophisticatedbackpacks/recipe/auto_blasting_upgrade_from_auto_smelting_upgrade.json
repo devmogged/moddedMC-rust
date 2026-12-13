@@ -6,7 +6,7 @@
                     "TTT"
                 ],
     "key":  {
-                "I":  "minecraft:iron_ingot",
+                "I":  "#c:ingots/iron",
                 "S":  "sophisticatedbackpacks:auto_smelting_upgrade",
                 "T":  "minecraft:smooth_stone"
             },

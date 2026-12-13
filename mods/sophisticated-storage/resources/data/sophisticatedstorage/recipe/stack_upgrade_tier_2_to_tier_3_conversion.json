@@ -7,8 +7,8 @@
     "BGB"
   ],
   "key": {
-    "G": "minecraft:gold_ingot",
-    "B": "minecraft:gold_block",
+    "G": "#c:ingots/gold",
+    "B": "#c:storage_blocks/gold",
     "P": "#minecraft:planks"
   },
   "result": {

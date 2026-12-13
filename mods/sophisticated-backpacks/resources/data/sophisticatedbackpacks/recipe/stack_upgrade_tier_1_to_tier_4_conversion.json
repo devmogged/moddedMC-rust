@@ -6,7 +6,7 @@
                     "NNN"
                 ],
     "key":  {
-                "N":  "minecraft:netherite_block",
+                "N":  "#c:storage_blocks/netherite",
                 "S":  "sophisticatedbackpacks:stack_upgrade_tier_1_to_tier_3_conversion"
             },
     "result":  {

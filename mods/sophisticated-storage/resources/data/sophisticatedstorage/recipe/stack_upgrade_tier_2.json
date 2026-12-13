@@ -7,8 +7,8 @@
     "BMB"
   ],
   "key": {
-    "M": "minecraft:iron_ingot",
-    "B": "minecraft:iron_block",
+    "M": "#c:ingots/iron",
+    "B": "#c:storage_blocks/iron",
     "S": "sophisticatedstorage:stack_upgrade_tier_1"
   },
   "result": {

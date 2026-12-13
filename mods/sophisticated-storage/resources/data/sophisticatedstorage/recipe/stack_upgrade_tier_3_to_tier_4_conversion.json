@@ -7,8 +7,8 @@
     "BDB"
   ],
   "key": {
-    "D": "minecraft:diamond",
-    "B": "minecraft:diamond_block",
+    "D": "#c:gems/diamond",
+    "B": "#c:storage_blocks/diamond",
     "P": "#minecraft:planks"
   },
   "result": {

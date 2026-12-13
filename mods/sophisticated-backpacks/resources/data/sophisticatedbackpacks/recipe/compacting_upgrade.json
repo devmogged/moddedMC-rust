@@ -7,9 +7,9 @@
                 ],
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
-                "I":  "minecraft:iron_ingot",
+                "I":  "#c:ingots/iron",
                 "P":  "minecraft:piston",
-                "R":  "minecraft:redstone"
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:compacting_upgrade",

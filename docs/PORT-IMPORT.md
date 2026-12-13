@@ -114,6 +114,17 @@ For a reviewed selection, `--extend-tags` preserves extra local entries. Inspect
 
 Tags may include a string `__comment`. An additive update preserves the local comment. Tag members and all other data still require unambiguous JSON keys.
 
+## Restore ingredient choices in existing recipes
+
+```sh
+python scripts/port_ingredients.py cache/demo.jar --loader cache/neoforge.jar --port mods/demo --json
+python scripts/port_ingredients.py cache/demo.jar --loader cache/neoforge.jar --port mods/demo --select "demo/recipe/*upgrade.json" --write
+```
+
+Use a verified loader JAR with the release's base item tags. Review the old and new choices, nested tag files and condition keys first. The tool updates existing shaped recipes with the same slot grouping, output and count. It keeps the port's symbols, settings and conditions. It never enables a missing recipe. A changed tag reference can affect which other mods contribute ingredients at runtime, even if every local member is retained.
+
+The command refuses unknown predicates, missing or optional tag members, cycles and incompatible local tag definitions. If any selected replacement needs review it writes nothing. Narrow the selection and rerun. Repack, run the live checker, and test both an original input and an alternative in Survival.
+
 ## Generate native items
 
 In an English language file, repeated identical translations count once. Conflicting translations prevent generation of the affected item or block. Repeated comments and unrelated labels leave other registrations usable.

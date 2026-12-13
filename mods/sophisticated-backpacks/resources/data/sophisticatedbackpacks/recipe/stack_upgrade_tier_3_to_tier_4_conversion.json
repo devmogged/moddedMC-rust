@@ -7,7 +7,7 @@
                 ],
     "key":  {
                 "L":  "minecraft:leather",
-                "N":  "minecraft:netherite_block"
+                "N":  "#c:storage_blocks/netherite"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:stack_upgrade_tier_3_to_tier_4_conversion",

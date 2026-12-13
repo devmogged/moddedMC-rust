@@ -8,7 +8,7 @@
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
                 "F":  "minecraft:flint",
-                "S":  "minecraft:stick"
+                "S":  "#c:rods/wooden"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:stack_downgrade_tier_2",

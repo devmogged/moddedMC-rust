@@ -8,9 +8,9 @@
     "key":  {
                 "A":  "minecraft:wooden_axe",
                 "B":  "sophisticatedbackpacks:upgrade_base",
-                "I":  "minecraft:iron_ingot",
+                "I":  "#c:ingots/iron",
                 "P":  "minecraft:wooden_pickaxe",
-                "R":  "minecraft:redstone",
+                "R":  "#c:dusts/redstone",
                 "S":  "minecraft:wooden_shovel",
                 "W":  "minecraft:wooden_sword"
             },

@@ -7,8 +7,8 @@
     "BNB"
   ],
   "key": {
-    "N": "minecraft:netherite_ingot",
-    "B": "minecraft:netherite_block",
+    "N": "#c:ingots/netherite",
+    "B": "#c:storage_blocks/netherite",
     "S": "sophisticatedstorage:stack_upgrade_tier_1_to_tier_4_conversion"
   },
   "result": {
