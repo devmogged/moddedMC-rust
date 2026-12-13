@@ -109,20 +109,25 @@ def cutting_steps(cases):
                    + ",".join(stacks) + "]}]")
 
 
-def tag_examples(port):
+def tag_examples(port, registry="item"):
     # The first concrete member supplies one test input, not an assertion that
     # every variant of that tag works. Explicit examples override the defaults.
     assets = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets"
     roots = [assets / "datapack/data", assets / "conventional_tags/data", port / "resources/data"]
     tags = {}
     for root in roots:
-        for directory in ("item", "items"):
+        for directory in (registry, registry + "s"):
             for path in root.glob(f"*/tags/{directory}/**/*.json"):
                 ns, _, _, *parts = path.relative_to(root).parts
                 tag = f"{ns}:{'/'.join(parts)[:-5]}"
                 data = json.loads(path.read_text(encoding="utf-8-sig"))
                 if isinstance(data, dict) and isinstance(data.get("values"), list) and data["values"]:
-                    tags[tag] = data["values"]
+                    # Loader tags often put an optional cross-mod tag before a direct fallback.
+                    members = [v for v in data["values"] if isinstance(v, str)]
+                    if registry == "fluid":
+                        members.sort(key=lambda v: ":flowing_" in v)
+                    if members:
+                        tags[tag] = members[0]
     return tags
 
 
@@ -156,6 +161,8 @@ def previous_run(path):
 
 def scenario(args, release, names, conditions):
     mods = [*args.mod, args.port.name]
+    if args.basin and "create" not in mods:
+        mods.insert(0, "create")
     if args.polymorph and "polymorph" not in mods:
         mods.append("polymorph")
     if not all(re.fullmatch("[a-z][a-z0-9_-]*", name) for name in mods):
@@ -167,9 +174,18 @@ def scenario(args, release, names, conditions):
             raise ValueError("--filtered-pack expects a completed host-filtered pack directory")
         active = root / "data"
     tags = tag_examples(args.port)
+    if args.basin:
+        from port_basin import basin_steps, case_for
+        fluid_tags = tag_examples(args.port, "fluid")
+        block_tags = tag_examples(args.port, "block")
+        for assignment in args.fluid:
+            key, _, example = assignment.partition("=")
+            fluid_tags[item(key)] = item(example)
     for assignment in args.ingredient:
         key, _, example = assignment.partition("=")
         tags[item(key)] = item(example)
+        if args.basin:
+            block_tags[key] = example
     aliases = {}
     for assignment in args.item_alias:
         key, _, mapped = assignment.partition("=")
@@ -186,7 +202,7 @@ def scenario(args, release, names, conditions):
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
     ]
-    if not args.cook:
+    if not args.cook and not args.basin:
         lines.append("cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"))
     lines.append("cmd gamemode survival crafter")
     prior = previous_run(args.retry_failed) if args.retry_failed else None
@@ -205,6 +221,9 @@ def scenario(args, release, names, conditions):
                     raise ValueError("absent from filtered pack")
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
+            if args.basin:
+                cases.append(dict(path=name, **case_for(value, tags, fluid_tags, block_tags)))
+                continue
             if args.stonecut or args.cook:
                 case = {"path": name}
                 if args.cook:
@@ -278,5 +297,7 @@ def scenario(args, release, names, conditions):
         lines.extend(cutting_steps(cases))
     if args.cook:
         lines.extend(cooking_steps(cases))
+    if args.basin:
+        lines.extend(basin_steps(cases))
     lines.extend(["bot quit", "stop"])
     return "\n".join(lines) + "\n", cases, skipped, matched
