@@ -1337,7 +1337,7 @@ impl NavigationGoal {
 }
 
 struct VanillaTempt {
-    item: String,
+    ingredients: Vec<String>,
     priority: u8,
     speed: f64,
     can_scare: bool,
@@ -1401,13 +1401,26 @@ unsafe extern "C" fn add_spawn_goal(raw: EntityRef, def: *const abi::GoalDefinit
     true
 }
 
+impl TypeAi {
+    fn temptations(&mut self) -> Vec<(u8, TemptGoal)> {
+        self.vanilla_tempt
+            .iter_mut()
+            .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
+            .collect()
+    }
+}
+
 impl VanillaTempt {
     fn goal(&mut self) -> Option<TemptGoal> {
         // Resolve once, after the custom item registry is installed. The native goal
         // borrows the ingredient slice for the server's lifetime.
         if self.items.is_none() {
-            let item = Item::from_registry_key(&self.item)?;
-            self.items = Some(Box::leak(Box::new([item])));
+            let items = self
+                .ingredients
+                .iter()
+                .map(|id| Item::from_registry_key(id))
+                .collect::<Option<Vec<_>>>()?;
+            self.items = Some(items.leak());
         }
         Some(TemptGoal::new(self.speed, self.items?, self.can_scare))
     }
@@ -1428,18 +1441,33 @@ unsafe extern "C" fn add_vanilla_tempt(
 ) -> i32 {
     // SAFETY: the registration and strings are borrowed for this call.
     let (staging, kind, item) = unsafe { (native::staging(reg), kind.str(), item.str()) };
-    let Some(kind) = vanilla_tempt_kind(kind, speed) else {
+    let logical = mobs::known(&staging.mobs, kind);
+    let key = if logical && speed.is_finite() && speed > 0.0 {
+        kind
+    } else if let Some(native) = vanilla_tempt_kind(kind, speed) {
+        native.registry_key()
+    } else {
         return code::INVALID_DEFINITION;
     };
     if !crate::content::known_item(staging, item) {
         return code::INVALID_DEFINITION;
     }
-    let ai = staging
-        .mob_ai
-        .entry(kind.registry_key().to_owned())
-        .or_default();
+    let ai = staging.mob_ai.entry(key.to_owned()).or_default();
+    // One ingredient list keeps all the foods in the same nearest-player search.
+    if logical
+        && let Some(goal) = ai.vanilla_tempt.iter_mut().find(|goal| {
+            goal.priority == priority
+                && goal.speed.to_bits() == speed.to_bits()
+                && goal.can_scare == can_scare
+        })
+    {
+        if !goal.ingredients.iter().any(|id| id == item) {
+            goal.ingredients.push(item.to_owned());
+        }
+        return code::OK;
+    }
     ai.vanilla_tempt.push(VanillaTempt {
-        item: item.to_owned(),
+        ingredients: vec![item.to_owned()],
         priority,
         speed,
         can_scare,
@@ -2597,13 +2625,8 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
             let Some(ai) = types.get_mut(entity.get_entity().entity_type.registry_key()) else {
                 return;
             };
-            let temptations: Vec<_> = ai
-                .vanilla_tempt
-                .iter_mut()
-                .filter_map(|tempt| Some((tempt.priority, tempt.goal()?)))
-                .collect();
             (
-                temptations,
+                ai.temptations(),
                 ai.goals.clone(),
                 ai.vanilla_avoid.clone(),
                 ai.vanilla_targets.clone(),
@@ -2654,13 +2677,15 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     mobs::restore_sounds(entity.get_entity(), kind);
     mobs::restore_lifecycle(entity.as_ref(), kind);
     mobs::default_loot(me, kind);
-    let (replace, goals, navigation, breeding, navigator) = match types().get(kind) {
+    let (replace, goals, navigation, breeding, navigator, temptations) = match types().get_mut(kind)
+    {
         Some(ai) => (
             ai.replace,
             ai.goals.clone(),
             ai.navigation.clone(),
             ai.breeding,
             ai.navigator,
+            ai.temptations(),
         ),
         None => return,
     };
@@ -2674,6 +2699,9 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     }
     if let Some(navigator) = navigator {
         *me.navigator.lock().unwrap_or_else(PoisonError::into_inner) = native_navigator(navigator);
+    }
+    for (priority, goal) in temptations {
+        me.goals_selector.add_managed_goal(priority, Box::new(goal));
     }
     for navigation in navigation {
         navigation.install(&me.goals_selector);
