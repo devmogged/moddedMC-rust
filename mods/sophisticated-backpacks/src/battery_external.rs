@@ -507,7 +507,9 @@ fn access(world: World<'_>, pos: Pos, face: u8) -> u8 {
     let Ok(_lock) = STORE_LOCK.lock() else {
         return 0;
     };
-    let Some(store) = read(world) else { return 0 };
+    let Some(store) = read_shared(world) else {
+        return 0;
+    };
     let Some((root, _)) = endpoint(world, &store, pos) else {
         return 0;
     };
@@ -523,7 +525,7 @@ fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuo
         return None;
     }
     let _lock = STORE_LOCK.lock().ok()?;
-    let store = read(world)?;
+    let store = read_shared(world)?;
     let (root, _) = endpoint(world, &store, pos)?;
     let batteries = batteries(&store, root);
     let dimension = world.dimension_id()?;

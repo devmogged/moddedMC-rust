@@ -425,7 +425,7 @@ pub(super) fn exchange(
     slot: usize,
     tag: u64,
 ) -> bool {
-    let Some(store) = read(world) else {
+    let Some(store) = read_shared(world) else {
         return false;
     };
     let (Some(host), Some(&kind), Some(player)) = (HOST.get(), KIND.get(), entity.as_player())
@@ -587,7 +587,9 @@ fn tick_automatic(
     tier: u8,
     placed: Option<&PlacedCarrier>,
 ) {
-    let Some(store) = read(world) else { return };
+    let Some(store) = read_shared(world) else {
+        return;
+    };
     if store.canonical(id) != id {
         return;
     }
@@ -841,7 +843,9 @@ pub(super) fn tick_placed(world: World<'_>) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
-    let Some(store) = read(world) else { return };
+    let Some(store) = read_shared(world) else {
+        return;
+    };
     let candidates: Vec<_> = store
         .placed
         .iter()

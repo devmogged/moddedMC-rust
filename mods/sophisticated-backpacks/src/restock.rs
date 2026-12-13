@@ -112,7 +112,7 @@ pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
         api.player_may_access(world, player, hit.block)
             .then_some(())?;
         let (id, tier) = key_carrier(|slot| player.player_inventory_stack(slot))?;
-        let store = read(world)?;
+        let store = read_shared(world)?;
         if store.root_lockout(id, tier).is_some() || !has_interaction_upgrade(&store, id) {
             return None;
         }

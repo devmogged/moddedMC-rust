@@ -1,5 +1,5 @@
 //! Dropped everlasting backpacks use the vanilla bubble-column rise, then hover.
-use crate::{HOST, everlasting, read, single_bag};
+use crate::{HOST, everlasting, read_shared, single_bag};
 use moddedmc_api::{abi, content::World, entities::Entity};
 use std::hash::{BuildHasher, RandomState};
 
@@ -78,7 +78,7 @@ pub(super) fn tick(world: World<'_>, now: u64, has_everlasting: bool) {
             };
             if single_bag(&raw).is_none()
                 || !store
-                    .get_or_insert_with(|| read(world))
+                    .get_or_insert_with(|| read_shared(world))
                     .as_ref()
                     .is_some_and(|store| everlasting(store, &raw))
             {

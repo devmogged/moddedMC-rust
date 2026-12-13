@@ -795,7 +795,9 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return;
     };
-    let Some(store) = read(world) else { return };
+    let Some(store) = read_shared(world) else {
+        return;
+    };
     if store.root_lockout(id, tier).is_some() || !store.idle_upgrade_root(id) {
         return;
     }
@@ -862,7 +864,9 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
     let Ok(_lock) = STORE_LOCK.try_lock() else {
         return;
     };
-    let Some(store) = read(world) else { return };
+    let Some(store) = read_shared(world) else {
+        return;
+    };
     for (&id, placement) in &store.placed {
         if placement.dimension != dimension || !store.idle_upgrade_root(id) {
             continue;
