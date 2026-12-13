@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/copper_wrapped_smokebox"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "chartreuse"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:chartreuse_copper_wrapped_locometal_smokebox"
+    }
+  ]
+}

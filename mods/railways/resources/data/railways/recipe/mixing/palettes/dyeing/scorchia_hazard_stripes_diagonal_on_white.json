@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/hazard_stripes_diagonal_white"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "scorchia"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:scorchia_hazard_stripes_diagonal_on_white"
+    }
+  ]
+}

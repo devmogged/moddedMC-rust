@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/round_pane_window"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "olive_green"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:olive_green_round_pane_locometal_window"
+    }
+  ]
+}

@@ -577,6 +577,13 @@ impl RecipeBook {
         if !heat.allows(recipe.minimum_heat) {
             return false;
         }
+        // Large dye palettes share very few input groups. Reject impossible
+        // matches before cloning the basin, including its saved tank data.
+        if let Some(accepted) = recipe.items.first()
+            && !basin.stacks().any(|stack| accepted.contains(&stack.id))
+        {
+            return false;
+        }
         let mut staged = basin.clone();
         recipe.consume(&mut staged) && recipe.store_results(&mut staged, &recipe.recipe.outputs)
     }

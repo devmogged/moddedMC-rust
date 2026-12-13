@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/rung_ladder"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "maroon"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:maroon_locometal_rung_ladder"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/end_ladder"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "lime"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:lime_locometal_end_ladder"
+    }
+  ]
+}

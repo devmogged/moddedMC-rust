@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/smokebox"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "pink"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:pink_locometal_smokebox"
+    }
+  ]
+}

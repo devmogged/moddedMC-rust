@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/rung_ladder"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "ochrum"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:ochrum_locometal_rung_ladder"
+    }
+  ]
+}

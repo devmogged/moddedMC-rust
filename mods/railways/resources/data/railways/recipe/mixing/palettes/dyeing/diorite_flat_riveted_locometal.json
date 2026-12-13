@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/flat_riveted"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "diorite"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:diorite_flat_riveted_locometal"
+    }
+  ]
+}

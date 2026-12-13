@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/folding_door"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "purple"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:purple_folding_locometal_door"
+    }
+  ]
+}

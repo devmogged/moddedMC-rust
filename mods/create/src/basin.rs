@@ -173,14 +173,15 @@ pub struct Basin {
 }
 
 impl Basin {
-    pub(crate) fn tooltip_contents(bytes: &[u8]) -> Option<(Vec<BasinStack>, Vec<FluidStack>)> {
-        let basin = Self::from_bytes(bytes)?;
-        let items = basin
-            .inventories
+    pub(crate) fn stacks(&self) -> impl Iterator<Item = &BasinStack> {
+        self.inventories
             .iter()
             .flat_map(|inventory| (0..BASIN_SLOTS).filter_map(|slot| inventory.slot(slot)))
-            .cloned()
-            .collect();
+    }
+
+    pub(crate) fn tooltip_contents(bytes: &[u8]) -> Option<(Vec<BasinStack>, Vec<FluidStack>)> {
+        let basin = Self::from_bytes(bytes)?;
+        let items = basin.stacks().cloned().collect();
         let fluids = BasinTanks::load(&basin.data)?
             .rendered_fluids()
             .cloned()

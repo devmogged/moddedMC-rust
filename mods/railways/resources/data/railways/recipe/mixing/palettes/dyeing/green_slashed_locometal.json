@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/slashed"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "green"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:green_slashed_locometal"
+    }
+  ]
+}
