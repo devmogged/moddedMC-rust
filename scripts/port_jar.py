@@ -13,6 +13,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+import port_classfile
 from port_basin import BASIN_TYPES, normalize as normalize_basin
 from port_cooking import STATIONS, station
 from port_processing import FAN_TYPES, GRIND_TYPES, normalize as normalize_processing
@@ -339,6 +340,9 @@ def summary(report):
         print("26.3 recipe conversions:", len(report["converted"]))
     for category in ("class", "mixin", "nested"):
         entries = [entry["path"] for entry in report["changes"] if entry["kind"] == category]
+        if category == "class" and "methods" in report:
+            port_classfile.summarize(report["methods"])
+            entries = [name for name in entries if report["methods"][name]["status"] != "normalized"]
         if entries:
             print(f"Review {category}:", ", ".join(entries[:5]), "..." if len(entries) > 5 else "")
     for row in [r for r in report["data"] if r["status"] not in ("match", "add", "update")][:10]:
@@ -370,6 +374,10 @@ def run(args):
     report = {"sha256": after.sha256, "against": before.sha256 if before else None,
               "changes": changes, "data": []}
     report["converted"] = sorted(set(selected) & after.converted.keys())
+    if args.methods:
+        methods = port_classfile.MethodDiff()
+        report["methods"] = methods.collect(args.against, args.jar, before, after, changes)
+        methods.finish()
     files = {}
     if args.init:
         files.update(scaffold(args.port))
@@ -422,6 +430,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path, help="original release JAR")
     parser.add_argument("--against", type=Path, help="previous JAR, limit work to its delta")
+    parser.add_argument("--methods", action="store_true", help="compare Java methods with --against using JDK 25+")
     parser.add_argument("--port", type=Path, help="Rust crate, e.g. mods/easy-villagers")
     parser.add_argument("--select", action="append", help="glob below data/ using singular names (repeatable)")
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
@@ -448,6 +457,8 @@ def main(argv=None):
     parser.add_argument("--fluid", action="append", default=[], help="basin fluid tag example, e.g. c:milk=minecraft:milk")
     parser.add_argument("--item-alias", action="append", default=[], help="stonecutting or cooking test input only, old:id=new:id")
     args = parser.parse_args(argv)
+    if args.methods and not args.against:
+        parser.error("--methods requires --against")
     scenario = args.craft or args.stonecut or args.cook or args.basin or args.grind or args.fan
     if args.wear and args.against:
         parser.error("--wear needs both the slot and item tag from one release, omit --against")

@@ -418,9 +418,59 @@ class NativeTest(unittest.TestCase):
         self.assertIn("local edit", [row["status"] for row in report["families"]])
         self.assertIn("b:my_item", local.read_text())
 
+    def test_method_delta_ignores_debug_and_pool_order_but_keeps_behavior_and_metadata(self):
+        (self.root / "Cargo.toml").touch()
+
+        def release(version):
+            self.compile_fixture({
+                "demo/Example": f"""
+                    public class Example {{
+                        String {'newName' if version == 2 else 'oldName'}() {{ return "day {version}"; }}
+                        String stable() {{ return "bee"; }}
+                        String message(int n) {{ return "count {version} = " + n; }}
+                        int limit(int n) {{ return n > {version} ? n : 0; }}
+                        {'@Deprecated' if version == 2 else ''} void tick() {{}}
+                    }}
+                """,
+                "demo/Fields": f"class Fields {{ static final int SIZE = {version}; }}",
+                "demo/Lines": "\n" * version + "class Lines { int value() { return 3; } }",
+            })
+            path = self.root / f"v{version}.jar"
+            with zipfile.ZipFile(path, "w") as jar:
+                for item in self.root.rglob("*.class"):
+                    jar.write(item, item.relative_to(self.root).as_posix())
+                jar.writestr("broken.class", bytes(version))
+                jar.writestr(f"only{version}.class", b"opaque")
+            return str(path)
+
+        old, new = release(1), release(2)
+        pair = dict(port=str(self.root), against=old, jar=new)
+        report = port_batch.scan([pair, dict(port=str(self.root), jar=old)], set(), methods=True)
+        a, b = report["releases"]
+        self.assertNotIn("methods", b)
+        self.assertEqual(len(a["methods"]), a["entries"]["class"])
+        rows = a["methods"]
+        self.assertEqual(rows["broken.class"]["status"], "review")
+        self.assertEqual(rows["only1.class"]["status"], "removed")
+        self.assertEqual(rows["only2.class"]["status"], "added")
+        self.assertEqual(rows["demo/Lines.class"]["status"], "normalized")
+        self.assertTrue(rows["demo/Fields.class"]["metadata"])
+        self.assertEqual(rows["demo/Fields.class"]["changed"], [])
+        methods = rows["demo/Example.class"]
+        self.assertEqual(methods["added"], ["newName()Ljava/lang/String;"])
+        self.assertEqual(methods["removed"], ["oldName()Ljava/lang/String;"])
+        self.assertEqual(methods["changed"], ["limit(I)I", "message(I)Ljava/lang/String;", "tick()V"])
+        self.assertEqual(methods["unchanged"], 2)
+
     def test_no_matching_classes_need_no_jdk(self):
-        with patch("port_items.subprocess.run") as launch:
+        with patch("port_classfile.subprocess.run") as launch:
             self.assertEqual(Registrations().methods(), {})
+            (self.root / "Cargo.toml").touch()
+            path = self.root / "data.jar"
+            with zipfile.ZipFile(path, "w") as jar:
+                jar.writestr("Demo.class", b"unchanged")
+            pair = dict(port=str(self.root), jar=str(path), against=str(path))
+            self.assertEqual(port_batch.scan([pair], set(), methods=True)["releases"][0]["methods"], {})
             launch.assert_not_called()
 
 

@@ -5,6 +5,7 @@ Use Python 3.11 or newer. Point the importer at a local release you have verifie
 ```sh
 python scripts/port_jar.py cache/new.jar --port mods/demo
 python scripts/port_jar.py cache/new.jar --against cache/old.jar --port mods/demo --json
+python scripts/port_jar.py cache/new.jar --against cache/old.jar --methods --json
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --check
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --craft cache/demo.txt
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --stonecut cache/cuts.txt --partial --json
@@ -12,6 +13,7 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 ```
 
 - `--json` lists every changed entry, including classes, mixin configs and nested JARs. Compare source hashes and review those changes before updating a pin. Changes to a dependency, a base game or a loader can affect unchanged code. A data match says nothing about Java behavior.
+- Use `--methods` with a JDK that understands the release (25 or newer) to narrow the code review. The `methods` object is keyed by changed class path. Review whole classes marked `added`, `removed` or `review`. For compared classes, inspect the listed JVM signatures and any `metadata` change to fields, annotations, inheritance or other class declarations. A `normalized` class matched after rebuilding each method with its own constant pool and omitting line numbers, debug tables and stack maps. The raw file delta stays in `changes`. Runtime behavior still needs checking, especially reflection, mixins, generated code and dependency changes. This option has no effect on data write or check decisions.
 - `--select` matches below `data/` using singular directory names. Repeat it to include more paths. With `--against`, only added, changed and retired entries are selected. JSON whitespace, key order and old plural directories do not create work.
 - Add `--write` to a reviewed selection to import recipes, tags or loot tables. Add `--init` for a new Rust crate that loads just the data. Record the release in its Cargo description and declare dependencies as usual. To accept a custom recipe serializer that the port already handles, pass e.g. `--recipe-type create:milling`. Review every ingredient, output, loader condition and special loot function against the runtime.
 - For an update, `--against` supplies the original base. The importer updates only clean copies. A local edit, omission, retired file or unsupported selection blocks the batch before writing. It never deletes a port file. Resolve these separately or narrow the selection. Use `--check` to require matches against the 26.3 target. The `converted` list identifies legacy crafting ingredients translated from `minecraft:chain` to `minecraft:iron_chain`.
@@ -56,6 +58,8 @@ Fan checks place stacks on depots, drive an encased fan through a lit soul campf
 ## Find shared work across a pack
 
 Keep a local manifest such as `cache/releases.json`. Use one entry per release and paths relative to the repository root. Omit `against` to look for missing data in an existing port. Include it to limit the comparison to changes since the last verified release.
+
+Run `python scripts/port_batch.py cache/releases.json --methods` to compare all release pairs in batches of up to 64 MiB of class files. Entries without `against` still get the data scan. Add `--json` to get exact signatures per release. Repeated method names can point to a shared change across modules. Check each implementation before applying one fix to the group.
 
 ```json
 [
