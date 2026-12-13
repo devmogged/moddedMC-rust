@@ -246,6 +246,13 @@ pub mod native_goal_kind {
     /// Native crossbow attack at speed 1, with the supplied range in blocks.
     pub const RANGED_CROSSBOW_ATTACK: u32 = 14;
     pub const OPEN_DOOR: u32 = 15;
+    // Registration-time goals in moddedmc:mob_goals.
+    pub const SIT_WHEN_ORDERED_TO: u32 = 16;
+    pub const FOLLOW_OWNER: u32 = 17;
+    pub const BEG: u32 = 18;
+    pub const OWNER_HURT_BY_TARGET: u32 = 19;
+    pub const OWNER_HURT_TARGET: u32 = 20;
+    pub const UNTAMED_TARGET: u32 = 21;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.
@@ -260,6 +267,42 @@ pub mod native_target_predicate {
 }
 
 pub type TargetChangedCallback = unsafe extern "C" fn(WorldRef, EntityRef, i32, i32);
+
+pub const MOB_GOALS: &str = "moddedmc:mob_goals";
+
+/// One native goal staged for every instance of a registered logical species.
+#[repr(C)]
+pub struct NativeGoalDefinition {
+    pub goal: u32,
+    pub priority: u8,
+    pub option: bool,
+    pub speed: f64,
+    pub distance: f32,
+    pub stop_distance: f32,
+    pub target: Str,
+}
+
+#[repr(C)]
+pub struct MobGoalsV1 {
+    pub size: usize,
+    pub add: unsafe extern "C" fn(Reg, Str, *const NativeGoalDefinition) -> i32,
+}
+
+#[test]
+fn mob_goals_v1_layout() {
+    use std::mem::offset_of;
+    assert_eq!(offset_of!(MobGoalsV1, size), 0);
+    assert_eq!(offset_of!(MobGoalsV1, add), 8);
+    assert_eq!(size_of::<MobGoalsV1>(), 16);
+    assert_eq!(offset_of!(NativeGoalDefinition, goal), 0);
+    assert_eq!(offset_of!(NativeGoalDefinition, priority), 4);
+    assert_eq!(offset_of!(NativeGoalDefinition, option), 5);
+    assert_eq!(offset_of!(NativeGoalDefinition, speed), 8);
+    assert_eq!(offset_of!(NativeGoalDefinition, distance), 16);
+    assert_eq!(offset_of!(NativeGoalDefinition, stop_distance), 20);
+    assert_eq!(offset_of!(NativeGoalDefinition, target), 24);
+    assert_eq!(size_of::<NativeGoalDefinition>(), 40);
+}
 
 pub const MOB_TARGET_VETO: &str = "moddedmc:mob_target_veto";
 

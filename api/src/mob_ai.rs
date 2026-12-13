@@ -11,6 +11,117 @@ use crate::{
 pub use abi::target_reason;
 pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
 
+/// Native goals staged by species, including mobs restored from disk.
+#[derive(Clone, Copy)]
+pub struct MobGoals(&'static abi::MobGoalsV1);
+
+pub fn require_goals() -> Result<MobGoals, InterfaceUnavailable> {
+    // SAFETY: the table and its complete layout are identified by this name and version.
+    unsafe { crate::require_interface(abi::MOB_GOALS, 1) }.map(MobGoals)
+}
+
+#[derive(Clone, Copy)]
+pub enum NativeGoal<'a> {
+    Swim,
+    SitWhenOrderedTo,
+    FollowOwner {
+        speed: f64,
+        start: f32,
+        stop: f32,
+    },
+    LeapAtTarget {
+        motion: f32,
+    },
+    MeleeAttack {
+        speed: f64,
+        long_memory: bool,
+    },
+    Beg {
+        range: f32,
+    },
+    LookAt {
+        target: &'a str,
+        range: f32,
+    },
+    LookAround,
+    OwnerHurtByTarget,
+    OwnerHurtTarget,
+    Revenge {
+        alert_others: bool,
+    },
+    /// An empty target matches all mob types, excluding players.
+    UntamedTarget {
+        target: &'a str,
+        check_visibility: bool,
+    },
+}
+
+impl MobGoals {
+    pub fn add(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        priority: u8,
+        goal: NativeGoal<'_>,
+    ) -> Result<(), RegistrationError> {
+        use native_goal_kind as id;
+        let mut def = abi::NativeGoalDefinition {
+            goal: 0,
+            priority,
+            option: false,
+            speed: 0.,
+            distance: 0.,
+            stop_distance: 0.,
+            target: abi::Str::EMPTY,
+        };
+        def.goal = match goal {
+            NativeGoal::Swim => id::SWIM,
+            NativeGoal::SitWhenOrderedTo => id::SIT_WHEN_ORDERED_TO,
+            NativeGoal::FollowOwner { speed, start, stop } => {
+                def.speed = speed;
+                def.distance = start;
+                def.stop_distance = stop;
+                id::FOLLOW_OWNER
+            }
+            NativeGoal::LeapAtTarget { motion } => {
+                def.distance = motion;
+                id::LEAP_AT_TARGET
+            }
+            NativeGoal::MeleeAttack { speed, long_memory } => {
+                def.speed = speed;
+                def.option = long_memory;
+                id::MELEE_ATTACK
+            }
+            NativeGoal::Beg { range } => {
+                def.distance = range;
+                id::BEG
+            }
+            NativeGoal::LookAt { target, range } => {
+                def.target = s(target);
+                def.distance = range;
+                id::LOOK_AT_ENTITY
+            }
+            NativeGoal::LookAround => id::LOOK_AROUND,
+            NativeGoal::OwnerHurtByTarget => id::OWNER_HURT_BY_TARGET,
+            NativeGoal::OwnerHurtTarget => id::OWNER_HURT_TARGET,
+            NativeGoal::Revenge { alert_others } => {
+                def.option = alert_others;
+                id::REVENGE
+            }
+            NativeGoal::UntamedTarget {
+                target,
+                check_visibility,
+            } => {
+                def.target = s(target);
+                def.option = check_visibility;
+                id::UNTAMED_TARGET
+            }
+        };
+        // SAFETY: both strings, the definition and the registry are borrowed for the call.
+        RegistrationError::from_code(unsafe { (self.0.add)(reg.reg, s(kind), &raw const def) })
+    }
+}
+
 /// Global pre-commit attack target filter for native and mod mobs.
 #[derive(Clone, Copy)]
 pub struct TargetVeto(InterfacePrefix<abi::MobTargetVetoV1>);

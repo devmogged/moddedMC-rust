@@ -5,13 +5,14 @@ use moddedmc_api::{
     content::{self, World},
     entities::{self, Entity},
     equipment::{self, Slot, SpawnRandom, vanilla_spawn_reason},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    mob_ai::{self, Goal, NativeGoal, goal_control, goal_phase, native_goal_kind},
     mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnLocation},
 };
 
 static SPAWNS: AtomicUsize = AtomicUsize::new(0);
 static GOAL_TICKS: AtomicUsize = AtomicUsize::new(0);
 static LOGICAL_SPAWNS: AtomicUsize = AtomicUsize::new(0);
+const PET: &str = "host-vanilla-spawn-fixture:pet";
 const LOGICAL: &str = "host-vanilla-spawn-fixture:mob";
 
 const GOAL: Goal<'static> = Goal {
@@ -32,6 +33,7 @@ impl Mod for Fixture {
         equipment.require_living_hands()?;
         mob_ai::require()?;
         mob_ai::require_goal_control()?;
+        mob_ai::require_goals()?;
         for ext in [
             MobsExtension::SpawnContext,
             MobsExtension::NaturalSpawns,
@@ -57,6 +59,45 @@ impl Mod for Fixture {
             },
         )?;
         mobs.on_spawn_context(reg, LOGICAL, logical_spawned)?;
+        mobs.add_mob(
+            reg,
+            &Mob {
+                id: PET,
+                carrier: "minecraft:wolf",
+                attributes: &[],
+            },
+        )?;
+        ai.replace_goals(reg, PET)?;
+        let goals = mob_ai::require_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
+        goals.add(reg, PET, 1, NativeGoal::SitWhenOrderedTo)?;
+        goals.add(
+            reg,
+            PET,
+            2,
+            NativeGoal::MeleeAttack {
+                speed: 1.,
+                long_memory: true,
+            },
+        )?;
+        goals.add(
+            reg,
+            PET,
+            3,
+            NativeGoal::FollowOwner {
+                speed: 1.,
+                start: 5.,
+                stop: 2.,
+            },
+        )?;
+        goals.add(
+            reg,
+            PET,
+            1,
+            NativeGoal::UntamedTarget {
+                target: "minecraft:pig",
+                check_visibility: false,
+            },
+        )?;
         mobs.add_spawn(
             reg,
             &Spawn {

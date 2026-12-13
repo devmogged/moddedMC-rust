@@ -1,6 +1,9 @@
 //! `moddedmc:mob_ai`: goals for mod mob types, attached to every mob of the type when it joins a
 //! world (spawned or loaded), and the navigation, look and target calls they use.
 
+mod registered;
+pub use registered::TABLE as REGISTERED_GOALS;
+
 use std::{
     cell::Cell,
     collections::{BTreeMap, BTreeSet},
@@ -1129,6 +1132,7 @@ pub struct TypeAi {
     replace: bool,
     goals: Vec<StagedGoal>,
     navigation: Vec<NavigationGoal>,
+    native: Vec<(u8, registered::Native)>,
     navigator: Option<abi::MobNavigator>,
     vanilla_tempt: Vec<VanillaTempt>,
     vanilla_avoid: Vec<VanillaAvoid>,
@@ -2284,6 +2288,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.replace |= ai.replace;
         entry.goals.extend(ai.goals);
         entry.navigation.extend(ai.navigation);
+        entry.native.extend(ai.native);
         entry.navigator = entry.navigator.or(ai.navigator);
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
         entry.vanilla_avoid.extend(ai.vanilla_avoid);
@@ -2672,23 +2677,29 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
         }
         return;
     };
+    attach_registered(entity, mob, kind);
+}
+
+fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
     let me = mob.get_mob_entity();
     mobs::restore_geometry(entity.get_entity(), kind);
     mobs::restore_sounds(entity.get_entity(), kind);
     mobs::restore_lifecycle(entity.as_ref(), kind);
     mobs::default_loot(me, kind);
-    let (replace, goals, navigation, breeding, navigator, temptations) = match types().get_mut(kind)
-    {
-        Some(ai) => (
-            ai.replace,
-            ai.goals.clone(),
-            ai.navigation.clone(),
-            ai.breeding,
-            ai.navigator,
-            ai.temptations(),
-        ),
-        None => return,
-    };
+    let (replace, goals, navigation, native, filter, breeding, navigator, temptations) =
+        match types().get_mut(kind) {
+            Some(ai) => (
+                ai.replace,
+                ai.goals.clone(),
+                ai.navigation.clone(),
+                ai.native.clone(),
+                ai.active_target_filter,
+                ai.breeding,
+                ai.navigator,
+                ai.temptations(),
+            ),
+            None => return,
+        };
     if replace {
         me.goals_selector.clear(mob);
         me.target_selector.clear(mob);
@@ -2702,6 +2713,9 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     }
     for (priority, goal) in temptations {
         me.goals_selector.add_managed_goal(priority, Box::new(goal));
+    }
+    for (priority, goal) in native {
+        goal.install(entity, mob, priority, filter);
     }
     for navigation in navigation {
         navigation.install(&me.goals_selector);
