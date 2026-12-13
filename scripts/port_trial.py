@@ -1,0 +1,145 @@
+"""Exercise generated modules in an isolated Cargo workspace with the real server and bot."""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from port_jar import write_files
+from port_native import crate, evidence, extract, module, scenario
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def workspace(directory):
+    """Use the same SDK and lockfile without editing the checkout's workspace or ports."""
+    api = json.dumps((ROOT / "api").as_posix(), ensure_ascii=False)
+    (directory / "Cargo.toml").write_text(f'''[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+moddedmc-api = {{ path = {api} }}
+
+[profile.pack]
+inherits = "release"
+lto = false
+codegen-units = 256
+incremental = true
+''', encoding="utf-8")
+    shutil.copyfile(ROOT / "Cargo.lock", directory / "Cargo.lock")
+
+
+def generate(entries, directory):
+    packages, all_items, reports = [], {}, []
+    seen = set()
+    for entry in entries:
+        name = "trial-" + Path(entry["port"]).name
+        if name in seen:
+            raise ValueError(f"duplicate trial package {name}")
+        seen.add(name)
+        path = Path(entry["jar"]).resolve()
+        if os.pathsep in str(path):
+            raise ValueError("asset JAR paths cannot contain a search-path separator")
+        release, items, skipped = extract(path, [])
+        if conflict := all_items.keys() & items.keys():
+            raise ValueError(f"multiple releases declare {min(conflict)}")
+        report = dict(entry, **evidence(release, items, skipped))
+        if "against" in entry:
+            previous, old, _ = extract(entry["against"], [])
+            # Synthetic supplier names often shift when unrelated declarations change.
+            report["against_sha256"] = previous.sha256
+            report["added"] = sorted(items.keys() - old.keys())
+            report["removed_or_unsupported"] = sorted(old.keys() - items.keys())
+            report["changed"] = sorted(key for key in items.keys() & old.keys()
+                                       if any(items[key][k] != old[key][k] for k in ("model", "label", "components")))
+            report["changed_classes"] = [e["path"] for e in release.changes(previous) if e["kind"] == "class"]
+        reports.append(report)
+        if not items:
+            continue
+        port = directory / "crates" / name
+        files = crate(port, f"Isolated release trial {release.sha256}")
+        files[port / "src/release_items.rs"] = module(items)
+        write_files(files)
+        packages.append(name)
+        all_items.update(items)
+    return packages, all_items, reports
+
+
+def run_script(shell, script, params, log, env):
+    cmd = [shell, "-NoProfile", "-File", ROOT / "scripts" / script, *params]
+    with log.open("wb") as output:
+        result = subprocess.run(cmd, cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT)
+    if result.returncode:
+        with log.open(encoding="utf-8", errors="replace") as output:
+            first = next((line.strip() for line in output if "FAIL:" in line or "error:" in line), "")
+        raise RuntimeError(f"{script} exited with {result.returncode}. {first[:240]} See {log}")
+
+
+def trial(entries, args):
+    if not 1 <= args.port_number <= 65535:
+        raise ValueError("invalid trial port")
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    if not shell:
+        raise ValueError("the server scenario requires PowerShell")
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "engine/target")).resolve()
+    binaries = (args.bin_dir or target / "pack").resolve()
+    server, bot = (binaries / (name + (".exe" if os.name == "nt" else "")) for name in ("pack-dev", "moddedmc-bot"))
+    for binary in (server, bot):
+        if not binary.is_file():
+            raise ValueError(f"missing {binary}, use --bin-dir or build the server and bot first")
+    start = time.monotonic()
+    parent = ROOT / "cache/port-trials"
+    parent.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix="native-", dir=parent))
+    workspace(directory)
+    packages, items, reports = generate(entries, directory)
+    (directory / "declarations.json").write_text(json.dumps(reports, sort_keys=True, indent=2), encoding="utf-8")
+    if not packages:
+        raise ValueError(f"no supported item registrations, see {directory}")
+    recipe = directory / "items.txt"
+    recipe.write_bytes(scenario(packages, items, args.eat))
+    generated = time.monotonic()
+    env = os.environ.copy()
+    env.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
+    mods = directory / "mods"
+    for name in packages:
+        manifest = directory / "crates" / name / "Cargo.toml"
+        run_script(shell, "pack-mod.ps1", ["-Crate", name, "-ManifestPath", manifest, "-OutDir", mods],
+                   directory / f"{name}.log", env)
+    built = time.monotonic()
+    # The original releases are local asset sources, never placed in the server's mods directory.
+    env["MODDEDMC_ASSET_JARS"] = os.pathsep.join(str(Path(e["jar"]).resolve()) for e in entries)
+    run = ROOT / "run" / directory.name
+    if run.exists():
+        raise ValueError(f"trial directory already exists: {run}")
+    run_script(shell, "scenario.ps1",
+               ["-Scenario", recipe, "-Exe", server, "-BotExe", bot, "-ModsDirectory", mods, "-NoCache",
+                "-RunDir", run.relative_to(ROOT), "-Port", str(args.port_number), "-Compression", "-Seed", "12345"],
+               directory / "scenario.log", env)
+    end = time.monotonic()
+    result = {
+        "status": "pass", "output": str(directory), "releases": len(entries), "packages": len(packages),
+        "without_supported_items": [r["port"] for r in reports if not r["items"]],
+        "items": len(items), "foods_eaten": sum("minecraft:food" in r["components"] for r in items.values()) if args.eat else 0,
+        "skipped_declarations": sum(len(r["skipped"]) for r in reports),
+        "seconds": {"extract": round(generated - start, 2), "build": round(built - generated, 2),
+                    "verify": round(end - built, 2), "total": round(end - start, 2)},
+    }
+    (directory / "summary.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    if args.json:
+        print(json.dumps(result))
+    else:
+        print(f"PASS {len(packages)} native packages from {len(entries)} releases, {len(items)} inventory checks, "
+              f"{result['foods_eaten']} foods eaten in {result['seconds']['total']} s.")
+        print(f"{len(result['without_supported_items'])} releases produced no item package. "
+              f"Skipped {result['skipped_declarations']} other recognized declarations. Custom behavior still needs review.")
+        print(f"Evidence in {directory}")
+    return 0

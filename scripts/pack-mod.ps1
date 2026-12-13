@@ -17,10 +17,19 @@ param(
     [string[]] $ReplaceSoundDefinitions = @(),
     [string[]] $ReplaceItemDefinitions = @(),
     # Fat-LTO build for distribution. The default pack profile skips LTO and stays incremental.
-    [switch] $Release
+    [switch] $Release,
+    # Build an isolated generated crate without enrolling it in mods/*.
+    [string] $ManifestPath
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$crateRoot = Join-Path $root "mods/$Crate"
+$manifestArgs = @()
+if ($ManifestPath) {
+    $manifestFile = (Resolve-Path -LiteralPath $ManifestPath).Path
+    $crateRoot = Split-Path $manifestFile -Parent
+    $manifestArgs = @('--manifest-path', $manifestFile)
+}
 if (-not $OutDir) { $OutDir = Join-Path $root 'target/mods' }
 $cargoBin = Join-Path $HOME '.cargo/bin'
 $env:PATH = "$cargoBin$([IO.Path]::PathSeparator)$env:PATH"
@@ -30,11 +39,16 @@ try {
     $profile = if ($Release) { 'release' } else { 'pack' }
     $buildArgs = @('build', '--profile', $profile, '-p', $Crate)
     if ($Features.Count) { $buildArgs += @('--features', ($Features -join ',')) }
-    cargo @buildArgs
+    cargo @buildArgs @manifestArgs
     if ($LASTEXITCODE) { throw "cargo failed ($LASTEXITCODE)" }
-    $version = ((cargo pkgid -p $Crate) -split '[@#]')[-1]
-    $targetDir = (cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory
+    $version = ((cargo pkgid -p $Crate @manifestArgs) -split '[@#]')[-1]
+    if ($LASTEXITCODE -or !$version) { throw "cargo pkgid did not resolve $Crate" }
+    $workspace = cargo metadata --format-version 1 --no-deps @manifestArgs | ConvertFrom-Json
+    $targetDir = $workspace.target_directory
     if ($LASTEXITCODE -or !$targetDir) { throw "cargo metadata did not resolve the target directory" }
+    if ($ManifestPath -and !($workspace.packages | Where-Object { $_.name -ceq $Crate -and $_.manifest_path -eq $manifestFile })) {
+        throw "ManifestPath does not describe $Crate"
+    }
 } finally { Pop-Location }
 
 $abi = [regex]::Match((Get-Content (Join-Path $root 'api/src/abi.rs') -Raw), 'ABI_VERSION: u32 = (\d+)').Groups[1].Value
@@ -91,7 +105,7 @@ try {
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $library, "$os-$arch.$ext") | Out-Null
     # resources\data\ loads like a datapack; resources\assets\ goes into the players' resource pack.
     foreach ($folder in 'data', 'assets') {
-        $dir = Join-Path $root "mods/$Crate/resources/$folder"
+        $dir = Join-Path $crateRoot "resources/$folder"
         if (-not (Test-Path -LiteralPath $dir)) { continue }
         Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object {
             $name = "$folder/" + $_.FullName.Substring($dir.Length + 1).Replace('\', '/')
@@ -188,7 +202,7 @@ try {
     if ($pendingOverrides.Count -or $replacedOverrides -ne $assetOverrides.Count) {
         throw 'Missing requested asset definition override in AssetPack'
     }
-    $license = Join-Path $root "mods/$Crate/LICENSE.md"
+    $license = Join-Path $crateRoot 'LICENSE.md'
     if (Test-Path -LiteralPath $license) {
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $license, 'LICENSE.md') | Out-Null
     }
