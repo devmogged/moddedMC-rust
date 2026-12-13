@@ -1,0 +1,100 @@
+# Quark 4.1-490 AncientTomesModule. Level cost, limit breaking, book transfer and persistence.
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 130.5 151 130.5 0 0
+await-cmd 40 ^Test passed$ && execute if loaded 128 150 128 if loaded 139 156 138
+cmd fill 128 150 128 139 150 138 minecraft:stone
+cmd fill 128 151 128 139 155 138 minecraft:air
+cmd setblock 130 151 133 minecraft:anvil[facing=north]
+cmd gamemode survival tester
+cmd experience set tester 50 levels
+wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:efficiency":5}]
+cmd item replace entity tester hotbar.1 with quark:ancient_tome[minecraft:custom_data={"quark:tome_enchantments":{"minecraft:efficiency":5}}]
+bot use 130 151 133 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 30 minecraft:enchanted_book 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 2 minecraft:enchanted_book 1
+await 10 \[bot\] expect inventory ok slot 2 enchanted_book 1
+# Preview alone awards nothing and never debits experience.
+await-cmd 5 tester has 50 experience levels && experience query tester levels
+await-cmd 5 ^Test passed && execute unless entity @a[name=tester,advancements={quark:content/overlevel_enchant=true}]
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await-cmd 8 following entity data: 6$ && data get entity tester Inventory[{id:"minecraft:enchanted_book"}].components."minecraft:stored_enchantments"."minecraft:efficiency"
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/overlevel_enchant=true}]
+await-cmd 5 tester has 20 experience levels && experience query tester levels
+await-cmd 5 No items were found && clear tester quark:ancient_tome 0
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 130.5 151 130.5 0 0
+await-cmd 40 ^Test passed$ && execute if loaded 130 151 133
+cmd setblock 130 151 133 minecraft:anvil[facing=north]
+await-cmd 5 following entity data: 6$ && data get entity tester Inventory[{Slot:8b}].components."minecraft:stored_enchantments"."minecraft:efficiency"
+# A second tome cannot take Efficiency VI above the configured cap.
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:unbreaking":3},minecraft:damage=281,minecraft:repair_cost=2,minecraft:custom_data={Marker:13}]
+cmd item replace entity tester hotbar.1 with quark:ancient_tome[minecraft:custom_data={"quark:tome_enchantments":{"minecraft:efficiency":5}}]
+wait 0.5
+bot use 130 151 133 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 38 minecraft:enchanted_book 1
+bot inventory-click 38 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:paper 1
+wait 0.25
+bot expect slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 31 left
+bot inventory-click 0 left
+bot inventory-click 38 left
+# Merge the actual overlevel book. Pay 3 + 6 levels and 2 prior work.
+bot inventory-click 30 shift-left
+bot inventory-click 38 shift-left
+bot expect inventory-within 5 slot 2 minecraft:diamond_pickaxe 1
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await-cmd 8 tester has 9 experience levels && experience query tester levels
+await-cmd 5 following entity data: 6$ && data get entity tester Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:enchantments"."minecraft:efficiency"
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:enchantments"."minecraft:unbreaking"
+await-cmd 5 following entity data: 281$ && data get entity tester Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:damage"
+await-cmd 5 following entity data: 13$ && data get entity tester Inventory[{id:"minecraft:diamond_pickaxe"}].components."minecraft:custom_data".Marker
+await-cmd 5 Found 1 matching && clear tester quark:ancient_tome 0
+await-cmd 5 No items were found && clear tester minecraft:enchanted_book 0
+# Below the normal cap the price is ten. A player with nine cannot take it.
+cmd setblock 130 151 133 minecraft:anvil[facing=north]
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe[minecraft:enchantments={"minecraft:efficiency":4}]
+bot use 130 151 133 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 30 minecraft:iron_pickaxe 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 2 minecraft:iron_pickaxe 1
+bot inventory-click 2 shift-left
+wait 0.25
+bot expect slot 0 minecraft:iron_pickaxe 1
+bot expect slot 1 minecraft:paper 1
+bot expect slot 2 minecraft:iron_pickaxe 1
+await-cmd 5 tester has 9 experience levels && experience query tester levels
+cmd experience set tester 10 levels
+await-cmd 5 tester has 10 experience levels && experience query tester levels
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+await-cmd 5 tester has 0 experience levels && experience query tester levels
+await-cmd 5 following entity data: 5$ && data get entity tester Inventory[{id:"minecraft:iron_pickaxe"}].components."minecraft:enchantments"."minecraft:efficiency"
+await-cmd 5 No items were found && clear tester quark:ancient_tome 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
