@@ -40,14 +40,16 @@ fn set_motion(entity: Entity<'_>, velocity: [f64; 3]) -> bool {
     })
 }
 
-pub(super) fn tick(world: World<'_>, now: u64) {
+pub(super) fn tick(world: World<'_>, now: u64, has_everlasting: bool) {
     let Some(host) = HOST.get() else { return };
     let check_mob_music = now.is_multiple_of(10);
-    let has_everlasting = super::has_everlasting_bags(world);
     if !has_everlasting && !check_mob_music {
         return;
     }
-    let exclude = abi::ENTITY_HANGING | abi::ENTITY_PUSH_IGNORED;
+    let mut exclude = abi::ENTITY_HANGING | abi::ENTITY_PUSH_IGNORED | abi::ENTITY_IS_PLAYER;
+    if !has_everlasting {
+        exclude |= abi::ENTITY_NON_LIVING;
+    }
     let mut store = None;
     let rng = RandomState::new();
     // shortcut: needs host per-item tick callback to avoid scanning loaded entities.

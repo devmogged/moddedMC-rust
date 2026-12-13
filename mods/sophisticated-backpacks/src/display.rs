@@ -46,53 +46,57 @@ pub(super) fn tick(world: World<'_>) {
     ) else {
         return;
     };
-    let Some(store) = read(world) else { return };
-    let mut seen = std::collections::BTreeSet::new();
-    for (&id, placement) in &store.placed {
-        if placement.dimension != dimension || !pump::live_endpoint(world, &store, id, placement) {
-            continue;
-        }
-        let Some(bag) = store.bags.get(&store.canonical(id)) else {
-            continue;
-        };
-        let settings = &bag.settings.display;
-        let Some(stack) = settings
-            .slot
-            .and_then(|slot| bag.items.get(slot))
-            .and_then(Option::as_deref)
-            .and_then(filters::ghost)
-        else {
-            continue;
-        };
-        let key = (world.id(), id);
-        seen.insert(key);
-        let transform = pose(placement, settings);
-        if let Some(visible) = live.get_mut(&key) {
-            if displays.update(world, visible.id, &transform)
-                && (visible.stack == stack || displays.set_item(world, visible.id, &stack))
+    let Some(()) = with_cached_store(world, |store| {
+        let mut seen = std::collections::BTreeSet::new();
+        for (&id, placement) in &store.placed {
+            if placement.dimension != dimension || !pump::live_endpoint(world, store, id, placement)
             {
-                visible.stack = stack;
                 continue;
             }
-            displays.remove(world, visible.id);
+            let Some(bag) = store.bags.get(&store.canonical(id)) else {
+                continue;
+            };
+            let settings = &bag.settings.display;
+            let Some(stack) = settings
+                .slot
+                .and_then(|slot| bag.items.get(slot))
+                .and_then(Option::as_deref)
+                .and_then(filters::ghost)
+            else {
+                continue;
+            };
+            let key = (world.id(), id);
+            seen.insert(key);
+            let transform = pose(placement, settings);
+            if let Some(visible) = live.get_mut(&key) {
+                if displays.update(world, visible.id, &transform)
+                    && (visible.stack == stack || displays.set_item(world, visible.id, &stack))
+                {
+                    visible.stack = stack;
+                    continue;
+                }
+                displays.remove(world, visible.id);
+            }
+            live.remove(&key);
+            if let Some(display_id) = displays.spawn_item(world, &stack, &transform) {
+                live.insert(
+                    key,
+                    Visible {
+                        id: display_id,
+                        stack,
+                    },
+                );
+            }
         }
-        live.remove(&key);
-        if let Some(display_id) = displays.spawn_item(world, &stack, &transform) {
-            live.insert(
-                key,
-                Visible {
-                    id: display_id,
-                    stack,
-                },
-            );
-        }
-    }
-    live.retain(|key, visible| {
-        if key.0 != world.id() || seen.contains(key) {
-            true
-        } else {
-            displays.remove(world, visible.id);
-            false
-        }
-    });
+        live.retain(|key, visible| {
+            if key.0 != world.id() || seen.contains(key) {
+                true
+            } else {
+                displays.remove(world, visible.id);
+                false
+            }
+        });
+    }) else {
+        return;
+    };
 }
