@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " #i",
+    "iR#",
+    "i  "
+  ],
+  "key": {
+    "#": "legendary_monsters:warped_mushroom_cap_part",
+    "i": "minecraft:stick",
+    "R": "minecraft:warped_stem"
+  },
+  "result": {
+    "id": "legendary_monsters:entity_warper"
+  }
+}

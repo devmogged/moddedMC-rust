@@ -78,6 +78,9 @@ struct SophisticatedStorage;
 
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        let resources = moddedmc_api::resources::require()?;
+        resources.require_packaged_mod_presence()?;
+        resources.require_pack_item_filter()?;
         general_config::configure();
         limited_config::configure();
         upgrade_slots::configure();

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "TUT",
+    " L ",
+    "T T"
+  ],
+  "key": {
+    "L": "#c:leathers",
+    "T": "#c:strings",
+    "U": "sophisticatedstorage:advanced_pickup_upgrade"
+  },
+  "result": {
+    "id": "sophisticatedbackpacks:advanced_pickup_upgrade"
+  }
+}

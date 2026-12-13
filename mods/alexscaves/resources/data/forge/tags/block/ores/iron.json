@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "alexscaves:galena_iron_ore"
+    "alexscaves:galena_iron_ore",
+    "#minecraft:iron_ores"
   ]
 }

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " I ",
+    "ISI",
+    " B "
+  ],
+  "key": {
+    "B": "#c:storage_blocks/iron",
+    "I": "#c:ingots/iron",
+    "S": "sophisticatedstorage:stack_upgrade_tier_1_plus"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_tier_2"
+  }
+}

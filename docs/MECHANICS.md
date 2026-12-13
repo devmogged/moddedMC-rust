@@ -270,6 +270,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Controllers and storage I/O
 - [x] Packing Tape and Storage Tool
 - [x] Stack and filter upgrades
+- [x] [Upgrade conversion in both directions](../tests/scenarios/sophisticated-storage-backpack-recipes.txt) with Backpacks and [storage-only recipes](../tests/scenarios/sophisticated-storage-solo-recipes.txt) without it
 - [x] Tanks and fluid routing
 - [x] Sorting
 - [ ] Tank columns

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " F ",
+    "PRP",
+    " P "
+  ],
+  "key": {
+    "F": "alexscaves:fissile_core",
+    "R": "#forge:storage_blocks/redstone",
+    "P": "alexscaves:polymer_plate"
+  },
+  "result": {
+    "id": "alexscaves:remote_detonator"
+  }
+}

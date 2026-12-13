@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "G G",
+    "S S"
+  ],
+  "key": {
+    "G": "#alexscaves:gelatins",
+    "S": "alexscaves:sundrop"
+  },
+  "result": {
+    "id": "alexscaves:rainbounce_boots"
+  }
+}

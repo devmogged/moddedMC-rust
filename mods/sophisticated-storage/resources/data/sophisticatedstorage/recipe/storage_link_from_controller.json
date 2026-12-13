@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "sophisticatedstorage:controller",
+    "#c:ender_pearls"
+  ],
+  "result": {
+    "id": "sophisticatedstorage:storage_link",
+    "count": 3
+  }
+}

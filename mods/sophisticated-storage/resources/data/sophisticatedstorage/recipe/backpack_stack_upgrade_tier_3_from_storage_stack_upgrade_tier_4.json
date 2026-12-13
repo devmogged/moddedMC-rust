@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "TST",
+    "SLS",
+    "T T"
+  ],
+  "key": {
+    "L": "#c:leathers",
+    "S": "sophisticatedstorage:stack_upgrade_tier_4",
+    "T": "#c:strings"
+  },
+  "result": {
+    "id": "sophisticatedbackpacks:stack_upgrade_tier_3"
+  }
+}

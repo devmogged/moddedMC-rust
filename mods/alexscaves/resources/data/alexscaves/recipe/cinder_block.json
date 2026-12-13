@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CC",
+    "CC"
+  ],
+  "key": {
+    "C": "alexscaves:cinder_brick"
+  },
+  "result": {
+    "id": "alexscaves:cinder_block",
+    "count": 2
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "#alexscaves:small_bone_blocks"
+  ],
+  "result": {
+    "id": "minecraft:bone_meal"
+  }
+}

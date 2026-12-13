@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PSP",
+    " P ",
+    "P P"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "S": "sophisticatedbackpacks:stack_upgrade_tier_2"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_upgrade_tier_3",
+    "count": 3
+  }
+}

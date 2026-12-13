@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "#S#",
+    "#C#",
+    "###"
+  ],
+  "key": {
+    "#": "minecraft:diamond",
+    "C": "legendary_monsters:enderstone",
+    "S": "legendary_monsters:enderitium_upgrade_smithing_template"
+  },
+  "result": {
+    "id": "legendary_monsters:enderitium_upgrade_smithing_template",
+    "count": 2
+  }
+}

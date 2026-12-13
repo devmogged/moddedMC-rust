@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "legendary_monsters:ancient_sandstone_shard"
+  },
+  "result": {
+    "id": "minecraft:chiseled_sandstone"
+  }
+}
