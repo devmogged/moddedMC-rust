@@ -23,6 +23,7 @@ const JOB_KEY: &str = "siegeweapons:job";
 const NAME_KEY: &str = "siegeweapons:table_name";
 type Sites = HashMap<String, HashSet<Pos>>;
 static ACTIVE: OnceLock<Mutex<Sites>> = OnceLock::new();
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn active() -> &'static Mutex<Sites> {
     ACTIVE.get_or_init(|| Mutex::new(HashMap::new()))
@@ -328,6 +329,7 @@ struct View {
 
 type Views = HashMap<String, BTreeMap<u64, View>>;
 static VIEWS: OnceLock<Mutex<Views>> = OnceLock::new();
+static HAS_VIEWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static NEXT_VIEW: AtomicU64 = AtomicU64::new(1);
 static JOB_LOCK: Mutex<()> = Mutex::new(());
 
@@ -526,10 +528,17 @@ fn refresh_view(world: World<'_>, id: u64, selection: Product, job: Option<Job>)
 }
 
 fn settle_closed(runtime: &crate::Runtime, world: World<'_>, dimension: &str) {
-    let Ok(mut entries) = views().lock() else {
+    if !HAS_VIEWS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let Ok(mut all) = views().lock() else {
         return;
     };
-    let Some(entries) = entries.get_mut(dimension) else {
+    let Some(entries) = all.get_mut(dimension) else {
+        HAS_VIEWS.store(
+            all.values().any(|v| !v.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         return;
     };
     entries.retain(|&id, view| {
@@ -552,6 +561,10 @@ fn settle_closed(runtime: &crate::Runtime, world: World<'_>, dimension: &str) {
         }
         false
     });
+    HAS_VIEWS.store(
+        all.values().any(|v| !v.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
@@ -623,6 +636,7 @@ pub(super) fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     changed: false,
                 },
             );
+            HAS_VIEWS.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         BlockUseResult::Consume
     } else {
@@ -734,6 +748,7 @@ pub(super) fn action(event: Action<'_>) {
     if started {
         if let Ok(mut index) = active().lock() {
             index.entry(dimension.into()).or_default().insert(pos);
+            HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         if let Some((_, job)) = event
             .world
@@ -815,6 +830,12 @@ fn deliver(world: World<'_>, pos: Pos, job: Job, block: BlockEntityEdit<'_>) -> 
 }
 
 pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
+    if events.is_empty()
+        && !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
+        && !HAS_VIEWS.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -848,7 +869,12 @@ pub(super) fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
                 sites.insert(event.position);
             }
         }
-        sites.iter().copied().collect::<Vec<_>>()
+        let list = sites.iter().copied().collect::<Vec<_>>();
+        HAS_ACTIVE.store(
+            index.values().any(|s| !s.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        list
     };
     let Ok(_guard) = JOB_LOCK.try_lock() else {
         return;
