@@ -2,6 +2,23 @@
 
 Every port ships as a `.mmc` in the server's `mods/` folder. Follow the [world safety rules](MOD-ABI.md#for-server-owners) when removing a mod.
 
+## Import a release and exercise its recipes
+
+Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
+
+```sh
+python scripts/port_jar.py cache/new.jar --port mods/demo
+python scripts/port_jar.py cache/new.jar --against cache/old.jar --port mods/demo --json
+python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --check
+python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --craft cache/demo.txt
+```
+
+- `--json` lists every changed entry, including classes, mixin configs and nested JARs. Compare source hashes and review those changes before updating a pin. Changes to a dependency, a base game or a loader can affect unchanged code. A data match says nothing about Java behavior.
+- `--select` matches below `data/` using singular directory names. Repeat it to include more paths. With `--against`, only added, changed and retired entries are selected. JSON whitespace, key order and old plural directories do not create work.
+- Add `--write` to a reviewed selection to import recipes, tags or loot tables. Add `--init` for a new Rust crate that loads just the data. Record the release in its Cargo description and declare dependencies as usual. To accept a custom recipe serializer that the port already handles, pass e.g. `--recipe-type create:milling`. Review every ingredient, output, loader condition and special loot function against the runtime.
+- For an update, `--against` supplies the original base. The importer updates only clean copies. A local edit, omission, retired file or unsupported selection blocks the batch before writing. It never deletes a port file. Resolve these separately or narrow the selection. Use `--check` to require matches against the 26.3 target. The `converted` list identifies legacy crafting ingredients translated from `minecraft:chain` to `minecraft:iron_chain`.
+- `--craft` writes a new [scenario](../scripts/scenario.ps1) for vanilla shaped and shapeless recipes. Run it on a fresh server with your built packages. Add `--mod create` for a dependency. It supplies inputs, clicks a real table in Survival and verifies the server's item ID, destination and count. It tries one example per tag, using the port and engine data. Override a choice with `--ingredient minecraft:planks=minecraft:oak_planks`. Explicit `--partial` allows a mixed selection and lists skipped recipes in `--json`. For a port such as Quark that filters its own resources at boot, pass `--filtered-pack` with the matching `mods/.cache/*-filtered-v1-*` directory. This tests the recipes retained by that configuration. It cannot prove whether a module should be enabled. Cover remaining variants, disabled recipes, machines, remainders and components separately.
+
 ## Build a port
 
 Check the **latest release** across loaders and Minecraft versions with `python scripts/port-progress.py --check-releases <crate>` on Modrinth or check CurseForge directly. Verify ambiguous pins by release ID. Use only that release’s behavior, data and permitted assets. Record its version in the crate’s `description`.

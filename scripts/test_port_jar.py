@@ -1,0 +1,157 @@
+"""Offline tests for port_jar.py. Only synthetic archives belong in the repository."""
+
+import io
+import json
+import tempfile
+import unittest
+import zipfile
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import port_jar
+
+RECIPE = "data/demo/recipe/widget.json"
+SHAPED = {"type": "minecraft:crafting_shaped", "pattern": [" S", "S "],
+          "key": {"S": "minecraft:stick"}, "result": {"id": "demo:widget", "count": 3}}
+
+
+class ImportTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.crate = self.root / "demo"
+
+    def jar(self, files, name="new.jar"):
+        path = self.root / name
+        with zipfile.ZipFile(path, "w") as z:
+            for key, value in files.items():
+                z.writestr(key, json.dumps(value) if isinstance(value, dict) else value)
+        return str(path)
+
+    def invoke(self, *args, status=0):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = port_jar.main(["--json", *map(str, args)])
+        self.assertEqual(code, status, err.getvalue() + out.getvalue())
+        return json.loads(out.getvalue()) if out.getvalue() else err.getvalue()
+
+    def init(self, path):
+        self.invoke(path, "--port", self.crate, "--select", "demo/recipe/*", "--write", "--init")
+        return self.crate / "resources" / RECIPE
+
+    def test_jar_delta_ignores_layout_and_json_whitespace_but_keeps_code_and_removals(self):
+        prev = self.jar({RECIPE.replace("recipe/", "recipes/"): SHAPED, "a.class": b"old",
+                         "lib/embedded.jar": b"zip"}, "prev.jar")
+        release = self.jar({RECIPE: json.dumps(SHAPED, indent=4), "a.class": b"new",
+                            "demo.mixins.json": {}})
+        result = self.invoke(release, "--against", prev)
+        self.assertEqual(result["data"], [])
+        self.assertEqual([(e["kind"], e["change"]) for e in result["changes"]],
+                         [("class", "changed"), ("mixin", "added"), ("nested", "removed")])
+
+    def test_three_way_update_preserves_edits_and_never_deletes_retired_data(self):
+        old = self.jar({RECIPE: SHAPED}, "old.jar")
+        target = self.init(old)
+        newer = self.jar({RECIPE: dict(SHAPED, group="new")})
+        args = ["--port", self.crate, "--select", "*", "--against", old, "--write"]
+        target.write_text(json.dumps(dict(SHAPED, group="manual")))
+        self.invoke(newer, *args, status=1)
+        self.assertEqual(json.loads(target.read_bytes())["group"], "manual")
+        target.write_text(json.dumps(SHAPED, indent=2))
+        self.invoke(newer, *args)
+        self.assertEqual(json.loads(target.read_bytes())["group"], "new")
+        self.invoke(newer, "--port", self.crate, "--check")
+        self.invoke(self.jar({}), *args, status=1)
+        self.assertTrue(target.exists())
+
+    def test_conditions_unknown_type_and_invalid_json_block_batch_but_not_selected_subset(self):
+        jar = self.jar({
+            RECIPE: SHAPED,
+            "data/demo/recipe/other.json": dict(SHAPED, type="custom:recipe"),
+            "data/demo/recipe/optional.json": dict(SHAPED, **{"neoforge:conditions": []}),
+            "data/demo/worldgen/biome/a.json": '{"music":true,"music":false}',
+            "assets/demo/texture.png": b"not licensed",
+            "A.class": b"untrusted",
+        })
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--init", "--write", status=1)
+        self.assertFalse(self.crate.exists())
+        self.invoke(jar, "--port", self.crate, "--select", RECIPE[5:], "--init", "--write")
+        self.assertEqual([p.relative_to(self.crate).as_posix()
+                          for p in (self.crate / "resources").rglob("*") if p.is_file()],
+                         ["resources/" + RECIPE])
+
+    def test_alias_conflict_and_archive_bounds(self):
+        jar = self.jar({RECIPE: SHAPED, "data/demo/recipes/widget.json": dict(SHAPED, group="x")})
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--init", "--write", status=1)
+        self.assertFalse(self.crate.exists())
+        for key in ("data/demo/../x.json", "data/demo/recipe/con.json", "data/demo/recipe/x:foo.json"):
+            with self.subTest(key=key):
+                self.invoke(self.jar({key: SHAPED}), status=2)
+        # On Windows, zipfile translates backslashes at write time.
+        raw = Path(self.jar({"data/demo/recipe/a_b.json": SHAPED}))
+        raw.write_bytes(raw.read_bytes().replace(b"a_b.json", b"a\\b.json"))
+        self.invoke(raw, status=2)
+        with patch.object(port_jar, "MAX_MEMBER", 5):
+            self.invoke(self.jar({RECIPE: SHAPED}), status=2)
+
+    def test_legacy_recipe_holes_tags_and_output_are_checked_server_side(self):
+        shaped = dict(SHAPED, key={"S": {"tag": "demo:rods"}}, result={"item": "demo:widget", "count": 3})
+        tag = "data/demo/tags/items/rods.json"
+        jar = self.jar({RECIPE: shaped, tag: {"values": ["minecraft:stick"]}})
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--init", "--write")
+        out = self.root / "scenario.txt"
+        report = self.invoke(jar, "--port", self.crate, "--select", "demo/recipe/*", "--craft", out)
+        self.assertEqual(report["crafts"][0]["inputs"], {"1": "minecraft:stick", "3": "minecraft:stick"})
+        self.assertIn("bot inventory-click 4 left", out.read_text())
+        self.assertIn("Found 3 matching item && clear crafter demo:widget 0", out.read_text())
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--craft", out, status=2)
+
+    def test_item_renames_apply_to_ingredients_without_altering_tags_or_conditions(self):
+        source = dict(SHAPED, key={"S": {"item": "minecraft:chain"}}, group="minecraft:chain")
+        jar = self.jar({RECIPE: source})
+        path = self.init(jar)
+        converted = json.loads(path.read_bytes())
+        self.assertEqual(converted["key"]["S"]["item"], "minecraft:iron_chain")
+        self.assertEqual(converted["group"], "minecraft:chain")
+        self.invoke(jar, "--port", self.crate, "--check")
+        converted["key"]["S"] = {"tag": "minecraft:chain"}
+        self.assertEqual(port_jar.target_recipe(converted), converted)
+
+    def test_conditioned_craft_uses_only_the_hosts_retained_recipes(self):
+        jar = self.jar({RECIPE: SHAPED})
+        self.init(jar)
+        conditional = dict(SHAPED, **{"neoforge:conditions": [{"type": "custom:enabled"}]})
+        jar = self.jar({RECIPE: conditional, "data/demo/recipe/other.json": conditional})
+        filtered = self.root / "filtered"
+        file = filtered / RECIPE
+        file.parent.mkdir(parents=True)
+        file.write_text(json.dumps(conditional))
+        args = [jar, "--port", self.crate, "--select", "*", "--craft", self.root / "demo.txt"]
+        self.invoke(*args, status=2)
+        self.invoke(*args, "--filtered-pack", filtered, status=2)
+        (filtered / ".filtered-v1").touch()
+        report = self.invoke(*args, "--filtered-pack", filtered, "--partial")
+        self.assertEqual([row["path"] for row in report["crafts"]], [RECIPE[5:]])
+        self.assertEqual([row["path"] for row in report["skipped"]], ["demo/recipe/other.json"])
+
+    def test_partial_batch_accounts_for_every_omission_and_rejects_command_injection(self):
+        jar = self.jar({RECIPE: SHAPED})
+        self.init(jar)
+        shapeless = {"type": "minecraft:crafting_shapeless", "ingredients": ["minecraft:flint"],
+                     "result": {"id": "demo:rock"}}
+        jar = self.jar({RECIPE: shapeless, "data/demo/recipe/evil.json":
+                        dict(shapeless, ingredients=["minecraft:stick\ncmd stop"])})
+        out = self.root / "scenario.txt"
+        args = [jar, "--port", self.crate, "--select", "*", "--craft", out]
+        self.invoke(*args, status=2)
+        self.assertFalse(out.exists())
+        report = self.invoke(*args, "--partial")
+        self.assertEqual(len(report["skipped"]), 1)
+        self.assertNotIn("cmd stop", out.read_text())
+        self.assertIn("demo:rock", out.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
