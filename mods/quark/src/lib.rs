@@ -74,6 +74,7 @@ mod stone_clusters;
 mod stone_palette;
 mod thatch_landing;
 mod torch_arrow;
+mod trees;
 mod trough;
 mod trowel;
 mod utility_items;
@@ -537,6 +538,7 @@ impl Mod for Quark {
         wood_logs::require(content)?;
         wooden_posts::require(content)?;
         foliage::require(content)?;
+        trees::require(content)?;
         ancient_fruit::require()?;
         ancient_sapling_loot::require()?;
         chorus_behavior::require(content)?;
@@ -799,10 +801,13 @@ impl Mod for Quark {
         corundum::register(content, physics, registry)?;
         let mut random_blocks = corundum::random_tick_blocks();
         chorus_behavior::register(registry, &mut random_blocks)?;
+        trees::register(registry, &mut random_blocks)?;
         if !random_blocks.is_empty() {
             let blocks: Vec<_> = random_blocks.iter().map(String::as_str).collect();
             content.on_random_tick(registry, &blocks, |world, pos, state| {
-                if !chorus_behavior::random_tick(world, pos, state) {
+                if !chorus_behavior::random_tick(world, pos, state)
+                    && !trees::random_tick(world, pos, state)
+                {
                     corundum::random_tick(world, pos, state);
                 }
             })?;

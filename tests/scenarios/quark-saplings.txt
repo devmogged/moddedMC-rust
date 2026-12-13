@@ -1,0 +1,64 @@
+# Survival placement and bone meal, blocked advance, natural growth, leaf support and decay.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set noon
+cmd weather clear
+cmd forceload add -16 -16 47 15
+await-cmd 40 ^Test passed && execute if loaded -16 199 -16 if loaded 47 199 15
+cmd fill -16 199 -16 47 199 15 minecraft:grass_block
+cmd setblock 0 204 0 minecraft:glass
+cmd setblock 0 212 0 minecraft:glass
+cmd setblock 1 207 0 minecraft:oak_leaves[persistent=true]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 200 -2.5 0 25
+cmd item replace entity tester hotbar.0 with quark:ancient_sapling
+cmd item replace entity tester hotbar.1 with minecraft:bone_meal 3
+wait 0.5
+bot hotbar 0
+bot use 0 199 0 up
+await-cmd 5 ^Test passed && execute if block 0 200 0 quark:ancient_sapling[stage=0]
+bot hotbar 1
+bot use 0 200 0 north
+await-cmd 5 Found 2 matching item && clear tester minecraft:bone_meal 0
+cmd gamerule minecraft:random_tick_speed 2048
+await-cmd 15 ^Test passed && execute if block 0 200 0 quark:ancient_sapling[stage=1]
+cmd gamerule minecraft:random_tick_speed 0
+bot use 0 200 0 north
+await-cmd 5 Found 1 matching item && clear tester minecraft:bone_meal 0
+await-cmd 5 ^Test passed && execute if block 0 200 0 quark:ancient_sapling[stage=1] if block 0 204 0 minecraft:glass if block 0 199 0 minecraft:grass_block
+cmd setblock 0 204 0 minecraft:air
+cmd setblock 24 200 0 quark:blue_blossom_sapling
+cmd gamerule minecraft:random_tick_speed 2048
+await-cmd 20 ^Test passed && execute if block 0 200 0 quark:ancient_log if block 24 200 0 quark:blossom_log
+cmd gamerule minecraft:random_tick_speed 0
+# The upper glass clips the Ashen trunk to exactly ten blocks above the root.
+await-cmd 5 ^Test passed && execute if block 0 199 0 minecraft:dirt if block 0 210 0 quark:ancient_log[axis=y] if block 0 211 0 quark:ancient_leaves[distance=1,persistent=false] if block 0 212 0 minecraft:glass
+await-cmd 5 ^Test passed && execute if block 1 207 0 minecraft:oak_leaves[persistent=true] if block -1 207 0 quark:ancient_leaves[distance=1] if block 1 210 0 quark:ancient_leaves[distance=1]
+cmd clone 12 200 -13 36 228 13 12 240 -13 filtered quark:blue_blossom_leaves
+await 5 Successfully cloned [1-9][0-9]+ block
+bot quit
+cmd save-all flush
+await 15 Saved the game
+stop
+start
+expect loaded quark
+cmd forceload add -16 -16 47 15
+await-cmd 30 ^Test passed && execute if loaded 0 210 0 if loaded 24 200 0
+await-cmd 5 ^Test passed && execute if block 0 210 0 quark:ancient_log if block 0 211 0 quark:ancient_leaves[distance=1] if block 24 200 0 quark:blossom_log
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 0.5 200 -4.5
+cmd fill 0 200 0 0 210 0 minecraft:air replace quark:ancient_log
+await 5 Successfully filled 11 block
+cmd gamerule minecraft:random_tick_speed 2048
+await-cmd 15 ^Test passed && execute if block 0 211 0 minecraft:air if block 1 207 0 minecraft:oak_leaves[persistent=true]
+cmd gamerule minecraft:random_tick_speed 0
+bot quit
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
