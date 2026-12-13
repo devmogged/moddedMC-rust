@@ -280,6 +280,12 @@ impl Grave {
             .is_some()
     }
 
+    /// Death history retains the initial drops, excluding later gear displaced by recovery.
+    pub fn add_death_items(&mut self, additional: Vec<SavedStack>) -> Option<()> {
+        self.original.extend_from_slice(&additional);
+        self.append_overflow(additional.into_iter().map(|item| item.bytes).collect())
+    }
+
     pub fn append_overflow(&mut self, stacks: Vec<ByteArray>) -> Option<()> {
         // Existing pages can be open elsewhere. Only new pages receive new stacks.
         for slots in stacks.chunks(PAGE_SLOTS) {

@@ -32,7 +32,7 @@ PORTS = [
     ("Alex's Caves", "alexs-caves", "2.0.2", "alexscaves", "alexscaves"),
     ("Alex's Mobs", "alexs-mobs", "1.22.9", "alexsmobs", "alexs-mobs"),
     ("Chunky", "chunky", "1.5.66", "chunky", "chunky"),
-    ("Corpse", "corpse", "neoforge-1.1.22+26.3", "corpse", "corpse"),
+    ("Corpse", "corpse", "neoforge-1.1.22+26.4", "corpse", "corpse"),
     ("Create", "create", "6.0.10+mc1.21.1", "create", "create"),
     ("Create More Recipes", None, None, "cmr", "create-more-recipes"),
     ("Create: New Age", "create-new-age", "1.2.0+mc1.21.1", "create_new_age", "create-new-age"),

@@ -302,14 +302,7 @@ fn restore(runtime: Runtime, action: Action<'_>, view: View) {
             &matching_targets(),
         );
     }
-    let loose: Vec<_> = (0..PAGE_SLOTS)
-        .filter_map(|menu_slot| {
-            Some(Target {
-                menu_slot: u8::try_from(menu_slot).ok()?,
-                player_slot: ANY_PLAYER_SLOT,
-            })
-        })
-        .collect();
+    let loose = additional_targets();
     let mut changed_view = false;
     for page in pages {
         let target = View { page, ..view };
@@ -329,6 +322,17 @@ fn restore(runtime: Runtime, action: Action<'_>, view: View) {
     if let Some(page) = first.filter(|&page| page != view.page || changed_view) {
         open_view(runtime, action.world, &action.player, View { page, ..view });
     }
+}
+
+pub fn additional_targets() -> Vec<Target> {
+    (0..PAGE_SLOTS)
+        .filter_map(|menu_slot| {
+            Some(Target {
+                menu_slot: u8::try_from(menu_slot).ok()?,
+                player_slot: ANY_PLAYER_SLOT,
+            })
+        })
+        .collect()
 }
 
 pub fn changed(mut change: Change<'_>) {

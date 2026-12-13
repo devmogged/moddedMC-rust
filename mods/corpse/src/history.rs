@@ -1,9 +1,10 @@
 use moddedmc_api::{
     Command, Menu, MenuButton, Player,
+    abi::{FIRST_ADDITIONAL_DEATH_SLOT, MAX_ADDITIONAL_DEATH_DROPS},
     commands::Argument,
     content::World,
     entities::Entity,
-    inventory_menu::{Action, ActionSlots, Change, Control},
+    inventory_menu::{Access, Action, ActionSlots, Change, Control},
     lifecycle,
 };
 
@@ -11,16 +12,27 @@ use crate::settings::now_millis;
 use crate::{
     MODERATOR_LEVEL, RUNTIME, Runtime, UUID_HISTORY, archive,
     menus::{
-        RESTORE, RESTORE_SLOT, inventory_slots, main_access, matching_targets, restore_button_stack,
+        RESTORE, RESTORE_SLOT, additional_targets, inventory_slots, main_access, matching_targets,
+        restore_button_stack,
     },
     player_uuid,
-    records::Grave,
+    records::{Grave, PAGE_SLOTS, SavedStack},
 };
 
 const ACTION_PREFIX: &str = "corpse:history/";
 const CREATIVE_MODE: i32 = 1;
 const CREATIVE_PREVIEW: u32 = 1 << 31;
-const READ_ONLY_PREVIEW: u32 = u32::MAX;
+// Reserve the high bit for history, then one page number and a viewer id.
+const PAGE_COUNT: usize = MAX_ADDITIONAL_DEATH_DROPS.div_ceil(PAGE_SLOTS) + 1;
+const VIEWER_MASK: u32 = CREATIVE_PREVIEW / PAGE_COUNT.next_power_of_two() as u32 - 1;
+const ADDITIONAL_RESTORE: u8 = 53;
+
+fn additional(death: &Grave) -> impl Iterator<Item = &SavedStack> {
+    death
+        .original
+        .iter()
+        .filter(|item| item.slot >= FIRST_ADDITIONAL_DEATH_SLOT as i32)
+}
 
 #[derive(Clone, Copy)]
 pub struct DeathLink {
@@ -95,6 +107,13 @@ fn show(
             buttons.extend(button("Newer", "show", newer));
         }
         buttons.extend(button("Show items", "items", death));
+        for page in 1..=additional(death).count().div_ceil(PAGE_SLOTS) {
+            buttons.extend(button(
+                &format!("Additional items {page}"),
+                &format!("additional-{page}"),
+                death,
+            ));
+        }
         buttons.extend(button("Death location", "location", death));
         if let Some(older) = deaths.get(index + 1) {
             buttons.extend(button("Older", "show", older));
@@ -155,7 +174,12 @@ pub fn click(player: Player<'_>, action: &str) {
     player.with_entity_context(|world, entity| match verb {
         "show" => authorized_death(runtime, world, &player, link, |death, _| death.owner_uuid())
             .is_some_and(|uuid| show(runtime, world, &player, &uuid, Some(link))),
-        "items" => show_items(runtime, world, &player, entity, link),
+        "items" => show_items(runtime, world, &player, entity, link, 0),
+        _ if verb.starts_with("additional-") => verb
+            .strip_prefix("additional-")
+            .and_then(|page| page.parse::<usize>().ok())
+            .filter(|page| (1..PAGE_COUNT).contains(page))
+            .is_some_and(|page| show_items(runtime, world, &player, entity, link, page)),
         "location" => suggest_location(runtime, world, player, link),
         _ => false,
     });
@@ -221,33 +245,63 @@ fn show_items(
     player: &Player<'_>,
     entity: Entity<'_>,
     link: DeathLink,
+    page: usize,
 ) -> bool {
     let Ok(number) = u32::try_from(link.id) else {
         return false;
     };
     let Some((owner, mut items, own)) =
         authorized_death(runtime, world, player, link, |death, own| {
-            Some((death.owner.clone(), inventory_slots(&death.original), own))
+            let items = if page == 0 {
+                inventory_slots(&death.original)
+            } else {
+                let mut items: Vec<_> = additional(death)
+                    .skip((page - 1) * PAGE_SLOTS)
+                    .take(PAGE_SLOTS)
+                    .map(|item| Some(item.bytes()))
+                    .collect();
+                if items.is_empty() {
+                    return None;
+                }
+                items.resize(54, None);
+                items
+            };
+            Some((death.owner.clone(), items, own))
         })
     else {
         return false;
     };
-    let mut preview = READ_ONLY_PREVIEW;
+    let mut viewer = VIEWER_MASK;
+    let restore = if page == 0 {
+        RESTORE_SLOT
+    } else {
+        ADDITIONAL_RESTORE
+    };
     if own
         && runtime.interfaces.mobs.game_mode(entity) == Some(CREATIVE_MODE)
         && let Ok(id) = u32::try_from(entity.id())
-        && id < READ_ONLY_PREVIEW - CREATIVE_PREVIEW
+        && id < VIEWER_MASK
     {
-        preview = CREATIVE_PREVIEW | id;
-        items[usize::from(RESTORE_SLOT)] = restore_button_stack();
+        viewer = id;
+        items[usize::from(restore)] = restore_button_stack();
     }
     let controls = [Control {
-        slot: RESTORE_SLOT,
+        slot: restore,
         tag: RESTORE,
     }];
-    let creative = preview != READ_ONLY_PREVIEW;
-    let access = main_access(creative);
+    let creative = viewer != VIEWER_MASK;
+    let access = if page == 0 {
+        main_access(creative).to_vec()
+    } else {
+        (0..items.len())
+            .map(|slot| Access {
+                take: creative && slot < PAGE_SLOTS,
+                insert: false,
+            })
+            .collect()
+    };
     // Live body pages use the lower half. Creative viewers each get their own copy.
+    let preview = CREATIVE_PREVIEW | (page as u32 * (VIEWER_MASK + 1)) | viewer;
     let inventory = (u64::from(number) << 32) | u64::from(preview);
     runtime.interfaces.menus.open(
         player,
@@ -265,10 +319,10 @@ fn show_items(
 
 pub fn creative_player(inventory: u64) -> Option<i32> {
     let preview = u32::try_from(inventory & u64::from(u32::MAX)).ok()?;
-    if preview == READ_ONLY_PREVIEW || preview & CREATIVE_PREVIEW == 0 {
+    if preview & VIEWER_MASK == VIEWER_MASK || preview & CREATIVE_PREVIEW == 0 {
         return None;
     }
-    i32::try_from(preview & !CREATIVE_PREVIEW).ok()
+    i32::try_from(preview & VIEWER_MASK).ok()
 }
 
 pub fn transfer(action: Action<'_>, player_id: i32) {
@@ -283,11 +337,16 @@ pub fn transfer(action: Action<'_>, player_id: i32) {
     {
         return;
     }
+    let targets = if action.inventory as u32 & !(CREATIVE_PREVIEW | VIEWER_MASK) == 0 {
+        matching_targets()
+    } else {
+        additional_targets()
+    };
     if !runtime.interfaces.menus.menus().restore_matching(
         &action.player,
         runtime.menu,
         action.inventory,
-        &matching_targets(),
+        &targets,
     ) {
         action
             .player
