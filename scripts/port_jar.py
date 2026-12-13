@@ -186,6 +186,51 @@ class Release:
                 yield {"kind": key[0], "path": key[1], "change": change}
 
 
+def tag_member(entry):
+    """Return the canonical name and required flag of a literal or nested tag member."""
+    from port_crafting import item
+    required = True
+    if isinstance(entry, dict) and entry.keys() <= {"id", "required"}:
+        required = entry.get("required", True)
+        entry = entry.get("id")
+    if not isinstance(entry, str) or not isinstance(required, bool) or len(entry) > 1024:
+        raise ValueError("invalid tag member")
+    prefix = "#" if entry.startswith("#") else ""
+    name = entry.removeprefix("#")
+    return prefix + item(name if ":" in name else "minecraft:" + name), required
+
+
+def extend_tag(path, source, local, previous=None):
+    """Merge only additive changes into a reviewed, possibly hand-edited local tag."""
+    def members(value):
+        if problem := reason(path, value, set()):
+            raise ValueError(problem)
+        result = {}
+        for entry in value["values"]:
+            key, required = tag_member(entry)
+            if result.setdefault(key, required) != required:
+                raise ValueError("conflicting tag requirements")
+        return result
+
+    desired = members(source)
+    present = members(local)
+    if previous is not None:
+        old = members(previous)
+        if old.items() - desired.items():
+            raise ValueError("review removed or changed tag members")
+        if old.items() - present.items():
+            raise ValueError("review omitted tag members")
+    if any(desired[key] != present[key] for key in desired.keys() & present.keys()):
+        raise ValueError("conflicting tag requirements")
+    additions = []
+    for entry in source["values"]:
+        key, required = tag_member(entry)
+        if key not in present:
+            additions.append(entry)
+            present[key] = required
+    return additions
+
+
 def reason(name, value, recipe_types):
     kind = name.split("/")[1]
     if kind not in {"recipe", "tags", "loot_table", "curios"}:
@@ -221,6 +266,13 @@ def reason(name, value, recipe_types):
             return "invalid tag"
         if value.keys() - {"values", "replace"}:
             return "extended tag"
+        if not isinstance(value.get("replace", False), bool) or value.get("replace"):
+            return "review tag replacement"
+        try:
+            for entry in value["values"]:
+                tag_member(entry)
+        except ValueError:
+            return "invalid tag member"
     elif kind == "loot_table":
         if not isinstance(value.get("pools"), list):
             return "review loot table"
@@ -371,6 +423,8 @@ def run(args):
             raise ValueError(f"no release data matched {pattern!r}")
         selected.update(found)
     selected = sorted(selected)
+    if args.extend_tags and any(name.split("/")[1] != "tags" for name in selected):
+        raise ValueError("--extend-tags only accepts tag files")
     report = {"sha256": after.sha256, "against": before.sha256 if before else None,
               "changes": changes, "data": []}
     report["converted"] = sorted(set(selected) & after.converted.keys())
@@ -387,6 +441,24 @@ def run(args):
     for row, local in plan(after, before, args.port, selected, set(args.recipe_type)):
         report["data"].append(row)
         name = row["path"]
+        if args.extend_tags and local and row["status"] in {"local edit", "update"}:
+            raw = safe_path(local).read_bytes()
+            current = decode(raw, name)[0]
+            try:
+                if before and name in before.issues:
+                    raise ValueError(before.issues[name])
+                old = before.data[name][0] if before and name in before.data else None
+                additions = extend_tag(name, after.data[name][0], current, old)
+            except ValueError as error:
+                row["status"] = str(error)
+                blocked = True
+                continue
+            row.update(status="update" if additions else "match", additions=additions)
+            if args.write and additions:
+                current["values"].extend(additions)
+                style = {"separators": (",", ":")} if b"\n" not in raw.strip() else {"indent": 2}
+                files[local] = (json.dumps(current, **style) + "\n").encode()
+            continue
         if row["status"] in ("add", "update"):
             if args.write:
                 files[local or args.port / "resources/data" / name] = after.data[name][1]
@@ -433,6 +505,7 @@ def main(argv=None):
     parser.add_argument("--methods", action="store_true", help="compare Java methods with --against using JDK 25+")
     parser.add_argument("--port", type=Path, help="Rust crate, e.g. mods/easy-villagers")
     parser.add_argument("--select", action="append", help="glob below data/ using singular names (repeatable)")
+    parser.add_argument("--extend-tags", action="store_true", help="append reviewed missing tag members, keeping local additions")
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
     parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000),
                         help="reviewed source units per bucket for separate fluid_ingredients")
@@ -460,6 +533,8 @@ def main(argv=None):
     if args.methods and not args.against:
         parser.error("--methods requires --against")
     scenario = args.craft or args.stonecut or args.cook or args.basin or args.grind or args.fan
+    if args.extend_tags and (not args.port or not args.select or args.init or scenario or args.wear):
+        parser.error("--extend-tags needs --select and an existing --port, without scenarios")
     if args.wear and args.against:
         parser.error("--wear needs both the slot and item tag from one release, omit --against")
     if (args.write or args.check or scenario or args.wear) and not args.port:

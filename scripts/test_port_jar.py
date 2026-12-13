@@ -98,6 +98,35 @@ class ImportTest(unittest.TestCase):
             self.invoke(self.jar(files), "--port", self.crate, "--select", "*", "--wear", scenario, status=2)
             self.assertFalse(scenario.exists())
 
+    def test_extend_tags_preserves_local_members_and_stops_before_destructive_changes(self):
+        path = "data/demo/tags/items/components.json"
+        other = "data/demo/tags/items/added.json"
+        initial = {"values": ["stick", "demo:manual"]}
+        self.invoke(self.jar({path: initial}), "--port", self.crate, "--select", "*", "--write", "--init")
+        tag = self.crate / "resources/data/demo/tags/item/components.json"
+        args = ["--port", self.crate, "--select", "demo/tags/item/*", "--extend-tags"]
+        nested = {"id": "#demo:other", "required": False}
+        old = self.jar({path: {"values": ["minecraft:stick", nested]}}, "old.jar")
+        self.assertEqual(self.invoke(old, *args, "--write")["data"][0]["additions"], [nested])
+        self.assertEqual(json.loads(tag.read_bytes())["values"], ["stick", "demo:manual", nested])
+        self.invoke(old, *args, "--check")
+        new = self.jar({path: {"values": ["stick", nested, "demo:new"]}})
+        self.invoke(new, *args, "--write", "--against", old)
+        self.assertEqual(json.loads(tag.read_bytes())["values"], ["stick", "demo:manual", nested, "demo:new"])
+        original = tag.read_bytes()
+        for invalid in ({"values": ["stick"]}, {"values": ["stick", "#demo:other"]},
+                        {"replace": True, "values": []}, {"values": ["demo:bad\nstop"]},
+                        {"values": [{"id": "demo:x", "required": 0}]}):
+            changed = self.jar({path: invalid, other: {"values": ["demo:other"]}})
+            self.invoke(changed, *args, "--against", old, "--write", status=1)
+            self.assertFalse((tag.parent / "added.json").exists())
+            self.assertEqual(tag.read_bytes(), original)
+        tag.write_text(json.dumps(initial))
+        self.invoke(self.jar({path: {"values": ["stick", nested, "demo:new"]}}),
+                    *args, "--against", old, "--write", status=1)
+        self.assertEqual(json.loads(tag.read_bytes()), initial)
+        self.invoke(self.jar({RECIPE: SHAPED}), "--port", self.crate, "--select", "*", "--extend-tags", status=2)
+
     def test_conditions_unknown_type_and_invalid_json_block_batch_but_not_selected_subset(self):
         jar = self.jar({
             RECIPE: SHAPED,
