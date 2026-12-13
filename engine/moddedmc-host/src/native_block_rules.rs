@@ -1,6 +1,6 @@
 use std::{
     collections::BTreeMap,
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, PoisonError, RwLock},
 };
 
 use moddedmc_api::abi::{self, Reg, Str, code};
@@ -10,7 +10,7 @@ use pumpkin_core::block::{
 };
 use pumpkin_data::Block;
 
-use crate::{lock, native::staging, valid_resource_id};
+use crate::{native::staging, valid_resource_id};
 
 #[derive(Default)]
 pub struct Registration {
@@ -18,7 +18,7 @@ pub struct Registration {
     sponge: Option<SpongeAbsorptionLimits>,
 }
 
-static RULES: LazyLock<Mutex<Registration>> = LazyLock::new(Mutex::default);
+static RULES: LazyLock<RwLock<Registration>> = LazyLock::new(RwLock::default);
 
 pub static NATIVE_BLOCK_RULES: abi::NativeBlockRulesV1 = abi::NativeBlockRulesV1 {
     size: size_of::<abi::NativeBlockRulesV1>(),
@@ -57,13 +57,15 @@ pub fn commit(registration: Registration) {
     if !has_support && registration.sponge.is_none() {
         return;
     }
-    let mut rules = lock(&RULES);
+    let mut rules = RULES.write().unwrap_or_else(PoisonError::into_inner);
     for (rules, additions) in rules.support.iter_mut().zip(registration.support) {
         rules.extend(additions);
     }
     if registration.sponge.is_some() {
         rules.sponge = registration.sponge;
-        install_sponge_absorption_limits(|| lock(&RULES).sponge);
+        install_sponge_absorption_limits(|| {
+            RULES.read().unwrap_or_else(PoisonError::into_inner).sponge
+        });
     }
     if has_support {
         install_environmental_support_policy(support);
@@ -76,5 +78,7 @@ fn support(check: EnvironmentalSupport, block: &'static Block) -> Option<bool> {
         EnvironmentalSupport::FloorCoralMoisture => 1,
         EnvironmentalSupport::FloorCoralSurvival => 2,
     };
-    lock(&RULES).support[index].get(block.name).copied()
+    RULES.read().unwrap_or_else(PoisonError::into_inner).support[index]
+        .get(block.name)
+        .copied()
 }

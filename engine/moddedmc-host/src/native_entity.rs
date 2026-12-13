@@ -3,7 +3,7 @@ use std::{
     collections::HashMap,
     ptr,
     sync::{
-        Arc, LazyLock, Mutex,
+        Arc, LazyLock, PoisonError, RwLock,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -23,7 +23,7 @@ use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
-use crate::{content, lock, native};
+use crate::{content, native};
 
 const DATA_NAMESPACE: &str = "moddedmc";
 const OWNER_KEY: &str = "native_actor";
@@ -99,9 +99,9 @@ enum DamageCallback {
 
 type KindMap = HashMap<&'static str, Kind>;
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
-static KINDS: LazyLock<Mutex<KindMap>> = LazyLock::new(Mutex::default);
-static PROJECTILES: LazyLock<Mutex<HashMap<String, NamedProjectile>>> =
-    LazyLock::new(Mutex::default);
+static KINDS: LazyLock<RwLock<KindMap>> = LazyLock::new(RwLock::default);
+static PROJECTILES: LazyLock<RwLock<HashMap<String, NamedProjectile>>> =
+    LazyLock::new(RwLock::default);
 
 pub static NAMED_PROJECTILES: abi::NamedProjectilesV1 = abi::NamedProjectilesV1 {
     size: size_of::<abi::NamedProjectilesV1>(),
@@ -152,9 +152,18 @@ unsafe extern "C" fn bind_actor_identity(raw: abi::EntityRef, id: Str, physics: 
     else {
         return false;
     };
-    let kind = lock(&KINDS).get(owner.as_ref()).map(|kind| kind.id);
+    let kind = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(owner.as_ref())
+        .map(|kind| kind.id);
     if kind.is_none()
-        || lock(&PROJECTILES).get(name).map(|factory| factory.kind) != kind
+        || PROJECTILES
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+            .map(|factory| factory.kind)
+            != kind
         || carrier
             .named_entity_type()
             .is_some_and(|current| current != name)
@@ -497,20 +506,23 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         shear,
     }) = binding
     {
-        lock(&KINDS).insert(
-            owner,
-            Kind {
-                id,
+        KINDS
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
                 owner,
-                callback,
-                hopper,
-                use_item,
-                damage,
-                item_spawn,
-                passenger_seats,
-                shear,
-            },
-        );
+                Kind {
+                    id,
+                    owner,
+                    callback,
+                    hopper,
+                    use_item,
+                    damage,
+                    item_spawn,
+                    passenger_seats,
+                    shear,
+                },
+            );
         if hopper.is_some() {
             let _ = pumpkin_core::block::entities::hopper::install_actor_transfer(
                 crate::containers::actor_hopper::move_item,
@@ -521,7 +533,10 @@ pub fn register(owner: &'static str, binding: Option<Registration>) {
         }
         for (name, factory) in named_projectiles {
             if pumpkin_core::entity::named_entity::register(&name, create_named_projectile) {
-                lock(&PROJECTILES).insert(name, factory);
+                PROJECTILES
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(name, factory);
             } else {
                 tracing::error!("moddedmc: duplicate named projectile {name}");
             }
@@ -587,7 +602,10 @@ unsafe fn stage_named_actor(
         return code::INVALID_DEFINITION;
     }
     if actor.named_projectiles.iter().any(|(id, _)| id == name)
-        || lock(&PROJECTILES).contains_key(name)
+        || PROJECTILES
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains_key(name)
     {
         return code::DUPLICATE_ID;
     }
@@ -646,7 +664,11 @@ fn prepare_named_projectile(
     }
     // SAFETY: caller borrows readable settings and name for this call.
     let name = unsafe { settings.kind.str() };
-    let factory = lock(&PROJECTILES).get(name).copied()?;
+    let factory = PROJECTILES
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(name)
+        .copied()?;
     let mut output = ItemSpawnPayload::default();
     let data = if settings.data.len == 0 {
         let sink = abi::Sink {
@@ -721,11 +743,18 @@ unsafe extern "C" fn assign_named_actor(raw: abi::EntityRef, name: Str) -> bool 
     else {
         return false;
     };
-    let Some(kind) = lock(&KINDS).get(owner.as_ref()).map(|kind| kind.id) else {
+    let Some(kind) = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(owner.as_ref())
+        .map(|kind| kind.id)
+    else {
         return false;
     };
     let physical = !carrier.entity.no_physics.load(Ordering::Relaxed);
-    if !lock(&PROJECTILES)
+    if !PROJECTILES
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
         .get(name)
         .is_some_and(|factory| factory.kind == kind && factory.physical == physical)
     {
@@ -912,7 +941,11 @@ fn replace_item_spawn(item: &ItemEntity) -> Option<Arc<dyn EntityBase>> {
             return None;
         }
         let (owner, _) = stack.item.registry_key.split_once(':')?;
-        let kind = lock(&KINDS).get(owner).cloned()?;
+        let kind = KINDS
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(owner)
+            .cloned()?;
         let plan = kind.item_spawn?;
         let bytes = Nbt::from(stack.to_nbt()?).write_canonical();
         if bytes.len() > abi::MAX_STACK_BYTES {
@@ -1053,7 +1086,11 @@ pub fn hopper_callback(entity: &dyn EntityBase, extended: bool) -> Option<abi::A
     let NbtTag::String(owner) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)? else {
         return None;
     };
-    let (callback, allows_extended) = lock(&KINDS).get(owner.as_ref())?.hopper?;
+    let (callback, allows_extended) = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(owner.as_ref())?
+        .hopper?;
     (!extended || allows_extended).then_some(callback)
 }
 
@@ -1074,7 +1111,11 @@ pub fn use_callback(entity: &dyn EntityBase) -> Option<abi::UseMobFn> {
     let NbtTag::String(owner) = carrier.entity.get_custom_data(DATA_NAMESPACE, OWNER_KEY)? else {
         return None;
     };
-    lock(&KINDS).get(owner.as_ref())?.use_item
+    KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(owner.as_ref())?
+        .use_item
 }
 
 pub fn commit_sheared_leash(data: &mut NbtCompound, holder: &Entity) -> bool {
@@ -1084,7 +1125,7 @@ pub fn commit_sheared_leash(data: &mut NbtCompound, holder: &Entity) -> bool {
     else {
         return true;
     };
-    let Ok(kinds) = KINDS.try_lock() else {
+    let Ok(kinds) = KINDS.try_read() else {
         return false;
     };
     let shear = kinds
@@ -1105,7 +1146,12 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     else {
         return;
     };
-    let Some(kind) = lock(&KINDS).get(owner.as_ref()).cloned() else {
+    let Some(kind) = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(owner.as_ref())
+        .cloned()
+    else {
         return;
     };
     let physics = matches!(
@@ -1115,7 +1161,9 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     carrier.entity.no_physics.store(!physics, Ordering::Relaxed);
     if carrier.named_entity_type().is_none()
         && let Some(NbtTag::String(name)) = carrier.entity.get_custom_data(DATA_NAMESPACE, TYPE_KEY)
-        && lock(&PROJECTILES)
+        && PROJECTILES
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
             .get(name.as_ref())
             .is_some_and(|factory| factory.kind == kind.id)
     {
@@ -1309,7 +1357,9 @@ fn prepare_spawn_with_id(
     }
     // SAFETY: the world handle is borrowed during the spawn call.
     let world = (unsafe { content::world(settings.world) }).and_then(content::shared)?;
-    let kind = lock(&KINDS)
+    let kind = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
         .values()
         .find(|kind| kind.id == settings.kind)
         .cloned()?;
