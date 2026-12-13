@@ -5,6 +5,8 @@ use std::{
 };
 
 static CACHE: Mutex<Option<HashMap<usize, Provenance>>> = Mutex::new(None);
+static NO_SUMMONED_STORM_WORLD: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(usize::MAX);
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -91,6 +93,11 @@ fn load(world: World<'_>) -> Provenance {
 }
 
 fn save(world: World<'_>, state: Provenance) {
+    if state.summoned_storm {
+        NO_SUMMONED_STORM_WORLD.store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
+    } else {
+        NO_SUMMONED_STORM_WORLD.store(world.id(), std::sync::atomic::Ordering::Relaxed);
+    }
     CACHE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -139,6 +146,9 @@ pub fn summon(world: World<'_>, duration: i32) {
 }
 
 pub fn tick(world: World<'_>) {
+    if NO_SUMMONED_STORM_WORLD.load(std::sync::atomic::Ordering::Relaxed) == world.id() {
+        return;
+    }
     if world.dimension_id() != Some("minecraft:overworld") {
         return;
     }
@@ -146,6 +156,10 @@ pub fn tick(world: World<'_>) {
         return;
     };
     let before = load(world);
+    if !before.summoned_storm {
+        NO_SUMMONED_STORM_WORLD.store(world.id(), std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
     let mut state = before;
     state.tick(weather);
     if state != before {
