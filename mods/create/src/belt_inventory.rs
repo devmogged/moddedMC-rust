@@ -333,6 +333,21 @@ pub struct BeltInventory {
     unsaved: u32,
 }
 
+impl BeltInventory {
+    pub(crate) fn is_idle(&self) -> bool {
+        self.items.is_empty() && self.to_insert.is_empty()
+    }
+}
+
+/// Sign of `Chain::direction_aware_speed` for a non-zero belt speed.
+pub(crate) fn direction_aware_speed_positive(belt: Belt, speed: f32) -> bool {
+    let mut offset = if positive(belt.facing) { 1.0 } else { -1.0 };
+    if face_axis(belt.facing) == 0 {
+        offset *= -1.0;
+    }
+    (speed / SPEED_DIVISOR) * offset > 0.0
+}
+
 /// A controller and the fields `BeltInventory` reads from it.
 #[derive(Clone, Copy, Debug)]
 pub struct Chain {
@@ -1441,7 +1456,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     let (Some(&stacks), Some(&displays)) = (STACKS.get(), DISPLAYS.get()) else {
         return;
     };
-    for controller in kinetics.belt_controllers() {
+    for controller in kinetics.belt_inventory_controllers() {
         let Some(chain) = Chain::of(kinetics, controller) else {
             continue;
         };

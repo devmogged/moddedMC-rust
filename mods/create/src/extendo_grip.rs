@@ -33,16 +33,18 @@ pub(crate) fn tick(world: World<'_>) {
         return;
     };
     let players = entities.players(world);
-    let previous = {
+    if players.is_empty() {
         let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-        if players.is_empty() {
-            active.remove(&world.id());
-            return;
-        }
+        active.remove(&world.id());
+        return;
+    }
+    let mut held = {
+        let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
         active.remove(&world.id()).unwrap_or_default()
     };
-    let mut next = HashMap::new();
-    for id in players {
+    let had_any = !held.is_empty();
+    let mut seen_any = false;
+    for &id in &players {
         entities.with_entity(world, id, |player| {
             let main = player
                 .player_selected_slot()
@@ -50,10 +52,15 @@ pub(crate) fn tick(world: World<'_>) {
             let off = player.player_inventory_item(OFFHAND);
             let count =
                 u8::from(main.as_deref() == Some(ID)) + u8::from(off.as_deref() == Some(ID));
-            if count > 0 {
-                next.insert(id, count);
-            }
-            if previous.get(&id).copied().unwrap_or(0) == count {
+            let prev = if count > 0 {
+                seen_any = true;
+                held.insert(id, count).unwrap_or(0)
+            } else if had_any {
+                held.remove(&id).unwrap_or(0)
+            } else {
+                0
+            };
+            if prev == count {
                 return;
             }
             if count != 1 {
@@ -80,10 +87,13 @@ pub(crate) fn tick(world: World<'_>) {
             }
         });
     }
-    if !next.is_empty() {
+    if seen_any {
+        if had_any {
+            held.retain(|id, _| players.contains(id));
+        }
         ACTIVE
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(world.id(), next);
+            .insert(world.id(), held);
     }
 }

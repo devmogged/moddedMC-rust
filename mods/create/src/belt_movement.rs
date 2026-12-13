@@ -114,7 +114,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics, states: &StateIds) {
         return;
     };
     players_on_belts(world, kinetics, states, entities);
-    for controller in kinetics.belt_controllers() {
+    for controller in kinetics.belt_passenger_controllers() {
         let Some(be) = kinetics.get_mut(controller) else {
             continue;
         };
