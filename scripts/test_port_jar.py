@@ -328,6 +328,24 @@ class ImportTest(unittest.TestCase):
         self.assertIn("exact", result["data"][0]["status"])
         self.assertEqual(json.loads((self.crate / "resources" / RECIPE).read_text()), saved)
 
+    def test_reused_basin_positions_do_not_collect_drops_from_previous_batch(self):
+        recipe = {"type": "create:mixing", "ingredients": ["demo:panel"], "results": [{"id": "demo:blue"}]}
+        self.init(self.jar({RECIPE: SHAPED}))
+        jar = self.jar({f"data/demo/recipe/{n}.json": recipe for n in range(26)})
+        path = self.root / "basins.txt"
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--basin", path)
+        cleared_drops = False
+        basins = 0
+        for line in path.read_text().splitlines():
+            if line.startswith("cmd fill ") and line.endswith(" minecraft:air"):
+                cleared_drops = False
+            elif line.startswith("cmd kill @e[type=minecraft:item,"):
+                cleared_drops = True
+            elif line.endswith(" create:basin"):
+                basins += 1
+                self.assertTrue(cleared_drops)
+        self.assertEqual(basins, 26)
+
     def test_basin_partial_reports_ambiguous_conditions_and_random_results(self):
         jar = self.jar({RECIPE: SHAPED})
         self.init(jar)

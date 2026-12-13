@@ -190,6 +190,9 @@ def basin_steps(cases):
     for start in range(0, len(cases), len(positions)):
         yield ""
         yield "cmd fill 0 151 0 15 155 15 minecraft:air"
+        # Replacing a basin drops its contents. The next basin would collect
+        # the previous recipe's output as soon as the world starts ticking.
+        yield "cmd kill @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=8,dz=15]"
         yield "cmd fill 3 151 1 5 151 4 minecraft:stone"
         setup, checks = [], []
         for (x, z), case in zip(positions, cases[start:start + len(positions)]):
