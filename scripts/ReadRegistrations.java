@@ -5,12 +5,16 @@ import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeModel;
 import java.lang.classfile.Instruction;
+import java.lang.classfile.Label;
+import java.lang.classfile.instruction.BranchInstruction;
 import java.lang.classfile.instruction.ConstantInstruction;
 import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.classfile.instruction.LabelTarget;
 import java.lang.classfile.instruction.NewObjectInstruction;
 import java.lang.constant.DirectMethodHandleDesc;
+import java.util.HashSet;
 import java.util.regex.Pattern;
 
 class ReadRegistrations {
@@ -30,18 +34,24 @@ class ReadRegistrations {
             case InvokeInstruction m -> name + " " + symbol(m.owner().asInternalName())
                     + " " + symbol(m.name().stringValue()) + " " + symbol(m.type().stringValue());
             case InvokeDynamicInstruction d -> {
-                // An uncaptured Java Supplier lambda, not an arbitrary bootstrap.
-                if (!d.name().equalsString("get") || !d.type().equalsString("()Ljava/util/function/Supplier;")
+                // Only uncaptured suppliers and item builder functions.
+                boolean supplier = d.name().equalsString("get") && d.type().equalsString("()Ljava/util/function/Supplier;");
+                boolean factory = d.name().equalsString("apply")
+                        && (d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullFunction;")
+                            || d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullUnaryOperator;")
+                            || d.type().equalsString("()Ljava/util/function/Function;"));
+                if ((!supplier && !factory)
                         || !d.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                         || !d.bootstrapMethod().methodName().equals("metafactory")
                         || d.bootstrapArgs().size() != 3
-                        || !(d.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc handle)
-                        || handle.kind() != DirectMethodHandleDesc.Kind.STATIC) yield "?";
+                        || !(d.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc handle)) yield "?";
+                if (handle.kind() != DirectMethodHandleDesc.Kind.STATIC
+                        && !(factory && handle.kind() == DirectMethodHandleDesc.Kind.CONSTRUCTOR)) yield "?";
                 var owner = handle.owner().descriptorString();
-                yield "SUPPLIER " + symbol(owner.substring(1, owner.length() - 1))
+                yield (supplier ? "SUPPLIER " : "FACTORY ") + symbol(owner.substring(1, owner.length() - 1))
                         + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
             }
-            case ConstantInstruction c -> switch (c.constantValue()) {
+            case ConstantInstruction c -> name.equals("ACONST_NULL") ? name : switch (c.constantValue()) {
                 case String s -> "STRING " + symbol(s);
                 case Integer n -> "INT " + n;
                 case Float f when Float.isFinite(f) -> "FLOAT " + f;
@@ -63,19 +73,35 @@ class ReadRegistrations {
             if (name.equals("?") || type.equals("?")) continue;
             if (!name.equals("<clinit>") && !type.endsWith("/Item;") && !type.endsWith("/Item$Properties;")
                     && !type.endsWith("/FoodProperties;") && !type.endsWith("/Block;")
+                    && !type.endsWith("/CreateRegistrate;") && !type.endsWith("/ItemEntry;")
                     && !type.startsWith("(Ljava/lang/String;Ljava/util/function/Supplier;)")) continue;
             CodeModel code = method.code().orElseThrow();
-            // Branches, exception handlers and jumps can turn a literal registration into a conditional one.
             if (!code.exceptionHandlers().isEmpty()) continue;
+            // Some registries end in a loop. Only keep the unconditional prefix,
+            // stopping before both the first jump and any target of a back edge.
+            var targets = new HashSet<Label>();
+            if (name.equals("<clinit>")) {
+                for (var element : code) {
+                    if (element instanceof BranchInstruction b) targets.add(b.target());
+                }
+            }
             var line = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
             boolean straight = true;
+            boolean prefix = true;
             for (var element : code) {
+                if (element instanceof LabelTarget label && targets.contains(label.label())) prefix = false;
                 if (!(element instanceof Instruction op)) continue;
                 switch (op.opcode().kind()) {
-                    case BRANCH, LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
+                    case BRANCH -> {
+                        prefix = false;
+                        if (!name.equals("<clinit>")) straight = false;
+                    }
+                    case LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
                     default -> {}
                 }
+                if (!prefix || !straight) continue;
                 line.append('\t').append(describe(op));
+                if (op.opcode().kind() == java.lang.classfile.Opcode.Kind.RETURN) prefix = false;
                 if (line.length() > 4 * 1024 * 1024) throw new IOException("Oversized method");
             }
             if (straight) {
