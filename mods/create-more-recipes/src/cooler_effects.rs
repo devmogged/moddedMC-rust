@@ -6,6 +6,7 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     effects::{ParticleOption, SOUND_BLOCKS},
     entities::{self, Entities, EntitiesExtension},
+    services::create_contraption::Movement,
 };
 use std::{
     collections::{HashMap, hash_map::RandomState},
@@ -137,6 +138,27 @@ fn send(world: World<'_>, id: i32, particle: Particle) {
             0,
             option,
             Some(id),
+        );
+    }
+}
+
+pub(super) fn moving(world: World<'_>, motion: Movement<'_>) {
+    // SnowmanCoolerMovementBehaviour only smokes below 1/64 block per tick.
+    if motion.displacement.iter().map(|v| v * v).sum::<f64>() >= 1.0 / 4096.0 {
+        return;
+    }
+    let mut rng = Random(RandomState::new().hash_one(motion.center.map(f64::to_bits)));
+    if rng.next().is_multiple_of(3)
+        && let Some(effects) = EFFECTS.get()
+    {
+        let [x, y, z] = motion.center;
+        effects.particles(
+            world,
+            "minecraft:large_smoke",
+            [x + rng.offset(0.125), y, z + rng.offset(0.125)],
+            [0.; 3],
+            0.,
+            1,
         );
     }
 }

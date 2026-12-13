@@ -23,10 +23,12 @@ use moddedmc_api::{
     stacks::{self, ItemStacks},
 };
 
-use crate::smithing_press::{CYCLE, SmithingPress, SmithingSave};
+use crate::{
+    FACES,
+    smithing_press::{CYCLE, SmithingPress, SmithingSave},
+};
 
-const ID: &str = "cmr:smithing_press";
-const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
+pub(super) const ID: &str = "cmr:smithing_press";
 type Tag = HashMap<String, Value>;
 type PendingDrops = HashMap<usize, Vec<(Pos, Vec<u8>)>>;
 static CONTENT: OnceLock<Content> = OnceLock::new();
@@ -93,14 +95,14 @@ pub(super) fn require(c: Content) -> Result<(), InterfaceUnavailable> {
 }
 
 fn selector(face: usize) -> String {
-    format!("{ID}[facing={}]", FACINGS[face])
+    format!("{ID}[facing={}]", FACES[face])
 }
 
-fn state(face: usize) -> Option<u32> {
+pub(super) fn state(face: usize) -> Option<u32> {
     CONTENT.get()?.state(&selector(face))
 }
 
-fn face(state_id: u32) -> Option<usize> {
+pub(super) fn face(state_id: u32) -> Option<usize> {
     STATES
         .get_or_init(|| std::array::from_fn(state))
         .iter()
@@ -170,7 +172,7 @@ pub(super) fn place(ctx: Placement<'_>) -> Option<u32> {
 }
 
 pub(super) fn register(c: Content, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let props = FACINGS.map(|f| format!("facing={f}"));
+    let props = FACES.map(|f| format!("facing={f}"));
     let states: Vec<_> = props
         .iter()
         .enumerate()

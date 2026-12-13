@@ -1,9 +1,10 @@
 //! Create More Recipes 1.2.1-fix1 (NeoForge 1.21.1), by iglee42.
 //! The snowman cooler state machine is ported from its block and block entity.
-//! Basin processing remains gated on the Create processing service (WS-4-02).
+//! Create owns basin processing and moving contraptions.
 
 mod arm_deposit;
 mod block_spout;
+mod contraption;
 mod cooler;
 mod cooler_effects;
 mod cooler_visuals;
@@ -99,6 +100,7 @@ impl Mod for CreateMoreRecipes {
         effects.require_particle_options()?;
         let _ = EFFECTS.set(effects);
         cooler_effects::require(content)?;
+        moddedmc_api::services::create_contraption::require()?;
         let _ = CRAFTING.set(crafting::require()?);
         entities::require()?.require_extension(EntitiesExtension::Carriers)?;
         let mobs = mobs::require()?;
@@ -122,8 +124,6 @@ impl Mod for CreateMoreRecipes {
         let Some(&items) = ITEMS.get() else {
             return Err(RegistrationError::InvalidDefinition);
         };
-        // The two cake items are real content in the source, not stand-ins for the fuel
-        // logic. Their recipes still need the addon-specific cooler/basin mechanics.
         for (id, name) in [
             ("cmr:frozen_cake_base", "Frozen Cake Base"),
             (FROZEN_CAKE, "Frozen Cake"),
@@ -218,6 +218,7 @@ impl Mod for CreateMoreRecipes {
             }
         }
         smithing_runtime::register(content, registry)?;
+        contraption::register()?;
         content.on_replaced(registry, smithing_runtime::replaced)?;
         INTERACTION
             .get()

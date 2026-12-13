@@ -1,0 +1,58 @@
+# Move all three machines and verify the cooler and spout resume rendering after settlement.
+seed 69
+area 0 145 0 12 158 12
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 0 149 0 12 149 12 minecraft:stone
+cmd fill 0 150 0 12 156 12 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[9.5,150,1.5],"yaw":31,"pitch":-8}
+client wait_chunks
+cmd setblock 6 150 6 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 6 150 6 0
+tick 10
+cmd setblock 6 151 6 create:mechanical_bearing[facing=up]
+cmd setblock 6 152 6 minecraft:slime_block
+cmd setblock 7 152 6 cmr:snowman_cooler[facing=west,snowman=idle]
+cmd setblock 6 152 5 cmr:block_spout[signal=0]
+cmd setblock 5 152 6 cmr:smithing_press[facing=north]
+tick 10
+cmd data merge block 6 152 5 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:499}},Custom:7}]}
+cmd data merge block 5 152 6 {Addition:{Items:[{Slot:0b,id:"minecraft:netherite_ingot",count:3}]}}
+client-step 40 wait_ticks {"ticks":40}
+cmd data get entity @e[type=minecraft:item_display,limit=1,nbt={item:{components:{"minecraft:item_model":"cmr:moddedmc/parts/block_spout/top"}}}] Pos[1]
+expect entity data: 152\.5d?$
+client assert_model {"pos":[7,152,6],"expected":"cmr:moddedmc/parts/snowman_cooler/inert"}
+client assert_model {"pos":[6,152,5],"expected":"cmr:moddedmc/parts/block_spout/top"}
+client screenshot {"name":"cmr-before-bearing","hide_hud":true}
+cmd kinetics 6 150 6 5
+tick 30
+cmd execute if block 7 152 6 minecraft:air if block 6 152 5 minecraft:air if block 5 152 6 minecraft:air
+expect Test passed
+cmd execute if entity @e[type=minecraft:block_display,x=6.5,y=152.5,z=6.5,distance=..3]
+expect ^Test passed\. Count: 4$
+client screenshot {"name":"cmr-mounting","hide_hud":true}
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"cmr-mounted","hide_hud":true}
+cmd kinetics 6 150 6 0
+tick 20
+cmd execute unless entity @e[type=minecraft:block_display,x=6.5,y=152.5,z=6.5,distance=..3]
+expect Test passed
+cmd execute if block 6 152 5 cmr:snowman_cooler[facing=south,snowman=idle] if block 5 152 6 cmr:block_spout if block 6 152 7 cmr:smithing_press[facing=west]
+expect Test passed
+cmd data get block 5 152 6 Tanks[0].TankContent.Fluid.amount
+expect block data: 499$
+cmd data get block 6 152 7 Addition.Items[0].count
+expect block data: 3$
+client-step 20 wait_ticks {"ticks":20}
+client assert_model {"pos":[6,152,5],"expected":"cmr:moddedmc/parts/snowman_cooler/inert"}
+client assert_model {"pos":[5,152,6],"expected":"cmr:moddedmc/parts/block_spout/top"}
+client screenshot {"name":"cmr-settled","hide_hud":true}
+client assert_no_render_errors
+stop
