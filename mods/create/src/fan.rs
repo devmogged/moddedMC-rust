@@ -787,8 +787,11 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             let segment = flow.kind_at(i as f64 - 1.0);
             for below in 0..=i32::from(face_axis(face) != 1) {
                 let pos = offset(here, [0, -below, 0]);
-                let depot = kinetics.depots.contains_key(&pos);
-                let belt = matches!(kinetics.kind(pos), Some(Kind::Belt(_)));
+                let depot = kinetics
+                    .depots
+                    .get(&pos)
+                    .is_some_and(|d| d.has_fan_processable_item());
+                let belt = belt_inventory::has_fan_processable_item(kinetics, pos);
                 if !depot && !belt {
                     continue;
                 }
@@ -802,10 +805,12 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                     continue;
                 };
                 let catalyst = || flow.catalyst(world, &kind, i as f64);
-                if let Some(depot) = kinetics.depots.get_mut(&pos) {
+                if depot && let Some(depot) = kinetics.depots.get_mut(&pos) {
                     depot.fan_process(world, pos, &kind, &recipes, &catalyst);
                 }
-                belt_inventory::fan_process(world, kinetics, pos, &kind, &recipes, &catalyst);
+                if belt {
+                    belt_inventory::fan_process(world, kinetics, pos, &kind, &recipes, &catalyst);
+                }
             }
         }
         if let Some(be) = kinetics.get_mut(origin) {

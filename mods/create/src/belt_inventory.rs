@@ -1475,6 +1475,29 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     }
 }
 
+/// Fast in-memory check before `fan::tick` queries blockstate catalysts for a belt tile.
+pub fn has_fan_processable_item(kinetics: &Kinetics, pos: Pos) -> bool {
+    let Some(segment) = kinetics.get(pos) else {
+        return false;
+    };
+    if !matches!(segment.kind, Kind::Belt(_)) {
+        return false;
+    }
+    let Some(controller) = segment.controller else {
+        return false;
+    };
+    let center = segment.belt_index as f32 + 0.5;
+    kinetics
+        .get(controller)
+        .and_then(|be| be.inventory.as_ref())
+        .is_some_and(|inventory| {
+            inventory
+                .items
+                .iter()
+                .any(|item| (item.pos - center).abs() < 0.51)
+        })
+}
+
 /// BeltBlockEntity.applyToEachWithin, called by each fan handler along its air current.
 pub fn fan_process(
     world: World<'_>,
