@@ -1,6 +1,6 @@
 # Engineering execution and delivery
 
-Use this with [work-loop](../.agents/skills/work-loop/SKILL.md) and [Contributing](../CONTRIBUTING.md) when coordinating changes, running builds and handing off work.
+Use this with [Contributing](../CONTRIBUTING.md) when coordinating changes, running builds and handing off work.
 
 ## 1. Check the worktree
 

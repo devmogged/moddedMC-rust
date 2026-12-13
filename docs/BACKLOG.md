@@ -4,7 +4,7 @@ Single queue and progress tracker. Evidence snapshot: 2026-12-03, `origin/main` 
 The snapshot is not a claim that all merged features pass release parity.
 See [BUJA.md](BUJA.md) for source/version/license pins, [ROADMAP.md](ROADMAP.md)
 for direction, [CLIENT-CHECKS.md](CLIENT-CHECKS.md) for owner checks and
-[work-loop](../.agents/skills/work-loop/SKILL.md) for claims. GitHub issue comments,
+[the execution playbook](ENGINEERING-EXECUTION.md#2-coordinate-changes) for claims. GitHub issue comments,
 assignment and active branches supersede this dated table. Status means:
 `done` = scoped acceptance recorded, `doing (who, #issue)` = active or held scope,
 `todo` = not started or incomplete without a confirmed worker. A merged slice,
