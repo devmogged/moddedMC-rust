@@ -71,6 +71,7 @@ type OverflowBatch = HashMap<String, Value>;
 type OverflowArchive = HashMap<String, Vec<OverflowBatch>>;
 type PendingDrop = (&'static str, Pos, Vec<Vec<u8>>);
 static PENDING_DROPS: LazyLock<Mutex<Vec<PendingDrop>>> = LazyLock::new(Mutex::default);
+static HAS_PENDING_DROPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 thread_local! {
     static PIPE_REPLACEMENT_HANDLED: Cell<bool> = const { Cell::new(false) };
 }
@@ -81,6 +82,7 @@ struct Visual {
 }
 type Loaded = HashMap<(&'static str, Pos), Visual>;
 static LOADED: LazyLock<Mutex<Loaded>> = LazyLock::new(Mutex::default);
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn enabled(resources: resources::Resources) -> bool {
     super::super::enabled(resources)
@@ -1176,10 +1178,14 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push((dimension, event.position, stacks));
+        HAS_PENDING_DROPS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
 fn publish_replaced_drops(host: &Host, world: World<'_>, dimension: &'static str) {
+    if !HAS_PENDING_DROPS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let pending = {
         let mut queued = PENDING_DROPS
             .lock()
@@ -1194,6 +1200,7 @@ fn publish_replaced_drops(host: &Host, world: World<'_>, dimension: &'static str
             }
         }
         *queued = retained;
+        HAS_PENDING_DROPS.store(!queued.is_empty(), std::sync::atomic::Ordering::Relaxed);
         pending
     };
     for (_, pos, stacks) in pending {
@@ -1214,6 +1221,7 @@ fn publish_replaced_drops(host: &Host, world: World<'_>, dimension: &'static str
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .push((dimension, pos, retry));
+            HAS_PENDING_DROPS.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
@@ -1460,6 +1468,9 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     };
     let _ = publish_overflow(host, world, dimension);
     publish_replaced_drops(host, world, dimension);
+    if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut loaded = LOADED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1483,4 +1494,5 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
         clear_visual(host, world, visual);
         false
     });
+    HAS_LOADED.store(!loaded.is_empty(), std::sync::atomic::Ordering::Relaxed);
 }

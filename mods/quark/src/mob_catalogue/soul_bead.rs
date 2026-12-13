@@ -38,6 +38,7 @@ struct Runtime {
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static PENDING: Mutex<BTreeMap<usize, VecDeque<Request>>> = Mutex::new(BTreeMap::new());
+static HAS_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn active() -> bool {
     crate::module_enabled("wraiths.json")
@@ -94,6 +95,7 @@ pub(crate) fn use_item(ctx: &ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
         let queue = pending.entry(ctx.world.id()).or_default();
         if !queue.iter().any(|other| other.player == request.player) {
             queue.push_back(request);
+            HAS_PENDING.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
     ItemUseResult::Handled
@@ -215,15 +217,19 @@ impl Request {
 // Disk-backed structure starts can be pending. Release the queue lock before
 // looking up entities or committing a player inventory and its new actor.
 pub(crate) fn tick(world: World<'_>) {
+    if !HAS_PENDING.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(host), Some(runtime)) = (HOST.get(), RUNTIME.get()) else {
         return;
     };
     let id = world.id();
-    let Some(mut work) = PENDING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&id)
-    else {
+    let Some(mut work) = ({
+        let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
+        let work = pending.remove(&id);
+        HAS_PENDING.store(!pending.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        work
+    }) else {
         return;
     };
     for _ in 0..work.len().min(STARTS_PER_TICK) {
@@ -240,6 +246,7 @@ pub(crate) fn tick(world: World<'_>) {
     if !work.is_empty() {
         let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
         pending.entry(id).or_default().append(&mut work);
+        HAS_PENDING.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
