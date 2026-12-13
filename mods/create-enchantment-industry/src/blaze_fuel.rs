@@ -28,6 +28,7 @@ static DROPS: OnceLock<BlockOutputs> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, (Machine, usize, usize)>> = OnceLock::new();
 type Loaded = HashMap<Pos, blaze_display::FloatingStacks>;
 static LOADED: LazyLock<Mutex<HashMap<usize, Loaded>>> = LazyLock::new(Mutex::default);
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn properties(face: usize, heat: usize) -> String {
     format!("blaze={},facing={}", HEATS[heat], FACES[face])
@@ -530,6 +531,9 @@ fn interact(machine: Machine, ctx: &mut UseBlock<'_>, heat: usize) -> BlockUseRe
 }
 
 pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut worlds = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
     let loaded = worlds.entry(world.id()).or_default();
     for event in events {
@@ -690,4 +694,8 @@ pub fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
         }
         true
     });
+    HAS_LOADED.store(
+        worlds.values().any(|l| !l.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }

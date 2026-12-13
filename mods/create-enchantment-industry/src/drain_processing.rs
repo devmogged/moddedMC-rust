@@ -55,6 +55,7 @@ struct DirectOutput {
 static DIRECT_OUTPUT: OnceLock<&'static DirectOutput> = OnceLock::new();
 type Drops = HashMap<usize, Vec<(Pos, Vec<u8>)>>;
 static DROPS: LazyLock<Mutex<Drops>> = LazyLock::new(Mutex::default);
+static HAS_DROPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_replaced()?;
@@ -531,15 +532,23 @@ pub(super) fn queue_drop(world: World<'_>, position: Pos, bytes: Vec<u8>) {
         .entry(world.id())
         .or_default()
         .push((position, bytes));
+    HAS_DROPS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn flush_drops(world: World<'_>) {
+    if !HAS_DROPS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(stacks) = STACKS.get() else { return };
-    let drops = DROPS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&world.id())
-        .unwrap_or_default();
+    let drops = {
+        let mut map = DROPS.lock().unwrap_or_else(PoisonError::into_inner);
+        let drops = map.remove(&world.id()).unwrap_or_default();
+        HAS_DROPS.store(
+            map.values().any(|v| !v.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        drops
+    };
     for (pos, bytes) in drops {
         let position = [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5);
         if stacks
@@ -552,6 +561,7 @@ pub fn flush_drops(world: World<'_>) {
                 .entry(world.id())
                 .or_default()
                 .push((pos, bytes));
+            HAS_DROPS.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }

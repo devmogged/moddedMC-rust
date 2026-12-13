@@ -244,12 +244,16 @@ struct Loaded {
 }
 static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Loaded>>>> =
     LazyLock::new(Mutex::default);
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
     crate::blaze_fuel::tick(world, ticks, events);
     crate::printer::tick(world, ticks, events);
     crate::experience_lantern::tick(world, events);
     crate::drain_processing::flush_drops(world);
+    if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(&kinetics) = KINETICS.get() else {
         return;
     };
@@ -329,4 +333,8 @@ fn tick(world: World<'_>, ticks: u64, events: &[ContentEvent]) {
         }
         true
     });
+    HAS_LOADED.store(
+        worlds.values().any(|l| !l.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
