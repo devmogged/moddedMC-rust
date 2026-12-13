@@ -609,13 +609,18 @@ fn launch(
         {
             moddedmc_api::error(&format!("[Chunky] Task panicked for {}.", worker.world));
         }
-        lock(&TASKS).running.remove(&worker.world);
+        {
+            let mut tasks = lock(&TASKS);
+            tasks.running.remove(&worker.world);
+            HAS_RUNNING.store(!tasks.running.is_empty(), Ordering::Release);
+        }
         DRAINED.notify_all();
     }) {
         moddedmc_api::warn(&format!("[Chunky] can't start the task for {world}: {err}"));
         return false;
     }
     tasks.running.insert(world.to_owned(), task);
+    HAS_RUNNING.store(true, Ordering::Release);
     true
 }
 
@@ -1307,8 +1312,10 @@ struct Interfaces {
 
 static BOSS_BARS: OnceLock<(content::Content, Effects, Entities)> = OnceLock::new();
 
+static HAS_RUNNING: AtomicBool = AtomicBool::new(false);
+
 fn show_progress(world: content::World<'_>, tick: u64, _: &[content::ContentEvent]) {
-    if !tick.is_multiple_of(20) || config::get().silent {
+    if !tick.is_multiple_of(20) || !HAS_RUNNING.load(Ordering::Acquire) || config::get().silent {
         return;
     }
     let Some(&(_, effects, entities)) = BOSS_BARS.get() else {

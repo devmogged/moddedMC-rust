@@ -12,6 +12,7 @@ static CLONE: OnceLock<mobs::MobClone> = OnceLock::new();
 static CONFIG: OnceLock<Config> = OnceLock::new();
 static CAPTURES: LazyLock<Mutex<HashMap<(usize, i32), CaptureRequest>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_CAPTURES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct CaptureRequest {
     owner: Owner,
@@ -579,6 +580,7 @@ fn queue_capture(
             uuid,
         },
     );
+    HAS_CAPTURES.store(true, std::sync::atomic::Ordering::Release);
     true
 }
 
@@ -623,12 +625,16 @@ fn aimed_target(world: World<'_>, player: Entity<'_>) -> Option<i32> {
 }
 
 pub(super) fn tick_capture(world: World<'_>) {
+    if !HAS_CAPTURES.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let requests = {
         let Ok(mut pending) = CAPTURES.lock() else {
             return;
         };
         if pending.is_empty() {
+            HAS_CAPTURES.store(false, std::sync::atomic::Ordering::Release);
             return;
         }
         let keys: Vec<_> = pending
@@ -636,9 +642,14 @@ pub(super) fn tick_capture(world: World<'_>) {
             .filter(|key| key.0 == world.id())
             .copied()
             .collect();
-        keys.into_iter()
+        let drained = keys
+            .into_iter()
             .filter_map(|key| pending.remove(&key))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if pending.is_empty() {
+            HAS_CAPTURES.store(false, std::sync::atomic::Ordering::Release);
+        }
+        drained
     };
     for request in requests {
         host.entities

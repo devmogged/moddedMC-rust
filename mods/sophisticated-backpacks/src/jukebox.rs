@@ -623,6 +623,7 @@ struct Session {
 type SessionKey = (usize, u64, usize);
 static SESSIONS: LazyLock<Mutex<HashMap<SessionKey, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_SESSIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn retired_sessions(
     sessions: &HashMap<SessionKey, Session>,
@@ -793,6 +794,7 @@ pub(super) fn transport(
     for old in retired {
         sessions.remove(&old);
     }
+    HAS_SESSIONS.store(!sessions.is_empty(), std::sync::atomic::Ordering::Release);
     true
 }
 
@@ -942,9 +944,16 @@ fn transition(
 
 /// Advance completed tracks and stop removed or inaccessible playback.
 pub(super) fn tick(world: World<'_>, now: u64) {
+    if !HAS_SESSIONS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     // The source sends its keep-alive after more than five elapsed ticks; still process a track
     // finishing between those checks on its exact deadline.
     if !SESSIONS.lock().is_ok_and(|sessions| {
+        if sessions.is_empty() {
+            HAS_SESSIONS.store(false, std::sync::atomic::Ordering::Release);
+            return false;
+        }
         sessions
             .iter()
             .any(|(key, session)| key.0 == world.id() && session.due(now))

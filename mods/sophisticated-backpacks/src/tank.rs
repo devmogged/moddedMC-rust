@@ -941,12 +941,16 @@ pub(super) fn exchange_cursor(
 }
 
 pub(super) fn tick(world: World<'_>, now: u64) {
+    if !crate::HAS_ACTIVE.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let Some(&kind) = KIND.get() else { return };
     let contexts: Vec<_> = ACTIVE
         .lock()
         .map(|active| {
             if active.is_empty() {
+                crate::HAS_ACTIVE.store(false, std::sync::atomic::Ordering::Release);
                 return Vec::new();
             }
             active

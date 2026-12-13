@@ -14,6 +14,7 @@ struct Request {
 
 static REQUESTS: LazyLock<Mutex<HashMap<(usize, i32), Request>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_REQUESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(super) fn restock_filter(bag: &Bag, slot: usize) -> Option<filters::Filter> {
     if bag.infinity() != 0 {
@@ -70,6 +71,7 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
             by_key: false,
         },
     );
+    HAS_REQUESTS.store(true, std::sync::atomic::Ordering::Release);
     UseResult::Success
 }
 
@@ -131,6 +133,7 @@ pub(super) fn key_interact(world: World<'_>, player: Entity<'_>) -> bool {
         return false;
     };
     pending.insert((world.id(), request.owner.entity), request);
+    HAS_REQUESTS.store(true, std::sync::atomic::Ordering::Release);
     true
 }
 
@@ -668,9 +671,13 @@ fn restock(
 }
 
 pub(super) fn tick(world: World<'_>) {
+    if !HAS_REQUESTS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let requests = if let Ok(mut pending) = REQUESTS.lock() {
         if pending.is_empty() {
+            HAS_REQUESTS.store(false, std::sync::atomic::Ordering::Release);
             return;
         }
         let keys: Vec<_> = pending
@@ -678,9 +685,14 @@ pub(super) fn tick(world: World<'_>) {
             .filter(|key| key.0 == world.id())
             .copied()
             .collect();
-        keys.into_iter()
+        let drained = keys
+            .into_iter()
             .filter_map(|key| pending.remove(&key))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if pending.is_empty() {
+            HAS_REQUESTS.store(false, std::sync::atomic::Ordering::Release);
+        }
+        drained
     } else {
         return;
     };

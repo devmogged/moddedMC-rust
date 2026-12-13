@@ -1317,6 +1317,7 @@ impl ActiveView {
 }
 static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 #[derive(Clone, Copy)]
 enum Destination {
     Page(u8),
@@ -1498,6 +1499,7 @@ enum OpenRequest {
 }
 type Pending = HashMap<(usize, i32), (Owner, OpenRequest)>;
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 type CapabilityRefresh = HashMap<(usize, i32), Context>;
 static CAPABILITY_REFRESH: LazyLock<Mutex<CapabilityRefresh>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -4550,6 +4552,7 @@ fn open(
         )
     };
     if let Ok(mut active) = ACTIVE.lock() {
+        HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Release);
         active.insert(
             root_id,
             ActiveView {
@@ -5786,6 +5789,7 @@ fn queue_root(world: World<'_>, owner: Owner, bag: u64, tier: u8) {
 fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
     if let Ok(mut pending) = PENDING.lock() {
         pending.insert((world.id(), owner.entity), (owner, request));
+        HAS_PENDING.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 fn exclusive_linked_cooking_view(
@@ -6501,8 +6505,11 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
     jukebox::tick(world, now);
     battery::tick(world);
     tank::tick(world, now);
-    let jobs = if let Ok(mut pending) = PENDING.lock() {
+    let jobs = if !HAS_PENDING.load(std::sync::atomic::Ordering::Acquire) {
+        Vec::new()
+    } else if let Ok(mut pending) = PENDING.lock() {
         if pending.is_empty() {
+            HAS_PENDING.store(false, std::sync::atomic::Ordering::Release);
             Vec::new()
         } else {
             let keys: Vec<_> = pending
@@ -6510,9 +6517,14 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                 .filter(|k| k.0 == world.id())
                 .copied()
                 .collect();
-            keys.into_iter()
+            let drained = keys
+                .into_iter()
                 .filter_map(|key| pending.remove(&key))
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            if pending.is_empty() {
+                HAS_PENDING.store(false, std::sync::atomic::Ordering::Release);
+            }
+            drained
         }
     } else {
         return;
