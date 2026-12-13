@@ -19,7 +19,10 @@ use pumpkin_inventory::{
     SimpleInventory,
     entity_equipment::EntityEquipment,
     inventory::Inventory,
-    native_menu::{MenuTransfer, PlayerSnapshot, SlotAccess, ValidateMenu},
+    native_menu::{
+        GhostAction, GhostClick, GhostClickKind, MenuTransfer, PlayerSnapshot, SlotAccess,
+        ValidateMenu,
+    },
     player::player_inventory::PlayerInventory,
     screen_handler::{
         InventoryPlayer, MenuAction, ScreenHandler, ScreenHandlerBehaviour, SlotClickEffect,
@@ -363,6 +366,13 @@ fn restore_seeds(state: &State, proposed: &mut [ItemStack], admin: bool) -> bool
     true
 }
 
+struct Catalogue {
+    samples: u64,
+    quick_move_inputs: u64,
+    player_quick_move: bool,
+    callback: Arc<GhostAction>,
+}
+
 pub(in crate::inventory_menu) struct ManagedScreen {
     inner: TrialScreen,
     view: View,
@@ -377,6 +387,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     actions: Vec<(usize, super::super::ControlAction)>,
     cursor_actions: u64,
     result_actions: u64,
+    catalogue: Option<Catalogue>,
     pending_action: Option<MenuAction>,
     results: Arc<AtomicU64>,
     pub(in crate::inventory_menu) presentation: Option<Presentation>,
@@ -414,7 +425,7 @@ impl ManagedScreen {
         layout: &Layout,
         status: Status,
     ) -> Option<&Presentation> {
-        if self.presentation.is_some() {
+        if self.presentation.is_some() || self.catalogue.is_some() {
             return None;
         }
         let state = lock(&self.view);
@@ -543,6 +554,7 @@ impl ManagedScreen {
             actions,
             cursor_actions: 0,
             result_actions: 0,
+            catalogue: None,
             pending_action: None,
             results,
             presentation: None,
@@ -631,10 +643,97 @@ impl ManagedScreen {
     }
 
     pub(super) fn allow_result_actions(&mut self, slots: u64) -> bool {
-        if !self.has_controls(slots) {
+        if !self.has_controls(slots)
+            || self
+                .catalogue
+                .as_ref()
+                .is_some_and(|c| c.samples & slots != 0)
+        {
             return false;
         }
         self.result_actions = slots;
+        true
+    }
+
+    pub(super) const fn has_catalogue(&self) -> bool {
+        self.catalogue.is_some()
+    }
+
+    pub(in crate::inventory_menu) fn allow_catalogue(
+        &mut self,
+        samples: u64,
+        quick_move_inputs: u64,
+        player_quick_move: bool,
+        callback: Arc<GhostAction>,
+    ) -> bool {
+        if samples == 0
+            || self.presentation.is_some()
+            || samples & self.result_actions != 0
+            || !self.has_controls(samples)
+            || lock(&self.view)
+                .as_ref()
+                .is_none_or(|state| quick_move_inputs & !state.return_slots != 0)
+        {
+            return false;
+        }
+        self.catalogue = Some(Catalogue {
+            samples,
+            quick_move_inputs,
+            player_quick_move,
+            callback,
+        });
+        true
+    }
+
+    fn catalogue_click(&mut self, slot: i32, button: i32, action: &SlotActionType) -> bool {
+        let (Some(catalogue), Ok(index)) = (&self.catalogue, usize::try_from(slot)) else {
+            return false;
+        };
+        let sample = index < self.inner.count && catalogue.samples & (1 << index) != 0;
+        let input = index < self.inner.count && catalogue.quick_move_inputs & (1 << index) != 0;
+        let from_player = index >= self.inner.count && catalogue.player_quick_move;
+        let kind = match action {
+            SlotActionType::Throw if sample && button == 0 => GhostClickKind::SelectOne,
+            SlotActionType::Pickup if sample && matches!(button, 0 | 1) => GhostClickKind::Pickup,
+            SlotActionType::QuickMove
+                if (sample || input || from_player) && matches!(button, 0 | 1) =>
+            {
+                GhostClickKind::QuickMove
+            }
+            _ => return sample || ((input || from_player) && *action == SlotActionType::QuickMove),
+        };
+        self.inner.wide_drag = None;
+        self.inner.behaviour.drag_slots.clear();
+        let Some(target) = self.inner.behaviour.slots.get(index) else {
+            return true;
+        };
+        let player_slot = from_player.then(|| target.get_index());
+        let stack = target.get_stack();
+        // A catalogue click refers to the sample or player slot the viewer last saw.
+        // Do not turn a stale packet into a request for its replacement.
+        let current = player_slot.map_or_else(
+            || {
+                lock(&self.view).as_ref().is_some_and(|state| {
+                    crate::player_transactions::same(&state.stacks[index], &stack)
+                })
+            },
+            |slot| crate::player_transactions::same(&self.player_inventory.get_stack(slot), &stack),
+        );
+        if !current {
+            self.sync_state();
+            return true;
+        }
+        let click = GhostClick {
+            kind,
+            slot: Some(index),
+            player_slot,
+            button,
+            drag_slots: 0,
+            stack,
+            cursor: lock(&self.inner.behaviour.cursor_stack).clone(),
+        };
+        let callback = Arc::clone(&catalogue.callback);
+        self.pending_action = Some(Arc::new(move |player| callback(player, &click)));
         true
     }
 
@@ -801,6 +900,9 @@ impl ScreenHandler for ManagedScreen {
         player: &dyn InventoryPlayer,
     ) {
         if player.is_spectator() || !self.can_use(player) {
+            return;
+        }
+        if self.catalogue_click(slot, button, &action) {
             return;
         }
         if let Ok(index) = usize::try_from(slot)

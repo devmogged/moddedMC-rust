@@ -196,18 +196,110 @@ const fn native_withdraw_v3(size: usize) -> abi::NativeContainerWithdrawV3 {
     }
 }
 
-pub struct NativeWithdrawal {
-    pub debit: abi::NativeContainerDebit,
-    pub expected: ItemStack,
+pub static NATIVE_CONTAINER_DEPOSIT: abi::NativeContainerDepositV1 =
+    abi::NativeContainerDepositV1 {
+        size: size_of::<abi::NativeContainerDepositV1>(),
+        deposit,
+    };
+
+pub enum PlayerEnd {
+    Inventory,
+    Cursor,
+    Deposit {
+        slot: Option<usize>,
+        source: ItemStack,
+    },
 }
 
-fn decode_withdrawal(debit: &abi::NativeContainerDebit) -> Option<NativeWithdrawal> {
+pub struct NativeMenuTransfer {
+    position: Pos,
+    state: u32,
+    slot: u32,
+    face: u8,
+    pub expected: ItemStack,
+    pub moved: ItemStack,
+    pub player_end: PlayerEnd,
+}
+
+fn decode_withdrawal(
+    debit: &abi::NativeContainerDebit,
+    into_inventory: bool,
+) -> Option<NativeMenuTransfer> {
     let expected = read_exact_stack(debit.expected)?;
-    (!expected.is_empty() && (1..=expected.item_count).contains(&debit.count)).then_some(
-        NativeWithdrawal {
-            debit: *debit,
+    (!expected.is_empty() && (1..=expected.item_count).contains(&debit.count)).then(|| {
+        NativeMenuTransfer {
+            position: debit.position,
+            state: debit.state,
+            slot: debit.slot,
+            face: debit.face,
+            moved: expected.copy_with_count(debit.count),
             expected,
-        },
+            player_end: if into_inventory {
+                PlayerEnd::Inventory
+            } else {
+                PlayerEnd::Cursor
+            },
+        }
+    })
+}
+
+fn stack_or_empty(bytes: Str) -> Option<ItemStack> {
+    if bytes.len == 0 {
+        Some(ItemStack::EMPTY.clone())
+    } else {
+        read_exact_stack(bytes).filter(|stack| !stack.is_empty())
+    }
+}
+
+unsafe extern "C" fn deposit(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    credit: *const abi::NativeContainerCredit,
+    cursor: Str,
+    player_slot: i32,
+    expected_slot: Str,
+) -> bool {
+    // SAFETY: the caller lends these handles and the descriptor only through this call.
+    let (Some(world), Some(player), Some(credit)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { credit.as_ref() },
+    ) else {
+        return false;
+    };
+    let (Some(expected), Some(cursor)) = (stack_or_empty(credit.expected), stack_or_empty(cursor))
+    else {
+        return false;
+    };
+    let (slot, source) = match player_slot {
+        -1 if expected_slot.len == 0 => (None, cursor.clone()),
+        0..=35 => {
+            let Some(stack) = read_exact_stack(expected_slot) else {
+                return false;
+            };
+            (Some(player_slot as usize), stack)
+        }
+        _ => return false,
+    };
+    if source.is_empty() || !(1..=source.item_count).contains(&credit.count) {
+        return false;
+    }
+    let transfer = NativeMenuTransfer {
+        position: credit.position,
+        state: credit.state,
+        slot: credit.slot,
+        face: credit.face,
+        expected,
+        moved: source.copy_with_count(credit.count),
+        player_end: PlayerEnd::Deposit { slot, source },
+    };
+    crate::player_transactions::transfer_native::<false>(
+        world,
+        player,
+        Some(((kind, inventory), &cursor)),
+        &transfer,
     )
 }
 
@@ -229,21 +321,16 @@ unsafe extern "C" fn withdraw(
         return false;
     };
     let (Some(withdrawal), Some(cursor)) = (
-        decode_withdrawal(debit),
-        if cursor.len == 0 {
-            Some(ItemStack::EMPTY.clone())
-        } else {
-            read_exact_stack(cursor)
-        },
+        decode_withdrawal(debit, into_inventory),
+        stack_or_empty(cursor),
     ) else {
         return false;
     };
-    crate::player_transactions::withdraw_native::<false>(
+    crate::player_transactions::transfer_native::<false>(
         world,
         player,
         Some(((kind, inventory), &cursor)),
         &withdrawal,
-        into_inventory,
     )
 }
 
@@ -278,10 +365,10 @@ unsafe fn withdraw_inventory<const REMOTE: bool>(
     ) else {
         return false;
     };
-    let Some(withdrawal) = decode_withdrawal(debit) else {
+    let Some(withdrawal) = decode_withdrawal(debit, true) else {
         return false;
     };
-    crate::player_transactions::withdraw_native::<REMOTE>(world, player, None, &withdrawal, true)
+    crate::player_transactions::transfer_native::<REMOTE>(world, player, None, &withdrawal)
 }
 
 unsafe extern "C" fn withdraw_to_cell(
@@ -325,7 +412,7 @@ unsafe fn withdraw_cell<const DEFAULT_ENTITY: bool>(
         return false;
     };
     let (Some(withdrawal), Some(before), Some(after)) = (
-        decode_withdrawal(debit),
+        decode_withdrawal(debit, true),
         BlockStateId::from_runtime_id(before),
         BlockStateId::from_runtime_id(after),
     ) else {
@@ -376,28 +463,27 @@ unsafe fn withdraw_cell<const DEFAULT_ENTITY: bool>(
         debit.face,
         debit.slot,
         &withdrawal.expected,
-        NativeDelta::Extract(&withdrawal.expected.copy_with_count(1)),
+        NativeDelta::Extract(&withdrawal.moved),
         MixedDestination::Placement(&placement),
     )
 }
 
-/// The caller owns the player and entity fences. Keep the source locked and
+/// The caller owns the player and entity fences. Keep the container locked and
 /// publish its trial only after the combined native/player decision retires.
-pub fn settle_withdrawal(
+pub fn settle_menu_transfer(
     world: &World,
     server: &pumpkin_core::server::Server,
     gate: &tokio::sync::MutexGuard<'_, ()>,
-    withdrawal: &NativeWithdrawal,
+    change: &NativeMenuTransfer,
     other: &mut impl super::Storage,
     commit: impl FnOnce(Edit, &mut dyn super::Storage) -> bool,
 ) -> bool {
-    let debit = &withdrawal.debit;
     let Some((cells, index, handler, physical)) = resolve(
         world,
-        block_pos(debit.position),
-        debit.state,
-        debit.face,
-        debit.slot,
+        block_pos(change.position),
+        change.state,
+        change.face,
+        change.slot,
         false,
     ) else {
         return false;
@@ -422,11 +508,15 @@ pub fn settle_withdrawal(
         handler
             .container
             .try_update_inventory(&mut |current, trial| {
-                let Some(after) = archive_insert::extract_trial(
+                let plan = match change.player_end {
+                    PlayerEnd::Deposit { .. } => insert_trial,
+                    PlayerEnd::Inventory | PlayerEnd::Cursor => extract_trial,
+                };
+                let Some(after) = plan(
                     &handler,
                     physical,
-                    &withdrawal.expected,
-                    debit.count,
+                    &change.expected,
+                    &change.moved,
                     &before,
                     current,
                     trial,

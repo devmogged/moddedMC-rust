@@ -216,6 +216,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::containers::actor_hopper::ACTOR_HOPPER).cast()
         }
+        (abi::NATIVE_CONTAINER_DEPOSIT, 1) => {
+            ptr::from_ref(&crate::containers::NATIVE_CONTAINER_DEPOSIT).cast()
+        }
         (abi::NATIVE_CONTAINER_WITHDRAW, 1) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW).cast()
         }
@@ -486,6 +489,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::INVENTORY_MENU, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::INVENTORY_MENU).cast()
+        }
+        (abi::INVENTORY_MENU_MANAGED_CATALOGUE, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::inventory_menu::MANAGED_CATALOGUE).cast()
         }
         (abi::INVENTORY_MENU_RETURN, 1) => {
             native::request_pre_world();

@@ -12,7 +12,7 @@ use pumpkin_data::{
 use pumpkin_inventory::{
     entity_equipment::EntityEquipment,
     inventory::Inventory,
-    native_menu::SlotAccess,
+    native_menu::{GhostClickKind, SlotAccess},
     player::player_inventory::PlayerInventory,
     screen_handler::{InventoryPlayer, ScreenHandler},
 };
@@ -73,6 +73,99 @@ fn screen_state_marker(progress: i32, other: i32, count: u8) -> ItemStack {
     let mut stack = ItemStack::new(count, &Item::PAPER);
     stack.set_data_component(CustomDataImpl::new(data));
     stack
+}
+
+#[test]
+#[expect(clippy::unwrap_used, reason = "fixture assertions")]
+fn catalogue_clicks_preserve_the_cursor_and_reject_stale_samples() {
+    let player = CursorPlayer(Arc::new(PlayerInventory::new(
+        Arc::new(Mutex::new(EntityEquipment::new())),
+        Arc::default(),
+    )));
+    player.0.set_stack(0, ItemStack::new(5, &Item::BOWL));
+    let mut stacks = vec![ItemStack::EMPTY.clone(); 9];
+    stacks[0] = ItemStack::new(18, &Item::DIAMOND);
+    stacks[2] = ItemStack::new(3, &Item::PAPER);
+    let mut access = vec![
+        SlotAccess {
+            take: false,
+            insert: false
+        };
+        9
+    ];
+    access[2].take = true;
+    let view = Arc::new(Mutex::new(Some(State {
+        stacks,
+        access,
+        policies: vec![0; 9],
+        controls: 3,
+        return_slots: 4,
+        wide: None,
+    })));
+    let accepts: Arc<Rule> = Arc::new(|_, _| false);
+    let mut screen = ManagedScreen::new(
+        1,
+        &player,
+        Arc::clone(&view),
+        Arc::new(|_| true),
+        vec![(0, Arc::new(|_, _| {})), (1, Arc::new(|_, _| {}))],
+        &accepts,
+        Arc::new(|_| 0),
+        &[0; 9],
+        Arc::new(|_, _, _, _| false),
+        Arc::new(|_, _| true),
+        None,
+    )
+    .unwrap();
+    let clicks = Arc::new(Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&clicks);
+    assert!(screen.allow_result_actions(2));
+    assert!(!screen.allow_catalogue(2, 0, true, Arc::new(|_, _| {})));
+    assert!(!screen.allow_catalogue(4, 0, true, Arc::new(|_, _| {})));
+    assert!(!screen.allow_catalogue(1, 8, true, Arc::new(|_, _| {})));
+    assert!(screen.allow_catalogue(
+        1,
+        4,
+        true,
+        Arc::new(move |_, click| {
+            lock(&recorded).push((
+                click.kind,
+                click.button,
+                click.player_slot,
+                click.stack.item_count,
+                click.cursor.item_count,
+            ));
+        })
+    ));
+    assert!(!screen.allow_result_actions(1));
+    *lock(&screen.get_behaviour().cursor_stack) = ItemStack::new(2, &Item::PAPER);
+    for (slot, button, action) in [
+        (0, 1, SlotActionType::Pickup),
+        (0, 0, SlotActionType::Throw),
+        (2, 0, SlotActionType::QuickMove),
+        (36, 0, SlotActionType::QuickMove),
+    ] {
+        screen.on_slot_click(slot, button, action, &player);
+        let action = screen.take_slot_action().unwrap();
+        action(&player);
+    }
+    assert_eq!(
+        &*lock(&clicks),
+        &[
+            (GhostClickKind::Pickup, 1, None, 18, 2),
+            (GhostClickKind::SelectOne, 0, None, 18, 2),
+            (GhostClickKind::QuickMove, 0, None, 3, 2),
+            (GhostClickKind::QuickMove, 0, Some(0), 5, 2),
+        ]
+    );
+    assert_eq!(player.0.get_stack(0).item_count, 5);
+    assert_eq!(lock(&screen.get_behaviour().cursor_stack).item_count, 2);
+    lock(&view).as_mut().unwrap().stacks[0] = ItemStack::new(7, &Item::EMERALD);
+    screen.on_slot_click(0, 0, SlotActionType::Pickup, &player);
+    assert!(screen.take_slot_action().is_none());
+    player.0.set_stack(0, ItemStack::new(3, &Item::BOWL));
+    screen.on_slot_click(36, 0, SlotActionType::QuickMove, &player);
+    assert!(screen.take_slot_action().is_none());
 }
 
 #[test]

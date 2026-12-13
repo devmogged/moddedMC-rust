@@ -33,6 +33,44 @@ pub struct Openers(&'static abi::InventoryMenuV1Openers);
 pub struct Catalogue(&'static abi::InventoryMenuV1Catalogue);
 
 #[derive(Clone, Copy)]
+pub struct ManagedCatalogue(&'static abi::InventoryMenuManagedCatalogueV1);
+
+pub fn require_managed_catalogue() -> Result<ManagedCatalogue, InterfaceUnavailable> {
+    // SAFETY: the host exposes this independent table with a checked v1 size.
+    unsafe { require_interface(abi::INVENTORY_MENU_MANAGED_CATALOGUE, 1) }.map(ManagedCatalogue)
+}
+
+impl ManagedCatalogue {
+    /// Route sample clicks and selected input or player quick-moves to the catalogue callback.
+    /// Enable after each managed open. The managed validity check still guards every click.
+    pub fn allow(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        samples: u64,
+        quick_move_inputs: u64,
+        player_quick_move: bool,
+    ) -> bool {
+        if samples == 0 || ON_GHOST.get().is_none() {
+            return false;
+        }
+        // SAFETY: only the static callback is retained beyond this call.
+        unsafe {
+            (self.0.allow)(
+                player.raw,
+                kind.0,
+                inventory,
+                samples,
+                quick_move_inputs,
+                player_quick_move,
+                dispatch_ghost_click,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ComponentTitles(&'static abi::InventoryMenuV1ComponentTitle);
 
 #[derive(Clone, Copy)]

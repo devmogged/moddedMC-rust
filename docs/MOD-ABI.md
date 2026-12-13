@@ -204,6 +204,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
+| [moddedmc:inventory_menu_managed_catalogue](#managed-catalogue-controls-moddedmcinventory_menu_managed_catalogue-v1) | v1 | `allow` |
 | [moddedmc:inventory_menu_recovery](#managed-wide-capacity-recovery-moddedmcinventory_menu_recovery-v1) | v1 | `open`, `mutate` |
 | [moddedmc:inventory_menu_return](#managed-workstation-returns-moddedmcinventory_menu_return-v1) | v1 | `open` |
 | [moddedmc:inventory_menu_return_slot](#workstation-return-slot-moddedmcinventory_menu_return_slot-v1) | v1 | `slot` |
@@ -253,6 +254,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2, v3 | `register_physical`, `assign` |
 | [moddedmc:native_actor_identity](#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
 | [moddedmc:native_block_rules](#native-block-rules-moddedmcnative_block_rules) | v1 | `support`, `sponge_limits` |
+| [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
@@ -3092,6 +3094,23 @@ Block hoppers retain their native cooldown and the same transfer behavior.
 ## Pure container item plans (`moddedmc:container_item_plans` v1)
 
 The `insert` and `extract` callbacks propose a replacement cell image without mutating the live container. Settle the proposed image and any carrier custody through the separate durable compare operation, using the exact cell incarnation and archive preimages. Require the interface with `containers::require_item_plans()`.
+
+## Native container deposit (`moddedmc:native_container_deposit` v1)
+
+Use `containers::require_native_container_deposit()` from a deferred menu
+action. Pass the exact menu kind and inventory, cursor image, destination
+block state, logical slot, face, count and complete destination stack. Empty
+bytes mean an empty slot. The player source is either the cursor (`None`,
+wire slot -1 with empty slot bytes) or a physical main inventory slot 0–35
+and its exact stack. A main inventory debit preserves the cursor.
+
+The host checks the open view, live and saved player images, loaded container,
+face and insertion limits. It derives the transferred stack from the source
+and journals both owners together. A rejected transfer moves nothing. For
+multiple slots, update the source preimage after every successful deposit.
+Only the same dimension and the native inventories supported by withdrawal
+are eligible. The v1 table contains a size word and `deposit` at byte 8 on
+64-bit hosts.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 
@@ -8972,6 +8991,28 @@ archive and native XP orb outputs as one journal decision. The host assigns
 orb UUIDs from the player UUID and menu revision. Recovery publishes the
 saved orbs only after the player's inventory acknowledges the click. A zero
 amount uses the ordinary archive commit.
+
+### Managed catalogue controls (`moddedmc:inventory_menu_managed_catalogue` v1)
+
+Bind a catalogue handler and require `inventory_menu::require_managed_catalogue()`
+before world load. After each managed open, call `allow` on the exact view with
+a nonempty bit mask of read-only controls, a mask for quick-moves from
+return-on-close inputs and a flag for player quick-moves.
+Real inputs, result controls and native screen presentations cannot be samples.
+The table holds the size and one function pointer at byte 8 on 64-bit hosts.
+
+The existing managed validity check guards these clicks. Left and right pickup,
+shift-click and single-item selection use the catalogue callback with its
+existing button values and the managed context. Input quick-moves carry the
+menu slot and its exact stack. With player quick-moves enabled,
+shift-clicks from the player inventory include the physical slot and its stack.
+Ordinary clicks on player slots and real input slots keep their normal behavior.
+A stale projection resynchronizes without dispatching a transfer.
+
+The callback runs outside the screen lock. Its saved stacks are borrowed
+for that call. It may use native container withdrawal and deposit on this
+registered view. The callback must still compare current stock and any
+relevant backing inventory before moving items.
 
 ### Managed workstation returns (`moddedmc:inventory_menu_return` v1)
 
