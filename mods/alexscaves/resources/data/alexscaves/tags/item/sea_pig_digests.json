@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "alexscaves:muck"
+    "alexscaves:muck",
+    "minecraft:clay_ball",
+    "minecraft:mud"
   ]
 }

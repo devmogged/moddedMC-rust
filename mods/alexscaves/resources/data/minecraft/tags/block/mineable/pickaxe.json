@@ -152,6 +152,10 @@
     "alexscaves:abyssmarine_tiles",
     "alexscaves:abyssmarine_brick_stairs",
     "alexscaves:abyssmarine_brick_slab",
-    "alexscaves:abyssmarine_brick_wall"
+    "alexscaves:abyssmarine_brick_wall",
+    "alexscaves:tesla_bulb",
+    "#alexscaves:dinosaur_eggs",
+    "#alexscaves:radon_lamps",
+    "#alexscaves:rock_candies"
   ]
 }

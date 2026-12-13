@@ -1,6 +1,27 @@
 {
   "replace": false,
   "values": [
-    "quark:myalite_crystal"
+    "quark:myalite_crystal",
+    "quark:myalite",
+    "quark:polished_myalite",
+    "quark:myalite_stairs",
+    "quark:polished_myalite_stairs",
+    "quark:myalite_slab",
+    "quark:polished_myalite_slab",
+    "quark:myalite_vertical_slab",
+    "quark:polished_myalite_vertical_slab",
+    "quark:myalite_wall",
+    "quark:myalite_bricks",
+    "quark:chiseled_myalite_bricks",
+    "quark:myalite_bricks_slab",
+    "quark:myalite_bricks_stairs",
+    "quark:myalite_bricks_vertical_slab",
+    "quark:myalite_bricks_wall",
+    "quark:myalite_pillar",
+    "quark:duskbound_lantern",
+    "quark:duskbound_block",
+    "quark:duskbound_block_stairs",
+    "quark:duskbound_block_slab",
+    "quark:duskbound_block_vertical_slab"
   ]
 }

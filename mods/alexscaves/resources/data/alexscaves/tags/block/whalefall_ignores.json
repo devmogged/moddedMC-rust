@@ -5,6 +5,11 @@
     "alexscaves:smooth_bone_stairs",
     "alexscaves:smooth_bone_slab",
     "alexscaves:smooth_bone_wall",
-    "alexscaves:bone_nodule"
+    "alexscaves:bone_nodule",
+    "minecraft:bone_block",
+    "alexscaves:thin_bone",
+    "alexscaves:hollow_bone",
+    "alexscaves:bone_ribs",
+    "alexscaves:baleen_bone"
   ]
 }

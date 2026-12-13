@@ -2,6 +2,7 @@
   "replace": false,
   "values": [
     "alexscaves:amber",
-    "alexscaves:amber_monolith"
+    "alexscaves:amber_monolith",
+    "#minecraft:ice"
   ]
 }

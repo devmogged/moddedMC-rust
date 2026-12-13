@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "alexscaves:fiddlehead",
-    "alexscaves:curly_fern"
+    "alexscaves:curly_fern",
+    "minecraft:fern",
+    "minecraft:large_fern"
   ]
 }

@@ -2,6 +2,18 @@
   "replace": false,
   "values": [
     "alexscaves:block_of_uranium",
-    "alexscaves:uranium_rod"
+    "alexscaves:uranium_rod",
+    "#alexscaves:underzealot_light_sources",
+    "#minecraft:campfires",
+    "minecraft:jack_o_lantern",
+    "minecraft:sea_lantern",
+    "minecraft:glowstone",
+    "minecraft:shroomlight",
+    "minecraft:ochre_froglight",
+    "minecraft:verdant_froglight",
+    "minecraft:pearlescent_froglight",
+    "minecraft:beacon",
+    "alexscaves:ambersol",
+    "#alexscaves:radon_lamps"
   ]
 }

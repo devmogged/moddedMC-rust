@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "alexscaves:giant_sweetberry"
+    "alexscaves:giant_sweetberry",
+    "minecraft:sweet_berries"
   ]
 }

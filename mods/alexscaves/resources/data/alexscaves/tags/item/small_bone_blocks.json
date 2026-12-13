@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "alexscaves:bone_nodule"
+    "alexscaves:bone_nodule",
+    "alexscaves:thin_bone",
+    "alexscaves:bone_ribs"
   ]
 }

@@ -7,6 +7,15 @@
     "quark:blossom_chest",
     "quark:trapped_blossom_chest",
     "quark:ancient_chest",
-    "quark:trapped_ancient_chest"
+    "quark:trapped_ancient_chest",
+    "minecraft:light_weighted_pressure_plate",
+    "#c:chests",
+    "quark:raw_gold_bricks",
+    "quark:raw_gold_bricks_slab",
+    "quark:raw_gold_bricks_stairs",
+    "quark:raw_gold_bricks_vertical_slab",
+    "quark:raw_gold_bricks_wall",
+    "quark:golden_apple_crate",
+    "quark:golden_carrot_crate"
   ]
 }

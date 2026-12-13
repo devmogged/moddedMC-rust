@@ -1,4 +1,7 @@
 {
   "replace": false,
-  "values": ["alexscaves:smooth_bone"]
+  "values": [
+    "alexscaves:smooth_bone",
+    "alexscaves:hollow_bone"
+  ]
 }
