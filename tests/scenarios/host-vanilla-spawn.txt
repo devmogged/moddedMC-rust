@@ -17,9 +17,9 @@ wait 3
 bot cmd abi_vanilla_spawn
 await abi vanilla spawn count=1 ticked=true equipped=true logical=0
 bot cmd abi_patrol_spawn
-await abi vanilla spawn reason=15 passed=true
-await abi logical spawn reason=15 passed=true
-await abi patrol spawn passed=true
+# The command result and callback messages can appear in either order.
+wait 1
+expect-all abi vanilla spawn reason=15 passed=true && abi logical spawn reason=15 passed=true && abi patrol spawn passed=true
 bot cmd abi_vanilla_spawn
 await abi vanilla spawn count=2 ticked=true equipped=true logical=1
 stop
