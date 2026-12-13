@@ -1,0 +1,380 @@
+"""Read ordinary block and block item registrations together, without loading a mod."""
+
+import json
+import re
+from collections import defaultdict
+from functools import cache
+from itertools import product
+from pathlib import Path
+
+from port_items import (NEO, PROPS, REGISTERS, Registrations, builder_call, declarations,
+                        initializers, properties, registries)
+from port_jar import decode, identifier
+
+BASE = "net/minecraft/world/level/block/"
+BLOCK = BASE + "Block"
+BLOCK_ITEM = "net/minecraft/world/item/BlockItem"
+BEHAVIOUR = BASE + "state/BlockBehaviour"
+SETTINGS = BEHAVIOUR + "$Properties"
+SOUND = BASE + "SoundType"
+STATE = BASE + "state/BlockState"
+GET = ("INVOKEINTERFACE", "java/util/function/Supplier", "get", "()Ljava/lang/Object;")
+SHAPES = {BASE + name: kind for name, kind in (
+    ("Block", "cube"), ("RotatedPillarBlock", "pillar"), ("SlabBlock", "slab"),
+    ("StairBlock", "stairs"), ("WallBlock", "wall"),
+)}
+
+
+class BlockRegistrations(Registrations):
+    def __init__(self):
+        super().__init__()
+        self.states = {}
+        self.block_models = set()
+
+    def __call__(self, kind, name, raw):
+        super().__call__(kind, name, raw)
+        if kind != "assets":
+            return
+        if match := re.fullmatch(r"assets/([a-z0-9_.-]+)/blockstates/(.+)\.json", name):
+            self.states[f"{match[1]}:{match[2]}"] = raw
+        elif match := re.fullmatch(r"assets/([a-z0-9_.-]+)/models/block/(.+)\.json", name):
+            self.block_models.add(f"{match[1]}:block/{match[2]}")
+
+
+def plain_item(body, holder, methods):
+    if (body[:5] != [("NEW", BLOCK_ITEM), ("DUP",), holder, GET, ("CHECKCAST",)]
+            or body[-2:] != [("INVOKESPECIAL", BLOCK_ITEM, "<init>", f"(L{BLOCK};L{PROPS};)V"), ("ARETURN",)]):
+        return False
+    try:
+        return not properties(body[5:-2], methods, {})
+    except ValueError:
+        return False
+
+
+def registration(op):
+    return (op[0] == "INVOKEVIRTUAL" and op[1] in REGISTERS | {NEO + "$Blocks"}
+            and op[2] == "register" and op[3].startswith("(Ljava/lang/String;Ljava/util/function/Supplier;)"))
+
+
+def paired_helper(body, methods, blocks, items):
+    # Register the block, pass the same name and returned holder to a block item helper,
+    # then return the original holder. Follow the captured supplier into its constructor.
+    if (len(body) != 11 or body[0][0] != "GETSTATIC" or body[1:3] != [("ALOAD_0",), ("ALOAD_1",)]
+            or not registration(body[3]) or body[4:7] != [("ASTORE_2",), ("ALOAD_0",), ("ALOAD_2",)]
+            or body[7][0] != "INVOKESTATIC" or body[8:] != [("POP",), ("ALOAD_2",), ("ARETURN",)]):
+        return None
+    ns = blocks.get(body[0][1:])
+    helper = methods.get(body[7][1:], [])
+    if (not ns or len(helper) != 6 or helper[0][0] != "GETSTATIC" or items.get(helper[0][1:]) != ns
+            or helper[1:3] != [("ALOAD_0",), ("ALOAD_1",)] or helper[3][0] != "CAPTURE"
+            or not registration(helper[4]) or helper[5] != ("ARETURN",)):
+        return None
+    return ns if plain_item(methods.get(helper[3][1:], []), ("ALOAD_0",), methods) else None
+
+
+def block_declarations(methods):
+    blocks = registries(methods, "BLOCK")
+    items = registries(methods, "ITEM")
+    by_id = defaultdict(list)
+    for ns, path, factory, modifiers in declarations(methods):
+        by_id[ns, path].append(methods.get(factory, []) if modifiers == [] else [])
+    helpers = {key: ns for key, body in methods.items()
+               if (ns := paired_helper(body, methods, blocks, items))}
+    for code in initializers(methods):
+        for i, op in enumerate(code):
+            if i < 2 or code[i - 1][0] != "SUPPLIER" or code[i - 2][0] != "STRING":
+                continue
+            path, factory = code[i - 2][1], code[i - 1][1:]
+            if op[0] == "INVOKESTATIC" and (ns := helpers.get(op[1:])):
+                paired = not by_id[ns, path]
+            elif (i >= 3 and registration(op) and code[i - 3][0] == "GETSTATIC"
+                  and (ns := blocks.get(code[i - 3][1:]))):
+                item = by_id[ns, path]
+                paired = (len(item) == 1 and i + 1 < len(code) and code[i + 1][0] == "PUTSTATIC"
+                          and plain_item(item[0], ("GETSTATIC", *code[i + 1][1:]), methods))
+            else:
+                continue
+            yield ns, path, factory, paired
+
+
+@cache
+def templates():
+    data = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/blocks.json"
+    raw = json.loads(data.read_text(encoding="utf-8"))
+    blocks, sounds = {}, {}
+    cube = raw["shapes"].index({"min": [0, 0, 0], "max": [1, 1, 1]})
+    for block in raw["blocks"]:
+        state = next(s for s in block["states"] if s["id"] == block["default_state_id"])
+        name = "minecraft:" + block["name"]
+        sound = raw["sound_types"][state["sound_type"]]["name"]
+        sounds.setdefault(sound, name)
+        if (block["properties"] or state.get("block_entity_type") is not None
+                or state["collision_shapes"] != [cube] or state["outline_shapes"] != [cube]):
+            continue
+        blocks[block["name"].upper()] = {
+            "template": name, "hardness": block["hardness"], "resistance": block["blast_resistance"],
+            # TOOL_REQUIRED in pumpkin-data/src/block_state.rs.
+            "tool": bool(state["state_flags"] & (1 << 2)), "sound": name,
+        }
+    return blocks, sounds
+
+
+def material(chain):
+    if (len(chain) < 2 or chain[0][:2] != ("GETSTATIC", BASE + "Blocks") or chain[0][3] != f"L{BLOCK};"
+            or chain[1] != ("INVOKESTATIC", SETTINGS, "ofFullCopy", f"(L{BEHAVIOUR};)L{SETTINGS};")):
+        raise ValueError("custom block properties")
+    blocks, sounds = templates()
+    if chain[0][2] not in blocks:
+        raise ValueError("unsupported material " + chain[0][2])
+    spec = dict(blocks[chain[0][2]])
+    i = 2
+    while i < len(chain):
+        op = chain[i]
+        if builder_call(op, SETTINGS, {"requiresCorrectToolForDrops"}):
+            spec["tool"] = True
+        elif (i + 1 < len(chain) and op[:2] == ("GETSTATIC", SOUND) and op[2] in sounds
+              and builder_call(chain[i + 1], SETTINGS, {"sound"}, f"L{SOUND};")):
+            spec["sound"] = sounds[op[2]]
+            i += 1
+        elif op[0] == "FLOAT" and i + 1 < len(chain):
+            hardness = resistance = float(op[1])
+            i += 1
+            args = "F"
+            if chain[i][0] == "FLOAT" and i + 1 < len(chain):
+                args = "FF"
+                resistance = float(chain[i][1])
+                i += 1
+            if not builder_call(chain[i], SETTINGS, {"strength"}, args) or min(hardness, resistance) < 0:
+                raise ValueError("unsupported strength")
+            spec.update(hardness=hardness, resistance=resistance)
+        else:
+            raise ValueError("custom block property chain")
+        i += 1
+    return spec
+
+
+def constructor(code):
+    if len(code) < 4 or code[0][0] != "NEW" or code[1] != ("DUP",):
+        raise ValueError("unresolved block factory")
+    owner = code[0][1]
+    if owner not in SHAPES:
+        raise ValueError("custom block " + owner)
+    kind = SHAPES[owner]
+    args = f"L{SETTINGS};"
+    start = 2
+    if kind == "stairs":
+        if (code[2][0] != "GETSTATIC" or code[3:6] != [
+                GET, ("CHECKCAST",), ("INVOKEVIRTUAL", BLOCK, "defaultBlockState", f"()L{STATE};")]):
+            raise ValueError("custom stair base")
+        start, args = 6, f"L{STATE};" + args
+    if code[-2:] != [("INVOKESPECIAL", owner, "<init>", f"({args})V"), ("ARETURN",)]:
+        raise ValueError("custom block constructor")
+    return kind, material(code[start:-2])
+
+
+def variant_keys(kind):
+    if kind == "cube":
+        return [""]
+    if kind == "pillar":
+        return ["axis=y", "axis=x", "axis=z"]
+    if kind == "slab":
+        return ["type=bottom", "type=top", "type=double"]
+    return [f"facing={face},half={half},shape={shape}" for face, half, shape in product(
+        ("north", "east", "south", "west"), ("bottom", "top"),
+        ("straight", "inner_left", "inner_right", "outer_left", "outer_right"))]
+
+
+def models(reg, key, kind):
+    value, _ = decode(reg.states[key], key)
+    if not isinstance(value, dict):
+        raise ValueError("invalid blockstate")
+    if kind == "wall":
+        # The companion evaluates the full multipart file, with the post as the fallback.
+        parts = value.get("multipart")
+        if set(value) != {"multipart"} or not isinstance(parts, list) or not parts:
+            raise ValueError("missing wall multipart")
+        variants = {}
+        for part in parts:
+            if not isinstance(part, dict) or set(part) != {"apply", "when"} or not isinstance(part["when"], dict):
+                raise ValueError("unsupported wall part")
+            if part["when"] == {"up": "true"}:
+                variants[""] = part["apply"]
+            if not isinstance(part["apply"], dict) or not valid_model(reg, part["apply"]):
+                raise ValueError("unknown wall model")
+        keys = [""]
+    else:
+        keys = variant_keys(kind)
+        variants = value.get("variants")
+        if set(value) != {"variants"} or not isinstance(variants, dict):
+            raise ValueError("unsupported blockstate")
+        if kind == "pillar" and set(variants) == {""}:
+            # Some RotatedPillarBlocks really use one model for every axis.
+            variants = dict.fromkeys(keys, variants[""])
+    if set(variants) != set(keys):
+        raise ValueError("unexpected variants")
+    result = []
+    for props in keys:
+        variant = variants[props]
+        if isinstance(variant, list) and len(variant) == 1:
+            variant = variant[0]
+        if not isinstance(variant, dict) or not valid_model(reg, variant):
+            raise ValueError("unresolved or weighted model")
+        result.append([props, variant["model"], variant.get("x", 0), variant.get("y", 0)])
+    return result
+
+
+def valid_model(reg, model):
+    name = model.get("model")
+    return (not model.keys() - {"model", "x", "y", "uvlock"}
+            and isinstance(name, str) and name in reg.block_models
+            and re.fullmatch(r"[a-z0-9_.-]+:block/[a-z0-9_./-]+", name)
+            and all(identifier(part) for part in name.split("/")[1:])
+            and isinstance(model.get("uvlock", False), bool)
+            and all(type(i) is int and i in (0, 90, 180, 270) for i in (model.get("x", 0), model.get("y", 0))))
+
+
+def loot_path(key):
+    ns, path = key.split(":")
+    return f"{ns}/loot_table/blocks/{path}.json"
+
+
+def self_drop(release, key, kind):
+    """Return the expected drop count when the player breaks the fully placed block."""
+    name = loot_path(key)
+    table, _ = release.data.get(name, (None, None))
+    if (name in release.issues or not isinstance(table, dict) or table.get("type") != "minecraft:block"
+            or table.keys() - {"type", "pools", "random_sequence"}):
+        raise ValueError("missing or custom loot")
+    pools = table.get("pools")
+    if not isinstance(pools, list) or len(pools) != 1 or not isinstance(pools[0], dict):
+        raise ValueError("custom loot pools")
+    pool = pools[0]
+    if (pool.keys() - {"rolls", "bonus_rolls", "conditions", "entries"} or pool.get("rolls") != 1
+            or pool.get("bonus_rolls", 0) != 0 or pool.get("conditions", []) not in
+            ([], [{"condition": "minecraft:survives_explosion"}])):
+        raise ValueError("conditional loot")
+    item = {"type": "minecraft:item", "name": key}
+    if pool.get("entries") == [item]:
+        return 1
+    if kind == "slab":
+        item["functions"] = [
+            {"function": "minecraft:set_count", "add": False, "count": 2, "conditions": [
+                {"condition": "minecraft:block_state_property", "block": key, "properties": {"type": "double"}}]},
+            {"function": "minecraft:explosion_decay"},
+        ]
+        if pool.get("entries") == [item]:
+            return 2
+    raise ValueError("custom block drop")
+
+
+def analyze(reg, methods, release):
+    generated, skipped = {}, {}
+    for ns, path, factory, paired in block_declarations(methods):
+        key = f"{ns}:{path}"
+        try:
+            if key in generated or key in skipped:
+                generated.pop(key, None)
+                raise ValueError("ambiguous registration")
+            if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
+                raise ValueError("invalid block ID")
+            kind, spec = constructor(methods.get(factory, []))
+            if not paired:
+                raise ValueError("no matching plain block item")
+            label = reg.labels.get(ns, {}).get(f"block.{ns}.{path.replace('/', '.')}")
+            if not isinstance(label, str) or not label or len(label) > 256 or not label.isprintable():
+                raise ValueError("missing or invalid block label")
+            if key not in reg.models or key not in reg.states:
+                raise ValueError("missing item model or blockstate")
+            generated[key] = dict(spec, label=label, kind=kind, factory=list(factory),
+                                  variants=models(reg, key, kind), drops=self_drop(release, key, kind))
+        except ValueError as error:
+            skipped[key] = str(error)
+    return generated, skipped
+
+
+def resources(release, blocks):
+    result = {loot_path(key): release.data[loot_path(key)][1] for key in blocks}
+    for name, (value, _) in release.data.items():
+        if not re.fullmatch(r"minecraft/tags/block/(mineable/[a-z_]+|needs_[a-z_]+_tool)\.json", name):
+            continue
+        if (name in release.issues or not isinstance(value, dict) or value.keys() - {"replace", "values"}
+                or value.get("replace", False) is not False or not isinstance(value.get("values"), list)):
+            raise ValueError(f"{name}: check mining tag conditions")
+        ids = [key for key in value["values"] if isinstance(key, str) and key in blocks]
+        if ids:
+            result[name] = (json.dumps({"values": ids}, indent=2) + "\n").encode()
+    return result
+
+
+def module(blocks):
+    if not blocks:
+        raise ValueError("no supported block declarations")
+    rows = []
+    for key, spec in sorted(blocks.items()):
+        ns, path = key.split(":")
+        values = dict(id=key, label=spec["label"], item=f"{ns}:item/{path}", shape=spec["kind"],
+                      template=spec["template"], hardness=float(spec["hardness"]),
+                      resistance=float(spec["resistance"]), tool=spec["tool"], sound=spec["sound"])
+        fields = ", ".join(f"{k}: {json.dumps(v, ensure_ascii=False, allow_nan=False)}" for k, v in values.items())
+        variants = ",\n".join(f'        ("{props}", "{model}", {x}, {y})'
+                               for props, model, x, y in spec["variants"])
+        rows.append(f"    Spec {{ {fields}, variants: &[\n{variants},\n    ] }},")
+    template = Path(__file__).with_suffix(".rs.in").read_text(encoding="utf-8")
+    return template.replace("@BLOCKS@", "\n".join(rows)).encode()
+
+
+STATE_COUNTS = {"cube": 1, "pillar": 3, "slab": 6, "stairs": 80, "wall": 324}
+
+
+def scenario(lines, blocks):
+    """Place in Survival, evaluate the live loot table, then check every placement after restart."""
+    if not blocks or len(blocks) > 1024:
+        raise ValueError("select between 1 and 1024 blocks per trial")
+    counts, reloads = [], []
+    lines.extend(["cmd difficulty peaceful", "bot hotbar 0"])
+    for index, (key, spec) in enumerate(sorted(blocks.items())):
+        if not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", key):
+            raise ValueError("invalid scenario block ID")
+        kind = spec["kind"]
+        counts.append(rf"registered content block {re.escape(key)} \({STATE_COUNTS[kind]} states\)")
+        x, z = 4 + index % 32 * 5, 4 + index // 32 * 5
+        target = f"{x} 152 {z}"
+        n = {"slab": 2, "pillar": 3}.get(kind, 1)
+        lines += [
+            f"cmd tp tester {x}.5 152 {z - 2}.5 0 0",
+            rf"await 15 \[bot\] teleported to .*{x}\.5.*152\.0.*{z - 2}\.5",
+            f"cmd forceload add {x - 1} {z - 2} {x + 1} {z + 1}",
+            f"await-cmd 30 ^Test passed$ && execute if loaded {x - 1} 152 {z - 2} if loaded {x + 1} 152 {z + 1}",
+            f"cmd fill {x - 1} 151 {z - 2} {x + 1} 151 {z + 1} minecraft:stone",
+            f"cmd fill {x - 1} 152 {z - 2} {x + 1} 155 {z + 1} minecraft:air",
+            "cmd clear tester",
+            f"cmd item replace entity tester hotbar.0 with {key} {n}",
+            f'await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{{Slot:0b,id:"{key}",count:{n}}}]',
+            f"bot place {x} 151 {z} up",
+        ]
+        check = f"if block {target} {key}"
+        if kind == "pillar":
+            check += "[axis=y]"
+            lines += [f"await-cmd 5 ^Test passed$ && execute {check}", f"bot place {target} east"]
+            check += f" if block {x + 1} 152 {z} {key}[axis=x]"
+            lines += [f"await-cmd 5 ^Test passed$ && execute {check}", f"bot place {target} south"]
+            check += f" if block {x} 152 {z + 1} {key}[axis=z]"
+        elif kind == "slab":
+            lines += [f"await-cmd 5 ^Test passed$ && execute {check}[type=bottom,waterlogged=false]",
+                      f"bot place {target} up"]
+            check += "[type=double,waterlogged=false]"
+        elif kind == "stairs":
+            check += "[half=bottom,shape=straight,waterlogged=false]"
+        elif kind == "wall":
+            check += "[north=none,east=none,south=none,west=none,up=true,waterlogged=false]"
+        lines += [
+            f"await-cmd 5 ^Test passed$ && execute {check} unless data entity tester Inventory[{{Slot:0b}}]",
+            f"cmd loot give tester mine {target} minecraft:netherite_pickaxe",
+            f"await-cmd 5 Found {spec['drops']} matching item && clear tester {key} 0",
+        ]
+        reloads.append(f"await-cmd 30 ^Test passed$ && execute {check}")
+    # Boot logs interleave between packages. The harness advances its cursor after each assertion.
+    lines.insert(2, "expect-all " + " && ".join(counts))
+    lines += ["bot quit", "stop", "start", "botstart tester", r"await 40 \[bot\] joined as tester",
+              *reloads, f"cmd forceload remove 3 2 {5 + min(index, 31) * 5} {z + 1}", "bot quit", "stop"]
+    return ("\n".join(lines) + "\n").encode()

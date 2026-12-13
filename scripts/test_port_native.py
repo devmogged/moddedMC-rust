@@ -159,20 +159,23 @@ class NativeTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
 
-    def test_real_classfile_recognizes_only_proven_factories(self):
+    def compile_fixture(self, classes):
         if not shutil.which("javac") or not shutil.which("java"):
             self.skipTest("JDK 25 not installed")
         version = subprocess.check_output(["javac", "-version"], text=True).strip()
         if int(version.split()[1].split(".")[0].split("-")[0]) < 25:
             self.skipTest("requires JDK 25")
         sources = []
-        for path, body in SOURCES.items():
+        for path, body in classes.items():
             source = self.root / (path + ".java")
             source.parent.mkdir(parents=True, exist_ok=True)
             package = path.rsplit("/", 1)[0].replace("/", ".")
             source.write_text(f"package {package};\n{body}", encoding="utf-8")
             sources.append(source)
         subprocess.run(["javac", "--release", "25", "-proc:none", "-d", self.root, *sources], check=True)
+
+    def test_real_classfile_recognizes_only_proven_factories(self):
+        self.compile_fixture(SOURCES)
         jar = self.root / "demo.jar"
         with zipfile.ZipFile(jar, "w") as release:
             for path in self.root.rglob("*.class"):
@@ -204,6 +207,118 @@ class NativeTest(unittest.TestCase):
         self.assertIn("with demo:cup 16", script)
         self.assertEqual(script.count("bot use-item main"), 1)
         self.assertIn("foodSaturationLevel", script)
+
+    def test_paired_block_helper_uses_constructor_even_with_one_model(self):
+        self.compile_fixture({
+            "net/minecraft/core/registries/Registries": SOURCES["net/minecraft/core/registries/Registries"],
+            "net/minecraft/world/food/FoodProperties": SOURCES["net/minecraft/world/food/FoodProperties"],
+            "net/minecraft/world/item/Item": SOURCES["net/minecraft/world/item/Item"],
+            "net/minecraft/world/item/Rarity": SOURCES["net/minecraft/world/item/Rarity"],
+            "net/neoforged/neoforge/registries/DeferredRegister": """
+                import java.util.function.Supplier;
+                public class DeferredRegister {
+                    public static DeferredRegister create(Object kind, String id) { throw new AssertionError(); }
+                    public <T> Supplier<T> register(String id, Supplier<T> f) { throw new AssertionError(); }
+                }
+            """,
+            "net/minecraft/world/level/block/state/BlockBehaviour": """
+                public class BlockBehaviour {
+                    public static class Properties {
+                        public static Properties ofFullCopy(BlockBehaviour b) { return new Properties(); }
+                        public Properties strength(float value) { return this; }
+                    }
+                }
+            """,
+            "net/minecraft/world/level/block/Block": """
+                public class Block extends net.minecraft.world.level.block.state.BlockBehaviour {
+                    public Block(Properties p) {}
+                }
+            """,
+            "net/minecraft/world/level/block/RotatedPillarBlock": """
+                public class RotatedPillarBlock extends Block { public RotatedPillarBlock(Properties p) { super(p); } }
+            """,
+            "net/minecraft/world/level/block/Blocks": "public class Blocks { public static Block STONE; }",
+            "net/minecraft/world/item/BlockItem": """
+                public class BlockItem extends Item {
+                    public BlockItem(net.minecraft.world.level.block.Block block, Properties p) { super(p); }
+                }
+            """,
+            "demo/Rocks": """
+                import java.util.function.Supplier;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.world.item.*;
+                import net.minecraft.world.level.block.*;
+                import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                public class Rocks {
+                    static final DeferredRegister ITEMS = DeferredRegister.create(Registries.ITEM, "demo");
+                    static final DeferredRegister BLOCKS = DeferredRegister.create(Registries.BLOCK, "demo");
+                    static Supplier<Item> pair(String id, Supplier<Block> h) {
+                        return ITEMS.register(id, () -> new BlockItem(h.get(), new Item.Properties()));
+                    }
+                    static Supplier<Block> both(String id, Supplier<Block> f) {
+                        Supplier<Block> b = BLOCKS.register(id, f);
+                        pair(id, b);
+                        return b;
+                    }
+                    static final Supplier<Block> A = both("pillar",
+                        () -> new RotatedPillarBlock(Properties.ofFullCopy(Blocks.STONE).strength(2.5f)));
+                    static final Supplier<Block> B = BLOCKS.register("other", () -> new Block(Properties.ofFullCopy(Blocks.STONE)));
+                    static final Supplier<Item> WRONG = ITEMS.register("other", () -> new BlockItem(A.get(), new Item.Properties()));
+                }
+            """,
+        })
+        jar = self.root / "blocks.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            for path in self.root.rglob("*.class"):
+                release.write(path, path.relative_to(self.root).as_posix())
+            release.writestr("assets/demo/lang/en_us.json", '{"block.demo.pillar":"Pillar"}')
+            release.writestr("assets/demo/blockstates/pillar.json", '{"variants":{"":{"model":"demo:block/pillar"}}}')
+            release.writestr("assets/demo/models/block/pillar.json", "{}")
+            release.writestr("assets/demo/models/item/pillar.json", "{}")
+            release.writestr("data/demo/loot_tables/blocks/pillar.json", json.dumps({
+                "type": "minecraft:block", "pools": [{"rolls": 1, "entries": [
+                    {"type": "minecraft:item", "name": "demo:pillar"}]}]}))
+            release.writestr("data/minecraft/tags/blocks/mineable/pickaxe.json",
+                             '{"values":["demo:other","demo:pillar"]}')
+        stone = dict(template="minecraft:stone", hardness=1.5, resistance=6, tool=True, sound="minecraft:stone")
+        with patch("port_blocks.templates", return_value=({"STONE": stone}, {})):
+            release, blocks, other = port_native.extract(jar, [], blocks=True)
+        self.assertEqual(other["demo:other"], "no matching plain block item")
+        self.assertEqual(set(blocks), {"demo:pillar"})
+        block = blocks["demo:pillar"]
+        self.assertEqual((block["hardness"], block["resistance"]), (2.5, 2.5))
+        self.assertEqual([v[0] for v in block["variants"]], ["axis=y", "axis=x", "axis=z"])
+        scenario = port_native.scenario(["demo"], blocks, blocks=True).decode()
+        self.assertIn("demo:pillar[axis=x]", scenario.split("stop\nstart\n")[1])
+        files = port_native.outputs(self.root / "demo", release, blocks, True)
+        tag = self.root / "demo/resources/data/minecraft/tags/block/mineable/pickaxe.json"
+        self.assertEqual(json.loads(files[tag]), {"values": ["demo:pillar"]})
+
+    def test_block_updates_protect_loot_and_retired_mining_tags(self):
+        port = self.root / "rocks"
+        key = "demo:rocks"
+        block = dict(template="minecraft:stone", hardness=1.5, resistance=6, tool=True, sound="minecraft:stone",
+                     label="Rocks", kind="cube", variants=[["", "demo:block/rocks", 0, 0]])
+        tag = "minecraft/tags/block/mineable/pickaxe.json"
+        loot = "demo/loot_table/blocks/rocks.json"
+        base = SimpleNamespace(data={tag: ({"values": [key]}, b""), loot: ({}, b"{}")}, issues={})
+        previous = port_native.outputs(port, base, {key: block}, True)
+        port_native.write_files(previous)
+        args = SimpleNamespace(port=port, write=True, against="old.jar", blocks=True, select=[])
+        with patch("port_native.extract", return_value=(base, {key: block}, {})):
+            no_tag = SimpleNamespace(data={loot: base.data[loot]}, issues={})
+            with self.assertRaisesRegex(ValueError, "refusing to retire"):
+                port_native.pending(args, no_tag, {key: block})
+            changed = {key: dict(block, hardness=2)}
+            target = port / "resources/data" / loot
+            target.write_text('{"edited": true}')
+            with self.assertRaisesRegex(ValueError, "edited"):
+                port_native.pending(args, base, changed)
+            self.assertEqual(json.loads(target.read_text()), {"edited": True})
+            target.write_bytes(previous[target])
+            pending = port_native.pending(args, base, changed)
+            self.assertEqual(set(pending), {port / "src/release_blocks.rs"})
 
     def test_unsafe_scenario_and_component_literals(self):
         with self.assertRaises(ValueError):

@@ -67,8 +67,8 @@ def initializers(methods):
     return (code for (_, method, _), code in methods.items() if method == "<clinit>")
 
 
-def item_registries(methods):
-    """A registry reference must resolve to the loader's item registry and a literal namespace."""
+def registries(methods, kind):
+    """Resolve a reference to a loader registry and a literal namespace."""
     result = {}
     for code in initializers(methods):
         for index, op in enumerate(code):
@@ -77,12 +77,12 @@ def item_registries(methods):
             call = code[index - 1]
             if call[0] != "INVOKESTATIC" or call[1] not in REGISTERS:
                 continue
-            if call[2] == "createItems" and call[1] == NEO:
+            if call[2] == f"create{kind.title()}s" and call[1] == NEO:
                 pass
             elif call[2] == "create" and index >= 3 and code[index - 3][:3] in {
-                ("GETSTATIC", "net/minecraft/core/registries/Registries", "ITEM"),
-                ("GETSTATIC", "net/minecraftforge/registries/ForgeRegistries", "ITEMS"),
-                ("GETSTATIC", "net/neoforged/neoforge/registries/NeoForgeRegistries", "ITEMS"),
+                ("GETSTATIC", "net/minecraft/core/registries/Registries", kind),
+                ("GETSTATIC", "net/minecraftforge/registries/ForgeRegistries", kind + "S"),
+                ("GETSTATIC", "net/neoforged/neoforge/registries/NeoForgeRegistries", kind + "S"),
             }:
                 pass
             else:
@@ -107,7 +107,7 @@ def registration_helper(code):
 
 
 def declarations(methods):
-    registers = item_registries(methods)
+    registers = registries(methods, "ITEM")
     static = list(initializers(methods))
     yield from port_registrate.declarations(methods, static)
     for code in static:

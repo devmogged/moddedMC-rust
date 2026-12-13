@@ -34,13 +34,15 @@ class ReadRegistrations {
             case InvokeInstruction m -> name + " " + symbol(m.owner().asInternalName())
                     + " " + symbol(m.name().stringValue()) + " " + symbol(m.type().stringValue());
             case InvokeDynamicInstruction d -> {
-                // Only uncaptured suppliers and item builder functions.
+                // Keep a captured block holder distinct from an ordinary item supplier.
                 boolean supplier = d.name().equalsString("get") && d.type().equalsString("()Ljava/util/function/Supplier;");
+                boolean captured = d.name().equalsString("get")
+                        && d.type().equalsString("(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;");
                 boolean factory = d.name().equalsString("apply")
                         && (d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullFunction;")
                             || d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullUnaryOperator;")
                             || d.type().equalsString("()Ljava/util/function/Function;"));
-                if ((!supplier && !factory)
+                if ((!supplier && !factory && !captured)
                         || !d.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                         || !d.bootstrapMethod().methodName().equals("metafactory")
                         || d.bootstrapArgs().size() != 3
@@ -48,7 +50,7 @@ class ReadRegistrations {
                 if (handle.kind() != DirectMethodHandleDesc.Kind.STATIC
                         && !(factory && handle.kind() == DirectMethodHandleDesc.Kind.CONSTRUCTOR)) yield "?";
                 var owner = handle.owner().descriptorString();
-                yield (supplier ? "SUPPLIER " : "FACTORY ") + symbol(owner.substring(1, owner.length() - 1))
+                yield (supplier ? "SUPPLIER " : captured ? "CAPTURE " : "FACTORY ") + symbol(owner.substring(1, owner.length() - 1))
                         + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
             }
             case ConstantInstruction c -> name.equals("ACONST_NULL") ? name : switch (c.constantValue()) {
