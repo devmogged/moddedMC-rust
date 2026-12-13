@@ -1241,7 +1241,7 @@ fn armor_ids(living: &LivingEntity) -> [String; 4] {
 
 const EMPTY_ARMOR_IDS: &[u8] = b"minecraft:air\nminecraft:air\nminecraft:air\nminecraft:air";
 
-unsafe fn emit_armor_ids(living: &LivingEntity, out: abi::Sink) {
+unsafe fn emit_armor_ids(living: &LivingEntity, out: &abi::Sink) {
     let equipment = lock(&living.entity_equipment);
     if equipment.equipment.is_empty() {
         drop(equipment);
@@ -1276,7 +1276,7 @@ unsafe extern "C" fn worn_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
         return false;
     };
     // SAFETY: `out` is a valid synchronous sink.
-    unsafe { emit_armor_ids(&player.living_entity, out) };
+    unsafe { emit_armor_ids(&player.living_entity, &out) };
     true
 }
 
@@ -1288,7 +1288,7 @@ unsafe extern "C" fn living_armor(raw: abi::EntityRef, out: abi::Sink) -> bool {
         return false;
     };
     // SAFETY: `out` is a valid synchronous sink.
-    unsafe { emit_armor_ids(living, out) };
+    unsafe { emit_armor_ids(living, &out) };
     true
 }
 
