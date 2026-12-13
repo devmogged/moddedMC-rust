@@ -81,6 +81,18 @@ The reader stops before conditional or repeated registration code and skips unfa
 
 Use repeated `--select "demo:fruit_*"` patterns for reviewed item IDs. Mixed selections require explicit `--partial`. On an existing port, add `fastnbt`, declare `mod release_items;` and call `release_items::start()` and `release_items::register(registry)` from the corresponding hooks. Keep handwritten IDs out of the selection. `--init` does this wiring for a new crate. Maintain custom behavior outside `src/release_items.rs`. An update needs the previous JAR and the same selection. Edited modules and lost IDs stop the write. Check the release pin and asset rights separately. Client appearance, drop behavior, timings and custom handlers need their own checks.
 
+## Maintain related block variants
+
+When several blocks share one Rust implementation, record the audited naming rules once. For example, Quark's ordinary and trapped Lootr chests use the same material names and separate textures, tags and source blocks.
+
+```powershell
+python scripts/port_family.py cache/new.jar --rules mods/lootr/quark-chests.json --port mods/quark --table mods/lootr/src/quark_chests.rs.in --against cache/old.jar --check --template mods/lootr/tests/fixtures/quark-conversion.txt.in --scenario cache/check-chests.txt
+```
+
+The reader matches each `block` wildcard against release blockstates. It requires all related variants for each key, their source blocks, item models, English names and declared sprites. It generates a Rust slice for `include!`, optional cross-mod tag entries and local asset references. Textures stay in the local JAR. The report compares block IDs, labels, source mappings, models, states and sprite hashes. Review Java changes separately with `port_jar.py`. A matching ID alone says nothing about its behavior.
+
+Omit `--check` to preview pending changes. Use `--write` on a reviewed definition to create missing files or update clean generated copies from `--against`. Existing manifest entries are kept. A retired block, unpaired family or edited table needs review. The optional scenario uses a trusted local template and repeats its `# @each` through `# @end` body for each pair. Only validated IDs, keys and a one-based index are substituted. Run the resulting scenario with the corresponding native packages on a disposable world.
+
 ## Generate building blocks
 
 Use a checkout with `engine/pumpkin` populated. Block defaults, map colors and sounds come from its vanilla data. The reader follows Forge and NeoForge registrations for ordinary cubes, rotated pillars, slabs, stairs and walls. It accepts supported `ofFullCopy` chains and explicit materials with a known map color, strength and instrument. A model shared by several axes does not remove their placement behavior.
