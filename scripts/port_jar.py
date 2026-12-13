@@ -121,7 +121,7 @@ def category(name):
 
 
 class Release:
-    def __init__(self, path):
+    def __init__(self, path, visit=None):
         self.data = {}
         self.issues = {}
         self.converted = {}
@@ -144,6 +144,8 @@ class Release:
                 seen.add(name)
                 kind = category(name)
                 raw = jar.read(entry)
+                if visit and kind in {"class", "assets"}:
+                    visit(kind, name, raw)
                 digest = hashlib.sha256(raw).hexdigest()
                 if kind == "data":
                     name = canonical(name[5:])
