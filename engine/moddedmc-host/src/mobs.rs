@@ -3,6 +3,7 @@
 
 mod village_lifecycle;
 
+use std::sync::atomic::AtomicBool;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
