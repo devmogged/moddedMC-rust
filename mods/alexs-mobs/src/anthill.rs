@@ -512,7 +512,10 @@ fn active_workers(world: World<'_>, pos: Pos) -> usize {
             point.map(|v| v - 32.),
             point.map(|v| v + 32.),
             -1,
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING
+                | moddedmc_api::abi::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .filter(|&id| {
@@ -574,7 +577,10 @@ fn anger_nearby(world: World<'_>, pos: Pos, target: i32) {
         [x - 20.5, y - 6.5, z - 20.5],
         [x + 20.5, y + 6.5, z + 20.5],
         target,
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
         entities.with_entity(world, id, |ant| {
             if mobs.kind(ant) == Some(super::insects::ANT) && ai.target(ant).is_none() {

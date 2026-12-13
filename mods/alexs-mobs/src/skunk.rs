@@ -210,7 +210,9 @@ fn spray(world: World<'_>, mob: Entity<'_>, v: abi::EntityView) {
         min,
         max,
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         es.with_entity(world, id, |target| {
             if m.kind(target) == Some(KIND)

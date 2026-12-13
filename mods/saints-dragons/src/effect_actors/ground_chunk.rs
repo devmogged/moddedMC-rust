@@ -269,7 +269,7 @@ impl GroundChunk {
             point.map(|v| v - RADIUS),
             point.map(|v| v + RADIUS),
             actor,
-            0,
+            moddedmc_api::abi::ENTITY_NON_LIVING,
         ) {
             entities.with_entity(world, id, |target| {
                 if !eligible(world, owner, target) {

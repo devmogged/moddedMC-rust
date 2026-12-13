@@ -411,7 +411,10 @@ pub fn hurt(world: World<'_>, e: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
         min,
         max,
         e.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
         es.with_entity(world, id, |other| {
             if m.kind(other) == Some(KIND) {

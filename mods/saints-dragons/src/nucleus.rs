@@ -424,7 +424,9 @@ fn nearby_players(world: World<'_>, pos: Pos) -> Vec<i32> {
             min,
             max,
             -1,
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter(|&id| {

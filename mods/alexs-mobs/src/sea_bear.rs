@@ -444,7 +444,9 @@ pub(super) fn tick_spawner(world: World<'_>) {
                 max,
                 id,
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING
+                    | moddedmc_api::abi::ENTITY_IS_PLAYER,
             ) {
                 es.with_entity(world, other, |bear| {
                     if m.kind(bear) == Some(KIND) && alive(bear) {

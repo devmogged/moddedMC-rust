@@ -328,7 +328,9 @@ fn attack_hit(world: World<'_>, e: Entity<'_>, animation: Animation, target: i32
             body.min.map(|x| x - 2.),
             body.max.map(|x| x + 2.),
             e.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         ) {
             if es.with_entity(world, id, |other| {
                 other

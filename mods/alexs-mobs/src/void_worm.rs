@@ -443,7 +443,9 @@ fn contact(world: World<'_>, mob: Entity<'_>, s: &mut State, attack: bool) -> bo
         body.min.map(|x| x - 2.),
         body.max.map(|x| x + 2.),
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         es.with_entity(world, id, |e| {
             let Some(t) = e.view() else { return };

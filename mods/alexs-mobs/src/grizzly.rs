@@ -195,7 +195,10 @@ fn flee_bees(world: World<'_>, bear: Entity<'_>, view: EntityView) -> bool {
             min,
             max,
             bear.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING
+                | moddedmc_api::abi::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .find_map(|id| {

@@ -548,7 +548,10 @@ fn alert_piglins(api: &crate::Interfaces, world: World<'_>, rider: Entity<'_>) {
         min,
         max,
         rider.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
         api.entities.with_entity(world, id, |piglin| {
             if matches!(piglin.type_id(), "minecraft:piglin" | "piglin")
