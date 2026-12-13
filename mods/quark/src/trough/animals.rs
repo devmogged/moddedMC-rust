@@ -1,4 +1,5 @@
 //! Use the server's own goal selector and navigator in place of a fake player.
+use crate::distance_squared as distance;
 use std::{
     collections::HashMap,
     sync::{Mutex, OnceLock, PoisonError},
@@ -120,7 +121,6 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
-    host.ai.on_goal(goal)?;
     for (index, &(kind, priority, _)) in ANIMALS.iter().enumerate() {
         host.ai.add_vanilla_goal(
             reg,
@@ -185,10 +185,6 @@ pub(crate) fn tick(world: World<'_>, _: i64, pos: Pos, state: u32, incarnation: 
     {
         super::refresh(world, pos, &before, &trough);
     }
-}
-
-fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
 }
 
 fn block_distance(pos: Pos, at: [f64; 3]) -> f64 {
@@ -260,7 +256,7 @@ fn eligible(host: &Host, animal: Entity<'_>) -> bool {
         && host.mobs.is_in_love(animal) == Some(false)
 }
 
-fn goal(phase: u32, key: u64, world: World<'_>, animal: Entity<'_>) -> bool {
+pub(crate) fn goal(phase: u32, key: u64, world: World<'_>, animal: Entity<'_>) -> bool {
     if INDEX.get().is_none() {
         return false;
     }

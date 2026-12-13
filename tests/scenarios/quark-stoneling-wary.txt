@@ -1,0 +1,36 @@
+# Temptation preempts ActWary. A cautious approach is safe without food,
+# but standing beside a wild Stoneling makes it flee without dropping loot.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128 159 159
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132 if loaded 158 150 158
+cmd fill 128 149 128 159 149 159 minecraft:stone
+cmd fill 128 150 128 159 154 159 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 143.5 150 140.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:stoneling_spawn_egg
+bot use 143 149 143 up
+await-cmd 6 "quark:stoneling" && data get entity @e[type=minecraft:silverfish,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:silverfish,limit=1] add shy
+cmd tp tester 143.5 150 150.5 180 0
+cmd item replace entity tester hotbar.0 with quark:glow_shroom 3
+cmd gamemode survival tester
+await-cmd 15 ^Test passed && execute if entity @e[tag=shy,x=143.5,y=150,z=150.5,distance=..3.2]
+bot input sneak
+wait 0.4
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 2
+await-cmd 5 ^Test passed && execute if entity @e[tag=shy]
+reject \[bot\] sound: quark:entity\.stoneling\.meep
+bot input none
+await 8 \[bot\] sound: quark:entity\.stoneling\.meep
+await-cmd 16 ^Test passed && execute unless entity @e[tag=shy] unless entity @e[type=minecraft:item_display]
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:diamond_heart"}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

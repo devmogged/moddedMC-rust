@@ -14,6 +14,7 @@ use moddedmc_api::{
 use crate::{CONTENT, change_count};
 
 mod animals;
+pub(crate) use animals::goal;
 mod automation;
 
 pub(crate) const ID: &str = "quark:feeding_trough";

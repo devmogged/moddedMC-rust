@@ -1,0 +1,90 @@
+# A normal spawn egg, native walking and direct attacks with a real player.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/toretoises.json quark/toretoises.json
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:toretoise_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:toretoise" && data get entity @e[type=minecraft:turtle,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:turtle,limit=1] add shell
+cmd tp tester 132.5 150 138.5 180 0
+cmd item replace entity tester weapon.offhand with minecraft:glow_berries 6
+await-cmd 15 ^Test passed && execute if entity @e[tag=shell,x=132.5,y=150,z=138.5,distance=..4.5]
+cmd data merge entity @e[tag=shell,limit=1] {NoAI:1b}
+cmd tp @e[tag=shell,limit=1] 132.5 150 132.5
+cmd tp tester 132.5 150 129.5 0 0
+cmd kill @e[type=minecraft:item]
+cmd item replace entity tester weapon.mainhand with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+wait 1
+bot attack minecraft:turtle 132.5 150 132.5
+await 6 \[bot\] sound: quark:entity\.toretoise\.harvest
+await-cmd 6 "minecraft:deepslate_(coal|iron|redstone|lapis|copper)_ore" && data get entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4,limit=1] Item.id
+await-cmd 6 following entity data: 60f$ && data get entity @e[tag=shell,limit=1] Health
+await-cmd 6 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/mine_toretoise=true,quark:content/mine_fed_toretoise=false}]
+cmd kill @e[type=minecraft:item]
+bot use-entity turtle 132.5 150 132.5 off
+await-cmd 6 following entity data: 5$ && data get entity tester Inventory[{Slot:-106b}].count
+bot use-entity turtle 132.5 150 132.5 off
+await 6 \[bot\] sound: quark:entity\.toretoise\.regrow
+await-cmd 6 following entity data: 4$ && data get entity tester Inventory[{Slot:-106b}].count
+cmd save-all flush
+await 15 Saved the game
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+# Save the replenished shell. The next harvest is ordinary, and the cooldown survives.
+start
+cmd forceload add 128 128
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 132.5 150 129.5 0 0
+await-cmd 15 "quark:toretoise" && data get entity @e[tag=shell,limit=1] data.moddedmc.mob
+cmd item replace entity tester weapon.mainhand with minecraft:iron_pickaxe
+cmd item replace entity tester weapon.offhand with minecraft:carrot 3
+wait 1
+bot attack minecraft:turtle 132.5 150 132.5
+await-cmd 6 "minecraft:(coal|raw_iron|redstone|lapis_lazuli|raw_copper)" && data get entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4,limit=1] Item.id
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/mine_fed_toretoise=true}]
+cmd kill @e[type=minecraft:item]
+bot use-entity turtle 132.5 150 132.5 off
+await 6 \[bot\] sound: quark:entity\.toretoise\.eat_satiated
+await-cmd 6 following entity data: 2$ && data get entity tester Inventory[{Slot:-106b}].count
+
+# Direct hits start one 20-tick stomp. It hurts bystanders, but the carrier is fireproof.
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd summon minecraft:cow 134.5 150 133.5 {NoAI:1b,Tags:["target"]}
+cmd damage @e[tag=shell,limit=1] 2 minecraft:player_attack by tester
+await 6 \[bot\] sound: quark:entity\.toretoise\.angry
+await-cmd 6 following entity data: 4f$ && data get entity @e[tag=target,limit=1] Health
+await-cmd 6 following entity data: 58f$ && data get entity @e[tag=shell,limit=1] Health
+cmd damage @e[tag=shell,limit=1] 5 minecraft:in_fire
+wait 0.5
+await-cmd 6 following entity data: 58f$ && data get entity @e[tag=shell,limit=1] Health
+cmd tick sprint 650t
+await 10 The game is sprinting
+await-cmd 45 Target tick rate: [0-9.]+ per second\. && tick query
+bot use-entity turtle 132.5 150 132.5 off
+await 6 \[bot\] sound: quark:entity\.toretoise\.regrow
+await-cmd 6 following entity data: 60f$ && data get entity @e[tag=shell,limit=1] Health
+
+# The Iron Rod only harvests on extension in its facing direction.
+cmd setblock 136 151 132 minecraft:piston[facing=west]
+cmd setblock 135 151 132 quark:iron_rod[facing=west,connected=true]
+cmd setblock 137 151 132 minecraft:redstone_block
+await 6 \[bot\] sound: quark:entity\.toretoise\.harvest
+await-cmd 6 "minecraft:(coal|raw_iron|redstone|lapis_lazuli|raw_copper)" && data get entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..4,limit=1] Item.id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

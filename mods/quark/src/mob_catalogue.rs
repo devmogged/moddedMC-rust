@@ -1,4 +1,9 @@
 //! Released mob identities, spawn pools, and loot tables.
+mod caves;
+mod stoneling;
+pub(crate) use stoneling::{clean_up, use_heart};
+mod toretoise;
+
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{Difficulty, World, WorldExtension},
@@ -114,7 +119,7 @@ const SPECIES: &[Species] = &[
     },
     Species {
         name: "toretoise",
-        label: "Toretoise",
+        label: "Oretoise",
         config: "toretoises.json",
         carrier: "turtle",
         width: 2.0,
@@ -142,11 +147,35 @@ const SPECIES: &[Species] = &[
 ];
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    if module_enabled("stonelings.json") || module_enabled("toretoises.json") {
+        caves::require()?;
+    }
+    if module_enabled("stonelings.json") {
+        stoneling::require()?;
+    }
+    if module_enabled("toretoises.json") {
+        toretoise::require()?;
+    }
     mobs::require()?.require_extension(MobsExtension::NaturalSpawns)?;
     mobs::require_spawn_eggs()?;
     mobs::require_loot()?.require_select_default()?;
     moddedmc_api::content::require()?.require_extension(WorldExtension::MonsterSpawnDark)?;
     entities::require()?.require_extension(entities::EntitiesExtension::MobGeometry)
+}
+
+// The SDK has one goal dispatcher per mod, shared by logical and vanilla mobs.
+pub(crate) fn register_goals() -> Result<(), RegistrationError> {
+    if module_enabled("stonelings.json") || module_enabled("feeding-trough.json") {
+        moddedmc_api::mob_ai::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_goal(|phase, key, world, mob| {
+                match caves::HOST.get().and_then(|host| host.mobs.kind(mob)) {
+                    Some(stoneling::ID) => stoneling::goal(phase, key, world, mob),
+                    _ => crate::trough::goal(phase, key, world, mob),
+                }
+            })?;
+    }
+    Ok(())
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -191,6 +220,14 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         if id != SHIBA {
             mobs.on_death(reg, &id, select_loot)?;
         }
+        if id == stoneling::ID {
+            stoneling::register(reg, &crate::world_generation::read(species.config))?;
+            continue;
+        }
+        if id == toretoise::ID {
+            toretoise::register(reg, &crate::world_generation::read(species.config))?;
+            continue;
+        }
         if id != WRAITH && id != FOXHOUND {
             continue;
         }
@@ -233,10 +270,14 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     Ok(())
 }
 
-fn select_loot(_: World<'_>, entity: Entity<'_>) {
+fn select_loot(world: World<'_>, entity: Entity<'_>) {
     let Some(kind) = mobs::require().ok().and_then(|api| api.kind(entity)) else {
         return;
     };
+    if kind == stoneling::ID {
+        stoneling::death(world, entity);
+        return;
+    }
     if let Some(name) = kind.strip_prefix("quark:")
         && let Ok(loot) = mobs::require_loot()
     {
@@ -253,6 +294,12 @@ fn can_spawn(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
     let mut state = [0];
     if !world.read(&[floor], &mut state) {
         return false;
+    }
+    if spawn.kind == stoneling::ID {
+        return stoneling::can_spawn(world, spawn, state[0]);
+    }
+    if spawn.kind == toretoise::ID {
+        return toretoise::can_spawn(world, spawn, state[0]);
     }
     let Some((name, tags)) = CONTENT
         .get()

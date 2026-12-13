@@ -1,0 +1,95 @@
+# Quark 4.1-490 Stoneling. A survival player tames a wild treasure carrier,
+# swaps entire stacks, retrieves after reload and makes one from stone.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:stoneling_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:stoneling" && data get entity @e[type=minecraft:silverfish,limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:silverfish,limit=1] add wild
+cmd data merge entity @e[tag=wild,limit=1] {NoAI:1b,Health:3f}
+cmd tp @e[tag=wild,limit=1] 132.5 150 132.5
+await-cmd 6 ^Test passed && execute if entity @e[type=minecraft:item_display,x=132.5,y=151,z=132.5,distance=..1]
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with quark:glow_shroom 3
+wait 0.4
+bot use-entity silverfish 132.5 150 132.5 off
+wait 0.4
+await-cmd 4 following entity data: 3$ && data get entity tester Inventory[{Slot:-106b}].count
+cmd item replace entity tester hotbar.0 with quark:glow_shroom 3
+bot use-entity silverfish 132.5 150 132.5 main
+await 5 \[bot\] sound: quark:entity\.stoneling\.purr
+await-cmd 4 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 4 following entity data: 8f$ && data get entity @e[tag=wild,limit=1] Health
+cmd damage @e[tag=wild,limit=1] 2 minecraft:cactus
+wait 0.5
+await-cmd 4 following entity data: 8f$ && data get entity @e[tag=wild,limit=1] Health
+cmd damage @e[tag=wild,limit=1] 2 minecraft:generic
+cmd item replace entity tester hotbar.0 with minecraft:polished_granite 5
+wait 0.5
+bot use-entity silverfish 132.5 150 132.5 main
+await-cmd 4 following entity data: 4$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 4 following entity data: 7f$ && data get entity @e[tag=wild,limit=1] Health
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use-entity silverfish 132.5 150 132.5 main
+await 5 \[bot\] sound: quark:entity\.stoneling\.give
+await-cmd 4 "minecraft:[a-z_]+" && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 4 ^Test passed && execute unless entity @e[type=minecraft:item_display]
+cmd item replace entity tester hotbar.0 with minecraft:emerald[minecraft:custom_name="Cave treasure"] 13
+bot input sneak
+wait 0.4
+bot use-entity silverfish 132.5 150 132.5 main
+await 5 \[bot\] sound: quark:entity\.stoneling\.take
+await-cmd 4 ^Test passed && execute unless data entity tester Inventory[{Slot:0b}]
+await-cmd 4 following entity data: 13$ && data get entity @e[type=minecraft:item_display,limit=1] item.count
+bot input none
+cmd save-all flush
+await 15 Saved the game
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 132.5 150 129.5 0 0
+await-cmd 15 "quark:stoneling" && data get entity @e[tag=wild,limit=1] data.moddedmc.mob
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display]
+cmd item replace entity tester hotbar.0 with minecraft:lapis_lazuli 11
+bot input sneak
+wait 0.5
+bot use-entity silverfish 132.5 150 132.5 main
+await-cmd 5 following entity data: 13$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 Cave treasure && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_name"
+bot input none
+cmd damage @e[tag=wild,limit=1] 10 minecraft:generic
+await-cmd 10 ^Test passed && execute unless entity @e[tag=wild]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..5,nbt={Item:{id:"quark:diamond_heart"}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..5,nbt={Item:{id:"minecraft:lapis_lazuli"}}]
+await-cmd 6 following entity data: 11$ && data get entity @e[type=minecraft:item,x=132.5,y=150,z=132.5,distance=..5,nbt={Item:{id:"minecraft:lapis_lazuli"}},limit=1] Item.count
+await-cmd 6 ^Test passed && execute unless entity @e[type=minecraft:item_display]
+cmd setblock 132 150 132 minecraft:dirt
+cmd item replace entity tester hotbar.0 with quark:diamond_heart 2
+wait 0.3
+bot use 132 150 132 up
+wait 0.5
+await-cmd 4 ^Test passed && execute if block 132 150 132 minecraft:dirt unless entity @e[type=minecraft:silverfish]
+cmd setblock 132 150 132 minecraft:polished_deepslate
+wait 0.3
+bot use 132 150 132 up
+await-cmd 5 ^Test passed && execute if block 132 150 132 minecraft:air if entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}}] unless entity @e[type=minecraft:item_display]
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/make_stoneling=true}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

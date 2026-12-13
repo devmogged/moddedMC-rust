@@ -17,11 +17,15 @@ bot use 132 149 132 up
 await-cmd 8 "quark:crab" && data get entity @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] data.moddedmc.mob
 cmd data merge entity @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
 cmd tp @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] 134.5 150 134.5
+# Approach discreetly so the wild Stoneling does not run away before it is tagged.
+bot input sneak
+await 5 \[bot\] did: input sneak
 cmd item replace entity tester hotbar.0 with quark:stoneling_spawn_egg
 bot use 132 149 132 up
 await-cmd 8 "quark:stoneling" && data get entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}},limit=1] data.moddedmc.mob
 cmd data merge entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
 cmd tp @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}},limit=1] 135.5 150 134.5
+bot input none
 cmd item replace entity tester hotbar.0 with quark:wraith_spawn_egg
 bot use 132 149 132 up
 await-cmd 8 "quark:wraith" && data get entity @e[type=minecraft:zombie,nbt={data:{moddedmc:{mob:"quark:wraith"}}},limit=1] data.moddedmc.mob
