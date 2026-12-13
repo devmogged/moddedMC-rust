@@ -6,7 +6,7 @@ use moddedmc_api::{
     entities::{self, Entity},
     equipment::{self, Slot, SpawnRandom, vanilla_spawn_reason},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
-    mobs::{self, Mob, MobsExtension},
+    mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnLocation},
 };
 
 static SPAWNS: AtomicUsize = AtomicUsize::new(0);
@@ -30,9 +30,15 @@ impl Mod for Fixture {
         let equipment = equipment::require()?;
         equipment.require_vanilla_spawn()?;
         equipment.require_living_hands()?;
-        mob_ai::require()?.require_spawn_goal()?;
+        mob_ai::require()?;
         mob_ai::require_goal_control()?;
-        mobs::require()?.require_extension(MobsExtension::SpawnContext)?;
+        for ext in [
+            MobsExtension::SpawnContext,
+            MobsExtension::NaturalSpawns,
+            MobsExtension::SuccessfulSpawns,
+        ] {
+            mobs::require()?.require_extension(ext)?;
+        }
         Ok(())
     }
 
@@ -51,6 +57,21 @@ impl Mod for Fixture {
             },
         )?;
         mobs.on_spawn_context(reg, LOGICAL, logical_spawned)?;
+        mobs.add_spawn(
+            reg,
+            &Spawn {
+                kind: LOGICAL,
+                biomes: "minecraft:plains",
+                category: SpawnCategory::Monster,
+                weight: 120,
+                min_count: 1,
+                max_count: 2,
+                location: SpawnLocation::OnGroundDefaultMob,
+                carrier_rules: false,
+            },
+            |_, spawn| spawn.position.y == -36,
+        )?;
+        mobs.on_spawned(reg, LOGICAL, group_member)?;
         reg.add_command("abi_vanilla_spawn", "Verify scoped spawn callbacks", 0)?;
         reg.add_command(
             "abi_patrol_spawn",
@@ -80,7 +101,9 @@ fn spawned(_: World<'_>, entity: Entity<'_>, reason: u32, mut random: SpawnRando
     let second = random.next_f32();
     let passed = matches!(
         reason,
-        vanilla_spawn_reason::COMMAND | vanilla_spawn_reason::PATROL
+        vanilla_spawn_reason::COMMAND
+            | vanilla_spawn_reason::PATROL
+            | vanilla_spawn_reason::NATURAL
     ) && entity.type_id().trim_start_matches("minecraft:") == "zombie"
         && (0.0..1.0).contains(&first)
         && (0.0..1.0).contains(&second)
@@ -97,13 +120,32 @@ fn spawned(_: World<'_>, entity: Entity<'_>, reason: u32, mut random: SpawnRando
 
 fn logical_spawned(_: World<'_>, entity: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
     LOGICAL_SPAWNS.fetch_add(1, Relaxed);
-    let passed = reason == vanilla_spawn_reason::PATROL
-        && random.below(10).is_some_and(|value| value < 10)
+    let passed = matches!(
+        reason,
+        vanilla_spawn_reason::PATROL | vanilla_spawn_reason::NATURAL
+    ) && random.below(10).is_some_and(|value| value < 10)
         && mobs::require().ok().and_then(|m| m.kind(entity)) == Some(LOGICAL)
         && mob_ai::require().is_ok_and(|ai| !ai.add_spawn_goal(entity, &GOAL));
+    if reason == vanilla_spawn_reason::NATURAL
+        && passed
+        && let Ok(mobs) = mobs::require()
+    {
+        let first = mobs.state(entity).is_some_and(|state| state.is_empty());
+        mobs.set_state(entity, &[u8::from(first)]);
+    }
     moddedmc_api::info(&format!(
         "abi logical spawn reason={reason} passed={passed}"
     ));
+}
+
+fn group_member(_: World<'_>, mob: Entity<'_>, _: u8, _: u64, _: bool) -> bool {
+    // The per-entity callback must have run exactly once before the group sees this member.
+    if let Ok(mobs) = mobs::require()
+        && mobs.state(mob).as_deref() == Some(&[1])
+    {
+        mobs.set_state(mob, &[2]);
+    }
+    false
 }
 
 fn spawn_patrol(command: &Command<'_>) -> Option<bool> {

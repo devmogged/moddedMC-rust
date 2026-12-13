@@ -1,0 +1,25 @@
+# Exercise both sides of the natural spawner with host-vanilla-spawn-fixture.
+mods target/fixtures/host_vanilla_spawn_fixture.dll
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 1008 1008 1087 1087
+await-cmd 45 ^Test passed && execute if loaded 1008 -35 1008 if loaded 1087 -35 1087
+cmd fill 1008 -37 1008 1087 -37 1087 minecraft:deepslate
+cmd fill 1008 -36 1008 1087 -33 1087 minecraft:air
+cmd fill 1008 -32 1008 1087 -32 1087 minecraft:deepslate
+cmd fillbiome 1008 -40 1008 1087 -32 1087 minecraft:plains
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd effect give tester minecraft:resistance 180 4 true
+cmd tp tester 1048.5 -36 1048.5
+wait 2
+cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 700t
+await 40 abi vanilla spawn reason=0 passed=true
+await-cmd 40 following entity data: \[B;\s*2b\]$ && data get entity @e[type=minecraft:zombie,nbt={data:{moddedmc:{mob:"host-vanilla-spawn-fixture:mob"}}},limit=1] data.moddedmc.state
+cmd gamerule minecraft:spawn_mobs false
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
