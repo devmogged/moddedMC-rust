@@ -120,7 +120,9 @@ fn select_target(world: World<'_>, mob: Entity<'_>, state: &mut State) {
             v.position.map(|p| p - range),
             v.position.map(|p| p + range),
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         ) {
             es.with_entity(world, id, |e| {
                 // Independent equal-priority Java goals run in registration order.

@@ -333,7 +333,13 @@ impl Charged {
         let min = point.map(|x| x - radius);
         let max = point.map(|x| x + radius);
         let ids = if matches!(self.kind, Kind::Ignivorus) {
-            entities.entities_matching(world, min, max, direct.id(), 0)
+            entities.entities_matching(
+                world,
+                min,
+                max,
+                direct.id(),
+                moddedmc_api::abi::ENTITY_NON_LIVING,
+            )
         } else {
             entities.entities_in(world, min, max, direct.id())
         };

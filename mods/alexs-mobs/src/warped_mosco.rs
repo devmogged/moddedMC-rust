@@ -346,7 +346,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 v.position.map(|x| x + 128.),
                 mob.id(),
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING,
             )
             .into_iter()
             .filter_map(|id| {
@@ -471,7 +472,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                 b.max.map(|x| x + 5.),
                 mob.id(),
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING,
             ) {
                 es.with_entity(world, id, |e| {
                     if e.view().is_some_and(|v| v.kind & abi::ENTITY_LIVING != 0)
@@ -1597,7 +1599,8 @@ fn mosquito_feed(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
                                 max,
                                 mob.id(),
                                 moddedmc_api::entities::ENTITY_HANGING
-                                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                                    | moddedmc_api::abi::ENTITY_NON_LIVING,
                             ) {
                                 es.with_entity(world, id, |entity| {
                                     if m.game_mode(entity).is_some() {

@@ -1190,7 +1190,9 @@ fn vision_tick(world: World<'_>, mob: Entity<'_>, name: &str, now: u64, sleeping
             body.min.map(|v| v - profile.range),
             body.max.map(|v| v + profile.range),
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter_map(|id| {
@@ -1778,7 +1780,10 @@ pub(crate) fn recognized_raider(
             view.position.map(|v| v - range),
             view.position.map(|v| v + range),
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING
+                | moddedmc_api::abi::ENTITY_IS_PLAYER,
         )
         .into_iter()
         .filter_map(|id| {
@@ -2317,7 +2322,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 view.position.map(|v| v + range),
                 mob.id(),
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING
+                    | moddedmc_api::abi::ENTITY_IS_PLAYER,
             )
             .into_iter()
             .filter_map(|id| {
@@ -2818,7 +2825,9 @@ pub fn rescue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         p.position.map(|v| v + 256.0),
                         mob.id(),
                         moddedmc_api::entities::ENTITY_HANGING
-                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                            | moddedmc_api::abi::ENTITY_NON_LIVING
+                            | moddedmc_api::abi::ENTITY_IS_PLAYER,
                     )
                     .into_iter()
                     .any(|other| {

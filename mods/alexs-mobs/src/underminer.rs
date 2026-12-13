@@ -560,7 +560,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     body.max.map(|v| v + 12.),
                     mob.id(),
                     moddedmc_api::entities::ENTITY_HANGING
-                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                        | moddedmc_api::abi::ENTITY_NON_LIVING,
                 ) {
                     es.with_entity(world, id, |player| {
                         if player.as_player().is_some() {

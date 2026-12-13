@@ -65,7 +65,10 @@ fn hit(world: World<'_>, target: Entity<'_>) {
         body.min.map(|v| v - 15.),
         body.max.map(|v| v + 15.),
         target.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
         es.with_entity(world, id, |nearby| {
             if nearby.flags() & entities::ENTITY_ALIVE == 0

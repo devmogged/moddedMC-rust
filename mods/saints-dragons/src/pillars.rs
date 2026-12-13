@@ -325,7 +325,13 @@ impl Pillar {
         let owner = mobs.by_uuid(world, &self.owner);
         let (min, max) = self.kind.bounds(self.position);
         let first = self.hits.is_empty();
-        for id in entities.entities_matching(world, min, max, owner.unwrap_or(-1), 0) {
+        for id in entities.entities_matching(
+            world,
+            min,
+            max,
+            owner.unwrap_or(-1),
+            moddedmc_api::abi::ENTITY_NON_LIVING,
+        ) {
             entities.with_entity(world, id, |target| {
                 let Some(uuid) = mobs.uuid(target) else {
                     return;

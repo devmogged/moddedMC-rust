@@ -678,10 +678,13 @@ pub(crate) fn cruising_collision(
     };
     let min = [body.min[0] - 2.25, body.min[1] - 3.25, body.min[2] - 2.25];
     let max = [body.max[0] + 2.25, body.max[1] - 0.75, body.max[2] + 2.25];
-    for target in api
-        .entities
-        .entities_matching(world, min, max, actor.id(), ENTITY_PUSH_IGNORED)
-    {
+    for target in api.entities.entities_matching(
+        world,
+        min,
+        max,
+        actor.id(),
+        ENTITY_PUSH_IGNORED | moddedmc_api::abi::ENTITY_NON_LIVING,
+    ) {
         api.entities.with_entity(world, target, |entity| {
             let Some(target_view) = entity.view() else {
                 return;

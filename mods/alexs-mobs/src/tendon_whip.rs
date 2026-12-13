@@ -224,7 +224,10 @@ fn tick(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, segment: &mut Se
             to.map(|v| v - 8.),
             to.map(|v| v + 8.),
             actor.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING
+                | moddedmc_api::abi::ENTITY_IS_PLAYER,
         ) {
             es.with_entity(world, id, |e| {
                 if e.id() == owner.id()
