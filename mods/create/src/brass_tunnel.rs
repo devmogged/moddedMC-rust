@@ -612,17 +612,20 @@ fn center(pos: Pos) -> [f64; 3] {
 }
 
 pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
-    let mut active: Vec<_> = kinetics
-        .brass_tunnels
-        .iter()
-        .filter_map(|(&pos, data)| {
-            (data.saved.stack_to_distribute.is_some() || data.saved.synced_output).then_some(pos)
-        })
-        .collect();
+    if kinetics.brass_tunnels.is_empty() {
+        return;
+    }
+    let mut active = kinetics.take_scratch_positions();
+    for (&pos, data) in &kinetics.brass_tunnels {
+        if data.saved.stack_to_distribute.is_some() || data.saved.synced_output {
+            active.push(pos);
+        }
+    }
     active.sort_unstable_by_key(|pos| (pos.x, pos.y, pos.z));
-    for pos in active {
+    for &pos in &active {
         tick_distribution(world, states, kinetics, pos);
     }
+    kinetics.recycle_positions(active);
     for (&pos, data) in &mut kinetics.brass_tunnels {
         if data.dirty
             && let Ok(bytes) = fastnbt::to_bytes(&data.saved)

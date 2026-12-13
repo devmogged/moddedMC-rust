@@ -3730,7 +3730,8 @@ fn turntable_entity_inside(world: World<'_>, pos: Pos, entity: Entity<'_>) {
 
 /// Save changed block entities and show their speed (`getSpeed`, zero when overstressed).
 fn flush(world: World<'_>, kinetics: &mut Kinetics) {
-    for pos in kinetics.dirty_positions() {
+    let dirty = kinetics.take_dirty_positions();
+    for &pos in &dirty {
         let (mut data, kind, belt_casing, axis, rpm) = {
             let Some(be) = kinetics.get(pos) else {
                 continue;
@@ -3782,6 +3783,7 @@ fn flush(world: World<'_>, kinetics: &mut Kinetics) {
         // model (e.g. middle belt segments). It must not keep a successful save dirty.
         let _ = world.rotate(pos, axis, rpm);
     }
+    kinetics.recycle_positions(dirty);
 }
 
 moddedmc_api::export_mod!(Create);
