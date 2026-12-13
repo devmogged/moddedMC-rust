@@ -1,0 +1,45 @@
+mods target/mods/epic-knights.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd setblock 4 152 3 minecraft:crafting_table
+cmd gamemode survival crafter
+
+# Apply a dyed plume, then recover both stacks through the native removal recipe.
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with magistuarmory:armet[minecraft:damage=9]
+cmd item replace entity crafter inventory.1 with magistuarmory:big_plume_decoration[minecraft:dyed_color=4478310]
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 following entity data: "magistuarmory.decorated"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:custom_name".translate
+await-cmd 10 following entity data: "magistuarmory:big_plume"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:custom_data"."magistuarmory:armor_decoration".Items[0].name
+bot inventory-click 19 left
+bot inventory-click 1 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:0b,id:"magistuarmory:medieval_bag"}]}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot use-item main
+await 10 \[bot\] did: use-item main
+await-cmd 10 ^Found 1 matching item && clear crafter magistuarmory:armet 0
+await-cmd 10 ^Found 1 matching item && clear crafter magistuarmory:big_plume_decoration 0
+await-cmd 10 following entity data: 9$ && data get entity crafter Inventory[{id:"magistuarmory:armet"}].components."minecraft:damage"
+await-cmd 10 following entity data: 4478310$ && data get entity crafter Inventory[{id:"magistuarmory:big_plume_decoration"}].components."minecraft:dyed_color"
+await-cmd 10 ^Test passed && execute unless entity @a[name=crafter,nbt={Inventory:[{id:"magistuarmory:medieval_bag"}]}]
+reject (?i)panicked|\[bot\] error
+bot quit
+stop

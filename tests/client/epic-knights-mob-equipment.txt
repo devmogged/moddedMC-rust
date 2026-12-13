@@ -17,6 +17,9 @@ cmd data get entity @e[tag=knights_hard,limit=1] equipment.head.id
 expect following entity data: "magistuarmory:armet"$
 cmd data get entity @e[tag=knights_hard,limit=1] equipment.mainhand.id
 expect following entity data: "magistuarmory:iron_pike"$
+client-step 10 wait_ticks {"ticks":10}
+client wait_chunks
+client screenshot {"name":"knights-hard-loadout","hide_hud":true}
 cmd item replace entity @e[tag=knights_hard,limit=1] armor.head with minecraft:diamond_helmet
 cmd difficulty normal
 cmd summon minecraft:zombie -3.5 150 3.5
@@ -27,14 +30,16 @@ cmd execute unless data entity @e[tag=knights_normal,limit=1] equipment.mainhand
 expect Test passed
 cmd difficulty hard
 client disconnect
-stop
-start
+restart
 client reconnect
+client-step 10 wait_ticks {"ticks":10}
+client wait_chunks
 client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
 cmd data get entity @e[tag=knights_hard,limit=1] equipment.head.id
 expect following entity data: "minecraft:diamond_helmet"$
 cmd data get entity @e[tag=knights_hard,limit=1] equipment.mainhand.id
 expect following entity data: "magistuarmory:iron_pike"$
+client screenshot {"name":"knights-restored-loadout","hide_hud":true}
 client assert_no_render_errors
 client disconnect
 stop

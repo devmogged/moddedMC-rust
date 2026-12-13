@@ -1,0 +1,16 @@
+{
+  "magistuarmory": {
+    "file": "epic-knights-26.1.2-neoforge-10.18.jar",
+    "sha256": "e27d53bf75bf0fe8f84d14c5792758727a1d8f8f01310cbe3badf38ecf55cbd0"
+  },
+  "architectury": {
+    "file": "architectury-neoforge-20.2.19.jar",
+    "modrinth": "lhGA9TYQ/versions/PEfNiMIG",
+    "sha256": "f8d2f2a73ef2ed4c7e21c5b5e90826e9b3e6d8880c6f948db8c2ec6cdced3c1a"
+  },
+  "cloth_config": {
+    "file": "cloth-config-26.1.170.jar",
+    "modrinth": "9s6osm5g/versions/EacS3VTc",
+    "sha256": "de412e006560fb1bf69f0c66b1b48294fe809fe80132b305360ce6d37dc363b3"
+  }
+}

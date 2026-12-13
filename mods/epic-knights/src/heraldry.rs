@@ -35,7 +35,7 @@ const DECORATIONS: &str = "magistuarmory:armor_decoration";
 const EQUIPPABLE: &str = "minecraft:equippable";
 const PATTERNS: &str = "minecraft:banner_patterns";
 const BASE: &str = "minecraft:base_color";
-const COLORS: &[&str] = &[
+pub(crate) const COLORS: &[&str] = &[
     "white",
     "orange",
     "magenta",
@@ -152,6 +152,12 @@ fn target(item: &str) -> Option<Target> {
         ) {
             return Some(Target::Surcoat);
         }
+    } else {
+        return match registered_armor_slot(item)? {
+            "chest" => Some(Target::Surcoat),
+            "body" => Some(Target::Caparison),
+            _ => None,
+        };
     }
     None
 }
@@ -164,6 +170,41 @@ fn patterns(tag: Option<&Tag>) -> Option<Option<Value>> {
         }) => Some(Some(Value::List(layers.clone()))),
         _ => None,
     }
+}
+
+// HeraldryRecipe and ArmorDecorationRecipe embed the input's hover component.
+// Keep the translation live across locale changes and retain custom styling.
+fn hover_name(data: &Tag, item: &str) -> Option<Value> {
+    if let Some(name) = data.get("minecraft:custom_name") {
+        return match name {
+            Value::String(text) => Some(crate::map([("text", crate::text(text))])),
+            Value::Compound(_) => Some(name.clone()),
+            Value::List(_) => Some(crate::map([
+                ("text", crate::text("")),
+                ("extra", name.clone()),
+            ])),
+            _ => None,
+        };
+    }
+    if let Some(path) = item.strip_prefix("magistuarmory:") {
+        return Some(crate::map([
+            (
+                "translate",
+                crate::text(format!("item.magistuarmory.{path}")),
+            ),
+            ("fallback", crate::text(crate::armor_name(path))),
+        ]));
+    }
+    let key = item.replace(':', ".");
+    let prefix = if item.ends_with("_carpet") || wearable_head_block(item) {
+        "block"
+    } else {
+        "item"
+    };
+    Some(crate::map([(
+        "translate",
+        crate::text(format!("{prefix}.{key}")),
+    )]))
 }
 
 fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
@@ -213,26 +254,7 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
         data.insert(PATTERNS.into(), layers);
     }
     if kind != Target::Shield {
-        // Use native name components and an English suffix so stock clients
-        // without the original translation assets can read the result.
-        let old_name = data
-            .get("minecraft:custom_name")
-            .cloned()
-            .unwrap_or_else(|| {
-                if let Some(path) = item.strip_prefix("magistuarmory:") {
-                    crate::text(crate::armor_name(path))
-                } else {
-                    let key = item.replace(':', ".");
-                    // HeraldryRecipe.java:97-98 uses the original hover name.
-                    // Vanilla carpet items inherit their block translation key.
-                    let prefix = if item.ends_with("_carpet") {
-                        "block"
-                    } else {
-                        "item"
-                    };
-                    crate::map([("translate", crate::text(format!("{prefix}.{key}")))])
-                }
-            });
+        let argument = hover_name(data, &item)?;
         let variant = if kind == Target::Surcoat {
             "Surcoat"
         } else {
@@ -242,25 +264,18 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
         data.insert(
             "minecraft:custom_name".into(),
             crate::map([
-                ("text", crate::text("")),
                 (
-                    "extra",
-                    Value::List(vec![
-                        match old_name {
-                            Value::String(name) => crate::map([("text", crate::text(name))]),
-                            Value::List(parts) => crate::map([
-                                ("text", crate::text("")),
-                                ("extra", Value::List(parts)),
-                            ]),
-                            Value::Compound(_) => old_name,
-                            _ => return None,
-                        },
-                        crate::map([(
-                            "text",
-                            crate::text(format!(" with {} {variant}", crate::label(&color))),
-                        )]),
-                    ]),
+                    "translate",
+                    crate::text(format!(
+                        "magistuarmory.with{}.{color}",
+                        variant.to_ascii_lowercase()
+                    )),
                 ),
+                (
+                    "fallback",
+                    crate::text(format!("%1$s with {} {variant}", crate::label(&color))),
+                ),
+                ("with", Value::List(vec![argument])),
             ]),
         );
     }
@@ -304,6 +319,25 @@ fn wearable_head_block(item: &str) -> bool {
     )
 }
 
+// ArmorComponents.slot(Item) reads the registered default. Use an unpatched
+// stack so a per-stack slot override cannot change the recipe target.
+fn registered_armor_slot(item: &str) -> Option<&'static str> {
+    let stack = fastnbt::to_bytes(&new_stack(item, Tag::new())).ok()?;
+    let bytes = moddedmc_api::stacks::require()
+        .ok()?
+        .component(&stack, EQUIPPABLE)?;
+    let root: Tag = fastnbt::from_bytes(&bytes).ok()?;
+    let Value::Compound(component) = root.get("value")? else {
+        return None;
+    };
+    let Value::String(slot) = component.get("slot")? else {
+        return None;
+    };
+    ["head", "chest", "legs", "feet", "body"]
+        .into_iter()
+        .find(|allowed| slot == allowed)
+}
+
 fn armor_slot(item: &str) -> Option<&'static str> {
     // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90
     // (10.18) accept armor by its equipment slot, including elytra.
@@ -319,7 +353,10 @@ fn armor_slot(item: &str) -> Option<&'static str> {
             .find(|armor| armor.id == path)
             .map(|armor| armor.slot);
     }
-    let (material, piece) = item.strip_prefix("minecraft:")?.rsplit_once('_')?;
+    let Some(path) = item.strip_prefix("minecraft:") else {
+        return registered_armor_slot(item);
+    };
+    let (material, piece) = path.rsplit_once('_')?;
     if !matches!(
         material,
         "leather" | "chainmail" | "copper" | "iron" | "golden" | "diamond" | "netherite"
@@ -334,7 +371,7 @@ fn armor_slot(item: &str) -> Option<&'static str> {
 }
 
 fn can_remove(item: &str) -> bool {
-    if target(item).is_some() || armor_slot(item).is_some() || item == "minecraft:shield" {
+    if armor_slot(item).is_some() || target(item).is_some() || item == "minecraft:shield" {
         return true;
     }
     if let Some(path) = item.strip_prefix("magistuarmory:") {
@@ -554,7 +591,21 @@ pub fn open_bag(
 
 // Source defaults use map colors (not dye RGB values), and the stored
 // decoration tint is opaque ARGB. A plain minicrown has its own sentinel.
-pub(crate) fn decoration_default_color(path: &str) -> Option<i32> {
+// Also read by prepare-resources.py for an undyed icon. Stored attachment
+// colors and the inventory preview must start with the same RGB value.
+const DECORATION_COLORS: &[(&str, i32)] = &[
+    ("horse_decoration", 10441252),
+    ("dragon_decoration", 5000268),
+    ("bear_decoration", 6704179),
+    ("lily_decoration", 16445005),
+    ("lion_decoration", 0xfbc237),
+    ("griffin_decoration", 0xfbc237),
+    ("big_plume_decoration", -10092544),
+    ("ecranche_decoration", 0xdfdfdf),
+    ("crown_decoration", 5013401),
+];
+
+fn decoration_default_color(path: &str) -> Option<i32> {
     decoration_slot(path)?;
     Some(match path {
         "gazelle_horns_decoration"
@@ -565,15 +616,10 @@ pub(crate) fn decoration_default_color(path: &str) -> Option<i32> {
         | "rondel_decoration"
         | "cat_ears_decoration"
         | "minicrown_decoration" => return None,
-        "horse_decoration" => 10441252,
-        "dragon_decoration" => 5000268,
-        "bear_decoration" => 6704179,
-        "lily_decoration" => 16445005,
-        "lion_decoration" | "griffin_decoration" => 0xfbc237,
-        "big_plume_decoration" => -10092544,
-        "ecranche_decoration" => 0xdfdfdf,
-        "crown_decoration" => 5013401,
-        _ => 0xffffff,
+        _ => DECORATION_COLORS
+            .iter()
+            .find_map(|&(name, color)| (name == path).then_some(color))
+            .unwrap_or(0xffffff),
     })
 }
 
@@ -683,38 +729,14 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
         items.push(entry);
     }
     if first {
-        // Use a literal prefix so the name also works on an unmodified client.
-        // Preserve the existing text component rather than flattening its style.
-        let original = data
-            .get("minecraft:custom_name")
-            .cloned()
-            .unwrap_or_else(|| {
-                if let Some(path) = armor_id.strip_prefix("magistuarmory:") {
-                    crate::text(crate::armor_name(path))
-                } else {
-                    let key = armor_id.replace(':', ".");
-                    let prefix = if wearable_head_block(&armor_id) {
-                        "block"
-                    } else {
-                        "item"
-                    };
-                    crate::map([("translate", crate::text(format!("{prefix}.{key}")))])
-                }
-            });
-        let original = match original {
-            Value::String(text) => crate::map([("text", crate::text(text))]),
-            Value::Compound(_) => original,
-            Value::List(parts) => {
-                crate::map([("text", crate::text("")), ("extra", Value::List(parts))])
-            }
-            _ => return None,
-        };
+        let original = hover_name(data, &armor_id)?;
         data.remove("!minecraft:custom_name");
         data.insert(
             "minecraft:custom_name".into(),
             crate::map([
-                ("text", crate::text("Decorated ")),
-                ("extra", Value::List(vec![original])),
+                ("translate", crate::text("magistuarmory.decorated")),
+                ("fallback", crate::text("Decorated %1$s")),
+                ("with", Value::List(vec![original])),
             ]),
         );
     }
@@ -731,4 +753,123 @@ pub fn finish(input: &Finish<'_>) -> Option<Finished> {
         },
         remainders: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn banner_names_use_release_translations_and_preserve_the_original_name() {
+        for (item, kind) in [
+            ("magistuarmory:knight_chestplate", "surcoat"),
+            ("magistuarmory:barding", "caparison"),
+        ] {
+            let name = crate::map([("text", crate::text("Aurora"))]);
+            let original = new_stack(
+                item,
+                Tag::from([
+                    ("minecraft:custom_name".into(), name.clone()),
+                    ("minecraft:damage".into(), Value::Int(7)),
+                ]),
+            );
+            let equipment = fastnbt::to_bytes(&original).unwrap();
+            for color in COLORS {
+                let banner = new_stack(&format!("minecraft:{color}_banner"), Tag::new());
+                let bytes = fastnbt::to_bytes(&banner).unwrap();
+                let result = apply(&[&equipment, &bytes]).unwrap();
+                let output: Tag = fastnbt::from_bytes(&result).unwrap();
+                assert_eq!(id(&output), Some(item));
+                let data = components(&output).unwrap().unwrap();
+                assert_eq!(data[BASE], crate::text(*color));
+                assert_eq!(data["minecraft:damage"], Value::Int(7));
+                let Value::Compound(title) = &data["minecraft:custom_name"] else {
+                    panic!("expected a translated name");
+                };
+                assert_eq!(
+                    title.get("translate"),
+                    Some(&crate::text(format!("magistuarmory.with{kind}.{color}")))
+                );
+                assert_eq!(title["with"], Value::List(vec![name.clone()]));
+            }
+        }
+    }
+
+    #[test]
+    fn banner_names_resolve_armor_and_carpet_in_the_client_locale() {
+        let banner = fastnbt::to_bytes(&new_stack("minecraft:blue_banner", Tag::new())).unwrap();
+        for (item, key, fallback) in [
+            (
+                "magistuarmory:knight_chestplate",
+                "item.magistuarmory.knight_chestplate",
+                Some("Knight Armor"),
+            ),
+            (
+                "magistuarmory:chainmail_horse_armor",
+                "item.magistuarmory.chainmail_horse_armor",
+                Some("Chainmail Horse Armor"),
+            ),
+            ("minecraft:red_carpet", "block.minecraft.red_carpet", None),
+        ] {
+            let input = fastnbt::to_bytes(&new_stack(item, Tag::new())).unwrap();
+            let result = apply(&[&input, &banner]).unwrap();
+            let output: Tag = fastnbt::from_bytes(&result).unwrap();
+            let Value::Compound(title) =
+                &components(&output).unwrap().unwrap()["minecraft:custom_name"]
+            else {
+                panic!("missing title for {item}");
+            };
+            let mut argument = Tag::from([("translate".into(), crate::text(key))]);
+            if let Some(text) = fallback {
+                argument.insert("fallback".into(), crate::text(text));
+            }
+            assert_eq!(title["with"], Value::List(vec![Value::Compound(argument)]));
+        }
+    }
+
+    #[test]
+    fn decorating_twice_keeps_one_translated_name_and_recovers_the_replacement_tint() {
+        let armor = new_stack(
+            "magistuarmory:armet",
+            Tag::from([("minecraft:damage".into(), Value::Int(9))]),
+        );
+        let mut bytes = fastnbt::to_bytes(&armor).unwrap();
+        for tint in [0x112233, 0x445566] {
+            let plume = new_stack(
+                "magistuarmory:big_plume_decoration",
+                Tag::from([("minecraft:dyed_color".into(), Value::Int(tint))]),
+            );
+            bytes = apply_decoration(&[&bytes, &fastnbt::to_bytes(&plume).unwrap()]).unwrap();
+            let decorated: Tag = fastnbt::from_bytes(&bytes).unwrap();
+            let Value::Compound(name) =
+                &components(&decorated).unwrap().unwrap()["minecraft:custom_name"]
+            else {
+                panic!("missing decoration name");
+            };
+            assert_eq!(
+                name.get("translate"),
+                Some(&crate::text("magistuarmory.decorated"))
+            );
+            assert_eq!(
+                name["with"],
+                Value::List(vec![crate::map([
+                    ("translate", crate::text("item.magistuarmory.armet")),
+                    ("fallback", crate::text("Armet")),
+                ])])
+            );
+        }
+        let bag: Tag = fastnbt::from_bytes(&remove_decorations(&[&bytes]).unwrap()).unwrap();
+        let contents = bag_contents(&bag).unwrap();
+        assert_eq!(contents.len(), 2);
+        assert_eq!(id(&contents[0]), Some("magistuarmory:big_plume_decoration"));
+        assert_eq!(
+            components(&contents[0]).unwrap().unwrap()["minecraft:dyed_color"],
+            Value::Int(0x445566)
+        );
+        assert_eq!(id(&contents[1]), Some("magistuarmory:armet"));
+        assert_eq!(
+            components(&contents[1]).unwrap().unwrap()["minecraft:damage"],
+            Value::Int(9)
+        );
+    }
 }

@@ -1,0 +1,37 @@
+# Providers can populate the empty optional tags. Recipe sync and repair sets must agree.
+seed 12345
+area -4 145 -4 4 158 4
+properties gamemode=survival
+gamerules deterministic
+world-file ../scenarios/epic-knights-fixtures/optional-metals/pack.mcmeta datapacks/optional-metals/pack.mcmeta
+world-file ../scenarios/epic-knights-fixtures/optional-metals/data/c/tags/item/ingots/bronze.json datapacks/optional-metals/data/c/tags/item/ingots/bronze.json
+world-file ../scenarios/epic-knights-fixtures/optional-metals/data/c/tags/item/ingots/silver.json datapacks/optional-metals/data/c/tags/item/ingots/silver.json
+world-file ../scenarios/epic-knights-fixtures/optional-metals/data/c/tags/item/ingots/tin.json datapacks/optional-metals/data/c/tags/item/ingots/tin.json
+start
+cmd datapack enable "file/optional-metals" last
+cmd difficulty peaceful
+cmd fill -3 149 -3 3 149 3 minecraft:stone
+cmd fill -3 150 -3 3 154 3 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+client read_tag {"registry":"item","tag":"c:ingots/bronze"}
+client assert_result {"pointer":"/members","equals":["minecraft:prismarine_crystals"]}
+client read_tag {"registry":"item","tag":"c:ingots/silver"}
+client assert_result {"pointer":"/members","equals":["minecraft:rabbit_hide"]}
+client read_tag {"registry":"item","tag":"c:ingots/tin"}
+client assert_result {"pointer":"/members","equals":["minecraft:popped_chorus_fruit"]}
+cmd item replace entity TestClient inventory.0 with magistuarmory:bronze_target
+cmd item replace entity TestClient inventory.1 with magistuarmory:silver_target
+cmd item replace entity TestClient inventory.2 with magistuarmory:tin_target
+client-step 10 open_screen {"screen":"inventory"}
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/properties/repair_tag","equals":"c:ingots/bronze"}
+client assert_result {"pointer":"/slots/10/properties/repair_tag","equals":"c:ingots/silver"}
+client assert_result {"pointer":"/slots/11/properties/repair_tag","equals":"c:ingots/tin"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

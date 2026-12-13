@@ -50,6 +50,9 @@ display the saved canvas and labels.
 Mods can declare PNG paths and localization keys in
 `assets/<namespace>/moddedmc/local_client_assets.json`. The `textures` and
 `translations` arrays accept up to 2048 textures and 256 translation keys.
+Set `item_translations` to true to include `item.<namespace>.<path>` names
+for up to 4096 registered items from that namespace. Other keys still need
+an explicit declaration.
 Texture paths start with `textures/` and are relative to the mod namespace.
 For localized word puzzles, `word_lists` accepts up to 256 explicit namespace-relative
 `.txt` paths such as `words/en_us/treasure.txt`. Each file must be UTF-8 and at most
@@ -107,6 +110,12 @@ textures in the same manifest. The companion uses the equipped stack's item
 model to select worn geometry. A catalog can also read saved attachments from
 its named custom-data compound and use the native base color and banner
 pattern components to draw heraldry in layer order.
+
+An item model can tint an icon layer with
+`{"type":"moddedmc:decoration","decoration":"example:plume"}`. The decoration
+must belong to the item's namespace and appear in its equipment catalog.
+The layer is transparent without that attachment. An attached decoration uses
+its saved dye color or opaque white for an untinted texture.
 
 Worn armor meshes can declare up to 32 `armor_motion` entries. Each names a
 nested `part` path (for example `head/filter`) and may set `head_yaw_factor`
@@ -189,6 +198,11 @@ The selection replaces only the extracted render transform and model context;
 the entity and its item stack remain unchanged.
 
 ## Conditional item tooltips
+
+Items with `moddedmc:lore_before_dye` set to true in `minecraft:custom_data`
+display their lore before an adjacent vanilla dye row. The companion keeps
+the original color text, including the RGB value in advanced tooltips.
+Hidden dye rows stay hidden.
 
 Content may put a compound named `moddedmc:conditional_tooltip` in an
 item's `minecraft:custom_data`. Version 1 declares `namespace`, `option`,

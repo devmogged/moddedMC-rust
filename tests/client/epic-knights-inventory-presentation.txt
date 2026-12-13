@@ -1,0 +1,35 @@
+# Undyed icons, saved plume colors and an unrelated attachment in the same inventory.
+seed 12345
+area -4 145 -4 4 158 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -3 149 -3 3 149 3 minecraft:stone
+cmd fill -3 150 -3 3 154 3 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient inventory.0 with magistuarmory:armet
+cmd item replace entity TestClient inventory.1 with magistuarmory:armet[minecraft:custom_data={"magistuarmory:armor_decoration":{Items:[{name:"magistuarmory:big_plume",dyeable:1b,color:-65536}]}}]
+cmd item replace entity TestClient inventory.2 with magistuarmory:armet[minecraft:custom_data={"magistuarmory:armor_decoration":{Items:[{name:"magistuarmory:plume_middle",dyeable:1b,color:-65536}]}}]
+cmd item replace entity TestClient inventory.3 with magistuarmory:ceremonialarmet
+cmd item replace entity TestClient inventory.4 with magistuarmory:ceremonialarmet[minecraft:custom_data={"magistuarmory:armor_decoration":{Items:[{name:"magistuarmory:duck",dyeable:0b,color:1},{name:"magistuarmory:big_plume",dyeable:1b,color:-16776961}]}}]
+cmd item replace entity TestClient inventory.5 with magistuarmory:knight_chestplate
+cmd item replace entity TestClient inventory.6 with magistuarmory:iron_pike
+cmd item replace entity TestClient inventory.7 with magistuarmory:steel_ingot
+cmd item replace entity TestClient inventory.8 with magistuarmory:medieval_bag
+cmd item replace entity TestClient inventory.9 with magistuarmory:tin_target
+cmd item replace entity TestClient inventory.10 with magistuarmory:bronze_target
+cmd item replace entity TestClient inventory.11 with magistuarmory:silver_target
+cmd item replace entity TestClient inventory.12 with magistuarmory:iron_heatershield
+cmd item replace entity TestClient inventory.13 with magistuarmory:iron_heatershield[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
+cmd item replace entity TestClient inventory.14 with minecraft:shield
+client-step 10 open_screen {"screen":"inventory"}
+client-step 10 wait_ticks {"ticks":10}
+client screenshot {"name":"armor-icons-and-shields"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

@@ -29,6 +29,8 @@ cmd difficulty normal
 cmd summon minecraft:husk 1025.5 300 1027.5 {NoAI:1b,PersistenceRequired:1b,Tags:["knights_laceration"]}
 await-cmd 8 Max Health for entity Husk is 20(?:\.0+)?$ && attribute @e[tag=knights_laceration,limit=1] minecraft:max_health get
 botselect tester
+bot expect entity-within 8 minecraft:husk near 1025.5 300 1027.5 within 0.1 count 1
+await 10 \[bot\] expect entity ok minecraft:husk
 bot look 0 0
 bot attack husk 1025.5 300 1027.5
 await 5 \[bot\] did: attack husk 1025\.5 300 1027\.5

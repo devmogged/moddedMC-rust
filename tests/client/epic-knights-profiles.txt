@@ -1,0 +1,33 @@
+# The server sends configured defaults to a companion with no local mod configuration.
+seed 12345
+area -4 145 -4 4 158 4
+properties gamemode=survival
+gamerules deterministic
+config-file fixtures/epic-knights/profiles.txt epic-knights/profiles.txt
+start
+cmd difficulty peaceful
+cmd fill -3 149 -3 3 149 3 minecraft:stone
+cmd fill -3 150 -3 3 154 3 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient inventory.0 with magistuarmory:greathelm
+cmd item replace entity TestClient inventory.1 with magistuarmory:crusader_chestplate
+cmd item replace entity TestClient inventory.2 with magistuarmory:iron_heatershield
+cmd item replace entity TestClient inventory.3 with magistuarmory:heavy_crossbow
+cmd item replace entity TestClient inventory.4 with magistuarmory:longbow
+client-step 10 open_screen {"screen":"inventory"}
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/properties/durability","equals":301}
+client assert_result {"pointer":"/slots/10/properties/durability","equals":402}
+client assert_result {"pointer":"/slots/11/properties/durability","equals":865}
+client assert_result {"pointer":"/slots/11/properties/translation_key","equals":"item.magistuarmory.iron_heatershield"}
+client assert_result {"pointer":"/slots/11/properties/repair_tag","equals":"minecraft:planks"}
+client assert_result {"pointer":"/slots/12/properties/durability","equals":678}
+client assert_result {"pointer":"/slots/13/properties/durability","equals":420}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

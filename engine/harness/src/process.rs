@@ -401,7 +401,7 @@ impl Server {
             boot_timeout,
             process,
             vanilla: advertised_java.is_some(),
-            legacy_console: advertised_java.is_some_and(|version| version.starts_with("1.")),
+            legacy_console: advertised_java.is_some_and(uses_legacy_console),
             legacy_commands: matches!(program, ServerProgram::Oracle(oracle) if oracle.legacy_commands),
             dir,
             port,
@@ -663,6 +663,12 @@ impl Server {
     }
 }
 
+// 26.1 uses modern command names but still prints command replies directly
+// through MinecraftServer, without the newer "System chat: " prefix.
+fn uses_legacy_console(version: &str) -> bool {
+    version.starts_with("1.") || version == "26.1" || version.starts_with("26.1.")
+}
+
 fn feedback(line: &str, vanilla: bool, legacy_console: bool) -> Option<&str> {
     if vanilla {
         let (prefix, text) = line.split_once("]: ")?;
@@ -787,4 +793,41 @@ fn upper_first(text: &str) -> String {
         first.make_ascii_uppercase();
     }
     value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{feedback, uses_legacy_console};
+
+    #[test]
+    fn neoforge_26_1_fence_comes_from_the_server_logger() {
+        let reply = "[17:23:59] [Server thread/INFO] [minecraft/MinecraftServer]: Found no elements matching harness_fence_1";
+        for version in ["1.21.1", "26.1", "26.1.2"] {
+            let legacy = uses_legacy_console(version);
+            assert_eq!(
+                feedback(reply, true, legacy),
+                Some("Found no elements matching harness_fence_1")
+            );
+            assert_eq!(
+                feedback(
+                    &reply.replace("minecraft/MinecraftServer", "mod/Other"),
+                    true,
+                    legacy
+                ),
+                None
+            );
+        }
+        for version in ["26.3", "26.10"] {
+            let legacy = uses_legacy_console(version);
+            assert_eq!(feedback(reply, true, legacy), None);
+            assert_eq!(
+                feedback(
+                    "[Server thread/INFO]: System chat: The game is frozen",
+                    true,
+                    legacy
+                ),
+                Some("The game is frozen")
+            );
+        }
+    }
 }

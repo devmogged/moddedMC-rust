@@ -1,0 +1,46 @@
+mods target/mods/epic-knights.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd setblock 4 152 3 minecraft:crafting_table
+cmd gamemode survival crafter
+
+# Craft a named, damaged chestplate with a patterned banner on a Survival table.
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with magistuarmory:knight_chestplate[minecraft:damage=7,minecraft:custom_name="Aurora"]
+cmd item replace entity crafter inventory.1 with minecraft:blue_banner[minecraft:banner_patterns=[{pattern:"minecraft:border",color:"red"}]]
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"magistuarmory:knight_chestplate"}]}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 following entity data: "magistuarmory.withsurcoat.blue"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:custom_name".translate
+await-cmd 10 following entity data: 7$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:damage"
+bot quit
+stop
+start
+botstart crafter
+await 60 \[bot\] joined as crafter
+await-cmd 10 ^Found 1 matching item && clear crafter magistuarmory:knight_chestplate 0
+await-cmd 10 following entity data: "blue"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:base_color"
+await-cmd 10 following entity data: "minecraft:border"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:banner_patterns"[0].pattern
+await-cmd 10 following entity data: "red"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:banner_patterns"[0].color
+await-cmd 10 following entity data: "magistuarmory.withsurcoat.blue"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:custom_name".translate
+await-cmd 10 following entity data: "Aurora"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:custom_name".with[0]
+await-cmd 10 ^Test passed && execute unless entity @a[name=crafter,nbt={Inventory:[{id:"minecraft:blue_banner"}]}]
+reject (?i)panicked|\[bot\] error
+bot quit
+stop

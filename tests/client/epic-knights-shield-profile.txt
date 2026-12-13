@@ -1,0 +1,24 @@
+# Show the patterned face and plain back of the same item next to a vanilla shield.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd fill -8 150 -8 8 157 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":10}
+client wait_chunks
+cmd summon minecraft:armor_stand 2.1 150 3.5 {ShowArms:1b,Rotation:[-90f,0f],Tags:["heater_face"]}
+cmd summon minecraft:armor_stand 0.5 150 3.5 {ShowArms:1b,Rotation:[90f,0f],Tags:["heater_back"]}
+cmd summon minecraft:armor_stand -1.1 150 3.5 {ShowArms:1b,Rotation:[-90f,0f],Tags:["plain_shield"]}
+cmd item replace entity @e[tag=heater_face,limit=1] weapon.offhand with magistuarmory:iron_heatershield[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
+cmd item replace entity @e[tag=heater_back,limit=1] weapon.offhand with magistuarmory:iron_heatershield[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
+cmd item replace entity @e[tag=plain_shield,limit=1] weapon.offhand with minecraft:shield
+client-step 20 wait_ticks {"ticks":20}
+client screenshot {"name":"heater-shield-profile","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

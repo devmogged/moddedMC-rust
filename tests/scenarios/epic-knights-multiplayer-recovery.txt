@@ -1,0 +1,44 @@
+# Each player starts with one bag and a distinct damaged item. Open both on the
+# same server, then rejoin after restart and check ownership and exact counts.
+mods target/mods/epic-knights.mmc
+start
+cmd difficulty peaceful
+botstart alice
+await 30 \[bot\] joined as alice
+botstart bob
+await 30 \[bot\] joined as bob
+cmd gamemode survival @a
+cmd clear @a
+cmd item replace entity alice hotbar.0 with magistuarmory:medieval_bag[minecraft:container=[{slot:0,item:{id:"magistuarmory:armet",count:1,components:{"minecraft:damage":7}}},{slot:1,item:{id:"minecraft:diamond",count:2}}]]
+cmd item replace entity bob hotbar.0 with magistuarmory:medieval_bag[minecraft:container=[{slot:0,item:{id:"magistuarmory:sallet",count:1,components:{"minecraft:damage":9}}},{slot:1,item:{id:"minecraft:emerald",count:4}}]]
+await-cmd 10 ^Found 1 matching item && clear alice magistuarmory:medieval_bag 0
+await-cmd 10 ^Found 1 matching item && clear bob magistuarmory:medieval_bag 0
+botselect alice
+bot use-item main
+botselect bob
+bot use-item main
+await-cmd 10 ^Found 2 matching item && clear alice minecraft:diamond 0
+await-cmd 10 ^Found 4 matching item && clear bob minecraft:emerald 0
+bot quit
+botselect alice
+bot quit
+stop
+start
+botstart bob
+await 30 \[bot\] joined as bob
+botstart alice
+await 30 \[bot\] joined as alice
+await-cmd 10 ^Found 1 matching item && clear alice magistuarmory:armet 0
+await-cmd 10 ^Found 1 matching item && clear bob magistuarmory:sallet 0
+await-cmd 10 ^Found 2 matching item && clear alice minecraft:diamond 0
+await-cmd 10 ^Found 4 matching item && clear bob minecraft:emerald 0
+await-cmd 10 following entity data: 7$ && data get entity alice Inventory[{id:"magistuarmory:armet"}].components."minecraft:damage"
+await-cmd 10 following entity data: 9$ && data get entity bob Inventory[{id:"magistuarmory:sallet"}].components."minecraft:damage"
+await-cmd 10 ^Test passed && execute unless entity @a[nbt={Inventory:[{id:"magistuarmory:medieval_bag"}]}]
+await-cmd 10 ^Test passed && execute unless entity @a[name=alice,nbt={Inventory:[{id:"magistuarmory:sallet"}]}] unless entity @a[name=alice,nbt={Inventory:[{id:"minecraft:emerald"}]}]
+await-cmd 10 ^Test passed && execute unless entity @a[name=bob,nbt={Inventory:[{id:"magistuarmory:armet"}]}] unless entity @a[name=bob,nbt={Inventory:[{id:"minecraft:diamond"}]}]
+reject (?i)panicked|\[bot\] error
+bot quit
+botselect bob
+bot quit
+stop

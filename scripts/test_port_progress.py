@@ -3,6 +3,7 @@ import importlib
 import io
 import json
 import unittest
+import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
@@ -17,6 +18,15 @@ def release(identifier, number, day, channel="release", status="listed"):
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_epic_knights_counts_registered_items_instead_of_leftover_ingot_labels(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as jar:
+            names = ("steel_ingot", "bronze_ingot", "silver_ingot", "tin_ingot")
+            jar.writestr("assets/magistuarmory/lang/en_us.json",
+                         json.dumps({f"item.magistuarmory.{name}": name for name in names}))
+        self.assertEqual(progress.original(archive, "magistuarmory"),
+                         {("item", "steel_ingot"), ("item", "cat_ears_decoration")})
+
     def test_newest_listed_stable_by_date_across_minecraft_versions(self):
         old = release("old", "26.3-5", 1)
         old.update(game_versions=["26.3"], loaders=["fabric"])

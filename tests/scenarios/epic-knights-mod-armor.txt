@@ -1,0 +1,62 @@
+mods target/mods/epic-knights.mmc target/mods/legendary-monsters.mmc
+start
+cmd difficulty peaceful
+cmd reload
+await 30 Reloading!
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd setblock 4 152 3 minecraft:crafting_table
+cmd gamemode survival crafter
+
+# HeraldryRecipe uses the registered chest slot even when another mod owns the item.
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with legendary_monsters:mossy_chestplate[minecraft:damage=7,minecraft:custom_name="Aurora"]
+cmd item replace entity crafter inventory.1 with minecraft:blue_banner[minecraft:banner_patterns=[{pattern:"minecraft:border",color:"red"}]]
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"legendary_monsters:mossy_chestplate"}]}]
+await-cmd 10 following entity data: "magistuarmory.withsurcoat.blue"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:custom_name".translate
+await-cmd 10 following entity data: "Aurora"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:custom_name".with[0]
+await-cmd 10 following entity data: 7$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:damage"
+
+# Add a chest decoration to that same stack. Recover the original items once.
+cmd item replace entity crafter inventory.1 with magistuarmory:hood_decoration
+bot expect inventory-within 10 slot 11 magistuarmory:hood_decoration 1
+bot inventory-click 19 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 following entity data: "magistuarmory:hood"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:custom_data"."magistuarmory:armor_decoration".Items[0].name
+await-cmd 10 following entity data: "magistuarmory.decorated"$ && data get entity crafter Inventory[{Slot:18b}].components."minecraft:custom_name".translate
+bot inventory-click 19 left
+bot inventory-click 1 left
+bot inventory-click 0 left
+bot inventory-click 37 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:0b,id:"magistuarmory:medieval_bag"}]}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot use-item main
+await 10 \[bot\] did: use-item main
+await-cmd 10 ^Found 1 matching item && clear crafter legendary_monsters:mossy_chestplate 0
+await-cmd 10 ^Found 1 matching item && clear crafter magistuarmory:hood_decoration 0
+await-cmd 10 following entity data: 7$ && data get entity crafter Inventory[{id:"legendary_monsters:mossy_chestplate"}].components."minecraft:damage"
+await-cmd 10 ^Found 1 matching item && clear crafter minecraft:blue_banner 0
+await-cmd 10 following entity data: "red"$ && data get entity crafter Inventory[{id:"minecraft:blue_banner"}].components."minecraft:banner_patterns"[0].color
+await-cmd 10 ^Test passed && execute unless entity @a[name=crafter,nbt={Inventory:[{id:"magistuarmory:medieval_bag"}]}]
+reject (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

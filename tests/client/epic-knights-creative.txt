@@ -1,0 +1,44 @@
+# Server Mods flattens the original seven groups in Creative search order.
+seed 12345
+area -4 145 -4 4 158 4
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -3 149 -3 3 149 3 minecraft:stone
+cmd fill -3 150 -3 3 154 3 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+client-step 10 open_screen {"screen":"inventory"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"creative_tab":"moddedmc:server_mods"}
+client assert_result {"pointer":"/creative_tab/count","equals":459}
+client assert_result {"pointer":"/creative_tab/models/0","equals":"magistuarmory:apostolic_cross_pattern"}
+client assert_result {"pointer":"/creative_tab/models/32","equals":"magistuarmory:armet"}
+client assert_result {"pointer":"/creative_tab/models/90","equals":"magistuarmory:iron_stylet"}
+client assert_result {"pointer":"/creative_tab/models/310","equals":"magistuarmory:blacksmith_hammer"}
+client assert_result {"pointer":"/creative_tab/models/318","equals":"magistuarmory:iron_heatershield"}
+client assert_result {"pointer":"/creative_tab/models/417","equals":"magistuarmory:rusted_bastardsword"}
+client assert_result {"pointer":"/creative_tab/models/431","equals":"magistuarmory:torse_and_mantle_decoration"}
+client assert_result {"pointer":"/creative_tab/models/458","equals":"magistuarmory:rondel_decoration"}
+# Go to the next tab page and open Server Mods in the isolated Epic Knights pack.
+client screen_click {"dx":87,"dy":-58}
+client-step 4 wait_ticks {"ticks":4}
+client screenshot {"name":"creative-tab-page"}
+client screen_click {"dx":-85,"dy":-80}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"creative-inventory"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/32/properties/model","equals":"magistuarmory:armet"}
+# Pick the first helmet and move it to the first hotbar slot.
+client screen_click {"dx":5,"dy":11}
+client-step 5 screen_click {"dx":-85,"dy":52}
+client-step 5 wait_ticks {"ticks":5}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect following entity data: "magistuarmory:armet"$
+client assert_no_render_errors
+client disconnect
+stop

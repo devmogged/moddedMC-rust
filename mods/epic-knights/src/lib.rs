@@ -82,6 +82,11 @@ fn equipment_components(
     result
 }
 fn label(path: &str) -> String {
+    match path {
+        "wood" => return "Wooden".into(),
+        "gold" => return "Golden".into(),
+        _ => {}
+    }
     path.split('_')
         .map(|word| {
             let mut chars = word.chars();
@@ -106,17 +111,50 @@ fn banner_pattern_name(pattern: &str) -> String {
 }
 
 fn armor_name(path: &str) -> String {
-    // en_us.json:380-383 (10.18) names the rusted chainmail set explicitly.
+    // Release 10.18 en_us.json uses set names and piece names independent of the IDs.
     match path {
-        // en_us.json:340-343 (10.18) names the jousting set.
         "stechhelm" => "Frog-Mouth Helm".into(),
-        "jousting_chestplate" => "Jousting Armor".into(),
         "minicrown_decoration" => "Minicrown".into(),
+        "ceremonialarmet" => "Ceremonial Armet".into(),
+        "chainmail_boots" => "Boots".into(),
+        "chainmail_helmet" => "Chainmail Helm".into(),
+        "maximilian_helmet" => "Maximilian Helm".into(),
         "rustedchainmail_helmet" => "Rusted Chainmail Helm".into(),
-        "rustedchainmail_chestplate" => "Rusted Chainmail Armor".into(),
-        "rustedchainmail_leggings" => "Rusted Chainmail Leggings".into(),
+        "coif" => "Quilted Coif".into(),
+        "cuirassier_chestplate" => "Cuirass".into(),
+        "cuirassier_helmet" => "Burgonet".into(),
+        "cuirassier_leggings" => "Cuirassier Pantyhose".into(),
+        "gambeson_chestplate" => "Gambeson".into(),
+        "brigandine_chestplate" => "Brigandine".into(),
+        "halfarmor_chestplate" => "Half-Armor".into(),
+        "kettlehat" => "Kettle Hat".into(),
+        "rustedbarbute" => "Rusted Barbute".into(),
         "rustedchainmail_boots" => "Shabby Boots".into(),
-        _ => label(path),
+        "rustedcrusader_boots" => "Shabby Crusader Boots".into(),
+        "rustedgreathelm" => "Rusted Greathelm".into(),
+        "rustedhalfarmor_chestplate" => "Rusted Half-Armor".into(),
+        "rustedkettlehat" => "Rusted Kettle Hat".into(),
+        "rustednorman_helmet" => "Rusted Norman Helmet".into(),
+        _ => {
+            let Some((set, part)) = path.rsplit_once('_') else {
+                return label(path);
+            };
+            let set = match set {
+                "ceremonial" => "Ceremonial Knight".into(),
+                "kastenbrust" => "Kasten-brust".into(),
+                "platemail" => "Reinforced Chainmail".into(),
+                "rustedchainmail" => "Rusted Chainmail".into(),
+                "rustedcrusader" => "Rusted Crusader".into(),
+                "wingedhussar" => "Winged Hussar".into(),
+                "xivcenturyknight" => "XIV Century Knight".into(),
+                _ => label(set),
+            };
+            let piece = match part {
+                "chestplate" => "Armor".into(),
+                _ => label(part),
+            };
+            format!("{set} {piece}")
+        }
     }
 }
 
@@ -145,11 +183,15 @@ fn register_equipment_with_model(
     name: &str,
     carrier: &str,
     model_item: &str,
-    components: HashMap<String, Value>,
+    mut components: HashMap<String, Value>,
 ) -> Result<(), RegistrationError> {
     let id = format!("magistuarmory:{path}");
     let model = format!("minecraft:item/{model_item}");
     let carrier = format!("minecraft:{carrier}");
+    components.insert(
+        "minecraft:item_name".into(),
+        map([("translate", text(format!("item.magistuarmory.{path}")))]),
+    );
     let bytes = fastnbt::to_bytes(&HashMap::from([
         ("id", text(&carrier)),
         ("count", Value::Int(1)),
@@ -175,25 +217,39 @@ fn register_equipment_with_model(
 // appear alongside the custom smithing template's instructions.
 // ModItems.java:239-252 and en_us.json:845-851 (10.18) define the descriptions.
 fn smithing_template_components(path: &str) -> Option<HashMap<String, Value>> {
-    let ingredient = match path {
-        "darkening_template" => "Black Dye",
-        "gilding_template" => "Golden and silver ingots",
-        _ => return None,
-    };
-    let line = |value, color| {
+    if !matches!(path, "darkening_template" | "gilding_template") {
+        return None;
+    }
+    let detail = |key| {
         map([
-            ("text", text(value)),
-            ("color", text(color)),
+            ("text", text(" ")),
+            ("color", text("blue")),
+            ("italic", Value::Byte(0)),
+            (
+                "extra",
+                Value::List(vec![map([(
+                    "translate",
+                    text(format!("magistuarmory.{path}.{key}")),
+                )])]),
+            ),
+        ])
+    };
+    let heading = |key| {
+        map([
+            ("translate", text(key)),
+            ("color", text("gray")),
             ("italic", Value::Byte(0)),
         ])
     };
     Some(HashMap::from([(
         "minecraft:lore".into(),
         Value::List(vec![
-            line("Applies to:", "gray"),
-            line("  Some types of armor from Epic Knights", "blue"),
-            line("Ingredients:", "gray"),
-            line(ingredient, "blue"),
+            heading("item.minecraft.smithing_template"),
+            equipment_lore_line("", "gray"),
+            heading("item.minecraft.smithing_template.applies_to"),
+            detail("applies_to"),
+            heading("item.minecraft.smithing_template.ingredients"),
+            detail("ingredients"),
         ]),
     )]))
 }
@@ -286,55 +342,83 @@ fn equipment_lore_line(value: impl Into<String>, color: &str) -> Value {
     ])
 }
 
+fn translated_lore(key: &str, color: &str, italic: bool, argument: Option<String>) -> Value {
+    let mut fields = HashMap::from([
+        ("translate".into(), text(format!("magistuarmory.{key}"))),
+        ("color".into(), text(color)),
+        ("italic".into(), Value::Byte(i8::from(italic))),
+    ]);
+    if let Some(value) = argument {
+        fields.insert(
+            "with".into(),
+            Value::List(vec![map([("text", text(value))])]),
+        );
+    }
+    Value::Compound(fields)
+}
+
+fn blue_trait(key: &str, value: Option<String>) -> Value {
+    translated_lore(key, "blue", false, value)
+}
+
+// The release passes Float arguments to translatable components, including
+// the trailing decimal on whole values.
+fn tooltip_number(value: f32) -> String {
+    if value.fract() == 0.0 {
+        format!("{value:.1}")
+    } else {
+        value.to_string()
+    }
+}
+
 fn weapon_lore(profile: catalog::Weapon, tier: catalog::Tier) -> Value {
     let mut lines = Vec::new();
     // MedievalWeaponItem.java:129-152 (10.18): silver is green; the
     // remaining traits are blue and special abilities precede piercing.
-    let mut line = |value: String, color: &str| {
-        lines.push(equipment_lore_line(value, color));
-    };
     // LanceItem.java:239-247 (10.18): lance instructions precede melee traits.
     if profile.id == "chivalrylance" {
-        line("Used only when riding".into(), "blue");
-        line(
-            "Left-click before hitting to dismount target".into(),
-            "blue",
-        );
-        line("Damage is based on mass and speed".into(), "blue");
+        for key in ["lance.rideronly", "lance.leftclick", "lance.bonusdamage"] {
+            lines.push(blue_trait(key, None));
+        }
     }
     if tier.id == "silver" {
-        line(
-            format!("+{} damage against undead", profile.silver_damage(tier)),
+        lines.push(translated_lore(
+            "silvertools.hurt",
             "green",
-        );
+            false,
+            Some(tooltip_number(profile.silver_damage(tier))),
+        ));
     }
     if profile.flamebladed {
-        line("Reduces enemy's maximum health".into(), "blue");
+        lines.push(blue_trait("flamebladed.hurt", None));
     }
     if profile.halberd {
-        line(
-            "Has a chance to push the enemy off the horse".into(),
-            "blue",
-        );
+        lines.push(blue_trait("halberd.hurt", None));
     }
     if profile.armor_piercing > 0 {
-        line(
-            format!("{}% armor piercing", profile.armor_piercing),
-            "blue",
-        );
+        lines.push(blue_trait(
+            "armorpiercing",
+            Some(profile.armor_piercing.to_string()),
+        ));
     }
-    if profile.reach > 0.0 {
-        line(format!("+{} reach distance", profile.reach), "blue");
+    if config::general().targeting_bonus(profile) > 0.0 {
+        lines.push(blue_trait(
+            "bonusattackreach",
+            Some(tooltip_number(profile.reach)),
+        ));
     }
     if profile.two_handed == 1 {
-        line("Two-Handed I".into(), "blue");
+        lines.push(blue_trait("twohandedi", None));
     } else if profile.two_handed == 2 {
-        line("Two-Handed II".into(), "blue");
+        lines.push(blue_trait("twohandedii", None));
     }
     if profile.can_block {
-        line(format!("{} max damage block", profile.block_limit), "blue");
+        lines.push(blue_trait(
+            "maxdamageblock",
+            Some(tooltip_number(profile.block_limit)),
+        ));
     }
-    line(format!("{}kg weight", profile.weight), "blue");
+    lines.push(blue_trait("kgweight", Some(tooltip_number(profile.weight))));
     Value::List(lines)
 }
 
@@ -439,21 +523,18 @@ fn blocking_component() -> Value {
 }
 fn shield_lore(profile: catalog::Shield, tier: catalog::Tier) -> Value {
     // MedievalShieldItem.java:93-96 (10.18): block limit, weight, then warning.
-    let blue = |line: String| equipment_lore_line(line, "blue");
     let mut lines = vec![
-        blue(format!(
-            "{} max damage block",
-            profile.max_block_damage(tier)
-        )),
-        blue(format!("{}kg weight", profile.weight(tier))),
+        blue_trait(
+            "maxdamageblock",
+            Some(tooltip_number(profile.max_block_damage(tier))),
+        ),
+        blue_trait("kgweight", Some(tooltip_number(profile.weight(tier)))),
     ];
     if profile.weight(tier) >= 10.0 {
-        lines.push(penalty_lore_line("Slow movement speed"));
+        lines.push(penalty_lore_line("slowmovementspeed"));
     }
     if profile.id == "pavese" {
-        lines.push(blue(
-            "Press Shift+Right-click to place on the ground".into(),
-        ));
+        lines.push(blue_trait("canbeplacedonground", None));
     }
     Value::List(lines)
 }
@@ -529,13 +610,10 @@ fn weapon_attributes(
 }
 
 const PENALTY_KEY: &str = "magistuarmory:two_handed_penalty";
-const PENALTY_LORE: [&str; 2] = [
-    "Attack speed or/and damage reduced due to ",
-    "single-handed use of two-handed weapon",
-];
+const PENALTY_LORE: [&str; 2] = ["twohandedpenalty_1", "twohandedpenalty_2"];
 
-fn penalty_lore_line(line: &str) -> Value {
-    equipment_lore_line(line, "red")
+fn penalty_lore_line(key: &str) -> Value {
+    translated_lore(key, "red", false, None)
 }
 
 // Keep other lore intact. The persisted warning is recognized by its full
@@ -550,10 +628,12 @@ fn sync_penalty_lore(components: &mut HashMap<String, Value>, active: bool) {
     };
     let old_len = lines.len();
     let old_warnings = [
+        "Attack speed or/and damage reduced due to ",
+        "single-handed use of two-handed weapon",
         "Reduced attack speed and/or damage",
         "Two-handed weapon used with one hand",
     ]
-    .map(penalty_lore_line);
+    .map(|line| equipment_lore_line(line, "red"));
     lines.retain(|line| !warnings.contains(line) && !old_warnings.contains(line));
     if active {
         if lines.len() > 254 {
@@ -849,13 +929,37 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     .into_iter()
     .filter(|(_, amount)| *amount != 0.0)
     .map(|(attribute, amount)| {
-        map([
-            ("id", text(modifier_id)),
-            ("type", text(format!("minecraft:{attribute}"))),
-            ("amount", Value::Double(f64::from(amount))),
-            ("operation", text("add_value")),
-            ("slot", text(armor.slot)),
-        ])
+        let mut modifier = HashMap::from([
+            ("id".into(), text(modifier_id)),
+            ("type".into(), text(format!("minecraft:{attribute}"))),
+            ("amount".into(), Value::Double(f64::from(amount))),
+            ("operation".into(), text("add_value")),
+            ("slot".into(), text(armor.slot)),
+        ]);
+        if attribute == "knockback_resistance" {
+            // The 26.1.2 tooltip shows a percentage. Preserve the original
+            // additive modifier while overriding only its 26.3 display text.
+            let percent = format!("{:.2}", amount * 100.0);
+            let value = map([
+                ("translate", text("attribute.modifier.plus.1")),
+                ("color", text("blue")),
+                (
+                    "with",
+                    Value::List(vec![
+                        map([(
+                            "text",
+                            text(percent.trim_end_matches('0').trim_end_matches('.')),
+                        )]),
+                        map([("translate", text("attribute.name.knockback_resistance"))]),
+                    ]),
+                ),
+            ]);
+            modifier.insert(
+                "display".into(),
+                map([("type", text("override")), ("value", value)]),
+            );
+        }
+        Value::Compound(modifier)
     })
     .collect();
     let mut components =
@@ -881,28 +985,35 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
     let dye_color = armor_color(armor.id);
     if let Some(color) = dye_color {
         components.insert("minecraft:dyed_color".into(), Value::Int(color));
+        // 10.18 adds the equipment hints before vanilla's dye information.
+        components.insert(
+            "minecraft:custom_data".into(),
+            map([("moddedmc:lore_before_dye", Value::Byte(1))]),
+        );
     }
     // JoustingItem.java:38-41 overrides the dyeable armor tooltip entirely.
     if (36..=39).any(|slot| jousting_armor(slot, &id)) {
         components.insert(
             "minecraft:lore".into(),
-            Value::List(vec![penalty_lore_line("Slow movement speed")]),
+            Value::List(vec![penalty_lore_line("slowmovementspeed")]),
         );
     } else if dye_color.is_some() {
         // DyeableMedievalArmorItem.java:38-41; en_us.json:424 (10.18).
-        let mut lore = vec![map([
-            ("text", text("Can be dyed in any color")),
-            ("color", text("blue")),
-            ("italic", Value::Byte(1)),
-        ])];
+        let mut lore = vec![translated_lore(
+            "dyeable_armor.description",
+            "blue",
+            true,
+            None,
+        )];
         // DyeableWearableArmorDecorationItem.java:61-65 appends the slot hint
         // after the inherited dyeability hint; ModItems.java:260-261 selects helmets.
         if matches!(armor.id, "crown_decoration" | "flowercrown_decoration") {
-            lore.push(map([
-                ("text", text("Used for attaching to a helmet")),
-                ("color", text("blue")),
-                ("italic", Value::Byte(1)),
-            ]));
+            lore.push(translated_lore(
+                "armor_decoration.helmet.description",
+                "blue",
+                true,
+                None,
+            ));
         }
         components.insert("minecraft:lore".into(), Value::List(lore));
     }
@@ -911,22 +1022,17 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
 
 fn standalone_decoration_components(path: &str) -> HashMap<String, Value> {
     let mut components = HashMap::from([("minecraft:max_stack_size".into(), Value::Int(1))]);
-    if let Some(color) = heraldry::decoration_default_color(path) {
-        components.insert("minecraft:dyed_color".into(), Value::Int(color & 0xffffff));
-    }
+    // DyeableArmorDecorationItem only writes a component after dyeing.
+    // The item model supplies its original color while the stack is untouched.
     // ArmorDecorationItem.java:99-104 and en_us.json:425-426 (10.18).
     let hint = match heraldry::decoration_slot(path) {
-        Some("head") => "Used for attaching to a helmet",
-        Some("chest") => "Used for attaching to a chestplate",
+        Some("head") => "armor_decoration.helmet.description",
+        Some("chest") => "armor_decoration.chestplate.description",
         _ => return components,
     };
     components.insert(
         "minecraft:lore".into(),
-        Value::List(vec![map([
-            ("text", text(hint)),
-            ("color", text("blue")),
-            ("italic", Value::Byte(1)),
-        ])]),
+        Value::List(vec![translated_lore(hint, "blue", true, None)]),
     );
     components
 }
@@ -938,11 +1044,12 @@ fn bag_components() -> HashMap<String, Value> {
         ("minecraft:container".into(), Value::List(Vec::new())),
         (
             "minecraft:lore".into(),
-            Value::List(vec![map([
-                ("text", text("Right-click to get contents")),
-                ("color", text("blue")),
-                ("italic", Value::Byte(1)),
-            ])]),
+            Value::List(vec![translated_lore(
+                "medieval_bag.rightclick",
+                "blue",
+                true,
+                None,
+            )]),
         ),
     ])
 }
@@ -1029,9 +1136,16 @@ fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
 }
 impl Mod for EpicKnights {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        config::load();
-        moddedmc_api::stacks::require()?;
-        moddedmc_api::resources::require()?.require_pack_item_filter()?;
+        let resources = moddedmc_api::resources::require()?;
+        resources.require_pack_item_filter()?;
+        resources.require_packaged_mod_presence()?;
+        config::load(
+            ["bettercombat", "epicfight"]
+                .iter()
+                .any(|id| resources.packaged_mod_present(id) == Some(true)),
+        );
+        moddedmc_api::stacks::require()?
+            .require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
         let equipment = moddedmc_api::equipment::require()?;
         equipment.require_living_armor()?;
         equipment.require_living_hands()?;
@@ -1104,14 +1218,13 @@ impl Mod for EpicKnights {
                 register_equipment(reg, path, &label(path), carrier, components)?;
                 continue;
             }
-            items.add_item(
+            register_equipment_with_model(
                 reg,
-                &Item {
-                    id: &format!("magistuarmory:{path}"),
-                    display_name: &label(path),
-                    carrier: &format!("minecraft:{}", material_carrier(carrier)),
-                    model: &catalog::material_model(path, carrier),
-                },
+                path,
+                &label(path),
+                material_carrier(carrier),
+                catalog::material_model(path, carrier),
+                HashMap::new(),
             )?;
         }
         for tier in catalog::TIERS {
@@ -1226,3 +1339,34 @@ impl Mod for EpicKnights {
 }
 
 moddedmc_api::export_mod!(EpicKnights);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn penalty_translates_old_warnings_without_touching_custom_lore() {
+        let custom = equipment_lore_line("Two-handed weapon used with one hand", "gold");
+        let key = "minecraft:lore";
+        let mut components = HashMap::from([(
+            key.into(),
+            Value::List(vec![
+                custom.clone(),
+                equipment_lore_line("Attack speed or/and damage reduced due to ", "red"),
+                equipment_lore_line("single-handed use of two-handed weapon", "red"),
+            ]),
+        )]);
+        sync_penalty_lore(&mut components, true);
+        sync_penalty_lore(&mut components, true);
+        assert_eq!(
+            components[key],
+            Value::List(vec![
+                custom.clone(),
+                penalty_lore_line("twohandedpenalty_1"),
+                penalty_lore_line("twohandedpenalty_2"),
+            ])
+        );
+        sync_penalty_lore(&mut components, false);
+        assert_eq!(components[key], Value::List(vec![custom]));
+    }
+}

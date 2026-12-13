@@ -1,0 +1,4 @@
+enableSurcoatRecipeForAllArmor=false
+disableAttackReach=true
+disableTwoHanded=true
+disableLaceration=true

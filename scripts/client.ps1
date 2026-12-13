@@ -49,6 +49,7 @@ if ($code -ne 0 -or $version -notmatch 'version "25(?:\.|")') { throw 'Java 25 r
 New-Item -ItemType Directory -Path $RunDir | Out-Null
 $game = Join-Path $RunDir 'game'
 [IO.Directory]::CreateDirectory($game) | Out-Null
+$language = 'en_us'
 if ($ConfigFixtureDir) {
     # The harness creates a fresh sibling staging directory after resolving the
     # bounded fixture list under tests/. Keep the launcher's own new-run rule.
@@ -73,6 +74,12 @@ if ($ConfigFixtureDir) {
     $config = Join-Path $game 'config'
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($stage.Length + 1)
+        if ($relative -eq 'moddedmc-testkit-language.txt') {
+            if ($file.Length -gt 32) { throw 'Oversized client language fixture.' }
+            $language = [IO.File]::ReadAllText($file.FullName).Trim()
+            if ($language -cnotmatch '^[a-z]{2,3}_[a-z]{2,4}$') { throw 'Invalid client language code.' }
+            continue
+        }
         $dest = Join-Path $config $relative
         [IO.Directory]::CreateDirectory((Split-Path $dest -Parent)) | Out-Null
         [IO.File]::Copy($file.FullName, $dest, $false)
@@ -81,6 +88,7 @@ if ($ConfigFixtureDir) {
 $fps = if ($Uncapped) { 260 } else { 60 }
 [IO.File]::WriteAllText((Join-Path $game 'options.txt'), @"
 version:5023
+lang:$language
 renderDistance:6
 simulationDistance:6
 maxFps:$fps

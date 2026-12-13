@@ -136,7 +136,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     // GeneralConfig.java stores a float. MobEquipment widens it before slot rolls.
     let chance = f64::from(crate::config::general().equip_chance);
     let mut pools = Vec::new();
-    for (index, line) in text.lines().enumerate() {
+    for (index, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;

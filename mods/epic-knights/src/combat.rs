@@ -6,11 +6,10 @@ use crate::{
 };
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    abi::BlockingResolution,
     content::{self, World, WorldExtension},
     effects::{self, EffectCategory, EffectModifier, EffectModifierOperation},
     entities::{EntitiesExtension, Entity},
-    equipment::{self, BlockingHit},
+    equipment,
     interaction::{self, InteractionExtension, UseItem, UseResult},
     mobs::{self, MobsExtension},
     player_actions::{self, ACTION_PRESSED},
@@ -142,7 +141,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_causing_weapon_hurt()?;
     equipment::require()?.require_player_attack_strength()?;
     equipment::require()?.require_damage_after_absorb()?;
-    equipment::require()?.require_blocking_hit_with_damage()?;
+    equipment::require()?.require_blocking_hurt()?;
     equipment::require()?.require_blocking_use_duration()?;
     equipment::require()?.require_player_attack_aimed()?;
     equipment::require()?.require_player_stack_cooldown()?;
@@ -385,7 +384,7 @@ pub fn sync_lance(
     }
     if let Ok(api) = equipment::require() {
         AUTOMATIC_CHARGE.set(true);
-        api.player_attack_aimed(player, weapon.reach);
+        api.player_attack_aimed(player, crate::config::general().targeting_bonus(weapon));
         AUTOMATIC_CHARGE.set(false);
         PENDING.set(None);
     }
@@ -454,7 +453,7 @@ pub fn register_weapon(
     }
     if weapon.can_block {
         let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        equipment.on_blocking_hit_with_damage(reg, id, blocking_hit)?;
+        equipment.on_blocking_hurt(reg, id, blocking_hurt)?;
         equipment.blocking_use_duration(reg, id, weapon.blocking_use_ticks())?;
     }
     Ok(())
@@ -467,7 +466,7 @@ pub fn register_shield(
     tier: Tier,
 ) -> Result<(), RegistrationError> {
     let equipment = equipment::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    equipment.on_blocking_hit_with_damage(reg, id, blocking_hit)?;
+    equipment.on_blocking_hurt(reg, id, blocking_hurt)?;
     equipment.blocking_use_duration(reg, id, shield.blocking_use_ticks(tier))
 }
 
@@ -529,59 +528,47 @@ fn blocking_reaction(damage: f32, limit: f32, parried: bool, factor: f32) -> (f3
     (extra, (wear_factor * damage) as i32)
 }
 
-fn blocking_hit(hit: &BlockingHit<'_>) -> equipment::BlockingDamage {
-    let resolution = equipment::BlockingDamage {
-        block: BlockingResolution {
-            blocked: hit.blocked,
-            wear: hit.wear,
-        },
-        secondary: None,
-    };
-    if additional_source(hit.damage_type) {
-        return resolution;
+// CommonEvents.java:63-76 runs the item's reaction while the hand is active,
+// before vanilla decides how much of this hit the item can actually block.
+fn blocking_hurt(
+    _world: World<'_>,
+    item: &str,
+    defender: Entity<'_>,
+    attacker: Option<Entity<'_>>,
+    direct: bool,
+    damage_type: &str,
+    incoming: f32,
+) -> i32 {
+    if additional_source(damage_type) || incoming <= 0.0 {
+        return 0;
     }
     let config = crate::config::general();
-    let (limit, parried) = if let Some((shield, tier)) = crate::shield_profile(hit.item) {
+    let (limit, parried) = if let Some((shield, tier)) = crate::shield_profile(item) {
         let limit = if config.disable_shield_overflow {
             f32::INFINITY
         } else {
             shield.max_block_damage(tier)
         };
         (limit, true)
-    } else if let Some((weapon, _)) = weapon_profile(hit.item) {
-        let direct = hit.attacker.map(Entity::id) == hit.direct.map(Entity::id);
+    } else if let Some((weapon, _)) = weapon_profile(item) {
         (
             weapon.block_limit,
             parry_succeeds(
                 weapon.weight,
                 direct,
-                hit.damage_type,
+                damage_type,
                 config.disable_randomized_parrying,
-                |bound| hit.defender.world_random_int(bound),
+                |bound| defender.world_random_int(bound),
             ),
         )
     } else {
-        return resolution;
+        return 0;
     };
-    let (extra, wear) = blocking_reaction(
-        hit.incoming,
-        limit,
-        parried,
-        piercing_wear_factor(hit.attacker),
-    );
-    attributed_block(resolution.block, extra, wear)
-}
-
-fn attributed_block(
-    mut block: BlockingResolution,
-    extra: f32,
-    wear: i32,
-) -> equipment::BlockingDamage {
-    block.wear = block.wear.saturating_add(wear);
-    equipment::BlockingDamage {
-        block,
-        secondary: (extra > 0.0).then_some(("magistuarmory:additional", extra)),
+    let (extra, wear) = blocking_reaction(incoming, limit, parried, piercing_wear_factor(attacker));
+    if extra > 0.0 {
+        defender.hurt("magistuarmory:additional", extra);
     }
+    wear
 }
 
 fn attribute(entity: Entity<'_>, id: &str) -> f64 {

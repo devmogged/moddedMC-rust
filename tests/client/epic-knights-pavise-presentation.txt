@@ -1,0 +1,40 @@
+# Place a patterned pavise by using the held item. Check the stored stack and both faces.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd fill -8 150 -8 8 157 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":38}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_pavese[minecraft:enchantments={"minecraft:unbreaking":1},minecraft:damage=7,minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
+client-step 20 wait_ticks {"ticks":20}
+client-step 8 use {"ticks":1}
+cmd data get block 0 150 2 ItemStack.id
+expect following block data: "magistuarmory:iron_pavese"$
+cmd data get block 0 150 2 ShieldId
+expect following block data: "iron_pavese"$
+cmd data get block 0 150 2 Base
+expect following block data: 11$
+cmd data get block 0 150 2 Enchanted
+expect following block data: 1b$
+cmd data get block 0 150 2 patterns
+expect following block data: .*magistuarmory:lion1.*minecraft:border
+cmd data get block 0 150 2 ItemStack.components."minecraft:damage"
+expect following block data: 7$
+cmd data get block 0 150 2 ItemStack.components."minecraft:banner_patterns"
+expect following block data: .*magistuarmory:lion1.*minecraft:border
+client camera {"pos":[0.5,150,-0.5],"yaw":0,"pitch":16}
+client-step 25 wait_ticks {"ticks":25}
+client assert_sound {"id":"minecraft:block.wood.place","since_tick":0}
+client screenshot {"name":"pavise-inside","hide_hud":true}
+client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":16}
+client-step 12 wait_ticks {"ticks":12}
+client screenshot {"name":"pavise-outside","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

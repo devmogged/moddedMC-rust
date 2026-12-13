@@ -511,6 +511,25 @@ fn validate_biome_palette_before_staging_item_definition() {
     }
 }
 
+#[test]
+fn decoration_tint_requires_an_owned_attachment_id() {
+    let mut item = json!({"model": {
+        "type": "minecraft:model", "model": "example:item/helmet",
+        "tints": [{"type": "moddedmc:decoration", "decoration": "example:plume"}]
+    }});
+    assert_eq!(
+        item_definition_models(&item, "example"),
+        Some(vec!["example:item/helmet"])
+    );
+    for invalid in ["other:plume", "example:../plume", "example:", "plume"] {
+        item["model"]["tints"][0]["decoration"] = json!(invalid);
+        assert!(item_definition_models(&item, "example").is_none());
+    }
+    item["model"]["tints"][0]["decoration"] = json!("example:plume");
+    item["model"]["tints"][0]["extra"] = json!("ignored");
+    assert!(item_definition_models(&item, "example").is_none());
+}
+
 /// Validate the bounded item model tree before resolving any asset references.
 /// A mod may use its own companion's payload-free boolean properties.
 fn item_definition_models<'a>(definition: &'a Value, namespace: &str) -> Option<Vec<&'a str>> {
@@ -522,6 +541,39 @@ fn item_definition_models<'a>(definition: &'a Value, namespace: &str) -> Option<
     let mut models = Vec::new();
     visit_item_definition(object.get("model")?, namespace, 0, &mut nodes, &mut models)?;
     Some(models)
+}
+
+fn validate_item_tints(tints: &Value, namespace: &str) -> Option<()> {
+    let tints = tints.as_array()?;
+    if tints.is_empty() || tints.len() > 16 {
+        return None;
+    }
+    for tint in tints {
+        let tint = tint.as_object()?;
+        let color = |key| i32::try_from(tint.get(key)?.as_i64()?).ok();
+        match tint.get("type")?.as_str()? {
+            "moddedmc:decoration" if tint.len() == 2 => {
+                let name = tint.get("decoration")?.as_str()?;
+                if name.len() > 256 || !valid_model(name) || name.split_once(':')?.0 != namespace {
+                    return None;
+                }
+            }
+            "moddedmc:biome_palette" if valid_biome_palette(tint) => {}
+            "minecraft:constant" if tint.len() == 2 => {
+                color("value")?;
+            }
+            "minecraft:dye" if tint.len() == 2 => {
+                color("default")?;
+            }
+            "minecraft:custom_model_data"
+                if tint.len() == 3 && tint.get("index")?.as_u64()? < 64 =>
+            {
+                color("default")?;
+            }
+            _ => return None,
+        }
+    }
+    Some(())
 }
 
 fn visit_item_definition<'a>(
@@ -543,43 +595,7 @@ fn visit_item_definition<'a>(
                 return None;
             }
             if object.len() == 3 {
-                let tints = object.get("tints")?.as_array()?;
-                if tints.is_empty() || tints.len() > 16 {
-                    return None;
-                }
-                for tint in tints {
-                    let tint = tint.as_object()?;
-                    if tint.get("type")?.as_str()? == "moddedmc:biome_palette" {
-                        if !valid_biome_palette(tint) {
-                            return None;
-                        }
-                        continue;
-                    }
-                    if tint.get("type")?.as_str()? == "minecraft:constant" {
-                        if tint.len() != 2
-                            || tint
-                                .get("value")?
-                                .as_i64()
-                                .is_none_or(|n| i32::try_from(n).is_err())
-                        {
-                            return None;
-                        }
-                        continue;
-                    }
-                    if tint
-                        .get("default")?
-                        .as_i64()
-                        .is_none_or(|n| i32::try_from(n).is_err())
-                    {
-                        return None;
-                    }
-                    match tint.get("type")?.as_str()? {
-                        "minecraft:dye" if tint.len() == 2 => {}
-                        "minecraft:custom_model_data"
-                            if tint.len() == 3 && tint.get("index")?.as_u64()? < 64 => {}
-                        _ => return None,
-                    }
-                }
+                validate_item_tints(object.get("tints")?, namespace)?;
             }
             models.push(id);
         }
@@ -1805,6 +1821,18 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
     }
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct LocalAssets {
+    textures: BTreeSet<String>,
+    texture_aliases: BTreeMap<String, String>,
+    atlas_sprites: BTreeMap<String, BTreeSet<String>>,
+    translations: BTreeSet<String>,
+    item_translations: bool,
+    word_lists: BTreeSet<String>,
+    equipment_overlays: bool,
+}
+
 #[derive(Default)]
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
@@ -2659,7 +2687,7 @@ impl Pack {
             self.armor_assets(namespace)?;
             self.local_equipment_assets(namespace);
             self.custom_particle_assets(namespace)?;
-            self.local_client_assets(namespace);
+            self.local_client_assets(namespace, items);
             let path = format!("assets/{namespace}/moddedmc/creative.json");
             let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file))
             else {
@@ -2935,23 +2963,7 @@ impl Pack {
     }
 
     /// Include explicitly declared local resources used by the companion.
-    fn local_client_assets(&mut self, namespace: &str) {
-        #[derive(serde::Deserialize)]
-        struct LocalAssets {
-            #[serde(default)]
-            textures: BTreeSet<String>,
-            #[serde(default)]
-            texture_aliases: BTreeMap<String, String>,
-            #[serde(default)]
-            atlas_sprites: BTreeMap<String, BTreeSet<String>>,
-            #[serde(default)]
-            translations: BTreeSet<String>,
-            #[serde(default)]
-            word_lists: BTreeSet<String>,
-            #[serde(default)]
-            equipment_overlays: bool,
-        }
-
+    fn local_client_assets(&mut self, namespace: &str, items: &[ItemAssets]) {
         let path = format!("assets/{namespace}/moddedmc/local_client_assets.json");
         let Some(bytes) = shipped_asset(&path).and_then(|file| read_shipped_asset(&file)) else {
             return;
@@ -2960,7 +2972,8 @@ impl Pack {
             textures,
             texture_aliases,
             atlas_sprites,
-            translations,
+            mut translations,
+            item_translations,
             word_lists,
             equipment_overlays,
         }) = serde_json::from_slice(&bytes)
@@ -3004,6 +3017,24 @@ impl Pack {
         {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
+        }
+        // Only derive keys for items this namespace actually registered. The
+        // separate cap on arbitrary translation keys still applies above.
+        if item_translations {
+            let prefix = format!("{namespace}:");
+            let mut paths = items
+                .iter()
+                .filter_map(|item| item.id.strip_prefix(&prefix));
+            translations.extend(
+                paths
+                    .by_ref()
+                    .take(4096)
+                    .map(|item| format!("item.{namespace}.{item}")),
+            );
+            if paths.next().is_some() {
+                tracing::warn!("moddedmc: too many registered item translations in {path}");
+                return;
+            }
         }
         for texture in textures {
             let key = format!("assets/{namespace}/{texture}");

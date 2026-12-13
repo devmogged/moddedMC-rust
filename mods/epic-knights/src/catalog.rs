@@ -79,7 +79,7 @@ pub const TIERS: &[Tier] = &[
         bonus: 1.0,
         uses: 230,
         enchant: 18,
-        repair: "#c:ingots/gold",
+        repair: "#c:ingots/silver",
         sword: "golden_sword",
     },
     Tier {
@@ -97,7 +97,7 @@ pub const TIERS: &[Tier] = &[
         bonus: 0.0,
         uses: 130,
         enchant: 20,
-        repair: "#c:ingots/copper",
+        repair: "#c:ingots/tin",
         sword: "copper_sword",
     },
     Tier {
@@ -106,7 +106,7 @@ pub const TIERS: &[Tier] = &[
         bonus: 2.0,
         uses: 200,
         enchant: 15,
-        repair: "#c:ingots/iron",
+        repair: "#c:ingots/bronze",
         sword: "iron_sword",
     },
 ];
@@ -245,7 +245,7 @@ pub const WEAPONS: &[Weapon] = &[
     },
     Weapon {
         id: "chivalrylance",
-        name: "Chivalry Lance",
+        name: "Lance",
         base: 2.5,
         rate: 0.84,
         reach: 2.0,
@@ -320,7 +320,7 @@ pub const WEAPONS: &[Weapon] = &[
     },
     Weapon {
         id: "flamebladedsword",
-        name: "Flame Bladed Sword",
+        name: "Flame-Bladed Sword",
         base: 6.0,
         rate: 1.12,
         reach: 0.5,
@@ -350,7 +350,7 @@ pub const WEAPONS: &[Weapon] = &[
     },
     Weapon {
         id: "concavehalberd",
-        name: "Concave Halberd",
+        name: "Concave Edged Halberd",
         base: 7.3,
         rate: 0.9,
         reach: 1.0,
@@ -584,7 +584,7 @@ pub const SPECIAL_WEAPONS: &[(Weapon, usize)] = &[
     (
         Weapon {
             id: "messer_sword",
-            name: "Messer Sword",
+            name: "Messer",
             base: 3.4,
             rate: 1.5,
             reach: 0.0,
@@ -637,7 +637,7 @@ pub const SHIELDS: &[Shield] = &[
     },
     Shield {
         id: "target",
-        name: "Target",
+        name: "Targe",
         base: 350,
         factor: 0.8,
         base_weight: 1.0,
@@ -740,13 +740,12 @@ pub const MATERIALS: &[(&str, &str)] = &[
 ];
 // Woolen fabric is a plain ingredient (ModItems.java:236), not a tripwire item.
 // Keep its original stock model while using an inert carrier.
-pub fn material_model(path: &str, carrier: &str) -> String {
-    let model = if path == "woolen_fabric" {
+pub fn material_model<'a>(path: &str, carrier: &'a str) -> &'a str {
+    if path == "woolen_fabric" {
         "string"
     } else {
         carrier
-    };
-    format!("minecraft:item/{model}")
+    }
 }
 include!("armor_catalog.rs");
 

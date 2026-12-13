@@ -134,10 +134,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Epic Knights
 - [x] Equipment and dye recipes
-- [ ] Combat mechanics
-- [ ] Shields
-- [ ] Armor visuals
-- [ ] Release checks
+- [x] [Combat mechanics](../tests/scenarios/epic-knights-combat-effects.txt)
+- [x] [Shield wear, blocking and sounds](../tests/client/epic-knights-shield-response.txt)
+- [x] [Armor visuals and decorations](../tests/client/epic-knights-equipment-presentation.txt)
+- [x] [10.18 release checks](../mods/epic-knights/README.md#release-parity-checks)
 
 ## Explorer's Compass
 - [x] Paid structure search

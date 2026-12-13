@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -9,6 +10,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.StringUtil;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -29,8 +31,29 @@ public final class ConditionalItemTooltips {
         if (!Companion.negotiated() || original.isEmpty()) return null;
         var data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null) return null;
-        var spec = data.copyTag().getCompound(KEY).orElse(null);
-        if (spec == null || spec.getIntOr("version", 0) != 1) return null;
+        var tag = data.copyTag();
+        var ordered = tag.getBooleanOr("moddedmc:lore_before_dye", false)
+                ? loreBeforeDye(stack, original) : null;
+        var spec = tag.getCompound(KEY).orElse(null);
+        if (spec == null || spec.getIntOr("version", 0) != 1) return ordered;
+        var result = appendRows(context, ordered == null ? original : ordered, spec);
+        return result == null ? ordered : result;
+    }
+
+    private static List<Component> loreBeforeDye(ItemStack stack, List<Component> lines) {
+        var lore = stack.get(DataComponents.LORE);
+        if (lore == null || lore.lines().isEmpty() || !stack.has(DataComponents.DYED_COLOR)) return null;
+        int index = Collections.indexOfSubList(lines, lore.styledLines());
+        if (index < 1 || !(lines.get(index - 1).getContents() instanceof TranslatableContents label)
+                || !(label.getKey().equals("item.dyed") || label.getKey().equals("item.color"))) return null;
+        // Reuse the actual dye row, including the RGB value in advanced tooltips.
+        var result = new ArrayList<>(lines);
+        var dye = result.remove(index - 1);
+        result.add(index - 1 + lore.lines().size(), dye);
+        return result;
+    }
+
+    private static List<Component> appendRows(Item.TooltipContext context, List<Component> original, CompoundTag spec) {
         String namespace = spec.getStringOr("namespace", "");
         String option = spec.getStringOr("option", "");
         if (!namespace.matches("[a-z0-9_][a-z0-9_.-]{0,63}") || namespace.contains("..")

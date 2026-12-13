@@ -1,0 +1,39 @@
+# The same server pack supplies localized names, with a player's rename taking precedence.
+seed 12345
+area -4 145 -4 4 158 4
+properties gamemode=survival
+gamerules deterministic
+client-config-file fixtures/epic-knights/de_de.txt moddedmc-testkit-language.txt
+start
+cmd difficulty peaceful
+cmd fill -3 149 -3 3 149 3 minecraft:stone
+cmd fill -3 150 -3 3 154 3 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient inventory.0 with magistuarmory:iron_heatershield
+cmd item replace entity TestClient inventory.1 with magistuarmory:steel_ingot
+cmd item replace entity TestClient inventory.2 with magistuarmory:iron_pike
+cmd item replace entity TestClient inventory.3 with magistuarmory:medieval_bag
+cmd item replace entity TestClient inventory.4 with magistuarmory:iron_heatershield[minecraft:custom_name={text:"Family Crest",italic:false}]
+cmd item replace entity TestClient inventory.5 with magistuarmory:cat_ears_decoration
+client-step 10 open_screen {"screen":"inventory"}
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/9/properties/name","equals":"Eisendreieckschild"}
+client assert_result {"pointer":"/slots/9/tooltip/1","equals":"12.0 maximaler Schadensblock"}
+client assert_result {"pointer":"/slots/9/tooltip/2","equals":"6.0kg Gewicht"}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"Stahlbarren"}
+client assert_result {"pointer":"/slots/11/properties/name","equals":"Eisenpike"}
+client assert_result {"pointer":"/slots/11/tooltip/1","equals":"+3.0 Reichweite"}
+client assert_result {"pointer":"/slots/11/tooltip/2","equals":"Zweihändig II"}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"Beutel voller Zeug"}
+client assert_result {"pointer":"/slots/12/tooltip/1","equals":"Rechtsklick um Inhalte zu erhalten"}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Family Crest"}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"Cat Ears Decoration"}
+client assert_result {"pointer":"/slots/14/tooltip/1","equals":"Kann an Helmen angebracht werden"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
