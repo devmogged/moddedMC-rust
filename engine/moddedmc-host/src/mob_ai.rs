@@ -8,7 +8,7 @@ use std::{
     cell::Cell,
     collections::{BTreeMap, BTreeSet},
     ptr,
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard},
 };
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Str, Vec3, WorldRef, code, goal_control};
@@ -1480,10 +1480,14 @@ unsafe extern "C" fn add_vanilla_tempt(
     code::OK
 }
 
-static TYPES: Mutex<BTreeMap<String, TypeAi>> = Mutex::new(BTreeMap::new());
+static TYPES: RwLock<BTreeMap<String, TypeAi>> = RwLock::new(BTreeMap::new());
 
-fn types() -> std::sync::MutexGuard<'static, BTreeMap<String, TypeAi>> {
-    TYPES.lock().unwrap_or_else(PoisonError::into_inner)
+fn types() -> RwLockReadGuard<'static, BTreeMap<String, TypeAi>> {
+    TYPES.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn types_mut() -> RwLockWriteGuard<'static, BTreeMap<String, TypeAi>> {
+    TYPES.write().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub fn has_carrier_breeding(kind: &str) -> bool {
@@ -2282,7 +2286,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
             crate::lock(&PLAYER_DEATH).push(callback);
         }
     }
-    let mut types = types();
+    let mut types = types_mut();
     for (kind, ai) in staged {
         let entry = types.entry(kind).or_default();
         entry.replace |= ai.replace;
@@ -2626,7 +2630,7 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
     let Some(mob) = entity.get_mob() else { return };
     let Some(kind) = mobs::registered_kind(entity.as_ref()) else {
         let (temptations, goals, avoidance, targets) = {
-            let mut types = types();
+            let mut types = types_mut();
             let Some(ai) = types.get_mut(entity.get_entity().entity_type.registry_key()) else {
                 return;
             };
@@ -2687,7 +2691,7 @@ fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
     mobs::restore_lifecycle(entity.as_ref(), kind);
     mobs::default_loot(me, kind);
     let (replace, goals, navigation, native, filter, breeding, navigator, temptations) =
-        match types().get_mut(kind) {
+        match types_mut().get_mut(kind) {
             Some(ai) => (
                 ai.replace,
                 ai.goals.clone(),

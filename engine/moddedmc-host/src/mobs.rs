@@ -7,7 +7,10 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     io::Cursor,
     ptr,
-    sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, atomic::Ordering},
+    sync::{
+        Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard,
+        atomic::Ordering,
+    },
 };
 
 use moddedmc_api::abi::{self, EntityRef, Reg, Sink, Str, Vec3, WorldRef, code};
@@ -2823,20 +2826,28 @@ pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobP
 
 fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     use pumpkin_core::entity::mob::carrier_behavior as native_flags;
-    let mut types = types();
-    let config = types.get_mut(kind)?.lifecycle.as_mut()?;
-    // Native fluids exist only once the runtime is installed, so resolve on first use.
-    let standing_fluids = *config.standing_resolved.get_or_insert_with(|| {
-        Box::leak(
-            config
-                .standing_fluids
-                .iter()
-                .filter_map(|id| pumpkin_data::fluid::Fluid::from_registry_key(id))
-                .collect::<Box<[_]>>(),
-        )
-    });
-    let config = *config;
-    drop(types);
+    let (config, standing_fluids) = {
+        let types = types();
+        let config = types.get(kind)?.lifecycle?;
+        if let Some(standing_fluids) = config.standing_resolved {
+            (config, standing_fluids)
+        } else {
+            drop(types);
+            let mut types = types_mut();
+            let config = types.get_mut(kind)?.lifecycle.as_mut()?;
+            // Native fluids exist only once the runtime is installed, so resolve on first use.
+            let standing_fluids = *config.standing_resolved.get_or_insert_with(|| {
+                Box::leak(
+                    config
+                        .standing_fluids
+                        .iter()
+                        .filter_map(|id| pumpkin_data::fluid::Fluid::from_registry_key(id))
+                        .collect::<Box<[_]>>(),
+                )
+            });
+            (*config, standing_fluids)
+        }
+    };
     let mut flags = 0;
     for (enabled, native) in [
         (
@@ -3425,10 +3436,15 @@ struct NaturalSpawn {
 }
 
 /// Registered mob types by id. Ids are leaked once at registration so `kind` can return them.
-static TYPES: Mutex<BTreeMap<&'static str, Registration>> = Mutex::new(BTreeMap::new());
+static HAS_TYPES: AtomicBool = AtomicBool::new(false);
+static TYPES: RwLock<BTreeMap<&'static str, Registration>> = RwLock::new(BTreeMap::new());
 
-fn types() -> std::sync::MutexGuard<'static, BTreeMap<&'static str, Registration>> {
-    TYPES.lock().unwrap_or_else(PoisonError::into_inner)
+fn types() -> RwLockReadGuard<'static, BTreeMap<&'static str, Registration>> {
+    TYPES.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn types_mut() -> RwLockWriteGuard<'static, BTreeMap<&'static str, Registration>> {
+    TYPES.write().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub fn registered_kinds() -> Vec<&'static str> {
@@ -3528,7 +3544,10 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
 
 /// Commit a mod's staged mob types after its registration succeeded.
 pub fn register(owner: &'static str, mobs: Vec<Registration>) {
-    let mut types = types();
+    if mobs.is_empty() {
+        return;
+    }
+    let mut types = types_mut();
     for mut mob in mobs {
         mob.owner = owner;
         if mob.spawn_context.is_some() {
@@ -3541,6 +3560,7 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
         );
         types.insert(mob.id, mob);
     }
+    HAS_TYPES.store(!types.is_empty(), Ordering::Release);
     drop(types);
     *POOLS.lock().unwrap_or_else(PoisonError::into_inner) = None;
 }
@@ -4374,6 +4394,9 @@ pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
 }
 
 pub fn registered_native_kind(entity: &pumpkin_core::entity::Entity) -> Option<&'static str> {
+    if !HAS_TYPES.load(Ordering::Acquire) {
+        return None;
+    }
     let NbtTag::String(name) = entity.get_custom_data(NAMESPACE, TYPE_KEY)? else {
         return None;
     };
