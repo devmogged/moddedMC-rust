@@ -411,6 +411,9 @@ fn with_property(properties: &str, key: &str, value: &str) -> String {
 }
 
 pub(super) fn events(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Ok(content) = content::require() else {
         return;
     };

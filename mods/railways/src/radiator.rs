@@ -28,6 +28,7 @@ struct Fan {
 }
 
 static FANS: Mutex<Option<HashMap<usize, HashMap<Pos, Fan>>>> = Mutex::new(None);
+static HAS_FANS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static STATES: OnceLock<HashMap<u32, RotorPose>> = OnceLock::new();
 
 fn state_pose(content: Content, state: u32) -> Option<RotorPose> {
@@ -98,14 +99,15 @@ fn remove(fan: &mut Fan, world: World<'_>, displays: Displays) {
 }
 
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_FANS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Ok(content), Ok(displays)) = (content::require(), stacks::require_displays()) else {
         return;
     };
     let mut worlds = FANS.lock().unwrap_or_else(PoisonError::into_inner);
-    let fans = worlds
-        .get_or_insert_with(HashMap::new)
-        .entry(world.id())
-        .or_default();
+    let all = worlds.get_or_insert_with(HashMap::new);
+    let fans = all.entry(world.id()).or_default();
     for event in events {
         if !matches!(
             event.reason,
@@ -124,6 +126,10 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
     }
     if fans.is_empty() {
+        HAS_FANS.store(
+            all.values().any(|f| !f.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         return;
     }
     fans.retain(|&position, fan| {
@@ -135,6 +141,10 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         fan.show(world, displays, position, target);
         true
     });
+    HAS_FANS.store(
+        all.values().any(|f| !f.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 impl Fan {
