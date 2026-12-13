@@ -40,6 +40,12 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
         }
         Role::External => External::decode(root)?.encode(&mut config)?,
         Role::Drive | Role::Storage => Policy::decode(root)?.encode(&mut config)?,
+        Role::Interface => {
+            let mut state = crate::interface::Interface::decode(root)?;
+            state.stock = Default::default();
+            state.fluid_edit = false;
+            state.encode(&mut config)?;
+        }
         Role::DiskInterface => {
             let state = Interface::decode(root)?;
             Interface {
@@ -124,6 +130,17 @@ fn apply(
         }
         Role::External => External::decode(config)?.encode(root)?,
         Role::Drive | Role::Storage => Policy::decode(config)?.encode(root)?,
+        Role::Interface => {
+            let mut state = crate::interface::Interface::decode(root)?;
+            let copied = crate::interface::Interface::decode(config)?;
+            state.redstone = copied.redstone;
+            state.fuzzy = copied.fuzzy;
+            state.requested = copied.requested;
+            if let Some(upgrade) = copied.upgrade {
+                pay(&upgrade, &mut |item| state.install(item));
+            }
+            state.encode(root)?;
+        }
         Role::DiskInterface => {
             let mut state = Interface::decode(root)?;
             let copied = Interface::decode(config)?;
@@ -408,4 +425,37 @@ pub fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     } else {
         UseResult::Fail
     }
+}
+
+#[test]
+fn applying_an_interface_card_never_copies_stock_or_creates_an_upgrade() {
+    use crate::interface::{Entry, ID, Interface};
+    let mut source = Interface::default();
+    source.requested[1] = Some(Entry::Item(Stack::of("minecraft:gold_ingot").unwrap()));
+    source.stock[1] = source.requested[1].clone();
+    source.upgrade = Stack::of(crate::constructor::AUTOCRAFTING_UPGRADE);
+    let mut root = Compound::new();
+    source.encode(&mut root).unwrap();
+    let card = capture(ID, Role::Interface, &root).unwrap();
+    assert!(
+        Interface::decode(&card.config)
+            .unwrap()
+            .stock
+            .iter()
+            .all(Option::is_none)
+    );
+
+    let mut target = Interface::default();
+    target.stock[1] = Some(Entry::Item(Stack::of("minecraft:diamond").unwrap()));
+    target.encode(&mut root).unwrap();
+    apply(&card, ID, Role::Interface, &mut root, |_, _| {}).unwrap();
+    let saved = Interface::decode(&root).unwrap();
+    assert!(matches!(&saved.requested[1],Some(Entry::Item(s)) if s.id=="minecraft:gold_ingot"));
+    assert!(matches!(&saved.stock[1],Some(Entry::Item(s)) if s.id=="minecraft:diamond"));
+    assert!(saved.upgrade.is_none());
+    apply(&card, ID, Role::Interface, &mut root, |upgrade, pay| {
+        assert!(pay(upgrade))
+    })
+    .unwrap();
+    assert!(Interface::decode(&root).unwrap().upgrade.is_some());
 }

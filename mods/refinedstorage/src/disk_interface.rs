@@ -488,7 +488,7 @@ pub fn work(api: Runtime, world: World<'_>, site: Pos, net: &Network) {
                     disk,
                     state,
                     &targets,
-                    !net.external.is_empty(),
+                    crate::transfer::has_unplanned_external(world, net),
                 )
                 .unwrap_or(InputResult::Pending)
             })

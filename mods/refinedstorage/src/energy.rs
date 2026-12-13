@@ -71,7 +71,7 @@ impl DisplayState {
 }
 
 /// Keys and defaults from the released Fabric ConfigImpl and DefaultEnergyUsage.
-const COSTS: [(&str, &str, i64); 46] = [
+const COSTS: [(&str, &str, i64); 47] = [
     ("cable", "energyUsage", 0),
     ("importer", "energyUsage", 2),
     ("exporter", "energyUsage", 2),
@@ -118,6 +118,7 @@ const COSTS: [(&str, &str, i64); 46] = [
     ("upgrade", "regulatorUpgradeEnergyUsage", 16),
     ("autocrafterManager", "energyUsage", 16),
     ("relay", "inputNetworkEnergyUsage", 8),
+    ("iface", "energyUsage", 4),
 ];
 
 struct Usage {
@@ -189,6 +190,13 @@ impl Usage {
             Role::Controller => 0,
             Role::Cable => c[0],
             Role::Relay => c[45],
+            Role::Interface => {
+                let state = settings::load::<crate::interface::Interface>(world, pos)?;
+                if !state.redstone.active(world.has_neighbor_signal(pos)) {
+                    return None;
+                }
+                c[46].saturating_add(self.upgrade_cost(state.upgrade.as_slice()))
+            }
             Role::Importer | Role::Exporter => {
                 let port = transfer::load(world, pos, role == Role::Exporter)?;
                 if !port.enabled(world.has_neighbor_signal(pos)) {

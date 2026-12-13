@@ -229,8 +229,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Fluid disks
 - [x] Network bridge, constructor and exporter
 - [x] Portable Grid
-- [ ] Relay pass-through
-- [ ] Autocrafter Manager menus
+- [x] Relay pass-through
+- [x] Autocrafter Manager menus
+- [x] Interface item and fluid requests, automation and restart recovery
 - [ ] Client parity
 
 ## Siege Weapons

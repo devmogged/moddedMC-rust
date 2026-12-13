@@ -93,6 +93,12 @@ pub const BLOCKS: &[Definition] = &[
         "minecraft:block/barrel",
     ),
     Definition::new(
+        crate::interface::ID,
+        "Interface",
+        Role::Interface,
+        "refinedstorage:block/interface/inactive",
+    ),
+    Definition::new(
         "refinedstorage:1k_storage_block",
         "1k Storage Block",
         Role::Storage,
@@ -251,8 +257,14 @@ pub const BLOCKS: &[Definition] = &[
 ];
 const FACING: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
-/// Each state's properties, face and, for the Detector, `powered`.
+/// Each state's properties, face and powered or active flag.
 fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
+    if def.role == Role::Interface {
+        return vec![
+            ("active=false".into(), 0, false),
+            ("active=true".into(), 0, true),
+        ];
+    }
     let detector = def.role == Role::Detector;
     let powered: &[bool] = if detector { &[false, true] } else { &[false] };
     let mut states: Vec<_> = FACING
@@ -290,7 +302,7 @@ fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
     states
 }
 
-/// The state of `def` facing `face`; only a Detector can be powered.
+/// The state of `def` facing `face`, including its powered or active flag.
 pub fn state(content: Content, def: &Definition, face: u8, powered: bool) -> Option<u32> {
     if def.role == Role::NetworkTransmitter {
         return transmitter_state(content, crate::bridge::Status::Inactive);
@@ -355,6 +367,38 @@ pub fn register(
     item_defaults: BlockItemDefaults,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    // The casing is a decorative block. It must never bridge two networks.
+    const CASING: &str = "refinedstorage:machine_casing";
+    const MODEL: &str = "refinedstorage:block/machine_casing";
+    content.add_block(
+        registry,
+        &Block {
+            id: CASING,
+            display_name: "Machine Casing",
+            entity: "",
+            item_model: MODEL,
+            states: &[State {
+                properties: "",
+                physical: "minecraft:iron_block",
+                model: MODEL,
+                rotating_model: "",
+                x: 0,
+                y: 0,
+                orientation: [0.0, 0.0, 0.0, 1.0],
+                shape: &[],
+            }],
+        },
+        None,
+    )?;
+    content.set_block_material(
+        registry,
+        CASING,
+        &BlockMaterial {
+            template: "minecraft:infested_stone",
+            hardness: Some(2.0),
+            map_color: None,
+        },
+    )?;
     for def in definitions() {
         let variants = variants(&def);
         // A target is a client-side signal source, so dust connects to a Detector.
@@ -377,7 +421,9 @@ pub fn register(
             .map(|((properties, _, _), physical)| State {
                 properties,
                 physical,
-                model: if def.base.is_some() {
+                model: if def.role == Role::Interface && properties == "active=true" {
+                    "refinedstorage:block/interface/active"
+                } else if def.base.is_some() {
                     def.model
                 } else if def.role == Role::NetworkTransmitter {
                     match properties.as_str() {
@@ -412,7 +458,7 @@ pub fn register(
                 // The vanilla barrel item definition points to the block model;
                 // there is no baked `minecraft:item/barrel` model in Java 26.3.
                 // Keep the existing placeholder until released item artwork is ported.
-                item_model: if def.base.is_some() {
+                item_model: if def.base.is_some() || def.role == Role::Interface {
                     def.model
                 } else {
                     "minecraft:block/barrel"
@@ -455,6 +501,14 @@ struct Mapping {
 }
 static STATES: OnceLock<HashMap<u32, Mapping>> = OnceLock::new();
 
+/// Saved-image plans run without host callbacks. A live query/tick populates the mapping first.
+pub(crate) fn is_interface(state: u32) -> bool {
+    STATES
+        .get()
+        .and_then(|states| states.get(&state))
+        .is_some_and(|m| m.def.role == Role::Interface)
+}
+
 fn mapping(content: Content, state: u32) -> Option<&'static Mapping> {
     let mappings = STATES.get_or_init(|| {
         definitions()
@@ -486,9 +540,11 @@ pub fn same_view_state(content: Content, before: u32, after: u32) -> bool {
         || kind(content, before).zip(kind(content, after)).is_some_and(
             |((a, a_face), (b, b_face))| {
                 a.id == b.id
-                    && (matches!(a.role, Role::Controller | Role::NetworkTransmitter)
-                        || matches!(a.role, Role::AutocrafterManager | Role::Relay)
-                            && a_face == b_face)
+                    && (matches!(
+                        a.role,
+                        Role::Controller | Role::NetworkTransmitter | Role::Interface
+                    ) || matches!(a.role, Role::AutocrafterManager | Role::Relay)
+                        && a_face == b_face)
             },
         )
 }

@@ -144,6 +144,8 @@ pub fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
             sessions.get(&id).is_some_and(|session| {
                 if session.manager.is_some() {
                     crate::manager::accepts(slot, bytes)
+                } else if session.role == Role::Interface {
+                    crate::interface::menu::accepts(slot, bytes)
                 } else {
                     session.matrix.is_some()
                         && matrix_slot(usize::from(slot))
@@ -155,6 +157,14 @@ pub fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
 }
 
 pub fn route(context: &[u8], bytes: &[u8]) -> u64 {
+    if session_id(context).is_some_and(|id| {
+        SESSIONS
+            .lock()
+            .ok()
+            .is_some_and(|sessions| sessions.get(&id).is_some_and(|s| s.role == Role::Interface))
+    }) {
+        return crate::interface::menu::route(bytes);
+    }
     if session_id(context).is_some_and(|id| {
         SESSIONS.lock().ok().is_some_and(|sessions| {
             sessions
@@ -186,6 +196,10 @@ pub fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     if event.change.inventory != id || event.change.overflow().len() != 0 {
+        return;
+    }
+    if session.role == Role::Interface {
+        let _ = crate::interface::menu::changed(event, api, &session);
         return;
     }
     if let Some(page) = &session.manager {
@@ -290,7 +304,11 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str) {
         due
     };
     for site in due {
-        refresh(api, world, dimension, site);
+        if current_block(api, world, site, Role::Interface) {
+            crate::interface::menu::refresh(api, world, dimension, site);
+        } else {
+            refresh(api, world, dimension, site);
+        }
     }
 }
 

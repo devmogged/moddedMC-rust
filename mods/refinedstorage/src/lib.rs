@@ -15,6 +15,7 @@ mod disk_interface;
 mod energy;
 mod fluid_storage;
 mod grid_preferences;
+mod interface;
 mod manager;
 mod matrix;
 mod matrix_menu;
@@ -370,6 +371,7 @@ struct RefinedStorage;
 impl Mod for RefinedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         grid_preferences::require()?;
+        interface::automation::require()?;
         wireless::load_config();
         energy::load_config();
         wireless_energy::require()?;
@@ -379,6 +381,7 @@ impl Mod for RefinedStorage {
         content.require_extension(WorldExtension::NeighborSignal)?;
         content.require_block_material()?;
         content.require_native_block_loot()?;
+        content.require_content_block_loot()?;
         content.require_sneak_use()?;
         content.require_extension(WorldExtension::ContentEntityReplacement)?;
         let block_item_defaults = release_catalog::require(content)?;
@@ -447,6 +450,8 @@ impl Mod for RefinedStorage {
         grid_preferences::register(reg)?;
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, early.block_item_defaults, reg)?;
+        interface::automation::register(reg)?;
+        early.content.on_content_block_loot(reg, interface::drops)?;
         energy::register_controller_items(early.content, early.interaction, reg)?;
         energy::register()?;
         wireless_energy::publish(reg)?;
@@ -520,11 +525,6 @@ impl Mod for RefinedStorage {
                 "minecraft:copper_ingot",
             ),
             ("refinedstorage:silicon", "Silicon", "minecraft:quartz"),
-            (
-                "refinedstorage:machine_casing",
-                "Machine Casing",
-                "minecraft:iron_block",
-            ),
             (
                 "refinedstorage:processor_binding",
                 "Processor Binding",
@@ -1346,6 +1346,7 @@ fn show_view(
     let mut shown_matrix = None;
     let mut shown_deposit = None;
     let mut shown_manager = None;
+    let mut interface_access = None;
     let mut page = page;
     let title = match role {
         Role::Controller if deposit && opened.wireless() && !opened.monitor() => {
@@ -1424,6 +1425,14 @@ fn show_view(
             title
         }
         Role::NetworkReceiver => return false,
+        Role::Interface => {
+            let Some(access) = interface::menu::render(&snapshot.nbt, &mut slots, &mut controls)
+            else {
+                return false;
+            };
+            interface_access = Some(access);
+            "Interface".to_owned()
+        }
         Role::DiskInterface => {
             let Some(title) = disk_interface::render(world, site, &mut slots, &mut controls) else {
                 return false;
@@ -2616,9 +2625,11 @@ fn show_view(
         Ordering::Release,
     );
     drop(sessions);
-    let opened = if is_matrix || is_monitor || is_manager {
+    let opened = if is_matrix || is_monitor || is_manager || role == Role::Interface {
         let access = if is_matrix {
             matrix_menu::access()
+        } else if let Some(access) = interface_access {
+            access
         } else if let Some(access) = manager_access.as_ref() {
             access.clone()
         } else {
@@ -2693,11 +2704,17 @@ fn show_view(
                         | Role::Detector
                         | Role::StorageMonitor
                         | Role::DiskInterface
+                        | Role::Interface
                 ) && (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
                     .contains(&control.tag))
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
-    if ghost_slots != 0 && !api.cursor.accept(player, api.kind, id, ghost_slots) {
+    let kind = if role == Role::Interface {
+        api.matrix_kind
+    } else {
+        api.kind
+    };
+    if ghost_slots != 0 && !api.cursor.accept(player, kind, id, ghost_slots) {
         moddedmc_api::error("refinedstorage: grid ghost slots could not accept cursor clicks");
     }
     true
@@ -2755,6 +2772,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         Role::SecurityManager => security_manager::use_block(api, ctx, &player, held.as_ref()),
         Role::NetworkTransmitter => bridge::use_block(api, ctx, &player, held.as_ref()),
         Role::NetworkReceiver => BlockUseResult::Pass,
+        Role::Interface => interface::menu::use_block(api, ctx, &player, held.as_ref()),
         Role::DiskInterface => disk_interface::use_block(api, ctx, &player, held.as_ref()),
         Role::Drive => {
             if let Some(item) = held {
@@ -4024,6 +4042,9 @@ fn action(ctx: Action<'_>) {
     }
     match session.role {
         Role::AutocrafterManager => manager::select(&session, &ctx),
+        Role::Interface => {
+            let _ = interface::menu::action(api, &ctx, &session);
+        }
         Role::Relay => {
             if relay::action(&ctx, session.site) {
                 let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
@@ -6036,6 +6057,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                             | Role::Constructor
                             | Role::Detector
                             | Role::DiskInterface
+                            | Role::Interface
                             | Role::NetworkTransmitter
                     )
                 })
@@ -6089,6 +6111,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 | Role::Destructor
                 | Role::Detector
                 | Role::DiskInterface
+                | Role::Interface
                 | Role::Constructor
                 | Role::NetworkTransmitter
         ) {
@@ -6100,6 +6123,10 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         }
         if definition.role == Role::AutocrafterManager {
             manager::refresh_active(api, world, site, state[0]);
+            continue;
+        }
+        if definition.role == Role::Interface {
+            interface::tick(api, world, site, state[0]);
             continue;
         }
         let disk_interface = if definition.role == Role::DiskInterface {
@@ -6253,6 +6280,11 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             continue;
         };
         let external = transfer::external_connections(world, net);
+        let Some(digital) =
+            storage_policy::targets(api, world, net, definition.role == Role::Importer)
+        else {
+            continue;
+        };
         let mut io = transfer::Live {
             containers: api.containers,
             transactions: api.transfers,
@@ -6260,18 +6292,14 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
         };
         if definition.role == Role::Importer {
             let moved = match waiting_tasks(world, net) {
-                None if net.drives.is_empty() && net.storage_blocks.is_empty() => {
+                None if digital.is_empty() => {
                     transfer::route_configured(&mut io, attached, &external, &policy, None) > 0
                 }
-                None => storage_policy::targets(api, world, net, true).is_some_and(|digital| {
-                    mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
-                        .is_some()
-                }),
+                None => mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
+                    .is_some(),
                 Some(mut waiting) if external.is_empty() => {
-                    if let Some(digital) = storage_policy::targets(api, world, net, true)
-                        && let Some((item, amount)) = mixed_import::import(
-                            api, &mut io, attached, &external, &digital, &policy,
-                        )
+                    if let Some((item, amount)) =
+                        mixed_import::import(api, &mut io, attached, &external, &digital, &policy)
                     {
                         waiting.notify(
                             &autocrafting::Item(item),
@@ -6296,8 +6324,8 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     moved > 0
                 }
             };
-            if !moved && let Some(targets) = storage_policy::targets(api, world, net, true) {
-                mixed_fluid::import(api, world, attached, &targets, &policy);
+            if !moved {
+                mixed_fluid::import(api, world, attached, &digital, &policy);
             }
         } else {
             let index = policy.index;
@@ -6311,7 +6339,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     request::ensure(api, world, site, net, filter, amount);
                 }
             };
-            if net.drives.is_empty() && net.storage_blocks.is_empty() {
+            if digital.is_empty() {
                 transfer::export_with_missing(
                     &mut io,
                     &external,
@@ -6320,7 +6348,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     seed,
                     missing,
                 );
-            } else if let Some(digital) = storage_policy::targets(api, world, net, false) {
+            } else {
                 mixed_export::export(
                     api,
                     &mut io,

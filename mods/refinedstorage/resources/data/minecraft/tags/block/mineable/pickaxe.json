@@ -34,6 +34,8 @@
     "refinedstorage:brown_cable",
     "refinedstorage:green_cable",
     "refinedstorage:red_cable",
-    "refinedstorage:black_cable"
+    "refinedstorage:black_cable",
+    "refinedstorage:machine_casing",
+    "refinedstorage:interface"
   ]
 }
