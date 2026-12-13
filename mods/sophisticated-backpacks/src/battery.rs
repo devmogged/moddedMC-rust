@@ -313,7 +313,7 @@ pub(super) fn tick(world: World<'_>) {
         };
         let Some((before, mut state, cap, max_rate)) = (|| {
             let _lock = STORE_LOCK.lock().ok()?;
-            let store = read(world)?;
+            let store = read_shared(world)?;
             if !active(ctx) || !store.live_context(world, ctx) {
                 return None;
             }

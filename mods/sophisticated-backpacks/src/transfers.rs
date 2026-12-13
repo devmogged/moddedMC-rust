@@ -1292,8 +1292,8 @@ fn refill(
 }
 
 pub(super) fn tick(world: World<'_>, host: &Host) {
-    let (has_bags, has_placed) = super::store_summary(world);
-    if !has_bags && !has_placed {
+    let flags = super::store_flags(world);
+    if (!flags.has_bags && !flags.has_placed) || !flags.has_refill {
         return;
     }
     let (Some(&key), Some(dimension)) = (KEY.get(), world.dimension_id()) else {
@@ -1365,7 +1365,7 @@ fn magnet_job(bag: &Bag, id: u64, slot: usize) -> Option<MagnetJob> {
 
 fn magnet_jobs(world: World<'_>, host: &Host, player: Entity<'_>) -> Option<Vec<MagnetJob>> {
     let _lock = STORE_LOCK.try_lock().ok()?;
-    let store = read(world)?;
+    let store = read_shared(world)?;
     let snapshot = host.transfers.snapshot(player)?;
     let ids = candidates(world, player, &store, &snapshot, CandidateMode::Magnet)?;
     let mut jobs = Vec::new();
@@ -1474,7 +1474,9 @@ fn refresh_magnet_view(
     placed: Option<u64>,
     now: u64,
 ) {
-    let Some(store) = read(world) else { return };
+    let Some(store) = read_shared(world) else {
+        return;
+    };
     let context = ACTIVE.try_lock().ok().and_then(|views| {
         views.values().find_map(|view| {
             let ctx = view.context;
@@ -1748,7 +1750,9 @@ static PLACED_MAGNET_COOLDOWNS: LazyLock<Mutex<HashMap<MagnetCooldownKey, u64>>>
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
-    let Some(store) = read(world) else { return };
+    let Some(store) = read_shared(world) else {
+        return;
+    };
     if let Ok(mut cooldowns) = PLACED_MAGNET_COOLDOWNS.lock() {
         cooldowns.retain(|key, until| key.0 != world.id() || *until > now);
     }

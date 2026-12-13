@@ -1,5 +1,6 @@
 //! Independent implementation of the observable backpack item behavior.
 mod alchemy;
+use std::sync::Arc;
 mod automation;
 mod battery;
 mod battery_external;
@@ -1837,50 +1838,105 @@ fn marker(id: &str) -> Stack {
     ]))
     .ok()
 }
-struct CachedStore {
-    bytes: Vec<u8>,
-    store: Store,
+#[derive(Clone, Copy, Default)]
+struct StoreFlags {
+    has_bags: bool,
+    has_placed: bool,
     has_everlasting: bool,
+    has_magnet: bool,
+    has_feeding: bool,
+    has_alchemy: bool,
+    has_pump: bool,
+    has_xp_pump: bool,
+    has_refill: bool,
+    has_processing: bool,
+    has_cooking: bool,
 }
 
-fn store_has_everlasting(store: &Store) -> bool {
-    store.bags.values().any(|bag| {
-        bag.valid()
-            && bag.upgrades.iter().flatten().any(|stack| {
-                single_item_id(stack).as_deref()
-                    == Some("sophisticatedbackpacks:everlasting_upgrade")
-            })
-    })
+struct CachedStore {
+    bytes: Vec<u8>,
+    store: Arc<Store>,
+    flags: StoreFlags,
 }
+
+fn compute_store_flags(store: &Store) -> StoreFlags {
+    let mut flags = StoreFlags {
+        has_bags: !store.bags.is_empty(),
+        has_placed: !store.placed.is_empty(),
+        ..StoreFlags::default()
+    };
+    for bag in store.bags.values() {
+        let valid = bag.valid();
+        for stack in bag.upgrades.iter().flatten() {
+            let Some(id) = single_item_id(stack) else {
+                continue;
+            };
+            let Some(name) = id.strip_prefix(NS) else {
+                continue;
+            };
+            match name {
+                "everlasting_upgrade" if valid => flags.has_everlasting = true,
+                "magnet_upgrade" | "advanced_magnet_upgrade" => flags.has_magnet = true,
+                "feeding_upgrade" | "advanced_feeding_upgrade" => flags.has_feeding = true,
+                "alchemy_upgrade" | "advanced_alchemy_upgrade" => flags.has_alchemy = true,
+                "pump_upgrade" | "advanced_pump_upgrade" => flags.has_pump = true,
+                "xp_pump_upgrade" => flags.has_xp_pump = true,
+                "refill_upgrade" | "advanced_refill_upgrade" => flags.has_refill = true,
+                "battery_upgrade"
+                | "tank_upgrade"
+                | "compacting_upgrade"
+                | "advanced_compacting_upgrade"
+                | "void_upgrade"
+                | "advanced_void_upgrade" => flags.has_processing = true,
+                "smelting_upgrade"
+                | "auto_smelting_upgrade"
+                | "smoking_upgrade"
+                | "auto_smoking_upgrade"
+                | "blasting_upgrade"
+                | "auto_blasting_upgrade" => {
+                    flags.has_processing = true;
+                    flags.has_cooking = true;
+                }
+                _ => {}
+            }
+        }
+    }
+    flags
+}
+
+static EMPTY_STORE: LazyLock<Arc<Store>> = LazyLock::new(|| Arc::new(Store::default()));
 
 static STORE_CACHE: LazyLock<Mutex<HashMap<usize, CachedStore>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn with_cached_entry<R>(world: World<'_>, f: impl FnOnce(&Store, bool) -> R) -> Option<R> {
+fn with_cached_entry<R>(
+    world: World<'_>,
+    f: impl FnOnce(&Arc<Store>, StoreFlags) -> R,
+) -> Option<R> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let Some(bytes) = host.saved.read(&world, key) else {
         if let Ok(mut cache) = STORE_CACHE.lock() {
             cache.remove(&world.id());
         }
-        return Some(f(&Store::default(), false));
+        return Some(f(&EMPTY_STORE, StoreFlags::default()));
     };
     if let Ok(cache) = STORE_CACHE.lock()
         && let Some(entry) = cache.get(&world.id())
         && entry.bytes == bytes
     {
-        return Some(f(&entry.store, entry.has_everlasting));
+        return Some(f(&entry.store, entry.flags));
     }
-    let store = Store::decode(&bytes)?;
-    let has_everlasting = store_has_everlasting(&store);
-    let result = f(&store, has_everlasting);
+    let store = Arc::new(Store::decode(&bytes)?);
+    let flags = compute_store_flags(&store);
+    let result = f(&store, flags);
     if let Ok(mut cache) = STORE_CACHE.lock() {
         cache.insert(
             world.id(),
             CachedStore {
                 bytes,
                 store,
-                has_everlasting,
+                flags,
             },
         );
     }
@@ -1892,21 +1948,16 @@ fn with_cached_store<R>(world: World<'_>, f: impl FnOnce(&Store) -> R) -> Option
 }
 
 fn store_summary(world: World<'_>) -> (bool, bool) {
-    with_cached_store(world, |store| {
-        (!store.bags.is_empty(), !store.placed.is_empty())
-    })
-    .unwrap_or((false, false))
+    let flags = store_flags(world);
+    (flags.has_bags, flags.has_placed)
 }
 
-fn store_flags(world: World<'_>) -> (bool, bool, bool) {
-    with_cached_entry(world, |store, has_everlasting| {
-        (
-            !store.bags.is_empty(),
-            !store.placed.is_empty(),
-            has_everlasting,
-        )
-    })
-    .unwrap_or((false, false, false))
+fn store_flags(world: World<'_>) -> StoreFlags {
+    with_cached_entry(world, |_, flags| flags).unwrap_or_default()
+}
+
+fn read_shared(world: World<'_>) -> Option<Arc<Store>> {
+    with_cached_entry(world, |store, _| Arc::clone(store))
 }
 
 fn read(world: World<'_>) -> Option<Store> {
@@ -1929,8 +1980,8 @@ fn write(world: World<'_>, store: &Store) -> bool {
                 world.id(),
                 CachedStore {
                     bytes,
-                    has_everlasting: store_has_everlasting(store),
-                    store: store.clone(),
+                    flags: compute_store_flags(store),
+                    store: Arc::new(store.clone()),
                 },
             );
         }
@@ -6126,6 +6177,15 @@ fn complete_taken_tier(
     taken: Option<(Entity<'_>, &[u8])>,
 ) -> Option<bool> {
     let _lock = STORE_LOCK.try_lock().ok()?;
+    let needs_upgrade = with_cached_store(world, |store| {
+        store
+            .bags
+            .get(&id)
+            .map(|bag| bag.tier < tier && store.canonical(id) == id)
+    })?;
+    if !needs_upgrade? {
+        return Some(false);
+    }
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
@@ -6227,7 +6287,10 @@ fn recipe_permission(world: World<'_>, _player: Entity<'_>, input: &[u8], output
     })
 }
 
-fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
+fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64, flags: StoreFlags) {
+    if !flags.has_bags {
+        return;
+    }
     let mut carriers = HashMap::<u64, Option<(Owner, u8)>>::new();
     for entity_id in host.entities.players(world) {
         host.entities.with_entity(world, entity_id, |entity| {
@@ -6269,26 +6332,36 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64) {
             if !nerfs::active_carrier(entity, id, tier) {
                 return;
             }
-            xp::tick(world, entity, id, tier);
-            feeding::tick(world, entity, id, tier, now);
-            alchemy::tick(world, entity, id, tier, now);
-            pump::tick(world, entity, id, tier, now);
-            let closed = closed_root(host, entity, id);
-            if closed == Some(true) {
-                tick_closed_containers(world, host, entity, id, tier, now);
+            if flags.has_xp_pump {
+                xp::tick(world, entity, id, tier);
             }
-            let xp = if cooking && closed == Some(false) {
-                host.transfers.snapshot(entity).map_or(0, |snapshot| {
-                    tick_cooking(world, host, owner, id, tier, None, Some(&snapshot))
-                })
-            } else {
-                0
-            };
-            if xp > 0
-                && let Some(player) = entity.as_player()
-            {
-                let p = player.position();
-                let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
+            if flags.has_feeding {
+                feeding::tick(world, entity, id, tier, now);
+            }
+            if flags.has_alchemy {
+                alchemy::tick(world, entity, id, tier, now);
+            }
+            if flags.has_pump {
+                pump::tick(world, entity, id, tier, now);
+            }
+            if flags.has_processing || (cooking && flags.has_cooking) {
+                let closed = closed_root(host, entity, id);
+                if flags.has_processing && closed == Some(true) {
+                    tick_closed_containers(world, host, entity, id, tier, now);
+                }
+                let xp = if cooking && flags.has_cooking && closed == Some(false) {
+                    host.transfers.snapshot(entity).map_or(0, |snapshot| {
+                        tick_cooking(world, host, owner, id, tier, None, Some(&snapshot))
+                    })
+                } else {
+                    0
+                };
+                if xp > 0
+                    && let Some(player) = entity.as_player()
+                {
+                    let p = player.position();
+                    let _ = host.mobs.award_experience(world, [p.x, p.y, p.z], xp);
+                }
             }
         });
     }
@@ -6494,8 +6567,8 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
     if now.is_multiple_of(5) {
         retire_linked_sessions(world);
     }
-    let (has_bags, has_placed, has_everlasting) = store_flags(world);
-    everlasting::tick(world, now, has_everlasting);
+    let flags = store_flags(world);
+    everlasting::tick(world, now, flags.has_everlasting);
     mob_catcher::tick_capture(world);
     restock::tick(world);
     jukebox::tick(world, now);
@@ -6560,31 +6633,37 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
         refresh_capability_views(world, host, now);
         alchemy::finish_due(world, now);
         nerfs::tick(world, host, now);
-        let (has_bags, has_placed) = if jobs_ran {
-            store_summary(world)
-        } else {
-            (has_bags, has_placed)
-        };
+        let flags = if jobs_ran { store_flags(world) } else { flags };
         if now.is_multiple_of(5) {
-            carried_upgrades(world, host, now.is_multiple_of(20), now);
-            if has_placed {
-                feeding::tick_placed(world, now);
-                alchemy::tick_placed(world, now);
-                pump::tick_placed(world, now);
-                xp::tick_placed(world);
-                tick_placed_processing(world, host, now);
+            carried_upgrades(world, host, now.is_multiple_of(20), now, flags);
+            if flags.has_placed {
+                if flags.has_feeding {
+                    feeding::tick_placed(world, now);
+                }
+                if flags.has_alchemy {
+                    alchemy::tick_placed(world, now);
+                }
+                if flags.has_pump {
+                    pump::tick_placed(world, now);
+                }
+                if flags.has_xp_pump {
+                    xp::tick_placed(world);
+                }
+                if flags.has_processing {
+                    tick_placed_processing(world, host, now);
+                }
             }
-            if has_bags {
+            if (flags.has_bags || flags.has_placed) && flags.has_refill {
                 transfers::tick(world, host);
             }
-            if has_placed || display::has_live() {
+            if flags.has_placed || display::has_live() {
                 display::tick(world);
             }
         }
-        if now.is_multiple_of(10) && has_bags {
+        if now.is_multiple_of(10) && flags.has_bags && flags.has_magnet {
             transfers::tick_magnets(world, host, now);
         }
-        if has_placed {
+        if flags.has_placed && flags.has_magnet {
             transfers::tick_placed_magnets(world, host, now);
         }
     }

@@ -55,7 +55,7 @@ pub(super) fn authorize(
     if !within_reach(player, cell.pos()) {
         return false;
     }
-    let Some(store) = read(world) else {
+    let Some(store) = read_shared(world) else {
         return false;
     };
     live_session(world, &store, id, tier, cell)
