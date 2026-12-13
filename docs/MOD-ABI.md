@@ -274,6 +274,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:player_swing](#player-hand-swings-moddedmcplayer_swing-v1) | v1 | `swing` |
 | [moddedmc:portal_travel](#portal-travel-moddedmcportal_travel-v1) | v1 | `enter` |
 | [moddedmc:private_containers](#moddedmcprivate_containers) | v1 | `register`, `inspect`, `claim_drops` |
+| [moddedmc:private_item_frames](#private-item-frames-moddedmcprivate_item_frames-v1) | v1 | `spawn` |
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | [moddedmc:projectile_state](#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
 | `moddedmc:projectile_world` | v1, v2 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing` |
@@ -3769,6 +3770,17 @@ the ordinary vehicle item when entity drops are enabled.
 for the generated End-ship marker, or pass an empty table to distinguish its
 frame proposal from ordinary structure frames. The self-support callback
 lets an owned frame remain without its backing block.
+
+### Private item frames (`moddedmc:private_item_frames` v1)
+
+`private_container::require_item_frames()` exposes `spawn` at byte 8 of the
+16-byte v1 table. Supply a live world, loaded cell, outward face (0 down,
+1 up, 2 north, 3 south, 4 west, 5 east), registered private container owner
+and the named-root NBT of one nonempty item. The host reserves the reference
+before publishing the native frame. The provider handles visibility, support
+and claims through `moddedmc:private_containers`. This operation creates a new
+reference without consuming an inventory slot. Only call it for an authorized
+creation action. Invalid inputs and failed reservations return false.
 
 ### `moddedmc:archive_drops`
 

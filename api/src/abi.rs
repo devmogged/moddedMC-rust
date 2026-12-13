@@ -10423,6 +10423,7 @@ pub type LootEntityPoolsFn = unsafe extern "C" fn(Str, *const LootEntityContext,
 pub const CONTAINER_CONVERSION: &str = "moddedmc:container_conversion";
 /// Native entity containers whose immutable source is reserved by a mod.
 pub const PRIVATE_CONTAINERS: &str = "moddedmc:private_containers";
+pub const PRIVATE_ITEM_FRAMES: &str = "moddedmc:private_item_frames";
 pub const PRIVATE_CART: u32 = 1;
 pub const PRIVATE_FRAME: u32 = 2;
 pub const PRIVATE_PROPOSE: u32 = 0;
@@ -10506,6 +10507,20 @@ pub struct PrivateContainersV1Markers {
     /// A present provider can give the generated End-ship marker a vanilla
     /// deferred chest table. An empty table marks the frame for admission.
     pub end_ship_elytra: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+
+/// Publish a native frame with its one-item private reference already reserved.
+#[repr(C)]
+pub struct PrivateItemFramesV1 {
+    pub size: usize,
+    pub spawn: unsafe extern "C" fn(WorldRef, Pos, u8, Str, Str) -> bool,
+}
+
+#[test]
+fn private_item_frames_v1_layout() {
+    assert_eq!(std::mem::offset_of!(PrivateItemFramesV1, size), 0);
+    assert_eq!(std::mem::offset_of!(PrivateItemFramesV1, spawn), 8);
+    assert_eq!(std::mem::size_of::<PrivateItemFramesV1>(), 16);
 }
 
 pub const CONVERSION_PASS: i32 = 0;

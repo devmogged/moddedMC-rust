@@ -8,6 +8,31 @@ use std::{ffi::c_void, sync::OnceLock};
 #[derive(Clone, Copy)]
 pub struct PrivateContainers(InterfacePrefix<abi::PrivateContainersV1Markers>);
 
+/// Native frames owned by a registered private container provider.
+#[derive(Clone, Copy)]
+pub struct PrivateItemFrames(&'static abi::PrivateItemFramesV1);
+
+pub fn require_item_frames() -> Result<PrivateItemFrames, InterfaceUnavailable> {
+    // SAFETY: the host publishes the complete v1 frame creation table.
+    unsafe { crate::require_interface(abi::PRIVATE_ITEM_FRAMES, 1) }.map(PrivateItemFrames)
+}
+
+impl PrivateItemFrames {
+    /// Place a frame inside a loaded cell. The saved stack must contain exactly one item.
+    pub fn spawn(self, world: World<'_>, pos: Pos, face: u8, owner: &str, stack: &[u8]) -> bool {
+        // SAFETY: the world, provider name and stack are borrowed for this call.
+        unsafe {
+            (self.0.spawn)(
+                world.raw(),
+                pos,
+                face,
+                abi::Str::from(owner),
+                abi::Str::new(stack),
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
     Cart,

@@ -7,13 +7,13 @@ use std::{
 
 use moddedmc_api::abi::{self, Reg, Str, code};
 use pumpkin_core::entity::{
-    EntityBase,
+    Entity, EntityBase,
     decoration::item_frame::ItemFrameEntity,
     player::Player,
     private_container::{self, Source},
     vehicle::minecart::{AbstractMinecart, MinecartType},
 };
-use pumpkin_data::damage::DamageType;
+use pumpkin_data::{BlockDirection, damage::DamageType, entity::EntityType};
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
 
 pub struct Registration {
@@ -70,6 +70,66 @@ unsafe extern "C" fn end_ship_elytra(reg: Reg, table: Str) -> i32 {
     code::OK
 }
 
+pub static FRAMES: abi::PrivateItemFramesV1 = abi::PrivateItemFramesV1 {
+    size: size_of::<abi::PrivateItemFramesV1>(),
+    spawn: spawn_frame,
+};
+
+unsafe extern "C" fn spawn_frame(
+    raw: abi::WorldRef,
+    pos: abi::Pos,
+    face: u8,
+    owner: Str,
+    stack: Str,
+) -> bool {
+    if !(1..=128).contains(&owner.len) || owner.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the world and provider identifier are borrowed for the call.
+    let (world, owner) = unsafe { (crate::content::world(raw), owner.str()) };
+    let (Some(world), Some(face)) = (
+        world.and_then(crate::content::shared),
+        BlockDirection::from_index(face),
+    ) else {
+        return false;
+    };
+    let pos = crate::content::block_pos(pos);
+    if !PROVIDERS
+        .get()
+        .is_some_and(|registered| registered.contains_key(owner))
+        || world.get_block_state_id_if_loaded(&pos).is_none()
+    {
+        return false;
+    }
+    let Some(item) = crate::stacks::read_exact_stack(stack)
+        .filter(|item| !item.is_empty() && item.item_count == 1)
+    else {
+        return false;
+    };
+    let Some(saved) = item.to_nbt() else {
+        return false;
+    };
+    // Match HangingEntityItem's offset from the cell centre to the supporting face.
+    let center = pos.to_centered_f64();
+    let position = center.sub(
+        &face
+            .to_offset()
+            .to_f64()
+            .multiply(0.46875, 0.46875, 0.46875),
+    );
+    let frame = ItemFrameEntity::new(Entity::new(
+        world.clone(),
+        position,
+        &EntityType::ITEM_FRAME,
+    ));
+    // Loading the reference avoids broadcasting an item change before reservation.
+    let mut data = NbtCompound::new();
+    data.put_compound("Item", saved);
+    data.put_byte("Facing", face.to_index() as i8);
+    frame.read_custom_nbt(&data);
+    frame.reserve_private_source(&item, owner) && world.spawn_entity(Arc::new(frame))
+}
+
 unsafe extern "C" fn spawn_cart(
     raw: abi::WorldRef,
     pos: abi::Pos,
@@ -97,8 +157,7 @@ unsafe extern "C" fn spawn_cart(
     {
         return false;
     }
-    let position = crate::content::block_pos(pos).to_f64()
-        + pumpkin_util::math::vector3::Vector3::new(0.5, 0.5, 0.5);
+    let position = crate::content::block_pos(pos).to_centered_f64();
     let cart = AbstractMinecart::new(world.clone(), position, MinecartType::Chest);
     cart.get_entity().yaw.store(yaw);
     let mut data = NbtCompound::new();
