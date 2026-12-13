@@ -23,6 +23,8 @@ const VERSION: u8 = 1;
 const FIRST: u8 = 1;
 const LAST: u8 = 2;
 const UNCHANGED: u8 = 4;
+// A complete, empty index retires stale entries and finishes one client request.
+const EMPTY: [u8; 6] = [VERSION, FIRST | LAST, 0, 0, 0, 0];
 const PAGE_BYTES: usize = 256 * 1024;
 const MAX_KEYS: usize = 65_536;
 const MAX_KEY_BYTES: usize = 512;
@@ -92,7 +94,9 @@ impl Requests {
             let first =
                 u32::try_from(vanilla_crafting_displays().count() + RECIPES_COOKING.len()).ok()?;
             let keys = dynamic_recipe_displays(&dynamic).map(DynamicRecipe::recipe_id);
-            let pages = encode(first, keys)?;
+            // Cache oversize rejections too, so every station refresh doesn't
+            // try to rebuild a pack that cannot fit in the index.
+            let pages = encode(first, keys).unwrap_or_else(|| vec![EMPTY.to_vec()]);
             if recipes.recipe_revision() != Some(revision) {
                 return None;
             }
@@ -117,16 +121,23 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Requests {
         event: &'a mut PlayerCustomPayloadEvent,
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            if event.channel == CHANNEL
-                && event.data.as_ref() == [VERSION]
-                && server.advanced_config.recipe.send_recipes
-                && let Some(pages) = self.pages(server, event.player.entity_id())
+            if event.channel != CHANNEL || event.data.as_ref() != [VERSION] {
+                return;
+            }
+            let player = event.player.entity_id();
+            if server.advanced_config.recipe.send_recipes
+                && let Some(pages) = self.pages(server, player)
             {
                 for page in pages.iter() {
                     event
                         .player
                         .try_send_client_packet(&CCustomPayload::new(CHANNEL, page));
                 }
+            } else {
+                crate::lock(&self.0).sent.remove(&player);
+                event
+                    .player
+                    .try_send_client_packet(&CCustomPayload::new(CHANNEL, &EMPTY));
             }
         })
     }
@@ -173,6 +184,7 @@ mod tests {
         );
         assert_eq!(&pages[1][8 + MAX_KEY_BYTES..], b"\0\0\0\0\0\x03p:x");
         assert!(encode(42, std::iter::repeat_n(None, MAX_KEYS + 1)).is_none());
+        assert_eq!(encode(0, std::iter::empty()), Some(vec![EMPTY.to_vec()]));
         Ok(())
     }
 }

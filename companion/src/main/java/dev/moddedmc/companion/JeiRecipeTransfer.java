@@ -2,6 +2,7 @@ package dev.moddedmc.companion;
 
 import dev.moddedmc.companion.JeiBookCategory.Station;
 import mezz.jei.api.IModPlugin;
+import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.recipe.transfer.IRecipeTransferContext;
 import mezz.jei.api.recipe.transfer.IRecipeTransferListener;
 import mezz.jei.api.recipe.transfer.RecipeTransferResult;
@@ -36,8 +37,15 @@ public final class JeiRecipeTransfer implements IModPlugin {
     public void registerItemSubtypes(ISubtypeRegistration registration) {
         if (!Companion.negotiated()) return;
         // The pack can project any number of distinct items through one vanilla item.
-        BuiltInRegistries.ITEM.forEach(item -> registration.registerSubtypeInterpreter(item,
-                (stack, context) -> JeiBookCatalog.model(stack)));
+        BuiltInRegistries.ITEM.forEach(item -> registration.registerSubtypeInterpreter(item, (stack, context) -> {
+            var model = JeiBookCatalog.model(stack);
+            if (model != null) return model;
+            // JEI suppresses the type fallback once an item has an interpreter.
+            // Keep ordinary ingredients distinct without narrowing recipe lookups.
+            if (context != UidContext.Ingredient || stack.isEmpty()) return null;
+            var patch = stack.getComponentsPatch();
+            return patch.isEmpty() ? null : patch;
+        }));
     }
 
     @Override
