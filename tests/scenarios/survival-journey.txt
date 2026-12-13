@@ -11,24 +11,30 @@ await-cmd 45 ^Test passed$ && execute if loaded 4 152 4
 cmd fill 0 151 0 9 151 9 minecraft:stone
 cmd setblock 4 152 3 minecraft:oak_log
 await-cmd 30 ^Test passed$ && execute if block 4 152 3 minecraft:oak_log
-cmd time set 1000
 cmd tick freeze
+await 30 The game is frozen
+cmd time set 1000
 bot physics-tick 2
 bot dig start 4 152 3 north
 await 20 \[bot\] did: dig start 4 152 3 north
 cmd tick step 95
-await-cmd 90 ^Clock minecraft:overworld is at 109[0-9] tick\(s\)$ && time query time
+await-cmd 150 ^Clock minecraft:overworld is at 1095 tick\(s\)$ && time query time
 bot dig finish
 await-cmd 30 ^Test passed$ && execute if block 4 152 3 minecraft:air
 cmd tick unfreeze
+# Keep the bot within pickup range while the dropped log lands.
 bot input forward
-bot physics-tick 8
+bot physics-tick 4
 bot input none
-bot physics-tick 8
+bot physics-tick 4
 await-cmd 30 Found 1 matching item && clear survivor minecraft:oak_log 0
-bot inventory-click 36 left
+# Starter items such as the Animal Dictionary can occupy the first hotbar slot.
+bot expect inventory-within 20 item minecraft:oak_log
+bot inventory-click minecraft:oak_log left
 bot inventory-click 1 left
+bot expect inventory-within 20 slot 0 minecraft:oak_planks 4
 bot inventory-click 0 left
+bot expect inventory-within 20 cursor minecraft:oak_planks 4
 bot inventory-click 9 left
 await-cmd 30 Found 4 matching item && clear survivor minecraft:oak_planks 0
 cmd tp survivor 4.5 152 2.5 0 0
@@ -75,19 +81,28 @@ cmd execute in minecraft:the_nether as @e[type=minecraft:enderman,tag=journey_pe
 await-cmd 30 Test passed && execute in minecraft:the_nether positioned 114 76 679 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:ender_pearl"}}]
 cmd execute in minecraft:the_nether positioned 114 76 679 run tp @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:ender_pearl"}}] survivor
 await-cmd 25 Found [1-9][0-9]* matching item && clear survivor minecraft:ender_pearl 0
-bot inventory-click 37 left
+bot expect inventory-within 20 item minecraft:blaze_rod
+bot expect inventory-within 20 slot 10 minecraft:air 0
+bot inventory-click minecraft:blaze_rod left
 bot inventory-click 1 right
-bot inventory-click 37 left
+bot expect inventory-within 20 slot 0 minecraft:blaze_powder 2
+bot inventory-click 10 left
 bot inventory-click 0 left
+bot expect inventory-within 20 cursor minecraft:blaze_powder 2
 bot inventory-click 40 left
 await-cmd 25 Found 2 matching item && clear survivor minecraft:blaze_powder 0
-bot inventory-click 38 left
+bot expect inventory-within 20 item minecraft:ender_pearl
+bot expect inventory-within 20 slot 11 minecraft:air 0
+bot inventory-click minecraft:ender_pearl left
 bot inventory-click 1 right
-bot inventory-click 38 left
+bot expect inventory-within 20 slot 1 minecraft:ender_pearl 1
+bot inventory-click 11 left
 bot inventory-click 40 left
 bot inventory-click 2 right
+bot expect inventory-within 20 slot 0 minecraft:ender_eye 1
 bot inventory-click 40 left
 bot inventory-click 0 left
+bot expect inventory-within 20 cursor minecraft:ender_eye 1
 bot inventory-click 41 left
 await-cmd 30 Found 1 matching item && clear survivor minecraft:ender_eye 0
 await-cmd 30 ^Test passed[.] Count: 1$ && execute if entity @a[name=survivor,nbt={Inventory:[{Slot:5b,id:"minecraft:ender_eye"}]}]
@@ -102,8 +117,8 @@ bot physics manual
 await-cmd 30 Found 1 matching item && clear survivor minecraft:ender_eye 0
 bot expect slot 41 minecraft:ender_eye 1
 cmd gamerule minecraft:spawner_blocks_work false
-cmd execute in minecraft:overworld positioned 3 151 3 run locate structure minecraft:stronghold
-await 30 The nearest minecraft:stronghold is at \[-560, ~, -1648\]
+# Positions are calculated asynchronously after a restart.
+await-cmd 60 The nearest minecraft:stronghold is at \[-560, ~, -1648\] && execute in minecraft:overworld positioned 3 151 3 run locate structure minecraft:stronghold
 cmd execute in minecraft:overworld run tp survivor 3.5 152 3.5 0 -30
 await 30 \[bot\] teleported to .*3\.5.*152\.0.*3\.5
 # Supply the other eleven frames and one Eye to throw. Keep the crafted Eye for activation.
@@ -145,40 +160,45 @@ botstart survivor
 await 90 \[bot\] joined as survivor
 bot physics manual
 await-cmd 40 Test passed && execute in minecraft:the_end if entity @a[name=survivor,distance=0..]
+cmd execute in minecraft:the_end run tp survivor 5.5 90 0.5
+await 30 \[bot\] teleported to .*5\.5.*90\.0.*0\.5
+await-cmd 70 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
+# Only the dragon adopted by the loaded fight can update the boss bar.
+await 90 ^\[bot\] boss bar progress: 1$
 cmd execute in minecraft:the_end run forceload add -96 -96 96 96
 await-cmd 45 ^Test passed$ && execute in minecraft:the_end if loaded 0 64 0
-cmd execute in minecraft:the_end run tp survivor 5.5 90 0.5
-await-cmd 70 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:ender_dragon]
 cmd execute in minecraft:the_end run kill @e[type=minecraft:end_crystal]
+await-cmd 30 ^Test passed$ && execute in minecraft:the_end unless entity @e[type=minecraft:end_crystal]
 cmd execute in minecraft:the_end run tp @e[type=minecraft:ender_dragon,limit=1] 0.5 94 0.5
 cmd execute in minecraft:the_end run data merge entity @e[type=minecraft:ender_dragon,limit=1] {Health:8.0f,DragonPhase:0}
 cmd execute in minecraft:the_end run damage @e[type=minecraft:ender_dragon,limit=1] 40 minecraft:player_attack by survivor
+await-cmd 30 entity data: [1-9][0-9]*$ && execute in minecraft:the_end run data get entity @e[type=minecraft:ender_dragon,limit=1] DragonDeathTime
 await-cmd 90 ^Test passed$ && execute in minecraft:the_end if block 2 64 0 minecraft:end_portal
 await-cmd 30 ^Test passed$ && execute in minecraft:the_end if block 0 68 0 minecraft:dragon_egg
 await-cmd 30 ^Test passed\. Count: [1-9][0-9]*$ && execute in minecraft:the_end if entity @e[type=minecraft:experience_orb]
-# Find the spawned inner gateway among all possible ring positions.
-cmd execute in minecraft:the_end if block 96 75 0 minecraft:end_gateway run summon minecraft:marker 96 75 0 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block 91 75 29 minecraft:end_gateway run summon minecraft:marker 91 75 29 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block 77 75 56 minecraft:end_gateway run summon minecraft:marker 77 75 56 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block 56 75 77 minecraft:end_gateway run summon minecraft:marker 56 75 77 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block 29 75 91 minecraft:end_gateway run summon minecraft:marker 29 75 91 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -1 75 96 minecraft:end_gateway run summon minecraft:marker -1 75 96 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -30 75 91 minecraft:end_gateway run summon minecraft:marker -30 75 91 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -57 75 77 minecraft:end_gateway run summon minecraft:marker -57 75 77 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -78 75 56 minecraft:end_gateway run summon minecraft:marker -78 75 56 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -92 75 29 minecraft:end_gateway run summon minecraft:marker -92 75 29 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -96 75 -1 minecraft:end_gateway run summon minecraft:marker -96 75 -1 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -92 75 -30 minecraft:end_gateway run summon minecraft:marker -92 75 -30 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -78 75 -57 minecraft:end_gateway run summon minecraft:marker -78 75 -57 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -57 75 -78 minecraft:end_gateway run summon minecraft:marker -57 75 -78 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block -30 75 -92 minecraft:end_gateway run summon minecraft:marker -30 75 -92 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block 0 75 -96 minecraft:end_gateway run summon minecraft:marker 0 75 -96 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block 29 75 -92 minecraft:end_gateway run summon minecraft:marker 29 75 -92 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block 56 75 -78 minecraft:end_gateway run summon minecraft:marker 56 75 -78 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block 77 75 -57 minecraft:end_gateway run summon minecraft:marker 77 75 -57 {Tags:["journey_gateway"]}
-cmd execute in minecraft:the_end if block 91 75 -30 minecraft:end_gateway run summon minecraft:marker 91 75 -30 {Tags:["journey_gateway"]}
+# Keep each locator above the portal so it never competes with the player for a teleport.
+cmd execute in minecraft:the_end if block 96 75 0 minecraft:end_gateway run summon minecraft:marker 96 78 0 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block 91 75 29 minecraft:end_gateway run summon minecraft:marker 91 78 29 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block 77 75 56 minecraft:end_gateway run summon minecraft:marker 77 78 56 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block 56 75 77 minecraft:end_gateway run summon minecraft:marker 56 78 77 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block 29 75 91 minecraft:end_gateway run summon minecraft:marker 29 78 91 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -1 75 96 minecraft:end_gateway run summon minecraft:marker -1 78 96 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -30 75 91 minecraft:end_gateway run summon minecraft:marker -30 78 91 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -57 75 77 minecraft:end_gateway run summon minecraft:marker -57 78 77 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -78 75 56 minecraft:end_gateway run summon minecraft:marker -78 78 56 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -92 75 29 minecraft:end_gateway run summon minecraft:marker -92 78 29 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -96 75 -1 minecraft:end_gateway run summon minecraft:marker -96 78 -1 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -92 75 -30 minecraft:end_gateway run summon minecraft:marker -92 78 -30 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -78 75 -57 minecraft:end_gateway run summon minecraft:marker -78 78 -57 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -57 75 -78 minecraft:end_gateway run summon minecraft:marker -57 78 -78 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block -30 75 -92 minecraft:end_gateway run summon minecraft:marker -30 78 -92 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block 0 75 -96 minecraft:end_gateway run summon minecraft:marker 0 78 -96 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block 29 75 -92 minecraft:end_gateway run summon minecraft:marker 29 78 -92 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block 56 75 -78 minecraft:end_gateway run summon minecraft:marker 56 78 -78 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block 77 75 -57 minecraft:end_gateway run summon minecraft:marker 77 78 -57 {Tags:["journey_gateway"]}
+cmd execute in minecraft:the_end if block 91 75 -30 minecraft:end_gateway run summon minecraft:marker 91 78 -30 {Tags:["journey_gateway"]}
 await-cmd 30 ^Test passed\. Count: 1$ && execute in minecraft:the_end if entity @e[type=minecraft:marker,tag=journey_gateway]
-cmd execute in minecraft:the_end at @e[type=minecraft:marker,tag=journey_gateway,limit=1] run tp survivor ~ ~ ~
+cmd execute in minecraft:the_end at @e[type=minecraft:marker,tag=journey_gateway,limit=1] run tp survivor ~ ~-3 ~
 await-cmd 75 ^Test passed\. Count: 1$ && execute in minecraft:the_end positioned 0 80 0 if entity @a[name=survivor,distance=900..]
 # The tallest full collision block can be a chorus flower on a generated island.
 await-cmd 40 ^Test passed$ && execute at survivor unless block ~ ~-1 ~ minecraft:air if block ~ ~ ~ minecraft:air if block ~ ~1 ~ minecraft:air
@@ -198,16 +218,15 @@ await-cmd 45 Test passed && execute in minecraft:the_end positioned 2032 120 -27
 await-cmd 45 Test passed && execute in minecraft:the_end positioned 2032 120 -272 if entity @e[type=minecraft:item_frame,distance=..96,nbt={Item:{id:"minecraft:elytra"}}]
 cmd execute in minecraft:the_end run tp survivor 2037.5 137 -318.5 180 0
 await 20 \[bot\] teleported to .*2037\.5.*137\.0.*-318\.5
-wait 4
-bot expect entity minecraft:item_frame near 2037.5 138.5 -319.96875 within 0.1 count 1
-await 15 \[bot\] expect entity ok minecraft:item_frame
+bot expect entity-within 45 minecraft:item_frame near 2037.5 138.5 -319.96875 within 0.1 count 1
+await 50 \[bot\] expect entity ok minecraft:item_frame
 bot attack minecraft:item_frame 2037.5 138.5 -319.96875
 await 15 \[bot\] did: attack minecraft:item_frame
 await-cmd 25 Test passed && execute in minecraft:the_end positioned 2037 138 -320 unless entity @e[type=minecraft:item_frame,distance=..8,nbt={Item:{id:"minecraft:elytra"}},nbt=!{PumpkinPrivateContainerOwner:"lootr"}]
 # A Lootr frame stays in the world. Its claim is visible before the journaled drop is published.
 await-cmd 25 ^\[bot\] chat: .*Elytra drop is ready$ && execute in minecraft:the_end positioned 2037 138 -320 if entity @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:elytra"}}] run tellraw survivor {"text":"Elytra drop is ready"}
-cmd execute in minecraft:the_end positioned 2037 138 -320 at @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:elytra"}},limit=1] run tp survivor ~ ~ ~
-await 20 \[bot\] teleported to
+# A player in manual physics would stay suspended above the falling drop.
+cmd execute in minecraft:the_end positioned 2037 138 -320 run tp @e[type=minecraft:item,distance=..8,nbt={Item:{id:"minecraft:elytra"}},limit=1] survivor
 await-cmd 30 Found 1 matching item && clear survivor minecraft:elytra 0
 cmd save-all flush
 await 40 Saved the game
