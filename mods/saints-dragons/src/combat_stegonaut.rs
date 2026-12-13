@@ -1550,21 +1550,29 @@ impl AuraState {
 type AuraTargets = HashMap<AuraKey, AuraState>;
 static AURA_TARGETS: std::sync::LazyLock<Mutex<AuraTargets>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_AURA_TARGETS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PORTABLE_TARGETS: std::sync::LazyLock<Mutex<HashMap<&'static str, HashSet<Uuid>>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_PORTABLE_TARGETS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 fn replace_targets(key: AuraKey, current: HashSet<Uuid>) -> Vec<Uuid> {
     let mut tracked = AURA_TARGETS.lock().unwrap_or_else(PoisonError::into_inner);
+    HAS_AURA_TARGETS.store(true, std::sync::atomic::Ordering::Relaxed);
     let state = tracked.entry(key).or_default();
     let previous = std::mem::replace(&mut state.targets, current);
     previous.difference(&state.targets).copied().collect()
 }
 
 fn clear_aura(world: World<'_>, key: AuraKey) {
-    let previous = AURA_TARGETS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&key);
+    let previous = {
+        let mut tracked = AURA_TARGETS.lock().unwrap_or_else(PoisonError::into_inner);
+        let previous = tracked.remove(&key);
+        if tracked.is_empty() {
+            HAS_AURA_TARGETS.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        previous
+    };
     if let Some(state) = previous {
         remove_buffs(world, state.targets);
     }
@@ -1722,20 +1730,37 @@ pub fn portable_aura(world: World<'_>, time: u64) {
         return;
     };
     if !crate::config::gameplay("stegonautBuffsEnabled") {
-        let previous = PORTABLE_TARGETS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(dimension)
-            .unwrap_or_default();
+        if !HAS_PORTABLE_TARGETS.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let previous = {
+            let mut tracked = PORTABLE_TARGETS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let previous = tracked.remove(dimension).unwrap_or_default();
+            if tracked.is_empty() {
+                HAS_PORTABLE_TARGETS.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
+            previous
+        };
         remove_buffs(world, previous);
         return;
     }
     let players = entities.players(world);
     if players.is_empty() {
-        let previous = PORTABLE_TARGETS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(dimension);
+        if !HAS_PORTABLE_TARGETS.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let previous = {
+            let mut tracked = PORTABLE_TARGETS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let previous = tracked.remove(dimension);
+            if tracked.is_empty() {
+                HAS_PORTABLE_TARGETS.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
+            previous
+        };
         if let Some(previous) = previous {
             remove_buffs(world, previous);
         }
@@ -1777,6 +1802,9 @@ pub fn portable_aura(world: World<'_>, time: u64) {
             }
         });
     }
+    if current.is_empty() && !HAS_PORTABLE_TARGETS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let previous = {
         let mut tracked = PORTABLE_TARGETS
             .lock()
@@ -1785,6 +1813,9 @@ pub fn portable_aura(world: World<'_>, time: u64) {
         let missing = previous.difference(&current).copied().collect::<Vec<_>>();
         if !current.is_empty() {
             tracked.insert(dimension, current);
+            HAS_PORTABLE_TARGETS.store(true, std::sync::atomic::Ordering::Relaxed);
+        } else if tracked.is_empty() {
+            HAS_PORTABLE_TARGETS.store(false, std::sync::atomic::Ordering::Relaxed);
         }
         missing
     };
@@ -1794,6 +1825,9 @@ pub fn portable_aura(world: World<'_>, time: u64) {
 /// StegonautBuffAbility.clearAuraTargets on removal, including capture by a binder.
 /// shortcut: without a removal callback, detect a missing source on the next world tick.
 pub fn sweep_aura(world: World<'_>) {
+    if !HAS_AURA_TARGETS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(dimension), Some(mobs), Some(entities)) =
         (world.dimension_id(), MOBS.get(), ENTITIES.get())
     else {

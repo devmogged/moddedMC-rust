@@ -459,6 +459,7 @@ impl TradeResume {
 
 static TRADE_RESUMES: LazyLock<Mutex<HashMap<[u8; 16], TradeResume>>> =
     LazyLock::new(Mutex::default);
+static HAS_TRADE_RESUMES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// IvyTheDragonMerchant.scheduleDialogueResumeAfterTrade.
 pub fn merchant_close(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) {
@@ -483,6 +484,9 @@ pub fn merchant_close(world: World<'_>, viewer: Entity<'_>, ivy: Entity<'_>) {
 
 /// IvyTheDragonMerchant.tickDialogueTradeResume: wait for the trade close to reach the client.
 pub fn trade_resume_tick(world: World<'_>) {
+    if !HAS_TRADE_RESUMES.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
         return;
     };
@@ -497,10 +501,14 @@ pub fn trade_resume_tick(world: World<'_>) {
             })
             .map(|(owner, _)| *owner)
             .collect();
-        owners
+        let ready = owners
             .into_iter()
             .filter_map(|owner| pending.remove(&owner).map(|resume| (owner, resume)))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if pending.is_empty() {
+            HAS_TRADE_RESUMES.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        ready
     };
     for (owner, resume) in ready {
         let (Some(viewer), Some(ivy)) = (
@@ -1155,6 +1163,7 @@ pub fn click(player: &Player<'_>, action: &str) -> bool {
             if session.trade {
                 save_memory(world, viewer, &memory);
                 if open_trades(world, viewer, ivy) {
+                    HAS_TRADE_RESUMES.store(true, std::sync::atomic::Ordering::Relaxed);
                     TRADE_RESUMES
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)

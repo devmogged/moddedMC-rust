@@ -97,6 +97,7 @@ static RECIPES: Mutex<Option<(u64, Arc<[Recipe]>)>> = Mutex::new(None);
 static BLOCK_STATES: OnceLock<[u32; 8]> = OnceLock::new();
 static AUTOMATION: OnceLock<ItemInput> = OnceLock::new();
 static ACTIVE: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DIRTY_SCREEN: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
 static SCREEN_GENERATIONS: Mutex<Option<HashMap<usize, u64>>> = Mutex::new(None);
 static ANIMATING: Mutex<Option<HashMap<(usize, Pos), i64>>> = Mutex::new(None);
@@ -1123,6 +1124,7 @@ fn output_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
 }
 
 fn remember(world: World<'_>, pos: Pos) {
+    HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     ACTIVE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -1133,7 +1135,9 @@ fn remember(world: World<'_>, pos: Pos) {
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
-    if states().is_none() {
+    if (events.is_empty() && !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed))
+        || states().is_none()
+    {
         return;
     }
     let positions = {
@@ -1161,8 +1165,16 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 positions.insert(event.position);
             }
         }
-        positions.clone()
+        let cloned = positions.clone();
+        let has_any = worlds
+            .as_ref()
+            .is_some_and(|w| w.values().any(|s| !s.is_empty()));
+        HAS_ACTIVE.store(has_any, std::sync::atomic::Ordering::Relaxed);
+        cloned
     };
+    if positions.is_empty() {
+        return;
+    }
     let dirty = DIRTY_SCREEN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

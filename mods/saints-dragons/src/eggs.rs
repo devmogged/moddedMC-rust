@@ -140,6 +140,7 @@ struct EggStates {
 
 static IDS: OnceLock<EggStates> = OnceLock::new();
 static ACTIVE: Mutex<Option<HashMap<usize, HashSet<Pos>>>> = Mutex::new(None);
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "PascalCase")]
@@ -750,6 +751,7 @@ pub fn stack_clutch(click: &mut UseBlock<'_>) -> BlockUseResult {
 /// Each world's player positions last tick, to tell who moved.
 type Positions = HashMap<i32, [f64; 3]>;
 static MOVED: Mutex<Option<HashMap<usize, Positions>>> = Mutex::new(None);
+static HAS_MOVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// `CindervaneEggBlock.stepOn` and `RaevyxEggBlock.stepOn`: a player who moves on the egg without
 /// sneaking breaks it one time in ten, a Cindervane clutch one egg at a time. Vanilla calls
@@ -763,17 +765,24 @@ pub fn trample(world: World<'_>) {
         return;
     };
     let players = entities.players(world);
+    if players.is_empty() && !HAS_MOVED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut stepped = Vec::new();
     {
         let mut moved = MOVED.lock().unwrap_or_else(PoisonError::into_inner);
         if players.is_empty() {
-            if let Some(worlds) = moved.as_mut()
-                && let Some(positions) = worlds.get_mut(&world.id())
-            {
-                positions.clear();
+            if let Some(worlds) = moved.as_mut() {
+                if let Some(positions) = worlds.get_mut(&world.id()) {
+                    positions.clear();
+                }
+                if worlds.values().all(HashMap::is_empty) {
+                    HAS_MOVED.store(false, std::sync::atomic::Ordering::Relaxed);
+                }
             }
             return;
         }
+        HAS_MOVED.store(true, std::sync::atomic::Ordering::Relaxed);
         let positions = moved.get_or_insert_default().entry(world.id()).or_default();
         positions.retain(|id, _| players.contains(id));
         for id in players {
@@ -1291,6 +1300,9 @@ fn save(world: World<'_>, pos: Pos, egg: &Egg) {
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(ids) = ids() else {
         return;
     };
@@ -1311,6 +1323,12 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
     }
     positions.retain(|&pos| advance(world, pos, ids));
+    HAS_ACTIVE.store(
+        active
+            .as_ref()
+            .is_some_and(|w| w.values().any(|s| !s.is_empty())),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 fn cindervane_piebald(female: bool, roll: u64) -> bool {

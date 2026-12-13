@@ -22,6 +22,7 @@ const LIMITS: [u8; SLOTS] = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 type Stack = HashMap<String, Value>;
 type Reopen = ([u8; 16], &'static str, [u8; 16]);
 static REOPEN: LazyLock<Mutex<Vec<Reopen>>> = LazyLock::new(Mutex::default);
+static HAS_REOPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Cargo {
@@ -237,6 +238,9 @@ pub(crate) fn open(world: World<'_>, rider: Entity<'_>, mob: Entity<'_>) {
 
 /// Reopen only after the transaction has released the host's menu/cursor locks.
 pub(crate) fn tick_reopen(world: World<'_>) {
+    if !HAS_REOPEN.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(mobs), Some(entities), Some(dimension)) =
         (MOBS.get(), ENTITIES.get(), world.dimension_id())
     else {
@@ -253,6 +257,9 @@ pub(crate) fn tick_reopen(world: World<'_>) {
                 true
             }
         });
+        if pending.is_empty() {
+            HAS_REOPEN.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
         ready
     };
     for (owner, _, dragon) in ready {
@@ -424,6 +431,7 @@ pub(crate) fn changed(mut event: ManagedChange<'_>) {
             if transitioned
                 && let (Some(dimension), Some(uuid)) = (world.dimension_id(), mobs.uuid(mob))
             {
+                HAS_REOPEN.store(true, std::sync::atomic::Ordering::Relaxed);
                 REOPEN.lock().unwrap_or_else(PoisonError::into_inner).push((
                     event.change.player_uuid,
                     dimension,
