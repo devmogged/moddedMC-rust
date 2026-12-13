@@ -5047,7 +5047,7 @@ unsafe fn actor_archive_publish(
 
 fn serialized_passengers(root: &Entity) -> Option<Vec<(Uuid, std::sync::Arc<dyn EntityBase>)>> {
     let children = |actor: &Entity| {
-        crate::lock(&actor.passengers())
+        crate::lock(actor.passengers())
             .iter()
             .filter(|rider| rider.get_player().is_none() && !rider.get_entity().is_removed())
             .cloned()
@@ -5231,7 +5231,7 @@ fn durable_actor_compare(
     };
 
     let (mut saved, prepared) = prepare_actor(
-        &actor.custom_data(),
+        actor.custom_data(),
         kind,
         player.map(|player| player.inventory().as_ref()),
         slots,

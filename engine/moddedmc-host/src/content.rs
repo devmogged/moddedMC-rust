@@ -5927,7 +5927,7 @@ impl CustomFishBuckets for FishBucketRegistry {
 
     fn save_state(&self, mob: &dyn EntityBase, item: &Item) -> Option<NbtCompound> {
         let data = self.data.get(&item.id)?;
-        lock(&mob.get_entity().custom_data())
+        lock(mob.get_entity().custom_data())
             .get_compound(&data.key)
             .cloned()
     }
@@ -5937,7 +5937,7 @@ impl CustomFishBuckets for FishBucketRegistry {
             return;
         };
         if Nbt::from(state.clone()).write_canonical().len() <= abi::MAX_ENTITY_DATA_BYTES {
-            lock(&mob.get_entity().custom_data()).put_compound(&data.key, state.clone());
+            lock(mob.get_entity().custom_data()).put_compound(&data.key, state.clone());
             // SAFETY: the mob reference and registered key are borrowed for this callback.
             unsafe {
                 (data.restore)(

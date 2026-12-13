@@ -3640,7 +3640,7 @@ pub unsafe extern "C" fn opaque_data(raw: abi::EntityRef, key: Str, out: abi::Si
     let (Some(base), Some(key)) = (unsafe { entity(raw) }, data_key(key)) else {
         return false;
     };
-    let saved = crate::lock(&base.get_entity().custom_data())
+    let saved = crate::lock(base.get_entity().custom_data())
         .get(key)
         .cloned();
     let Some(pumpkin_nbt::tag::NbtTag::ByteArray(bytes)) = saved else {
@@ -3674,7 +3674,7 @@ pub unsafe extern "C" fn set_opaque_data(raw: abi::EntityRef, key: Str, bytes: S
     };
     let base = base.get_entity();
     let _mutation = base.checkpoint_mutation();
-    let mut saved = crate::lock(&base.custom_data());
+    let mut saved = crate::lock(base.custom_data());
     if let Some(value) = value {
         saved.child_tags.insert(key.into(), value);
     } else {
