@@ -4,14 +4,14 @@ Minecraft Java 26.3 on a Rust server. A modded server requires the Fabric compan
 
 ## Start here
 
-- Follow [CONTRIBUTING.md](CONTRIBUTING.md) and the [execution playbook](docs/ENGINEERING-EXECUTION.md) for ownership, validation and delivery. Read [work-loop](.agents/skills/work-loop/SKILL.md) at session start, between jobs and before stopping.
+- Follow [CONTRIBUTING.md](CONTRIBUTING.md) and the [execution playbook](docs/ENGINEERING-EXECUTION.md) for ownership, validation and delivery.
 - Check GitHub issues and active branches before claiming [the next job](docs/BACKLOG.md#next). Noel-Alex owns Create and its add-ons. Sting-raider owns Saints Dragons. Respect existing claims.
 - Inspect the exact checkout first. Never clean, reset, stash or overwrite shared or dirty work. Isolate new work on fresh `origin/main`. Stop only processes you started, by the PID you recorded.
-- Use the [triage playbook](.github/triage/PLAYBOOK.md) for broken servers and [optimise](.agents/skills/optimise/SKILL.md) for performance, memory, network, storage, boot, capacity or any `perf` PR.
+- Use the [triage playbook](.github/triage/PLAYBOOK.md) for broken servers.
 
 ## Host, API and mods
 
-Read [Architecture](docs/ARCHITECTURE.md) and the [ABI reference](docs/MOD-ABI.md) before editing. For ports and the host or engine support they need, follow [port-mod](.agents/skills/port-mod/SKILL.md) and [Ports](docs/PORTS.md).
+Read [Architecture](docs/ARCHITECTURE.md) and the [ABI reference](docs/MOD-ABI.md) before editing. See [Ports](docs/PORTS.md) for mod, host and engine work.
 
 - Check the latest Modrinth or CurseForge release across all loaders and Minecraft versions. Use only that release’s behavior, data and permitted assets. Record its version in the crate description. Keep downloaded game files and restricted assets in ignored `cache/`.
 - Keep mechanics in drop-in `.mmc` mods independent of Pumpkin and the server build. Expose generic operations through named, versioned interfaces requested before worlds load.
