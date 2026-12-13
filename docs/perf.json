@@ -1630,6 +1630,28 @@
           3806.8
         ]
       ]
+    },
+    {
+      "id": "epic-knights-equipment-tags",
+      "title": "Equipment tags at startup",
+      "date": "2026-12-13",
+      "commit": "9b1f9aec8",
+      "setup": "Windows, 20 logical cores, pack profile, Epic Knights and Legendary Monsters, no players. Interleaved medians on warm worlds with the same mod packages. Server time comes from the startup log. Wall time starts at process launch. Memory and CPU were sampled over two idle seconds. The first five pairs shared an executable with other checks. Three more pairs used separate copies of the same binaries to control for resident executable pages. The first start for each path was excluded.",
+      "source": "https://github.com/devmogged/moddedMC-rust/pull/3374",
+      "columns": [
+        "Engine and executable",
+        "Server (ms)",
+        "Wall (ms)",
+        "RSS (MiB)",
+        "Private (MiB)",
+        "Idle CPU (%)"
+      ],
+      "rows": [
+        ["0a6f5d7ee, shared", 137, 169.2, 46.67, 21.91, 0.115],
+        ["87ca12337, shared", 127, 148, 65.89, 21.93, 0.155],
+        ["0a6f5d7ee, isolated", 109, 123.2, 46.47, 21.93, 0.115],
+        ["87ca12337, isolated", 122, 135, 47.07, 22.16, 0.115]
+      ]
     }
   ]
 }

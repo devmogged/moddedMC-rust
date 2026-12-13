@@ -39,3 +39,17 @@ python -B scripts/port_jar.py $env:EPIC_KNIGHTS_RELEASE_JAR --port mods/epic-kni
 ## Comparing the two clients
 
 The [Windows reference adapter](../../reference-client-testkit/neo-26.1/README.md) runs the pinned original on an isolated client and server. It can generate inventory assertions for all 461 items from the original client's live registry. Run those alongside the checked-in presentation, Creative, configuration and optional-metal scenarios. The adapter and the original mod stay out of the deployed pack.
+
+## Release parity checks
+
+The comparison uses the listed stable release `Vdzcp58k`. Several downloads share the version number 10.18, so the importer also checks the archive hash. The 26.3 beta builds are outside this comparison.
+
+| Release source | Rust implementation | What the checks cover |
+| --- | --- | --- |
+| `ModItems`, `ModCreativeTabs`, `ArmorTypes` | [Catalog](src/catalog.rs), [armor](src/armor_catalog.rs), [importer](prepare-resources.py) | Live registry IDs, visible Creative order, inventory models, localized tooltips and durability |
+| `CommonEvents`, `MedievalWeaponItem`, `MedievalShieldItem`, `LanceItem` | [Combat](src/combat.rs), [equipment](src/lib.rs) | Offhand penalties, laceration, mounted poses, incoming damage, wear and block sounds |
+| `MedievalCrossbowItem`, `PaviseBlock`, `PaviseBlockEntity` | [Ranged profiles](src/lib.rs), [placed shields](src/pavise.rs) | Loading and firing, placement, obstruction, retrieval, patterns and restart |
+| `HeraldryRecipe`, `ArmorDecorationRecipe`, `DecorationRemoveRecipe` | [Heraldry](src/heraldry.rs) | Survival crafting, renamed and damaged stacks, other mods' armor, multiplayer recovery and persistence |
+| `GeneralConfig`, `MobEquipmentHelper`, `ModLoot`, `ModMerchOffers` | [Settings](src/config.rs), [mob equipment](src/mob_equipment.rs), [loot](src/loot.rs), [trades](src/trades.rs) | Profile overrides, disabled mechanics, mob gear across restart, loot tables and merchant offers |
+
+The recipe sweep exercises one valid input combination per recipe. It does not enumerate every combination of dye colors, enchantments, third-party tags or server settings.
