@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -54,6 +55,18 @@ public final class DisplayMeshes {
             return (float) (value - Math.floor(value));
         }
     }
+
+    /** Move a tile-sized UV window inside a repeating sheet, synchronized to world time. */
+    record Sheet(float scale, Scroll scroll, double time) {
+        static Sheet read(CompoundTag tag, double time) {
+            float scale = tag.getFloatOr("scale", 1);
+            float u = tag.getFloatOr("u", 0);
+            float v = tag.getFloatOr("v", 0);
+            if (!(scale > 0 && scale <= 1 && Math.abs(u) <= 1 && Math.abs(v) <= 1)) return null;
+            return new Sheet(scale, new Scroll(u, v), time);
+        }
+    }
+
     enum Blend {
         CUTOUT, TRANSLUCENT, ADDITIVE;
 
@@ -189,7 +202,7 @@ public final class DisplayMeshes {
         return new Scroll(number(rates, 0, 1), number(rates, 1, 1));
     }
 
-    public static RigFrame extract(ItemDisplay display, int light, float delta) {
+    public static RigFrame extract(ItemDisplay display, int light, float delta, CompoundTag data) {
         var state = display.itemRenderState();
         if (state == null) return null;
         var id = state.itemStack().get(DataComponents.ITEM_MODEL);
@@ -198,11 +211,10 @@ public final class DisplayMeshes {
         if (layers == null) return null;
         // The server can offer a different mesh to the actual mounted viewer.
         // Other viewers (including the rider in third person) retain the normal model.
-        var data = state.itemStack().get(DataComponents.CUSTOM_DATA);
         var client = net.minecraft.client.Minecraft.getInstance();
         var vehicle = client.player == null ? null : client.player.getVehicle();
         if (data != null && vehicle != null && !vehicle.isRemoved() && client.options.getCameraType().isFirstPerson()) {
-            var mounted = data.copyTag().getCompound("moddedmc:mounted_mesh").orElse(null);
+            var mounted = data.getCompound("moddedmc:mounted_mesh").orElse(null);
             if (mounted != null && mounted.getIntOr("mount", -1) == vehicle.getId()) {
                 var alternative = Identifier.tryParse(mounted.getStringOr("model", ""));
                 var alternateLayers = alternative == null ? null : definitions.get(alternative);
@@ -212,16 +224,24 @@ public final class DisplayMeshes {
                 }
             }
         }
+        var sheet = data == null ? null : data.getCompound("moddedmc:display_sheet")
+                        .map(tag -> Sheet.read(tag, display.level().getGameTime() + (double) delta)).orElse(null);
         return new Frame(id, display.blockPosition(), display.getUUID(), layers, light,
-                display.tickCount + (double) delta, DisplayGlyphs.read(state.itemStack()));
+                display.tickCount + (double) delta, DisplayGlyphs.read(state.itemStack()), sheet);
     }
 
     /** The immutable data used by the actual custom-geometry submission. */
     public record Frame(Identifier model, BlockPos pos, UUID entity, List<Layer> layers,
-                        int light, double age, List<DisplayGlyphs.Glyph> glyphs) implements RigFrame {
+                        int light, double age, List<DisplayGlyphs.Glyph> glyphs, Sheet sheet) implements RigFrame {
         private int packedLight(Layer layer) { return layer.fullBright() ? 0xF000F0 : light; }
-        private float offsetU(Layer layer) { return layer.scroll() == null ? 0 : layer.scroll().offsetU(age); }
-        private float offsetV(Layer layer) { return layer.scroll() == null ? 0 : layer.scroll().offsetV(age); }
+        private float offsetU(Layer layer) {
+            if (sheet != null) return sheet.scale() * sheet.scroll().offsetU(sheet.time());
+            return layer.scroll() == null ? 0 : layer.scroll().offsetU(age);
+        }
+        private float offsetV(Layer layer) {
+            if (sheet != null) return sheet.scale() * sheet.scroll().offsetV(sheet.time());
+            return layer.scroll() == null ? 0 : layer.scroll().offsetV(age);
+        }
 
         /** Read-only diagnostic of the inputs to submit; called only by the test adapter. */
         public List<Map<String, Object>> submittedLayers() {
@@ -238,6 +258,7 @@ public final class DisplayMeshes {
                 var rotation = layer.rotation();
                 float u = offsetU(layer);
                 float v = offsetV(layer);
+                float scale = sheet == null ? 1 : sheet.scale();
                 if (rotation != null) {
                     pose.pushPose();
                     pose.translate(rotation.x(), rotation.y(), rotation.z());
@@ -249,7 +270,7 @@ public final class DisplayMeshes {
                             for (var quad : layer.quads()) {
                                 for (var vertex : quad.vertices()) {
                                     out.addVertex(matrix, vertex.x(), vertex.y(), vertex.z())
-                                            .setColor(255, 255, 255, 255).setUv(vertex.u() + u, vertex.v() + v)
+                                            .setColor(255, 255, 255, 255).setUv(vertex.u() * scale + u, vertex.v() * scale + v)
                                             .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight)
                                             .setNormal(matrix, quad.nx(), quad.ny(), quad.nz());
                                 }

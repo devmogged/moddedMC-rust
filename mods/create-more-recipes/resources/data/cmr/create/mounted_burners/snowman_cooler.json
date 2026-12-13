@@ -1,0 +1,8 @@
+{
+  "head": "cmr:moddedmc/parts/snowman_cooler/idle",
+  "variants": {
+    "snowman=freezing": "cmr:moddedmc/parts/snowman_cooler/super"
+  },
+  "goggles": "cmr:moddedmc/parts/snowman_cooler/goggles",
+  "train_hat": "cmr:moddedmc/parts/snowman_cooler/train_hat"
+}

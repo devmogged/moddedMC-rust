@@ -1655,6 +1655,8 @@ pub struct ContraptionDisplays {
     frame: Option<Frame>,
     shaped: Option<HashMap<usize, ShapedBlockDisplay>>,
     carriage_flywheel: Option<(u8, f32)>,
+    has_schedule: bool,
+    mounted_burners: Option<Vec<crate::mounted_burners::MountedBurner>>,
     belts: Option<Vec<(Chain, BeltInventory)>>,
     saw_blades: Option<Vec<(usize, saw::SawBlock, ModelDisplay)>>,
     brackets: Option<Vec<([i32; 3], crate::bracket::Attachment, ModelDisplay)>>,
@@ -1873,8 +1875,9 @@ impl ShapedBlockDisplay {
 }
 
 impl ContraptionDisplays {
-    pub(crate) fn set_carriage_flywheel_angle(&mut self, axis: u8, angle: f32) {
+    pub(crate) fn set_carriage(&mut self, axis: u8, angle: f32, scheduled: bool) {
         self.carriage_flywheel = Some((axis, angle));
+        self.has_schedule = scheduled;
     }
 
     pub(crate) fn has_doors(&mut self, blocks: &Blocks) -> bool {
@@ -2134,6 +2137,11 @@ impl ContraptionDisplays {
         self.clickable.clear();
         self.frame = None;
         self.windmill_timing = None;
+        if let Some(burners) = self.mounted_burners.take() {
+            for mut burner in burners {
+                burner.clear(world);
+            }
+        }
         if let Some(rotors) = self.addon_rotors.take() {
             for mut rotor in rotors.into_values() {
                 rotor.clear(world);
@@ -2253,6 +2261,7 @@ impl ContraptionDisplays {
                 && self.clickable.is_empty()
                 && self.shaped.as_ref().is_none_or(HashMap::is_empty)
                 && self.addon_rotors.as_ref().is_none_or(HashMap::is_empty)
+                && self.mounted_burners.as_ref().is_none_or(Vec::is_empty)
                 && self.belts.as_ref().is_none_or(Vec::is_empty);
             let radius = can_interpolate.then(|| {
                 let u = (axis + 1) % 3;
@@ -2297,7 +2306,7 @@ impl ContraptionDisplays {
         transform: StructureTransform,
         translation: [f32; 3],
     ) {
-        self.show_addon_rotors(world, blocks, transform, translation);
+        self.show_mounted_parts(world, blocks, transform, translation);
         if self
             .door_panels
             .as_ref()
@@ -2307,13 +2316,23 @@ impl ContraptionDisplays {
         }
     }
 
-    fn show_addon_rotors(
+    fn show_mounted_parts(
         &mut self,
         world: World<'_>,
         blocks: &Blocks,
         transform: StructureTransform,
         translation: [f32; 3],
     ) {
+        let burners = self
+            .mounted_burners
+            .get_or_insert_with(|| crate::mounted_burners::collect(blocks));
+        let axis = self
+            .carriage_flywheel
+            .filter(|_| self.has_schedule)
+            .map(|(axis, _)| axis);
+        for burner in burners {
+            burner.show(world, transform, translation, axis);
+        }
         let rotors = self
             .addon_rotors
             .get_or_insert_with(|| crate::addon_contraption::MountedRotor::collect(blocks));
@@ -2390,7 +2409,7 @@ impl ContraptionDisplays {
         let Some(displays) = BLOCK_DISPLAYS.get() else {
             return;
         };
-        self.show_addon_rotors(world, blocks, transform, translation);
+        self.show_mounted_parts(world, blocks, transform, translation);
         let shaped = self.shaped.get_or_insert_with(|| {
             blocks
                 .block_list
