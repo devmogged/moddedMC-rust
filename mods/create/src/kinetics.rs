@@ -1096,11 +1096,11 @@ impl Kinetics {
     }
 
     /// Changed block entities awaiting a successful save.
-    pub fn dirty_snapshots(&self) -> Vec<(Pos, Be)> {
+    pub fn dirty_positions(&self) -> Vec<Pos> {
         self.bes
             .iter()
             .filter(|(_, be)| be.dirty)
-            .map(|(&pos, be)| (pos, be.clone()))
+            .map(|(&pos, _)| pos)
             .collect()
     }
 
