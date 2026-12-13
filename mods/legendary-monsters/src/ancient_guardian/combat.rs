@@ -394,7 +394,9 @@ fn area_attack(
         min,
         max,
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |victim| {
             let (Some(view), Some(body)) = (victim.view(), victim.body()) else {

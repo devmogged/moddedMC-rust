@@ -711,7 +711,9 @@ fn front_targets(
         min,
         max,
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     )
 }
 
@@ -805,7 +807,9 @@ fn repel_wave(world: World<'_>, mob: Entity<'_>, own: EntityView, radius: f64) {
             min,
             max,
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         ) {
             entities.with_entity(world, id, |actor| {
                 let Some(view) = actor.view() else { return };

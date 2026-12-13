@@ -1857,7 +1857,9 @@ pub fn command(tag: u64, command: Command<'_>) -> i32 {
                 max,
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING
+                    | moddedmc_api::abi::ENTITY_IS_PLAYER,
             ) {
                 if let Some(record) = entities.with_entity(world, id, |entity| {
                     (mobs.kind(entity) == Some(kind)).then(|| {

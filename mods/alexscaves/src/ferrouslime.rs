@@ -603,7 +603,7 @@ fn form(
                 body.min.map(|p| p - 30.0),
                 body.max.map(|p| p + 30.0),
                 mob.id(),
-                0,
+                moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
             )
             .into_iter()
             .filter_map(|id| {

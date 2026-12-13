@@ -317,7 +317,8 @@ pub fn tick_tornado(event: Event<'_>, data: &[u8]) -> bool {
                 max,
                 owner,
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING,
             ) {
                 entities.with_entity(world, id, |victim| {
                     let Some(view) = victim.view() else { return };

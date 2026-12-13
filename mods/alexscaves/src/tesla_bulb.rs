@@ -319,7 +319,8 @@ fn shock(world: World<'_>, center: [f64; 3], offset: [i32; 3], radius: i32) {
     };
     let low = std::array::from_fn(|i| center[i] + f64::from(offset[i] - radius));
     let high = std::array::from_fn(|i| center[i] + f64::from(offset[i] + radius));
-    for id in entities.entities_matching(world, low, high, -1, 0) {
+    for id in entities.entities_matching(world, low, high, -1, moddedmc_api::abi::ENTITY_NON_LIVING)
+    {
         entities.with_entity(world, id, |entity| {
             if entity
                 .view()

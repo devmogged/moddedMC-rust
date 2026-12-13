@@ -357,7 +357,9 @@ fn tick_shockwave(event: &Event<'_>, fire: Fire) {
             min,
             max,
             owner,
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         ) {
             entities.with_entity(world, id, |victim| {
                 if living(victim)
@@ -442,7 +444,9 @@ fn tick_ground_attack(event: &Event<'_>, fire: Fire) {
         min,
         max,
         actor.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         if owner == Some(id) {
             continue;
@@ -532,7 +536,9 @@ fn breathe(world: World<'_>, source: Entity<'_>, view: EntityView, age: u8) {
         min,
         max,
         source.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |victim| {
             let Some(body) = victim.body() else { return };

@@ -236,7 +236,8 @@ fn select_target(world: World<'_>, mob: Entity<'_>) {
                 from.map(|n| n + FOLLOW),
                 mob.id(),
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING,
             )
             .into_iter()
             .filter_map(|id| {
@@ -317,7 +318,9 @@ fn slam(world: World<'_>, mob: Entity<'_>, primary: i32) {
             low,
             high,
             mob.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING,
         )
         .into_iter()
         .filter(|id| valid_splash(world, *id, primary, origin))
@@ -337,7 +340,9 @@ fn slam(world: World<'_>, mob: Entity<'_>, primary: i32) {
         low,
         high,
         mob.id(),
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING,
     );
     nearby.sort_unstable();
     nearby.dedup();
