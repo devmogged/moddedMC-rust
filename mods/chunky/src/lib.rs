@@ -612,7 +612,10 @@ fn launch(
         {
             let mut tasks = lock(&TASKS);
             tasks.running.remove(&worker.world);
-            HAS_RUNNING.store(!tasks.running.is_empty(), Ordering::Release);
+            HAS_RUNNING.store(
+                !tasks.running.is_empty(),
+                std::sync::atomic::Ordering::Release,
+            );
         }
         DRAINED.notify_all();
     }) {
@@ -620,7 +623,7 @@ fn launch(
         return false;
     }
     tasks.running.insert(world.to_owned(), task);
-    HAS_RUNNING.store(true, Ordering::Release);
+    HAS_RUNNING.store(true, std::sync::atomic::Ordering::Release);
     true
 }
 
@@ -1315,7 +1318,10 @@ static BOSS_BARS: OnceLock<(content::Content, Effects, Entities)> = OnceLock::ne
 static HAS_RUNNING: AtomicBool = AtomicBool::new(false);
 
 fn show_progress(world: content::World<'_>, tick: u64, _: &[content::ContentEvent]) {
-    if !tick.is_multiple_of(20) || !HAS_RUNNING.load(Ordering::Acquire) || config::get().silent {
+    if !tick.is_multiple_of(20)
+        || !HAS_RUNNING.load(std::sync::atomic::Ordering::Acquire)
+        || config::get().silent
+    {
         return;
     }
     let Some(&(_, effects, entities)) = BOSS_BARS.get() else {
