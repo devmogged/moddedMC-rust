@@ -4,7 +4,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{Block, Content, ShapeBox, State, World},
-    entities::{ENTITY_ALIVE, ENTITY_ITEM},
+    entities::{ENTITY_ALIVE, ENTITY_IS_PLAYER, ENTITY_ITEM},
     interaction::{BlockUseResult, UseBlock},
     items::Item,
 };
@@ -349,7 +349,7 @@ fn take_landed_items(
     let min = [x - 0.5, y - 0.125, z - 0.5];
     let max = [x + 0.5, y + 0.55, z + 0.5];
     let mut changed = false;
-    for id in entities.entities_in(world, min, max, 0) {
+    for id in entities.entities_matching(world, min, max, 0, ENTITY_IS_PLAYER) {
         changed |= entities
             .with_entity(world, id, |entity| {
                 let Some(view) = entity.view() else {

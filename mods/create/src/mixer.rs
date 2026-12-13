@@ -217,9 +217,7 @@ pub fn tick(world: World<'_>, time: u64, states: &StateIds, kinetics: &mut Kinet
         let speed = rpm.abs();
         let mixer = be.mixer.get_or_insert_with(Default::default);
         if mixer.data.recipe.is_some() || (speed >= MINIMUM_RPM && time.is_multiple_of(5)) {
-            let before = mixer.data.clone();
-            mixer.data.advance(world, pos, states, speed, &book);
-            be.dirty |= mixer.data != before;
+            be.dirty |= mixer.data.advance(world, pos, states, speed, &book);
         }
         mixer.show(world, pos, rpm);
     }
@@ -233,12 +231,15 @@ impl MixerData {
         states: &StateIds,
         speed: f32,
         book: &RecipeBook,
-    ) {
+    ) -> bool {
         let basin_pos = offset(pos, [0, -2, 0]);
         let mut state = [content::UNLOADED_STATE];
         if !world.read(&[basin_pos], &mut state) || !basin::is_basin(states, state[0]) {
-            *self = Self::default();
-            return;
+            let changed = self.recipe.is_some() || self.ticks != 0 || self.processing_ticks != 0;
+            if changed {
+                *self = Self::default();
+            }
+            return changed;
         }
         let Some(recipe) = self.recipe.as_deref() else {
             let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
@@ -246,25 +247,28 @@ impl MixerData {
                 .and_then(|basin| book.matching_basin(BasinProcess::Mixing, &basin, heat))
             {
                 self.recipe = Some(recipe.to_owned());
+                return true;
             }
-            return;
+            return false;
         };
         if self.ticks >= STROKE_END {
             *self = Self::default();
-            return;
+            return true;
         }
         if speed < MINIMUM_RPM && self.ticks <= PROCESSING_STROKE {
-            self.ticks = (STROKE_END - self.ticks).max(PROCESSING_STROKE + 1);
+            let next = (STROKE_END - self.ticks).max(PROCESSING_STROKE + 1);
+            let changed = self.ticks != next || self.processing_ticks != 0;
+            self.ticks = next;
             self.processing_ticks = 0;
-            return;
+            return changed;
         }
         if self.ticks != PROCESSING_STROKE {
             self.ticks += 1;
-            return;
+            return true;
         }
         let Some(duration) = book.basin_duration(recipe) else {
             self.ticks += 1;
-            return;
+            return true;
         };
         if self.processing_ticks == 0 {
             let speed_factor = if duration > 0 {
@@ -277,11 +281,11 @@ impl MixerData {
                 .ilog2()
                 .saturating_mul((15.0 * speed_factor).ceil() as u32)
                 .saturating_add(1);
-            return;
+            return true;
         }
         self.processing_ticks -= 1;
         if self.processing_ticks != 0 {
-            return;
+            return true;
         }
         self.ticks += 1;
         let heat = crate::basin_heat::at(world, offset(basin_pos, [0, -1, 0]));
@@ -292,5 +296,6 @@ impl MixerData {
         {
             self.ticks = PROCESSING_STROKE;
         }
+        true
     }
 }

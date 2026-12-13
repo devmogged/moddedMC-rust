@@ -651,6 +651,9 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, links: &mut HashMap<Pos,
     for entry in expired {
         update_network(world, links, entry.position, &entry.key);
     }
+    if links.is_empty() {
+        return;
+    }
     let positions: Vec<Pos> = links.keys().copied().collect();
     for pos in positions {
         let Some(&state) = states.links.get(&read(world, pos)) else {
