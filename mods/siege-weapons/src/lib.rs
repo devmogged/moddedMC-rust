@@ -91,6 +91,7 @@ const RANGE_DOWN: &str = "siegeweapons:range_down";
 static VISUALS: OnceLock<Mutex<BTreeMap<[u8; 16], VisualSet>>> = OnceLock::new();
 type PendingBoltDrops = BTreeMap<String, BTreeSet<[u8; 16]>>;
 static BOLT_DROPS: Mutex<PendingBoltDrops> = Mutex::new(BTreeMap::new());
+static HAS_BOLT_DROPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 struct Apis {
@@ -661,21 +662,28 @@ fn tick_content(world: World<'_>, tick: u64, events: &[content::ContentEvent]) {
 fn queue_bolt_drop(world: World<'_>, uuid: [u8; 16]) {
     if let (Some(dimension), Ok(mut queued)) = (world.dimension_id(), BOLT_DROPS.lock()) {
         queued.entry(dimension.into()).or_default().insert(uuid);
+        HAS_BOLT_DROPS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
 fn drop_pending_bolts(world: World<'_>) {
+    if !HAS_BOLT_DROPS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let queued = {
         let Ok(mut all) = BOLT_DROPS.lock() else {
             return;
         };
         if all.is_empty() {
+            HAS_BOLT_DROPS.store(false, std::sync::atomic::Ordering::Relaxed);
             return;
         }
         let Some(dimension) = world.dimension_id() else {
             return;
         };
-        all.remove(dimension)
+        let removed = all.remove(dimension);
+        HAS_BOLT_DROPS.store(!all.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        removed
     };
     let Some(runtime) = RUNTIME.get() else {
         return;
