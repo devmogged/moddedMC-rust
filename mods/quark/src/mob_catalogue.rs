@@ -1,5 +1,6 @@
 //! Released mob identities, spawn pools, and loot tables.
 mod crab;
+mod forgotten;
 mod shared;
 mod stoneling;
 mod toretoise;
@@ -154,8 +155,12 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     if module_enabled("stonelings.json")
         || module_enabled("toretoises.json")
         || module_enabled("crabs.json")
+        || module_enabled("forgotten.json")
     {
         shared::require()?;
+    }
+    if module_enabled("forgotten.json") {
+        forgotten::require()?;
     }
     if module_enabled("crabs.json") {
         crab::require()?;
@@ -234,6 +239,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         if id != SHIBA {
             mobs.on_death(reg, &id, select_loot)?;
         }
+        if id == forgotten::ID {
+            forgotten::register(reg, &crate::world_generation::read(species.config))?;
+            continue;
+        }
         if id == crab::ID {
             crab::register(reg, &crate::world_generation::read(species.config))?;
             continue;
@@ -270,6 +279,7 @@ pub(crate) fn clean_up(world: World<'_>, tick: u64) {
     stoneling::clean_up(world, tick);
     if tick.is_multiple_of(20) {
         crab::clean_up(world);
+        forgotten::clean_up(world);
     }
 }
 
@@ -277,6 +287,9 @@ fn select_loot(world: World<'_>, entity: Entity<'_>) {
     let Some(kind) = mobs::require().ok().and_then(|api| api.kind(entity)) else {
         return;
     };
+    if kind == forgotten::ID {
+        forgotten::remove(world, entity.id());
+    }
     if kind == crab::ID {
         crab::forget(entity.id());
     }

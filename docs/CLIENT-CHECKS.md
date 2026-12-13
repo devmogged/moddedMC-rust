@@ -2000,6 +2000,12 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 - **[auto]** The [Java 26.3 client scenario](../tests/client/quark-toretoise.txt) passed all 38 steps with Quark 4.1-490 client assets. A survival Silk Touch attack dropped deepslate redstone ore and played the harvest sound. The client measured a 2-wide shell shrinking from 1.4 to 1 block high and keeping that height after restart. The custom renderer loaded without render errors.
 - **[manual]** Lure a wild Oretoise with glow berries, harvest its shell and feed it until ore returns. Check the overlay follows the body as it walks, turns and stomps. Compare the five ore textures, leg timing, particles and sound mix against 4.1-490.
 
+## Quark Forgotten (issue #2092)
+
+- **[auto]** The [Java 26.3 scenario](../tests/client/quark-forgotten.txt) passed all 33 steps. It checked the 0.7 by 2.4 hitbox, clothing, emissive eyes, hat, bow and sword displays, then switched to the sword with a blinded survival target and back to the bow after losing the target.
+- **[auto]** The [server scenario](../tests/scenarios/quark-forgotten.txt) forced replacement below the height threshold, left a skeleton at Y=0 unchanged and checked a real hit from a blinding arrow. It verified both enchanted weapons, the hat's +1 luck and +2 reach bonuses, equipment and displays after restart, player kill drops and display cleanup.
+- **[manual]** Compare a moving Forgotten against Quark 4.1-490 from the side. Record an arrow hit, the weapon changing hands and the sheathed item moving with the torso. Compare the rune glint and the dropped hat on a player. The worn player model still uses the leather carrier.
+
 ## Quark Stoneling (issue #2092)
 
 - **[auto]** The [Java 26.3 survival scenario](../tests/client/quark-stoneling.txt) passed all 55 steps with player saves enabled. The player targeted the wild mob, consumed one Glow Shroom to tame it, heard the purr, changed its skin to granite and handed over five gold blocks. One display held all five both before and after restart. The [server scenario](../tests/scenarios/quark-stoneling.txt) also checked named stack exchanges, death drops and Heart of Diamond construction. The [wild encounter](../tests/scenarios/quark-stoneling-wary.txt) checked attraction, sneaking and escape.

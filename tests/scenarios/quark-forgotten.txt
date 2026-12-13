@@ -1,0 +1,65 @@
+# Force the replacement chance to check the Y boundary without a random retry loop.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-forgotten.json quark/forgotten.json
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 40 ^Test passed && execute if loaded 132 -5 132
+cmd fill 128 -7 128 143 -7 143 minecraft:deepslate
+cmd fill 128 -6 128 143 3 143 minecraft:air
+cmd fill 128 4 128 143 4 143 minecraft:deepslate
+cmd setblock 129 -1 129 minecraft:deepslate
+cmd summon minecraft:skeleton 129.5 0 129.5 {NoAI:1b,Tags:["control"]}
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:skeleton,tag=control] unless entity @e[type=minecraft:skeleton,nbt={data:{moddedmc:{mob:"quark:forgotten"}}}]
+cmd kill @e[tag=control]
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 135.5 -6 130.5 0 0
+cmd summon minecraft:skeleton 135.5 -6 137.5
+await-cmd 8 following entity data: "minecraft:bow"$ && data get entity @e[type=minecraft:skeleton,nbt={data:{moddedmc:{mob:"quark:forgotten"}}},limit=1] equipment.mainhand.id
+cmd data merge entity @e[type=minecraft:skeleton,nbt={data:{moddedmc:{mob:"quark:forgotten"}}},limit=1] {Tags:["forgotten"],PersistenceRequired:1b}
+await-cmd 6 following entity data: "quark:forgotten_hat"$ && data get entity @e[tag=forgotten,limit=1] equipment.head.id
+await-cmd 5 following entity data: 60f$ && data get entity @e[tag=forgotten,limit=1] Health
+await-cmd 5 following entity data: 0b$ && data get entity @e[tag=forgotten,limit=1] CanPickUpLoot
+await-cmd 5 following entity data: .*minecraft:enchantments && data get entity @e[tag=forgotten,limit=1] equipment.mainhand
+await-cmd 5 following entity data: .*duration: 100, id: "minecraft:blindness" && data get entity @e[tag=forgotten,limit=1] equipment.offhand
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:skeleton]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:iron_sword"}}]
+cmd effect give tester minecraft:resistance 180 3 true
+cmd effect give tester minecraft:regeneration 180 4 true
+cmd gamemode survival tester
+await-cmd 25 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:blindness"}]}]
+await-cmd 5 following entity data: "minecraft:iron_sword"$ && data get entity @e[tag=forgotten,limit=1] equipment.mainhand.id
+await-cmd 5 following entity data: .*minecraft:enchantments && data get entity @e[tag=forgotten,limit=1] equipment.mainhand
+cmd gamemode creative tester
+await-cmd 8 following entity data: "minecraft:bow"$ && data get entity @e[tag=forgotten,limit=1] equipment.mainhand.id
+cmd gamemode survival tester
+cmd item replace entity tester armor.head with quark:forgotten_hat
+await-cmd 5 attribute Luck for entity tester is 1$ && attribute tester minecraft:luck get
+await-cmd 5 attribute Block Interaction Range for entity tester is 6\.5$ && attribute tester minecraft:block_interaction_range get
+await-cmd 5 attribute Entity Interaction Range for entity tester is 5$ && attribute tester minecraft:entity_interaction_range get
+cmd item replace entity tester armor.head with minecraft:air
+await-cmd 5 attribute Block Interaction Range for entity tester is 4\.5$ && attribute tester minecraft:block_interaction_range get
+cmd gamemode creative tester
+bot quit
+stop
+start
+await-cmd 15 following entity data: "quark:forgotten_hat"$ && data get entity @e[tag=forgotten,limit=1] equipment.head.id
+await-cmd 8 following entity data: "minecraft:bow"$ && data get entity @e[tag=forgotten,limit=1] equipment.mainhand.id
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:iron_sword"}}]
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 135.5 -6 129.5
+cmd kill @e[type=minecraft:item]
+cmd damage @e[tag=forgotten,limit=1] 1000 minecraft:player_attack by tester
+await-cmd 10 ^Test passed && execute unless entity @e[tag=forgotten]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:forgotten_hat"}}]
+await-cmd 6 following entity data: [4-8]$ && data get entity @e[type=minecraft:item,limit=1,nbt={Item:{id:"minecraft:arrow"}}] Item.count
+await-cmd 6 following entity data: [23]$ && data get entity @e[type=minecraft:item,limit=1,nbt={Item:{id:"minecraft:bone"}}] Item.count
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:item_display] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_sword"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bow"}}]
+bot quit
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop

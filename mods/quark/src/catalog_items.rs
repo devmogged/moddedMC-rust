@@ -281,21 +281,39 @@ fn tools_and_boats(
         }
     }
     if module_enabled("forgotten.json") {
+        let bonus = |attribute: &str, amount: f64| {
+            fastnbt::nbt!({
+                "id": format!("quark:forgotten_hat_{attribute}"),
+                "type": format!("minecraft:{attribute}"),
+                "operation": "add_value",
+                "slot": "head",
+                "amount": amount
+            })
+        };
         let stack = fastnbt::to_bytes(&fastnbt::nbt!({
             "id": "minecraft:leather_helmet",
-            "components": {"minecraft:max_damage": 1i32, "minecraft:rarity": "uncommon"}
+            "components": {
+                "minecraft:max_damage": 1i32, "minecraft:rarity": "uncommon",
+                "minecraft:unbreakable": {}, "!minecraft:enchantable": {},
+                "minecraft:attribute_modifiers": [
+                    bonus("luck", 1.0), bonus("entity_interaction_range", 2.0),
+                    bonus("block_interaction_range", 2.0)
+                ]
+            }
         }))
         .map_err(|_| RegistrationError::InvalidDefinition)?;
-        defaults.add_item(
-            reg,
-            &Item {
-                id: "quark:forgotten_hat",
-                display_name: "Forgotten Hat",
-                carrier: "minecraft:leather_helmet",
-                model: "quark:item/forgotten_hat",
-            },
-            &stack,
-        )?;
+        items::require_defaults_with_removals()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add_item(
+                reg,
+                &Item {
+                    id: "quark:forgotten_hat",
+                    display_name: "Forgotten Hat",
+                    carrier: "minecraft:leather_helmet",
+                    model: "quark:item/forgotten_hat",
+                },
+                &stack,
+            )?;
     } else {
         resources.disable_pack_item(reg, "quark:forgotten_hat")?;
     }

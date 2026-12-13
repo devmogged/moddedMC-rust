@@ -14,7 +14,7 @@ use moddedmc_api::{
 };
 use serde_json::Value;
 
-use super::{crab, stoneling, toretoise};
+use super::{crab, forgotten, stoneling, toretoise};
 use crate::{
     CONTENT,
     world_generation::{self, Biomes},
@@ -113,8 +113,12 @@ pub(super) fn register(reg: &mut Registry<'_>, kind: &str) -> Result<(), Registr
     interaction::require()
         .map_err(|_| missing)?
         .on_use_mob(reg, kind, interact)?;
+    register_tick(reg, kind)
+}
+
+pub(super) fn register_tick(reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
     mobs::require_lifecycle()
-        .map_err(|_| missing)?
+        .map_err(|_| RegistrationError::InvalidDefinition)?
         .configure(reg, kind, 0, Some(tick), None)
 }
 
@@ -124,6 +128,7 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     match host.mobs.kind(mob) {
         Some(crab::ID) => crab::tick(host, world, mob),
+        Some(forgotten::ID) => forgotten::tick(host, world, mob),
         Some(stoneling::ID) => stoneling::tick(host, world, mob),
         Some(toretoise::ID) => toretoise::tick(host, world, mob),
         _ => {}

@@ -1,0 +1,39 @@
+# ForgottenRenderer, ForgottenClothingLayer, ForgottenEyesLayer and ForgottenHatModel.
+seed 3327
+area -8 145 -8 8 158 8
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks
+cmd summon minecraft:skeleton 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3327],Rotation:[180f,0f],data:{moddedmc:{mob:"quark:forgotten"}}}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cff","expected":{"custom":true,"renderer":"quark:forgotten","texture":"quark:textures/entity/forgotten/main.png","visible":true,"pose":"bow","model_pass.base.part_count":6,"model_pass.eyes.mode":"EMISSIVE","model_pass.eyes.parts":["head"],"model_pass.clothing.part_count":6,"model_pass.hat.parts":["hat"],"model_pass.hat.correct_type":true}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000cff","expected":{"pickable":true},"ranges":{"width":[0.699,0.701],"height":[2.399,2.401]}}
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:bow"}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:iron_sword"}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"forgotten-bow","hide_hud":true}
+cmd gamemode survival TestClient
+cmd effect give TestClient minecraft:resistance 60 4 true
+cmd effect give TestClient minecraft:blindness 8 0 true
+cmd data merge entity 00000000-0000-0000-0000-000000000cff {NoAI:0b}
+client-step 22 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cff","expected":{"pose":"sword"}}
+cmd data get entity 00000000-0000-0000-0000-000000000cff equipment.mainhand.id
+expect following entity data: "minecraft:iron_sword"$
+cmd gamemode creative TestClient
+cmd effect clear TestClient minecraft:blindness
+client-step 25 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cff","expected":{"pose":"bow"}}
+cmd data get entity 00000000-0000-0000-0000-000000000cff equipment.mainhand.id
+expect following entity data: "minecraft:bow"$
+client assert_no_render_errors
+stop

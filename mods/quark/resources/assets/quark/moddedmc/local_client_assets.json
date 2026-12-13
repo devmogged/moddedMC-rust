@@ -73,7 +73,10 @@
     "item.quark.crab_spawn_egg",
     "quark.subtitles.crab_die",
     "quark.subtitles.crab_hurt",
-    "quark.subtitles.crab_scuttle"
+    "quark.subtitles.crab_scuttle",
+    "item.quark.forgotten_hat",
+    "entity.quark.forgotten",
+    "item.quark.forgotten_spawn_egg"
   ],
   "texture_aliases": {
     "textures/block/moddedmc/signs/standing/ancient.png": "textures/entity/signs/ancient.png",
@@ -103,6 +106,10 @@
     "textures/entity/crab/red.png": "textures/model/entity/crab/red.png",
     "textures/entity/crab/blue.png": "textures/model/entity/crab/blue.png",
     "textures/entity/crab/green.png": "textures/model/entity/crab/green.png",
-    "textures/entity/crab/mold_layer.png": "textures/model/entity/crab/mold_layer.png"
+    "textures/entity/crab/mold_layer.png": "textures/model/entity/crab/mold_layer.png",
+    "textures/entity/forgotten/hat.png": "textures/misc/forgotten_hat_worn.png",
+    "textures/entity/forgotten/main.png": "textures/model/entity/forgotten/main.png",
+    "textures/entity/forgotten/overlay.png": "textures/model/entity/forgotten/overlay.png",
+    "textures/entity/forgotten/eye.png": "textures/model/entity/forgotten/eye.png"
   }
 }
