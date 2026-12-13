@@ -42,10 +42,13 @@ const UPGRADE_ITEMS: [&str; 3] = [
 ];
 static YARDS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_YARDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static REMOVALS_KEY: OnceLock<Key> = OnceLock::new();
 // The save-global archive is shared by the removal callback and yard ticks.
 static UNCOMMITTED_REMOVALS: LazyLock<Mutex<HashSet<RemovedTarget>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
+static HAS_UNCOMMITTED_REMOVALS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Debug, Serialize, Deserialize)]
 struct BuildJob {
@@ -697,6 +700,9 @@ pub(crate) fn target_removed(world: World<'_>, ship: Entity<'_>, target: [u8; 16
                 .then_some(())
         },
     );
+    if !uncommitted.is_empty() {
+        HAS_UNCOMMITTED_REMOVALS.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     if recorded.is_none() {
         moddedmc_api::warn("Small Ships will retry saving a dockyard target removal");
     }
@@ -1244,6 +1250,7 @@ fn start_service(
             .entry(dimension.into())
             .or_default()
             .insert(yard);
+        HAS_YARDS.store(true, std::sync::atomic::Ordering::Relaxed);
         Some(())
     })?
 }
@@ -1569,6 +1576,7 @@ fn start_build(
                 .entry(dimension.into())
                 .or_default()
                 .insert(yard);
+            HAS_YARDS.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         Some(())
     } else {
@@ -1681,12 +1689,19 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(dimension) = world.dimension_id() else {
         return;
     };
-    {
+    if HAS_UNCOMMITTED_REMOVALS.load(std::sync::atomic::Ordering::Relaxed) {
         let mut uncommitted = UNCOMMITTED_REMOVALS.lock().unwrap();
         let _ = persist_removals(world, &mut uncommitted);
+        HAS_UNCOMMITTED_REMOVALS.store(
+            !uncommitted.is_empty(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
     }
     if time.is_multiple_of(5) {
         let _ = publish_pending_drops(world, dimension);
+    }
+    if events.is_empty() && !HAS_YARDS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
     }
     let yards = {
         let mut all = YARDS.lock().unwrap();
@@ -1705,8 +1720,13 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
         }
         if sites.is_empty() {
+            HAS_YARDS.store(
+                all.values().any(|s| !s.is_empty()),
+                std::sync::atomic::Ordering::Relaxed,
+            );
             return;
         }
+        HAS_YARDS.store(true, std::sync::atomic::Ordering::Relaxed);
         sites.iter().copied().collect::<Vec<_>>()
     };
     for yard in yards {
