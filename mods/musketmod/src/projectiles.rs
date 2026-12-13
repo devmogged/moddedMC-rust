@@ -42,6 +42,7 @@ struct Host {
 
 static HOST: OnceLock<Host> = OnceLock::new();
 static ACTIVE: Mutex<Vec<Bullet>> = Mutex::new(Vec::new());
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static SEED: AtomicU64 = AtomicU64::new(0);
 
 struct Bullet {
@@ -126,6 +127,7 @@ impl ResumeProjectile for ResumeBullet {
                 owner: -1,
                 state,
             });
+        HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -691,17 +693,28 @@ fn block_impact_cue(
 }
 
 fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+    if !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(host), Some(dimension)) = (HOST.get(), world.dimension_id()) else {
         return;
     };
     let mut local = {
         let mut active = ACTIVE.lock().unwrap_or_else(|err| err.into_inner());
+        if active.is_empty() {
+            HAS_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+            return;
+        }
         let (local, other): (Vec<_>, Vec<_>) = std::mem::take(&mut *active)
             .into_iter()
             .partition(|b| b.dimension == dimension);
         *active = other;
+        HAS_ACTIVE.store(!active.is_empty(), std::sync::atomic::Ordering::Relaxed);
         local
     };
+    if local.is_empty() {
+        return;
+    }
     let mut pellets = Vec::new();
     local.sort_by_key(|bullet| bullet.id);
     local.retain_mut(|b| {
@@ -724,10 +737,13 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             .unwrap_or(false)
     });
     apply_pellets(host, world, &pellets);
-    ACTIVE
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .extend(local);
+    if !local.is_empty() {
+        ACTIVE
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .extend(local);
+        HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 fn apply_pellets(host: &Host, world: World<'_>, hits: &[PelletHit]) {

@@ -27,6 +27,7 @@ const KINDS: [(RecipeKind, &str); 5] = [
 
 static SCAN: AtomicBool = AtomicBool::new(false);
 static HOST: OnceLock<(Content, Entities)> = OnceLock::new();
+static HAS_COMPLETED: AtomicBool = AtomicBool::new(false);
 static COMPLETED: Mutex<std::collections::VecDeque<Completion>> =
     Mutex::new(std::collections::VecDeque::new());
 
@@ -71,6 +72,9 @@ pub(super) fn recipient(player: &Player<'_>) -> Option<Recipient> {
 }
 
 fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+    if !HAS_COMPLETED.load(Ordering::Relaxed) {
+        return;
+    }
     let Some((_, entities)) = HOST.get() else {
         return;
     };
@@ -94,6 +98,7 @@ fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             })
             .unwrap_or(false)
     });
+    HAS_COMPLETED.store(!completed.is_empty(), Ordering::Relaxed);
 }
 
 pub(super) fn start(crafting: Crafting, recipient: Option<Recipient>) -> io::Result<()> {
@@ -126,6 +131,7 @@ pub(super) fn start(crafting: Crafting, recipient: Option<Recipient>) -> io::Res
                 completed.pop_front();
             }
             completed.push_back(Completion { recipient, message, expires: Instant::now() + Duration::from_secs(60) });
+            HAS_COMPLETED.store(true, Ordering::Relaxed);
         }
     })?;
     Ok(())

@@ -337,6 +337,7 @@ struct WorldDoors {
 
 type Index = HashMap<usize, WorldDoors>;
 static LOADED: OnceLock<Mutex<Index>> = OnceLock::new();
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn near_cell(pos: Pos, min: [f64; 3], max: [f64; 3]) -> bool {
     [pos.x, pos.y, pos.z]
@@ -349,12 +350,16 @@ fn near_cell(pos: Pos, min: [f64; 3], max: [f64; 3]) -> bool {
 }
 
 pub fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let index = LOADED.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut doors = index
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-        .unwrap_or_default();
+    let mut doors = {
+        let mut map = index.lock().unwrap_or_else(|e| e.into_inner());
+        let doors = map.remove(&world.id()).unwrap_or_default();
+        HAS_LOADED.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        doors
+    };
     for event in events {
         if event.reason != UNLOADED
             && let Some(door) = decoded(event.state)
@@ -415,5 +420,6 @@ pub fn tick(world: World<'_>, _: u64, events: &[ContentEvent]) {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(world.id(), doors);
+        HAS_LOADED.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
