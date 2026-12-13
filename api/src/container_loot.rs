@@ -273,6 +273,46 @@ unsafe extern "C" fn collect(ctx: *mut c_void, index: u64, bytes: abi::Str) {
     *slot = Some(unsafe { bytes.bytes() }.to_vec());
 }
 
+/// Live loot rolls independent of combat and death events.
+#[derive(Clone, Copy)]
+pub struct EntityLoot(&'static abi::EntityLootV1);
+
+pub fn require_entity_loot() -> Result<EntityLoot, InterfaceUnavailable> {
+    // SAFETY: this is the published entity_loot v1 table.
+    unsafe { crate::require_interface(abi::ENTITY_LOOT, 1) }.map(EntityLoot)
+}
+
+impl EntityLoot {
+    /// Use a chest-style origin without a player or a pending container.
+    pub fn roll_at(self, entity: crate::entities::Entity<'_>, table: &str) -> Option<Vec<Vec<u8>>> {
+        // SAFETY: the callback borrows the entity, identifier and sink for one roll.
+        roll_output(|sink| unsafe { (self.0.roll_at)(entity.raw(), abi::Str::from(table), sink) })
+    }
+
+    /// Include this entity, the saved tool stack (if any) and the giver's luck.
+    pub fn roll_gift(
+        self,
+        entity: crate::entities::Entity<'_>,
+        table: &str,
+        tool: Option<&[u8]>,
+        luck: f32,
+    ) -> Option<Vec<Vec<u8>>> {
+        if tool.is_some_and(<[u8]>::is_empty) {
+            return None;
+        }
+        // SAFETY: the entity and all byte slices are live through the synchronous roll.
+        roll_output(|sink| unsafe {
+            (self.0.roll_gift)(
+                entity.raw(),
+                abi::Str::from(table),
+                abi::Str::new(tool.unwrap_or_default()),
+                luck,
+                sink,
+            )
+        })
+    }
+}
+
 impl ContainerLoot {
     /// Check the active native catalog without rolling. Empty tables still exist.
     /// None means an older host, invalid input, or an unavailable world.
