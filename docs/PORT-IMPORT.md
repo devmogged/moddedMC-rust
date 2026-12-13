@@ -17,6 +17,27 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 - For an update, `--against` supplies the original base. The importer updates only clean copies. A local edit, omission, retired file or unsupported selection blocks the batch before writing. It never deletes a port file. Resolve these separately or narrow the selection. Use `--check` to require matches against the 26.3 target. The `converted` list identifies legacy crafting ingredients translated from `minecraft:chain` to `minecraft:iron_chain`.
 - `--craft` writes a new [scenario](../scripts/scenario.ps1) for vanilla shaped and shapeless recipes. Run it on a fresh server with your built packages. Add `--mod create` for a dependency. It supplies inputs, clicks a real table in Survival and verifies the server's item ID, destination and count. It tries one example per tag, using the port and engine data. Override a choice with `--ingredient minecraft:planks=minecraft:oak_planks`. Explicit `--partial` allows a mixed selection and lists skipped recipes in `--json`. For a port such as Quark that filters its own resources at boot, pass `--filtered-pack` with the matching `mods/.cache/*-filtered-v1-*` directory. This tests the recipes retained by that configuration. It cannot prove whether a module should be enabled. Cover remaining variants, disabled recipes, machines, remainders and components separately.
 
+## Try a recipe add-on from scratch
+
+Run this from the repository root with Python 3.11+. Generation uses the release JAR and explicitly supplied dependencies. An existing port of the add-on is unnecessary.
+
+```sh
+python scripts/port_recipes.py cache/addon.jar --dependency target/mods/create.mmc
+python scripts/port_recipes.py cache/addon.jar --dependency target/mods/create.mmc --asset-jar cache/create.jar --trial --port-number 25587
+```
+
+The first command writes a disposable Rust crate, a combined scenario and a review list under `cache/port-trials/recipes-*`. Add `--trial` to build a native package, compare every packaged data file byte for byte with the normalized release and run all cases on a fresh server. Use the same build prerequisites as native trials below. Repeat `--dependency` for trusted local native packages only. These run in the server. `--asset-jar` supplies a local resource source, and the add-on JAR is already included as one.
+
+The trial groups shaped and shapeless crafting, cooking, stonecutting, Create basins, millstones and crushing wheels into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
+
+For an existing port, generate just the grinding scenario with the regular importer.
+
+```sh
+python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/milling*" --select "addon/recipe/crushing*" --grind cache/grind.txt
+```
+
+The scenario feeds real stacks into powered machines. It checks input consumption, exact guaranteed counts and the presence of each random product across a bounded sample. For a bonus of the same item, at least one stack must exceed the guaranteed count. The sample targets less than one chance in ten billion of missing each individual random product under independent rolls. It cannot establish the exact distribution or timing. Very rare rolls, excessive samples, nonstandard stack limits and unsupported ingredients need separate checks.
+
 ## Find shared work across a pack
 
 Keep a local manifest such as `cache/releases.json`. Use one entry per release and paths relative to the repository root. Omit `against` to look for missing data in an existing port. Include it to limit the comparison to changes since the last verified release.

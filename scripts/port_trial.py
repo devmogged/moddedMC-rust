@@ -46,8 +46,6 @@ def generate(entries, directory, blocks=False):
             raise ValueError(f"duplicate trial package {name}")
         seen.add(name)
         path = Path(entry["jar"]).resolve()
-        if os.pathsep in str(path):
-            raise ValueError("asset JAR paths cannot contain a search-path separator")
         release, items, skipped = extract(path, [], blocks)
         if conflict := all_items.keys() & items.keys():
             raise ValueError(f"multiple releases declare {min(conflict)}")
@@ -84,7 +82,15 @@ def run_script(shell, script, params, log, env):
         raise RuntimeError(f"{script} exited with {result.returncode}. {first[:240]} See {log}")
 
 
-def trial(entries, args):
+def new_workspace(prefix):
+    parent = ROOT / "cache/port-trials"
+    parent.mkdir(parents=True, exist_ok=True)
+    directory = Path(tempfile.mkdtemp(prefix=prefix, dir=parent))
+    workspace(directory)
+    return directory
+
+
+def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None):
     if not 1 <= args.port_number <= 65535:
         raise ValueError("invalid trial port")
     shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -96,11 +102,37 @@ def trial(entries, args):
     for binary in (server, bot):
         if not binary.is_file():
             raise ValueError(f"missing {binary}, use --bin-dir or build the server and bot first")
+    assets = [str(Path(path).resolve(strict=True)) for path in assets]
+    if any(os.pathsep in path for path in assets):
+        raise ValueError("asset JAR paths cannot contain a search-path separator")
+    env = os.environ.copy()
+    env.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
+    mods = directory / "mods"
+    for name in packages:
+        manifest = directory / "crates" / name / "Cargo.toml"
+        params = ["-Crate", name, "-ManifestPath", manifest, "-OutDir", mods]
+        if dependencies:
+            params += ["-Dependencies", ",".join(dependencies)]
+        run_script(shell, "pack-mod.ps1", params, directory / f"{name}.log", env)
+        if verify:
+            verify(mods / f"{name}.mmc")
+    built = time.monotonic()
+    # The original releases are local asset sources, never placed in the server's mods directory.
+    env["MODDEDMC_ASSET_JARS"] = os.pathsep.join(assets)
+    run = ROOT / "run" / directory.name
+    if run.exists():
+        raise ValueError(f"trial directory already exists: {run}")
+    run_script(shell, "scenario.ps1",
+               ["-Scenario", recipe, "-Exe", server, "-BotExe", bot, "-ModsDirectory", mods, "-NoCache",
+                "-RunDir", run.relative_to(ROOT), "-Port", str(args.port_number), "-Compression", "-Seed", "12345",
+                "-SimulationDistance", "4"],
+               directory / "scenario.log", env)
+    return built
+
+
+def trial(entries, args):
     start = time.monotonic()
-    parent = ROOT / "cache/port-trials"
-    parent.mkdir(parents=True, exist_ok=True)
-    directory = Path(tempfile.mkdtemp(prefix="native-", dir=parent))
-    workspace(directory)
+    directory = new_workspace("native-")
     kind = "blocks" if args.blocks else "items"
     packages, items, reports = generate(entries, directory, args.blocks)
     (directory / "declarations.json").write_text(json.dumps(reports, sort_keys=True, indent=2), encoding="utf-8")
@@ -109,23 +141,7 @@ def trial(entries, args):
     recipe = directory / f"{kind}.txt"
     recipe.write_bytes(scenario(packages, items, args.eat, args.blocks))
     generated = time.monotonic()
-    env = os.environ.copy()
-    env.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
-    mods = directory / "mods"
-    for name in packages:
-        manifest = directory / "crates" / name / "Cargo.toml"
-        run_script(shell, "pack-mod.ps1", ["-Crate", name, "-ManifestPath", manifest, "-OutDir", mods],
-                   directory / f"{name}.log", env)
-    built = time.monotonic()
-    # The original releases are local asset sources, never placed in the server's mods directory.
-    env["MODDEDMC_ASSET_JARS"] = os.pathsep.join(str(Path(e["jar"]).resolve()) for e in entries)
-    run = ROOT / "run" / directory.name
-    if run.exists():
-        raise ValueError(f"trial directory already exists: {run}")
-    run_script(shell, "scenario.ps1",
-               ["-Scenario", recipe, "-Exe", server, "-BotExe", bot, "-ModsDirectory", mods, "-NoCache",
-                "-RunDir", run.relative_to(ROOT), "-Port", str(args.port_number), "-Compression", "-Seed", "12345"],
-               directory / "scenario.log", env)
+    built = build_and_run(directory, packages, recipe, args, [e["jar"] for e in entries])
     end = time.monotonic()
     result = {
         "status": "pass", "output": str(directory), "releases": len(entries), "packages": len(packages),
