@@ -1,6 +1,6 @@
 //! Native Simple Storage Network 1.13.2. The graph is resolved against the live loaded world;
 //! a network requires exactly one root and explicit link cables before any container is exposed.
-//! The stock Minecraft chest menu exposes a paged read-only catalogue with item request actions.
+//! The network catalogue and crafting matrix share the loaded storage behind the cable graph.
 
 mod blocks;
 mod builder;
@@ -8,6 +8,8 @@ mod cable;
 mod chunkload;
 mod collector;
 mod comparator;
+mod craft;
+mod exchange;
 mod filter;
 mod inventory;
 mod picker;
@@ -87,6 +89,7 @@ pub(crate) struct Runtime {
     catalogue: Catalogue,
     cursor: Cursor,
     withdraw: NativeContainerWithdraw,
+    deposit: containers::NativeContainerDeposit,
     kind: MenuKind,
     chunkload: chunkload::Registered,
 }
@@ -163,6 +166,8 @@ impl Mod for StorageNetwork {
         picker::require(content, interaction)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
         entities::require()?.require_extension(EntitiesExtension::Player)?;
+        exchange::require(item_input::require()?)?;
+        craft::require()?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
         let _ = EARLY.set(Early {
             content,
@@ -176,6 +181,7 @@ impl Mod for StorageNetwork {
             catalogue: inventory_menu::require_catalogue()?,
             cursor: inventory_menu::require_cursor()?,
             withdraw: containers::require_native_container_withdraw()?,
+            deposit: containers::require_native_container_deposit()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             input: item_input::require()?,
@@ -201,9 +207,11 @@ impl Mod for StorageNetwork {
                 "storagenetwork:inventory",
                 "storagenetwork:master",
                 "storagenetwork:collector",
+                exchange::ID,
             ],
             receive_hopper,
         )?;
+        exchange::register(early.input, registry)?;
         for (id, label, carrier) in [
             (
                 "storagenetwork:inventory_remote",
@@ -296,6 +304,7 @@ impl Mod for StorageNetwork {
         }
         let kind = early.menus.menus().register(registry, |_change| {})?;
         early.menus.on_action(registry, action)?;
+        craft::register(registry)?;
         early.catalogue.bind(catalogue_valid, catalogue_click)?;
         early.interaction.on_use_block(registry, used)?;
         early.interaction.on_use_item(registry, use_remote)?;
@@ -324,6 +333,7 @@ impl Mod for StorageNetwork {
                 catalogue: early.catalogue,
                 cursor: early.cursor,
                 withdraw: early.withdraw,
+                deposit: early.deposit,
                 kind,
                 chunkload,
             })
@@ -351,6 +361,7 @@ struct Early {
     catalogue: Catalogue,
     cursor: Cursor,
     withdraw: NativeContainerWithdraw,
+    deposit: containers::NativeContainerDeposit,
     items: Items,
     item_defaults: ItemDefaults,
     input: ItemInput,
@@ -474,6 +485,33 @@ fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: b
     show_catalogue(player, world, site, page, remote, None)
 }
 
+fn live(api: Runtime, world: World<'_>) -> Live<'_> {
+    Live {
+        api: api.containers,
+        transfers: api.transfers,
+        mixed: api.mixed,
+        world,
+    }
+}
+
+fn max_stack(api: Runtime, item: &stack::Stack) -> u32 {
+    api.stacks
+        .info(&item.raw)
+        .map_or(64, |info| info.max_count.max(1))
+}
+
+fn network_list(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    sorting: Listing,
+) -> Option<Vec<stack::Request>> {
+    let entries = inventory::list(&mut live(api, world), net)?;
+    let mut all = stack::aggregate(entries.into_iter().map(|entry| entry.item));
+    stack::sort_requests(&mut all, sorting.mode, sorting.descending);
+    Some(all)
+}
+
 fn show_catalogue(
     player: &Player<'_>,
     world: World<'_>,
@@ -500,28 +538,17 @@ fn show_catalogue(
     let Ok(net) = graph(api, world, site) else {
         return false;
     };
-    let mut store = Live {
-        api: api.containers,
-        transfers: api.transfers,
-        mixed: api.mixed,
-        world,
-    };
-    let Some(entries) = inventory::list(&mut store, &net) else {
+    let sorting = listing(player.name());
+    let Some(all) = network_list(api, world, &net, sorting) else {
         return false;
     };
-    let mut all = stack::aggregate(entries.into_iter().map(|entry| entry.item));
-    let sorting = listing(player.name());
-    stack::sort_requests(&mut all, sorting.mode, sorting.descending);
     let pages = all.len().max(1).div_ceil(VISIBLE);
     let page = page.min(pages - 1);
     let visible: Vec<_> = all.into_iter().skip(page * VISIBLE).take(VISIBLE).collect();
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::new();
     for (i, request) in visible.iter().enumerate() {
-        let max = api
-            .stacks
-            .info(&request.sample.raw)
-            .map_or(64, |info| info.max_count.max(1));
+        let max = max_stack(api, &request.sample);
         let count = request.total.min(u64::from(max)).min(64) as u32;
         slots[i] = request.sample.with_count(count);
         controls.push(Control {
@@ -592,9 +619,9 @@ fn show_catalogue(
         GhostSlots {
             world,
             rows: 6,
-            samples: controls
-                .iter()
-                .fold(0, |mask, control| mask | (1 << control.slot)),
+            samples: controls.iter().fold((1 << VISIBLE) - 1, |mask, control| {
+                mask | (1 << control.slot)
+            }),
             context: &[],
         },
         || Some(slots),
@@ -1085,7 +1112,7 @@ fn use_remote(ctx: &mut UseItem<'_>) -> UseResult {
     let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
         return UseResult::Fail;
     };
-    if open_remote(&player, ctx.world, ctx.stack.data().as_deref()) {
+    if open_remote(&player, ctx.world, ctx.item, ctx.stack.data().as_deref()) {
         UseResult::Consume
     } else {
         UseResult::Success
@@ -1093,7 +1120,7 @@ fn use_remote(ctx: &mut UseItem<'_>) -> UseResult {
 }
 
 /// RemoteHelpers.openRemote, shared by right-click and the remote keybind.
-fn open_remote(player: &Player<'_>, world: World<'_>, data: Option<&[u8]>) -> bool {
+fn open_remote(player: &Player<'_>, world: World<'_>, item: &str, data: Option<&[u8]>) -> bool {
     let Some((dimension, root)) = data.and_then(decode_binding) else {
         moddedmc_api::info("storagenetwork: right-click a network root to bind this remote");
         return false;
@@ -1102,7 +1129,12 @@ fn open_remote(player: &Player<'_>, world: World<'_>, data: Option<&[u8]>) -> bo
         moddedmc_api::info("storagenetwork: remote target is in another dimension");
         return false;
     }
-    if show(player, world, root, 0, true) {
+    let opened = if item == "storagenetwork:crafting_remote" {
+        craft::open(player, world, root, true)
+    } else {
+        show(player, world, root, 0, true)
+    };
+    if opened {
         true
     } else {
         moddedmc_api::info("storagenetwork: remote target missing, unloaded or disconnected");
@@ -1470,7 +1502,13 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         if ctx.with_item {
             return BlockUseResult::TryEmptyHand;
         }
-        return if show(&player, ctx.world, ctx.position, 0, false) {
+        // BlockRequest is the Network Crafting Table; Inventory and Expanded list only.
+        let opened = if def.id == "storagenetwork:request" {
+            craft::open(&player, ctx.world, ctx.position, false)
+        } else {
+            show(&player, ctx.world, ctx.position, 0, false)
+        };
+        return if opened {
             BlockUseResult::Success
         } else {
             ctx.action_bar("Connect a root and at least one link cable to a chest");
@@ -1533,6 +1571,10 @@ fn catalogue_valid(ctx: Validity<'_>) -> bool {
 }
 
 fn catalogue_click(ctx: GhostClick<'_>) {
+    if !ctx.context.is_empty() {
+        craft::catalogue_click(ctx);
+        return;
+    }
     let Some(slot) = ctx.slot else {
         return;
     };
@@ -1555,7 +1597,7 @@ fn catalogue_click(ctx: GhostClick<'_>) {
             tag,
             quick_move: ctx.kind == GhostClickKind::QuickMove,
         },
-        Some((ctx.kind, ctx.button, ctx.cursor.unwrap_or_default())),
+        Some(ctx),
     );
 }
 
@@ -1563,7 +1605,7 @@ fn action(ctx: Action<'_>) {
     apply_action(ctx, None);
 }
 
-fn apply_action(ctx: Action<'_>, click: Option<(GhostClickKind, i32, &[u8])>) {
+fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
@@ -2054,51 +2096,17 @@ fn apply_action(ctx: Action<'_>, click: Option<(GhostClickKind, i32, &[u8])>) {
         );
         return;
     }
-    let Some((kind, button, cursor)) = click else {
-        return;
-    };
-    let Some(expected) = session.visible.get(ctx.tag as usize) else {
-        return;
-    };
+    let Some(click) = click else { return };
     let Ok(net) = graph(api, ctx.world, session.site) else {
         return;
     };
-    let mut store = Live {
-        api: api.containers,
-        transfers: api.transfers,
-        mixed: api.mixed,
-        world: ctx.world,
-    };
-    let max = api
-        .stacks
-        .info(&expected.sample.raw)
-        .map_or(64, |info| info.max_count.max(1));
-    let into_inventory = kind == GhostClickKind::QuickMove;
-    let requested = match button {
-        inventory_menu::CATALOGUE_SINGLE => RequestAmount::One,
-        1 => RequestAmount::Half,
-        _ => RequestAmount::Stack,
-    };
-    let delivered = inventory::withdraw(
-        &mut store,
+    transfer_catalogue(
+        api,
         &net,
-        &expected.sample,
-        requested,
-        max,
-        inventory::Delivery {
-            transfer: api.withdraw,
-            player: ctx.player,
-            menu: (api.kind, ctx.inventory),
-            cursor,
-            into_inventory,
-        },
+        api.kind,
+        &click,
+        session.visible.get(ctx.tag as usize),
     );
-    if delivered == 0 {
-        ctx.player
-            .action_bar("Requested item is no longer available");
-        return;
-    }
-    comparator::mark(ctx.world, net.root);
     let _ = show_catalogue(
         &ctx.player,
         ctx.world,
@@ -2107,6 +2115,99 @@ fn apply_action(ctx: Action<'_>, click: Option<(GhostClickKind, i32, &[u8])>) {
         session.remote,
         Some(identity),
     );
+}
+
+/// InsertMessage and RequestMessage use the same rules on every network screen.
+fn transfer_catalogue(
+    api: Runtime,
+    net: &Network,
+    kind: MenuKind,
+    click: &GhostClick<'_>,
+    expected: Option<&stack::Request>,
+) {
+    let mut store = live(api, click.world);
+    let cursor = click.cursor.unwrap_or_default();
+    let menu = (kind, click.inventory);
+    let from_player = click.player_slot.is_some();
+    let into_inventory = click.kind == GhostClickKind::QuickMove;
+    let moved = if from_player || (!into_inventory && !cursor.is_empty()) {
+        if click.button == inventory_menu::CATALOGUE_SINGLE {
+            return;
+        }
+        let source = if from_player {
+            click.stack
+        } else {
+            click.cursor
+        };
+        let Some(item) = source.and_then(stack::Stack::parse) else {
+            return;
+        };
+        let limit = if !from_player && click.button == 1 {
+            1
+        } else {
+            item.count
+        };
+        inventory::deposit(&store, net, &item, limit, |credit, _, before| {
+            let Some(source) = item.with_count(before) else {
+                return false;
+            };
+            let (cursor, player_slot) = match click.player_slot {
+                Some(slot) => {
+                    let Ok(slot) = u8::try_from(slot) else {
+                        return false;
+                    };
+                    (cursor, Some((slot, source.as_slice())))
+                }
+                None => (source.as_slice(), None),
+            };
+            api.deposit.deposit(
+                click.world,
+                &click.player,
+                menu,
+                credit,
+                cursor,
+                player_slot,
+            )
+        })
+    } else {
+        let Some(expected) = expected else { return };
+        if !click
+            .stack
+            .and_then(stack::Stack::parse)
+            .is_some_and(|stack| stack.same_item(&expected.sample))
+        {
+            return;
+        }
+        let max = max_stack(api, &expected.sample);
+        let requested = match click.button {
+            inventory_menu::CATALOGUE_SINGLE => RequestAmount::One,
+            1 => RequestAmount::Half,
+            _ => RequestAmount::Stack,
+        };
+        let delivered = inventory::withdraw(
+            &mut store,
+            net,
+            &expected.sample,
+            requested,
+            max,
+            inventory::Delivery {
+                transfer: api.withdraw,
+                player: click.player,
+                menu,
+                cursor,
+                into_inventory,
+            },
+        );
+        if delivered == 0 {
+            click
+                .player
+                .action_bar("Requested item is no longer available");
+        }
+        delivered
+    };
+    if moved > 0 {
+        comparator::mark(click.world, net.root);
+    }
 }
 
 fn is_entry_point(api: Runtime, world: World<'_>, site: Pos, remote: bool) -> bool {
@@ -2135,10 +2236,11 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     let Some((definition, _)) = blocks::kind(api.content, offer.state) else {
         return 0;
     };
-    if !matches!(
+    if !(matches!(
         definition.role,
         Role::Root | Role::Request | Role::Collector
-    ) || !is_current_block(api, offer.world, offer.position, definition.id)
+    ) || definition.id == exchange::ID)
+        || !is_current_block(api, offer.world, offer.position, definition.id)
     {
         return 0;
     }
@@ -2263,6 +2365,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         return;
     };
     cable::refresh(api, world, events);
+    craft::tick(world);
     comparator::tick(api, world, tick, events);
     chunkload::tick(api, world, tick, events);
     if events.is_empty() && !HAS_SITES.load(Ordering::Acquire) {

@@ -244,9 +244,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Simple Storage Network
 - [x] Content and linked storage
 - [x] Automation
-- [x] Durable requester withdrawal
-- [ ] Release menu flows
-- [ ] Remaining adapters
+- [x] Durable requester withdrawals and deposits from the cursor and player inventory
+- [x] Network Crafting Table and Crafting Remote with a private 3×3 grid, single or full-stack crafting, refill and clear
+- [x] Exchange hopper input, output and comparator updates
+- [ ] Match the release's menu layout and per-remote mode. Closing a remote currently returns ingredients to the player.
+- [ ] Cross-dimension Receiver and Cradle adapters
 
 ## Small Ships
 - [x] Helm and zoom

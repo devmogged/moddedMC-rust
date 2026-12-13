@@ -382,10 +382,10 @@ fn open(world: World<'_>, player: Entity<'_>) {
         return;
     };
     let worn = worn(hooks, world, player);
-    if let Some(found) = KEYBIND_REMOTES
+    if let Some((id, found)) = KEYBIND_REMOTES
         .iter()
-        .find_map(|id| find(&snapshot, &worn, id))
+        .find_map(|id| find(&snapshot, &worn, id).map(|found| (*id, found)))
     {
-        crate::open_remote(&user, world, Some(&found.data));
+        crate::open_remote(&user, world, id, Some(&found.data));
     }
 }

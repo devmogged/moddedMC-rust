@@ -62,6 +62,50 @@ cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom
 expect following entity data: 47
 cmd data get block 3 150 0 Items
 expect has the following block data: \[\]
+# The same screen also accepts real ingredients. Stocked inputs refill only
+# after the result has been paid for. Empty catalogue slots accept deposits.
+cmd item replace block 3 150 0 container.0 with minecraft:oak_log 3
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log 1
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:oak_log"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":28,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/41/count","equals":4}
+client screenshot {"name":"network-crafting-grid"}
+client-step 15 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client-step 10 slot_click {"slot":2,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 10 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client-step 15 slot_click {"slot":41,"button":0,"mode":"quick_move"}
+client-step 15 wait_ticks {"ticks":15}
+client read_screen
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client screenshot {"name":"network-crafting-complete"}
+client close_screen
+cmd clear TestClient minecraft:oak_planks 0
+expect Found 12 matching item
+cmd data get block 3 150 0 Items[0].count
+expect following block data: 4$
 client assert_no_render_errors
 client disconnect
 stop
