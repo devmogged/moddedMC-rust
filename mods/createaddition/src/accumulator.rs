@@ -959,7 +959,9 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
         }
     }
-    with_runtime(world, |r| r.charge_audio = charge_audio);
+    if !charge_audio.is_empty() {
+        with_runtime(world, |r| r.charge_audio = charge_audio);
+    }
 }
 pub(crate) fn display_energy(world: World<'_>, p: Pos) -> Option<(i32, i32)> {
     let (_, _, _, a) = canonical(world, p)?;

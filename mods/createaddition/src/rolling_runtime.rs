@@ -63,6 +63,7 @@ struct LoadedMill {
 }
 type Loaded = HashMap<Pos, LoadedMill>;
 static LOADED: Mutex<Option<HashMap<usize, Loaded>>> = Mutex::new(None);
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static RECIPES: Mutex<Option<(u64, Arc<Book>)>> = Mutex::new(None);
 
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
@@ -882,6 +883,9 @@ fn emit_particle(
 }
 
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kinetics) {
+    if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut worlds = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
     let all = worlds.get_or_insert_with(HashMap::new);
     let loaded = if events.is_empty() {
@@ -933,8 +937,13 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kine
         }
     }
     if loaded.is_empty() {
+        HAS_LOADED.store(
+            all.values().any(|l| !l.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         return;
     }
+    HAS_LOADED.store(true, std::sync::atomic::Ordering::Relaxed);
     let Some(book) = current() else { return };
     let mut viewers = None;
     for (&pos, node) in loaded.iter_mut() {

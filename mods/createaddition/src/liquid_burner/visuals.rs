@@ -18,6 +18,7 @@ static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 type WorldVisuals = HashMap<Pos, Visual>;
 static LIVE: LazyLock<Mutex<HashMap<usize, WorldVisuals>>> = LazyLock::new(Mutex::default);
+static HAS_LIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::DescribeState)?;
@@ -228,6 +229,9 @@ impl Visual {
 }
 
 pub(super) fn tick(world: World<'_>, tick: u64, visible: &[(Pos, Spec, bool)]) {
+    if visible.is_empty() && !HAS_LIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(&displays), Some(&entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
         return;
     };
@@ -281,4 +285,8 @@ pub(super) fn tick(world: World<'_>, tick: u64, visible: &[(Pos, Spec, bool)]) {
         }
         keep
     });
+    HAS_LIVE.store(
+        all.values().any(|v| !v.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
