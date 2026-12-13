@@ -940,7 +940,10 @@ fn members(
         body.min.map(|v| v - 100.),
         body.max.map(|v| v + 100.),
         -1,
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
         if let Some(uuid) = entities
             .with_entity(world, id, |mob| {
@@ -985,7 +988,10 @@ fn assign_one(
             body.min.map(|v| v - 100.),
             body.max.map(|v| v + 100.),
             -1,
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_HANGING
+                | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING
+                | moddedmc_api::abi::ENTITY_IS_PLAYER,
         )
         .contains(&id)
     {

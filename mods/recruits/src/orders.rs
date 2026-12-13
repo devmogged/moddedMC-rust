@@ -230,7 +230,8 @@ pub(crate) fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32
                 at.map(|v| v + 100.),
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING,
             );
             if index <= 2 {
                 let target_id = mobs.by_uuid(world, &target?)?;

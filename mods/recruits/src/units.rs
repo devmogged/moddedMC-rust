@@ -137,7 +137,9 @@ pub(crate) fn transfer(command: moddedmc_api::Command<'_>, commands: Commands) -
                     max,
                     -1,
                     moddedmc_api::entities::ENTITY_HANGING
-                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                        | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                        | moddedmc_api::abi::ENTITY_NON_LIVING
+                        | moddedmc_api::abi::ENTITY_IS_PLAYER,
                 )
                 .contains(&id)
             {
@@ -301,7 +303,9 @@ pub fn command(command: moddedmc_api::Command<'_>, requested: &str, color: Optio
                 max,
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING
+                    | moddedmc_api::abi::ENTITY_IS_PLAYER,
             ) {
                 let result = entities
                     .with_entity(world, id, |mob| {
@@ -1950,7 +1954,10 @@ fn order_group(world: World<'_>, leader: Entity<'_>, state: &Recruit, command: O
         min,
         max,
         -1,
-        moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+        moddedmc_api::entities::ENTITY_HANGING
+            | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
         let updated = entities
             .with_entity(world, entity_id, |entity| {
@@ -2768,7 +2775,9 @@ pub(crate) fn formation_command(
                 max,
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING
+                    | moddedmc_api::abi::ENTITY_IS_PLAYER,
             ) {
                 if let Some((uuid, remembered, position, advance)) = entities
                     .with_entity(world, id, |mob| {
