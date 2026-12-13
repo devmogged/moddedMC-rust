@@ -321,12 +321,12 @@ pub(crate) fn reconcile(
     observed: &[(Pos, Frequency, Option<Frequency>)],
     removed: &[Pos],
 ) {
-    let Some(dim) = world.dimension_id() else {
-        return;
-    };
     if observed.is_empty() && removed.is_empty() {
         return;
     }
+    let Some(dim) = world.dimension_id() else {
+        return;
+    };
     let _ = access(world, |data| {
         for &pos in removed {
             data.remove(&Link::at(dim, pos));

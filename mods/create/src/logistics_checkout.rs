@@ -445,6 +445,7 @@ struct Action {
 }
 type Actions = HashMap<(usize, i32), Action>;
 static ACTIONS: LazyLock<Mutex<Actions>> = LazyLock::new(Mutex::default);
+static HAS_ACTIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The release consolidates shopping lists across the hotbar, including when
 /// a different item is selected. Commit outside the staged block-use hand.
@@ -520,6 +521,7 @@ fn queue(
     let now = moddedmc_api::tick_count();
     let mut actions = ACTIONS.lock().unwrap_or_else(PoisonError::into_inner);
     actions.retain(|_, a| a.expires > now);
+    HAS_ACTIONS.store(true, std::sync::atomic::Ordering::Relaxed);
     actions.entry((world.id(), player.id())).or_insert(Action {
         pos,
         incarnation: before.incarnation,
@@ -532,6 +534,9 @@ fn queue(
 }
 
 pub(crate) fn tick(world: World<'_>) {
+    if !HAS_ACTIONS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(entities) = ENTITIES.get() else {
         return;
     };
@@ -539,6 +544,7 @@ pub(crate) fn tick(world: World<'_>) {
     let pending = {
         let mut actions = ACTIONS.lock().unwrap_or_else(PoisonError::into_inner);
         if actions.is_empty() {
+            HAS_ACTIONS.store(false, std::sync::atomic::Ordering::Relaxed);
             return;
         }
         actions.retain(|_, a| a.expires > now);
@@ -547,9 +553,14 @@ pub(crate) fn tick(world: World<'_>) {
             .filter(|(id, _)| *id == world.id())
             .copied()
             .collect();
-        keys.into_iter()
+        let taken = keys
+            .into_iter()
             .filter_map(|key| actions.remove(&key).map(|a| (key.1, a)))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if actions.is_empty() {
+            HAS_ACTIONS.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        taken
     };
     for (id, action) in pending {
         entities.with_entity(world, id, |entity| {

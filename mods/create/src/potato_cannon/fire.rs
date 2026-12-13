@@ -78,6 +78,7 @@ pub(super) fn spawn_siblings(
 }
 type Pending = HashMap<(usize, [u8; 16]), Shot>;
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+static HAS_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct Shot {
     main_hand: bool,
@@ -142,19 +143,28 @@ fn queue(
         .get_or_insert_with(Pending::new)
         .entry((world.id(), owner))
         .or_insert(shot);
+    HAS_PENDING.store(true, std::sync::atomic::Ordering::Relaxed);
     Some(())
 }
 
 pub(crate) fn tick(world: World<'_>) {
+    if !HAS_PENDING.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let shots = {
         let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(pending) = pending.as_mut() else {
+            HAS_PENDING.store(false, std::sync::atomic::Ordering::Relaxed);
             return;
         };
         let id = world.id();
-        pending
+        let taken = pending
             .extract_if(|(key, _), _| *key == id)
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if pending.is_empty() {
+            HAS_PENDING.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        taken
     };
     let Some(entities) = ENTITIES.get() else {
         return;

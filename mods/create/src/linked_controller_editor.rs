@@ -24,7 +24,9 @@ static CURSOR: OnceLock<Cursor> = OnceLock::new();
 static MENUS: OnceLock<Actions> = OnceLock::new();
 static KIND: OnceLock<MenuKind> = OnceLock::new();
 static REQUESTS: LazyLock<Mutex<HashMap<(usize, i32), Request>>> = LazyLock::new(Mutex::default);
+static HAS_REQUESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> = LazyLock::new(Mutex::default);
+static HAS_SESSIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 struct Request {
     slot: u32,
@@ -70,6 +72,7 @@ pub(super) fn request(world: World<'_>, player: Entity<'_>, raw: Option<Vec<u8>>
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert((world.id(), player.id()), Request { slot, item });
+    HAS_REQUESTS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn encode(mut item: Value, config: &Configuration) -> Option<Vec<u8>> {
@@ -188,6 +191,7 @@ fn show(
         let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.retain(|_, s| s.owner != player.name());
         sessions.insert(id, session);
+        HAS_SESSIONS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     if !menus.open(
         player,
@@ -202,34 +206,50 @@ fn show(
         || Some(slots),
     ) || !CURSOR.get()?.accept(player, kind, id, mask)
     {
-        SESSIONS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+        let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        sessions.remove(&id);
+        if sessions.is_empty() {
+            HAS_SESSIONS.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
         return None;
     }
     Some(())
 }
 
 pub(crate) fn tick(world: World<'_>) {
+    let has_requests = HAS_REQUESTS.load(std::sync::atomic::Ordering::Relaxed);
+    let has_sessions = HAS_SESSIONS.load(std::sync::atomic::Ordering::Relaxed);
+    if !has_requests && !has_sessions {
+        return;
+    }
     // Opening a stock inventory from a held-stack callback can reenter that
     // inventory. Defer until the world tick, after its transaction commits.
-    let requests = {
+    let requests = if has_requests {
         let mut pending = REQUESTS.lock().unwrap_or_else(PoisonError::into_inner);
         let keys: Vec<_> = pending
             .keys()
             .filter(|k| k.0 == world.id())
             .copied()
             .collect();
-        keys.into_iter()
+        let taken = keys
+            .into_iter()
             .filter_map(|key| pending.remove(&key).map(|r| (key.1, r)))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if pending.is_empty() {
+            HAS_REQUESTS.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        taken
+    } else {
+        Vec::new()
     };
     let Some(entities) = crate::ENTITIES.get() else {
         return;
     };
     for (id, req) in requests {
         entities.with_entity(world, id, |entity| open(world, entity, req));
+    }
+    if !HAS_SESSIONS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
     }
     let sessions: Vec<_> = SESSIONS
         .lock()
@@ -244,10 +264,11 @@ pub(crate) fn tick(world: World<'_>) {
                 .with_entity(world, session.player, |entity| matching(entity, &session))
                 .unwrap_or(false)
         {
-            SESSIONS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&id);
+            let mut guard = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
+            guard.remove(&id);
+            if guard.is_empty() {
+                HAS_SESSIONS.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
         }
     }
 }

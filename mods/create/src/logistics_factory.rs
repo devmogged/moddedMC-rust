@@ -38,6 +38,7 @@ const PREFIX: &str = "create:factory/";
 static STATES: OnceLock<HashMap<u32, GaugeState>> = OnceLock::new();
 type Loaded = HashMap<usize, HashSet<Pos>>;
 static LOADED: LazyLock<Mutex<Loaded>> = LazyLock::new(Mutex::default);
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 type PlacementHits = HashMap<(usize, i32), (Pos, [f32; 3], u64)>;
 static PLACEMENT_HITS: LazyLock<Mutex<PlacementHits>> = LazyLock::new(Mutex::default);
 
@@ -386,6 +387,7 @@ struct Connection {
 }
 type SupportIndex = HashMap<(usize, Pos), Vec<PanelPosition>>;
 static SUPPORTS: LazyLock<Mutex<SupportIndex>> = LazyLock::new(Mutex::default);
+static HAS_SUPPORTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 enum SupportState {
@@ -423,6 +425,7 @@ fn index_support(world: World<'_>, pos: Pos, panels: Vec<PanelPosition>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert((world.id(), pos), panels);
+    HAS_SUPPORTS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 fn support_panels(world: World<'_>, pos: Pos) -> Option<Vec<PanelPosition>> {
     let fields = fastnbt::from_bytes::<Compound>(&world.entity(pos)?).ok()?;
@@ -549,6 +552,9 @@ fn ingredient_status_color(panel: &Compound, restocker: bool) -> u32 {
     }
 }
 pub(crate) fn support_tracked(world: World<'_>, pos: Pos) -> bool {
+    if !HAS_SUPPORTS.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
     SUPPORTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -557,6 +563,9 @@ pub(crate) fn support_tracked(world: World<'_>, pos: Pos) -> bool {
 /// A missing chunk preserves the previously transmitted value, as in
 /// FactoryPanelSupportBehaviour.shouldBePoweredTristate.
 pub(crate) fn support_power(world: World<'_>, pos: Pos) -> Option<i32> {
+    if !HAS_SUPPORTS.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
     let panels = SUPPORTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -1361,7 +1370,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 index_support(world, e.position, panels);
             }
         }
-        if has_unloaded {
+        if has_unloaded && HAS_SUPPORTS.load(std::sync::atomic::Ordering::Relaxed) {
             let mut supports = SUPPORTS.lock().unwrap_or_else(PoisonError::into_inner);
             if !supports.is_empty() {
                 for e in events {
@@ -1370,11 +1379,22 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
                     }
                 }
             }
+            if supports.is_empty() {
+                HAS_SUPPORTS.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
         }
     }
-    let positions = {
+    if events.is_empty()
+        && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed)
+        && !HAS_SUPPORTS.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
+    let positions = if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        Vec::new()
+    } else {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(positions) = loaded.get_mut(&world.id()) {
+        let list = if let Some(positions) = loaded.get_mut(&world.id()) {
             for e in events {
                 if e.reason == content::UNLOADED || state(e.state).is_none() {
                     if positions.remove(&e.position) {
@@ -1405,12 +1425,23 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 loaded.insert(world.id(), added);
                 list
             }
-        }
+        };
+        HAS_LOADED.store(
+            loaded.values().any(|s| !s.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        list
     };
-    let has_supports = !SUPPORTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .is_empty();
+    let has_supports = HAS_SUPPORTS.load(std::sync::atomic::Ordering::Relaxed) && {
+        let non_empty = !SUPPORTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty();
+        if !non_empty {
+            HAS_SUPPORTS.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        non_empty
+    };
     if positions.is_empty() && !has_supports {
         return;
     }
