@@ -968,7 +968,6 @@ fn build_and_snapshot(
         let mut pack = Pack::default();
         pack.prefetch_models(blocks, items);
         pack.action_assets();
-        pack.mob_assets();
         pack.namespace_assets(blocks, items)?;
         pack.statistic_translations();
         let roots = ASSET_ROOTS
@@ -2505,8 +2504,11 @@ impl Pack {
             .map(|block| block.id.as_str())
             .chain(items.iter().map(|item| item.id.as_str()))
             .collect();
+        let mobs = crate::mobs::registered_kinds();
         let namespaces: BTreeSet<_> = registered
             .iter()
+            .copied()
+            .chain(mobs.iter().copied())
             .filter_map(|id| id.split_once(':').map(|(namespace, _)| namespace))
             .collect();
         for &namespace in &namespaces {
@@ -2564,6 +2566,8 @@ impl Pack {
         if let Some(catalog) = catalog {
             self.files.insert(CREATIVE_CATALOG.to_owned(), catalog);
         }
+        // Mob models may reference texture aliases supplied by local_client_assets.
+        self.mob_assets(mobs);
         for namespace in namespaces {
             self.local_sound_assets(namespace)?;
         }
@@ -2571,15 +2575,7 @@ impl Pack {
     }
 
     /// Deliver only models for registered mobs, with their complete texture sets.
-    fn mob_assets(&mut self) {
-        let kinds = crate::mobs::registered_kinds();
-        let namespaces: BTreeSet<_> = kinds
-            .iter()
-            .filter_map(|id| id.split_once(':').map(|(namespace, _)| namespace))
-            .collect();
-        for namespace in namespaces {
-            self.sounds(namespace);
-        }
+    fn mob_assets(&mut self, kinds: Vec<&str>) {
         for kind in kinds {
             if !valid_model(kind) {
                 continue;
@@ -2623,6 +2619,9 @@ impl Pack {
                     return false;
                 }
                 let key = format!("assets/{source}/{texture}");
+                if self.files.contains_key(&key) {
+                    return true;
+                }
                 let Some(data) = self.read_asset(source, &key) else {
                     tracing::warn!("moddedmc: missing mob texture {key}");
                     return false;
