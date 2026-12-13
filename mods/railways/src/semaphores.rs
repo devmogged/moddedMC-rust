@@ -124,6 +124,8 @@ struct RemoteSignal {
 
 type RemoteSignals = HashMap<(usize, Pos), RemoteSignal>;
 static REMOTE_SIGNALS: Mutex<Option<RemoteSignals>> = Mutex::new(None);
+static HAS_REMOTE_SIGNALS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 pub(super) fn register_signal_display(
     registry: &mut Registry<'_>,
@@ -178,6 +180,7 @@ unsafe extern "C" fn receive_signal(raw: *const create_signal_displays::Context)
                         expires: ctx.tick.saturating_add(u64::from(ctx.lifetime)),
                     },
                 );
+                HAS_REMOTE_SIGNALS.store(true, std::sync::atomic::Ordering::Relaxed);
                 true
             })
         }
@@ -230,6 +233,7 @@ impl Display {
 }
 
 static WORLDS: Mutex<Option<HashMap<usize, HashMap<Pos, Semaphore>>>> = Mutex::new(None);
+static HAS_SEMAPHORES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static STATES: OnceLock<Vec<(u32, Mount)>> = OnceLock::new();
 
 fn mount(content: Content, state: u32) -> Option<Mount> {
@@ -451,16 +455,20 @@ impl Semaphore {
 }
 
 pub(super) fn events(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if events.is_empty()
+        && !HAS_SEMAPHORES.load(std::sync::atomic::Ordering::Relaxed)
+        && !HAS_REMOTE_SIGNALS.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
     let (Ok(content), Ok(displays)) = (content::require(), stacks::require_displays()) else {
         return;
     };
     let mut worlds = WORLDS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let semaphores = worlds
-        .get_or_insert_with(HashMap::new)
-        .entry(world.id())
-        .or_default();
+    let all = worlds.get_or_insert_with(HashMap::new);
+    let semaphores = all.entry(world.id()).or_default();
     for event in events {
         if !matches!(
             event.reason,
@@ -485,10 +493,11 @@ pub(super) fn events(world: World<'_>, time: u64, events: &[ContentEvent]) {
             semaphore.lamp.remove(world, displays);
         }
     }
-    if let Some(pending) = REMOTE_SIGNALS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .as_mut()
+    if HAS_REMOTE_SIGNALS.load(std::sync::atomic::Ordering::Relaxed)
+        && let Some(pending) = REMOTE_SIGNALS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_mut()
     {
         pending.retain(|&(id, position), remote| {
             if id != world.id() {
@@ -501,7 +510,16 @@ pub(super) fn events(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
             false
         });
+        HAS_REMOTE_SIGNALS.store(!pending.is_empty(), std::sync::atomic::Ordering::Relaxed);
     }
+    if semaphores.is_empty() {
+        HAS_SEMAPHORES.store(
+            all.values().any(|s| !s.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        return;
+    }
+    HAS_SEMAPHORES.store(true, std::sync::atomic::Ordering::Relaxed);
     let directions = semaphores
         .iter()
         .map(|(&pos, semaphore)| (pos, semaphore.search_up))

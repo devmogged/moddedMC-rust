@@ -23,6 +23,7 @@ static VIEWS: OnceLock<SwitchViews> = OnceLock::new();
 static TRANSFORMS: OnceLock<ItemTransforms> = OnceLock::new();
 static INTERPOLATION: OnceLock<ItemInterpolation> = OnceLock::new();
 static WORLDS: LazyLock<Mutex<HashMap<usize, Loaded>>> = LazyLock::new(Mutex::default);
+static HAS_SWITCHES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     let _ = VIEWS.set(create_switch_views::require()?);
@@ -332,6 +333,9 @@ impl Switch {
 }
 
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_SWITCHES.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(&views), Ok(content), Ok(displays)) =
         (VIEWS.get(), content::require(), stacks::require_displays())
     else {
@@ -371,6 +375,7 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     }
     if loaded.switches.is_empty() {
         worlds.remove(&world.id());
+        HAS_SWITCHES.store(!worlds.is_empty(), std::sync::atomic::Ordering::Relaxed);
         return;
     }
     let revision = views.revision();
@@ -402,4 +407,8 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         );
         true
     });
+    if loaded.switches.is_empty() {
+        worlds.remove(&world.id());
+    }
+    HAS_SWITCHES.store(!worlds.is_empty(), std::sync::atomic::Ordering::Relaxed);
 }
