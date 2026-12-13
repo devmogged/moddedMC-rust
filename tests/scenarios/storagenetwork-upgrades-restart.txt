@@ -18,33 +18,34 @@ cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 16
 cmd setblock 1026 100 1026 storagenetwork:export_kabel[south=inventory]
 cmd setblock 1026 100 1027 minecraft:barrel
 cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+await-cmd 10 Found 1 matching item && clear tester minecraft:diamond 0
 bot hotbar 0
 bot use 1026 100 1026
+await 10 Storage filter item added
 wait 1
 cmd item replace entity tester hotbar.0 with storagenetwork:stack_upgrade 1
+await-cmd 10 Found 1 matching item && clear tester storagenetwork:stack_upgrade 0
 bot use 1026 100 1026
+await 10 Storage cable upgrade installed
 wait 1
 cmd item replace entity tester hotbar.0 with storagenetwork:speed_upgrade 1
+await-cmd 10 Found 1 matching item && clear tester storagenetwork:speed_upgrade 0
 bot use 1026 100 1026
+await 10 Storage cable upgrade installed
 wait 3
-cmd data get block 1028 100 1025 Items
-wait 0.5
-expect \[\]
-cmd data get block 1026 100 1027 Items
-wait 0.5
-expect minecraft:diamond
+await-cmd 8 following block data: \[\]$ && data get block 1028 100 1025 Items
+await-cmd 5 following block data: 16$ && data get block 1026 100 1027 Items[0].count
 bot quit
 stop
 start
-expect registered block storagenetwork:export_kabel
+expect registered content block storagenetwork:export_kabel
 botstart tester
 wait 3
 cmd tp tester 1025.5 101 1023.5
 wait 2
 cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 16
 wait 3
-cmd data get block 1028 100 1025 Items
-wait 0.5
-expect \[\]
+await-cmd 8 following block data: \[\]$ && data get block 1028 100 1025 Items
+await-cmd 5 following block data: 32$ && data get block 1026 100 1027 Items[0].count
 bot quit
 stop

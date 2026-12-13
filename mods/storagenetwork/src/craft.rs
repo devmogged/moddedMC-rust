@@ -342,7 +342,7 @@ fn recipe(
     Some((Stack::parse(&placed.recipe.result)?, remainders))
 }
 
-fn control(id: &str, label: &str) -> Option<Vec<u8>> {
+pub(super) fn control(id: &str, label: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&fastnbt::nbt!({
         "id": id,
         "count": 1i32,

@@ -19,28 +19,35 @@ cmd item replace block 1028 100 1025 container.0 with minecraft:iron_ore 3
 cmd setblock 1026 100 1026 storagenetwork:process_kabel[south=inventory]
 cmd setblock 1026 100 1027 minecraft:furnace[facing=east]
 cmd item replace block 1026 100 1027 container.1 with minecraft:coal 1
-# Ordinary click records input count; sneak-click records expected real output.
+# An ordinary click with an item records the ingredient requirement.
 cmd item replace entity tester hotbar.0 with minecraft:iron_ore 1
 bot hotbar 0
+# Console commands and bot packets race; let the setup land before the first click.
+wait 1
 bot use 1026 100 1026
 wait 1
-cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 1
-bot input sneak
-wait 0.5
-bot use 1026 100 1026
-wait 0.5
-bot input none
-# Queue exactly one recipe cycle through the process cable's stock menu.
+# Vanilla skips block use when sneaking with an item, so the expected output is
+# recorded like the Java screen: carry the ingot onto an empty output ghost slot.
 cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot 1
+wait 0.5
 bot use 1026 100 1026
 wait 1
+bot inventory-click 82 left
+wait 0.5
+bot inventory-click 31 left
+wait 1
+cmd data get block 1026 100 1026 storagenetwork_filter.process.outputs
+wait 0.5
+expect minecraft:iron_ingot
+# Queue exactly one recipe cycle through the process cable's stock menu.
 bot inventory-click 41 left
 wait 1
 bot inventory-close
 wait 3
 cmd data get block 1028 100 1025 Items[0].count
 wait 0.5
-expect 2
+expect following block data: 2$
 cmd data get block 1026 100 1027 Items
 wait 0.5
 expect minecraft:iron_ore
@@ -56,7 +63,7 @@ wait 0.5
 expect minecraft:iron_ingot
 cmd data get block 1028 100 1025 Items[0].count
 wait 0.5
-expect 2
+expect following block data: 2$
 # A completed one-cycle job must not duplicate new ingots on additional ticks.
 wait 6
 cmd data get block 1028 100 1025 Items

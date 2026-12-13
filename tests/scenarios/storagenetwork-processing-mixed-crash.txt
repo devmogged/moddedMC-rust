@@ -15,6 +15,10 @@ cmd item replace block 1028 100 1025 container.0 with minecraft:iron_ore 3
 cmd setblock 1026 100 1026 storagenetwork:process_kabel[south=inventory]
 cmd setblock 1026 100 1027 minecraft:furnace[facing=east]
 cmd item replace block 1026 100 1027 container.1 with minecraft:coal 1
+# The injected kill loses unsaved world edits, as any crash would; persist the
+# setup so only the cable's own transfers are under test.
+cmd save-all flush
+wait 3
 botstart tester
 wait 3
 cmd gamemode survival tester
@@ -22,16 +26,20 @@ cmd tp tester 1025.5 101 1023.5
 wait 2
 cmd item replace entity tester hotbar.0 with minecraft:iron_ore 1
 bot hotbar 0
+# Console commands and bot packets race; let the setup land before the first click.
+wait 1
 bot use 1026 100 1026
 wait 1
-cmd item replace entity tester hotbar.0 with minecraft:iron_ingot 1
-bot input sneak
-wait 0.5
-bot use 1026 100 1026
-wait 0.5
-bot input none
+# Vanilla skips block use when sneaking with an item, so the output is recorded
+# like the Java screen: carry the ingot onto an empty output ghost slot.
 cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot 1
+wait 0.5
 bot use 1026 100 1026
+wait 1
+bot inventory-click 82 left
+wait 0.5
+bot inventory-click 31 left
 wait 1
 bot inventory-click 41 left
 wait 1
@@ -53,13 +61,15 @@ start
 cmd forceload add 1024 1024
 await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1026
 cmd data get block 1028 100 1025 Items[0].count
-await 5 2
+await 5 following block data: 2$
 cmd data get block 1026 100 1027 Items[0].count
-await 5 1
+await 5 following block data: 1$
 cmd data get block 1026 100 1027 Items[0].id
 await 5 minecraft:iron_ore
-cmd data get block 1026 100 1026 storagenetwork_filter.process.progress
-await 5 1
+cmd data get block 1026 100 1026 storagenetwork_filter.process.phase
+await 5 following block data: "importing"$
+cmd data get block 1026 100 1026 storagenetwork_filter.process.escrow
+await 5 Found no elements matching storagenetwork_filter.process.escrow
 # Repeat cold recovery before the furnace can finish the recipe. Neither the
 # committed destination insertion nor the source debit may be replayed.
 stop
@@ -67,18 +77,21 @@ start
 cmd forceload add 1024 1024
 await-cmd 30 ^Test passed$ && execute if loaded 1026 100 1026
 cmd data get block 1028 100 1025 Items[0].count
-await 5 2
+await 5 following block data: 2$
 cmd data get block 1026 100 1027 Items[0].count
-await 5 1
+await 5 following block data: 1$
 cmd data get block 1026 100 1027 Items[0].id
 await 5 minecraft:iron_ore
-cmd data get block 1026 100 1026 storagenetwork_filter.process.progress
-await 5 1
+cmd data get block 1026 100 1026 storagenetwork_filter.process.phase
+await 5 following block data: "importing"$
+cmd data get block 1026 100 1026 storagenetwork_filter.process.escrow
+await 5 Found no elements matching storagenetwork_filter.process.escrow
 wait 24
 cmd data get block 1028 100 1025 Items
-await 5 minecraft:iron_ore
-await 5 minecraft:iron_ingot
+await 5 count: 2, id: "minecraft:iron_ore"\}, \{Slot: 1b, components: \{\}, count: 1, id: "minecraft:iron_ingot"\}\]$
+cmd data get block 1026 100 1027 Items
+await 5 ^1026, 100, 1027 has the following block data: \[\]$
 cmd data get block 1028 100 1025 Items[0].count
-await 5 2
+await 5 following block data: 2$
 reject (?i)panicked|failed to commit|malformed.*process|could not be restored
 stop

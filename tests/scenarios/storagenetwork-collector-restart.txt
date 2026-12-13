@@ -3,7 +3,7 @@
 # filter rejects matching items without extracting any network items.
 mods target\mods\storagenetwork.mmc
 start
-expect registered block storagenetwork:collector
+expect registered content block storagenetwork:collector
 botstart tester
 wait 3
 cmd gamemode survival tester
@@ -24,17 +24,19 @@ wait 0.5
 expect \[\]
 cmd data get block 1028 100 1025 Items[0].count
 wait 0.5
-expect 10
+expect following block data: 10$
 # Install deny-list ghost rule for diamonds, then ask the hopper to export them.
 cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+await-cmd 10 Found 1 matching item && clear tester minecraft:diamond 0
 bot hotbar 0
 bot use 1026 100 1026
+await 10 Storage filter item added
 wait 0.5
 cmd item replace block 1026 100 1027 container.0 with minecraft:diamond 5
 wait 4
 cmd data get block 1026 100 1027 Items[0].count
 wait 0.5
-expect 5
+expect following block data: 5$
 cmd data get block 1028 100 1025 Items
 wait 0.5
 reject minecraft:diamond
@@ -49,22 +51,18 @@ cmd tp tester 1025.5 101 1023.5
 wait 4
 cmd data get block 1026 100 1027 Items[0].count
 wait 0.5
-expect 5
-# Sneak-right-click removes the exact ghost rule without consuming the item.
-cmd item replace entity tester hotbar.0 with minecraft:diamond 1
-bot hotbar 0
-bot input sneak
+expect following block data: 5$
+# Stored samples are controls. Remove the diamond rule with an empty hand.
+bot hotbar 8
 wait 0.5
 bot use 1026 100 1026
-wait 0.5
-bot input none
-wait 5
-cmd data get block 1026 100 1027 Items
-wait 0.5
-expect \[\]
-cmd data get block 1028 100 1025 Items
-wait 0.5
-expect minecraft:diamond
+bot expect inventory-within 5 slot 0 minecraft:diamond 1
+bot inventory-click 0 left
+await-cmd 8 following block data: \[\]$ && data get block 1026 100 1027 Items
+bot inventory-close
+await-cmd 5 following block data: 5$ && data get block 1028 100 1025 Items[{Slot:1b}].count
+await-cmd 5 following block data: "minecraft:diamond"$ && data get block 1028 100 1025 Items[{Slot:1b}].id
+await-cmd 5 Found 1 matching item && clear tester minecraft:diamond 0
 reject (?i)panicked|failed to return undelivered items|\[bot\] error:
 bot quit
 stop

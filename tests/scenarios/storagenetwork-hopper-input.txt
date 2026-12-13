@@ -2,7 +2,7 @@
 # moddedmc:item_input callback. They arrive in the linked barrel and survive restart.
 mods target\mods\storagenetwork.mmc
 start
-expect registered block storagenetwork:master
+expect registered content block storagenetwork:master
 botstart tester
 wait 3
 cmd gamemode survival tester

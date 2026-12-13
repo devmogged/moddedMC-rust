@@ -1,0 +1,90 @@
+# Java processing screen controls: import the recipe from the machine's faces,
+# raise a ghost count, queue and unqueue cycles, and clear a ghost. All state is
+# saved on the cable and survives a restart.
+mods target\mods\storagenetwork.mmc
+start
+expect moddedmc: loaded storagenetwork
+botstart tester
+wait 3
+cmd gamemode survival tester
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd fill 1022 100 1022 1033 105 1031 minecraft:air
+cmd fill 1022 99 1022 1033 99 1031 minecraft:stone
+cmd setblock 1026 100 1026 storagenetwork:process_kabel[south=inventory]
+cmd setblock 1026 100 1027 minecraft:furnace[facing=east]
+cmd item replace block 1026 100 1027 container.0 with minecraft:iron_ore 5
+cmd item replace block 1026 100 1027 container.2 with minecraft:iron_ingot 3
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot 1
+bot hotbar 0
+wait 1
+# IMPORT_FILTERS: one-count ghosts of the top (input) and bottom (output) faces.
+bot use 1026 100 1026
+wait 1
+bot inventory-click 52 left
+wait 1
+cmd data get block 1026 100 1026 storagenetwork_filter.patterns
+await 5 following block data: \[\{components: \{\}, count: 1, id: "minecraft:iron_ore"\}\]$
+cmd data get block 1026 100 1026 storagenetwork_filter.process.outputs
+await 5 following block data: \[\{components: \{\}, count: 1, id: "minecraft:iron_ingot"\}\]$
+# A right-click raises a ghost by one with no item on the cursor.
+bot inventory-click 31 right
+wait 0.5
+bot inventory-click 31 right
+wait 0.5
+cmd data get block 1026 100 1026 storagenetwork_filter.process.outputs[0].count
+await 5 following block data: 3$
+bot inventory-click 31 shift-right
+wait 0.5
+cmd data get block 1026 100 1026 storagenetwork_filter.process.outputs[0].count
+await 5 following block data: 2$
+# Shift on the plus and minus buttons changes the queue by ten.
+bot inventory-click 41 shift-left
+wait 0.5
+cmd data get block 1026 100 1026 storagenetwork_filter.process.pending
+await 5 following block data: 10$
+bot inventory-click 50 shift-left
+wait 0.5
+cmd data get block 1026 100 1026 storagenetwork_filter.process.pending
+await 5 following block data: 0$
+# Queue three cycles, then take one back with the minus button.
+bot inventory-click 41 left
+wait 0.5
+bot inventory-click 41 left
+wait 0.5
+bot inventory-click 41 left
+wait 0.5
+bot inventory-click 50 left
+wait 1
+cmd data get block 1026 100 1026 storagenetwork_filter.process.pending
+await 5 following block data: 2$
+bot inventory-close
+wait 0.5
+bot quit
+stop
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 101 1023.5
+wait 2
+cmd data get block 1026 100 1026 storagenetwork_filter.process.pending
+await 5 following block data: 2$
+cmd data get block 1026 100 1026 storagenetwork_filter.process.outputs[0].count
+await 5 following block data: 2$
+# With an empty cursor, clicking a filled output ghost clears it, as Java's left click.
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot use 1026 100 1026
+wait 1
+bot inventory-click 31 left
+wait 1
+bot inventory-close
+cmd data get block 1026 100 1026 storagenetwork_filter.process.outputs
+await 5 following block data: \[\]$
+# The furnace contents were only read, never moved.
+cmd data get block 1026 100 1027 Items
+await 5 count: 5, id: "minecraft:iron_ore"\}, \{Slot: 2b, components: \{\}, count: 3, id: "minecraft:iron_ingot"\}\]$
+reject (?i)panicked|could not be restored|\[bot\] error:
+bot quit
+stop
