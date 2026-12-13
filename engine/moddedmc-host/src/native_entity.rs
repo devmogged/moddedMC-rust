@@ -23,7 +23,7 @@ use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
-use crate::{content, native};
+use crate::{content, lock, native};
 
 const DATA_NAMESPACE: &str = "moddedmc";
 const OWNER_KEY: &str = "native_actor";
