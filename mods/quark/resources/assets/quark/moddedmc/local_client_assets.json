@@ -76,7 +76,12 @@
     "quark.subtitles.crab_scuttle",
     "item.quark.forgotten_hat",
     "entity.quark.forgotten",
-    "item.quark.forgotten_spawn_egg"
+    "item.quark.forgotten_spawn_egg",
+    "item.quark.soul_bead",
+    "quark.subtitles.soul_bead.idle",
+    "quark.subtitles.soulpowder_scream",
+    "entity.quark.wraith",
+    "item.quark.wraith_spawn_egg"
   ],
   "texture_aliases": {
     "textures/block/moddedmc/signs/standing/ancient.png": "textures/entity/signs/ancient.png",
@@ -110,6 +115,7 @@
     "textures/entity/forgotten/hat.png": "textures/misc/forgotten_hat_worn.png",
     "textures/entity/forgotten/main.png": "textures/model/entity/forgotten/main.png",
     "textures/entity/forgotten/overlay.png": "textures/model/entity/forgotten/overlay.png",
-    "textures/entity/forgotten/eye.png": "textures/model/entity/forgotten/eye.png"
+    "textures/entity/forgotten/eye.png": "textures/model/entity/forgotten/eye.png",
+    "textures/entity/wraith.png": "textures/model/entity/wraith.png"
   }
 }

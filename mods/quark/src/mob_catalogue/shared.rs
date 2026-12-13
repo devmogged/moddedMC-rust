@@ -14,7 +14,7 @@ use moddedmc_api::{
 };
 use serde_json::Value;
 
-use super::{crab, forgotten, stoneling, toretoise};
+use super::{WRAITH, crab, forgotten, stoneling, toretoise, wraith};
 use crate::{
     CONTENT,
     world_generation::{self, Biomes},
@@ -129,6 +129,7 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
     match host.mobs.kind(mob) {
         Some(crab::ID) => crab::tick(host, world, mob),
         Some(forgotten::ID) => forgotten::tick(host, world, mob),
+        Some(WRAITH) => wraith::tick(host, world, mob),
         Some(stoneling::ID) => stoneling::tick(host, world, mob),
         Some(toretoise::ID) => toretoise::tick(host, world, mob),
         _ => {}

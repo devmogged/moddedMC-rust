@@ -1,4 +1,4 @@
-# Install tests/fixtures/quark-oddities/enabled.json as config/quark/oddities.json.
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
 # A default eligible death claims exact items, survives restart and restores them on a punch.
 mods target/mods/quark.mmc
 start
@@ -10,7 +10,13 @@ cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
 botstart tester
 await 20 \[bot\] joined as tester
 cmd gamemode survival tester
+# Keep the spawn anchor exact for the attack after restart.
+bot physics manual
+await 5 \[bot\] did: physics manual
 cmd tp tester 1028.5 300 1031.5
+# Damage is ignored until the client finishes loading after joining.
+await 10 \[bot\] teleported to .*1028\.5
+wait 3.5
 cmd item replace entity tester hotbar.0 with minecraft:diamond[minecraft:custom_data={TotemProbe:71}] 7
 cmd item replace entity tester armor.head with minecraft:diamond_helmet[minecraft:damage=37,minecraft:custom_data={TotemProbe:72}]
 cmd item replace entity tester weapon.offhand with minecraft:shield[minecraft:damage=11,minecraft:custom_data={TotemProbe:73}]
