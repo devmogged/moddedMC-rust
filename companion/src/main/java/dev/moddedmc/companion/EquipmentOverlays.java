@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.serialization.MapCodec;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
+import net.minecraft.client.color.item.ItemTintSource;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.animal.equine.HorseModel;
@@ -24,9 +25,11 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ItemOwner;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.LoggerFactory;
 
@@ -153,6 +156,35 @@ public final class EquipmentOverlays {
             return configured > 0 ? configured : ticks;
         }
         return 0;
+    }
+
+    /** An optional icon layer backed by the same attachment as the worn model. */
+    public record DecorationTint(Identifier decoration) implements ItemTintSource {
+        public static final MapCodec<DecorationTint> CODEC = Identifier.CODEC.fieldOf("decoration")
+                .xmap(DecorationTint::new, DecorationTint::decoration);
+
+        @Override
+        public int calculate(ItemStack stack, ClientLevel level, LivingEntity wearer) {
+            var data = stack.get(DataComponents.CUSTOM_DATA);
+            if (data == null) return 0;
+            var name = decoration.toString();
+            for (var catalog : catalogs) {
+                if (!catalog.decorations().containsKey(name)) continue;
+                var entries = data.copyTag().getCompoundOrEmpty(catalog.decorationKey()).getListOrEmpty("Items");
+                for (int i = 0; i < Math.min(8, entries.size()); i++) {
+                    var entry = entries.getCompoundOrEmpty(i);
+                    if (name.equals(entry.getStringOr("name", ""))) {
+                        return entry.getBooleanOr("dyeable", false) ? ARGB.opaque(entry.getIntOr("color", -1)) : -1;
+                    }
+                }
+            }
+            return 0;
+        }
+
+        @Override
+        public MapCodec<DecorationTint> type() {
+            return CODEC;
+        }
     }
 
     public static final class ConfiguredDraw implements RangeSelectItemModelProperty {

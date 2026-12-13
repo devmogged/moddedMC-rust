@@ -511,6 +511,25 @@ fn validate_biome_palette_before_staging_item_definition() {
     }
 }
 
+#[test]
+fn decoration_tint_requires_an_owned_attachment_id() {
+    let mut item = json!({"model": {
+        "type": "minecraft:model", "model": "example:item/helmet",
+        "tints": [{"type": "moddedmc:decoration", "decoration": "example:plume"}]
+    }});
+    assert_eq!(
+        item_definition_models(&item, "example"),
+        Some(vec!["example:item/helmet"])
+    );
+    for invalid in ["other:plume", "example:../plume", "example:", "plume"] {
+        item["model"]["tints"][0]["decoration"] = json!(invalid);
+        assert!(item_definition_models(&item, "example").is_none());
+    }
+    item["model"]["tints"][0]["decoration"] = json!("example:plume");
+    item["model"]["tints"][0]["extra"] = json!("ignored");
+    assert!(item_definition_models(&item, "example").is_none());
+}
+
 /// Validate the bounded item model tree before resolving any asset references.
 /// A mod may use its own companion's payload-free boolean properties.
 fn item_definition_models<'a>(definition: &'a Value, namespace: &str) -> Option<Vec<&'a str>> {
@@ -549,6 +568,17 @@ fn visit_item_definition<'a>(
                 }
                 for tint in tints {
                     let tint = tint.as_object()?;
+                    if tint.get("type")?.as_str()? == "moddedmc:decoration" {
+                        let name = tint.get("decoration")?.as_str()?;
+                        if tint.len() != 2
+                            || name.len() > 256
+                            || !valid_model(name)
+                            || name.split_once(':')?.0 != namespace
+                        {
+                            return None;
+                        }
+                        continue;
+                    }
                     if tint.get("type")?.as_str()? == "moddedmc:biome_palette" {
                         if !valid_biome_palette(tint) {
                             return None;
