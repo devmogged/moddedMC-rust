@@ -69,6 +69,7 @@ mod rope;
 mod safer_creatures;
 mod simple_harvest;
 mod slabs_to_blocks;
+mod slime_bucket;
 mod spawner_replacer;
 mod spiral_spires;
 mod stone_clusters;
@@ -501,6 +502,11 @@ impl Mod for Quark {
         }
         pig_litters::require()?;
         poison_potato::require(content)?;
+        slime_bucket::require(content)?;
+        if poison_potato::enabled() || slime_bucket::enabled() {
+            use moddedmc_api::interaction::{self, InteractionExtension};
+            interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
+        }
         campfire_flight::require(content)?;
         safer_creatures::require()?;
         slabs_to_blocks::require()?;
@@ -661,6 +667,16 @@ impl Mod for Quark {
         spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        slime_bucket::register(registry)?;
+        if poison_potato::enabled() || slime_bucket::enabled() {
+            use moddedmc_api::interaction::{self, UseResult};
+            interaction::require()
+                .map_err(|_| RegistrationError::InvalidDefinition)?
+                .on_pre_use_living(registry, |args| match slime_bucket::capture(args) {
+                    UseResult::Pass => poison_potato::feed(args),
+                    result => result,
+                })?;
+        }
         torch_arrow::register(registry)?;
         dragon_scales::register(registry)?;
         bottled_cloud::register(content, physics, registry)?;
@@ -877,6 +893,7 @@ impl Mod for Quark {
             .on_use_on_block(registry, |args| match args.item {
                 "quark:diamond_heart" => mob_catalogue::use_heart(args),
                 "quark:crab_bucket" => mob_catalogue::empty_bucket(args),
+                slime_bucket::ID => slime_bucket::release(args),
                 "quark:trowel" => trowel::use_trowel(args),
                 _ => abacus::use_abacus(args),
             })?;

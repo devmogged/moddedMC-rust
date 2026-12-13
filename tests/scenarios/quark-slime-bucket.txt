@@ -1,0 +1,66 @@
+# Quark 4.1-490 SlimeInABucketModule. Carry a named tiny slime across a restart.
+mods target/mods/quark.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 43 0 54 12
+await-cmd 40 ^Test passed$ && execute if loaded 43 149 2 if loaded 54 149 12
+cmd fill 43 149 2 54 149 12 minecraft:stone
+cmd fill 43 150 2 54 156 12 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 46.5 150 6.5
+await 10 \[bot\] teleported to .*46\.5.*6\.5
+cmd item replace entity tester weapon.offhand with minecraft:bucket
+cmd summon minecraft:slime 46.5 150 8.5 {Size:1,Health:4.0f,NoAI:1b,PersistenceRequired:1b,Tags:["large"]}
+cmd summon minecraft:slime 48.5 150 6.5 {Size:0,Health:1.0f,NoAI:1b,PersistenceRequired:1b,CustomName:"Sprout",UUID:[I;24,81,8,22],Tags:["sprout"]}
+wait 1
+bot use-entity slime 46.5 150 8.5 off
+await 5 \[bot\] did: use-entity
+await-cmd 5 ^Test passed && execute if entity @e[tag=large] if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket"}]
+bot use-entity slime 48.5 150 6.5 off
+await-cmd 8 ^Test passed && execute unless entity @e[tag=sprout] if data entity tester Inventory[{Slot:-106b,id:"quark:slime_in_a_bucket"}]
+await-cmd 5 following entity data: \[I; 24, 81, 8, 22\]$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:bucket_entity_data".UUID
+await-cmd 5 following entity data: .*Sprout && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_name".with[0]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+
+start
+cmd difficulty normal
+await-cmd 40 ^Test passed$ && execute if loaded 48 149 6
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 46.5 150 6.5
+await-cmd 8 ^Test passed && execute unless entity @e[tag=sprout] if data entity tester Inventory[{Slot:-106b,id:"quark:slime_in_a_bucket"}]
+# Occupied destination must not consume the bucket.
+cmd setblock 48 150 6 minecraft:stone
+bot use 48 149 6 up off 0.5 1 0.5
+await 5 \[bot\] did: use
+await-cmd 5 ^Test passed && execute unless entity @e[tag=sprout] if data entity tester Inventory[{Slot:-106b,id:"quark:slime_in_a_bucket"}]
+cmd setblock 48 150 6 minecraft:air
+bot use 48 149 6 up off 0.5 1 0.5
+await-cmd 8 ^Test passed && execute if entity @e[tag=sprout,type=minecraft:slime,nbt={Size:0,Health:1.0f}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket"}]
+await-cmd 5 following entity data: \[I; 24, 81, 8, 22\]$ && data get entity @e[tag=sprout,limit=1] UUID
+await-cmd 5 following entity data: .*Sprout && data get entity @e[tag=sprout,limit=1] CustomName
+# Creative still spends one empty bucket. Each release creates a fresh UUID.
+cmd gamemode creative tester
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+bot hotbar 0
+bot use-entity slime 48.5 150 6.5 main
+await-cmd 8 ^Test passed && execute unless entity @e[tag=sprout] if data entity tester Inventory[{Slot:0b,id:"quark:slime_in_a_bucket"}]
+bot use 48 149 6 up
+await-cmd 8 ^Test passed && execute if entity @e[tag=sprout] unless entity @e[tag=sprout,nbt={UUID:[I;24,81,8,22]}]
+bot use 46 149 4 up
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[tag=sprout,type=minecraft:slime]
+await-cmd 5 Found 1 matching && clear tester quark:slime_in_a_bucket 0
+# A catalogue bucket with no saved entity creates a healthy tiny slime.
+cmd item replace entity tester hotbar.0 with quark:slime_in_a_bucket
+cmd gamemode survival tester
+bot use 44 149 6 up
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:slime,tag=!sprout,nbt={Size:0,Health:1.0f}] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket"}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

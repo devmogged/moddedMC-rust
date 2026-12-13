@@ -1,0 +1,49 @@
+# Quark 4.1-490. WorldgenRandom selects (3,0) but not (2,0) with this seed.
+# Run with -Seed 12345
+mods target/mods/quark.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 43 0 54 12
+await-cmd 40 ^Test passed$ && execute if loaded 43 149 2 if loaded 54 149 12
+cmd fill 43 149 2 54 149 12 minecraft:stone
+cmd fill 43 150 2 54 156 12 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 46.5 150 6.5
+await 10 \[bot\] teleported to .*46\.5.*6\.5
+cmd item replace entity tester hotbar.0 with minecraft:bucket 3
+cmd summon minecraft:slime 48.5 150 6.5 {Size:0,Health:1.0f,NoAI:1b,UUID:[I;22,44,66,88],Tags:["first"]}
+bot hotbar 0
+wait 1
+bot use-entity slime 48.5 150 6.5 main
+await-cmd 8 ^Test passed && execute unless entity @e[tag=first] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:2}] if data entity tester Inventory[{Slot:1b,id:"quark:slime_in_a_bucket",count:1}]
+# Tick the unselected hotbar slot on both sides of the chunk boundary.
+cmd tp tester 48.5 150 6.5
+await-cmd 8 following entity data: 1b$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_model_data".flags[0]
+cmd tp tester 47.5 150 6.5
+await-cmd 8 following entity data: 0b$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_model_data".flags[0]
+await-cmd 5 following entity data: \[I; 22, 44, 66, 88\]$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:bucket_entity_data".UUID
+# Fill the remaining 34 slots. Exactly one filled bucket must drop.
+cmd give tester minecraft:cobblestone 2176
+await 10 Gave 2176
+cmd summon minecraft:slime 49.5 150 6.5 {Size:0,Health:1.0f,NoAI:1b,Tags:["overflow"]}
+wait 1
+bot use-entity slime 49.5 150 6.5 main
+await-cmd 8 ^Test passed && execute unless entity @e[tag=overflow] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"quark:slime_in_a_bucket",count:1}}]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+await-cmd 40 ^Test passed$ && execute if loaded 47 149 6
+await-cmd 8 ^Test passed\. Count: 1$ && execute unless entity @e[tag=overflow] if entity @e[type=minecraft:item,nbt={Item:{id:"quark:slime_in_a_bucket",count:1}}]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 1 matching && clear tester quark:slime_in_a_bucket 0
+await-cmd 5 Found 1 matching && clear tester minecraft:bucket 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
