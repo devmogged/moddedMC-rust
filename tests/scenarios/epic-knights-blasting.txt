@@ -1,0 +1,31 @@
+# One distinct input for each release blasting recipe. Keep all four furnaces loaded together.
+mods target/mods/epic-knights.mmc
+start
+cmd forceload add 1024 1024
+await-cmd 30 Test passed && execute if loaded 1025 105 1025
+cmd setblock 1025 105 1025 minecraft:blast_furnace
+cmd item replace block 1025 105 1025 container.0 with minecraft:iron_ingot
+cmd item replace block 1025 105 1025 container.1 with minecraft:coal
+cmd setblock 1026 105 1025 minecraft:blast_furnace
+cmd item replace block 1026 105 1025 container.0 with magistuarmory:armet
+cmd item replace block 1026 105 1025 container.1 with minecraft:coal
+cmd setblock 1027 105 1025 minecraft:blast_furnace
+cmd item replace block 1027 105 1025 container.0 with magistuarmory:gold_stylet
+cmd item replace block 1027 105 1025 container.1 with minecraft:coal
+cmd setblock 1028 105 1025 minecraft:blast_furnace
+cmd item replace block 1028 105 1025 container.0 with magistuarmory:iron_stylet
+cmd item replace block 1028 105 1025 container.1 with minecraft:coal
+await-cmd 20 block data: "magistuarmory:steel_ingot"$ && data get block 1025 105 1025 Items[{Slot:2b}].id
+await-cmd 10 block data: 1$ && data get block 1025 105 1025 Items[{Slot:2b}].count
+await-cmd 10 ^Test passed && execute unless data block 1025 105 1025 Items[{Slot:0b}]
+await-cmd 20 block data: "magistuarmory:steel_nugget"$ && data get block 1026 105 1025 Items[{Slot:2b}].id
+await-cmd 10 block data: 1$ && data get block 1026 105 1025 Items[{Slot:2b}].count
+await-cmd 10 ^Test passed && execute unless data block 1026 105 1025 Items[{Slot:0b}]
+await-cmd 20 block data: "minecraft:gold_nugget"$ && data get block 1027 105 1025 Items[{Slot:2b}].id
+await-cmd 10 block data: 1$ && data get block 1027 105 1025 Items[{Slot:2b}].count
+await-cmd 10 ^Test passed && execute unless data block 1027 105 1025 Items[{Slot:0b}]
+await-cmd 20 block data: "minecraft:iron_nugget"$ && data get block 1028 105 1025 Items[{Slot:2b}].id
+await-cmd 10 block data: 1$ && data get block 1028 105 1025 Items[{Slot:2b}].count
+await-cmd 10 ^Test passed && execute unless data block 1028 105 1025 Items[{Slot:0b}]
+reject (?i)panicked|failed to register
+stop

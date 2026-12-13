@@ -684,7 +684,6 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
         items.push(entry);
     }
     if first {
-        // Use a literal prefix so the name also works on an unmodified client.
         // Preserve the existing text component rather than flattening its style.
         let original = data
             .get("minecraft:custom_name")
@@ -714,8 +713,9 @@ fn apply_decoration(grid: &[&[u8]]) -> Option<Vec<u8>> {
         data.insert(
             "minecraft:custom_name".into(),
             crate::map([
-                ("text", crate::text("Decorated ")),
-                ("extra", Value::List(vec![original])),
+                ("translate", crate::text("magistuarmory.decorated")),
+                ("fallback", crate::text("Decorated %1$s")),
+                ("with", Value::List(vec![original])),
             ]),
         );
     }
@@ -772,5 +772,48 @@ mod tests {
                 assert_eq!(title["with"], Value::List(vec![name.clone()]));
             }
         }
+    }
+
+    #[test]
+    fn decorating_twice_keeps_one_translated_name_and_recovers_the_replacement_tint() {
+        let armor = new_stack(
+            "magistuarmory:armet",
+            Tag::from([("minecraft:damage".into(), Value::Int(9))]),
+        );
+        let mut bytes = fastnbt::to_bytes(&armor).unwrap();
+        for tint in [0x112233, 0x445566] {
+            let plume = new_stack(
+                "magistuarmory:big_plume_decoration",
+                Tag::from([("minecraft:dyed_color".into(), Value::Int(tint))]),
+            );
+            bytes = apply_decoration(&[&bytes, &fastnbt::to_bytes(&plume).unwrap()]).unwrap();
+            let decorated: Tag = fastnbt::from_bytes(&bytes).unwrap();
+            let Value::Compound(name) =
+                &components(&decorated).unwrap().unwrap()["minecraft:custom_name"]
+            else {
+                panic!("missing decoration name");
+            };
+            assert_eq!(
+                name.get("translate"),
+                Some(&crate::text("magistuarmory.decorated"))
+            );
+            assert_eq!(
+                name["with"],
+                Value::List(vec![crate::map([("text", crate::text("Armet"))])])
+            );
+        }
+        let bag: Tag = fastnbt::from_bytes(&remove_decorations(&[&bytes]).unwrap()).unwrap();
+        let contents = bag_contents(&bag).unwrap();
+        assert_eq!(contents.len(), 2);
+        assert_eq!(id(&contents[0]), Some("magistuarmory:big_plume_decoration"));
+        assert_eq!(
+            components(&contents[0]).unwrap().unwrap()["minecraft:dyed_color"],
+            Value::Int(0x445566)
+        );
+        assert_eq!(id(&contents[1]), Some("magistuarmory:armet"));
+        assert_eq!(
+            components(&contents[1]).unwrap().unwrap()["minecraft:damage"],
+            Value::Int(9)
+        );
     }
 }

@@ -68,6 +68,7 @@ class PrepareResourcesTest(unittest.TestCase):
                     self.assertIn(texture, pack["textures"])
                     self.assertEqual((assets / texture).read_bytes(), archive.read(f"assets/magistuarmory/{texture}"))
             self.assertIn("effect.magistuarmory.laceration", pack["translations"])
+            self.assertIn("magistuarmory.decorated", pack["translations"])
             language = json.loads((assets / "lang/en_us.json").read_bytes())
             for kind in ("surcoat", "caparison"):
                 keys = {key for key in language if key.startswith(f"magistuarmory.with{kind}.")}

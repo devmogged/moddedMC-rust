@@ -21,7 +21,7 @@ def write_json(output, path, value):
 
 def status_and_banner_assets(archive, output, extra_textures, equipment_overlays):
     textures = set(extra_textures)
-    translations = {"effect.magistuarmory.laceration"}
+    translations = {"effect.magistuarmory.laceration", "magistuarmory.decorated"}
     for path in archive.namelist():
         if re.fullmatch(r"data/magistuarmory/banner_pattern/[a-z0-9_]+\.json", path):
             translations.add(json.loads(archive.read(path))["translation_key"])
