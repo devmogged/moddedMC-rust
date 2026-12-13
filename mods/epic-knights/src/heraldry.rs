@@ -213,8 +213,8 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
         data.insert(PATTERNS.into(), layers);
     }
     if kind != Target::Shield {
-        // Use native name components and an English suffix so stock clients
-        // without the original translation assets can read the result.
+        // The companion pack supplies the release translations. Keep the original
+        // hover component as the argument so the client can resolve its locale.
         let old_name = data
             .get("minecraft:custom_name")
             .cloned()
@@ -238,29 +238,30 @@ fn apply(grid: &[&[u8]]) -> Option<Vec<u8>> {
         } else {
             "Caparison"
         };
+        let argument = match old_name {
+            Value::String(name) => crate::map([("text", crate::text(name))]),
+            Value::List(parts) => {
+                crate::map([("text", crate::text("")), ("extra", Value::List(parts))])
+            }
+            Value::Compound(_) => old_name,
+            _ => return None,
+        };
         data.remove("!minecraft:custom_name");
         data.insert(
             "minecraft:custom_name".into(),
             crate::map([
-                ("text", crate::text("")),
                 (
-                    "extra",
-                    Value::List(vec![
-                        match old_name {
-                            Value::String(name) => crate::map([("text", crate::text(name))]),
-                            Value::List(parts) => crate::map([
-                                ("text", crate::text("")),
-                                ("extra", Value::List(parts)),
-                            ]),
-                            Value::Compound(_) => old_name,
-                            _ => return None,
-                        },
-                        crate::map([(
-                            "text",
-                            crate::text(format!(" with {} {variant}", crate::label(&color))),
-                        )]),
-                    ]),
+                    "translate",
+                    crate::text(format!(
+                        "magistuarmory.with{}.{color}",
+                        variant.to_ascii_lowercase()
+                    )),
                 ),
+                (
+                    "fallback",
+                    crate::text(format!("%1$s with {} {variant}", crate::label(&color))),
+                ),
+                ("with", Value::List(vec![argument])),
             ]),
         );
     }
@@ -731,4 +732,45 @@ pub fn finish(input: &Finish<'_>) -> Option<Finished> {
         },
         remainders: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn banner_names_use_release_translations_and_preserve_the_original_name() {
+        for (item, kind) in [
+            ("magistuarmory:knight_chestplate", "surcoat"),
+            ("magistuarmory:barding", "caparison"),
+        ] {
+            let name = crate::map([("text", crate::text("Aurora"))]);
+            let original = new_stack(
+                item,
+                Tag::from([
+                    ("minecraft:custom_name".into(), name.clone()),
+                    ("minecraft:damage".into(), Value::Int(7)),
+                ]),
+            );
+            let equipment = fastnbt::to_bytes(&original).unwrap();
+            for color in COLORS {
+                let banner = new_stack(&format!("minecraft:{color}_banner"), Tag::new());
+                let bytes = fastnbt::to_bytes(&banner).unwrap();
+                let result = apply(&[&equipment, &bytes]).unwrap();
+                let output: Tag = fastnbt::from_bytes(&result).unwrap();
+                assert_eq!(id(&output), Some(item));
+                let data = components(&output).unwrap().unwrap();
+                assert_eq!(data[BASE], crate::text(*color));
+                assert_eq!(data["minecraft:damage"], Value::Int(7));
+                let Value::Compound(title) = &data["minecraft:custom_name"] else {
+                    panic!("expected a translated name");
+                };
+                assert_eq!(
+                    title.get("translate"),
+                    Some(&crate::text(format!("magistuarmory.with{kind}.{color}")))
+                );
+                assert_eq!(title["with"], Value::List(vec![name.clone()]));
+            }
+        }
+    }
 }

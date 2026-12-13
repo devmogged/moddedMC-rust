@@ -68,6 +68,11 @@ class PrepareResourcesTest(unittest.TestCase):
                     self.assertIn(texture, pack["textures"])
                     self.assertEqual((assets / texture).read_bytes(), archive.read(f"assets/magistuarmory/{texture}"))
             self.assertIn("effect.magistuarmory.laceration", pack["translations"])
+            language = json.loads((assets / "lang/en_us.json").read_bytes())
+            for kind in ("surcoat", "caparison"):
+                keys = {key for key in language if key.startswith(f"magistuarmory.with{kind}.")}
+                self.assertEqual(len(keys), 16)
+                self.assertTrue(keys.issubset(pack["translations"]))
             equipment = json.loads((assets / "moddedmc/local_equipment.json").read_text())
             self.assertIn("barding", equipment)
             self.assertIn("gambeson", equipment)

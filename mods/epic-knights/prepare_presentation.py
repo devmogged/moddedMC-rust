@@ -31,7 +31,11 @@ def status_and_banner_assets(archive, output, extra_textures, equipment_overlays
             write(output, path, archive.read(path))
             textures.add(path.removeprefix(ASSETS + "/"))
         if re.fullmatch(rf"{ASSETS}/lang/[a-z_]+\.json", path):
-            write(output, path, archive.read(path))
+            language = archive.read(path)
+            if path == f"{ASSETS}/lang/en_us.json":
+                translations.update(key for key in json.loads(language)
+                                    if key.startswith(("magistuarmory.withsurcoat.", "magistuarmory.withcaparison.")))
+            write(output, path, language)
     if textures:
         write_json(output, f"{ASSETS}/moddedmc/local_client_assets.json", {
             "textures": sorted(textures),
