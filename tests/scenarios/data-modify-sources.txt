@@ -1,0 +1,26 @@
+# /data modify must keep each source provider under both verbs. The previous
+# command tree overwrote block and entity branches when adding storage.
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 150 1025
+cmd setblock 1025 150 1025 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:apple",count:3}]}
+cmd summon minecraft:pig 1026 151 1025 {Tags:["mod_source"],NoAI:1b,NoGravity:1b}
+cmd data merge storage test:source {name:"source"}
+cmd data merge storage test:target {terms:[]}
+cmd data modify storage test:target terms append from block 1025 150 1025 Items[0].id
+cmd data modify storage test:target terms prepend from entity @e[type=minecraft:pig,tag=mod_source,limit=1] Tags[0]
+cmd data modify storage test:target terms insert 1 from storage test:source name
+cmd data modify storage test:target terms insert 0 value "start"
+await-cmd 3 contents: \["start", "mod_source", "source", "minecraft:apple"\]$ && data get storage test:target terms
+cmd data modify storage test:target terms insert -1 string block 1025 150 1025 Items[0].id 10
+cmd data modify storage test:target terms append string entity @e[type=minecraft:pig,tag=mod_source,limit=1] Tags[0] 0 3
+cmd data modify storage test:target terms append string storage test:source name -3
+await-cmd 3 contents: \["start", "mod_source", "source", "minecraft:apple", "apple", "mod", "rce"\]$ && data get storage test:target terms
+cmd data modify storage test:target result set from block 1025 150 1025 Items[0].count
+await-cmd 3 contents: 3$ && data get storage test:target result
+cmd setblock 1027 150 1025 minecraft:barrel{Items:[{Slot:1b,id:"minecraft:coal",count:2}]}
+cmd data modify block 1027 150 1025 Items append from block 1025 150 1025 Items[]
+await-cmd 3 following block data: 3$ && data get block 1027 150 1025 Items[{Slot:0b}].count
+await-cmd 3 following block data: 2$ && data get block 1027 150 1025 Items[{Slot:1b}].count
+reject Incorrect argument for command
+stop
