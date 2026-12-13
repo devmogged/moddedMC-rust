@@ -14,11 +14,13 @@ import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LabelTarget;
 import java.lang.classfile.instruction.NewObjectInstruction;
 import java.lang.constant.DirectMethodHandleDesc;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.regex.Pattern;
 
 class ReadRegistrations {
     static long emitted;
+    static final String DEFERRED_BLOCK = "Lnet/neoforged/neoforge/registries/DeferredBlock;";
     // One tab-delimited row per method. Unusual names and constants are opaque.
     static final Pattern SYMBOL = Pattern.compile("[A-Za-z0-9_.<>$/();\\[\\]-]{1,512}");
 
@@ -37,7 +39,8 @@ class ReadRegistrations {
                 // Keep a captured block holder distinct from an ordinary item supplier.
                 boolean supplier = d.name().equalsString("get") && d.type().equalsString("()Ljava/util/function/Supplier;");
                 boolean captured = d.name().equalsString("get")
-                        && d.type().equalsString("(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;");
+                        && (d.type().equalsString("(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;")
+                            || d.type().equalsString("(" + DEFERRED_BLOCK + ")Ljava/util/function/Supplier;"));
                 boolean factory = d.name().equalsString("apply")
                         && (d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullFunction;")
                             || d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullUnaryOperator;")
@@ -68,23 +71,39 @@ class ReadRegistrations {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) return;
+        var finalBlocks = new HashSet<String>();
+        for (var field : model.fields()) {
+            if (field.flags().has(java.lang.reflect.AccessFlag.FINAL) && field.fieldType().equalsString(DEFERRED_BLOCK)) {
+                finalBlocks.add(field.fieldName().stringValue());
+            }
+        }
         for (var method : model.methods()) {
             if (!method.flags().has(java.lang.reflect.AccessFlag.STATIC) || method.code().isEmpty()) continue;
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
             if (name.equals("?") || type.equals("?")) continue;
+            boolean blockItem = type.startsWith("(" + DEFERRED_BLOCK + ")")
+                    && (type.endsWith("/BlockItem;") || type.endsWith("/Item;"));
             if (!name.equals("<clinit>") && !type.endsWith("/Item;") && !type.endsWith("/Item$Properties;")
                     && !type.endsWith("/FoodProperties;") && !type.endsWith("/Block;")
+                    && !type.endsWith("/RotatedPillarBlock;") && !type.endsWith("/WallBlock;")
+                    && !type.endsWith("/StairBlock;") && !type.endsWith("/SlabBlock;")
                     && !type.endsWith("/CreateRegistrate;") && !type.endsWith("/ItemEntry;")
-                    && !type.startsWith("(Ljava/lang/String;Ljava/util/function/Supplier;)")) continue;
+                    && !type.startsWith("(Ljava/lang/String;Ljava/util/function/Supplier;")
+                    && !type.startsWith("(" + DEFERRED_BLOCK + ")")) continue;
             CodeModel code = method.code().orElseThrow();
             if (!code.exceptionHandlers().isEmpty()) continue;
             // Some registries end in a loop. Only keep the unconditional prefix,
             // stopping before both the first jump and any target of a back edge.
             var targets = new HashSet<Label>();
-            if (name.equals("<clinit>")) {
+            var indices = new HashMap<Label, Integer>();
+            if (name.equals("<clinit>") || blockItem) {
+                int index = 0;
                 for (var element : code) {
-                    if (element instanceof BranchInstruction b) targets.add(b.target());
+                    if (blockItem) {
+                        if (element instanceof LabelTarget label) indices.put(label.label(), index);
+                        if (element instanceof Instruction) ++index;
+                    } else if (element instanceof BranchInstruction b) targets.add(b.target());
                 }
             }
             var line = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
@@ -95,15 +114,26 @@ class ReadRegistrations {
                 if (!(element instanceof Instruction op)) continue;
                 switch (op.opcode().kind()) {
                     case BRANCH -> {
-                        prefix = false;
-                        if (!name.equals("<clinit>")) straight = false;
+                        if (!blockItem) {
+                            prefix = false;
+                            if (!name.equals("<clinit>")) straight = false;
+                        }
                     }
                     case LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
                     default -> {}
                 }
                 if (!prefix || !straight) continue;
+                if (op instanceof FieldInstruction f && name.equals("<clinit>")
+                        && f.opcode() == java.lang.classfile.Opcode.PUTSTATIC && f.type().equalsString(DEFERRED_BLOCK)
+                        && (!f.owner().asInternalName().equals(owner) || !finalBlocks.contains(f.name().stringValue()))) {
+                    line.append("\t?");
+                    continue;
+                }
                 line.append('\t').append(describe(op));
-                if (op.opcode().kind() == java.lang.classfile.Opcode.Kind.RETURN) prefix = false;
+                if (blockItem && op instanceof BranchInstruction branch) {
+                    line.append(' ').append(indices.getOrDefault(branch.target(), -1));
+                }
+                if (!blockItem && op.opcode().kind() == java.lang.classfile.Opcode.Kind.RETURN) prefix = false;
                 if (line.length() > 4 * 1024 * 1024) throw new IOException("Oversized method");
             }
             if (straight) {

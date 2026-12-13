@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import cache
 from itertools import product
 from pathlib import Path
@@ -19,6 +19,10 @@ SETTINGS = BEHAVIOUR + "$Properties"
 SOUND = BASE + "SoundType"
 STATE = BASE + "state/BlockState"
 GET = ("INVOKEINTERFACE", "java/util/function/Supplier", "get", "()Ljava/lang/Object;")
+DEFERRED = "net/neoforged/neoforge/registries/DeferredBlock"
+DEFERRED_GET = ("INVOKEVIRTUAL", DEFERRED, "get", "()Ljava/lang/Object;")
+COLOR = "net/minecraft/world/level/material/MapColor"
+INSTRUMENT = BASE + "state/properties/NoteBlockInstrument"
 SHAPES = {BASE + name: kind for name, kind in (
     ("Block", "cube"), ("RotatedPillarBlock", "pillar"), ("SlabBlock", "slab"),
     ("StairBlock", "stairs"), ("WallBlock", "wall"),
@@ -41,8 +45,8 @@ class BlockRegistrations(Registrations):
             self.block_models.add(f"{match[1]}:block/{match[2]}")
 
 
-def plain_item(body, holder, methods):
-    if (body[:5] != [("NEW", BLOCK_ITEM), ("DUP",), holder, GET, ("CHECKCAST",)]
+def plain_item(body, holder, methods, get=GET):
+    if (body[:5] != [("NEW", BLOCK_ITEM), ("DUP",), holder, get, ("CHECKCAST",)]
             or body[-2:] != [("INVOKESPECIAL", BLOCK_ITEM, "<init>", f"(L{BLOCK};L{PROPS};)V"), ("ARETURN",)]):
         return False
     try:
@@ -72,6 +76,47 @@ def paired_helper(body, methods, blocks, items):
     return ns if plain_item(methods.get(helper[3][1:], []), ("ALOAD_0",), methods) else None
 
 
+def deferred_helper(body, methods, blocks, items):
+    """Follow a helper passing its new block to a function that returns the item supplier."""
+    if (len(body) != 5 or body[:2] != [("ALOAD_0",), ("ALOAD_1",)] or body[2][0] != "FACTORY"
+            or body[3][0] != "INVOKESTATIC" or body[4] != ("ARETURN",)):
+        return None
+    base = methods.get(body[3][1:], [])
+    if (len(base) != 15 or base[0][0] != "GETSTATIC" or base[1:3] != body[:2]
+            or not registration(base[3]) or base[4] != ("ASTORE_3",) or base[5][0] != "GETSTATIC"
+            or base[6:11] != [("ALOAD_0",), ("ALOAD_2",), ("ALOAD_3",),
+                              ("INVOKEINTERFACE", "java/util/function/Function", "apply",
+                               "(Ljava/lang/Object;)Ljava/lang/Object;"), ("CHECKCAST",)]
+            or not registration(base[11]) or base[12:] != [("POP",), ("ALOAD_3",), ("ARETURN",)]):
+        return None
+    ns = blocks.get(base[0][1:])
+    factory = methods.get(body[2][1:], [])
+    if (not ns or items.get(base[5][1:]) != ns or len(factory) != 3 or factory[0] != ("ALOAD_0",)
+            or factory[1][0] != "CAPTURE" or factory[2] != ("ARETURN",)):
+        return None
+    return ns, methods.get(factory[1][1:], [])
+
+
+def deferred_item(body, holder, fields, methods):
+    # Compare only identities of known, distinct registered fields. A test
+    # against an alias or an unknown value must never select the default item.
+    if holder not in fields:
+        return False
+    local, i = ("ALOAD_0",), 0
+    if body[:4] == [local, ("INVOKESTATIC", "java/util/Objects", "requireNonNull",
+                           "(Ljava/lang/Object;)Ljava/lang/Object;"), ("CHECKCAST",), ("ASTORE_1",)]:
+        local, i = ("ALOAD_1",), 4
+    while i + 2 < len(body) and body[i] == local:
+        field, test = body[i + 1:i + 3]
+        if (field[0] != "GETSTATIC" or field[1:] not in fields or len(test) != 2
+                or test[0] not in {"IF_ACMPEQ", "IF_ACMPNE"} or not i + 2 < int(test[1]) < len(body)):
+            return False
+        jump = (holder == field[1:]) == (test[0] == "IF_ACMPEQ")
+        i = int(test[1]) if jump else i + 3
+    end = next((j for j in range(i, len(body)) if body[j] == ("ARETURN",)), len(body))
+    return plain_item(body[i:end + 1], local, methods, DEFERRED_GET)
+
+
 def block_declarations(methods):
     blocks = registries(methods, "BLOCK")
     items = registries(methods, "ITEM")
@@ -80,21 +125,41 @@ def block_declarations(methods):
         by_id[ns, path].append(methods.get(factory, []) if modifiers == [] else [])
     helpers = {key: ns for key, body in methods.items()
                if (ns := paired_helper(body, methods, blocks, items))}
+    deferred = {key: result for key, body in methods.items()
+                if (result := deferred_helper(body, methods, blocks, items))}
     for code in initializers(methods):
+        fields = {}
+        for i, op in enumerate(code):
+            if op[0] != "PUTSTATIC" or op[3] != f"L{DEFERRED};":
+                continue
+            field = op[1:]
+            if (field not in fields and i >= 3 and code[i - 3][0] == "STRING"
+                    and code[i - 2][0] == "SUPPLIER" and code[i - 1][0] == "INVOKESTATIC"
+                    and code[i - 1][1:] in deferred):
+                fields[field] = code[i - 3][1]
+            else:
+                fields[field] = None
+        names = Counter(fields.values())
+        unique = {field for field, name in fields.items() if name is not None and names[name] == 1}
         for i, op in enumerate(code):
             if i < 2 or code[i - 1][0] != "SUPPLIER" or code[i - 2][0] != "STRING":
                 continue
             path, factory = code[i - 2][1], code[i - 1][1:]
+            field = code[i + 1][1:] if i + 1 < len(code) and code[i + 1][0] == "PUTSTATIC" else None
             if op[0] == "INVOKESTATIC" and (ns := helpers.get(op[1:])):
                 paired = not by_id[ns, path]
+            elif op[0] == "INVOKESTATIC" and op[1:] in deferred:
+                ns, body = deferred[op[1:]]
+                paired = not by_id[ns, path] and deferred_item(body, field, unique, methods)
             elif (i >= 3 and registration(op) and code[i - 3][0] == "GETSTATIC"
                   and (ns := blocks.get(code[i - 3][1:]))):
                 item = by_id[ns, path]
-                paired = (len(item) == 1 and i + 1 < len(code) and code[i + 1][0] == "PUTSTATIC"
-                          and plain_item(item[0], ("GETSTATIC", *code[i + 1][1:]), methods))
+                getter = DEFERRED_GET if field and field[2] == f"L{DEFERRED};" else GET
+                paired = (len(item) == 1 and field is not None
+                          and plain_item(item[0], ("GETSTATIC", *field), methods, getter))
             else:
                 continue
-            yield ns, path, factory, paired
+            yield ns, path, factory, paired, field if field in unique else None
 
 
 @cache
@@ -102,36 +167,74 @@ def templates():
     data = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/blocks.json"
     raw = json.loads(data.read_text(encoding="utf-8"))
     blocks, sounds = {}, {}
+    axes = next(b["properties"] for b in raw["blocks"] if b["name"] == "oak_log")
     cube = raw["shapes"].index({"min": [0, 0, 0], "max": [1, 1, 1]})
     for block in raw["blocks"]:
         state = next(s for s in block["states"] if s["id"] == block["default_state_id"])
         name = "minecraft:" + block["name"]
         sound = raw["sound_types"][state["sound_type"]]["name"]
         sounds.setdefault(sound, name)
-        if (block["properties"] or state.get("block_entity_type") is not None
-                or state["collision_shapes"] != [cube] or state["outline_shapes"] != [cube]):
+        pillar = block["properties"] == axes and len(block["states"]) == 3
+        if block["properties"] and not pillar:
+            continue
+        if any(s.get("block_entity_type") is not None or s["collision_shapes"] != [cube]
+               or s["outline_shapes"] != [cube] for s in block["states"]):
             continue
         blocks[block["name"].upper()] = {
             "template": name, "hardness": block["hardness"], "resistance": block["blast_resistance"],
             # TOOL_REQUIRED in pumpkin-data/src/block_state.rs.
             "tool": bool(state["state_flags"] & (1 << 2)), "sound": name,
         }
+        if pillar:
+            blocks[block["name"].upper()]["axis"] = True
     return blocks, sounds
 
 
-def material(chain):
-    if (len(chain) < 2 or chain[0][:2] != ("GETSTATIC", BASE + "Blocks") or chain[0][3] != f"L{BLOCK};"
-            or chain[1] != ("INVOKESTATIC", SETTINGS, "ofFullCopy", f"(L{BEHAVIOUR};)L{SETTINGS};")):
-        raise ValueError("custom block properties")
+@cache
+def colors():
+    path = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/map_colors.json"
+    return {entry["name"].upper(): entry["name"] for entry in json.loads(path.read_bytes())}
+
+
+def material(chain, known, kind):
     blocks, sounds = templates()
-    if chain[0][2] not in blocks:
-        raise ValueError("unsupported material " + chain[0][2])
-    spec = dict(blocks[chain[0][2]])
-    i = 2
+    copy = ("INVOKESTATIC", SETTINGS, "ofFullCopy", f"(L{BEHAVIOUR};)L{SETTINGS};")
+    if (len(chain) >= 2 and chain[0][:2] == ("GETSTATIC", BASE + "Blocks")
+            and chain[0][3] == f"L{BLOCK};" and chain[1] == copy):
+        source = blocks.get(chain[0][2])
+        if not source or source.get("axis") and kind != "pillar":
+            raise ValueError("unsupported material " + chain[0][2])
+        spec, i = dict(source), 2
+    elif (len(chain) >= 4 and chain[0][0] == "GETSTATIC" and chain[1] == DEFERRED_GET
+          and chain[2:4] == [("CHECKCAST",), copy]):
+        if chain[0][1:] not in known:
+            raise ValueError("unresolved block material " + chain[0][2])
+        spec, i = dict(known[chain[0][1:]]), 4
+    elif chain and chain[0] == ("INVOKESTATIC", SETTINGS, "of", f"()L{SETTINGS};"):
+        # Plain BlockBehaviour.Properties starts with stone sounds and a harp.
+        # Choose a full cube for its instrument, then supply the actual material.
+        spec = {"template": "minecraft:diamond_block", "tool": False, "sound": "minecraft:stone"}
+        i = 1
+    else:
+        raise ValueError("custom block properties")
     while i < len(chain):
         op = chain[i]
         if builder_call(op, SETTINGS, {"requiresCorrectToolForDrops"}):
             spec["tool"] = True
+        elif kind == "wall" and builder_call(op, SETTINGS, {"forceSolidOn"}):
+            # The cobblestone wall template is solid in all 324 states.
+            pass
+        elif (i + 1 < len(chain) and op[:2] == ("GETSTATIC", COLOR) and op[2] in colors()
+              and builder_call(chain[i + 1], SETTINGS, {"mapColor"}, f"L{COLOR};")):
+            spec["map_color"] = colors()[op[2]]
+            i += 1
+        elif (i + 1 < len(chain) and op[:2] == ("GETSTATIC", INSTRUMENT)
+              and builder_call(chain[i + 1], SETTINGS, {"instrument"}, f"L{INSTRUMENT};")):
+            template = {"BASEDRUM": "stone", "BIT": "emerald_block", "HARP": "diamond_block"}.get(op[2])
+            if not template or "map_color" not in spec or spec.get("axis"):
+                raise ValueError("unsupported instrument or implicit map color")
+            spec["template"] = "minecraft:" + template
+            i += 1
         elif (i + 1 < len(chain) and op[:2] == ("GETSTATIC", SOUND) and op[2] in sounds
               and builder_call(chain[i + 1], SETTINGS, {"sound"}, f"L{SOUND};")):
             spec["sound"] = sounds[op[2]]
@@ -150,11 +253,13 @@ def material(chain):
         else:
             raise ValueError("custom block property chain")
         i += 1
+    if chain[0][0] == "INVOKESTATIC" and not {"hardness", "map_color"} <= spec.keys():
+        raise ValueError("implicit block strength or map color")
     return spec
 
 
-def constructor(code):
-    if len(code) < 4 or code[0][0] != "NEW" or code[1] != ("DUP",):
+def constructor(code, known):
+    if len(code) < 5 or code[0][0] != "NEW" or code[1] != ("DUP",):
         raise ValueError("unresolved block factory")
     owner = code[0][1]
     if owner not in SHAPES:
@@ -163,13 +268,13 @@ def constructor(code):
     args = f"L{SETTINGS};"
     start = 2
     if kind == "stairs":
-        if (code[2][0] != "GETSTATIC" or code[3:6] != [
-                GET, ("CHECKCAST",), ("INVOKEVIRTUAL", BLOCK, "defaultBlockState", f"()L{STATE};")]):
+        if (code[2][0] != "GETSTATIC" or code[3] not in (GET, DEFERRED_GET) or code[4:6] != [
+                ("CHECKCAST",), ("INVOKEVIRTUAL", BLOCK, "defaultBlockState", f"()L{STATE};")]):
             raise ValueError("custom stair base")
         start, args = 6, f"L{STATE};" + args
     if code[-2:] != [("INVOKESPECIAL", owner, "<init>", f"({args})V"), ("ARETURN",)]:
         raise ValueError("custom block constructor")
-    return kind, material(code[start:-2])
+    return kind, material(code[start:-2], known, kind)
 
 
 def variant_keys(kind):
@@ -268,8 +373,8 @@ def self_drop(release, key, kind):
 
 
 def analyze(reg, methods, release):
-    generated, skipped = {}, {}
-    for ns, path, factory, paired in block_declarations(methods):
+    generated, skipped, known = {}, {}, {}
+    for ns, path, factory, paired, field in block_declarations(methods):
         key = f"{ns}:{path}"
         try:
             if key in generated or key in skipped:
@@ -277,7 +382,9 @@ def analyze(reg, methods, release):
                 raise ValueError("ambiguous registration")
             if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
                 raise ValueError("invalid block ID")
-            kind, spec = constructor(methods.get(factory, []))
+            kind, spec = constructor(methods.get(factory, []), known)
+            if field and kind == "cube":
+                known[field] = spec
             if not paired:
                 raise ValueError("no matching plain block item")
             label = reg.labels.get(ns, {}).get(f"block.{ns}.{path.replace('/', '.')}")
@@ -316,6 +423,8 @@ def module(blocks):
                       template=spec["template"], hardness=float(spec["hardness"]),
                       resistance=float(spec["resistance"]), tool=spec["tool"], sound=spec["sound"])
         fields = ", ".join(f"{k}: {json.dumps(v, ensure_ascii=False, allow_nan=False)}" for k, v in values.items())
+        color = f'Some("{spec["map_color"]}")' if "map_color" in spec else "None"
+        fields += f", color: {color}, axis: {json.dumps(spec.get('axis', False))}"
         variants = ",\n".join(f'        ("{props}", "{model}", {x}, {y})'
                                for props, model, x, y in spec["variants"])
         rows.append(f"    Spec {{ {fields}, variants: &[\n{variants},\n    ] }},")
