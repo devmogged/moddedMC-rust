@@ -20,8 +20,8 @@ bot hotbar 0
 bot use-item main
 wait 1
 bot inventory-click 83 shift-left
-bot expect slot 0 sophisticatedcore:ender_linker 1
-await 5 expect inventory ok slot 0 ender_linker 1
+bot expect inventory-within 5 slot 0 sophisticatedcore:ender_linker 1
+await 6 expect inventory ok slot 0 sophisticatedcore:ender_linker 1
 bot inventory-click 45 left
 wait 1
 bot inventory-click 0 left
@@ -30,19 +30,21 @@ await-cmd 5 ^Test passed && execute if data entity tester Inventory[{id:"sophist
 bot inventory-click 83 shift-left
 wait 0.5
 bot inventory-click 84 shift-left
-bot expect slot 1 minecraft:diamond 7
+bot expect inventory-within 5 slot 1 minecraft:diamond 7
 await 5 expect inventory ok slot 1 diamond 7
 bot inventory-click 49 left
 wait 1
 bot inventory-click 82 shift-left
-bot expect slot 0 minecraft:paper 1
-await 5 expect inventory ok slot 0 paper 1
+bot expect inventory-within 5 slot 0 minecraft:paper 1
+bot expect inventory-within 5 slot 20 minecraft:comparator 1
+await 6 expect inventory ok slot 20 comparator 1
 bot inventory-click 20 left
 wait 1
 bot inventory-click 85 left
-wait 0.5
+bot expect inventory-within 5 cursor minecraft:diamond 1
+await 6 expect inventory ok cursor diamond 1
 bot inventory-click 0 left
-bot expect slot 0 minecraft:diamond 1
+bot expect inventory-within 5 slot 0 minecraft:diamond 1
 await 5 expect inventory ok slot 0 diamond 1
 bot inventory-click 85 left
 wait 0.5

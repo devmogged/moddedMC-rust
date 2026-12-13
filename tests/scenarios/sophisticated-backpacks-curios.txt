@@ -1,0 +1,138 @@
+# A fresh worn bag takes priority over a second bag and keeps its ID on removal.
+mods target/mods/curios.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/backpacks-only-worn.json sophisticated-backpacks/nerfs.json
+start
+await-all 30 sophisticated_backpacks ready && moddedmc: loaded curios
+cmd difficulty peaceful
+botstart alice
+await 30 \[bot\] joined as alice
+cmd forceload add 1024 1024 1031 1031
+await-cmd 30 ^Test passed && execute if loaded 1024 100 1024
+cmd fill 1024 99 1024 1031 99 1031 minecraft:stone
+cmd fill 1024 100 1024 1031 105 1031 minecraft:air
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1025.5
+cmd item replace entity alice hotbar.0 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={OwnerMark:36}]
+cmd item replace entity alice hotbar.1 with minecraft:diamond 7
+cmd item replace entity alice hotbar.2 with sophisticatedbackpacks:pickup_upgrade
+wait 1
+bot action curios:open_curios pressed
+wait 0.75
+bot inventory-click 36 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-close
+await-cmd 5 No items were found on player alice && clear alice sophisticatedbackpacks:copper_backpack 0
+cmd item replace entity alice weapon.offhand with sophisticatedbackpacks:backpack
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+# Interrupt first use between committing the two archives and publishing them.
+start-crash host_after_transfer_commit
+botstart alice
+await 30 \[bot\] joined as alice
+wait 0.5
+bot action sophisticatedbackpacks:open_backpack pressed
+await-crash 20
+expect injected process termination at host_after_transfer_commit
+start
+botstart alice
+await 30 \[bot\] joined as alice
+wait 1
+# Inspect the recovered ID before another backpack key press can allocate it.
+bot action curios:open_curios pressed
+wait 0.75
+bot inventory-click 0 left
+wait 0.25
+bot inventory-click 36 left
+wait 0.5
+bot inventory-close
+await-cmd 5 Found 1 matching item && clear alice sophisticatedbackpacks:copper_backpack 0
+cmd data get entity alice Inventory[{id:"sophisticatedbackpacks:copper_backpack"}].components."minecraft:custom_data"."moddedmc:data"
+await 5 following entity data: \[B; 1B, 0B, 0B, 0B, 0B, 0B, 0B, 0B\]
+bot action curios:open_curios pressed
+wait 0.75
+bot inventory-click 36 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 No items were found on player alice && clear alice sophisticatedbackpacks:copper_backpack 0
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 1
+bot expect slot 49 minecraft:smithing_table 1
+await 5 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 82 shift-left
+wait 0.5
+bot expect slot 0 minecraft:diamond 7
+await 5 expect inventory ok slot 0 diamond 7
+bot inventory-click 49 left
+wait 0.75
+bot inventory-click 83 shift-left
+wait 0.5
+bot expect slot 0 minecraft:paper 1
+await 5 expect inventory ok slot 0 paper 1
+bot inventory-close
+wait 0.5
+bot action sophisticatedbackpacks:toggle_upgrade_1 pressed
+await 5 Upgrade disabled
+cmd summon minecraft:item 1025.5 100.1 1025.5 {Item:{id:"minecraft:gold_ingot",count:4},PickupDelay:0s}
+await-cmd 10 Found 4 matching item && clear alice minecraft:gold_ingot 0
+bot action sophisticatedbackpacks:toggle_upgrade_1 pressed
+await 5 Upgrade enabled
+cmd summon minecraft:item 1025.5 100.1 1025.5 {Item:{id:"minecraft:diamond",count:3},PickupDelay:0s}
+await-cmd 10 ^Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+await-cmd 5 No items were found on player alice && clear alice minecraft:diamond 0
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 0.75
+bot expect slot 0 minecraft:diamond 10
+await 5 expect inventory ok slot 0 diamond 10
+bot inventory-close
+wait 0.5
+# A second reference in a physical slot invalidates access to the same storage.
+cmd item replace entity alice hotbar.4 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={"moddedmc:data":[B;1b,0b,0b,0b,0b,0b,0b,0b]}]
+bot action sophisticatedbackpacks:open_backpack pressed
+await 5 Backpack carrier changed, is missing, or is duplicated
+cmd item replace entity alice hotbar.4 with minecraft:air
+bot quit
+stop
+start
+botstart bob
+await 30 \[bot\] joined as bob
+# Alice is offline. Her worn item still prevents a second player from opening a copy.
+cmd item replace entity bob hotbar.0 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={"moddedmc:data":[B;1b,0b,0b,0b,0b,0b,0b,0b]}]
+wait 0.5
+bot action sophisticatedbackpacks:open_backpack pressed
+await 5 Backpack carrier changed, is missing, or is duplicated
+cmd item replace entity bob hotbar.0 with minecraft:air
+bot quit
+botstart alice
+await 30 \[bot\] joined as alice
+wait 1
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 0.75
+bot expect slot 0 minecraft:diamond 10
+await 5 expect inventory ok slot 0 diamond 10
+bot inventory-close
+wait 0.5
+bot action curios:open_curios pressed
+wait 0.75
+bot inventory-click 0 shift-left
+wait 0.5
+bot inventory-close
+await-cmd 5 ^Test passed && execute if data entity alice Inventory[{id:"sophisticatedbackpacks:copper_backpack",components:{"minecraft:custom_data":{OwnerMark:36}}}]
+cmd data get entity alice Inventory[{id:"sophisticatedbackpacks:copper_backpack"}].components."minecraft:custom_data"."moddedmc:data"
+await 5 following entity data: \[B; 1B, 0B, 0B, 0B, 0B, 0B, 0B, 0B\]
+cmd item replace entity alice weapon.offhand with minecraft:air
+bot action sophisticatedbackpacks:open_backpack pressed
+wait 0.75
+bot expect slot 0 minecraft:diamond 10
+await 5 expect inventory ok slot 0 diamond 10
+bot inventory-close
+wait 0.5
+# With only-worn upgrades selected, unequipping leaves new drops in the player's inventory.
+cmd summon minecraft:item 1025.5 100.1 1025.5 {Item:{id:"minecraft:emerald",count:5},PickupDelay:0s}
+await-cmd 10 Found 5 matching item && clear alice minecraft:emerald 0
+bot quit
+reject (?i)panicked|failed to register|cannot finish recipe|\[bot\] error
+stop

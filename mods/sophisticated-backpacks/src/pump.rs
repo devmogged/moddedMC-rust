@@ -1186,7 +1186,7 @@ impl<'a> PlayerPump<'a> {
         let key = *KEY.get()?;
         let snapshot = host.transfers.snapshot(entity)?;
         if let Some((root, tier)) = carried
-            && (!unique_carrier(snapshot.slots.iter().cloned(), root, tier)
+            && (!worn::unique(world, entity, &snapshot.slots, root, tier)
                 || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == root))
         {
             return None;
@@ -1496,7 +1496,7 @@ pub(super) fn tick(
         return None;
     }
     let snapshot = host.transfers.snapshot(entity)?;
-    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+    if !worn::unique(world, entity, &snapshot.slots, id, tier)
         || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
     {
         return None;

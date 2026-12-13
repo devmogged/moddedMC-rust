@@ -804,7 +804,7 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Some(snapshot) = host.transfers.snapshot(entity) else {
         return;
     };
-    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+    if !worn::unique(world, entity, &snapshot.slots, id, tier)
         || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
     {
         return;
@@ -926,39 +926,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
     }
 }
 
-fn unique_held(world: World<'_>, host: &Host, id: u64) -> bool {
-    let mut count = 0;
-    for player in host.entities.players(world) {
-        count += host
-            .entities
-            .with_entity(world, player, |entity| {
-                (0..=40)
-                    .filter(|&slot| {
-                        entity
-                            .player_inventory_item(slot)
-                            .as_deref()
-                            .and_then(tier)
-                            .is_some()
-                            && entity
-                                .player_inventory_stack(slot)
-                                .as_deref()
-                                .and_then(stack_bag)
-                                .is_some_and(|(bag, _)| bag == id)
-                    })
-                    .count()
-            })
-            .unwrap_or_default();
-        if count > 1 {
-            return false;
-        }
-    }
-    count == 1
-}
-
 fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Drink) {
-    if matches!(drink.carrier, Carrier::Held(_)) && !unique_held(world, host, drink.root) {
-        return;
-    }
     let Ok(finish) = interaction::require_durable_consumable() else {
         return;
     };
@@ -968,8 +936,8 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         }
         if let Carrier::Held(owner) = drink.carrier
             && (!owner.matches(entity)
-                || !has_bag(entity, drink.root, drink.tier)
-                || !nerfs::active_carrier(entity, drink.root, drink.tier)
+                || !has_unique_loaded_carrier(world, entity, drink.root, drink.tier)
+                || !nerfs::active_carrier(world, entity, drink.root, drink.tier)
                 || closed_root(host, entity, drink.root) != Some(true))
         {
             return;
@@ -997,7 +965,7 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                 let Some(snapshot) = host.transfers.snapshot(entity) else {
                     return;
                 };
-                if !unique_carrier(snapshot.slots.iter().cloned(), drink.root, drink.tier)
+                if !worn::unique(world, entity, &snapshot.slots, drink.root, drink.tier)
                     || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == drink.root)
                 {
                     return;

@@ -15,18 +15,17 @@ pub(super) struct Access {
 }
 
 pub(super) fn remember(
+    world: World<'_>,
     store: &mut Store,
     entity: Entity<'_>,
     id: u64,
     tier: u8,
     player: &str,
 ) -> bool {
-    let stack = store.placed.get(&id).map(|p| p.stack.clone()).or_else(|| {
-        (0..=40).find_map(|slot| {
-            let stack = entity.player_inventory_stack(slot)?;
-            (single_bag(&stack) == Some((id, tier))).then_some(stack)
-        })
-    });
+    let stack =
+        store.placed.get(&id).map(|p| p.stack.clone()).or_else(|| {
+            player_bags(world, entity).find(|stack| single_bag(stack) == Some((id, tier)))
+        });
     let Some(stack) = stack else { return false };
     let time = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

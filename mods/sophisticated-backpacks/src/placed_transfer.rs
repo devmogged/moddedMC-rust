@@ -59,8 +59,8 @@ pub(super) fn authorize(
         return false;
     };
     live_session(world, &store, id, tier, cell)
-        && !carries_id(player, id)
-        && no_foreign_carrier(world, Some(player.id()), id)
+        && !carries_id(world, player, id)
+        && no_foreign_carrier(world, Some(player), id)
 }
 
 pub(super) fn live_session(
@@ -840,7 +840,9 @@ pub(super) fn place(
     }
     let (tier, identity) = carrier(&stack)?;
     if let Identity::Existing(id) = identity
-        && (!available(&store, id, &views) || !no_foreign_carrier(world, Some(player.id()), id))
+        && (!available(&store, id, &views)
+            || !worn::unique(world, player, &snapshot.slots, id, tier)
+            || !no_foreign_carrier(world, Some(player), id))
     {
         return None;
     }
@@ -934,7 +936,7 @@ pub(super) fn take(
         return None;
     }
     let after = store.plan_pickup(&placed, &snapshot.slots, selected, &snapshot.cursor, admin)?;
-    if !no_foreign_carrier(world, Some(player.id()), id) {
+    if carries_id(world, player, id) || !no_foreign_carrier(world, Some(player), id) {
         return None;
     }
     let item = item_id(&placed.stack)?;

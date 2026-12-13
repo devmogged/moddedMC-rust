@@ -1,7 +1,7 @@
 //! Persistent jukebox state; behavior is based on the pinned Sophisticated Backpacks and Core release.
 use super::{
-    Context, HOST, Owner, STORE_LOCK, Stack, Store, has_bag, inception, read, single_item_id,
-    stack_fields, write,
+    Context, HOST, Owner, STORE_LOCK, Stack, Store, inception, read, single_item_id, stack_fields,
+    write,
 };
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
@@ -570,7 +570,6 @@ impl PlaybackAnchor {
         owner.matches(entity)
             && entity.flags() & ENTITY_ALIVE != 0
             && host.mobs.game_mode(entity) != Some(3)
-            && has_bag(entity, self.root.0, self.root.1)
     }
 
     fn present(self, world: World<'_>, store: &Store) -> bool {
@@ -676,6 +675,7 @@ impl Session {
             .with_entity(world, owner.entity, |entity| {
                 owner.matches(entity)
                     && super::nerfs::jukebox_keep_alive(
+                        world,
                         entity,
                         self.anchor.root.0,
                         self.anchor.root.1,
@@ -718,11 +718,14 @@ impl Session {
             };
             host.entities.with_entity(world, owner.entity, |entity| {
                 if !owner.matches(entity)
-                    || entity
-                        .player_inventory_stack(38)
-                        .as_deref()
-                        .and_then(super::single_bag)
-                        != Some(self.anchor.root)
+                    || !super::worn::bags(world, &owner.uuid)
+                        .iter()
+                        .any(|bag| super::single_bag(&bag.raw) == Some(self.anchor.root))
+                        && entity
+                            .player_inventory_stack(38)
+                            .as_deref()
+                            .and_then(super::single_bag)
+                            != Some(self.anchor.root)
                 {
                     return;
                 }

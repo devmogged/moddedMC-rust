@@ -159,6 +159,7 @@ impl Mod for Curios {
             )?;
         }
         services::curios::publish(registry, equipped, replace, slot_types)?;
+        services::curios::storage::publish(registry, foreign_clear, exchange)?;
         let _ = RUNTIME.set(Runtime {
             saved: interfaces.saved,
             checked: interfaces.checked,
@@ -393,6 +394,47 @@ fn route(context: &[u8], stack: &[u8]) -> u64 {
         .fold(0, |mask, slot| mask | 1 << slot)
 }
 
+// The menu reserializes stacks in canonical NBT order. A mod may have
+// supplied the same compounds in a different order through the slot service.
+fn same_stack(saved: Option<&[u8]>, menu: Option<&[u8]>) -> bool {
+    saved == menu
+        || saved.zip(menu).is_some_and(|(a, b)| {
+            fastnbt::from_bytes::<Value>(a).is_ok_and(|value| {
+                fastnbt::from_bytes::<Value>(b).is_ok_and(|other| value == other)
+            })
+        })
+}
+
+#[test]
+fn menu_can_reorder_compounds_but_cannot_overwrite_a_new_identity()
+-> Result<(), fastnbt::error::Error> {
+    #[derive(Serialize)]
+    struct Item {
+        id: &'static str,
+        components: BTreeMap<&'static str, i32>,
+    }
+    #[derive(Serialize)]
+    struct MenuItem {
+        components: BTreeMap<&'static str, i32>,
+        id: &'static str,
+    }
+    let id = "demo:bag";
+    let components = BTreeMap::from([("demo:identity", 17)]);
+    let saved = fastnbt::to_bytes(&Item {
+        id,
+        components: components.clone(),
+    })?;
+    let mut slot = MenuItem { components, id };
+    let before = fastnbt::to_bytes(&slot)?;
+    assert_ne!(saved, before);
+    assert!(same_stack(Some(&saved), Some(&before)));
+    slot.components.insert("demo:identity", 18);
+    let changed = fastnbt::to_bytes(&slot)?;
+    assert!(!same_stack(Some(&changed), Some(&before)));
+    assert!(!same_stack(None, Some(&before)));
+    Ok(())
+}
+
 fn changed(mut event: ManagedChange<'_>) {
     let (Some(&runtime), Some((owner, cells))) = (RUNTIME.get(), parse_context(event.context))
     else {
@@ -424,13 +466,12 @@ fn changed(mut event: ManagedChange<'_>) {
     };
     if before.len() < cells.len()
         || cells.iter().zip(before).any(|((id, index), slot)| {
-            current
+            let saved = current
                 .stacks(&owner, id)
                 .and_then(|stacks| stacks.get(*index))
                 .filter(|stack| !stack.is_empty())
-                .map(bytes_u8)
-                .as_deref()
-                != slot
+                .map(bytes_u8);
+            !same_stack(saved.as_deref(), slot)
         })
     {
         return;
@@ -630,6 +671,47 @@ fn slot_types(_world: World<'_>, _player: &[u8; UUID_BYTES]) -> Option<Vec<Strin
     )
 }
 
+fn foreign_clear(
+    world: World<'_>,
+    except: Option<&[u8; UUID_BYTES]>,
+    conflicts: &mut dyn FnMut(&[u8]) -> bool,
+) -> bool {
+    let Some(&runtime) = RUNTIME.get() else {
+        return false;
+    };
+    let except = except.map(hex);
+    // Check saved slots even for offline players and slots hidden by a datapack update.
+    let Ok(transfers) = moddedmc_api::player_transactions::require_archive_transfers() else {
+        return false;
+    };
+    let Some(image) = transfers.read(world, runtime.key) else {
+        return false;
+    };
+    let Some(image) = image else { return true };
+    let Ok(current) = fastnbt::from_bytes::<Archive>(&image) else {
+        return false;
+    };
+    current.players.iter().all(|(owner, slots)| {
+        Some(owner) == except.as_ref()
+            || slots
+                .values()
+                .flatten()
+                .all(|raw| raw.is_empty() || !conflicts(&bytes_u8(raw)))
+    })
+}
+
+fn exchange(world: World<'_>, edit: services::curios::storage::Exchange<'_>) -> bool {
+    replace_checked(
+        world,
+        edit.player,
+        edit.slot,
+        edit.index,
+        edit.expected,
+        edit.replacement,
+        Some(edit.archive),
+    )
+}
+
 /// The service write: swap one worn stack only if it still holds `expected`, the way Java mods
 /// edit the `ItemStack` that `findFirstCurio` returned (for example a remote's enabled flag).
 fn replace(
@@ -640,20 +722,34 @@ fn replace(
     expected: &[u8],
     replacement: &[u8],
 ) -> bool {
+    replace_checked(world, player, slot, index, expected, replacement, None)
+}
+
+fn replace_checked(
+    world: World<'_>,
+    player: &[u8; UUID_BYTES],
+    slot: &str,
+    index: u32,
+    expected: &[u8],
+    replacement: &[u8],
+    other: Option<(Key, &[u8], &[u8])>,
+) -> bool {
     let Some(runtime) = RUNTIME.get().copied() else {
         return false;
     };
     let Ok(index) = usize::try_from(index) else {
         return false;
     };
-    let Some(size) = player_slots(runtime)
-        .iter()
-        .find(|s| s.id == slot)
-        .map(|s| s.size)
-    else {
+    let Some(definition) = player_slots(runtime).into_iter().find(|s| s.id == slot) else {
         return false;
     };
-    if index >= size as usize || expected.is_empty() {
+    if index >= definition.size as usize || expected.is_empty() {
+        return false;
+    }
+    if other.is_some()
+        && !replacement.is_empty()
+        && !item_id(replacement).is_some_and(|id| slots::accepts(runtime.tags, &definition, &id))
+    {
         return false;
     }
     let _guard = ARCHIVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
@@ -676,6 +772,12 @@ fn replace(
         (!replacement.is_empty()).then_some(replacement),
     );
     fastnbt::to_bytes(&current).is_ok_and(|record| {
+        if let Some(other) = other {
+            return runtime
+                .saved
+                .compare_transfer(&world, (runtime.key, &image, &record), other)
+                == Some(true);
+        }
         runtime.checked.write(
             world,
             ArchiveEdit {

@@ -119,9 +119,9 @@ impl Held {
         let (id, tier) = single_bag(expected)?;
         let root = store.canonical(id);
         if store.root_lockout(id, tier).is_some()
-            || !unique_carrier(inventory.slots.iter().cloned(), id, tier)
+            || !worn::unique(world, player, &inventory.slots, id, tier)
             || stack_bag(&inventory.cursor).is_some_and(|(other, _)| other == id)
-            || !no_foreign_carrier(world, Some(player.id()), id)
+            || !no_foreign_carrier(world, Some(player), id)
         {
             return None;
         }

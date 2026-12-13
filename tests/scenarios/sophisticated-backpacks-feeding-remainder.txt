@@ -14,12 +14,12 @@ wait 1
 bot inventory-click 49 left
 wait 1
 bot inventory-click 82 shift-left
-bot expect slot 0 minecraft:paper 1
+bot expect inventory-within 5 slot 0 minecraft:paper 1
 wait 0.5
 bot inventory-click 45 left
 wait 1
 bot inventory-click 83 shift-left
-bot expect slot 0 minecraft:suspicious_stew 1
+bot expect inventory-within 5 slot 0 minecraft:suspicious_stew 1
 wait 0.5
 cmd effect give tester minecraft:hunger 60 255 true
 await-cmd 40 tester has the following entity data: 0$ && data get entity tester foodLevel

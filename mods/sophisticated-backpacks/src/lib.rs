@@ -34,6 +34,7 @@ mod tier_config;
 mod tool_mappings;
 mod tool_swapper;
 mod transfers;
+mod worn;
 mod xp;
 use fastnbt::Value;
 use moddedmc_api::{
@@ -1307,8 +1308,8 @@ impl ActiveView {
         if self.context != context {
             return None;
         }
-        if context.selector_page().is_some() {
-            self.selector.as_ref()?.get(slot)
+        if let Some(preimages) = &self.selector {
+            preimages.get(slot)
         } else if context.page < UPGRADES && slot < context.slots {
             self.projection.get(slot)
         } else {
@@ -1321,6 +1322,7 @@ static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
 #[derive(Clone, Copy)]
 enum Destination {
     Page(u8),
+    RefreshFilter(u8),
     Child(usize),
     HoveredChild(usize, u64),
     Parent,
@@ -1398,7 +1400,7 @@ fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
                     },
                 )
             } else {
-                if !unique_carrier(snapshot.slots.iter().cloned(), ctx.root().0, ctx.root().1)
+                if !worn::unique(world, entity, &snapshot.slots, ctx.root().0, ctx.root().1)
                     || stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == ctx.root().0)
                 {
                     return None;
@@ -1432,7 +1434,7 @@ fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
 
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
-        Destination::Page(page) => placed_page_supported(page),
+        Destination::Page(page) | Destination::RefreshFilter(page) => placed_page_supported(page),
         Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
         Destination::HoveredChild(_, _) => page < UPGRADES,
         Destination::Parent => true,
@@ -1988,37 +1990,35 @@ fn write(world: World<'_>, store: &Store) -> bool {
         ok
     })
 }
-fn has_bag(entity: Entity<'_>, id: u64, tier: u8) -> bool {
-    unique_carrier(
-        (0..=40).filter_map(|slot| {
+fn player_bags(world: World<'_>, entity: Entity<'_>) -> impl Iterator<Item = Vec<u8>> {
+    worn::carried(world, entity)
+        .into_iter()
+        .map(|bag| bag.raw)
+        .chain((0..=40).filter_map(move |slot| {
             crate::tier(&entity.player_inventory_item(slot)?)?;
             entity.player_inventory_stack(slot)
-        }),
-        id,
-        tier,
-    )
+        }))
+}
+
+fn has_bag(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> bool {
+    unique_carrier(player_bags(world, entity), id, tier)
 }
 
 /// Compare against loaded and persisted foreign player images across dimensions.
-fn no_foreign_carrier(world: World<'_>, except: Option<i32>, id: u64) -> bool {
-    player_transactions::require_player_custody().is_ok_and(|custody| {
-        custody.foreign_clear(world, except, |raw| {
-            stack_bag(raw).is_some_and(|(other, _)| other == id)
+fn no_foreign_carrier(world: World<'_>, except: Option<Entity<'_>>, id: u64) -> bool {
+    worn::foreign_clear(world, except, id)
+        && player_transactions::require_player_custody().is_ok_and(|custody| {
+            custody.foreign_clear(world, except.map(|player| player.id()), |raw| {
+                stack_bag(raw).is_some_and(|(other, _)| other == id)
+            })
         })
-    })
 }
-fn carries_id(entity: Entity<'_>, id: u64) -> bool {
-    (0..=40).any(|slot| {
-        entity
-            .player_inventory_stack(slot)
-            .as_deref()
-            .and_then(stack_bag)
-            .is_some_and(|(other, _)| other == id)
-    })
+fn carries_id(world: World<'_>, entity: Entity<'_>, id: u64) -> bool {
+    player_bags(world, entity).any(|raw| stack_bag(&raw).is_some_and(|(other, _)| other == id))
 }
 
 fn has_unique_loaded_carrier(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8) -> bool {
-    has_bag(entity, id, tier) && no_foreign_carrier(world, Some(entity.id()), id)
+    has_bag(world, entity, id, tier) && no_foreign_carrier(world, Some(entity), id)
 }
 
 fn everlasting(store: &Store, raw: &[u8]) -> bool {
@@ -2080,12 +2080,13 @@ fn placed_explosion_resistance(world: World<'_>) -> Vec<(moddedmc_api::Pos, f32)
         .map(|[x, y, z]| (moddedmc_api::Pos { x, y, z }, BEDROCK_RESISTANCE))
         .collect()
 }
-fn unique_carrier(stacks: impl IntoIterator<Item = Vec<u8>>, id: u64, tier: u8) -> bool {
+fn unique_carrier(stacks: impl IntoIterator<Item = impl AsRef<[u8]>>, id: u64, tier: u8) -> bool {
     // Count even malformed duplicates, but never authorize one as the carrier.
     let mut matching = stacks
         .into_iter()
-        .filter(|raw| stack_bag(raw).is_some_and(|(bag, _)| bag == id));
-    matching.next().as_deref().and_then(single_bag) == Some((id, tier)) && matching.next().is_none()
+        .filter(|raw| stack_bag(raw.as_ref()).is_some_and(|(bag, _)| bag == id));
+    matching.next().and_then(|raw| single_bag(raw.as_ref())) == Some((id, tier))
+        && matching.next().is_none()
 }
 fn active(context: Context) -> bool {
     ACTIVE.lock().is_ok_and(|active| {
@@ -2100,8 +2101,8 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
         placed_transfer::authorize(world, entity, ctx.root().0, ctx.root().1, cell)
             && with_cached_store(world, |store| store.valid_context(ctx)).unwrap_or(false)
             && (ctx.parent.is_none()
-                || (!carries_id(entity, ctx.bag)
-                    && no_foreign_carrier(world, Some(entity.id()), ctx.bag)))
+                || (!carries_id(world, entity, ctx.bag)
+                    && no_foreign_carrier(world, Some(entity), ctx.bag)))
     } else {
         has_unique_loaded_carrier(world, entity, ctx.root().0, ctx.root().1)
     }
@@ -2123,7 +2124,9 @@ fn closed_root(host: &Host, entity: Entity<'_>, id: u64) -> Option<bool> {
     }
     Some(!ACTIVE.lock().ok()?.contains_key(&id))
 }
-fn retire_linked_sessions(world: World<'_>) {
+// A closed bag can leave the player's inventory before any upgrade tick
+// observes the close. Don't leave its old view blocking recovery indefinitely.
+fn retire_carried_sessions(world: World<'_>) {
     let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
         return;
     };
@@ -2131,7 +2134,7 @@ fn retire_linked_sessions(world: World<'_>) {
         Ok(views) => views
             .values()
             .map(|view| view.context)
-            .filter(|ctx| ctx.link.is_some())
+            .filter(|ctx| ctx.placed.is_none())
             .collect(),
         Err(_) => return,
     };
@@ -2143,18 +2146,21 @@ fn retire_linked_sessions(world: World<'_>) {
                     return true;
                 }
                 ctx.owner.matches(entity)
-                    && authorized_context(actual, entity, ctx)
-                    && read(actual).is_some_and(|store| store.valid_context(ctx))
                     && entity
                         .as_player()
                         .is_some_and(|player| host.cursor.get(&player, kind, ctx.menu).is_some())
+                    && (ctx.link.is_none()
+                        || (authorized_context(actual, entity, ctx)
+                            && read(actual).is_some_and(|store| store.valid_context(ctx))))
             })
             .unwrap_or(false);
         if !live
             && let Ok(mut views) = ACTIVE.try_lock()
-            && views.get(&ctx.bag).is_some_and(|view| view.context == ctx)
+            && views
+                .get(&ctx.root().0)
+                .is_some_and(|view| view.context == ctx)
         {
-            views.remove(&ctx.bag);
+            views.remove(&ctx.root().0);
         }
     }
 }
@@ -2864,8 +2870,8 @@ fn open(
                 && (processing::craft_index(context.page).is_some()
                     || processing::stone_index(context.page).is_some()
                     || processing::smith_index(context.page).is_some())
-                && (carries_id(entity, context.bag)
-                    || !no_foreign_carrier(world, Some(entity.id()), context.bag)
+                && (carries_id(world, entity, context.bag)
+                    || !no_foreign_carrier(world, Some(entity), context.bag)
                     || host.transfers.snapshot(entity).is_none_or(|snapshot| {
                         stack_bag(&snapshot.cursor).is_some_and(|(id, _)| id == context.bag)
                     }))
@@ -2876,7 +2882,7 @@ fn open(
                 return Err("This page is not available for a placed backpack.");
             }
             match destination {
-                Destination::Page(page) => Ok((
+                Destination::Page(page) | Destination::RefreshFilter(page) => Ok((
                     context.bag,
                     context.link.map_or(context.tier, |link| link.carrier_tier),
                     page,
@@ -3315,8 +3321,8 @@ fn open(
                     }
                     let (id, tier, parent, initialized) =
                         store.select_child(context, slot, &expected)?;
-                    if carries_id(entity, id)
-                        || !no_foreign_carrier(world, Some(entity.id()), id)
+                    if carries_id(world, entity, id)
+                        || !no_foreign_carrier(world, Some(entity), id)
                         || host.transfers.snapshot(entity).is_none_or(|snapshot| {
                             stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
                         })
@@ -3463,10 +3469,11 @@ fn open(
         && (page < UPGRADES || page == processing::PAGE)
         && (processing::filtered_void(bag) | processing::automatic_compaction(world, bag));
     let bag = bag.clone();
-    let logged = matches!(
-        request,
-        OpenRequest::Root { .. } | OpenRequest::Placed { .. }
-    ) && recovery::remember(&mut store, entity, root_id, root_tier, player.name());
+    let logged =
+        matches!(
+            request,
+            OpenRequest::Root { .. } | OpenRequest::Placed { .. }
+        ) && recovery::remember(world, &mut store, entity, root_id, root_tier, player.name());
     if (grew || initialized || compacted || logged) && !write(world, &store) {
         drop(store_lock);
         player.action_bar("Backpack storage could not be saved.");
@@ -4600,6 +4607,43 @@ fn open(
             bag.items.len().div_ceil(PAGE_SIZE)
         )
     };
+    // Reopening the menu returns the held stack to the first empty inventory
+    // slot. Update a fixed-layout filter in place so it stays on the cursor.
+    if let OpenRequest::From {
+        context: previous,
+        destination: Destination::RefreshFilter(_),
+    } = request
+        && let Some((raw, _, _)) = &filter
+    {
+        let current = Context {
+            menu: previous.menu,
+            ..ctx
+        };
+        if current != previous {
+            return false;
+        }
+        drop(store_lock);
+        return host.menus.mutate_wide(
+            world,
+            kind,
+            previous.menu,
+            &access,
+            &stacks,
+            &[0; SLOTS],
+            || {
+                let Ok(mut views) = ACTIVE.lock() else {
+                    return false;
+                };
+                let Some(view) = views.get_mut(&root_id).filter(|v| v.context == previous) else {
+                    return false;
+                };
+                view.selector = Some(vec![Some(raw.to_vec())]);
+                view.projection.clone_from(&stacks);
+                view.bag = Some(bag.clone());
+                true
+            },
+        );
+    }
     if let Ok(mut active) = ACTIVE.lock() {
         active.insert(
             root_id,
@@ -4614,7 +4658,7 @@ fn open(
                     .or_else(|| smith_preview.map(|preview| vec![preview])),
                 anvil_preview,
                 projection: stacks.clone(),
-                // Keep preimages only for displayed child markers.
+                // The visible controls stand in for saved upgrades or nested bags.
                 selector: if let Some((raw, _, _)) = &filter {
                     Some(vec![Some(raw.to_vec())])
                 } else if let Some(slot) = xp_slot.or(pump_slot) {
@@ -5821,12 +5865,19 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     };
     *raw = Some(replacement);
     if write(event.world, &store) {
+        // Advanced refill adds or removes a target button with each template.
+        let destination =
+            if (GHOST..FILTER_MODE).contains(&event.tag) && !(kind == Kind::Refill && advanced) {
+                Destination::RefreshFilter(ctx.page)
+            } else {
+                Destination::Page(ctx.page)
+            };
         queue(
             event.world,
             ctx.owner,
             OpenRequest::From {
                 context: ctx,
-                destination: Destination::Page(ctx.page),
+                destination,
             },
         );
     }
@@ -5947,8 +5998,14 @@ fn tick_cooking(
         }
     } else if store.root_lockout(id, tier).is_some()
         || !carried.is_some_and(|snapshot| {
-            unique_carrier(snapshot.slots.iter().cloned(), id, tier)
-                && !stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
+            unique_carrier(
+                snapshot
+                    .slots
+                    .iter()
+                    .chain(worn::bags(world, &owner.uuid).iter().map(|bag| &bag.raw)),
+                id,
+                tier,
+            ) && !stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
         })
     {
         return 0;
@@ -6201,13 +6258,15 @@ fn complete_taken_tier(
         return None;
     }
     let snapshot = host.transfers.snapshot(entity)?;
+    let worn = worn::carried(world, entity);
     let held = || {
         snapshot
             .slots
             .iter()
+            .chain(worn.iter().map(|bag| &bag.raw))
             .chain(std::iter::once(&snapshot.cursor))
     };
-    let in_inventory = unique_carrier(held().cloned(), id, tier);
+    let in_inventory = unique_carrier(held(), id, tier);
     // The native take event runs after the result has left the recipe slot.
     // A throw can leave it on the ground instead of in the inventory or cursor.
     // Never accept a ground result when any local slot already carries this ID.
@@ -6258,7 +6317,7 @@ fn recipe_taken(world: World<'_>, player: Entity<'_>, raw: &[u8]) {
     let (Some(host), Some((id, tier))) = (HOST.get(), single_bag(raw)) else {
         return;
     };
-    if no_foreign_carrier(world, Some(player.id()), id) {
+    if no_foreign_carrier(world, Some(player), id) {
         let _ = complete_held_tier(world, host, player, id, tier);
     }
 }
@@ -6267,7 +6326,7 @@ fn recipe_dropped(world: World<'_>, player: Entity<'_>, dropped: Entity<'_>, raw
     let (Some(host), Some((id, tier))) = (HOST.get(), single_bag(raw)) else {
         return;
     };
-    if no_foreign_carrier(world, Some(player.id()), id) {
+    if no_foreign_carrier(world, Some(player), id) {
         let _ = complete_taken_tier(world, host, player, id, tier, Some((dropped, raw)));
     }
 }
@@ -6297,18 +6356,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64, flag
             let Some(owner) = Owner::capture(entity) else {
                 return;
             };
-            for slot in 0..=40 {
-                if entity
-                    .player_inventory_item(slot)
-                    .as_deref()
-                    .and_then(tier)
-                    .is_none()
-                {
-                    continue;
-                }
-                let Some(raw) = entity.player_inventory_stack(slot) else {
-                    continue;
-                };
+            for raw in player_bags(world, entity) {
                 let Some((id, _)) = stack_bag(&raw) else {
                     continue;
                 };
@@ -6329,7 +6377,7 @@ fn carried_upgrades(world: World<'_>, host: &Host, cooking: bool, now: u64, flag
                 return;
             }
             let _ = complete_held_tier(world, host, entity, id, tier);
-            if !nerfs::active_carrier(entity, id, tier) {
+            if !nerfs::active_carrier(world, entity, id, tier) {
                 return;
             }
             if flags.has_xp_pump {
@@ -6484,7 +6532,7 @@ fn tick_closed_containers(
         return None;
     }
     let snapshot = host.transfers.snapshot(entity)?;
-    if !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+    if !worn::unique(world, entity, &snapshot.slots, id, tier)
         || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
     {
         return None;
@@ -6515,7 +6563,7 @@ fn tick_closed_containers(
         let mut members = inception::held_members(&store, id, &snapshot);
         members.retain(|&member| {
             member == id
-                || (no_foreign_carrier(world, Some(entity.id()), member)
+                || (no_foreign_carrier(world, None, member)
                     && ACTIVE
                         .lock()
                         .is_ok_and(|views| !views.contains_key(&member)))
@@ -6565,7 +6613,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
     placed_transfer::reconcile_orientation(world, now, events);
     placed_transfer::retire_sessions(world, events);
     if now.is_multiple_of(5) {
-        retire_linked_sessions(world);
+        retire_carried_sessions(world);
     }
     let flags = store_flags(world);
     everlasting::tick(world, now, flags.has_everlasting);
@@ -6706,10 +6754,6 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
     }
     UseResult::Success
 }
-fn first_openable_bag<T>(at: impl FnMut(u32) -> Option<T>) -> Option<T> {
-    // PlayerInventoryProvider prepends handlers: armor, offhand, then main.
-    [38, 40].into_iter().chain(0..36).find_map(at)
-}
 fn with_new_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {
     if id == 0 || carrier(raw)?.1 != Identity::Fresh {
         return None;
@@ -6763,12 +6807,12 @@ fn toggle_key_upgrade(bag: &mut Bag, index: usize) -> Option<bool> {
 }
 
 fn toggle_upgrade_action(world: World<'_>, player: Entity<'_>, index: usize) {
-    let Some((id, tier)) = first_openable_bag(|slot| {
-        let raw = player.player_inventory_stack(slot)?;
-        carrier(&raw)?;
-        Some(single_bag(&raw))
-    })
-    .flatten() else {
+    let Some(worn::Selected {
+        tier,
+        identity: Identity::Existing(id),
+        ..
+    }) = worn::first(world, player, |slot| player.player_inventory_stack(slot))
+    else {
         return;
     };
     let Some(host) = HOST.get() else { return };
@@ -6780,7 +6824,7 @@ fn toggle_upgrade_action(world: World<'_>, player: Entity<'_>, index: usize) {
     let result = (|| {
         let _lock = STORE_LOCK.lock().ok()?;
         let mut store = read(world)?;
-        if store.root_lockout(id, tier).is_some() || !has_bag(player, id, tier) {
+        if store.root_lockout(id, tier).is_some() || !has_bag(world, player, id, tier) {
             return None;
         }
         let canonical = store.canonical(id);
@@ -6829,20 +6873,23 @@ fn key_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
     if action != "sophisticatedbackpacks:open_backpack" {
         return;
     }
-    let Some((slot, raw, tier, identity)) = first_openable_bag(|slot| {
-        let raw = player.player_inventory_stack(slot)?;
-        let (tier, identity) = carrier(&raw)?;
-        Some((slot, raw, tier, identity))
-    }) else {
+    let Some(bag) = worn::first(world, player, |slot| player.player_inventory_stack(slot)) else {
         return;
     };
-    open_player_slot(world, player, slot, &raw, tier, identity);
+    open_player_slot(
+        world,
+        player,
+        bag.location,
+        &bag.raw,
+        bag.tier,
+        bag.identity,
+    );
 }
 
 fn open_player_slot(
     world: World<'_>,
     player: Entity<'_>,
-    slot: u32,
+    slot: worn::Location,
     raw: &[u8],
     tier: u8,
     identity: Identity,
@@ -6857,7 +6904,15 @@ fn open_player_slot(
     let Some(requester) = player.as_player() else {
         return;
     };
-    if let Some(bag) = transfers::initialize_slot(world, player, slot, raw, tier) {
+    let initialized = match slot {
+        worn::Location::Inventory(slot) => {
+            transfers::initialize_slot(world, player, slot, raw, tier)
+        }
+        worn::Location::Accessory(slot, index) => {
+            worn::initialize(world, owner, &slot, index, raw, tier)
+        }
+    };
+    if let Some(bag) = initialized {
         queue_root(world, owner, bag, tier);
     } else {
         requester.action_bar("Backpack carrier could not be updated. Try opening it again.");
@@ -6894,7 +6949,14 @@ fn hover_action(
             .player_inventory_stack(slot)
             .is_some_and(|current| same_stack(&Some(current), &Some(raw.to_vec())))
         {
-            open_player_slot(world, player, slot, raw, tier, identity);
+            open_player_slot(
+                world,
+                player,
+                worn::Location::Inventory(slot),
+                raw,
+                tier,
+                identity,
+            );
         }
         return;
     }
@@ -7036,7 +7098,8 @@ impl Mod for Backpacks {
                             .as_deref()
                             .and_then(single_bag)
                             .ok_or("Hold the backpack containing the anvil upgrade.")?;
-                        if !has_bag(entity, id, tier) || closed_root(host, entity, id) != Some(true)
+                        if !has_bag(world, entity, id, tier)
+                            || closed_root(host, entity, id) != Some(true)
                         {
                             return Err("Close the backpack menu and hold its unique carrier.");
                         }

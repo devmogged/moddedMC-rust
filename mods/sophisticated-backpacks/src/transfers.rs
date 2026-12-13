@@ -368,14 +368,16 @@ fn candidates(
             (!own_view).then_some(id)
         })
         .collect();
-    candidate_ids(store, snapshot, mode, &roots, |id| {
-        no_foreign_carrier(world, Some(player.id()), id)
+    let worn = worn::carried(world, player);
+    candidate_ids(store, snapshot, &worn, mode, &roots, |id| {
+        no_foreign_carrier(world, Some(player), id)
     })
 }
 
 fn candidate_ids(
     store: &Store,
     snapshot: &InventorySnapshot,
+    worn: &[worn::Worn],
     mode: CandidateMode,
     active_roots: &[u64],
     foreign_clear: impl Fn(u64) -> bool,
@@ -384,22 +386,24 @@ fn candidate_ids(
         return None;
     }
     let mut result = Vec::new();
-    for index in [38, 40].into_iter().chain(0..36) {
-        let eligible = match mode {
+    let physical = [38, 40]
+        .into_iter()
+        .chain(0..36)
+        .filter(|&index| match mode {
             CandidateMode::CarriedPrimary => true,
             CandidateMode::Magnet => nerfs::inventory_tick_slot(index as u32, snapshot.selected),
             CandidateMode::Active | CandidateMode::ActivePrimary => nerfs::active_slot(index),
-        };
-        if !eligible {
-            continue;
-        }
-        let Some((id, tier)) = single_bag(snapshot.slots.get(index)?) else {
+        })
+        .map(|index| &snapshot.slots[index]);
+    let accessories = || worn.iter().map(|bag| &bag.raw);
+    for raw in accessories().chain(physical) {
+        let Some((id, tier)) = single_bag(raw) else {
             continue;
         };
         let canonical = store.canonical(id);
         if (!matches!(mode, CandidateMode::Active) && canonical != id)
             || store.root_lockout(id, tier).is_some()
-            || !unique_carrier(snapshot.slots.iter().cloned(), id, tier)
+            || !unique_carrier(snapshot.slots.iter().chain(accessories()), id, tier)
             || !foreign_clear(id)
             || stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id)
             || active_roots.contains(&id)
@@ -424,6 +428,8 @@ fn candidate_ids(
         {
             if !active_roots.contains(&child_id)
                 && !result.contains(&child_id)
+                && !accessories()
+                    .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == child_id))
                 && foreign_clear(child_id)
             {
                 result.push(child_id);
