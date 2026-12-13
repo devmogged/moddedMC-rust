@@ -808,7 +808,9 @@ impl MobAi {
             .then_some((causing, direct))
     }
 
-    /// Add a separate native temptation goal to a vanilla mob type. This does not change breeding food.
+    /// Add a native temptation goal to a vanilla or registered mob type.
+    /// On logical mobs, matching priority, speed and scare settings share an ingredient list.
+    /// The goal checks both hands and does not change breeding food.
     pub fn add_vanilla_tempt(
         self,
         reg: &mut Registry<'_>,
