@@ -2238,7 +2238,7 @@ pub unsafe extern "C" fn seat_occupant(raw: abi::EntityRef, index: usize) -> i32
     }
     // Match the engine's passenger-then-seat lock order.
     let passengers = vehicle
-        .passengers
+        .passengers()
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     passengers
@@ -3603,7 +3603,7 @@ pub unsafe extern "C" fn has_indirect_passenger(raw: abi::EntityRef, other: i32)
 
 fn riders(entity: &Entity) -> Vec<Arc<dyn EntityBase>> {
     entity
-        .passengers
+        .passengers()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
@@ -3640,7 +3640,7 @@ pub unsafe extern "C" fn opaque_data(raw: abi::EntityRef, key: Str, out: abi::Si
     let (Some(base), Some(key)) = (unsafe { entity(raw) }, data_key(key)) else {
         return false;
     };
-    let saved = crate::lock(&base.get_entity().custom_data)
+    let saved = crate::lock(&base.get_entity().custom_data())
         .get(key)
         .cloned();
     let Some(pumpkin_nbt::tag::NbtTag::ByteArray(bytes)) = saved else {
@@ -3674,7 +3674,7 @@ pub unsafe extern "C" fn set_opaque_data(raw: abi::EntityRef, key: Str, bytes: S
     };
     let base = base.get_entity();
     let _mutation = base.checkpoint_mutation();
-    let mut saved = crate::lock(&base.custom_data);
+    let mut saved = crate::lock(&base.custom_data());
     if let Some(value) = value {
         saved.child_tags.insert(key.into(), value);
     } else {
@@ -3690,7 +3690,7 @@ pub unsafe extern "C" fn data(raw: abi::EntityRef, key: Str, out: abi::Sink) -> 
     };
     let saved = entity
         .get_entity()
-        .custom_data
+        .custom_data()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get_compound(key)
@@ -3840,7 +3840,7 @@ fn journal_data(
     menu_checkpoint::transfer::block::wait(&server, world.flush_entity_checkpoint(&gate, pos))
         .ok()?;
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
-    let mut saved = actor.custom_data.lock().ok()?;
+    let mut saved = actor.custom_data().lock().ok()?;
     let saved_matches = if saved.is_empty() {
         !record.child_tags.contains_key("data")
     } else {
@@ -3932,7 +3932,7 @@ pub unsafe fn store_data(entity: &Entity, key: Str, nbt: Str) -> bool {
     };
     let _mutation = entity.checkpoint_mutation();
     let mut data = entity
-        .custom_data
+        .custom_data()
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     match saved {
