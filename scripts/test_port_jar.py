@@ -68,6 +68,36 @@ class ImportTest(unittest.TestCase):
         self.invoke(self.jar({}), *args, status=1)
         self.assertTrue(target.exists())
 
+    def test_player_accessories_round_trip_and_no_change_selection(self):
+        slot = "data/demo/curios/entities/player.json"
+        tag = "data/curios/tags/items/back.json"
+        files = {slot: {"entities": ["player"], "slots": ["back"]},
+                 tag: {"values": ["demo:bag", "demo:large_bag"]}}
+        old = self.jar(files, "first.jar")
+        args = ["--port", self.crate, "--select", "*/curios/entities/*", "--select", "curios/tags/item/*"]
+        self.invoke(old, *args, "--write", "--init")
+        scenario = self.root / "wear.txt"
+        self.assertEqual(len(self.invoke(old, *args, "--wear", scenario)["accessories"]), 2)
+        self.assertIn("clear crafter demo:large_bag 0", scenario.read_text())
+        self.assertEqual(self.invoke(old, *args, "--against", old, "--check")["data"], [])
+        self.invoke(old, *args, "--select", "typo/*", "--against", old, "--check", status=2)
+        files[slot]["entities"] = ["minecraft:zombie"]
+        files[tag]["values"] = ["demo:other"]
+        self.invoke(self.jar(files), *args, "--against", old, "--write", status=1)
+        path = self.crate / "resources/data/curios/tags/item/back.json"
+        self.assertEqual(json.loads(path.read_bytes())["values"], ["demo:bag", "demo:large_bag"])
+
+    def test_accessory_scenario_rejects_unknown_layouts_and_nonliteral_items(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        slot = "data/demo/curios/entities/player.json"
+        files = {slot: {"entities": ["minecraft:player"], "slots": ["back", "head"]},
+                 "data/curios/tags/item/back.json": {"values": ["demo:bag\nstop"]}}
+        scenario = self.root / "wear.txt"
+        for slots in (["back", "head"], ["back"]):
+            files[slot]["slots"] = slots
+            self.invoke(self.jar(files), "--port", self.crate, "--select", "*", "--wear", scenario, status=2)
+            self.assertFalse(scenario.exists())
+
     def test_conditions_unknown_type_and_invalid_json_block_batch_but_not_selected_subset(self):
         jar = self.jar({
             RECIPE: SHAPED,

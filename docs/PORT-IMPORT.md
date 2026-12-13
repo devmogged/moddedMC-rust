@@ -17,6 +17,16 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 - For an update, `--against` supplies the original base. The importer updates only clean copies. A local edit, omission, retired file or unsupported selection blocks the batch before writing. It never deletes a port file. Resolve these separately or narrow the selection. Use `--check` to require matches against the 26.3 target. The `converted` list identifies legacy crafting ingredients translated from `minecraft:chain` to `minecraft:iron_chain`.
 - `--craft` writes a new [scenario](../scripts/scenario.ps1) for vanilla shaped and shapeless recipes. Run it on a fresh server with your built packages. Add `--mod create` for a dependency. It supplies inputs, clicks a real table in Survival and verifies the server's item ID, destination and count. It tries one example per tag, using the port and engine data. Override a choice with `--ingredient minecraft:planks=minecraft:oak_planks`. Explicit `--partial` allows a mixed selection and lists skipped recipes in `--json`. For a port such as Quark that filters its own resources at boot, pass `--filtered-pack` with the matching `mods/.cache/*-filtered-v1-*` directory. This tests the recipes retained by that configuration. It cannot prove whether a module should be enabled. Cover remaining variants, disabled recipes, machines, remainders and components separately.
 
+## Check a Curios accessory
+
+For an add-on assigning one player slot, select the declaration and its item tag together.
+
+```sh
+python scripts/port_jar.py cache/bags.jar --port mods/sophisticated-backpacks --select "*/curios/entities/*" --select "curios/tags/item/back.json" --wear cache/wear.txt
+```
+
+Use the same selection with `--write` to import the two files, or with `--against cache/old.jar --check` to check a release update. An unchanged path still matches a selection and produces no work. Simple player slot lists are supported. Custom predicates, slot definitions and non-player selectors need review. Run the generated scenario with just the add-on and Curios. It shift-clicks every direct item into the worn slot, closes and reopens the menu and verifies that the same item returns to inventory. Keybinds, upgrades and other behavior while worn need separate tests.
+
 ## Try a recipe add-on from scratch
 
 Run this from the repository root with Python 3.11+. Generation uses the release JAR and explicitly supplied dependencies. An existing port of the add-on is unnecessary.

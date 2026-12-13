@@ -187,7 +187,7 @@ class Release:
 
 def reason(name, value, recipe_types):
     kind = name.split("/")[1]
-    if kind not in {"recipe", "tags", "loot_table"}:
+    if kind not in {"recipe", "tags", "loot_table", "curios"}:
         return f"review {kind}"
     if not isinstance(value, dict):
         return "expected a JSON object"
@@ -207,6 +207,14 @@ def reason(name, value, recipe_types):
                     stonecut_result(value)
             except ValueError as error:
                 return str(error)
+    elif kind == "curios":
+        slots = value.get("slots")
+        if (name.split("/")[2] != "entities" or set(value) != {"entities", "slots"}
+                or value["entities"] not in (["minecraft:player"], ["player"])
+                or not isinstance(slots, list) or not slots
+                or not all(isinstance(s, str) and identifier(s) for s in slots)
+                or len(set(slots)) != len(slots)):
+            return "review Curios declaration"
     elif kind == "tags":
         if len(name.split("/")) < 4 or not isinstance(value.get("values"), list):
             return "invalid tag"
@@ -325,6 +333,8 @@ def summary(report):
     print("Changed entries:" if report["against"] else "Release entries:",
           counts(entry["kind"] for entry in report["changes"]))
     print("Selected data:", counts(row["status"] for row in report["data"]))
+    if "accessories" in report:
+        print("Accessory checks:", len(report["accessories"]))
     if report["converted"]:
         print("26.3 recipe conversions:", len(report["converted"]))
     for category in ("class", "mixin", "nested"):
@@ -353,7 +363,7 @@ def run(args):
     selected = set()
     for pattern in args.select or ["*"]:
         found = fnmatch.filter(data, pattern)
-        if args.select and not found:
+        if args.select and not found and not (before and fnmatch.filter(after.data, pattern)):
             raise ValueError(f"no release data matched {pattern!r}")
         selected.update(found)
     selected = sorted(selected)
@@ -387,6 +397,14 @@ def run(args):
         report["skipped"] = skipped
         if args.retry_failed:
             report["previous_matches"] = matched
+    if args.wear:
+        from port_curios import scenario
+        if args.wear.exists() or args.wear.suffix != ".txt":
+            raise ValueError("scenario needs a new .txt file")
+        if blocked or any(reason(name, after.data[name][0], set()) for name in selected):
+            raise ValueError("review the selected accessory data before generating a scenario")
+        script, report["accessories"] = scenario(args.port.name, after, selected)
+        files[args.wear] = script.encode()
     if args.json:
         print(json.dumps(report, sort_keys=True, indent=2))
     else:
@@ -419,6 +437,7 @@ def main(argv=None):
     action.add_argument("--basin", type=Path, help="check powered Create mixing and compacting recipes")
     action.add_argument("--grind", type=Path, help="check powered Create millstones and crushing wheels")
     action.add_argument("--fan", type=Path, help="check powered Create haunting and splashing")
+    action.add_argument("--wear", type=Path, help="equip and retrieve each item from a Curios slot")
     parser.add_argument("--filtered-pack", type=Path, help="test only recipes retained in a host-filtered pack")
     parser.add_argument("--polymorph", action="store_true", help="load Polymorph and choose each recipe by ID")
     parser.add_argument("--retry-failed", type=Path, help="retry only failures from a scenario.ps1 console transcript")
@@ -430,9 +449,11 @@ def main(argv=None):
     parser.add_argument("--item-alias", action="append", default=[], help="stonecutting or cooking test input only, old:id=new:id")
     args = parser.parse_args(argv)
     scenario = args.craft or args.stonecut or args.cook or args.basin or args.grind or args.fan
-    if (args.write or args.check or scenario) and not args.port:
+    if args.wear and args.against:
+        parser.error("--wear needs both the slot and item tag from one release, omit --against")
+    if (args.write or args.check or scenario or args.wear) and not args.port:
         parser.error("writes, checks and scenarios require --port")
-    if (args.write or scenario) and not args.select:
+    if (args.write or scenario or args.wear) and not args.select:
         parser.error("choose data with --select before writing")
     if args.init and (not args.write or args.against):
         parser.error("--init requires a full import with --write and no --against")
