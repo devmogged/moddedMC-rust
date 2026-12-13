@@ -94,7 +94,11 @@ Inspect `cache/port-trials/tags-*/results.json` for input hashes and individual 
 
 For a reviewed selection, `--extend-tags` preserves extra local entries. Inspect `additions` in the JSON report, then add `--write` and repack. Use `--check` to require a superset. With `--against`, removals, changed requirements and missing old members need review. Replacement tags, invalid members and loader extensions require manual review before writing. Keep using the normal import for exact file matches.
 
+Tags may include a string `__comment`. An additive update preserves the local comment. Tag members and all other data still require unambiguous JSON keys.
+
 ## Generate native items
+
+In an English language file, repeated identical translations count once. Conflicting translations prevent generation of the affected item or block. Repeated comments and unrelated labels leave other registrations usable.
 
 ```sh
 python scripts/port_native.py cache/demo.jar --json

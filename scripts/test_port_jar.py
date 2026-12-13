@@ -101,7 +101,7 @@ class ImportTest(unittest.TestCase):
     def test_extend_tags_preserves_local_members_and_stops_before_destructive_changes(self):
         path = "data/demo/tags/items/components.json"
         other = "data/demo/tags/items/added.json"
-        initial = {"values": ["stick", "demo:manual"]}
+        initial = {"__comment": "Keep local additions", "values": ["stick", "demo:manual"]}
         self.invoke(self.jar({path: initial}), "--port", self.crate, "--select", "*", "--write", "--init")
         tag = self.crate / "resources/data/demo/tags/item/components.json"
         args = ["--port", self.crate, "--select", "demo/tags/item/*", "--extend-tags"]
@@ -110,8 +110,9 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(self.invoke(old, *args, "--write")["data"][0]["additions"], [nested])
         self.assertEqual(json.loads(tag.read_bytes())["values"], ["stick", "demo:manual", nested])
         self.invoke(old, *args, "--check")
-        new = self.jar({path: {"values": ["stick", nested, "demo:new"]}})
+        new = self.jar({path: {"__comment": "New release", "values": ["stick", nested, "demo:new"]}})
         self.invoke(new, *args, "--write", "--against", old)
+        self.assertEqual(json.loads(tag.read_bytes())["__comment"], "Keep local additions")
         self.assertEqual(json.loads(tag.read_bytes())["values"], ["stick", "demo:manual", nested, "demo:new"])
         original = tag.read_bytes()
         for invalid in ({"values": ["stick"]}, {"values": ["stick", "#demo:other"]},
@@ -156,6 +157,13 @@ class ImportTest(unittest.TestCase):
         self.invoke(raw, status=2)
         with patch.object(port_jar, "MAX_MEMBER", 5):
             self.invoke(self.jar({RECIPE: SHAPED}), status=2)
+
+    def test_only_language_files_accept_repeated_keys(self):
+        raw = b'{"_c": "a", "nested": {"k": 1, "k": 2}, "_c": "b", "same": "S", "same": "S"}'
+        self.assertEqual(port_jar.lang(raw, "en_us.json"),
+                         {"_c": port_jar.AMBIGUOUS, "nested": {"k": 2}, "same": "S"})
+        with self.assertRaisesRegex(ValueError, "duplicate key"):
+            port_jar.decode(raw, RECIPE)
 
     def test_legacy_recipe_holes_tags_and_output_are_checked_server_side(self):
         shaped = dict(SHAPED, key={"S": {"tag": "demo:rods"}}, result={"item": "demo:widget", "count": 3})

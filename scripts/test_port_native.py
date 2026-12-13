@@ -14,7 +14,8 @@ from unittest.mock import patch
 
 import port_batch
 import port_native
-from port_items import Registrations
+from port_items import ITEM, NEO, PROPS, Registrations, analyze
+from port_jar import Release
 
 # Stand-ins only need to produce the registry and item descriptors. They are never executed.
 SOURCES = {
@@ -461,6 +462,34 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(methods["removed"], ["oldName()Ljava/lang/String;"])
         self.assertEqual(methods["changed"], ["limit(I)I", "message(I)Ljava/lang/String;", "tick()V"])
         self.assertEqual(methods["unchanged"], 2)
+
+    def test_repeated_lang_keys_refuse_only_conflicting_labels(self):
+        # Shape of ReadRegistrations rows for ITEMS.registerItem(id, Item::new) after createItems("demo").
+        items = ("demo/Init", "ITEMS", f"L{NEO}$Items;")
+        code = [("STRING", "demo"), ("INVOKESTATIC", NEO, "createItems", f"(Ljava/lang/String;)L{NEO}$Items;"),
+                ("PUTSTATIC", *items)]
+        for key in ("ingot", "dust", "gem"):
+            code += [("GETSTATIC", *items), ("STRING", key), ("FACTORY", ITEM, "<init>", f"(L{PROPS};)V"),
+                     ("INVOKEVIRTUAL", f"{NEO}$Items", "registerItem",
+                      f"(Ljava/lang/String;Ljava/util/function/Function;)L{NEO.rpartition('/')[0]}/DeferredItem;"),
+                     ("POP",)]
+        jar = self.root / "repeats.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            release.writestr("assets/demo/lang/en_us.json", '{"_comment": "Items", "item.demo.ingot": "Ingot",'
+                             ' "item.demo.dust": "Dust", "item.demo.dust": "Dust", "item.demo.gem": "Gem",'
+                             ' "_comment": "Blocks", "item.demo.gem": "Jewel"}')
+            for key in ("ingot", "dust", "gem"):
+                release.writestr(f"assets/demo/models/item/{key}.json", "{}")
+        reg = Registrations()
+        Release(jar, reg)
+        generated, skipped = analyze(reg, {("demo/Init", "<clinit>", "()V"): code})
+        self.assertEqual({key: item["label"] for key, item in generated.items()},
+                         {"demo:ingot": "Ingot", "demo:dust": "Dust"})
+        self.assertEqual(skipped, {"demo:gem": "ambiguous item label"})
+        with zipfile.ZipFile(jar, "w") as release:
+            release.writestr("assets/demo/lang/en_us.json", '{"item.demo.ingot": ')
+        with self.assertRaisesRegex(ValueError, r"en_us\.json: Expecting value"):
+            Release(jar, Registrations())
 
     def test_no_matching_classes_need_no_jdk(self):
         with patch("port_classfile.subprocess.run") as launch:
