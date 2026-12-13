@@ -2,6 +2,10 @@
 
 Run these checks with the isolated real Minecraft 26.3 client and the server resource pack.
 
+### Simple Storage Network processing (#47)
+
+- **[review]** Open a processing cable attached to a furnace. Compare the input and output samples, cycle buttons, enabled state and face selectors against 26.1.2-1.13.2. Check that changing a count leaves the real sample in the player's possession and the saved counts readable at small GUI scales. The container view currently packs samples together and uses mouse buttons for count changes.
+
 ### Simple Storage Network crafting (#47)
 
 - **[review]** Open a stocked Network Crafting Table and a bound Crafting Remote. Check the visible list, 3×3 grid, result, clear, craft mode, paging and sort labels at a small GUI scale. Compare both screens with 26.1.2-1.13.2. The server currently uses a six-row container layout.

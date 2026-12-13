@@ -71,7 +71,16 @@ const PROCESS_OUTPUT_REMOVE: u64 = 2300;
 const PROCESS_CRAFT_MODE: u64 = 2017;
 const PROCESS_CRAFT_SKIP: u64 = 2018;
 const PROCESS_CRAFT_RESET: u64 = 2019;
+/// Java `SET_COUNT` minus button and `IMPORT_FILTERS` button of the processing screen.
+const PROCESS_DEQUEUE: u64 = 2020;
+const PROCESS_IMPORT: u64 = 2021;
 const PROCESS_CRAFT_CELL_REMOVE: u64 = 2400;
+/// Java `ScreenCableProcess.handleGridClick`: an empty ingredient or output ghost slot
+/// takes a one-count copy of the carried stack (`SAVE_FILTER_IN` / `SAVE_FILTER_OUT`).
+const PROCESS_INPUT_SET: u64 = 2500;
+const PROCESS_OUTPUT_SET: u64 = 2510;
+const PROCESS_GHOSTS: usize = 9;
+const PROCESS_OUTPUT_SLOT: usize = 31;
 const DRAWER_EXTRACT_ONE: u64 = 3000;
 const DRAWER_EXTRACT_STACK: u64 = 3001;
 const DRAWER_CLEAR_LOCK: u64 = 3002;
@@ -174,7 +183,8 @@ impl Mod for StorageNetwork {
             interaction,
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
-            mixed: containers::require_mixed_item_transfer()?,
+            // v2 also admits the furnace family, the usual processing-cable machines.
+            mixed: containers::require_ticking_mixed_item_transfer()?,
             crafting: crafting::require()?,
             stacks: stacks::require()?,
             menus: inventory_menu::require_actions()?,
@@ -729,10 +739,22 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
     if block == "storagenetwork:process_kabel" {
         if !crafting_mode {
             for (i, output) in policy.process.outputs.iter().enumerate() {
-                slots[31 + i] = output.with_count(output.count);
+                slots[PROCESS_OUTPUT_SLOT + i] = output.with_count(output.count);
                 controls.push(Control {
-                    slot: (31 + i) as u8,
+                    slot: (PROCESS_OUTPUT_SLOT + i) as u8,
                     tag: PROCESS_OUTPUT_REMOVE + i as u64,
+                });
+            }
+            for i in policy.patterns.len()..PROCESS_GHOSTS {
+                controls.push(Control {
+                    slot: i as u8,
+                    tag: PROCESS_INPUT_SET + i as u64,
+                });
+            }
+            for i in policy.process.outputs.len()..PROCESS_GHOSTS {
+                controls.push(Control {
+                    slot: (PROCESS_OUTPUT_SLOT + i) as u8,
+                    tag: PROCESS_OUTPUT_SET + i as u64,
                 });
             }
         }
@@ -741,11 +763,11 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
         } else {
             "minecraft:gray_dye"
         });
-        slots[41] = indicator("minecraft:clock");
-        slots[42] = indicator("minecraft:barrier");
-        slots[43] = indicator("minecraft:lava_bucket");
-        slots[44] = indicator("minecraft:hopper");
-        slots[46] = indicator("minecraft:dropper");
+        slots[41] = craft::control("minecraft:clock", "Add cycle (Shift: 10)");
+        slots[42] = craft::control("minecraft:barrier", "Clear inputs");
+        slots[43] = craft::control("minecraft:lava_bucket", "Clear outputs");
+        slots[44] = craft::control("minecraft:hopper", "Change input face");
+        slots[46] = craft::control("minecraft:dropper", "Change output face");
         slots[47] = indicator(if crafting_mode {
             "minecraft:lime_dye"
         } else {
@@ -781,6 +803,20 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
                 tag: PROCESS_CRAFT_MODE,
             },
         ]);
+        if !crafting_mode {
+            slots[50] = craft::control("minecraft:red_dye", "Remove cycle (Shift: 10)");
+            slots[52] = craft::control("minecraft:writable_book", "Import filters from machine");
+            controls.extend([
+                Control {
+                    slot: 50,
+                    tag: PROCESS_DEQUEUE,
+                },
+                Control {
+                    slot: 52,
+                    tag: PROCESS_IMPORT,
+                },
+            ]);
+        }
         if crafting_mode {
             slots[48] = indicator("minecraft:arrow");
             slots[52] = indicator("minecraft:barrier");
@@ -853,52 +889,77 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
     });
     sessions.insert(session_id, session);
     drop(sessions);
-    let opened = api.menus.open(
-        player,
-        api.kind,
-        session_id,
-        &if block == "storagenetwork:process_kabel" && crafting_mode {
-            format!(
-                "Crafter pattern {}/9 pending {} | right-click items; arrow skips",
-                policy.process.crafting_cursor, policy.process.pending
-            )
-        } else if block == "storagenetwork:process_kabel" {
-            format!(
-                "Process {} #{} pending {}",
-                match policy.process.phase {
-                    filter::ProcessPhase::Exporting => "export",
-                    filter::ProcessPhase::Importing => "import",
-                },
-                policy.process.index,
-                policy.process.pending
-            )
-        } else {
-            format!(
-                "Storage Filter - {} / {} / {} / P{} / OP {}",
-                if policy.allowlist { "Allow" } else { "Deny" },
-                if policy.nbt { "Exact" } else { "Item" },
-                if policy.needs_redstone {
-                    "Powered"
-                } else {
-                    "Always"
-                },
-                policy.priority,
-                policy.operation.as_ref().map_or_else(
-                    || "unset".to_string(),
-                    |rule| format!("{} {}", rule.comparison.label(), rule.limit)
-                ),
-            )
-        },
-        ActionSlots {
-            world,
-            access: &[Access {
-                take: false,
-                insert: false,
-            }; MENU_SLOTS],
-            controls: &controls,
-        },
-        || Some(slots),
-    );
+    let title = if block == "storagenetwork:process_kabel" && crafting_mode {
+        format!(
+            "Crafter pattern {}/9 pending {} | right-click items; arrow skips",
+            policy.process.crafting_cursor, policy.process.pending
+        )
+    } else if block == "storagenetwork:process_kabel" {
+        format!(
+            "Process {} #{} pending {}",
+            match policy.process.phase {
+                filter::ProcessPhase::Exporting => "export",
+                filter::ProcessPhase::Importing => "import",
+            },
+            policy.process.index,
+            policy.process.pending
+        )
+    } else {
+        format!(
+            "Storage Filter - {} / {} / {} / P{} / OP {}",
+            if policy.allowlist { "Allow" } else { "Deny" },
+            if policy.nbt { "Exact" } else { "Item" },
+            if policy.needs_redstone {
+                "Powered"
+            } else {
+                "Always"
+            },
+            policy.priority,
+            policy.operation.as_ref().map_or_else(
+                || "unset".to_string(),
+                |rule| format!("{} {}", rule.comparison.label(), rule.limit)
+            ),
+        )
+    };
+    let opened = if block == "storagenetwork:process_kabel" {
+        // Preserve both the button and shift state, including on empty ghost cells.
+        let mut tags = [0u8; MENU_SLOTS * 8];
+        let mut samples = 0u64;
+        for control in &controls {
+            let start = usize::from(control.slot) * 8;
+            tags[start..start + 8].copy_from_slice(&control.tag.to_le_bytes());
+            samples |= 1 << control.slot;
+        }
+        api.catalogue.open(
+            player,
+            api.kind,
+            session_id,
+            &title,
+            GhostSlots {
+                world,
+                rows: 6,
+                samples,
+                context: &tags,
+            },
+            || Some(slots),
+        )
+    } else {
+        api.menus.open(
+            player,
+            api.kind,
+            session_id,
+            &title,
+            ActionSlots {
+                world,
+                access: &[Access {
+                    take: false,
+                    insert: false,
+                }; MENU_SLOTS],
+                controls: &controls,
+            },
+            || Some(slots),
+        )
+    };
     if !opened && let Ok(mut sessions) = SESSIONS.lock() {
         sessions.remove(&session_id);
     }
@@ -1571,6 +1632,27 @@ fn catalogue_valid(ctx: Validity<'_>) -> bool {
 }
 
 fn catalogue_click(ctx: GhostClick<'_>) {
+    if ctx.context.len() == MENU_SLOTS * 8 {
+        let Some(slot) = ctx.slot.filter(|&slot| slot < MENU_SLOTS) else {
+            return;
+        };
+        if ctx.kind == GhostClickKind::Drag || !matches!(ctx.button, 0 | 1) {
+            return;
+        }
+        let mut bytes = [0u8; 8];
+        bytes.copy_from_slice(&ctx.context[slot * 8..slot * 8 + 8]);
+        apply_action(
+            Action {
+                player: ctx.player,
+                world: ctx.world,
+                inventory: ctx.inventory,
+                tag: u64::from_le_bytes(bytes),
+                quick_move: ctx.kind == GhostClickKind::QuickMove,
+            },
+            Some(ctx),
+        );
+        return;
+    }
     if !ctx.context.is_empty() {
         craft::catalogue_click(ctx);
         return;
@@ -1750,6 +1832,8 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                     | PROCESS_CRAFT_MODE
                     | PROCESS_CRAFT_SKIP
                     | PROCESS_CRAFT_RESET
+                    | PROCESS_DEQUEUE
+                    | PROCESS_IMPORT
             )
         {
             filter::update(ctx.world, session.site, block, |policy| {
@@ -1777,7 +1861,54 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                         if !configured {
                             return false;
                         }
-                        policy.process.pending = policy.process.pending.saturating_add(1).min(1000);
+                        let step = if ctx.quick_move { 10 } else { 1 };
+                        policy.process.pending = policy
+                            .process
+                            .pending
+                            .saturating_add(step)
+                            .min(i32::MAX as u32);
+                    }
+                    PROCESS_DEQUEUE => {
+                        // Do not strand items already staged in the machine.
+                        let in_flight = if policy.process.crafting_grid.is_empty() {
+                            !policy.process.can_reconfigure()
+                        } else {
+                            policy.process.crafting_loaded
+                        };
+                        let floor = u32::from(in_flight && !policy.process.always_active);
+                        if policy.process.pending <= floor {
+                            return false;
+                        }
+                        let step = if ctx.quick_move { 10 } else { 1 };
+                        policy.process.pending =
+                            policy.process.pending.saturating_sub(step).max(floor);
+                    }
+                    PROCESS_IMPORT => {
+                        if !policy.process.crafting_grid.is_empty()
+                            || !process_can_reconfigure(
+                                api,
+                                ctx.world,
+                                session.site,
+                                &policy.process,
+                            )
+                        {
+                            return false;
+                        }
+                        let Some(target) = process_target(api, ctx.world, session.site) else {
+                            return false;
+                        };
+                        let input =
+                            machine_ghosts(api, ctx.world, target, policy.process.input_face);
+                        let output =
+                            machine_ghosts(api, ctx.world, target, policy.process.output_face);
+                        if input.is_none() && output.is_none() {
+                            return false;
+                        }
+                        policy.patterns = input.unwrap_or_default();
+                        policy.process.outputs = output.unwrap_or_default();
+                        policy.process.phase = filter::ProcessPhase::Exporting;
+                        policy.process.index = 0;
+                        policy.process.progress = 0;
                     }
                     PROCESS_CLEAR_INPUT => {
                         if !process_can_reconfigure(api, ctx.world, session.site, &policy.process) {
@@ -1903,11 +2034,43 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 if index >= policy.process.outputs.len() {
                     return false;
                 }
+                if click.as_ref().is_some_and(|click| click.button == 1) {
+                    return adjust_ghost(&mut policy.process.outputs[index], ctx.quick_move);
+                }
                 policy.process.outputs.remove(index);
                 policy.process.phase = filter::ProcessPhase::Exporting;
                 policy.process.index = 0;
                 policy.process.progress = 0;
                 true
+            })
+        } else if block == "storagenetwork:process_kabel"
+            && (PROCESS_INPUT_SET..PROCESS_OUTPUT_SET + PROCESS_GHOSTS as u64).contains(&ctx.tag)
+        {
+            let ghost = click
+                .as_ref()
+                .and_then(|click| click.cursor)
+                .and_then(stack::Stack::parse)
+                .and_then(|item| item.with_count(1))
+                .and_then(|bytes| stack::Stack::parse(&bytes));
+            let output = ctx.tag >= PROCESS_OUTPUT_SET;
+            ghost.is_some_and(|ghost| {
+                filter::update(ctx.world, session.site, block, |policy| {
+                    if !policy.process.crafting_grid.is_empty()
+                        || !process_can_reconfigure(api, ctx.world, session.site, &policy.process)
+                    {
+                        return false;
+                    }
+                    let ghosts = if output {
+                        &mut policy.process.outputs
+                    } else {
+                        &mut policy.patterns
+                    };
+                    if ghosts.len() >= PROCESS_GHOSTS {
+                        return false;
+                    }
+                    ghosts.push(ghost.clone());
+                    true
+                })
             })
         } else if ctx.tag == OP_CLEAR {
             filter::update(ctx.world, session.site, block, |policy| {
@@ -2011,6 +2174,11 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 };
                 if index >= policy.patterns.len() {
                     return false;
+                }
+                if block == "storagenetwork:process_kabel"
+                    && click.as_ref().is_some_and(|click| click.button == 1)
+                {
+                    return adjust_ghost(&mut policy.patterns[index], ctx.quick_move);
                 }
                 policy.patterns.remove(index);
                 if block == "storagenetwork:process_kabel" {
@@ -2356,6 +2524,53 @@ fn process_can_reconfigure(
     process: &filter::ProcessPlan,
 ) -> bool {
     process.can_reconfigure() && crafter_grid_is_empty(api, world, site, process)
+}
+
+/// ScreenCableProcess.handleGridClick changes the ghost, never the carried stack.
+fn adjust_ghost(ghost: &mut stack::Stack, decrease: bool) -> bool {
+    let next = if decrease {
+        ghost.count.saturating_sub(1).max(1)
+    } else {
+        (ghost.count + 1).min(64)
+    };
+    if next == ghost.count {
+        return false;
+    }
+    let Some(raised) = ghost
+        .with_count(next)
+        .and_then(|bytes| stack::Stack::parse(&bytes))
+    else {
+        return false;
+    };
+    *ghost = raised;
+    true
+}
+
+/// `TileCableProcess.importFilters`: one-count ghosts of the machine's non-empty slots on a
+/// face, at most nine. None when that face exposes no inventory.
+fn machine_ghosts(
+    api: Runtime,
+    world: World<'_>,
+    target: Pos,
+    face: u8,
+) -> Option<Vec<stack::Stack>> {
+    let container = api.containers.at(world, target, face)?;
+    let mut ghosts: Vec<stack::Stack> = Vec::new();
+    for slot in 0..container.slots()?.min(inventory::MAX_SLOTS as u32) {
+        if ghosts.len() >= PROCESS_GHOSTS {
+            break;
+        }
+        let Some(ghost) = container
+            .stack(slot)
+            .and_then(|bytes| stack::Stack::parse(&bytes))
+            .and_then(|item| item.with_count(1))
+            .and_then(|bytes| stack::Stack::parse(&bytes))
+        else {
+            continue;
+        };
+        ghosts.push(ghost);
+    }
+    Some(ghosts)
 }
 
 /// The host's ordered load/unload content events form the live automation index. Save files

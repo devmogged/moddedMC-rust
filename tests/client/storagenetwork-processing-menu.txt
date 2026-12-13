@@ -3,6 +3,7 @@
 seed 47
 area -8 145 -8 8 158 8
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty peaceful
@@ -20,7 +21,7 @@ cmd item replace block 0 150 1 container.1 with minecraft:coal 1
 client join
 client wait_resource_pack
 client wait_chunks
-client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":10}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":10}
 client look_at {"pos":[0.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 # Right-click records the ingredient without consuming the held sample.
@@ -28,35 +29,54 @@ cmd item replace entity TestClient hotbar.0 with minecraft:iron_ore 1
 client hotbar_select {"slot":0}
 client-step 10 use {"ticks":1}
 cmd item replace entity TestClient hotbar.0 with minecraft:air
-# Sneak-right-click records the actual output expected from the furnace.
-cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot 1
-client hotbar_select {"slot":0}
-client-step 10 sneak {"phase":"hold"}
-client-step 5 use {"ticks":1}
-client-step 5 sneak {"phase":"release"}
-cmd item replace entity TestClient hotbar.0 with minecraft:air
-# Inspect the player-facing process screen and its two saved recipe entries.
-client-step 10 use {"ticks":1}
-client-step 10 wait_ticks {"ticks":10}
+# Take a real iron ingot to the first output ghost. It remains the player's item.
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot 1
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:iron_ingot"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client-step 12 slot_click {"slot":31,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:writable_book"}
+client-step 12 slot_click {"slot":31,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/31/count","equals":2}
+client-step 12 slot_click {"slot":31,"button":1,"mode":"quick_move"}
+# Inspect both saved recipe entries after reducing the output to one.
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ore"}
 client assert_result {"pointer":"/slots/31/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
 client assert_result {"pointer":"/slots/40/item","equals":"minecraft:gray_dye"}
 client assert_result {"pointer":"/slots/41/item","equals":"minecraft:clock"}
 client screenshot {"name":"processing-recipe-configured"}
 # Queue one cycle, then allow the real furnace and automation tick to run.
 client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
 client read_screen
+client assert_result {"pointer":"/title","equals":"Process export #0 pending 1"}
 client screenshot {"name":"processing-cycle-queued"}
 client close_screen
-client-step 260 wait_ticks {"ticks":260}
-cmd data get block -3 150 0 Items
-expect minecraft:iron_ore
-expect minecraft:iron_ingot
+# Allow for both journaled moves in each direction on the 30-tick cable interval.
+tick 90
+cmd data get block 0 150 1 Items[{Slot:0b}].id
+expect following block data: "minecraft:iron_ore"$
+tick 250
+cmd data get block 0 150 0 storagenetwork_filter.process.pending
+expect following block data: 0$
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 1 matching item
+cmd data get block -3 150 0 Items[{Slot:0b}].id
+expect following block data: "minecraft:iron_ore"$
+cmd data get block -3 150 0 Items[{Slot:1b}].id
+expect following block data: "minecraft:iron_ingot"$
 cmd data get block -3 150 0 Items[{Slot:0b}].count
-expect 2
+expect following block data: 2$
 cmd data get block -3 150 0 Items[{Slot:1b}].count
-expect 1
+expect following block data: 1$
 client assert_no_render_errors
 client disconnect
 stop

@@ -2,7 +2,7 @@
 # a ghost filter item is provided. A held diamond is recorded without being consumed.
 mods target\mods\storagenetwork.mmc
 start
-expect registered block storagenetwork:export_kabel
+expect registered content block storagenetwork:export_kabel
 botstart tester
 wait 3
 cmd gamemode survival tester
@@ -23,8 +23,10 @@ cmd data get block 1026 100 1027 Items
 wait 0.5
 expect \[\]
 cmd item replace entity tester hotbar.0 with minecraft:diamond 1
+await-cmd 10 Found 1 matching item && clear tester minecraft:diamond 0
 bot hotbar 0
 bot use 1026 100 1026
+await 10 Storage filter item added
 wait 1
 cmd item replace entity tester hotbar.0 with minecraft:air
 bot use 1026 100 1026
