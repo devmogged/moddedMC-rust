@@ -331,6 +331,13 @@ pub fn require_ticking_mixed_item_transfer() -> Result<MixedItemTransfer, Interf
         .map(|table| MixedItemTransfer(table.compare))
 }
 
+/// Require the v3 transfer contract for exact Crafter slots as well as v2 inventories.
+pub fn require_crafter_mixed_item_transfer() -> Result<MixedItemTransfer, InterfaceUnavailable> {
+    // SAFETY: version 3 preserves the complete v2 layout.
+    unsafe { crate::require_interface::<abi::MixedItemTransferV3>(abi::MIXED_ITEM_TRANSFER, 3) }
+        .map(|table| MixedItemTransfer(table.compare))
+}
+
 /// Opt into exact native debits guarded by otherwise unchanged content cells.
 /// Use only when the caller deliberately consumes the offered stack. Insertion rejects.
 pub fn require_guarded_item_debit() -> Result<MixedItemTransfer, InterfaceUnavailable> {

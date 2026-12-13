@@ -5783,6 +5783,20 @@ pub struct MixedItemTransferV2 {
     pub compare: MixedItemCompare,
 }
 
+/// Adds journaled transfers through loaded Crafter inventories.
+#[repr(C)]
+pub struct MixedItemTransferV3 {
+    pub size: usize,
+    /// Version 2 semantics with the Crafter's slot and machine state checks.
+    pub compare: MixedItemCompare,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MixedItemTransferV3, size) == 0);
+    assert!(std::mem::offset_of!(MixedItemTransferV3, compare) == size_of::<usize>());
+    assert!(size_of::<MixedItemTransferV3>() == size_of::<MixedItemTransferV2>());
+};
+
 pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
 
 /// Consume an exact native slot stack under content block entity guards.
