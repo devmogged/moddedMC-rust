@@ -158,6 +158,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
 | [moddedmc:carried_item_ticks](#carried-item-ticks-moddedmccarried_item_ticks-v1) | v1 | `register` |
+| [moddedmc:checked_saved_data](#checked-saved-data-moddedmcchecked_saved_data-v1) | v1 | `write`, `commit_menu` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full`, `trim_saved` |
 | [moddedmc:client_presentation](#companion-presentation-moddedmcclient_presentation-v1) | v1 | `set_fov`, `set_mob_overlay`, `update_moving_audio`, `set_mount_hint`, `set_mount_choices` |
@@ -2866,6 +2867,21 @@ and read from the first appropriate world callback after worlds load (e.g. the r
 Create content-tick callback). Do not read a world in `Mod::start`; do not persist
 handles across restarts. Use SDK `saved_data::{require, SavedData, Key}`. A server lacking
 the named table fails the mod's `start` requirement without changing ABI major 1.
+
+## Checked saved data (`moddedmc:checked_saved_data` v1)
+
+Call `saved_data::require_checked()` when a saved record can change
+outside the mod's own lock, for example when the host collects an
+inventory on death. Keep the bytes returned by `SavedData::read` and use
+them as `ArchiveEdit::expected`. Absence and an empty value are distinct.
+The host compares the entire image while holding the save lock.
+
+`CheckedSavedData::write` replaces the in-memory record on a match and
+uses the normal save lifecycle. `Change::commit_checked` makes the same
+comparison as part of the menu checkpoint, including the owner check and
+player inventory update. A mismatch leaves both the record and the trial
+click uncommitted. Read fresh state before retrying. A mod must also check
+the open menu's `before_slots()` against its backing inventory.
 
 ## Player damage (`moddedmc:player_damage` v1)
 

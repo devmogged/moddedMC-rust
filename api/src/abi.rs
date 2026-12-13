@@ -8671,6 +8671,25 @@ const _: () = {
     );
 };
 
+/// Compare a saved record before replacing it, optionally as part of a menu click.
+pub const CHECKED_SAVED_DATA: &str = "moddedmc:checked_saved_data";
+
+/// Compare the entire saved image under the host's write or menu checkpoint lock.
+#[repr(C)]
+pub struct CheckedSavedDataV1 {
+    pub size: usize,
+    pub write: unsafe extern "C" fn(WorldRef, *const OutputArchiveEdit) -> bool,
+    pub commit_menu: unsafe extern "C" fn(*mut c_void, *const OutputArchiveEdit) -> bool,
+}
+
+#[test]
+fn checked_saved_data_v1_layout() {
+    assert_eq!(std::mem::offset_of!(CheckedSavedDataV1, size), 0);
+    assert_eq!(std::mem::offset_of!(CheckedSavedDataV1, write), 8);
+    assert_eq!(std::mem::offset_of!(CheckedSavedDataV1, commit_menu), 16);
+    assert_eq!(size_of::<CheckedSavedDataV1>(), 24);
+}
+
 /// A claim on the pending inventory drops from one player death.
 pub const PLAYER_DEATH: &str = "moddedmc:player_death";
 

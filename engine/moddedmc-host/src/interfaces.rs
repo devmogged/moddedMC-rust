@@ -452,6 +452,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::resources::RESOURCES).cast()
         }
         (abi::SAVED_DATA, 1) => ptr::from_ref(&crate::saved_data::SAVED_DATA).cast(),
+        (abi::CHECKED_SAVED_DATA, 1) => {
+            ptr::from_ref(&crate::saved_data::CHECKED_SAVED_DATA).cast()
+        }
         (abi::SECONDARY_BLOCK_USE, 1) => ptr::from_ref(&crate::interaction::SECONDARY_USE).cast(),
         (abi::PLAYER_HAND_WEAR, 1) => ptr::from_ref(&crate::equipment::HAND_WEAR).cast(),
         (abi::EQUIPMENT, 1) => {

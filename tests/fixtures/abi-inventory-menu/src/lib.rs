@@ -2,6 +2,7 @@ use std::sync::OnceLock;
 
 use moddedmc_api::{
     Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    block_output::ArchiveEdit,
     entities::{self, EntitiesExtension},
     inventory_menu::{
         self, Access, Action, ActionSlots, Actions, Change, Control, Managed, ManagedChange,
@@ -211,9 +212,36 @@ fn check_preimage(mut change: Change<'_>) {
     let after_count = after[0]
         .and_then(|bytes| fastnbt::from_bytes::<SavedStack>(bytes).ok())
         .map_or(0, |stack| stack.count);
-    if let Some(key) = preimage_key(change.inventory)
-        && change.commit(key, after[0].unwrap_or_default())
-    {
+    let Some(key) = preimage_key(change.inventory) else {
+        return;
+    };
+    let replacement = after[0].unwrap_or_default();
+    let committed = if change.inventory == 7 {
+        let save = saved_data::require().expect("saved data required in start");
+        let checked = saved_data::require_checked().expect("checked saved data required in start");
+        let live = save.read(&change.world, key);
+        // Absent and present-but-empty must differ, even on the first click.
+        let stale = || ArchiveEdit {
+            key,
+            expected: live.is_none().then_some(&[]),
+            replacement,
+        };
+        if checked.write(change.world, stale()) || change.commit_checked(checked, stale()) {
+            moddedmc_api::error("abi_preimage accepted stale archive");
+            return;
+        }
+        change.commit_checked(
+            checked,
+            ArchiveEdit {
+                key,
+                expected: live.as_deref(),
+                replacement,
+            },
+        )
+    } else {
+        change.commit(key, replacement)
+    };
+    if committed {
         moddedmc_api::info(&format!(
             "abi_preimage id={} before={count} after={after_count} passed=true",
             change.inventory
@@ -319,6 +347,7 @@ impl Mod for Fixture {
         entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
         let _ = MENUS.set(inventory_menu::require_actions()?);
         saved_data::require()?;
+        saved_data::require_checked()?;
         inventory_menu::require_before_slots()?;
         if inventory_menu::require_durable_checkpoint().is_ok() {
             moddedmc_api::info("abi_inventory_menu durable checkpoint available");
