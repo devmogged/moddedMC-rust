@@ -1898,8 +1898,15 @@ fn store_summary(world: World<'_>) -> (bool, bool) {
     .unwrap_or((false, false))
 }
 
-fn has_everlasting_bags(world: World<'_>) -> bool {
-    with_cached_entry(world, |_, has_everlasting| has_everlasting).unwrap_or(false)
+fn store_flags(world: World<'_>) -> (bool, bool, bool) {
+    with_cached_entry(world, |store, has_everlasting| {
+        (
+            !store.bags.is_empty(),
+            !store.placed.is_empty(),
+            has_everlasting,
+        )
+    })
+    .unwrap_or((false, false, false))
 }
 
 fn read(world: World<'_>) -> Option<Store> {
@@ -1987,26 +1994,26 @@ fn item_explosion_immunity(world: World<'_>, raw: &[u8]) -> bool {
     if single_bag(raw).is_none() {
         return false;
     }
-    read(world).is_some_and(|store| everlasting(&store, raw))
+    with_cached_store(world, |store| everlasting(store, raw)).unwrap_or(false)
 }
 
 fn everlasting_placements(world: World<'_>) -> Vec<[i32; 3]> {
     let Some(dimension) = world.dimension_id() else {
         return Vec::new();
     };
-    let Some(store) = read(world) else {
-        return Vec::new();
-    };
-    store
-        .placed
-        .iter()
-        .filter(|(id, placement)| {
-            placement.dimension == dimension
-                && everlasting_upgrade(&store, **id)
-                && pump::live_endpoint(world, &store, **id, placement)
-        })
-        .map(|(_, placement)| placement.position)
-        .collect()
+    with_cached_store(world, |store| {
+        store
+            .placed
+            .iter()
+            .filter(|(id, placement)| {
+                placement.dimension == dimension
+                    && everlasting_upgrade(store, **id)
+                    && pump::live_endpoint(world, store, **id, placement)
+            })
+            .map(|(_, placement)| placement.position)
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 fn protect_placed_explosion(event: &mut interaction::ExplosionBlocks<'_>) {
@@ -2040,7 +2047,7 @@ fn active(context: Context) -> bool {
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
     if let Some(cell) = ctx.placed {
         placed_transfer::authorize(world, entity, ctx.root().0, ctx.root().1, cell)
-            && read(world).is_some_and(|store| store.valid_context(ctx))
+            && with_cached_store(world, |store| store.valid_context(ctx)).unwrap_or(false)
             && (ctx.parent.is_none()
                 || (!carries_id(entity, ctx.bag)
                     && no_foreign_carrier(world, Some(entity.id()), ctx.bag)))
@@ -6213,7 +6220,10 @@ fn tier_recipe_source(input: &[u8], output: &[u8]) -> Option<u64> {
 
 fn recipe_permission(world: World<'_>, _player: Entity<'_>, input: &[u8], output: &[u8]) -> bool {
     tier_recipe_source(input, output).is_none_or(|id| {
-        read(world).is_some_and(|store| store.canonical(id) == id && store.bags.contains_key(&id))
+        with_cached_store(world, |store| {
+            store.canonical(id) == id && store.bags.contains_key(&id)
+        })
+        .unwrap_or(false)
     })
 }
 
@@ -6484,7 +6494,8 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
     if now.is_multiple_of(5) {
         retire_linked_sessions(world);
     }
-    everlasting::tick(world, now);
+    let (has_bags, has_placed, has_everlasting) = store_flags(world);
+    everlasting::tick(world, now, has_everlasting);
     mob_catcher::tick_capture(world);
     restock::tick(world);
     jukebox::tick(world, now);
@@ -6507,6 +6518,7 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
         return;
     };
     if let Some(host) = HOST.get() {
+        let jobs_ran = !jobs.is_empty();
         for (owner, request) in jobs {
             host.entities.with_entity(world, owner.entity, |e| {
                 if !owner.matches(e) {
@@ -6548,7 +6560,11 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
         refresh_capability_views(world, host, now);
         alchemy::finish_due(world, now);
         nerfs::tick(world, host, now);
-        let (has_bags, has_placed) = store_summary(world);
+        let (has_bags, has_placed) = if jobs_ran {
+            store_summary(world)
+        } else {
+            (has_bags, has_placed)
+        };
         if now.is_multiple_of(5) {
             carried_upgrades(world, host, now.is_multiple_of(20), now);
             if has_placed {
