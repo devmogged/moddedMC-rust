@@ -1,0 +1,63 @@
+# Import a stack, export to a nearly full slot, and move items through an
+# Exchange. Then process one ore from the same box with a real furnace.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 3
+cmd fill 0 149 0 7 149 7 minecraft:stone
+cmd fill 0 150 0 7 156 7 minecraft:air
+cmd setblock 1 150 3 storagenetwork:request
+cmd setblock 2 150 3 storagenetwork:master
+cmd setblock 3 150 3 storagenetwork:cradle
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 150 1.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:blue_shulker_box
+await-cmd 10 Found 1 matching item && clear tester minecraft:blue_shulker_box 0
+bot hotbar 8
+bot use 3 150 3
+bot expect inventory-within 5 slot 54 minecraft:blue_shulker_box 1
+bot inventory-click 54 shift-left
+bot expect inventory-within 5 slot 3 minecraft:blue_shulker_box 1
+bot expect slot 54 minecraft:air 0
+await 8 expect inventory ok slot 3 blue_shulker_box 1
+bot inventory-close
+cmd setblock 2 150 4 storagenetwork:import_kabel[south=inventory]
+cmd setblock 2 150 5 minecraft:barrel
+cmd item replace block 2 150 5 container.0 with minecraft:gold_ingot 13
+await-cmd 20 following block data: 13$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[0].item.count
+await-cmd 8 following block data: \[\]$ && data get block 2 150 5 Items
+cmd setblock 2 150 4 minecraft:air
+cmd item replace block 2 150 5 container.0 with minecraft:gold_ingot 62
+cmd setblock 2 150 4 storagenetwork:export_kabel[south=inventory]
+cmd data merge block 2 150 4 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:gold_ingot",count:1}],upgrades:["storagenetwork:stack_upgrade"]}}
+await-cmd 15 following block data: 64$ && data get block 2 150 5 Items[{Slot:0b}].count
+await-cmd 15 following block data: 11$ && data get block 2 150 5 Items[{Slot:1b}].count
+await-cmd 10 following block data: \{\}$ && data get block 3 150 3 holder[0].item.components
+cmd setblock 2 150 4 minecraft:air
+cmd setblock 2 150 5 minecraft:air
+cmd setblock 4 150 3 storagenetwork:exchange
+cmd setblock 4 151 3 minecraft:hopper[facing=down,enabled=true]
+cmd item replace block 4 151 3 container.0 with minecraft:emerald 3
+await-cmd 15 following block data: 3$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[0].item.count
+cmd setblock 4 149 3 minecraft:hopper[facing=east,enabled=true]
+await-cmd 15 following block data: 3$ && data get block 4 149 3 Items[{id:"minecraft:emerald"}].count
+await-cmd 8 following block data: \{\}$ && data get block 3 150 3 holder[0].item.components
+cmd setblock 4 149 3 minecraft:air
+cmd item replace block 4 151 3 container.0 with minecraft:iron_ore 2
+await-cmd 15 following block data: 2$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[0].item.count
+cmd setblock 2 150 5 minecraft:furnace
+cmd item replace block 2 150 5 container.1 with minecraft:coal 1
+cmd setblock 2 150 4 storagenetwork:process_kabel[south=inventory]
+cmd data merge block 2 150 4 {storagenetwork_filter:{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:iron_ore",count:1}],process:{outputs:[{id:"minecraft:iron_ingot",count:1}],phase:"exporting",index:0,pending:1,always:0b,inputFace:1b,outputFace:0b}}}
+await-cmd 20 following block data: 1$ && data get block 2 150 5 Items[{id:"minecraft:iron_ore"}].count
+await-cmd 25 following block data: "minecraft:iron_ingot"$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[1].item.id
+await-cmd 8 following block data: 1$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[0].item.count
+await-cmd 8 following block data: 1$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[1].item.count
+reject (?i)panicked|failed.*recovery|could not be restored|\[bot\] error:
+bot quit
+stop

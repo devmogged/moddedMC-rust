@@ -252,7 +252,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Cable removal](../tests/scenarios/storagenetwork-cable-contents.txt) returns installed upgrades and items in transit
 - [ ] Match the processing screen's scroll actions and preserve gaps between sample slots.
 - [ ] Match the release's menu layout and per-remote mode. Closing a remote currently returns ingredients to the player.
-- [ ] Cross-dimension Receiver and Cradle adapters
+- [x] [Storage Cradle](../tests/scenarios/storagenetwork-cradle.txt) with nine removable shulker boxes or [Refined Storage item disks](../tests/scenarios/storagenetwork-cradle-disk.txt)
+- [x] Cradle [shared crafting](../tests/scenarios/storagenetwork-cradle-shared.txt), [machine transfers](../tests/scenarios/storagenetwork-cradle-machines.txt), [remote use](../tests/scenarios/storagenetwork-cradle-remotes.txt) and [crash recovery](../tests/scenarios/storagenetwork-cradle-crash.txt)
+- [ ] Collector Remote contact pickup into a Cradle and the cross-dimension Receiver
 
 ## Small Ships
 - [x] Helm and zoom

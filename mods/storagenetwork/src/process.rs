@@ -369,7 +369,12 @@ fn deliver_escrow(
         let Some(slots) = store.slots(target) else {
             continue;
         };
-        for slot in 0..slots.min(inventory::MAX_SLOTS as u32) {
+        let slots = if target.is_cradle() {
+            1
+        } else {
+            slots.min(inventory::MAX_SLOTS as u32)
+        };
+        for slot in 0..slots {
             let expected = store.stack(target, slot).unwrap_or_default();
             let Some(remainder) = store.insert_slot(target, slot, &escrow.raw, true) else {
                 continue;

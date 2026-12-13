@@ -1,0 +1,67 @@
+# Builder copies the axis into its placement, charges the Cradle once and never
+# charges a blocked destination. Picker then delivers the rest across dimensions.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 3
+cmd fill 0 149 0 7 149 7 minecraft:stone
+cmd fill 0 150 0 7 156 7 minecraft:air
+cmd setblock 1 150 3 storagenetwork:request
+cmd setblock 2 150 3 storagenetwork:master
+cmd setblock 3 150 3 storagenetwork:cradle
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 150 1.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd setblock 1 150 1 minecraft:oak_log[axis=x]
+cmd setblock 4 150 3 minecraft:stone
+cmd item replace entity tester hotbar.1 with minecraft:oak_log[minecraft:custom_data={Stock:47}] 4
+cmd item replace entity tester hotbar.0 with minecraft:blue_shulker_box
+await-cmd 10 Found 1 matching item && clear tester minecraft:blue_shulker_box 0
+bot hotbar 8
+bot use 3 150 3
+bot expect inventory-within 5 slot 54 minecraft:blue_shulker_box 1
+bot inventory-click 54 shift-left
+bot expect inventory-within 5 slot 3 minecraft:blue_shulker_box 1
+bot expect slot 54 minecraft:air 0
+await 8 expect inventory ok slot 3 blue_shulker_box 1
+bot inventory-close
+bot use 1 150 3
+bot expect inventory-within 5 slot 82 minecraft:oak_log 4
+bot inventory-click 82 shift-left
+bot expect inventory-within 5 slot 0 minecraft:oak_log 4
+await 8 expect inventory ok slot 0 oak_log 4
+bot inventory-close
+cmd item replace entity tester hotbar.0 with storagenetwork:builder_remote
+await-cmd 10 Found 1 matching item && clear tester storagenetwork:builder_remote 0
+bot hotbar 0
+bot use 2 150 3 north
+await 8 Storage remote bound to network root
+bot dig start 1 150 1 east
+bot dig abort
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}]
+bot use 4 150 3 north
+await-cmd 10 ^Test passed$ && execute if block 4 150 2 minecraft:oak_log[axis=x]
+bot use 4 150 3 north
+await-cmd 10 following block data: 3$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[0].item.count
+cmd item replace entity tester hotbar.0 with storagenetwork:picker_remote
+await-cmd 10 Found 1 matching item && clear tester storagenetwork:picker_remote 0
+bot use 2 150 3 north
+await 8 Storage remote bound to network root
+cmd execute in minecraft:the_nether run forceload add 516 516
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 516 111 516 run time query gametime
+cmd execute in minecraft:the_nether run fill 512 110 512 520 110 520 minecraft:stone
+cmd execute in minecraft:the_nether run fill 512 111 512 520 114 520 minecraft:air
+cmd execute in minecraft:the_nether run setblock 516 111 516 minecraft:oak_log
+cmd execute in minecraft:the_nether run tp tester 516.5 111 514.5
+await 15 \[bot\] teleported to .*516\.5
+bot hotbar 0
+bot use 516 111 516 north
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{Stock:47}}}]
+await-cmd 8 following block data: \{\}$ && data get block 3 150 3 holder[0].item.components
+reject (?i)panicked|could not be restored|failed.*recovery|\[bot\] error:
+bot quit
+stop

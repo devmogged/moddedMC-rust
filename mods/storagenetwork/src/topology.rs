@@ -41,6 +41,7 @@ pub enum Role {
     Export,
     Process,
     Collector,
+    Cradle,
 }
 
 impl Role {
@@ -66,6 +67,13 @@ pub struct Endpoint {
     /// Which side of the target inventory the cable touches.
     pub face: u8,
     pub role: Role,
+}
+
+impl Endpoint {
+    /// External links always point to a neighbor. A Cradle owns its own storage.
+    pub fn is_cradle(self) -> bool {
+        self.role == Role::Link && self.cable == self.target
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

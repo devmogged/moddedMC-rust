@@ -100,6 +100,25 @@ fn request(
             if amount == limit {
                 break;
             }
+            if entry.endpoint.is_cradle() {
+                if let Some(edit) = crate::cradle::plan(
+                    world,
+                    entry.endpoint.target,
+                    &entry.item,
+                    limit - amount,
+                    false,
+                ) && let Some(moved) = entry.item.with_count(edit.moved)
+                    && edit.settle(
+                        world,
+                        containers::require_content_inventory_transfer().is_ok_and(|transfer| {
+                            transfer.to_inventory(world, player, edit.participant(), &moved)
+                        }),
+                    )
+                {
+                    amount += edit.moved;
+                }
+                continue;
+            }
             let Some(debit) = inventory::native_debit(world, entry, limit - amount) else {
                 continue;
             };

@@ -1,0 +1,87 @@
+# Mount a real Refined Storage disk, aggregate more than one stack, then move it
+# to a Disk Drive. The same items must be visible through exactly one network.
+mods target/mods/storagenetwork.mmc target/mods/refinedstorage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 3
+cmd fill 0 149 0 7 149 7 minecraft:stone
+cmd fill 0 150 0 7 156 7 minecraft:air
+cmd setblock 1 150 3 storagenetwork:request
+cmd setblock 2 150 3 storagenetwork:master
+cmd setblock 3 150 3 storagenetwork:cradle
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 150 1.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd setblock 4 150 1 refinedstorage:creative_controller
+cmd setblock 4 150 2 refinedstorage:disk_drive
+cmd setblock 4 150 0 refinedstorage:grid
+cmd item replace entity tester hotbar.0 with refinedstorage:1k_storage_disk[minecraft:custom_data={Owner:47}]
+cmd item replace entity tester hotbar.1 with refinedstorage:64b_fluid_storage_disk
+cmd item replace entity tester hotbar.2 with minecraft:diamond 64
+cmd item replace entity tester hotbar.3 with minecraft:diamond 12
+await-cmd 10 Found 76 matching item && clear tester minecraft:diamond 0
+bot hotbar 8
+bot use 3 150 3
+bot expect inventory-within 5 slot 54 refinedstorage:1k_storage_disk 1
+bot inventory-click 54 shift-left
+bot expect inventory-within 5 slot 3 refinedstorage:1k_storage_disk 1
+bot inventory-click 55 shift-left
+wait 0.5
+bot expect slot 55 refinedstorage:64b_fluid_storage_disk 1
+bot expect slot 4 minecraft:air 0
+bot inventory-close
+bot use 1 150 3
+bot expect inventory-within 5 slot 83 minecraft:diamond 64
+bot inventory-click 83 shift-left
+bot expect inventory-within 5 slot 0 minecraft:diamond 64
+bot inventory-click 84 shift-left
+bot expect inventory-within 5 slot 84 minecraft:air 0
+bot inventory-click 0 right
+bot expect inventory-within 5 cursor minecraft:diamond 32
+bot expect slot 0 minecraft:diamond 44
+bot inventory-click 83 left
+bot expect inventory-within 5 slot 83 minecraft:diamond 32
+await 8 expect inventory ok slot 83 diamond 32
+bot inventory-close
+cmd data get block 3 150 3 holder
+await 8 Owner: 47
+bot quit
+stop
+start
+cmd forceload add 0 0
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2.5 150 1.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 3 150 3
+bot expect inventory-within 5 slot 3 refinedstorage:1k_storage_disk 1
+bot inventory-click 3 left
+bot expect inventory-within 5 cursor refinedstorage:1k_storage_disk 1
+bot inventory-click 54 left
+bot expect inventory-within 5 slot 54 refinedstorage:1k_storage_disk 1
+await 8 expect inventory ok slot 54 refinedstorage:1k_storage_disk 1
+bot inventory-close
+cmd data get entity tester Inventory[{Slot:0b}]
+await 8 Owner: 47
+bot use 1 150 3
+bot expect inventory-within 5 slot 81 refinedstorage:1k_storage_disk 1
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+wait 0.5
+bot hotbar 0
+bot use 4 150 2
+await 10 Storage disk installed and contents mounted
+bot hotbar 8
+bot use 4 150 0
+bot expect inventory-within 5 slot 0 minecraft:diamond 44
+await 8 expect inventory ok slot 0 diamond 44
+bot inventory-close
+await-cmd 8 Found 32 matching item && clear tester minecraft:diamond 0
+reject (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

@@ -167,14 +167,29 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
     let mut available = false;
     for entry in entries.iter().filter(|entry| entry.item.id == item) {
         available = true;
-        let Some(debit) = inventory::native_debit(ctx.world, entry, 1) else {
-            continue;
-        };
         let destination = (build_at, before.state, after);
-        let applied = if native {
-            place.place(ctx.world, &player, debit, destination)
+        let applied = if entry.endpoint.is_cradle() {
+            let Some(edit) =
+                crate::cradle::plan(ctx.world, entry.endpoint.target, &entry.item, 1, false)
+            else {
+                continue;
+            };
+            let moved = entry.item.with_count(1)?;
+            edit.settle(
+                ctx.world,
+                containers::require_content_inventory_transfer().is_ok_and(|transfer| {
+                    transfer.place(ctx.world, &player, edit.participant(), &moved, destination)
+                }),
+            )
         } else {
-            withdraw.to_cell(ctx.world, &player, debit, destination)
+            let Some(debit) = inventory::native_debit(ctx.world, entry, 1) else {
+                continue;
+            };
+            if native {
+                place.place(ctx.world, &player, debit, destination)
+            } else {
+                withdraw.to_cell(ctx.world, &player, debit, destination)
+            }
         };
         if applied {
             comparator::mark(ctx.world, root);
