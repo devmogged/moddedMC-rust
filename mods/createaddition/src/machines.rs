@@ -451,6 +451,7 @@ static STATIONARY: OnceLock<StationaryEnergy> = OnceLock::new();
 static BEARINGS: OnceLock<moddedmc_api::services::create_bearings::Bearings> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Kind>> = OnceLock::new();
 static WORLDS: Mutex<Option<HashMap<usize, Machines>>> = Mutex::new(None);
+static HAS_MACHINES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn require(api: Content) -> Result<(), InterfaceUnavailable> {
     api.require_extension(content::WorldExtension::NeighborSignal)?;
@@ -516,10 +517,13 @@ fn states() -> &'static HashMap<u32, Kind> {
 
 fn with_world<T>(world: World<'_>, f: impl FnOnce(&mut Machines) -> T) -> T {
     let mut worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
-    f(worlds
-        .get_or_insert_with(HashMap::new)
-        .entry(world.id())
-        .or_default())
+    let all = worlds.get_or_insert_with(HashMap::new);
+    let out = f(all.entry(world.id()).or_default());
+    HAS_MACHINES.store(
+        all.values().any(|m| !m.by_pos.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    out
 }
 
 pub(crate) enum PowerReadout {
@@ -1378,6 +1382,9 @@ fn detach(world: World<'_>, pos: Pos, kind: Kind, incarnation: u64, unload: bool
 }
 
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_MACHINES.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let kinetics = KINETICS.get().unwrap();
     let states = states();
     let deferred = with_world(world, |machines| {

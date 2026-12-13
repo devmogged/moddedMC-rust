@@ -37,6 +37,7 @@ static TRANSPORT: OnceLock<Transport> = OnceLock::new();
 static STATES: OnceLock<HashMap<u32, Spec>> = OnceLock::new();
 type WorldCoils = HashMap<Pos, Option<Live>>;
 static WORLDS: Mutex<Option<HashMap<usize, WorldCoils>>> = Mutex::new(None);
+static HAS_COILS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 type Tag = HashMap<String, Value>;
 
 #[derive(Clone, Copy)]
@@ -412,6 +413,9 @@ fn chainmail_protected(armor: [&str; 4]) -> bool {
     })
 }
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_COILS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     // Store only transient source clocks. Actual energy remains authoritative
     // in the entity snapshot and is debited before the damage callback.
     let positions = {
@@ -448,7 +452,12 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
                 live.remove(&p);
             }
         }
-        live.keys().copied().collect::<Vec<_>>()
+        let positions = live.keys().copied().collect::<Vec<_>>();
+        HAS_COILS.store(
+            worlds.values().any(|w| !w.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        positions
     };
     for p in positions {
         let Some((s, mut spec, mut tag, mut store)) = snapshot(world, p) else {

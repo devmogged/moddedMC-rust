@@ -17,6 +17,7 @@ type Edge = (Port, Port);
 static MESHES: OnceLock<WorldMeshes> = OnceLock::new();
 type WorldVisuals = HashMap<Edge, Visual>;
 static VISUALS: LazyLock<Mutex<HashMap<usize, WorldVisuals>>> = LazyLock::new(Mutex::default);
+static HAS_VISUALS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = MESHES.set(world_mesh::require()?);
@@ -347,6 +348,9 @@ impl Visual {
 }
 
 pub(crate) fn tick(world: World<'_>, edges: Vec<(Edge, WireType, [Point; 2])>) {
+    if edges.is_empty() && !HAS_VISUALS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(&meshes) = MESHES.get() else {
         return;
     };
@@ -378,4 +382,8 @@ pub(crate) fn tick(world: World<'_>, edges: Vec<(Edge, WireType, [Point; 2])>) {
         }
         keep
     });
+    HAS_VISUALS.store(
+        worlds.values().any(|v| !v.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }

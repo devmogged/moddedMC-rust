@@ -56,6 +56,7 @@ struct Live {
 }
 type RecipeBook = HashMap<String, Recipe>;
 static LIVE: Mutex<Option<HashMap<usize, Live>>> = Mutex::new(None);
+static HAS_LIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static RECIPES: Mutex<Option<(u64, RecipeBook)>> = Mutex::new(None);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -777,6 +778,9 @@ pub fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
 }
 
 pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_LIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let positions = {
         let mut worlds = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
         let all = worlds.get_or_insert_with(HashMap::new);
@@ -811,7 +815,12 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 live.creative.remove(&event.position);
             }
         }
-        live.positions.iter().copied().collect::<Vec<_>>()
+        let positions = live.positions.iter().copied().collect::<Vec<_>>();
+        HAS_LIVE.store(
+            all.values().any(|l| !l.positions.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        positions
     };
     let mut visible = Vec::with_capacity(positions.len());
     for pos in positions {
