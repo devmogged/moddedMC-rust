@@ -1,0 +1,57 @@
+# Open a real stronghold library chest and use its Looting tome in Survival.
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 130.5 151 130.5 0 0
+await-cmd 40 ^Test passed$ && execute if loaded 128 150 128 if loaded 139 156 138
+cmd fill 128 150 128 139 150 138 minecraft:stone
+cmd fill 128 151 128 139 155 138 minecraft:air
+cmd setblock 130 151 133 minecraft:anvil[facing=north]
+cmd gamemode survival tester
+cmd experience set tester 50 levels
+wait 0.5
+
+cmd setblock 128 151 132 minecraft:chest[facing=north]{LootTable:"minecraft:chests/stronghold_library",LootTableSeed:1L}
+bot use 128 151 132 north
+bot expect inventory-within 5 slot 16 minecraft:paper 1
+await-cmd 5 following block data: 3$ && data get block 128 151 132 Items[{Slot:16b,id:"quark:ancient_tome"}].components."minecraft:custom_data"."quark:tome_enchantments"."minecraft:looting"
+bot inventory-click 16 left
+bot inventory-click 55 left
+bot expect inventory-within 5 slot 55 minecraft:paper 1
+bot inventory-close
+await-cmd 5 Found 1 matching && clear tester quark:ancient_tome 0
+# An unrelated enchantment can't be upgraded. Closing the menu returns both items.
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword[minecraft:enchantments={"minecraft:sharpness":5}]
+bot use 130 151 133 north
+bot expect inventory-within 5 slot 30 minecraft:diamond_sword 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:paper 1
+bot expect inventory-within 5 slot 2 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 2 air 0
+bot inventory-close
+await-cmd 5 following entity data: "quark:ancient_tome"$ && data get entity tester Inventory[{Slot:1b}].id
+await-cmd 5 tester has 50 experience levels && experience query tester levels
+cmd item replace entity tester hotbar.0 with minecraft:diamond_sword[minecraft:enchantments={"minecraft:sharpness":5,"minecraft:looting":3}]
+bot use 130 151 133 north main 0.5 0.5 0.5
+bot expect inventory-within 5 slot 30 minecraft:diamond_sword 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 2 minecraft:diamond_sword 1
+bot inventory-click 2 shift-left
+bot expect inventory-within 5 slot 2 minecraft:air 0
+bot inventory-close
+
+await-cmd 5 tester has 20 experience levels && experience query tester levels
+await-cmd 5 following entity data: 4$ && data get entity tester Inventory[{id:"minecraft:diamond_sword"}].components."minecraft:enchantments"."minecraft:looting"
+await-cmd 5 following entity data: 5$ && data get entity tester Inventory[{id:"minecraft:diamond_sword"}].components."minecraft:enchantments"."minecraft:sharpness"
+await-cmd 5 No items were found && clear tester quark:ancient_tome 0
+# Quark only awards Limit Breaker for stored enchantments on books.
+await-cmd 5 ^Test passed && execute unless entity @a[name=tester,advancements={quark:content/overlevel_enchant=true}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

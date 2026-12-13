@@ -4,13 +4,126 @@ use std::{
 };
 
 use moddedmc_api::abi::{self, Reg, Str, code};
+use pumpkin_core::entity::{EntityBase, player::Player};
 use pumpkin_data::{item::Item, item_stack::ItemStack};
-use pumpkin_inventory::anvil::{AnvilRules, install_anvil_rules};
+use pumpkin_inventory::{
+    anvil::{AnvilRecipe, AnvilRecipes, AnvilRules, install_anvil_recipes, install_anvil_rules},
+    screen_handler::InventoryPlayer,
+};
 
-use crate::{lock, native::staging, tags, valid_resource_id};
+use crate::{
+    crafting::saved_stack,
+    lock,
+    native::{HookList, staging},
+    stacks::read_exact_stack,
+    tags, valid_resource_id,
+};
+
+type Recipe = (abi::AnvilPreviewFn, abi::AnvilTakenFn);
+
+static RECIPES: HookList<Recipe> = HookList::new();
+
+pub static ANVIL_RECIPES: abi::AnvilRecipesV1 = abi::AnvilRecipesV1 {
+    size: size_of::<abi::AnvilRecipesV1>(),
+    register: stage_recipe,
+};
+
+unsafe extern "C" fn stage_recipe(
+    reg: Reg,
+    preview: abi::AnvilPreviewFn,
+    taken: abi::AnvilTakenFn,
+) -> i32 {
+    // SAFETY: the registrar is borrowed exclusively during registration.
+    unsafe { staging(reg) }.anvil.recipes.push((preview, taken));
+    code::OK
+}
+
+struct Preview {
+    base: u8,
+    available: u8,
+    result: Option<AnvilRecipe>,
+}
+
+unsafe extern "C" fn emit(
+    ctx: *mut std::ffi::c_void,
+    output: Str,
+    levels: i32,
+    base: u8,
+    addition_count: u8,
+) -> bool {
+    // SAFETY: preview lends its local result slot to this synchronous sink.
+    let preview = unsafe { &mut *ctx.cast::<Preview>() };
+    if preview.result.is_some()
+        || levels <= 0
+        || base != preview.base
+        || !(1..=preview.available).contains(&addition_count)
+    {
+        return false;
+    }
+    let Some(output) = read_exact_stack(output).filter(|s| !s.is_empty() && s.item_count == 1)
+    else {
+        return false;
+    };
+    preview.result = Some(AnvilRecipe {
+        output,
+        levels,
+        addition_count,
+    });
+    true
+}
+
+fn preview(base: &ItemStack, addition: &ItemStack, name: Option<&str>) -> Option<AnvilRecipe> {
+    let recipes = RECIPES.snapshot()?;
+    let left = saved_stack(base)?;
+    let right = saved_stack(addition)?;
+    recipes.iter().find_map(|&(callback, _)| {
+        let mut proposal = Preview {
+            base: base.item_count,
+            available: addition.item_count,
+            result: None,
+        };
+        // SAFETY: the stacks, validated name and result slot outlive the call.
+        unsafe {
+            callback(
+                Str::new(&left),
+                Str::new(&right),
+                name.is_some(),
+                Str::from(name.unwrap_or_default()),
+                (&raw mut proposal).cast(),
+                emit,
+            );
+            proposal.result
+        }
+    })
+}
+
+fn taken(player: &dyn InventoryPlayer, base: &ItemStack, addition: &ItemStack, output: &ItemStack) {
+    let (Some(recipes), Some(player), Some(base), Some(addition), Some(output)) = (
+        RECIPES.snapshot(),
+        player.as_any().downcast_ref::<Player>(),
+        saved_stack(base),
+        saved_stack(addition),
+        saved_stack(output),
+    ) else {
+        return;
+    };
+    let player: &dyn EntityBase = player;
+    for &(_, callback) in recipes.iter() {
+        // SAFETY: all three stack images and the player are borrowed for this call.
+        unsafe {
+            callback(
+                (&raw const player).cast(),
+                Str::new(&base),
+                Str::new(&addition),
+                Str::new(&output),
+            );
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct Registration {
+    recipes: Vec<Recipe>,
     materials: BTreeMap<String, BTreeSet<String>>,
     disabled: BTreeSet<String>,
     exempt_empty: bool,
@@ -58,6 +171,11 @@ unsafe extern "C" fn stage_exemption(reg: Reg, tag: Str) -> i32 {
 }
 
 pub fn commit(reg: Registration) {
+    for recipe in reg.recipes {
+        if RECIPES.push(recipe) {
+            install_anvil_recipes(AnvilRecipes { preview, taken });
+        }
+    }
     if reg.materials.is_empty()
         && reg.disabled.is_empty()
         && !reg.exempt_empty

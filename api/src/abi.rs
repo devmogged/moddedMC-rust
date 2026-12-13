@@ -1039,6 +1039,7 @@ pub const COMPOSTABILITY: &str = "moddedmc:compostability";
 pub const VANILLA_ITEM_OVERRIDES: &str = "moddedmc:vanilla_item_overrides";
 
 pub const ANVIL_RULES: &str = "moddedmc:anvil_rules";
+pub const ANVIL_RECIPES: &str = "moddedmc:anvil_recipes";
 pub const NATIVE_BLOCK_RULES: &str = "moddedmc:native_block_rules";
 
 /// Startup rules for native block environmental checks and sponge absorption.
@@ -1062,6 +1063,32 @@ pub struct AnvilRulesV1 {
     pub size: usize,
     pub repair_material: unsafe extern "C" fn(Reg, item: Str, material: Str) -> i32,
     pub prevent_wear: unsafe extern "C" fn(Reg, right_item_tag: Str) -> i32,
+}
+
+pub type AnvilPreviewFn = unsafe extern "C" fn(
+    base: Str,
+    addition: Str,
+    rename: bool,
+    name: Str,
+    ctx: *mut c_void,
+    emit: AnvilCommitFn,
+);
+
+pub type AnvilTakenFn =
+    unsafe extern "C" fn(player: EntityRef, base: Str, addition: Str, output: Str);
+
+/// Register a pure two-input anvil preview and a callback for completed takes.
+#[repr(C)]
+pub struct AnvilRecipesV1 {
+    pub size: usize,
+    pub register: unsafe extern "C" fn(Reg, AnvilPreviewFn, AnvilTakenFn) -> i32,
+}
+
+#[test]
+fn anvil_recipes_v1_layout() {
+    assert_eq!(std::mem::offset_of!(AnvilRecipesV1, size), 0);
+    assert_eq!(std::mem::offset_of!(AnvilRecipesV1, register), 8);
+    assert_eq!(std::mem::size_of::<AnvilRecipesV1>(), 16);
 }
 
 const _: () = {

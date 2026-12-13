@@ -1241,7 +1241,7 @@ unsafe extern "C" fn remainder(stack: Str, out: Sink) -> bool {
 }
 
 /// Saved stack NBT within the ABI's stack limit.
-fn saved_stack(stack: &ItemStack) -> Option<Vec<u8>> {
+pub fn saved_stack(stack: &ItemStack) -> Option<Vec<u8>> {
     let data = Nbt::from(stack.to_nbt()?).write_canonical();
     (data.len() <= abi::MAX_STACK_BYTES).then(|| data.to_vec())
 }

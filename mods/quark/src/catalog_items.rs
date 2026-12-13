@@ -128,13 +128,19 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 fastnbt::Value::String(rarity.to_owned()),
             );
         }
-        if path == "diamond_heart"
+        if matches!(path, "diamond_heart" | "ancient_tome")
             && let fastnbt::Value::Compound(fields) = &mut components
         {
             fields.insert(
                 "minecraft:enchantment_glint_override".into(),
                 fastnbt::Value::Byte(1),
             );
+            if path == "ancient_tome" {
+                fields.insert(
+                    "minecraft:lore".into(),
+                    crate::ancient_tomes::blank_tooltip(),
+                );
+            }
         }
         let stack = fastnbt::to_bytes(&fastnbt::nbt!({
             "id": carrier,
