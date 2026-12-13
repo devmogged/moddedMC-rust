@@ -238,13 +238,44 @@
 }
 
 /* The launch screen (Launch.tsx). */
+.launch-mark {
+  transform-origin: 50% 85%;
+  animation: launch-drop 720ms ease-out both;
+}
+.launch-stamp {
+  animation: launch-stamp 720ms both;
+}
 @keyframes launch-drop {
-  from {
+  0% {
     opacity: 0;
-    transform: translateY(-28px) scale(0.6) rotate(-8deg);
+    transform: translateY(-22%) scale(0.65) rotate(-9deg);
   }
-  60% {
+  33% {
     opacity: 1;
+    transform: scale(1.05) rotate(3deg);
+  }
+  60%,
+  100% {
+    transform: none;
+  }
+  68% {
+    transform: scale(1.08, 0.87) rotate(-2deg);
+  }
+  82% {
+    transform: scale(0.97, 1.04) rotate(1deg);
+  }
+}
+@keyframes launch-stamp {
+  0%,
+  35% {
+    opacity: 0;
+    transform: translateY(-68%) rotate(-18deg) scale(2.1);
+    animation-timing-function: ease-in;
+  }
+  60%,
+  100% {
+    opacity: 1;
+    transform: rotate(-6deg);
   }
 }
 @keyframes launch-fade {

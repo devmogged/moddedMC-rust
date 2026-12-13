@@ -1,7 +1,8 @@
 import "@fontsource/pixelify-sans/latin-500.css";
 import "@fontsource/pixelify-sans/latin-700.css";
 import { useEffect, useRef, useState } from "react";
-import logo from "~/assets/logo.png";
+import pumpkin from "~/assets/pumpkin.png";
+import stamp from "~/assets/modded.svg";
 import { api } from "~/api";
 import { formatBytes } from "~/lib/hooks";
 import { getSettings } from "~/settings";
@@ -18,15 +19,20 @@ export function Launch({ onDone }: { onDone: (result: LaunchResult) => void }) {
   const [step, setStep] = useState("Starting");
   const [progress, setProgress] = useState<number | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const mark = useRef<HTMLDivElement>(null);
   const started = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
     (async () => {
+      const reduced = getSettings().reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const intro = mark.current?.getAnimations({ subtree: true }) ?? [];
       const result = await run(setStep, setProgress);
+      // Let a fast launch finish the stamp. Updates and agent startup already ran alongside it.
+      if (!reduced) await Promise.allSettled(intro.map((animation) => animation.finished));
       setLeaving(true);
-      setTimeout(() => onDone(result), getSettings().reduceMotion ? 0 : 280);
+      setTimeout(() => onDone(result), reduced ? 0 : 280);
     })();
   }, [onDone]);
 
@@ -36,12 +42,15 @@ export function Launch({ onDone }: { onDone: (result: LaunchResult) => void }) {
       className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-background font-pixel transition-opacity duration-300 ${leaving ? "opacity-0" : ""}`}
     >
       <div data-tauri-drag-region className="flex flex-col items-center gap-5">
-        <img
-          src={logo}
-          alt=""
-          draggable={false}
-          className="pointer-events-none size-36 animate-[launch-drop_500ms_cubic-bezier(0.34,1.56,0.64,1)_both] [image-rendering:pixelated]"
-        />
+        <div ref={mark} className="launch-mark pointer-events-none relative size-44">
+          <img src={pumpkin} alt="" draggable={false} className="size-full" />
+          <img
+            src={stamp}
+            alt=""
+            draggable={false}
+            className="launch-stamp absolute top-[69%] left-[3%] w-[94%]"
+          />
+        </div>
         <div className="animate-[launch-fade_320ms_ease-out_both] text-center">
           <div className="font-bold text-3xl dark:[text-shadow:3px_3px_0_rgb(0_0_0/0.5)]">
             moddedMC<span className="text-primary">-rust</span>
