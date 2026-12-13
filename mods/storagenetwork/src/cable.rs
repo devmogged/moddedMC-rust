@@ -4,6 +4,7 @@
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
+    block_output::{self, BreakDecision, CellEdit},
     content::{
         self, Block, BlockMaterial, BlockUpdate, Content, ContentEvent, NeighborShape, Placement,
         ShapeBox, State, World,
@@ -188,6 +189,82 @@ pub fn kind(content: Content, state: u32) -> Option<(blocks::Definition, u8)> {
     // Six is deliberately not a direction. A detached endpoint has no
     // selected inventory, and callers must not treat it as a down-facing one.
     Some((def, state.inventory.unwrap_or(6)))
+}
+
+pub fn register_breaks(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let output = block_output::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    output.on_player_break(registry, |event| {
+        if !event.allowed {
+            return BreakDecision::Pass;
+        }
+        break_loaded_cable(event.world, event.position, event.state, |id| {
+            if event.drop_block {
+                Some(vec![crate::indicator(id)?])
+            } else {
+                Some(Vec::new())
+            }
+        })
+    })?;
+    output.on_non_player_break(registry, |event| {
+        if !event.drop_items {
+            return BreakDecision::Pass;
+        }
+        break_loaded_cable(event.world, event.position, event.state, |_| {
+            event.drops_at(event.position, event.state)
+        })
+    })
+}
+
+/// Mirror TileCable.preRemoveSideEffects. Commit the original cell and all its
+/// real contents together, including a stack between two processing decisions.
+fn break_loaded_cable(
+    world: World<'_>,
+    position: Pos,
+    state: u32,
+    drops: impl FnOnce(&str) -> Option<Vec<Vec<u8>>>,
+) -> BreakDecision {
+    let Some(api) = crate::RUNTIME.get() else {
+        return BreakDecision::Pass;
+    };
+    let Some((def, cable)) = decode(api.content, state) else {
+        return BreakDecision::Pass;
+    };
+    let Some(snapshot) = world.entity_snapshot(position).filter(|s| s.state == state) else {
+        return BreakDecision::Denied;
+    };
+    let Some(mut contents) = crate::filter::Filter::contents(def.id, &snapshot.nbt) else {
+        return BreakDecision::Denied;
+    };
+    if contents.is_empty() {
+        return BreakDecision::Pass;
+    }
+    let Some(block_drops) = drops(def.id) else {
+        return BreakDecision::Denied;
+    };
+    contents.extend(block_drops);
+    let Some(replacement_state) = api.content.state(if cable.wet {
+        "minecraft:water[level=0]"
+    } else {
+        "minecraft:air"
+    }) else {
+        return BreakDecision::Denied;
+    };
+    let cell = CellEdit {
+        position,
+        state,
+        incarnation: snapshot.incarnation,
+        expected: Some(&snapshot.nbt),
+        replacement_state,
+        replacement: None,
+    };
+    let stacks = contents.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    if block_output::require()
+        .is_ok_and(|output| output.break_cells(world, &[cell], 0, &stacks, None))
+    {
+        BreakDecision::Committed
+    } else {
+        BreakDecision::Denied
+    }
 }
 
 fn connections(api: Runtime, world: World<'_>, position: Pos, previous: CableState) -> CableState {

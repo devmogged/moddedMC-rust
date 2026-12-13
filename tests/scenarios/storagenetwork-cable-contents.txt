@@ -1,0 +1,42 @@
+# A processing cable holds one actual stack while its destination is blocked.
+# Recover exactly that stack and installed upgrades, never ghost recipes.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 139 149 137 minecraft:stone
+cmd fill 128 150 128 139 154 137 minecraft:air
+cmd setblock 132 150 132 storagenetwork:process_kabel
+cmd data merge block 132 150 132 {storagenetwork_filter:{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:iron_ore",count:3,components:{"minecraft:custom_data":{Transit:47}}}],upgrades:["storagenetwork:speed_upgrade"],process:{outputs:[{id:"minecraft:iron_ingot",count:3}],phase:"exporting",index:0,pending:1,always:0b,inputFace:1b,outputFace:0b,escrow:{id:"minecraft:iron_ore",count:2,components:{"minecraft:custom_data":{Transit:47}}},escrowSource:{x:129,y:150,z:132,face:5b}}}}
+await-cmd 5 following block data: 2$ && data get block 132 150 132 storagenetwork_filter.process.escrow.count
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+await 15 \[bot\] teleported to .*132\.5.*129\.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+bot hotbar 0
+wait 0.5
+bot dig start 132 150 132 north
+wait 1
+bot dig finish
+await-cmd 10 Test passed && execute if block 132 150 132 minecraft:air
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ore",count:2,components:{"minecraft:custom_data":{Transit:47}}}},x=132.5,y=150.5,z=132.5,distance=..2]
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:speed_upgrade",count:1}},x=132.5,y=150.5,z=132.5,distance=..2]
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:process_kabel",count:1}},x=132.5,y=150.5,z=132.5,distance=..2]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ore",count:2}},x=132.5,y=150.5,z=132.5,distance=..2,limit=1]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ore"}},x=132.5,y=150.5,z=132.5,distance=..2]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot"}},x=132.5,y=150.5,z=132.5,distance=..2]
+# Native destruction rolls the cable's own drop and releases its upgrade.
+cmd setblock 137 150 132 storagenetwork:export_kabel
+cmd data merge block 137 150 132 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:diamond",count:9}],upgrades:["storagenetwork:stack_upgrade"]}}
+await-cmd 5 following block data: "storagenetwork:stack_upgrade"$ && data get block 137 150 132 storagenetwork_filter.upgrades[0]
+cmd setblock 137 150 132 minecraft:air destroy
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:stack_upgrade",count:1}},x=137.5,y=150.5,z=132.5,distance=..2]
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:export_kabel",count:1}},x=137.5,y=150.5,z=132.5,distance=..2]
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}},x=137.5,y=150.5,z=132.5,distance=..2]
+bot quit
+reject (?i)panicked|failed to commit|could not be restored|\[bot\] error
+stop

@@ -91,6 +91,7 @@ pub enum ProcessPhase {
 pub struct ProcessPlan {
     pub outputs: Vec<Stack>,
     pub phase: ProcessPhase,
+    /// Current machine filter, or the exact Crafter destination while an item is in transit.
     pub index: usize,
     /// Units already moved for this precise phase/index. A partial host
     /// transfer must survive restart before the stage can advance.
@@ -163,10 +164,24 @@ impl ProcessPlan {
                 .any(|item| item.count != 1)
             || (self.crafting_loaded && self.crafting_grid.iter().all(Option::is_none))
             || self.phase != ProcessPhase::Exporting
-            || self.index != 0
             || self.progress != 0
         {
             return false;
+        } else {
+            return match (&self.escrow, self.escrow_source) {
+                (None, None) => self.index == 0,
+                (Some(item), Some((_, face))) => {
+                    self.crafting_loaded
+                        && face < 6
+                        && item.count == 1
+                        && self
+                            .crafting_grid
+                            .get(self.index)
+                            .and_then(Option::as_ref)
+                            .is_some_and(|cell| cell.same_item(item))
+                }
+                _ => false,
+            };
         }
         if let Some(escrow) = &self.escrow {
             let Some((_, face)) = self.escrow_source else {
@@ -177,7 +192,6 @@ impl ProcessPlan {
                 ProcessPhase::Importing => self.outputs.get(self.index),
             };
             if face >= 6
-                || self.crafting_grid.len() == 9
                 || !required.is_some_and(|item| {
                     item.same_item(escrow)
                         && escrow.count > 0
@@ -469,6 +483,21 @@ impl Filter {
         self.patterns
             .retain(|pattern| !(pattern.id == item.id && (!nbt || pattern.same_item(item))));
         self.patterns.len() < before
+    }
+
+    /// Only installed upgrades and a real in-flight stack belong to the cable.
+    /// Recipe samples and filter entries are copies.
+    pub fn contents(block: &str, nbt: &[u8]) -> Option<Vec<Vec<u8>>> {
+        let saved = Self::decode(block, &fastnbt::from_bytes(nbt).ok()?)?;
+        let mut stacks = saved
+            .upgrades
+            .iter()
+            .map(|upgrade| crate::indicator(upgrade.id()))
+            .collect::<Option<Vec<_>>>()?;
+        if let Some(item) = saved.process.escrow {
+            stacks.push(item.raw);
+        }
+        Some(stacks)
     }
 
     fn decode(block: &str, root: &Compound) -> Option<Self> {

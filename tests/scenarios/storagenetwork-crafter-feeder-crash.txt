@@ -1,10 +1,11 @@
 # The Crafter feeder must recover exact positional transfers if the process
-# terminates after a committed source-to-Crafter slot transaction. Two
-# consecutive crashes exercise partial pattern recovery and idempotent replay.
+# terminates first after the source debit, then after the exact Crafter insertion.
+# Recovering either decision must leave one owner for each ingredient.
 mods target/mods/storagenetwork.mmc
 start
 cmd difficulty peaceful
-cmd forceload add 0 0
+cmd forceload add -3 -1 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -3 150 0 if loaded 0 150 -1
 cmd fill -7 150 -7 7 155 7 minecraft:air
 cmd fill -7 149 -7 7 149 7 minecraft:stone
 cmd setblock -1 150 0 storagenetwork:master
@@ -13,118 +14,181 @@ cmd setblock -3 150 0 minecraft:barrel
 cmd item replace block -3 150 0 container.0 with minecraft:oak_planks 3
 cmd item replace block -3 150 0 container.1 with minecraft:stick 2
 cmd setblock 0 150 0 storagenetwork:process_kabel[west=cable,north=inventory]
-cmd setblock 0 150 -1 minecraft:crafter[orientation=up_north]
+cmd setblock 0 150 -1 minecraft:crafter[orientation=up_north]{disabled_slots:[I;3,5,6,8]}
+cmd data get block 0 150 -1 disabled_slots
+await 5 following block data: \[I; 3, 5, 6, 8\]$
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd tp tester 0.5 151 3.5
 wait 2
-# Enable Crafter mode and configure a shaped wooden-pickaxe pattern.
+# Enable the 3x3 Crafter feeder from its menu.
 bot use 0 150 0
-wait 0.5
+wait 1
 bot inventory-click 47 left
+wait 0.5
 bot inventory-close
+wait 0.5
+# Row-major wooden pickaxe: planks 0-2, stick 4, stick 7.
 cmd item replace entity tester hotbar.0 with minecraft:oak_planks 3
 bot hotbar 0
-bot use 0 150 0
-bot use 0 150 0
-bot use 0 150 0
-cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
 bot use 0 150 0
 wait 0.5
+bot use 0 150 0
+wait 0.5
+bot use 0 150 0
+wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot use 0 150 0
+wait 1
 bot inventory-click 48 left
+wait 0.5
 bot inventory-close
+wait 0.5
 cmd item replace entity tester hotbar.0 with minecraft:stick 2
-bot hotbar 0
-bot use 0 150 0
-cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
 bot use 0 150 0
 wait 0.5
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+bot use 0 150 0
+wait 1
 bot inventory-click 48 left
+wait 0.5
 bot inventory-click 48 left
+wait 0.5
 bot inventory-close
+wait 0.5
 cmd item replace entity tester hotbar.0 with minecraft:stick 2
-bot hotbar 0
-bot use 0 150 0
-cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
 bot use 0 150 0
 wait 0.5
-bot inventory-close
+cmd item replace entity tester hotbar.0 with minecraft:air
+wait 0.5
+cmd data get block 0 150 0 storagenetwork_filter.process.craftingCursor
+await 5 following block data: 8b$
+cmd data get block 0 150 0 storagenetwork_filter.process.craftingGrid
+await-all 5 minecraft:oak_planks && minecraft:stick
+bot quit
 stop
 
 # Arm termination only after the mode and recipe are durably configured, so
 # menu setup cannot consume the crash hook before the first network transfer.
 start-crash host_after_transfer_commit
-cmd forceload add 0 0
+cmd forceload add -3 -1 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -3 150 0 if loaded 0 150 -1
 botstart tester
 await 30 \[bot\] joined as tester
 cmd tp tester 0.5 151 3.5
 wait 2
 bot use 0 150 0
+wait 1
 bot inventory-click 41 left
-bot inventory-close
 await-crash
 expect injected process termination at host_after_transfer_commit
 
-# Recovery resumes from the actual Crafter slots. Crash after the next
-# committed ingredient move, before the rest of the pattern can be staged.
+# The previous debit is durable. Crash on the matching delivery before
+# the other ingredients can be moved.
 start-crash host_after_transfer_commit
-cmd forceload add 0 0
+cmd forceload add -3 -1 0 0
 await-crash
 expect injected process termination at host_after_transfer_commit
 
 # A clean cold start completes the exact shaped grid without replaying either
-# recovered transfer. No redstone pulse is sent, so vanilla keeps the inputs.
+# recovered transfer. Keep it unpowered until both cold starts are checked.
 start
-cmd forceload add 0 0
-await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
-wait 4
+cmd forceload add -3 -1 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -3 150 0 if loaded 0 150 -1
+await-cmd 25 following block data: "minecraft:stick"$ && data get block 0 150 -1 Items[{Slot:7b}].id
+cmd data get block 0 150 -1 disabled_slots
+await 5 following block data: \[I; 3, 5, 6, 8\]$
+cmd data get block 0 150 0 storagenetwork_filter.process.escrow
+await 5 Found no elements matching storagenetwork_filter.process.escrow
 cmd data get block 0 150 0 storagenetwork_filter.process.craftingLoaded
-expect 1b
+await 5 following block data: 1b$
+cmd data get block 0 150 -1 Items[{Slot:0b}].id
+await 5 following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:0b}].count
-expect 1
+await 5 following block data: 1$
+cmd data get block 0 150 -1 Items[{Slot:1b}].id
+await 5 following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:1b}].count
-expect 1
+await 5 following block data: 1$
+cmd data get block 0 150 -1 Items[{Slot:2b}].id
+await 5 following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:2b}].count
-expect 1
+await 5 following block data: 1$
 cmd data get block 0 150 -1 Items[{Slot:3b}]
-expect Found no elements matching Items
+await 5 Found no elements matching Items
 cmd data get block 0 150 -1 Items[{Slot:4b}].id
-expect minecraft:stick
+await 5 following block data: "minecraft:stick"$
 cmd data get block 0 150 -1 Items[{Slot:4b}].count
-expect 1
+await 5 following block data: 1$
 cmd data get block 0 150 -1 Items[{Slot:5b}]
-expect Found no elements matching Items
+await 5 Found no elements matching Items
 cmd data get block 0 150 -1 Items[{Slot:6b}]
-expect Found no elements matching Items
+await 5 Found no elements matching Items
 cmd data get block 0 150 -1 Items[{Slot:7b}].id
-expect minecraft:stick
+await 5 following block data: "minecraft:stick"$
 cmd data get block 0 150 -1 Items[{Slot:7b}].count
-expect 1
+await 5 following block data: 1$
 cmd data get block 0 150 -1 Items[{Slot:8b}]
-expect Found no elements matching Items
+await 5 Found no elements matching Items
 cmd data get block -3 150 0 Items
-expect Found no elements matching Items
+await 5 ^-3, 150, 0 has the following block data: \[\]$
 
 # Repeated cold recovery leaves every destination and source count unchanged.
 stop
 start
-cmd forceload add 0 0
-await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
+cmd forceload add -3 -1 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -3 150 0 if loaded 0 150 -1
 wait 2
+cmd data get block 0 150 -1 disabled_slots
+await 5 following block data: \[I; 3, 5, 6, 8\]$
+cmd data get block 0 150 0 storagenetwork_filter.process.escrow
+await 5 Found no elements matching storagenetwork_filter.process.escrow
 cmd data get block 0 150 0 storagenetwork_filter.process.craftingLoaded
-expect 1b
+await 5 following block data: 1b$
+cmd data get block 0 150 -1 Items[{Slot:0b}].id
+await 5 following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:0b}].count
-expect 1
+await 5 following block data: 1$
+cmd data get block 0 150 -1 Items[{Slot:1b}].id
+await 5 following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:1b}].count
-expect 1
+await 5 following block data: 1$
+cmd data get block 0 150 -1 Items[{Slot:2b}].id
+await 5 following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:2b}].count
-expect 1
+await 5 following block data: 1$
+cmd data get block 0 150 -1 Items[{Slot:4b}].id
+await 5 following block data: "minecraft:stick"$
 cmd data get block 0 150 -1 Items[{Slot:4b}].count
-expect 1
+await 5 following block data: 1$
+cmd data get block 0 150 -1 Items[{Slot:7b}].id
+await 5 following block data: "minecraft:stick"$
 cmd data get block 0 150 -1 Items[{Slot:7b}].count
-expect 1
+await 5 following block data: 1$
 cmd data get block -3 150 0 Items
-expect Found no elements matching Items
+await 5 ^-3, 150, 0 has the following block data: \[\]$
+# Only a real redstone pulse crafts. One recovered pattern must produce one result.
+cmd setblock 0 151 -1 minecraft:barrel
+cmd setblock 0 150 -2 minecraft:redstone_block
+await-cmd 10 following block data: "minecraft:wooden_pickaxe"$ && data get block 0 151 -1 Items[{Slot:0b}].id
+await-cmd 10 following block data: 0$ && data get block 0 150 0 storagenetwork_filter.process.pending
+cmd data get block 0 150 0 storagenetwork_filter.process.craftingLoaded
+await 5 following block data: 0b$
+cmd data get block 0 150 -1 disabled_slots
+await 5 following block data: \[I; 3, 5, 6, 8\]$
+cmd setblock 0 150 -2 minecraft:air
+wait 0.5
+cmd setblock 0 150 -2 minecraft:redstone_block
+wait 1
+cmd data get block 0 151 -1 Items[{Slot:0b}].count
+await 5 following block data: 1$
+cmd data get block 0 151 -1 Items[1]
+await 5 Found no elements matching Items
 reject (?i)panicked|failed to commit|malformed.*process|could not be restored|\[bot\] error
 stop

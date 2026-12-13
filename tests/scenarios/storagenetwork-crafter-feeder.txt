@@ -3,7 +3,7 @@
 mods target\mods\storagenetwork.mmc
 start
 expect moddedmc: loaded storagenetwork
-cmd forceload add 0 0
+cmd forceload add -3 -1 0 0
 await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
 cmd fill -5 149 -4 4 155 4 minecraft:air
 cmd fill -5 148 -4 4 148 4 minecraft:stone
@@ -70,10 +70,19 @@ cmd data get block 0 150 0 storagenetwork_filter.process.craftingGrid
 await-all 5 minecraft:oak_planks && minecraft:stick
 bot use 0 150 0
 wait 1
+# A wrong final cell must block the first debit, even though slot 0 is empty.
+cmd item replace block 0 150 -1 container.8 with minecraft:dirt 1
+await-cmd 5 following block data: "minecraft:dirt"$ && data get block 0 150 -1 Items[{Slot:8b}].id
 bot inventory-click 41 left
 wait 0.5
 bot inventory-close
-wait 4
+wait 2
+cmd data get block 0 150 0 storagenetwork_filter.process.pending
+await 5 following block data: 1$
+cmd data get block -3 150 0 Items
+await 5 count: 3, id: "minecraft:oak_planks".*count: 2, id: "minecraft:stick"
+cmd item replace block 0 150 -1 container.8 with minecraft:air
+await-cmd 15 following block data: "minecraft:stick"$ && data get block 0 150 -1 Items[{Slot:7b}].id
 cmd data get block 0 150 -1 Items[{Slot:0b}].id
 await 5 following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:0b}].count
@@ -108,7 +117,7 @@ await 5 ^-3, 150, 0 has the following block data: \[\]$
 bot quit
 stop
 start
-cmd forceload add 0 0
+cmd forceload add -3 -1 0 0
 await-cmd 30 ^Test passed$ && execute if loaded 0 150 0
 wait 2
 cmd data get block 0 150 0 storagenetwork_filter.process.craftingLoaded

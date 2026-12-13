@@ -177,14 +177,14 @@ impl Mod for StorageNetwork {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         exchange::require(item_input::require()?)?;
         craft::require()?;
+        moddedmc_api::block_output::require()?.require_multi_cell_break()?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
         let _ = EARLY.set(Early {
             content,
             interaction,
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
-            // v2 also admits the furnace family, the usual processing-cable machines.
-            mixed: containers::require_ticking_mixed_item_transfer()?,
+            mixed: containers::require_crafter_mixed_item_transfer()?,
             crafting: crafting::require()?,
             stacks: stacks::require()?,
             menus: inventory_menu::require_actions()?,
@@ -204,6 +204,7 @@ impl Mod for StorageNetwork {
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, registry)?;
+        cable::register_breaks(registry)?;
         early.content.on_comparator_output(
             registry,
             &["storagenetwork:master"],
@@ -1079,6 +1080,7 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
     let data = HashMap::from([
         ("id".to_string(), Value::String(id.to_string())),
         ("count".to_string(), Value::Int(1)),
+        ("components".to_string(), Value::Compound(HashMap::new())),
     ]);
     fastnbt::to_bytes(&data).ok()
 }
@@ -2705,7 +2707,10 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             mixed: api.mixed,
             world,
         };
-        if !inventory::operation_allows(&mut store, net, &policy) {
+        // A source debit can itself cross the operation threshold. Finish the
+        // journaled delivery before testing whether to start another transfer.
+        if policy.process.escrow.is_none() && !inventory::operation_allows(&mut store, net, &policy)
+        {
             continue;
         }
         if port.role == Role::Process {

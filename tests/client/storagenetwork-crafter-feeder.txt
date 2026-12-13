@@ -3,6 +3,7 @@
 seed 47
 area -8 145 -8 8 158 8
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty peaceful
@@ -19,7 +20,7 @@ tick 40
 client join
 client wait_resource_pack
 client wait_chunks
-client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":10}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":10}
 client look_at {"pos":[0.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client-step 10 use {"ticks":1}
@@ -63,34 +64,39 @@ client assert_result {"pointer":"/slots/9/item","equals":"minecraft:wooden_picka
 client screenshot {"name":"crafter-feeder-recipe-preview"}
 client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
 client close_screen
-client-step 160 wait_ticks {"ticks":160}
-cmd data get block 0 150 -1 Items
-expect minecraft:oak_planks
-expect minecraft:stick
+tick 100
+cmd data get block 0 150 0 storagenetwork_filter.process.craftingLoaded
+expect following block data: 1b$
+cmd data get block 0 150 -1 Items[{Slot:0b}].id
+expect following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:0b}].count
-expect 1
+expect following block data: 1$
+cmd data get block 0 150 -1 Items[{Slot:1b}].id
+expect following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:1b}].count
-expect 1
+expect following block data: 1$
+cmd data get block 0 150 -1 Items[{Slot:2b}].id
+expect following block data: "minecraft:oak_planks"$
 cmd data get block 0 150 -1 Items[{Slot:2b}].count
-expect 1
+expect following block data: 1$
 cmd data get block 0 150 -1 Items[{Slot:3b}]
 expect Found no elements matching Items
 cmd data get block 0 150 -1 Items[{Slot:4b}].id
-expect minecraft:stick
+expect following block data: "minecraft:stick"$
 cmd data get block 0 150 -1 Items[{Slot:4b}].count
-expect 1
+expect following block data: 1$
 cmd data get block 0 150 -1 Items[{Slot:5b}]
 expect Found no elements matching Items
 cmd data get block 0 150 -1 Items[{Slot:6b}]
 expect Found no elements matching Items
 cmd data get block 0 150 -1 Items[{Slot:7b}].id
-expect minecraft:stick
+expect following block data: "minecraft:stick"$
 cmd data get block 0 150 -1 Items[{Slot:7b}].count
-expect 1
+expect following block data: 1$
 cmd data get block 0 150 -1 Items[{Slot:8b}]
 expect Found no elements matching Items
 cmd data get block -3 150 0 Items
-expect Found no elements matching Items
+expect following block data: \[\]$
 client assert_no_render_errors
 client disconnect
 stop

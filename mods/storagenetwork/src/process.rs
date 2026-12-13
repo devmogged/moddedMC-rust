@@ -10,17 +10,10 @@ use crate::{
 };
 use moddedmc_api::{content::World, crafting::Crafting};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CrafterGridPlan {
-    Blocked,
-    Ready,
-    Fill { slot: u32, count: u32 },
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CrafterStep {
     pub moved: u32,
-    /// A changed persisted in-flight marker; not atomic with machine slot writes.
+    /// Adopt a pre-existing pattern when no transaction has already marked it loaded.
     pub loaded: Option<bool>,
     /// The previously loaded grid has been emptied by crafting or manual clearing.
     pub finished: bool,
@@ -42,42 +35,105 @@ pub fn recipe_grid(pattern: &[Option<Stack>]) -> Option<Vec<Vec<u8>>> {
         .collect()
 }
 
-/// Plan the next exact Crafter slot fill without mutating either inventory.
-/// Any unexpected item or overfilled slot blocks the entire pattern; shaped
-/// positions and empty cells are never compacted or shifted.
-pub fn crafter_grid_plan(pattern: &[Option<Stack>], actual: &[Option<Stack>]) -> CrafterGridPlan {
-    if pattern.len() != 9 || actual.len() != 9 || pattern.iter().all(Option::is_none) {
-        return CrafterGridPlan::Blocked;
+/// Validate all nine positions before taking a single item. A later unexpected stack
+/// or disabled ingredient slot must block the earlier empty cells too.
+fn missing_cells(
+    store: &mut impl Store,
+    machine: Endpoint,
+    pattern: &[Option<Stack>],
+) -> Option<Vec<usize>> {
+    if store.slots(machine)? != 9 {
+        return None;
     }
-    for (slot, (expected, current)) in pattern.iter().zip(actual).enumerate() {
-        match (expected, current) {
+    let mut missing = Vec::new();
+    for (slot, expected) in pattern.iter().enumerate() {
+        match (expected, store.stack(machine, slot as u32)) {
             (None, None) => {}
-            (None, Some(_)) => return CrafterGridPlan::Blocked,
-            (Some(_), None) => {
-                return CrafterGridPlan::Fill {
-                    slot: slot as u32,
-                    count: 1,
-                };
-            }
-            (Some(expected), Some(current)) => {
-                if !current.same_item(expected) || current.count > expected.count {
-                    return CrafterGridPlan::Blocked;
-                }
-                if current.count < expected.count {
-                    return CrafterGridPlan::Fill {
-                        slot: slot as u32,
-                        count: expected.count - current.count,
-                    };
+            (Some(_), None) => missing.push(slot),
+            (None, Some(_)) => return None,
+            (Some(item), Some(raw)) => {
+                let actual = Stack::parse(&raw)?;
+                if actual.count != 1 || !actual.same_item(item) {
+                    return None;
                 }
             }
         }
     }
-    CrafterGridPlan::Ready
+    Some(missing)
 }
 
-/// Fill one configured 3x3 pattern into a vanilla Crafter. The recipe matcher
-/// is the world's real built-in/datapack matcher; this code only supplies the
-/// ingredients. Vanilla redstone still triggers crafting and ejects the result.
+/// One journal decision moves the exact ingredient into the cable. A second
+/// publishes it into the saved empty cell and clears the cable in the same write.
+fn deliver_crafter_item(
+    store: &mut impl Store,
+    machine: Endpoint,
+    staged: &Filter,
+) -> Option<Filter> {
+    let process = &staged.process;
+    let item = process.escrow.as_ref()?;
+    if process.escrow_source?.0 == machine.target {
+        return None;
+    }
+    let mut delivered = staged.clone();
+    delivered.process.index = 0;
+    delivered.process.escrow = None;
+    delivered.process.escrow_source = None;
+    store
+        .checkpoint_slot(SlotCheckpoint {
+            cable: machine.cable,
+            expected_filter: staged,
+            replacement_filter: &delivered,
+            endpoint: machine,
+            slot: process.index as u32,
+            expected: &[],
+            moved: &item.raw,
+            insert: true,
+        })
+        .then_some(delivered)
+}
+
+fn stage_crafter_item(
+    store: &mut impl Store,
+    entries: &[inventory::Entry],
+    machine: Endpoint,
+    policy: &Filter,
+    slot: usize,
+) -> Option<Filter> {
+    let requested = policy.process.crafting_grid[slot].as_ref()?;
+    for entry in entries {
+        if entry.endpoint.target == machine.target || !entry.item.same_item(requested) {
+            continue;
+        }
+        // Multiple grid cells can draw from the same stack in this pass.
+        let Some(current) = store
+            .stack(entry.endpoint, entry.slot)
+            .and_then(|raw| Stack::parse(&raw))
+            .filter(|item| item.same_item(requested))
+        else {
+            continue;
+        };
+        let mut staged = policy.clone();
+        staged.process.crafting_loaded = true;
+        staged.process.index = slot;
+        staged.process.escrow = Some(requested.clone());
+        staged.process.escrow_source = Some((entry.endpoint.target, entry.endpoint.face));
+        if store.checkpoint_slot(SlotCheckpoint {
+            cable: machine.cable,
+            expected_filter: policy,
+            replacement_filter: &staged,
+            endpoint: entry.endpoint,
+            slot: entry.slot,
+            expected: &current.raw,
+            moved: &requested.raw,
+            insert: false,
+        }) {
+            return Some(staged);
+        }
+    }
+    None
+}
+
+/// Supply one shaped 3?3 pattern. Vanilla still matches the recipe and handles redstone.
 pub fn feed_crafter(
     store: &mut impl Store,
     net: &Network,
@@ -86,9 +142,6 @@ pub fn feed_crafter(
     crafting: Crafting,
     world: World<'_>,
 ) -> CrafterStep {
-    if cable.role != Role::Process {
-        return CrafterStep::default();
-    }
     let pattern = &policy.process.crafting_grid;
     let Some(grid) = recipe_grid(pattern) else {
         return CrafterStep::default();
@@ -97,96 +150,61 @@ pub fn feed_crafter(
         face: policy.process.input_face,
         ..cable
     };
-    let Some(slots) = store.slots(machine) else {
+    let Some(missing) = missing_cells(store, machine, pattern) else {
         return CrafterStep::default();
     };
-    if slots != 9 {
-        return CrafterStep::default();
+    if policy.process.escrow.is_some() {
+        // A crash between debit and delivery may leave the entire grid empty.
+        // Only the recorded cell may claim the ingredient, even for repeated items.
+        let delivered = missing.contains(&policy.process.index)
+            && deliver_crafter_item(store, machine, policy).is_some();
+        return CrafterStep {
+            moved: u32::from(delivered),
+            ..CrafterStep::default()
+        };
     }
-    let mut actual = Vec::with_capacity(9);
-    for slot in 0..9 {
-        match store.stack(machine, slot) {
-            None => actual.push(None),
-            Some(raw) => {
-                let Some(item) = Stack::parse(&raw) else {
-                    return CrafterStep::default();
-                };
-                actual.push(Some(item));
-            }
-        }
-    }
-    let empty = actual.iter().all(Option::is_none);
+    let empty = missing.len() == pattern.iter().flatten().count();
     if empty && policy.process.crafting_loaded {
         return CrafterStep {
             finished: true,
             ..CrafterStep::default()
         };
     }
-    let plan = crafter_grid_plan(pattern, &actual);
-    if plan == CrafterGridPlan::Blocked {
-        return CrafterStep::default();
-    }
-    // A partial grid on restart may predate the persisted marker. Infer it from
-    // the Crafter's actual slots so a crash after a successful transfer cannot
-    // leave the recipe editable while ingredients remain staged.
-    let mut loaded = (!empty && !policy.process.crafting_loaded).then_some(true);
-    if !policy.process.active() {
-        return CrafterStep {
-            loaded,
-            ..CrafterStep::default()
-        };
-    }
-    let Some(recipe) = crafting.match_recipe(world, 3, 3, &grid) else {
-        return CrafterStep {
-            loaded,
-            ..CrafterStep::default()
-        };
+    // A filled grid may predate checkpointed transfers or have been edited by a player.
+    let mut step = CrafterStep {
+        loaded: (!empty && !policy.process.crafting_loaded).then_some(true),
+        ..CrafterStep::default()
     };
-    if Stack::parse(&recipe.result).is_none() {
-        return CrafterStep {
-            loaded,
-            ..CrafterStep::default()
-        };
+    if !policy.process.active()
+        || missing.is_empty()
+        || crafting
+            .match_recipe(world, 3, 3, &grid)
+            .and_then(|recipe| Stack::parse(&recipe.result))
+            .is_none()
+        || missing.iter().any(|&slot| {
+            !store
+                .insert_slot(machine, slot as u32, &grid[slot], true)
+                .is_some_and(|rest| rest.is_empty())
+        })
+    {
+        return step;
     }
     let Some(entries) = inventory::list(store, net) else {
-        return CrafterStep {
-            loaded,
-            ..CrafterStep::default()
-        };
+        return step;
     };
-    let mut moved = 0u32;
-    for (slot, expected) in pattern.iter().enumerate() {
-        let Some(expected) = expected else {
+    let mut current = policy.clone();
+    for slot in missing {
+        let Some(staged) = stage_crafter_item(store, &entries, machine, &current, slot) else {
             continue;
         };
-        let have = actual[slot].as_ref().map_or(0, |item| item.count);
-        if have >= expected.count {
-            continue;
-        }
-        let needed = expected.count - have;
-        let accepted = inventory::fill_slot_from_entries(
-            store,
-            &entries,
-            machine,
-            slot as u32,
-            expected,
-            needed,
-        );
-        moved = moved.saturating_add(accepted);
-        if accepted == needed {
-            // Avoid a second transfer to this cell during the same tick. The
-            // next tick always reconstructs its view from the live inventory.
-            actual[slot] = Some(expected.clone());
-        }
+        step.moved += 1;
+        step.loaded = None; // The in-flight marker was committed with the source debit.
+        let Some(delivered) = deliver_crafter_item(store, machine, &staged) else {
+            break;
+        };
+        current = delivered;
     }
-    if moved > 0 && !policy.process.crafting_loaded {
-        loaded = Some(true);
-    }
-    CrafterStep {
-        moved,
-        loaded,
-        finished: false,
-    }
+    step
 }
 
 /// Move one processing stack through the persisted cable escrow. The source
