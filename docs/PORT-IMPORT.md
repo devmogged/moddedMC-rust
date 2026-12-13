@@ -14,3 +14,15 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 - Add `--write` to a reviewed selection to import recipes, tags or loot tables. Add `--init` for a new Rust crate that loads just the data. Record the release in its Cargo description and declare dependencies as usual. To accept a custom recipe serializer that the port already handles, pass e.g. `--recipe-type create:milling`. Review every ingredient, output, loader condition and special loot function against the runtime.
 - For an update, `--against` supplies the original base. The importer updates only clean copies. A local edit, omission, retired file or unsupported selection blocks the batch before writing. It never deletes a port file. Resolve these separately or narrow the selection. Use `--check` to require matches against the 26.3 target. The `converted` list identifies legacy crafting ingredients translated from `minecraft:chain` to `minecraft:iron_chain`.
 - `--craft` writes a new [scenario](../scripts/scenario.ps1) for vanilla shaped and shapeless recipes. Run it on a fresh server with your built packages. Add `--mod create` for a dependency. It supplies inputs, clicks a real table in Survival and verifies the server's item ID, destination and count. It tries one example per tag, using the port and engine data. Override a choice with `--ingredient minecraft:planks=minecraft:oak_planks`. Explicit `--partial` allows a mixed selection and lists skipped recipes in `--json`. For a port such as Quark that filters its own resources at boot, pass `--filtered-pack` with the matching `mods/.cache/*-filtered-v1-*` directory. This tests the recipes retained by that configuration. It cannot prove whether a module should be enabled. Cover remaining variants, disabled recipes, machines, remainders and components separately.
+
+## Retry conflicting recipes
+
+Keep the console output of `scripts/scenario.ps1`, including lines starting with `> ` and the final summary. In PowerShell, redirect the script's streams with `*> cache/first.out`. The server's `scenario.log` alone lacks the test results.
+
+```sh
+python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --craft cache/retry.txt --retry-failed cache/first.out --polymorph
+```
+
+Repeat the original selection, tag examples, filtering and dependency flags. `--retry-failed` checks the input slots, expected IDs and counts in order and regenerates only failing grids from the JAR. A partial run or changed grid requires a fresh sweep. A previous match describes the old run only. Rerun the whole selection when the installed mods or recipes change.
+
+Use `--polymorph` when multiple recipes share a grid. Include a current Polymorph package and bot in the test setup. The bot asks the open table for the recipe by ID, waits for the server to list it and takes the result in Survival. Two seconds between cases keep the player within the default command rate. A successful selection verifies that a player can obtain the item with Polymorph. It does not change the default recipe.

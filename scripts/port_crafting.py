@@ -76,8 +76,38 @@ def tag_examples(port):
     return tags
 
 
+def case_inputs(commands):
+    # Match both the exact input cells and the two expected result queries.
+    # A retry may add Polymorph, so the selection commands can differ.
+    return [line for line in commands if line.startswith(("cmd item replace", "await-cmd "))]
+
+
+def previous_run(path):
+    """Read scenario.ps1's console transcript, never commands to replay."""
+    if path.stat().st_size > 128 << 20:
+        raise ValueError("scenario transcript exceeds 128 MiB")
+    raw = path.read_bytes()
+    encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    log = raw.decode(encoding).replace("\r\n", "\n")
+    header, *blocks = log.split("\n> cmd clear crafter\n")
+    end = re.search(r"\n> bot quit\n> stop\n(\d+) check\(s\) failed; log: [^\n]+\s*\Z", log)
+    if (not blocks or not end or "\n  FAIL:" in header
+            or int(end[1]) != log.count("\n  FAIL:") or "no successful acknowledgement" in log):
+        raise ValueError("expected a completed failed crafting run, including setup and bot acknowledgements")
+    results = []
+    for block in blocks:
+        lines = block.splitlines()
+        if "  ok: [bot] did: inventory-close" not in lines:
+            raise ValueError("incomplete crafting case in transcript")
+        commands = [line[2:] for line in lines if line.startswith("> ")]
+        results.append((case_inputs(commands), any(line.startswith("  FAIL:") for line in lines)))
+    return results
+
+
 def scenario(args, release, names, conditions):
     mods = [*args.mod, args.port.name]
+    if args.polymorph and "polymorph" not in mods:
+        mods.append("polymorph")
     if not all(re.fullmatch("[a-z][a-z0-9_-]*", name) for name in mods):
         raise ValueError("invalid package name")
     active = None
@@ -101,7 +131,8 @@ def scenario(args, release, names, conditions):
         "cmd setblock 4 152 3 minecraft:crafting_table",
         "cmd gamemode survival crafter",
     ]
-    cases, skipped = [], []
+    prior = previous_run(args.retry_failed) if args.retry_failed else None
+    cases, skipped, matched = [], [], []
     for name in names:
         try:
             if name not in release.data or name.split("/")[1] != "recipe":
@@ -109,39 +140,64 @@ def scenario(args, release, names, conditions):
             if name in release.issues:
                 raise ValueError(release.issues[name])
             value = release.data[name][0]
+            ns, _, path = name.split("/", 2)
+            recipe_id = f"{ns}:{path.removesuffix('.json')}"
             if active:
-                ns, _, path = name.split("/", 2)
                 if not any((active / ns / folder / path).is_file() for folder in ("recipe", "recipes")):
                     raise ValueError("absent from filtered pack")
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
             grid, output, count = recipe(value, tags)
+            if args.polymorph and len(f'polymorph transfer 255 "{recipe_id}"') > 256:
+                raise ValueError("recipe ID is too long for the transfer command")
         except ValueError as error:
             if not args.partial:
                 raise ValueError(f"{name}: {error}") from error
             skipped.append({"path": name, "reason": str(error)})
             continue
-        cases.append({"path": name, "inputs": grid, "output": output, "count": count})
         # One real stack per cell works for unstackable ingredients too. Hotbar slot
         # eight moves to menu slot 45 when the table opens, replacing the offhand.
-        lines.extend(["", f"# {name}", "cmd clear crafter",
-                      "cmd item replace entity crafter hotbar.8 with minecraft:barrier"])
+        steps = ["", f"# {name}", "cmd clear crafter",
+                 "cmd item replace entity crafter hotbar.8 with minecraft:barrier"]
         for slot, stack in grid.items():
-            lines.append(f"cmd item replace entity crafter inventory.{slot} with {stack}")
-        lines.extend(["bot use 4 152 3 north",
+            steps.append(f"cmd item replace entity crafter inventory.{slot} with {stack}")
+        steps.extend(["bot use 4 152 3 north",
                       "bot expect inventory-within 10 slot 45 minecraft:barrier 1"])
         for slot in grid:
-            lines.extend([f"bot inventory-click {10 + slot} left", f"bot inventory-click {1 + slot} left"])
+            steps.extend([f"bot inventory-click {10 + slot} left", f"bot inventory-click {1 + slot} left"])
+        if args.polymorph:
+            # A tag-based vanilla recipe can match the same grid. Wait for a
+            # server reply after the transfer before clicking the output.
+            steps.extend([
+                f'bot menu-cmd polymorph transfer {{menu}} "{recipe_id}"',
+                "bot cmd polymorph list",
+                r"await-all 5 ^\[bot\] did: menu-cmd polymorph transfer "
+                rf"&& ^\[bot\] chat: .*\({re.escape(recipe_id)}\)$",
+            ])
         # A stock client sees a carrier for custom items. Query the real stack on
         # the server and require it in a slot that held none of the ingredients.
-        lines.extend([
+        steps.extend([
             "bot inventory-click 0 left", "bot inventory-click 19 left",
             'await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:['
             f'{{Slot:18b,id:"{output}"}}]}}]',
             f"await-cmd 10 ^Found {count} matching item && clear crafter {output} 0",
             "bot inventory-close", r"await 10 \[bot\] did: inventory-close",
         ])
+        if prior is not None:
+            index = len(cases) + len(matched)
+            if index >= len(prior) or prior[index][0] != case_inputs(steps):
+                raise ValueError(f"{name}: inputs or expected results differ from the previous run")
+            if not prior[index][1]:
+                matched.append(name)
+                continue
+        if args.polymorph and cases:
+            # The two player commands each cost 20 ticks on a default server.
+            lines.append("wait 2")
+        cases.append({"path": name, "inputs": grid, "output": output, "count": count})
+        lines.extend(steps)
+    if prior is not None and len(cases) + len(matched) != len(prior):
+        raise ValueError("selection omits cases from the previous run")
     if not cases:
         raise ValueError("no supported crafting recipes in selection")
     lines.extend(["bot quit", "stop"])
-    return "\n".join(lines) + "\n", cases, skipped
+    return "\n".join(lines) + "\n", cases, skipped, matched

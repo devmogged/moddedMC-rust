@@ -297,6 +297,8 @@ def summary(report):
         print(f"{row['status']}: {row['path']}")
     if "crafts" in report:
         print("Crafting checks:", len(report["crafts"]), "skipped:", len(report["skipped"]))
+        if "previous_matches" in report:
+            print("Already matched in previous run:", len(report["previous_matches"]))
         for case in report["skipped"][:5]:
             print(f"{case['path']}: {case['reason']}")
     print("Use --json for the full list. Data matches do not verify Java behavior.")
@@ -335,10 +337,12 @@ def run(args):
         from port_crafting import scenario
         if args.craft.exists() or args.craft.suffix != ".txt":
             raise ValueError("--craft needs a new .txt file")
-        script, cases, skipped = scenario(args, after, selected, CONDITIONS)
+        script, cases, skipped, matched = scenario(args, after, selected, CONDITIONS)
         files[args.craft] = script.encode()
         report["crafts"] = cases
         report["skipped"] = skipped
+        if args.retry_failed:
+            report["previous_matches"] = matched
     if args.json:
         print(json.dumps(report, sort_keys=True, indent=2))
     else:
@@ -365,6 +369,8 @@ def main(argv=None):
     action.add_argument("--write", action="store_true", help="apply all selected additions and clean updates")
     action.add_argument("--craft", type=Path, help="generate a server scenario from selected crafting recipes")
     parser.add_argument("--filtered-pack", type=Path, help="test only recipes retained in a host-filtered pack")
+    parser.add_argument("--polymorph", action="store_true", help="load Polymorph and choose each recipe by ID")
+    parser.add_argument("--retry-failed", type=Path, help="retry only failures from a scenario.ps1 console transcript")
     parser.add_argument("--partial", action="store_true", help="report and skip unsupported crafting checks")
     parser.add_argument("--init", action="store_true", help="also create a new recipe-only Rust crate")
     parser.add_argument("--mod", action="append", default=[], help="extra package to load in the scenario")
@@ -376,8 +382,9 @@ def main(argv=None):
         parser.error("choose data with --select before writing")
     if args.init and (not args.write or args.against):
         parser.error("--init requires a full import with --write and no --against")
-    if (args.ingredient or args.mod or args.partial or args.filtered_pack) and not args.craft:
-        parser.error("--ingredient, --mod, --filtered-pack and --partial require --craft")
+    if not args.craft and (args.ingredient or args.mod or args.partial or args.filtered_pack
+                           or args.polymorph or args.retry_failed):
+        parser.error("crafting options require --craft")
     try:
         return run(args)
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
