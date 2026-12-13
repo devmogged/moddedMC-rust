@@ -1,0 +1,21 @@
+# Epic Knights local build
+
+The native crate targets [Epic Knights 10.18](https://modrinth.com/mod/epic-knights-shields-armor-and-weapons/version/Vdzcp58k).
+The release is All Rights Reserved. Keep the original JAR, generated resources and resulting package local.
+
+Run the following from the repository root with Python 3.11+, JDK 25 and an isolated 26.3 client cache containing `client.jar`, `26.3.json` and `libraries/`. Set `JAVA_HOME` to the JDK directory. Adjust the two paths to the local copies.
+
+```powershell
+$env:EPIC_KNIGHTS_RELEASE_JAR = (Resolve-Path 'cache/epic-knights-10.18.jar').Path
+$env:MMC_CLIENT_CACHE = (Resolve-Path 'cache/client-26.3').Path
+python mods/epic-knights/prepare-resources.py $env:EPIC_KNIGHTS_RELEASE_JAR
+if ($LASTEXITCODE) { throw 'Epic Knights resource preparation failed' }
+.\scripts\pack-mod.ps1 -Crate epic-knights
+python -m unittest discover -s mods/epic-knights -p test_prepare_resources.py -v
+```
+
+Prepare resources before packaging a fresh checkout. The packer includes only files present in the crate. The importer checks the JAR's SHA-512 before loading model classes and writes generated files under ignored resource paths. To match a custom server configuration, pass `--profiles <path-to-profiles.txt>` when preparing resources and rebuild the package.
+
+The default profile supplies 450 original recipe IDs and three native crafting finishers under `epic-knights`. Tin, silver and bronze ingredients require a mod or datapack that supplies the matching conventional tags. Recipe presence alone does not establish that a player can craft the output.
+
+Run the scenarios matching `tests/scenarios/epic-knights-*.txt` and `tests/client/epic-knights-*.txt` against the prepared package. The two release-dependent Python tests require the environment variables above.
