@@ -78,6 +78,7 @@ struct Host {
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
+static HAS_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static JOBS: Mutex<Jobs> = Mutex::new(Jobs {
     pending: VecDeque::new(),
     running: Vec::new(),
@@ -259,6 +260,7 @@ fn use_item(use_item: &mut UseItem<'_>) -> UseResult {
             z: position.z.floor() as i32,
         })),
     });
+    HAS_PENDING.store(true, Ordering::Relaxed);
     UseResult::Success
 }
 
@@ -276,6 +278,9 @@ fn new_task() -> Task {
 }
 
 pub(crate) fn tick(world: World<'_>) {
+    if !HAS_PENDING.load(Ordering::Relaxed) {
+        return;
+    }
     let (Some(&host), Some(dimension)) = (HOST.get(), world.dimension_id()) else {
         return;
     };
@@ -289,6 +294,7 @@ pub(crate) fn tick(world: World<'_>) {
                 .iter()
                 .position(|job| job.dimension == dimension)
             else {
+                HAS_PENDING.store(!jobs.pending.is_empty(), Ordering::Relaxed);
                 return;
             };
             let Some(job) = jobs.pending.remove(index) else {
@@ -308,6 +314,7 @@ pub(crate) fn tick(world: World<'_>) {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         jobs.running.retain(|task| *task != id);
         jobs.pending.extend(next);
+        HAS_PENDING.store(!jobs.pending.is_empty(), Ordering::Relaxed);
         // Keep one job from repeating when the queue has one entry.
         if jobs.pending.len() <= 1 {
             return;

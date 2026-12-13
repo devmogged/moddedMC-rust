@@ -42,6 +42,7 @@ struct Loaded {
 
 type DimensionEmitters = HashMap<&'static str, Loaded>;
 static EMITTERS: LazyLock<Mutex<DimensionEmitters>> = LazyLock::new(Mutex::default);
+static HAS_EMITTERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 struct Markers {
     idle: Vec<u8>,
@@ -212,6 +213,9 @@ impl Siren {
 }
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_EMITTERS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(&displays), Some(markers), Some(dimension)) =
         (DISPLAYS.get(), MARKERS.get(), world.dimension_id())
     else {
@@ -248,6 +252,12 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
     for (&pos, siren) in sirens {
         siren.tick(world, pos, furnaces, displays, markers);
     }
+    HAS_EMITTERS.store(
+        by_dimension
+            .values()
+            .any(|l| !l.sirens.is_empty() || !l.furnaces.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 pub(crate) fn generate(region: &mut Region<'_>, context: Context<'_>) -> bool {

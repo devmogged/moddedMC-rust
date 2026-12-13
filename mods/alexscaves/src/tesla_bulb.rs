@@ -223,6 +223,9 @@ fn ignite(world: World<'_>, pos: Pos) {
 }
 
 pub(crate) fn on_changes(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
