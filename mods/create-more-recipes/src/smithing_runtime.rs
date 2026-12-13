@@ -39,7 +39,9 @@ static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static STATES: OnceLock<[Option<u32>; 4]> = OnceLock::new();
 static LOADED: Mutex<Option<HashMap<usize, HashMap<Pos, Loaded>>>> = Mutex::new(None);
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DROPS: Mutex<Option<PendingDrops>> = Mutex::new(None);
+static HAS_DROPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CRAFTING: OnceLock<moddedmc_api::crafting::Crafting> = OnceLock::new();
 
 #[derive(Clone, Copy)]
@@ -597,34 +599,46 @@ pub(super) fn replaced(world: World<'_>, event: &ContentEvent) {
             && let Ok(bytes) = fastnbt::to_bytes(&item)
         {
             pending.push((event.position, bytes));
+            HAS_DROPS.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
 
 fn flush_drops(world: World<'_>) {
+    if !HAS_DROPS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(stacks) = STACKS.get() else {
         return;
     };
     let mut guard = DROPS.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(pending) = guard.as_mut().and_then(|map| map.get_mut(&world.id())) else {
+    let Some(map) = guard.as_mut() else {
+        HAS_DROPS.store(false, std::sync::atomic::Ordering::Relaxed);
         return;
     };
-    pending.retain(|(pos, bytes)| {
-        let center = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
-        stacks.spawn(world, center, [0., 0.1, 0.], bytes).is_none()
-    });
+    if let Some(pending) = map.get_mut(&world.id()) {
+        pending.retain(|(pos, bytes)| {
+            let center = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
+            stacks.spawn(world, center, [0., 0.1, 0.], bytes).is_none()
+        });
+    }
+    HAS_DROPS.store(
+        map.values().any(|v| !v.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
 
 pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
     flush_drops(world);
+    if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(kinetics) = KINETICS.get() else {
         return;
     };
     let mut lock = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-    let loaded = lock
-        .get_or_insert_with(HashMap::new)
-        .entry(world.id())
-        .or_default();
+    let all = lock.get_or_insert_with(HashMap::new);
+    let loaded = all.entry(world.id()).or_default();
     for event in events {
         if event.reason == content::UNLOADED {
             if loaded.remove(&event.position).is_some() {
@@ -697,4 +711,8 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
         }
         true
     });
+    HAS_LOADED.store(
+        all.values().any(|l| !l.is_empty()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
 }
