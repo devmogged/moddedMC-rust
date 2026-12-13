@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use pumpkin_data::{
-    data_component_impl::LodestoneTrackerImpl,
+    data_component_impl::{ItemModelImpl, LodestoneTrackerImpl},
     item::Item,
     packet::{CURRENT_MC_VERSION, PacketId, clientbound::play as p},
 };
@@ -13,8 +13,30 @@ use pumpkin_protocol::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Stack {
     item: &'static str,
+    model: Option<Box<str>>,
     count: u8,
     tracker: Option<LodestoneTrackerImpl>,
+}
+
+impl Stack {
+    fn check(&self, name: &str, expected: &str, count: u8) -> Result<String, String> {
+        // Keep carrier assertions available. A namespaced custom ID checks the wire model.
+        let (item, observed) = if let Some(item) = Item::from_registry_key(expected) {
+            (item.registry_key, self.item)
+        } else if expected.contains(':') && !expected.starts_with("minecraft:") {
+            (expected, self.model.as_deref().unwrap_or(self.item))
+        } else {
+            return Err(format!("unknown vanilla item {expected}"));
+        };
+        if observed == item && self.count == count {
+            Ok(format!("{name} {observed} {}", self.count))
+        } else {
+            Err(format!(
+                "expected bot {name} {item} {count}, got {observed} {}",
+                self.count
+            ))
+        }
+    }
 }
 
 #[derive(Default)]
@@ -129,9 +151,19 @@ impl Inventory {
         self.cursor = None;
     }
 
+    pub fn stonecutter_input(&self) -> Result<u16, String> {
+        self.menu
+            .get(&0)
+            .filter(|stack| stack.count > 0)
+            .and_then(|stack| Item::from_registry_key(stack.item))
+            .map(|item| item.id)
+            .ok_or_else(|| "no stonecutter input received".into())
+    }
+
     pub fn predict_empty_cursor(&mut self) {
         self.cursor = Some(Stack {
             item: Item::AIR.registry_key,
+            model: None,
             count: 0,
             tracker: None,
         });
@@ -209,7 +241,7 @@ impl Inventory {
             ));
         }
         let (name, expected_item, expected_count, actual) = match args.as_slice() {
-            ["cursor", item, count] => ("cursor".to_owned(), item, count, self.cursor.clone()),
+            ["cursor", item, count] => ("cursor".to_owned(), item, count, self.cursor.as_ref()),
             ["slot", slot, item, count] => {
                 let slot = slot
                     .parse::<i16>()
@@ -221,12 +253,7 @@ impl Inventory {
                 } else {
                     &self.menu
                 };
-                (
-                    format!("slot {slot}"),
-                    item,
-                    count,
-                    slots.get(&slot).cloned(),
-                )
+                (format!("slot {slot}"), item, count, slots.get(&slot))
             }
             _ => {
                 return Err(
@@ -237,19 +264,9 @@ impl Inventory {
         let count = expected_count
             .parse::<u8>()
             .map_err(|_| "invalid expected item count")?;
-        let item = Item::from_registry_key(expected_item)
-            .ok_or_else(|| format!("unknown vanilla item {expected_item}"))?
-            .registry_key;
         let actual =
             actual.ok_or_else(|| format!("server did not send {name} for menu {window}"))?;
-        if actual.item == item && actual.count == count {
-            Ok(format!("{name} {} {}", actual.item, actual.count))
-        } else {
-            Err(format!(
-                "expected bot {name} {item} {count}, got {} {}",
-                actual.item, actual.count
-            ))
-        }
+        actual.check(&name, expected_item, count)
     }
 }
 
@@ -257,6 +274,10 @@ fn stack(bytes: &mut &[u8]) -> Result<Stack, ReadingError> {
     let stack = ItemStackSerializer::read_with_version(bytes, &CURRENT_MC_VERSION)?.0;
     Ok(Stack {
         item: stack.get_item().registry_key,
+        model: stack
+            .get_data_component::<ItemModelImpl>()
+            .filter(|model| !model.id.starts_with("minecraft:"))
+            .map(|model| Box::from(model.id.as_ref())),
         count: stack.item_count,
         tracker: stack.get_data_component::<LodestoneTrackerImpl>().cloned(),
     })

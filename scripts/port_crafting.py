@@ -1,4 +1,4 @@
-"""Turn original shaped and shapeless recipes into Survival bot checks."""
+"""Turn original crafting and stonecutting recipes into Survival bot checks."""
 
 import json
 import re
@@ -50,13 +50,59 @@ def recipe(value, tags):
         if not isinstance(inputs, list) or not 1 <= len(inputs) <= 9:
             raise ValueError("expected up to nine crafting ingredients")
         grid = {slot: ingredient(v, tags) for slot, v in enumerate(inputs)}
+    if not grid:
+        raise ValueError("empty crafting grid")
+    return grid, *simple_result(value)
+
+
+def simple_result(value):
     result = value.get("result")
-    if not grid or not isinstance(result, dict) or result.keys() - {"id", "item", "count"}:
-        raise ValueError("expected ingredients and a simple output without components")
+    if (not isinstance(result, dict) or result.keys() - {"id", "item", "count"}
+            or len(result.keys() & {"id", "item"}) != 1):
+        raise ValueError("expected a single output ID without components")
     count = result.get("count", 1)
     if type(count) is not int or not 1 <= count <= 99:
-        raise ValueError("invalid crafting result count")
-    return grid, item(result.get("id", result.get("item"))), count
+        raise ValueError("invalid result count")
+    return item(result.get("id", result.get("item"))), count
+
+
+def stonecut_result(value):
+    if "count" in value:
+        raise ValueError("ambiguous stonecutting counts")
+    return simple_result(value)
+
+
+def cutting_steps(cases):
+    groups = {}
+    for case in cases:
+        groups.setdefault(case["input"], []).append(case)
+    # One stack feeds up to 27 choices. Each result gets its own empty player slot.
+    for source, choices in groups.items():
+        for start in range(0, len(choices), 27):
+            batch = choices[start:start + 27]
+            yield from [
+                "", "cmd clear crafter",
+                "cmd item replace entity crafter hotbar.8 with minecraft:barrier",
+                f"cmd item replace entity crafter inventory.0 with {source} {len(batch)}",
+                "bot use 4 152 3 north",
+                "bot expect inventory-within 10 slot 37 minecraft:barrier 1",
+                "bot inventory-click 2 shift-left",
+                f"bot expect inventory-within 5 slot 0 {source} {len(batch)}",
+            ]
+            stacks = []
+            for slot, case in enumerate(batch):
+                output, count = case["output"], case["count"]
+                yield from [
+                    f'# {case["path"]}', f"bot stonecut {output} {count}",
+                    f"bot expect inventory-within 3 slot 1 {output} {count}",
+                    "bot inventory-click 1 left", f"bot inventory-click {slot + 2} left",
+                ]
+                stacks.append(f'{{Slot:{slot + 9}b,id:"{output}",count:{count}}}')
+            yield "bot expect inventory-within 5 slot 0 minecraft:air 0"
+            yield "bot inventory-close"
+            yield r"await 10 \[bot\] did: inventory-close"
+            yield ('await-cmd 5 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:['
+                   + ",".join(stacks) + "]}]")
 
 
 def tag_examples(port):
@@ -120,6 +166,13 @@ def scenario(args, release, names, conditions):
     for assignment in args.ingredient:
         key, _, example = assignment.partition("=")
         tags[item(key)] = item(example)
+    aliases = {}
+    for assignment in args.item_alias:
+        key, _, mapped = assignment.partition("=")
+        if key in aliases or key == mapped:
+            raise ValueError(f"duplicate or redundant input alias: {key}")
+        aliases[item(key)] = item(mapped)
+    used = set()
     lines = [
         "mods " + " ".join(f"target/mods/{mod}.mmc" for mod in mods),
         "start", "cmd difficulty peaceful", "botstart crafter",
@@ -128,7 +181,7 @@ def scenario(args, release, names, conditions):
         "await-cmd 45 ^Test passed$ && execute if loaded 4 152 3",
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
-        "cmd setblock 4 152 3 minecraft:crafting_table",
+        "cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"),
         "cmd gamemode survival crafter",
     ]
     prior = previous_run(args.retry_failed) if args.retry_failed else None
@@ -136,7 +189,7 @@ def scenario(args, release, names, conditions):
     for name in names:
         try:
             if name not in release.data or name.split("/")[1] != "recipe":
-                raise ValueError("expected a current crafting recipe")
+                raise ValueError("expected a current recipe")
             if name in release.issues:
                 raise ValueError(release.issues[name])
             value = release.data[name][0]
@@ -147,6 +200,17 @@ def scenario(args, release, names, conditions):
                     raise ValueError("absent from filtered pack")
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
+            if args.stonecut:
+                if not isinstance(value, dict) or value.get("type") != "minecraft:stonecutting":
+                    raise ValueError("choose a stonecutting recipe")
+                source = ingredient(value.get("ingredient"), tags)
+                output, count = stonecut_result(value)
+                case = {"path": name, "input": source, "output": output, "count": count}
+                if source in aliases:
+                    used.add(source)
+                    case.update(original_input=source, input=aliases[source])
+                cases.append(case)
+                continue
             grid, output, count = recipe(value, tags)
             if args.polymorph and len(f'polymorph transfer 255 "{recipe_id}"') > 256:
                 raise ValueError("recipe ID is too long for the transfer command")
@@ -198,6 +262,10 @@ def scenario(args, release, names, conditions):
     if prior is not None and len(cases) + len(matched) != len(prior):
         raise ValueError("selection omits cases from the previous run")
     if not cases:
-        raise ValueError("no supported crafting recipes in selection")
+        raise ValueError("no supported recipes in selection")
+    if unused := aliases.keys() - used:
+        raise ValueError(f"unused input aliases: {', '.join(sorted(unused))}")
+    if args.stonecut:
+        lines.extend(cutting_steps(cases))
     lines.extend(["bot quit", "stop"])
     return "\n".join(lines) + "\n", cases, skipped, matched

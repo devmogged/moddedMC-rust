@@ -108,6 +108,66 @@ class ImportTest(unittest.TestCase):
         self.assertIn("Found 3 matching item && clear crafter demo:widget 0", out.read_text())
         self.invoke(jar, "--port", self.crate, "--select", "*", "--craft", out, status=2)
 
+    def test_stonecutting_preserves_legacy_counts_and_groups_shared_inputs(self):
+        old = {"type": "minecraft:stonecutting", "ingredient": {"item": "minecraft:granite"},
+               "result": "demo:slab", "count": 2}
+        new = dict(old, ingredient="minecraft:granite", result={"id": "demo:tile", "count": 2})
+        jar = self.jar({RECIPE: old, "data/demo/recipes/tile.json": new})
+        target = self.init(jar)
+        self.assertEqual(json.loads(target.read_bytes())["result"], {"id": "demo:slab", "count": 2})
+        self.assertNotIn("count", json.loads((target.parent / "tile.json").read_bytes()))
+        self.invoke(jar, "--port", self.crate, "--check")
+        out = self.root / "cuts.txt"
+        report = self.invoke(jar, "--port", self.crate, "--select", "*", "--stonecut", out)
+        self.assertEqual(len(report["cuts"]), 2)
+        text = out.read_text()
+        self.assertEqual(text.count("bot use "), 1)
+        self.assertIn("inventory.0 with minecraft:granite 2", text)
+        self.assertIn("bot stonecut demo:slab 2", text)
+        self.assertIn('{Slot:10b,id:"demo:slab",count:2}', text)
+        self.assertIn("slot 0 minecraft:air 0", text)
+
+    def test_stonecutting_batches_fit_the_menu_and_skip_unsafe_outputs(self):
+        cut = {"type": "minecraft:stonecutting", "ingredient": "#demo:stone"}
+        entries = {f"data/demo/recipe/cut_{i}.json": dict(cut, result=f"demo:tile_{i}")
+                   for i in range(28)}
+        entries[RECIPE] = dict(cut, result="demo:tile\ncmd stop")
+        entries["data/demo/recipe/complex.json"] = dict(cut, result={"id": "demo:tile", "components": {}})
+        entries["data/demo/recipe/counts.json"] = dict(cut, result={"id": "demo:tile", "count": 1}, count=2)
+        entries["data/demo/recipe/ids.json"] = dict(cut, result={"id": "demo:tile", "item": "demo:other"})
+        entries["data/demo/recipe/boolean.json"] = dict(cut, result={"id": "demo:tile", "count": 1}, count=True)
+        self.init(self.jar({RECIPE: SHAPED}))
+        out = self.root / "cuts.txt"
+        args = [self.jar(entries), "--port", self.crate, "--select", "*", "--stonecut", out,
+                "--ingredient", "demo:stone=minecraft:stone"]
+        self.invoke(*args, status=2)
+        self.assertFalse(out.exists())
+        report = self.invoke(*args, "--partial")
+        self.assertEqual(len(report["skipped"]), 5)
+        text = out.read_text()
+        self.assertEqual(text.count("bot use "), 2)
+        self.assertEqual(text.count("bot stonecut "), 28)
+        self.assertNotIn("cmd stop", text)
+        self.assertNotIn("Slot:36b", text)
+        report = self.invoke(args[0], "--port", self.crate, "--select", "*/cut_*.json",
+                             "--select", "*/counts.json", "--select", "*/ids.json", "--write", status=1)
+        self.assertIn("ambiguous stonecutting counts", [row["status"] for row in report["data"]])
+        self.assertFalse((self.crate / "resources/data/demo/recipe/cut_0.json").exists())
+
+    def test_stonecutting_alias_is_audited_and_applies_only_to_scenario_inputs(self):
+        cut = {"type": "minecraft:stonecutting", "ingredient": "demo:old", "result": "demo:old"}
+        jar = self.jar({RECIPE: cut})
+        path = self.init(jar)
+        out = self.root / "alias.txt"
+        args = [jar, "--port", self.crate, "--select", "*", "--stonecut", out, "--item-alias"]
+        self.invoke(*args, "demo:unused=demo:new", status=2)
+        self.invoke(*args, "demo:old=demo:new\ncmd stop", status=2)
+        [case] = self.invoke(*args, "demo:old=demo:new")["cuts"]
+        self.assertEqual(case["original_input"], "demo:old")
+        self.assertEqual(case["input"], "demo:new")
+        self.assertEqual(case["output"], "demo:old")
+        self.assertEqual(json.loads(path.read_bytes())["ingredient"], "demo:old")
+
     def test_polymorph_targets_recipe_path_in_the_active_menu_not_the_output_item(self):
         jar = self.jar({"data/demo/recipes/parts/a.b.json": SHAPED})
         self.init(jar)

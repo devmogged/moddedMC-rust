@@ -305,6 +305,8 @@ Use `bot alice dig start 2 151 1 west`, advance the server by the intended minin
 
 After the player dies, use `bot alice respawn` followed by `bot alice await-teleport` before checking their spawn position or inventory.
 
+**Stonecutter.** Wait for the input in slot 0, then use `bot alice stonecut quark:black_shingles_slab 2` to select the matching button in the received Java 26.3 recipe list. Check `bot alice expect inventory-within 5 slot 1 quark:black_shingles_slab 2` before taking the stack. Slot and cursor assertions accept a custom item model or the vanilla carrier ID. Use server inventory data to verify the actual modded item. See [generated release checks](PORT-IMPORT.md#check-a-stonecutter).
+
 Use `bot alice input forward sprint` to hold keys until the next input command. Keys are `forward`, `back`, `left`, `right`, `jump`, `sneak` and `sprint`. `input none` releases them. `fly on` and `fly off` toggle granted creative flight. When flying, `jump` ascends and `sneak` descends. Held input affects local travel when physics is enabled. It also reaches the server immediately so steps such as `input sneak` followed by `use` can test a sneak-click.
 
 For a live server using `scripts/scenario.ps1`, send `bot physics on` to run local ticks at 20 Hz. Send `bot expect pos x y z within d`, then check for `^\[bot\] expect pos ok` with the script's log assertion. The matching velocity marker is `^\[bot\] expect vel ok`. Physics starts disabled so older scenarios with fixed positions keep their existing timing. `physics off` disables it again.
