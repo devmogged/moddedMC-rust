@@ -20,12 +20,16 @@ use moddedmc_api::{
 use std::{
     cell::Cell,
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 const CLICK_ACTION: &str = "magistuarmory:lance_click/";
 const CLICK_WINDOW: i64 = 5;
 static LANCE_CLICKS: LazyLock<Mutex<HashMap<i32, LanceClick>>> = LazyLock::new(Mutex::default);
+static HAS_LANCE_CLICKS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 struct LanceClick {
@@ -76,6 +80,7 @@ fn attack_click(world: World<'_>, player: Entity<'_>, _target: Entity<'_>, id: &
     {
         return;
     }
+    HAS_LANCE_CLICKS.store(true, Ordering::Release);
     LANCE_CLICKS.lock().unwrap().insert(
         player.id(),
         LanceClick {
@@ -88,11 +93,17 @@ fn attack_click(world: World<'_>, player: Entity<'_>, _target: Entity<'_>, id: &
 }
 
 pub fn expire_lance_clicks(world: World<'_>) {
+    if !HAS_LANCE_CLICKS.load(Ordering::Acquire) {
+        return;
+    }
     let mut clicks = LANCE_CLICKS.lock().unwrap();
-    if !clicks.is_empty()
-        && let (Some(now), Some(dimension)) = (world.game_time(), world.dimension_id())
-    {
+    if clicks.is_empty() {
+        HAS_LANCE_CLICKS.store(false, Ordering::Release);
+        return;
+    }
+    if let (Some(now), Some(dimension)) = (world.game_time(), world.dimension_id()) {
         clicks.retain(|_, click| click.dimension != dimension || click.scale(now) > 0.0);
+        HAS_LANCE_CLICKS.store(!clicks.is_empty(), Ordering::Release);
     }
 }
 
@@ -891,6 +902,7 @@ fn before_hit(
                 && let (Some(tick), Some(dimension), Some(vehicle)) =
                     (world.game_time(), world.dimension_id(), attacker.vehicle())
             {
+                HAS_LANCE_CLICKS.store(true, Ordering::Release);
                 LANCE_CLICKS.lock().unwrap().insert(
                     attacker.id(),
                     LanceClick {

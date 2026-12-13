@@ -581,7 +581,17 @@ fn sync_penalty_lore(components: &mut HashMap<String, Value>, active: bool) {
 
 // Mirror the release's inventoryTick transition: update the weapon stack,
 // not the owner. Only the penalty marker and attribute component are changed.
+fn contains_penalty_key(bytes: &[u8]) -> bool {
+    let needle = PENALTY_KEY.as_bytes();
+    bytes.windows(needle.len()).any(|w| w == needle)
+}
+
 fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
+    // Fast-path: when offhand is empty (target penalty level 0) and the raw NBT
+    // does not even mention PENALTY_KEY, the stack already has penalty 0.
+    if !occupied_offhand && !contains_penalty_key(before) {
+        return None;
+    }
     let mut stack: HashMap<String, Value> = fastnbt::from_bytes(before).ok()?;
     let Value::String(id) = stack.get("id")? else {
         return None;
@@ -638,22 +648,35 @@ fn penalty_stack(before: &[u8], occupied_offhand: bool) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&stack).ok()
 }
 
-fn sync_penalties(world: World<'_>, player: entities::Entity<'_>, offhand_id: Option<&str>) {
+fn sync_penalties(
+    world: World<'_>,
+    player: entities::Entity<'_>,
+    selected_slot: Option<u32>,
+    main_id: Option<&str>,
+    offhand_id: Option<&str>,
+) {
     let Some(transactions) = TRANSACTIONS.get() else {
         return;
     };
     let occupied = offhand_id.is_some();
     let mut changes = Vec::new();
     for slot in 0..36 {
-        if !player
-            .player_inventory_item(slot)
-            .is_some_and(|id| weapon_profile(&id).is_some())
-        {
+        let weapon = if Some(slot) == selected_slot {
+            main_id.and_then(weapon_profile)
+        } else {
+            player
+                .player_inventory_item(slot)
+                .and_then(|id| weapon_profile(&id))
+        };
+        let Some((weapon, _)) = weapon else {
             continue;
-        }
+        };
         let Some(before) = player.player_inventory_stack(slot) else {
             continue;
         };
+        if weapon.two_handed == 0 && !contains_penalty_key(&before) {
+            continue;
+        }
         if let Some(after) = penalty_stack(&before, occupied) {
             changes.push((slot, before, after));
         }
@@ -951,7 +974,13 @@ fn tick(world: World<'_>, _now: u64, events: &[ContentEvent]) {
             let main = selected_slot.and_then(|slot| player.player_inventory_item(slot));
             let offhand = player.player_inventory_item(40);
             let heavy = holding_heavy_shield(main.as_deref(), offhand.as_deref());
-            sync_penalties(world, player, offhand.as_deref());
+            sync_penalties(
+                world,
+                player,
+                selected_slot,
+                main.as_deref(),
+                offhand.as_deref(),
+            );
             combat::sync_lance(world, player, selected_slot, main.as_deref());
             let jousting = (36..=39).any(|slot| {
                 player
