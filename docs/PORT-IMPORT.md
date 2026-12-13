@@ -80,6 +80,20 @@ The trial builds temporary native packages and runs a real server and bot. It ne
 
 Keep the short summary for successful runs. Inspect `cache/port-trials/native-*/declarations.json` for exact factories, unsupported declarations, input hashes, release updates and changed classes. The same directory holds the generated Rust, packages, scenario and logs. Each item must appear under its own ID with the expected stack count. With `--eat`, a Survival player consumes every generated food and the bot checks hunger and saturation. The trial uses local JARs as asset sources and never installs them as server plugins. It leaves existing ports alone.
 
+## Check shared tags in the running pack
+
+```sh
+python scripts/port_batch.py cache/releases.json --verify-tags target/mods --port-number 25587
+python scripts/port_batch.py cache/releases.json --verify-tags target/mods --select "c/tags/item/ingots*"
+python scripts/port_jar.py cache/demo.jar --port mods/demo --select "c/tags/item/ingots*" --extend-tags --json
+```
+
+Build the trusted native packages first. Include every dependency in the manifest. The check copies only the named `.mmc` files into a disposable workspace, adds a console probe and starts one server using the trial prerequisites above. Each JAR provides reference data and local assets. The probe queries the current release even if the manifest names an older JAR in `against`. It never edits ports or installs the probe in your pack.
+
+Inspect `cache/port-trials/tags-*/results.json` for input hashes and individual checks. The probe checks registrations separately from membership. A nested tag must resolve and its current members must belong to the parent. Missing optional dependencies do not fail the check. Unknown required members, absent memberships, empty tags and unsupported declarations return exit code 1. Check version renames and loader conditions before treating a difference as a bug. A pass establishes membership in this combination of packages. Another mod can provide the same membership. Test the actual mechanic separately.
+
+For a reviewed selection, `--extend-tags` preserves extra local entries. Inspect `additions` in the JSON report, then add `--write` and repack. Use `--check` to require a superset. With `--against`, removals, changed requirements and missing old members need review. Replacement tags, invalid members and loader extensions require manual review before writing. Keep using the normal import for exact file matches.
+
 ## Generate native items
 
 ```sh

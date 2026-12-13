@@ -1,0 +1,82 @@
+//! Disposable console probe. The release supplies data only, never Rust or commands.
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry, content, stacks, tags,
+};
+
+struct Probe;
+
+impl Mod for Probe {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        content::require()?;
+        tags::require()?;
+        let items = stacks::require()?;
+        items.require_extension(stacks::StacksExtension::RegistryId)?;
+        items.require_extension(stacks::StacksExtension::RegistryName)
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        registry.add_command("port_check_tags", "Compare release tags with the active pack", 0)
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        let (Ok(tags), Ok(items), Ok(blocks)) =
+            (tags::require(), stacks::require(), content::require())
+        else {
+            return 0;
+        };
+        if command.player.is_some() {
+            return 0;
+        }
+        let mut answers = String::new();
+        for line in include_str!("tags.tsv").lines() {
+            let mut fields = line.split('\t');
+            let (Some(registry), Some(tag)) = (fields.next(), fields.next()) else {
+                return 0;
+            };
+            let members = tags.values(registry, tag);
+            let registered = |id: &str| match registry {
+                "item" => items
+                    .registry_id(id)
+                    .and_then(|key| items.registry_name(key))
+                    .is_some_and(|name| name == id),
+                "block" => blocks.state(id).is_some(),
+                _ => false,
+            };
+            let check = |id: &str| {
+                if !registered(id) {
+                    'U'
+                } else if let Some(ids) = &members {
+                    if ids.binary_search_by(|m| m.as_str().cmp(id)).is_ok() {
+                        'Y'
+                    } else {
+                        'N'
+                    }
+                } else {
+                    'T'
+                }
+            };
+            for entry in fields {
+                let result = if let Some(child) = entry.strip_prefix('#') {
+                    match tags.values(registry, child) {
+                        None => 'U',
+                        Some(ids) if ids.is_empty() => 'E',
+                        Some(ids) => ids
+                            .iter()
+                            .map(|id| check(id))
+                            .find(|&status| status != 'Y')
+                            .map_or('Y', |status| if status == 'U' { 'R' } else { status }),
+                    }
+                } else {
+                    check(entry)
+                };
+                answers.push(result);
+            }
+        }
+        for (index, chunk) in answers.as_bytes().chunks(256).enumerate() {
+            command.reply(&format!("port_tags {index} {}", String::from_utf8_lossy(chunk)));
+        }
+        1
+    }
+}
+
+moddedmc_api::export_mod!(Probe);
