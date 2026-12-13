@@ -344,12 +344,11 @@ fn depth(world: World<'_>, player: Entity<'_>) -> Option<f64> {
     Some(depth)
 }
 
-pub(super) fn tick(world: World<'_>) {
-    let (Ok(es), Ok(eq), Ok(m)) = (entities::require(), equipment::require(), mobs::require())
-    else {
+pub(super) fn tick(world: World<'_>, es: entities::Entities, players: &[i32]) {
+    let (Ok(eq), Ok(m)) = (equipment::require(), mobs::require()) else {
         return;
     };
-    for id in es.players(world) {
+    for &id in players {
         es.with_entity(world, id, |player| {
             let Some(armor) = eq.living_armor(player) else {
                 return;

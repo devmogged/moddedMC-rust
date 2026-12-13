@@ -111,12 +111,11 @@ fn read_time(e: Entity<'_>, key: &str) -> Option<i64> {
 
 // The host exposes last-hurt history, but no empty-air attack/swing callback.
 // Consume only a fresh successful hit while the whip is selected.
-pub(super) fn tick_players(world: World<'_>) {
-    let (Ok(es), Ok(m), Some(now)) = (entities::require(), mobs::require(), world.game_time())
-    else {
+pub(super) fn tick_players(world: World<'_>, es: entities::Entities, players: &[i32]) {
+    let (Ok(m), Some(now)) = (mobs::require(), world.game_time()) else {
         return;
     };
-    for id in es.players(world) {
+    for &id in players {
         es.with_entity(world, id, |player| {
             let Some((target, hit)) = m.last_hurt_mob(player) else {
                 return;
