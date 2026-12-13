@@ -1,0 +1,21 @@
+# Seed 12345. Override both rarities, the buried reward and the log species.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-world/fairy-rings.json quark/fairy-rings.json
+config-file ../fixtures/quark-world/fallen-logs.json quark/fallen-logs.json
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add -271 -256
+cmd forceload add -373 382
+await-cmd 60 ^Test passed && execute if loaded -271 88 -256 if loaded -373 45 382
+await-cmd 6 ^Test passed && execute if block -271 88 -256 minecraft:gold_block if block -271 87 -256 minecraft:gold_block if block -373 45 382 minecraft:gold_block if block -376 79 382 minecraft:azure_bluet
+# Generate the neighboring slice after the center has already become ore.
+cmd forceload add -271 -257
+cmd forceload add -261 -290 -261 -288
+await-cmd 60 ^Test passed && execute if loaded -271 88 -257 if loaded -261 125 -290 if loaded -261 125 -288
+await-cmd 6 ^Test passed && execute if block -271 88 -257 minecraft:gold_block unless block -271 86 -257 minecraft:gold_block
+await-cmd 6 ^Test passed && execute if block -261 125 -290 quark:hollow_cherry_log[axis=z] if block -261 125 -288 quark:hollow_cherry_log[axis=z] if block -261 126 -289 minecraft:moss_carpet
+reject (?i)panicked|trapped|failed to register
+stop

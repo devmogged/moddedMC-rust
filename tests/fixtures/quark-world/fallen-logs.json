@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "rarity": 1,
+  "sparseBiomeRarity": 1,
+  "hollowChance": 1.0,
+  "biomeTags": [
+    "minecraft:is_forest=minecraft:cherry_log"
+  ]
+}

@@ -179,6 +179,9 @@ pub(crate) fn chunk_seeds(world_seed: i64, salt: i64) -> impl Fn(i32, i32) -> i6
 }
 
 pub(crate) fn sources(source: Source) -> Vec<Pos> {
+    if crate::woodland::handles(source.tag) {
+        return crate::woodland::source(source).into_iter().collect();
+    }
     if crate::trees::handles(source.tag) {
         return crate::trees::source(source).into_iter().collect();
     }
@@ -198,6 +201,9 @@ pub(crate) fn sources(source: Source) -> Vec<Pos> {
 }
 
 pub(crate) fn generate(region: &mut Region<'_>, placement: Placement) {
+    if crate::woodland::handles(placement.source.tag) {
+        return crate::woodland::generate(region, placement);
+    }
     if crate::trees::handles(placement.source.tag) {
         return crate::trees::generate(region, placement);
     }
@@ -225,6 +231,12 @@ impl JavaRandom {
 
     pub(crate) fn new(seed: i64) -> Self {
         Self((seed as u64 ^ Self::MULTIPLIER) & Self::MASK)
+    }
+
+    // LegacyRandomSource applies this xor at construction. Undo it to let
+    // the host continue the same draw sequence inside a vegetation provider.
+    pub(crate) fn resume_seed(&self) -> u64 {
+        self.0 ^ Self::MULTIPLIER
     }
 
     fn next(&mut self, bits: u32) -> u32 {

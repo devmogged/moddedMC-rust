@@ -1,0 +1,50 @@
+# Seed 12345. Natural fairy rings and fallen logs.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add -480 -329 -461 -308
+cmd forceload add -257 -504 -254 -504
+cmd forceload add -282 425 -276 431
+await-cmd 60 ^Test passed && execute if loaded -480 93 -329 if loaded -461 93 -308 if loaded -257 68 -504 if loaded -254 68 -504 if loaded -279 46 428
+# Forest poppies and plains dandelions each reuse one flower over a slope.
+await-cmd 6 ^Test passed && execute if block -480 93 -326 minecraft:poppy
+await-cmd 6 ^Test passed && execute if block -477 93 -329 minecraft:poppy
+await-cmd 6 ^Test passed && execute if block -476 92 -323 minecraft:poppy
+await-cmd 6 ^Test passed && execute if block -477 66 -326 minecraft:emerald_ore
+await-cmd 6 ^Test passed && execute if block -282 75 428 minecraft:dandelion if block -276 72 428 minecraft:dandelion if block -279 74 425 minecraft:dandelion
+await-cmd 6 ^Test passed && execute if block -279 46 428 minecraft:diamond_ore if block -278 46 428 minecraft:diamond_ore if block -279 47 428 minecraft:diamond_ore
+# A moss-capped oak and a hollow birch crossing a chunk boundary.
+await-cmd 6 ^Test passed && execute if block -463 93 -308 quark:hollow_oak_log[axis=x,waterlogged=false] if block -461 93 -308 quark:hollow_oak_log[axis=x] if block -462 94 -308 minecraft:moss_carpet
+await-cmd 6 ^Test passed && execute if block -257 68 -504 quark:hollow_birch_log[axis=x] if block -256 68 -504 quark:hollow_birch_log[axis=x] if block -254 68 -504 quark:hollow_birch_log[axis=x]
+cmd save-all flush
+await 15 Saved the game
+stop
+start
+expect loaded quark
+cmd forceload add -257 -504 -254 -504
+cmd forceload add -282 425 -276 431
+await-cmd 60 ^Test passed && execute if loaded -257 68 -504 if loaded -256 68 -504 if loaded -279 46 428
+await-cmd 6 ^Test passed && execute if block -257 68 -504 quark:hollow_birch_log[axis=x] if block -256 68 -504 quark:hollow_birch_log[axis=x] if block -282 75 428 minecraft:dandelion
+# Open a dry approach to the original vein after restart.
+cmd fill -281 45 424 -277 49 427 minecraft:stone
+cmd fill -280 46 425 -278 48 427 minecraft:air
+await-cmd 6 ^Test passed && execute if block -279 46 428 minecraft:diamond_ore if block -279 46 427 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe
+cmd tp tester -278.5 46 425.5 0 0
+await 5 Teleported tester
+wait 1
+bot dig start -279 46 428 north
+wait 1
+bot dig finish
+await 5 did: dig finish
+await-cmd 6 ^Test passed && execute if block -279 46 428 minecraft:air if block -278 46 428 minecraft:diamond_ore
+await-cmd 6 ^Test passed && execute positioned -278.5 46.5 428.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"minecraft:diamond",count:1}}]
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

@@ -90,6 +90,7 @@ mod wood_hinges;
 mod wood_logs;
 mod wood_signs;
 mod wooden_posts;
+mod woodland;
 mod world_generation;
 mod world_vegetation;
 
@@ -538,6 +539,7 @@ impl Mod for Quark {
         wood_logs::require(content)?;
         wooden_posts::require(content)?;
         foliage::require(content)?;
+        woodland::require()?;
         trees::require(content)?;
         ancient_fruit::require()?;
         ancient_sapling_loot::require()?;
@@ -784,6 +786,7 @@ impl Mod for Quark {
         chorus_generation::register(registry)?;
         spiral_spires::register(registry)?;
         stone_clusters::register(registry)?;
+        woodland::register(registry)?;
         nether_spikes::register(registry)?;
         monster_box::register(registry)?;
         iron_rod::register(content, physics, registry)?;
