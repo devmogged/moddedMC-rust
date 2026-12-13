@@ -2769,17 +2769,36 @@ pub unsafe extern "C" fn entities_in(
     else {
         return 0;
     };
+    let aabb = BoundingBox::new(min, max);
     let mut count = 0;
-    for found in world.get_all_at_box(&BoundingBox::new(min, max)) {
+    let mut visit = |found: &dyn EntityBase| {
         let id = found.get_entity().entity_id;
         if id == except {
-            continue;
+            return;
         }
         if count < capacity && !out.is_null() {
             // SAFETY: count is below the capacity of the caller's array.
             unsafe { out.add(count).write(id) };
         }
         count += 1;
+    };
+    if min.x <= -30_000_000.0
+        && min.y <= -30_000_000.0
+        && min.z <= -30_000_000.0
+        && max.x >= 30_000_000.0
+        && max.y >= 30_000_000.0
+        && max.z >= 30_000_000.0
+    {
+        for found in world.entities.load().iter() {
+            if found.get_entity().bounding_box.load().intersects(&aabb) {
+                visit(found.as_ref());
+            }
+        }
+    } else {
+        world.visit_entities_at_box(&aabb, |found| {
+            visit(found.as_ref());
+            std::ops::ControlFlow::Continue(())
+        });
     }
     count
 }
