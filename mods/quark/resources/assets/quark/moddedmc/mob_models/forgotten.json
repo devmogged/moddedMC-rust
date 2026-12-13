@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "coordinates": "citadel_model_pixels_radians",
+  "texture_size": [
+    64,
+    32
+  ],
+  "textures": [
+    "quark:textures/entity/forgotten/main.png",
+    "quark:textures/entity/forgotten/overlay.png",
+    "quark:textures/entity/forgotten/eye.png",
+    "quark:textures/entity/forgotten/hat.png"
+  ],
+  "scale": 1.2,
+  "shadow_radius": 0.5,
+  "base_parts": [
+    "head",
+    "body",
+    "right_arm",
+    "right_leg",
+    "left_arm",
+    "left_leg"
+  ],
+  "materials": {
+    "clothing": {
+      "texture": "quark:textures/entity/forgotten/overlay.png",
+      "mode": "cutout",
+      "parts": [
+        "cloth_head",
+        "cloth_body",
+        "cloth_right_arm",
+        "cloth_right_leg",
+        "cloth_left_arm",
+        "cloth_left_leg"
+      ]
+    },
+    "eyes": {
+      "texture": "quark:textures/entity/forgotten/eye.png",
+      "mode": "emissive",
+      "parts": [
+        "head"
+      ]
+    },
+    "hat": {
+      "texture": "quark:textures/entity/forgotten/hat.png",
+      "mode": "cutout",
+      "parts": [
+        "hat"
+      ],
+      "uv_scale_part": "hat"
+    }
+  },
+  "keyframes": {},
+  "parts": [
+    {"name":"head","pivot":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[0,0],"origin":[-4,-8,-4],"size":[8,8,8],"inflate":0.0,"mirror":false},{"uv":[32,0],"origin":[-4,-8,-4],"size":[8,8,8],"inflate":0.5,"mirror":false}]},
+    {"name":"body","pivot":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[16,16],"origin":[-4,0,-2],"size":[8,12,4],"inflate":0.0,"mirror":false}]},
+    {"name":"hat","parent":"head","pivot":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[0,0],"origin":[-4,-10,-4],"size":[8,10,8],"inflate":0.6,"mirror":false},{"uv":[0,18],"origin":[-6,-6,-6],"size":[12,1,12],"inflate":0.0,"mirror":false}]},
+    {"name":"cloth_head","parent":"head","pivot":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[0,0],"origin":[-4,-8,-4],"size":[8,8,8],"inflate":0.25,"mirror":false},{"uv":[32,0],"origin":[-4,-8,-4],"size":[8,8,8],"inflate":0.75,"mirror":false}]},
+    {"name":"cloth_body","parent":"body","pivot":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[16,16],"origin":[-4,0,-2],"size":[8,12,4],"inflate":0.25,"mirror":false}]},
+    {"name":"right_arm","pivot":[-5,2,0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[40,16],"origin":[-1,-2,-1],"size":[2,12,2],"inflate":0.0,"mirror":false}]},
+    {"name":"right_leg","pivot":[-2,12,0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[0,16],"origin":[-1,0,-1],"size":[2,12,2],"inflate":0.0,"mirror":false}]},
+    {"name":"cloth_right_arm","parent":"right_arm","pivot":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[40,16],"origin":[-3,-2,-2],"size":[4,12,4],"inflate":0.25,"mirror":false}]},
+    {"name":"cloth_right_leg","parent":"right_leg","pivot":[0.1,0,0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[0,16],"origin":[-2,0,-2],"size":[4,12,4],"inflate":0.25,"mirror":false}]},
+    {"name":"left_arm","pivot":[5,2,0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[40,16],"origin":[-1,-2,-1],"size":[2,12,2],"inflate":0.0,"mirror":true}]},
+    {"name":"left_leg","pivot":[2,12,0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[0,16],"origin":[-1,0,-1],"size":[2,12,2],"inflate":0.0,"mirror":true}]},
+    {"name":"cloth_left_arm","parent":"left_arm","pivot":[0.0,0.0,0.0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[40,16],"origin":[-1,-2,-2],"size":[4,12,4],"inflate":0.25,"mirror":true}]},
+    {"name":"cloth_left_leg","parent":"left_leg","pivot":[-0.1,0,0],"rotation":[0.0,0.0,0.0],"cubes":[{"uv":[0,16],"origin":[-2,0,-2],"size":[4,12,4],"inflate":0.25,"mirror":true}]}
+  ]
+}
