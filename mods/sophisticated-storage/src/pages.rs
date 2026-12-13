@@ -255,8 +255,10 @@ fn unpack_position(bits: u64) -> Pos {
 
 type WorldRequests = HashMap<usize, HashMap<String, (u64, u64, bool)>>;
 static REQUESTS: LazyLock<Mutex<WorldRequests>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_REQUESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 type Refreshes = HashMap<usize, HashSet<Pos>>;
 static REFRESHES: LazyLock<Mutex<Refreshes>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_REFRESHES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Players)?;
@@ -270,25 +272,38 @@ pub(crate) fn action(action: Action<'_>) {
             action.player.name().to_owned(),
             (action.tag, action.inventory, action.quick_move),
         );
+        HAS_REQUESTS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
 pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
-    let refreshes = REFRESHES
-        .lock()
-        .ok()
-        .and_then(|mut queue| queue.remove(&world.id()));
-    for pos in refreshes.into_iter().flatten() {
-        refresh(world, pos);
+    if HAS_REFRESHES.load(std::sync::atomic::Ordering::Relaxed) {
+        let refreshes = REFRESHES.lock().ok().and_then(|mut queue| {
+            let removed = queue.remove(&world.id());
+            if queue.is_empty() {
+                HAS_REFRESHES.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
+            removed
+        });
+        for pos in refreshes.into_iter().flatten() {
+            refresh(world, pos);
+        }
     }
 
+    if !HAS_REQUESTS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Ok(mut requests) = REQUESTS.lock() else {
         return;
     };
-    let Some(mut pending) = requests.remove(&world.id()) else {
+    let removed = requests.remove(&world.id());
+    if requests.is_empty() {
+        HAS_REQUESTS.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    drop(requests);
+    let Some(mut pending) = removed else {
         return;
     };
-    drop(requests);
     let (Ok(entities), Ok(cursor), Some(&menu)) = (
         entities::require(),
         inventory_menu::require_cursor(),
@@ -409,6 +424,7 @@ fn apply_sort_action(
 pub(crate) fn schedule_refresh(world: World<'_>, position: Pos) {
     if let Ok(mut queue) = REFRESHES.lock() {
         queue.entry(world.id()).or_default().insert(position);
+        HAS_REFRESHES.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

@@ -50,8 +50,10 @@ const CHOICES_PER_PAGE: usize = SLOTS - FIRST_CHOICE;
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static RECENT_KEY: OnceLock<Key> = OnceLock::new();
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> = LazyLock::new(Mutex::default);
+static HAS_SESSIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 type Pending = HashMap<usize, std::collections::HashSet<Pos>>;
 static REFRESH: LazyLock<Mutex<Pending>> = LazyLock::new(Mutex::default);
+static HAS_REFRESH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     crafting::require()?;
@@ -458,6 +460,7 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View, index: u8)
                 tag: slot as u64,
             })
             .collect();
+        HAS_SESSIONS.store(true, std::sync::atomic::Ordering::Relaxed);
         SESSIONS.lock().ok()?.insert(editor.id, s);
         let opened = api.menus.open(
             player,
@@ -924,6 +927,7 @@ fn publish(
             container.unchanged(world)
         })
         .then_some(())?;
+    HAS_SESSIONS.store(true, std::sync::atomic::Ordering::Relaxed);
     SESSIONS.lock().ok()?.insert(s.editor.id, s);
     Some(())
 }
@@ -931,6 +935,7 @@ fn publish(
 fn schedule(world: World<'_>, pos: Pos) {
     if let Ok(mut pending) = REFRESH.lock() {
         pending.entry(world.id()).or_default().insert(pos);
+        HAS_REFRESH.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -964,20 +969,29 @@ fn refresh(world: World<'_>, pos: Pos) {
 }
 
 pub(crate) fn tick(world: World<'_>, time: u64) {
-    let pending = REFRESH
-        .lock()
-        .ok()
-        .and_then(|mut pending| pending.remove(&world.id()));
-    for pos in pending.into_iter().flatten() {
-        refresh(world, pos);
+    if HAS_REFRESH.load(std::sync::atomic::Ordering::Relaxed) {
+        let pending = REFRESH.lock().ok().and_then(|mut pending| {
+            let removed = pending.remove(&world.id());
+            if pending.is_empty() {
+                HAS_REFRESH.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
+            removed
+        });
+        for pos in pending.into_iter().flatten() {
+            refresh(world, pos);
+        }
     }
-    if time.is_multiple_of(20) {
+    if time.is_multiple_of(20) && HAS_SESSIONS.load(std::sync::atomic::Ordering::Relaxed) {
         let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
             return;
         };
         let ids = SESSIONS
             .lock()
             .map(|sessions| {
+                if sessions.is_empty() {
+                    HAS_SESSIONS.store(false, std::sync::atomic::Ordering::Relaxed);
+                    return Vec::new();
+                }
                 sessions
                     .values()
                     .filter(|s| s.world == world.id())
