@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "alexscaves:pewen_branch"
+    "alexscaves:pewen_branch",
+    "#minecraft:leaves",
+    "#minecraft:logs"
   ]
 }

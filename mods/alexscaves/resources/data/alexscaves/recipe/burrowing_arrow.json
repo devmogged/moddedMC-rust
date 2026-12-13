@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "T",
+    "S",
+    "D"
+  ],
+  "key": {
+    "T": "alexscaves:corrodent_teeth",
+    "S": "#forge:rods/wooden",
+    "D": "alexscaves:dark_tatters"
+  },
+  "result": {
+    "id": "alexscaves:burrowing_arrow",
+    "count": 4
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " # ",
+    "CIC"
+  ],
+  "key": {
+    "#": "legendary_monsters:chorus_crystal",
+    "C": "legendary_monsters:infected_chorus_fruit",
+    "I": "minecraft:iron_sword"
+  },
+  "result": {
+    "id": "legendary_monsters:chorus_blade"
+  }
+}

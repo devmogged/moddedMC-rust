@@ -1,0 +1,20 @@
+# The optional backpack conversions must not leak into a storage-only install.
+mods target/mods/sophisticated-storage.mmc
+start
+botstart alice
+await 40 \[bot\] joined as alice
+cmd recipe give alice sophisticatedstorage:backpack_stack_upgrade_tier_1_from_storage_stack_upgrade_tier_2
+await 5 Unknown recipe
+cmd recipe give alice sophisticatedstorage:storage_stack_upgrade_tier_2_from_backpack_stack_upgrade_tier_1
+await 5 Unknown recipe
+cmd recipe give alice sophisticatedstorage:storage_link_from_controller
+await 5 Unlocked 1 recipe
+cmd reload
+await 30 Reloading
+cmd recipe give alice sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
+await 5 Unknown recipe
+cmd recipe give alice sophisticatedstorage:stack_upgrade_tier_2_from_tier_1_plus
+await 5 Unlocked 1 recipe
+reject (?i)panicked|trapped|failed to register|could not save|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SPP",
+    "III",
+    "IN "
+  ],
+  "key": {
+    "S": "alexscaves:sugar_glass",
+    "P": "alexscaves:gumball_pile",
+    "I": "#forge:ingots/iron",
+    "N": "#forge:nuggets/iron"
+  },
+  "result": {
+    "id": "alexscaves:shot_gum"
+  }
+}

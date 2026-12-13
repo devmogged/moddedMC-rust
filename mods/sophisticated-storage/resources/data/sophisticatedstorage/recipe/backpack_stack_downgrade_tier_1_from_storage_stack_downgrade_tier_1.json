@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "TUT",
+    " L ",
+    "T T"
+  ],
+  "key": {
+    "L": "#c:leathers",
+    "T": "#c:strings",
+    "U": "sophisticatedstorage:stack_downgrade_tier_1"
+  },
+  "result": {
+    "id": "sophisticatedbackpacks:stack_downgrade_tier_1"
+  }
+}

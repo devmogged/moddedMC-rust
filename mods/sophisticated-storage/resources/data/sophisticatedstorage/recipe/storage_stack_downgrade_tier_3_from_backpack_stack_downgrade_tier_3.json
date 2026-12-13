@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PUP",
+    " P ",
+    "P P"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "U": "sophisticatedbackpacks:stack_downgrade_tier_3"
+  },
+  "result": {
+    "id": "sophisticatedstorage:stack_downgrade_tier_3"
+  }
+}

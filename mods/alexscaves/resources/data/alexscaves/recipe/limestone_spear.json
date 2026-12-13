@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " L ",
+    "LSL",
+    " S "
+  ],
+  "key": {
+    "L": "alexscaves:limestone",
+    "S": "#forge:rods/wooden"
+  },
+  "result": {
+    "id": "alexscaves:limestone_spear",
+    "count": 4
+  }
+}

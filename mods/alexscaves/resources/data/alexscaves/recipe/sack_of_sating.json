@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "LTL",
+    "G G",
+    "GGG"
+  ],
+  "key": {
+    "G": "#alexscaves:gelatins",
+    "L": "alexscaves:licoroot_vine",
+    "T": "alexscaves:sweet_tooth"
+  },
+  "result": {
+    "id": "alexscaves:sack_of_sating"
+  }
+}

@@ -2,6 +2,7 @@
   "replace": false,
   "values": [
     "alexscaves:dinosaur_chop",
-    "alexscaves:cooked_dinosaur_chop"
+    "alexscaves:cooked_dinosaur_chop",
+    "#minecraft:eggs"
   ]
 }
