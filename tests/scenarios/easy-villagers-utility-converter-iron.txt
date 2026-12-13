@@ -94,14 +94,15 @@ await 3 Modified block data
 wait 3
 cmd data get block 1028 101 1025 EasyVillagersUtility.Output
 await 3 following block data:
+# The loot table can produce poppies before iron. Collect both stacks
+# with an empty hand regardless of their order.
+bot use 1028 101 1025
+wait 1
+bot hotbar 8
 bot use 1028 101 1025
 wait 1
 cmd clear alice minecraft:iron_ingot 0
 await 3 Found [345] matching item
-# Collect any remaining poppies from the first cycle before installing
-# the output hopper, so its first stack is the next cycle's iron.
-bot use 1028 101 1025
-wait 1
 # Output-only automation: reject an inbound commodity and pull the next
 # production cycle into the lower hopper without changing Alice's inventory.
 cmd setblock 1028 102 1025 minecraft:hopper[facing=down]
@@ -109,9 +110,9 @@ cmd setblock 1028 100 1025 minecraft:hopper[facing=down]
 cmd item replace block 1028 102 1025 container.0 with minecraft:stone
 cmd data merge block 1028 101 1025 {EasyVillagersUtility:{Progress:4790L}}
 await 3 Modified block data
-await-cmd 12 following block data: "minecraft:iron_ingot"$ && data get block 1028 100 1025 Items[0].id
+await-cmd 12 following block data: [345]$ && data get block 1028 100 1025 Items[{id:"minecraft:iron_ingot"}].count
 wait 3
-cmd data get block 1028 100 1025 Items[0].count
+cmd data get block 1028 100 1025 Items[{id:"minecraft:iron_ingot"}].count
 await 3 following block data: [345]$
 cmd data get block 1028 102 1025 Items[0].count
 await 3 following block data: 1$
@@ -129,7 +130,7 @@ cmd data get block 1028 101 1025 EasyVillagersUtility.Output
 await 3 following block data:
 cmd clear alice minecraft:iron_ingot 0
 await 3 Found [345] matching item
-cmd data get block 1028 100 1025 Items[0].count
+cmd data get block 1028 100 1025 Items[{id:"minecraft:iron_ingot"}].count
 await 3 following block data: [345]$
 bot quit
 reject (?i)panic|panicked|\[bot\] error:

@@ -1,4 +1,4 @@
-# Requires the optional pack built by scripts/pack-easy-villagers.ps1 with the 1.1.49+26.3 release.
+# Requires the optional pack built by scripts/pack-easy-villagers.ps1 with the 1.1.49+26.4 release.
 seed 195
 area -8 145 -8 8 158 8
 properties gamemode=survival

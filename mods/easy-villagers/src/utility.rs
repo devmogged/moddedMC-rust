@@ -1,4 +1,4 @@
-//! Survival utility stations from Easy Villagers 1.1.49+26.3.
+//! Survival utility stations from Easy Villagers 1.1.49+26.4.
 //!
 //! The vanilla barrel carrier only exposes stock-client interactions. All
 //! inventories, captured villagers and progress live in the same persisted
@@ -118,7 +118,7 @@ const RECORD: &str = "EasyVillagersUtility";
 // Give utility stations enough headroom without exhausting the host ceiling.
 const MAX_STATE: usize = 1024 * 1024;
 const INTERVAL: u64 = 20;
-static NEWBORN_COUNTER: AtomicU64 = AtomicU64::new(1);
+static VILLAGER_COUNTER: AtomicU64 = AtomicU64::new(1);
 static STATION_MENU: OnceLock<MenuKind> = OnceLock::new();
 
 pub fn register_station_menus(
@@ -395,11 +395,18 @@ fn same_item(left: &[u8], right: &[u8]) -> bool {
     };
     a.remove("count");
     b.remove("count");
-    // Pumpkin adds an empty components map when the peeked item is decoded
-    // and reserialized for a hopper commit. It is identical to no patch.
+    // The hopper decodes and reserializes its peek. Pumpkin writes empty
+    // patches and the default colors list omitted by saved villager items.
     for fields in [&mut a, &mut b] {
-        if matches!(fields.get("components"), Some(Value::Compound(components)) if components.is_empty())
+        let Some(Value::Compound(components)) = fields.get_mut("components") else {
+            continue;
+        };
+        if let Some(Value::Compound(model)) = components.get_mut("minecraft:custom_model_data")
+            && matches!(model.get("colors"), Some(Value::List(colors)) if colors.is_empty())
         {
+            model.remove("colors");
+        }
+        if components.is_empty() {
             fields.remove("components");
         }
     }
@@ -1623,13 +1630,16 @@ fn newborn(parent: &[u8], pos: Pos, tick: i64, biome: Option<&str>) -> Option<Ve
         _ => "minecraft:plains".into(),
     };
     let variant = biome.map_or(original_variant, |biome| villager_type(biome).to_string());
-    // Fresh entropy and a process-local monotone nonce prevent repeat UUIDs
-    // when multiple breeders complete in the same tick, including restarts.
+    fresh_villager(variant, -24000, random_seed(pos, tick))
+}
+
+pub(crate) fn fresh_villager(variant: String, age: i32, seed: u64) -> Option<Vec<u8>> {
+    // Multiple breeders or dispensers can produce villagers in the same tick.
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let salt = random_seed(pos, tick) ^ NEWBORN_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let salt = seed ^ VILLAGER_COUNTER.fetch_add(1, Ordering::Relaxed);
     let first = scramble(nanos as u64 ^ salt);
     let second = scramble((nanos >> 64) as u64 ^ salt.rotate_left(29) ^ first);
     let mut bytes = [0u8; 16];
@@ -1644,10 +1654,10 @@ fn newborn(parent: &[u8], pos: Pos, tick: i64, biome: Option<&str>) -> Option<Ve
         .copied()
         .map(i32::from_be_bytes)
         .collect();
-    let infant = Compound::from([
+    let villager = Compound::from([
         ("id".into(), Value::String(capsule::VILLAGER.into())),
         ("UUID".into(), Value::IntArray(IntArray::new(uuid))),
-        ("Age".into(), Value::Int(-24000)),
+        ("Age".into(), Value::Int(age)),
         (
             "VillagerData".into(),
             Value::Compound(Compound::from([
@@ -1658,7 +1668,7 @@ fn newborn(parent: &[u8], pos: Pos, tick: i64, biome: Option<&str>) -> Option<Ve
         ),
         ("Xp".into(), Value::Int(0)),
     ]);
-    let saved = fastnbt::to_bytes(&infant).ok()?;
+    let saved = fastnbt::to_bytes(&villager).ok()?;
     capsule::validate_mob(&saved).ok()?;
     Some(saved)
 }

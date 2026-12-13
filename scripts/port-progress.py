@@ -43,7 +43,7 @@ PORTS = [
     ("Create: Ultimate Factory", "create-ultimate-factory", "2.2.4", "create_ultimate_factory", "create-ultimate-factory"),
     ("Create Crafts & Additions", "createaddition", "neoforge-1.21.1-1.7.2", "createaddition", "createaddition"),
     ("Curios API", "curios", "17.0.2+26.3", "curios", "curios"),
-    ("Easy Villagers", "easy-villagers", "neoforge-1.1.49+26.3", "easy_villagers", "easy-villagers"),
+    ("Easy Villagers", "easy-villagers", "neoforge-1.1.49+26.4", "easy_villagers", "easy-villagers"),
     ("Epic Knights", "epic-knights-shields-armor-and-weapons", "10.18", "magistuarmory", "epic-knights"),
     ("Explorer's Compass", "explorers-compass", "26.3-3.3.2-neoforge", "explorerscompass", "compasses"),
     ("Farmer's Delight", "farmers-delight", "1.21.1-1.3.4", "farmersdelight", "farmersdelight"),

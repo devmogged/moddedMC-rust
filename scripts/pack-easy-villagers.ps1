@@ -1,4 +1,4 @@
-# Package the port with GUI textures from the owner's Easy Villagers 1.1.49+26.3 JAR.
+# Package the port with GUI textures from a local Easy Villagers 1.1.49 JAR.
 param(
     [Parameter(Mandatory)] [string] $Jar,
     [string] $OutDir
@@ -13,8 +13,8 @@ try {
     $reader = [IO.StreamReader]::new($metadata.Open())
     try { $toml = $reader.ReadToEnd() } finally { $reader.Dispose() }
     if ($toml -notmatch '(?m)^modId\s*=\s*"easy_villagers"\s*$' -or
-        $toml -notmatch '(?m)^version\s*=\s*"1\.1\.49\+26\.3"\s*$') {
-        throw 'Expected Easy Villagers 1.1.49+26.3 for NeoForge'
+        $toml -notmatch '(?m)^version\s*=\s*"1\.1\.49\+26\.[34]"\s*$') {
+        throw 'Expected Easy Villagers 1.1.49+26.4 or 1.1.49+26.3 for NeoForge'
     }
     $assetZip = [IO.Compression.ZipFile]::Open($staged, [IO.Compression.ZipArchiveMode]::Create)
     try {
