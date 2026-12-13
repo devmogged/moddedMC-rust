@@ -586,6 +586,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::content::CONTAINER_CONVERSION).cast()
         }
         (abi::PRIVATE_CONTAINERS, 1) => ptr::from_ref(&crate::private_container::TABLE).cast(),
+        (abi::PRIVATE_ITEM_FRAMES, 1) => ptr::from_ref(&crate::private_container::FRAMES).cast(),
         (abi::ENTITY_LOOT, 1) => ptr::from_ref(&crate::container_loot::ENTITY_LOOT).cast(),
         (abi::CONTAINER_LOOT, 1) => ptr::from_ref(&crate::container_loot::CONTAINER_LOOT).cast(),
         (abi::ITEM_INPUT, 1) => ptr::from_ref(&crate::content::ITEM_INPUT).cast(),
