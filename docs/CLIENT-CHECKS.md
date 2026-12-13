@@ -2,6 +2,11 @@
 
 Run these checks with the isolated real Minecraft 26.3 client and the server resource pack.
 
+### Simple Storage Network crafting (#47)
+
+- **[review]** Open a stocked Network Crafting Table and a bound Crafting Remote. Check the visible list, 3×3 grid, result, clear, craft mode, paging and sort labels at a small GUI scale. Compare both screens with 26.1.2-1.13.2. The server currently uses a six-row container layout.
+- **[review]** Have two players use one table. Watch the cursor while taking half a stack, returning one and shift-crafting from the last shared ingredients. Check for a briefly duplicated stack or a grid visible to the wrong player. Closing a remote currently returns the grid to its owner and its mode is stored per player.
+
 ### Harness triage (#1038)
 
 Tags classify the existing acceptance checks, not their execution status. A compound check marked review still needs its objective assertions automated; only the visual residual is reviewed. Historical headings saying pending manual execution are not exemptions.

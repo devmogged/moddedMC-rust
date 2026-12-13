@@ -9,8 +9,8 @@ use crate::{
 use moddedmc_api::{
     Player,
     containers::{
-        Container, Containers, MixedItemTransfer, NativeContainerWithdraw, NativeSlotDebit,
-        Transfers,
+        Container, Containers, MixedItemTransfer, NativeContainerWithdraw, NativeSlotCredit,
+        NativeSlotDebit, Transfers,
     },
     content::World,
     inventory_menu::MenuKind,
@@ -283,6 +283,94 @@ pub fn insert_links_except(
         remainder = next;
     }
     Some(remainder)
+}
+
+/// Plan one exact slot at a time so a partial deposit never spends unaccepted items.
+/// Like insertItemStacked, merge compatible stacks before visiting empty slots.
+pub fn deposit(
+    store: &Live<'_>,
+    net: &Network,
+    item: &Stack,
+    limit: u32,
+    mut commit: impl FnMut(NativeSlotCredit<'_>, &[u8], u32) -> bool,
+) -> u32 {
+    let mut moved = 0;
+    let mut visited = 0;
+    let limit = limit.min(item.count);
+    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+        if net
+            .filters
+            .get(&endpoint.cable)
+            .is_some_and(|filter| !filter.allows(item))
+        {
+            continue;
+        }
+        let Some(target) = store.container(*endpoint) else {
+            continue;
+        };
+        let Some(count) = target.slots() else {
+            continue;
+        };
+        visited += count as usize;
+        if visited > MAX_SLOTS {
+            break;
+        }
+        let mut state = [crate::content::UNLOADED_STATE];
+        if !store.world.read(&[endpoint.target], &mut state)
+            || state[0] == crate::content::UNLOADED_STATE
+        {
+            continue;
+        }
+        for empty in [false, true] {
+            for slot in 0..count {
+                if moved == limit {
+                    return moved;
+                }
+                let existing = target.stack(slot);
+                if existing.is_none() != empty
+                    || existing.as_deref().is_some_and(|raw| {
+                        Stack::parse(raw).is_none_or(|stack| !stack.same_item(item))
+                    })
+                {
+                    continue;
+                }
+                let wanted = limit - moved;
+                let Some(offered) = item.with_count(wanted) else {
+                    return moved;
+                };
+                let Some(left) = target.insert(slot, &offered, true) else {
+                    continue;
+                };
+                let accepted = if left.is_empty() {
+                    wanted
+                } else if let Some(rest) =
+                    Stack::parse(&left).filter(|rest| rest.same_item(item) && rest.count < wanted)
+                {
+                    wanted - rest.count
+                } else {
+                    continue;
+                };
+                let Ok(amount) = u8::try_from(accepted) else {
+                    continue;
+                };
+                let credit = NativeSlotCredit {
+                    position: endpoint.target,
+                    state: state[0],
+                    face: endpoint.face,
+                    slot,
+                    count: amount,
+                    expected: existing.as_deref().unwrap_or_default(),
+                };
+                let Some(part) = item.with_count(accepted) else {
+                    return moved;
+                };
+                if commit(credit, &part, item.count - moved) {
+                    moved += accepted;
+                }
+            }
+        }
+    }
+    moved
 }
 
 pub enum RequestAmount {

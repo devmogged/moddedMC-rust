@@ -2,7 +2,7 @@
 # Descending amount order must place 16 iron ingots ahead of 3 diamonds.
 mods target\mods\storagenetwork.mmc
 start
-expect registered block storagenetwork:request
+expect registered content block storagenetwork:request
 botstart tester
 wait 3
 cmd gamemode survival tester

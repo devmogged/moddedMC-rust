@@ -1,0 +1,1273 @@
+//! ContainerNetworkCraftingTable and ContainerNetworkCraftingRemote. The network list sits
+//! above a 3x3 matrix of real items. Each player owns a saved grid until their menu
+//! returns its contents. SlotCraftingNetwork refills empty cells after a paid craft.
+
+use crate::{
+    OPERATIONS, RUNTIME, Runtime, SESSION_TTL, SORT_SETTINGS, accessible, comparator, graph,
+    inventory, is_entry_point, listing, live, max_stack, network_list,
+    stack::{Request, Stack},
+};
+use fastnbt::{ByteArray, Value};
+use moddedmc_api::{
+    InterfaceUnavailable, Player, Pos, RegistrationError, Registry, block_output, containers,
+    content::World,
+    entities::{self, Entities, EntitiesExtension},
+    inventory_menu::{
+        self, Access, Action, Control, GhostClick, GhostClickKind, Managed, ManagedCatalogue,
+        ManagedChange, ManagedSlots, MenuKind, ResultActions, ReturnSlot, Validity,
+    },
+    mobs::{self, Mobs},
+    player_transactions::{self, ArchiveEdit, ArchiveTransfers, SlotEdit, StackEdit},
+    saved_data::{self, Key},
+};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{
+    LazyLock, Mutex, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
+
+const SLOTS: usize = 54;
+const LIST: usize = 27;
+const MATRIX: [usize; 9] = [28, 29, 30, 37, 38, 39, 46, 47, 48];
+const CLEAR_SLOT: usize = 27;
+const RESULT_SLOT: usize = 41;
+const FULL_STACK_SLOT: usize = 43;
+// Paging and sorting keep the catalogue's slots.
+const PREVIOUS_SLOT: usize = 45;
+const SORT_SLOT: usize = 49;
+const DIRECTION_SLOT: usize = 50;
+const NEXT_SLOT: usize = 53;
+const TAG_PREVIOUS: u64 = 1000;
+const TAG_NEXT: u64 = 1001;
+const TAG_SORT: u64 = 1002;
+const TAG_DIRECTION: u64 = 1003;
+const TAG_RESULT: u64 = 4000;
+const TAG_FULL_STACK: u64 = 4001;
+const TAG_CLEAR: u64 = 4002;
+/// TileRequest.NBT_FULLSTACK, `StorageNetworkMod.MODID + "fullstack"`.
+const NBT_FULLSTACK: &str = "storagenetworkfullstack";
+/// Player inventory: 0-35 main, 36-39 armor, 40 offhand.
+const MAIN: usize = 36;
+const OFFHAND: usize = 40;
+
+#[derive(Clone, Copy)]
+struct Api {
+    managed: Managed,
+    entities: Entities,
+    kind: MenuKind,
+    archive: ArchiveTransfers,
+    checked: saved_data::CheckedSavedData,
+    catalogue: ManagedCatalogue,
+    transfer: containers::ArchiveSlotTransfer,
+    key: Key,
+    mobs: Mobs,
+    returning: ReturnSlot,
+    results: ResultActions,
+}
+static API: OnceLock<Api> = OnceLock::new();
+
+#[derive(Clone)]
+struct Grid {
+    owner: String,
+    uuid: [u8; 16],
+    dimension: String,
+    site: Pos,
+    remote: bool,
+    identity: (u64, u32),
+    page: usize,
+    visible: Vec<Request>,
+    preview: Option<Stack>,
+    shown: Cells,
+    pending_craft: Option<bool>,
+    created: u64,
+}
+
+/// Open crafting views by their stable per-player inventory id.
+static GRIDS: LazyLock<Mutex<HashMap<u64, Grid>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Views whose result slot must follow a matrix edit, shown on the next tick.
+static REFRESH: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+static HAS_REFRESH: AtomicBool = AtomicBool::new(false);
+
+pub fn require() -> Result<(), InterfaceUnavailable> {
+    let managed = inventory_menu::require_managed()?;
+    managed.require_return()?;
+    managed.require_open_view()?;
+    entities::require()?.require_extension(EntitiesExtension::GlobalLookup)?;
+    inventory_menu::require_return_slot()?;
+    inventory_menu::require_before_slots()?;
+    inventory_menu::require_result_actions()?;
+    player_transactions::require_archive_transfers()?;
+    saved_data::require()?;
+    mobs::require()?;
+    saved_data::require_checked()?;
+    inventory_menu::require_managed_catalogue()?;
+    moddedmc_api::crafting::require()?.require_match_placement()?;
+    containers::require_ticking_archive_slot_transfer()?;
+    Ok(())
+}
+
+pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let unavailable = |_| RegistrationError::InvalidDefinition;
+    let key = saved_data::require()
+        .map_err(unavailable)?
+        .register(registry, "crafting_grids")?;
+    let managed = inventory_menu::require_managed().map_err(unavailable)?;
+    let kind = managed.register(registry, changed, action, valid, accepts, |_, _| 0)?;
+    API.set(Api {
+        managed,
+        kind,
+        entities: entities::require().map_err(unavailable)?,
+        archive: player_transactions::require_archive_transfers().map_err(unavailable)?,
+        checked: saved_data::require_checked().map_err(unavailable)?,
+        catalogue: inventory_menu::require_managed_catalogue().map_err(unavailable)?,
+        transfer: containers::require_ticking_archive_slot_transfer().map_err(unavailable)?,
+        key,
+        mobs: mobs::require().map_err(unavailable)?,
+        returning: inventory_menu::require_return_slot().map_err(unavailable)?,
+        results: inventory_menu::require_result_actions().map_err(unavailable)?,
+    })
+    .map_err(|_| RegistrationError::DuplicateId)
+}
+
+fn inventory_id(uuid: [u8; 16]) -> u64 {
+    let id = u128::from_be_bytes(uuid);
+    // A private top byte keeps these apart from the stock menu session ids.
+    (((id >> 64) as u64 ^ id as u64) & 0x00FF_FFFF_FFFF_FFFF) | (0x47 << 56)
+}
+
+fn uuid_key(uuid: [u8; 16]) -> String {
+    format!("{:032x}", u128::from_be_bytes(uuid))
+}
+
+fn access() -> [Access; SLOTS] {
+    let mut access = [Access {
+        take: false,
+        insert: false,
+    }; SLOTS];
+    for slot in MATRIX {
+        access[slot] = Access {
+            take: true,
+            insert: true,
+        };
+    }
+    access
+}
+
+fn return_mask() -> u64 {
+    MATRIX.iter().fold(0, |mask, slot| mask | (1 << slot))
+}
+
+// ---- Archive: every player's matrix and Crafting Remote craft mode ----
+
+type Cells = [Option<Vec<u8>>; 9];
+
+#[derive(Default, Clone)]
+struct Archive {
+    grids: BTreeMap<String, Cells>,
+    remote_full_stack: BTreeMap<String, bool>,
+}
+
+impl Archive {
+    fn decode(bytes: Option<&[u8]>) -> Option<Self> {
+        let Some(bytes) = bytes else {
+            return Some(Self::default());
+        };
+        let root: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+        let mut archive = Self::default();
+        if let Some(grids) = root.get("Grids") {
+            let Value::Compound(grids) = grids else {
+                return None;
+            };
+            for (owner, cells) in grids {
+                let Value::List(cells) = cells else {
+                    return None;
+                };
+                if cells.len() != 9 {
+                    return None;
+                }
+                let mut grid = Cells::default();
+                for (cell, value) in grid.iter_mut().zip(cells) {
+                    let Value::ByteArray(bytes) = value else {
+                        return None;
+                    };
+                    let bytes: Vec<u8> = bytes.iter().map(|b| *b as u8).collect();
+                    if !bytes.is_empty() {
+                        Stack::parse(&bytes)?;
+                        *cell = Some(bytes);
+                    }
+                }
+                archive.grids.insert(owner.clone(), grid);
+            }
+        }
+        if let Some(modes) = root.get("RemoteFullStack") {
+            let Value::Compound(modes) = modes else {
+                return None;
+            };
+            for (owner, mode) in modes {
+                let Value::Byte(mode) = mode else {
+                    return None;
+                };
+                archive.remote_full_stack.insert(owner.clone(), *mode != 0);
+            }
+        }
+        Some(archive)
+    }
+
+    fn encode(&self) -> Option<Vec<u8>> {
+        let grids = self
+            .grids
+            .iter()
+            .filter(|(_, cells)| cells.iter().any(Option::is_some))
+            .map(|(owner, cells)| {
+                let list = cells
+                    .iter()
+                    .map(|cell| {
+                        let bytes = cell.as_deref().unwrap_or_default();
+                        Value::ByteArray(ByteArray::new(bytes.iter().map(|b| *b as i8).collect()))
+                    })
+                    .collect();
+                (owner.clone(), Value::List(list))
+            })
+            .collect();
+        let modes = self
+            .remote_full_stack
+            .iter()
+            .map(|(owner, mode)| (owner.clone(), Value::Byte(i8::from(*mode))))
+            .collect();
+        fastnbt::to_bytes(&HashMap::from([
+            ("Grids".to_string(), Value::Compound(grids)),
+            ("RemoteFullStack".to_string(), Value::Compound(modes)),
+        ]))
+        .ok()
+    }
+
+    fn cells(&self, uuid: [u8; 16]) -> Cells {
+        self.grids.get(&uuid_key(uuid)).cloned().unwrap_or_default()
+    }
+}
+
+/// The current archive bytes (None when never written) and their decoded value.
+fn read(api: Api, world: World<'_>) -> Option<(Option<Vec<u8>>, Archive)> {
+    let bytes = api.archive.read(world, api.key)?;
+    let archive = Archive::decode(bytes.as_deref())?;
+    Some((bytes, archive))
+}
+
+/// Saved stacks can come back from the host codec with another compound key order.
+fn same_stack(a: Option<&[u8]>, b: Option<&[u8]>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            a == b
+                || fastnbt::from_bytes::<Value>(a)
+                    .ok()
+                    .zip(fastnbt::from_bytes::<Value>(b).ok())
+                    .is_some_and(|(a, b)| a == b)
+        }
+        _ => false,
+    }
+}
+
+// ---- Craft mode (TileRequest.fullStackCraft, ItemRemote.isFullStackCraft) ----
+
+fn table_full_stack(world: World<'_>, site: Pos) -> bool {
+    world
+        .entity_snapshot(site)
+        .and_then(|snapshot| fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt).ok())
+        .and_then(|root| match root.get(NBT_FULLSTACK) {
+            Some(Value::Byte(value)) => Some(*value != 0),
+            _ => None,
+        })
+        .unwrap_or(true)
+}
+
+fn set_table_full_stack(world: World<'_>, site: Pos, value: bool) -> bool {
+    let Some(snapshot) = world.entity_snapshot(site) else {
+        return false;
+    };
+    let Ok(mut root) = fastnbt::from_bytes::<HashMap<String, Value>>(&snapshot.nbt) else {
+        return false;
+    };
+    root.insert(NBT_FULLSTACK.into(), Value::Byte(i8::from(value)));
+    fastnbt::to_bytes(&root).is_ok_and(|bytes| world.compare_entity(site, &snapshot, &bytes))
+}
+
+fn full_stack(world: World<'_>, grid: &Grid, archive: &Archive) -> bool {
+    if grid.remote {
+        archive
+            .remote_full_stack
+            .get(&uuid_key(grid.uuid))
+            .copied()
+            .unwrap_or(true)
+    } else {
+        table_full_stack(world, grid.site)
+    }
+}
+
+// ---- View ----
+
+fn parse_cells(cells: &Cells) -> Option<[Option<Stack>; 9]> {
+    let mut parsed: [Option<Stack>; 9] = Default::default();
+    for (out, cell) in parsed.iter_mut().zip(cells) {
+        if let Some(bytes) = cell {
+            *out = Some(Stack::parse(bytes)?);
+        }
+    }
+    Some(parsed)
+}
+
+fn to_cells(matrix: &[Option<Stack>; 9]) -> Cells {
+    std::array::from_fn(|i| matrix[i].as_ref().map(|item| item.raw.clone()))
+}
+
+/// Resolve effective remainders by original slot, including modded recipe overrides.
+fn recipe(
+    api: Runtime,
+    world: World<'_>,
+    matrix: &[Option<Stack>; 9],
+) -> Option<(Stack, [Option<Stack>; 9])> {
+    if matrix.iter().all(Option::is_none) {
+        return None;
+    }
+    let placed = api.crafting.match_placement(world, 3, 3, &images(matrix))?;
+    let mut remainders = [const { None }; 9];
+    if placed.cells.len() != remainders.len() {
+        return None;
+    }
+    for (slot, cell) in remainders.iter_mut().zip(placed.cells) {
+        if let Some(raw) = cell.remainder {
+            *slot = Some(Stack::parse(&raw)?);
+        }
+    }
+    Some((Stack::parse(&placed.recipe.result)?, remainders))
+}
+
+fn control(id: &str, label: &str) -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": id,
+        "count": 1i32,
+        "components": { "minecraft:custom_name": label }
+    }))
+    .ok()
+}
+
+/// The whole menu image; updates the grid's page and visible entries.
+fn image(
+    api: Runtime,
+    world: World<'_>,
+    grid: &mut Grid,
+    cells: &Cells,
+    full_stack: bool,
+) -> Option<Vec<Option<Vec<u8>>>> {
+    let net = graph(api, world, grid.site).ok()?;
+    let sorting = listing(&grid.owner);
+    let all = network_list(api, world, &net, sorting)?;
+    let pages = all.len().max(1).div_ceil(LIST);
+    grid.page = grid.page.min(pages - 1);
+    grid.visible = all.into_iter().skip(grid.page * LIST).take(LIST).collect();
+    let mut slots = vec![None; SLOTS];
+    for (slot, request) in grid.visible.iter().enumerate() {
+        let count = request
+            .total
+            .min(u64::from(max_stack(api, &request.sample)))
+            .min(64) as u32;
+        slots[slot] = request.sample.with_count(count);
+    }
+    if grid.page > 0 {
+        slots[PREVIOUS_SLOT] = control("minecraft:arrow", "Previous page");
+    }
+    if grid.page + 1 < pages {
+        slots[NEXT_SLOT] = control("minecraft:arrow", "Next page");
+    }
+    slots[SORT_SLOT] = control(
+        "minecraft:clock",
+        &format!("Sort by {}", sorting.mode.label()),
+    );
+    slots[DIRECTION_SLOT] = control(
+        "minecraft:comparator",
+        if sorting.descending {
+            "Descending"
+        } else {
+            "Ascending"
+        },
+    );
+    slots[FULL_STACK_SLOT] = if full_stack {
+        control("minecraft:chest", "Shift-craft a full stack")
+    } else {
+        control("minecraft:crafting_table", "Shift-craft one result")
+    };
+    slots[CLEAR_SLOT] = control("minecraft:barrier", "Clear grid into network");
+    for (slot, cell) in MATRIX.iter().zip(cells) {
+        slots[*slot] = cell.clone();
+    }
+    grid.pending_craft = None;
+    grid.shown = cells.clone();
+    grid.preview = parse_cells(cells)
+        .and_then(|matrix| recipe(api, world, &matrix))
+        .map(|(product, _)| product);
+    slots[RESULT_SLOT] = grid.preview.as_ref().map(|item| item.raw.clone());
+    Some(slots)
+}
+
+/// Every list slot is a control: the view's image changes after it opens, but its
+/// controls do not, so an entry that appears later must still be clickable.
+fn controls() -> Vec<Control> {
+    let mut controls: Vec<Control> = (0..LIST)
+        .map(|slot| Control {
+            slot: slot as u8,
+            tag: slot as u64,
+        })
+        .collect();
+    controls.extend(
+        [
+            (PREVIOUS_SLOT, TAG_PREVIOUS),
+            (NEXT_SLOT, TAG_NEXT),
+            (SORT_SLOT, TAG_SORT),
+            (DIRECTION_SLOT, TAG_DIRECTION),
+            (RESULT_SLOT, TAG_RESULT),
+            (FULL_STACK_SLOT, TAG_FULL_STACK),
+            (CLEAR_SLOT, TAG_CLEAR),
+        ]
+        .map(|(slot, tag)| Control {
+            slot: slot as u8,
+            tag,
+        }),
+    );
+    controls
+}
+
+/// BlockRequest.use and ItemRemote (crafting remote): open the crafting view.
+pub fn open(player: &Player<'_>, world: World<'_>, site: Pos, remote: bool) -> bool {
+    let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
+        return false;
+    };
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    if !accessible(player, dimension, site, remote) || !is_entry_point(api, world, site, remote) {
+        return false;
+    }
+    let Some(snapshot) = world.entity_snapshot(site) else {
+        return false;
+    };
+    let Some(uuid) = player
+        .with_entity_context(|_, entity| grid_api.mobs.uuid(entity))
+        .flatten()
+    else {
+        return false;
+    };
+    let id = inventory_id(uuid);
+    let mut grid = Grid {
+        owner: player.name().into(),
+        uuid,
+        dimension: dimension.into(),
+        site,
+        remote,
+        identity: (snapshot.incarnation, snapshot.state),
+        page: 0,
+        visible: Vec::new(),
+        preview: None,
+        shown: Cells::default(),
+        pending_craft: None,
+        created: moddedmc_api::tick_count(),
+    };
+    let image = {
+        let Some((_, archive)) = read(grid_api, world) else {
+            return false;
+        };
+        let full_stack = full_stack(world, &grid, &archive);
+        image(api, world, &mut grid, &archive.cells(uuid), full_stack)
+    };
+    let Some(image) = image else {
+        return false;
+    };
+    let controls = controls();
+    if let Ok(mut grids) = GRIDS.lock() {
+        let now = moddedmc_api::tick_count();
+        grids.retain(|_, other| now.saturating_sub(other.created) < SESSION_TTL);
+        grids.insert(id, grid);
+    }
+    let opened = grid_api.managed.open_returning(
+        player,
+        grid_api.kind,
+        id,
+        if remote {
+            "Crafting Remote"
+        } else {
+            "Network Crafting Table"
+        },
+        ManagedSlots {
+            world,
+            access: &access(),
+            controls: &controls,
+            context: &id.to_le_bytes(),
+        },
+        &[0; SLOTS],
+        return_mask(),
+        || Some(image),
+    );
+    if opened {
+        return grid_api
+            .results
+            .allow(player, grid_api.kind, id, 1 << RESULT_SLOT)
+            && grid_api.catalogue.allow(
+                player,
+                grid_api.kind,
+                id,
+                (1 << LIST) - 1,
+                return_mask(),
+                true,
+            );
+    }
+    if let Ok(mut grids) = GRIDS.lock() {
+        grids.remove(&id);
+    }
+    false
+}
+
+fn session(context: &[u8]) -> Option<(u64, Grid)> {
+    let id = u64::from_le_bytes(context.try_into().ok()?);
+    let grid = GRIDS.lock().ok()?.get(&id).cloned()?;
+    Some((id, grid))
+}
+
+/// The view's block, or the root a remote names, is still the one it opened.
+fn still_valid(api: Runtime, player: &Player<'_>, world: World<'_>, grid: &Grid) -> bool {
+    grid.owner == player.name()
+        && moddedmc_api::tick_count().saturating_sub(grid.created) < SESSION_TTL
+        && world.dimension_id() == Some(grid.dimension.as_str())
+        && accessible(player, &grid.dimension, grid.site, grid.remote)
+        && is_entry_point(api, world, grid.site, grid.remote)
+        && world
+            .entity_snapshot(grid.site)
+            .is_some_and(|snapshot| (snapshot.incarnation, snapshot.state) == grid.identity)
+}
+
+fn valid(validity: Validity<'_>) -> bool {
+    let Some(api) = RUNTIME.get().copied() else {
+        return false;
+    };
+    session(validity.context).is_some_and(|(id, grid)| {
+        id == validity.inventory && still_valid(api, &validity.player, validity.world, &grid)
+    })
+}
+
+fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
+    session(context).is_some()
+        && MATRIX.contains(&usize::from(slot))
+        && Stack::parse(bytes).is_some()
+}
+
+/// A matrix edit by the player, including the return of a cell when the menu closes.
+fn changed(mut event: ManagedChange<'_>) {
+    let Some(grid_api) = API.get().copied() else {
+        return;
+    };
+    let Some((id, grid)) = session(event.context) else {
+        return;
+    };
+    if event.change.inventory != id
+        || event.change.player_uuid != grid.uuid
+        || event.change.overflow().len() != 0
+    {
+        return;
+    }
+    let Some(before) = event
+        .change
+        .before_slots()
+        .map(|slots| slots.collect::<Vec<_>>())
+    else {
+        return;
+    };
+    let after: Vec<_> = event.change.slots().collect();
+    if before.len() != SLOTS || after.len() != SLOTS {
+        return;
+    }
+    // Only matrix cells hold items; any other difference is not a matrix edit.
+    if (0..SLOTS)
+        .filter(|slot| !MATRIX.contains(slot))
+        .any(|slot| !same_stack(before[slot], after[slot]))
+    {
+        return;
+    }
+    let mut cells = Cells::default();
+    for (cell, slot) in cells.iter_mut().zip(MATRIX) {
+        if let Some(bytes) = after[slot] {
+            if Stack::parse(bytes).is_none() {
+                return;
+            }
+            *cell = Some(bytes.to_vec());
+        }
+    }
+    let returning = grid_api.returning.slot(&event);
+    let committed = {
+        let world = event.change.world;
+        let Some((expected, mut archive)) = read(grid_api, world) else {
+            return;
+        };
+        let saved = archive.cells(grid.uuid);
+        if !saved
+            .iter()
+            .zip(MATRIX)
+            .all(|(saved, slot)| same_stack(saved.as_deref(), before[slot]))
+        {
+            None
+        } else {
+            archive.grids.insert(uuid_key(grid.uuid), cells);
+            archive.encode().map(|bytes| {
+                event.change.commit_checked(
+                    grid_api.checked,
+                    block_output::ArchiveEdit {
+                        key: grid_api.key,
+                        expected: expected.as_deref(),
+                        replacement: &bytes,
+                    },
+                )
+            })
+        }
+    };
+    // A closing view returns its cells; it has nothing left to show.
+    if returning.is_none() || committed != Some(true) {
+        queue(id);
+    }
+}
+
+fn queue(id: u64) {
+    if let Ok(mut pending) = REFRESH.lock()
+        && !pending.contains(&id)
+    {
+        pending.push(id);
+        HAS_REFRESH.store(true, Ordering::Release);
+    }
+}
+
+/// Show the saved matrix, its result and the current network list in queued views.
+pub fn tick(world: World<'_>) {
+    if !HAS_REFRESH.load(Ordering::Acquire) {
+        return;
+    }
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let due: Vec<u64> = {
+        let Ok(mut pending) = REFRESH.lock() else {
+            return;
+        };
+        let Ok(grids) = GRIDS.lock() else {
+            return;
+        };
+        let mut due = Vec::new();
+        pending.retain(|id| match grids.get(id) {
+            Some(grid) if grid.dimension == dimension => {
+                due.push(*id);
+                false
+            }
+            Some(_) => true,
+            None => false,
+        });
+        HAS_REFRESH.store(!pending.is_empty(), Ordering::Release);
+        due
+    };
+    let Ok(_guard) = OPERATIONS.try_lock() else {
+        for id in due {
+            queue(id);
+        }
+        return;
+    };
+    for id in due {
+        settle_craft(world, id);
+        refresh(world, id);
+    }
+}
+
+// Archive-backed extraction from a linked inventory requires the serial world tick.
+// Revalidate the same open view before paying for a result or withdrawing its refills.
+fn settle_craft(world: World<'_>, id: u64) {
+    let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
+        return;
+    };
+    let Some((grid, quick_move)) = GRIDS.lock().ok().and_then(|mut grids| {
+        let grid = grids.get_mut(&id)?;
+        let shift = grid.pending_craft.take()?;
+        Some((grid.clone(), shift))
+    }) else {
+        return;
+    };
+    if !grid_api.managed.is_open(world, grid_api.kind, id) {
+        return;
+    }
+    grid_api
+        .entities
+        .with_entity_uuid(world, grid.uuid, |current, entity| {
+            let Some(player) = entity.as_player() else {
+                return;
+            };
+            if still_valid(api, &player, current, &grid) {
+                let ctx = Action {
+                    player,
+                    world,
+                    inventory: id,
+                    tag: TAG_RESULT,
+                    quick_move,
+                };
+                craft(api, grid_api, &ctx, &grid, quick_move);
+            }
+        });
+}
+
+/// `managed.mutate` the whole image, guarded by an unchanged archive.
+fn refresh(world: World<'_>, id: u64) -> bool {
+    let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
+        return false;
+    };
+    let Some(mut grid) = GRIDS.lock().ok().and_then(|grids| grids.get(&id).cloned()) else {
+        return false;
+    };
+    let Some((bytes, archive)) = read(grid_api, world) else {
+        return false;
+    };
+    let full_stack = full_stack(world, &grid, &archive);
+    let cells = archive.cells(grid.uuid);
+    let Some(image) = image(api, world, &mut grid, &cells, full_stack) else {
+        return false;
+    };
+    let shown = grid_api
+        .managed
+        .mutate(world, grid_api.kind, id, &access(), &image, || {
+            grid_api
+                .archive
+                .read(world, grid_api.key)
+                .is_some_and(|current| current == bytes)
+        });
+    if shown && let Ok(mut grids) = GRIDS.lock() {
+        grids.insert(id, grid);
+    }
+    shown
+}
+
+// ---- Actions ----
+
+fn action(ctx: Action<'_>) {
+    let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
+        return;
+    };
+    let Some(grid) = GRIDS
+        .lock()
+        .ok()
+        .and_then(|grids| grids.get(&ctx.inventory).cloned())
+    else {
+        return;
+    };
+    if !still_valid(api, &ctx.player, ctx.world, &grid) {
+        return;
+    }
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return;
+    };
+    match ctx.tag {
+        TAG_PREVIOUS | TAG_NEXT => {
+            if let Ok(mut grids) = GRIDS.lock()
+                && let Some(saved) = grids.get_mut(&ctx.inventory)
+            {
+                saved.page = if ctx.tag == TAG_PREVIOUS {
+                    saved.page.saturating_sub(1)
+                } else {
+                    saved.page.saturating_add(1)
+                };
+            }
+        }
+        TAG_SORT | TAG_DIRECTION => {
+            if let Ok(mut settings) = SORT_SETTINGS.lock() {
+                if settings.len() > 512 {
+                    settings.clear();
+                }
+                let listing = settings.entry(grid.owner.clone()).or_default();
+                if ctx.tag == TAG_SORT {
+                    listing.mode = listing.mode.next();
+                } else {
+                    listing.descending = !listing.descending;
+                }
+            }
+            if let Ok(mut grids) = GRIDS.lock()
+                && let Some(saved) = grids.get_mut(&ctx.inventory)
+            {
+                saved.page = 0;
+            }
+        }
+        TAG_FULL_STACK => {
+            toggle_full_stack(grid_api, &ctx, &grid);
+        }
+        TAG_CLEAR => {
+            if !clear(api, grid_api, ctx.world, &grid, None) {
+                ctx.player.action_bar("Crafting grid unchanged");
+            }
+        }
+        TAG_RESULT => {
+            if let Ok(mut grids) = GRIDS.lock()
+                && let Some(saved) = grids.get_mut(&ctx.inventory)
+                && saved.preview.is_some()
+            {
+                saved.pending_craft.get_or_insert(ctx.quick_move);
+            }
+            queue(ctx.inventory);
+            return;
+        }
+        _ => return,
+    }
+    refresh(ctx.world, ctx.inventory);
+}
+
+fn toggle_full_stack(grid_api: Api, ctx: &Action<'_>, grid: &Grid) -> bool {
+    if !grid.remote {
+        let next = !table_full_stack(ctx.world, grid.site);
+        return set_table_full_stack(ctx.world, grid.site, next);
+    }
+    let Some((bytes, mut archive)) = read(grid_api, ctx.world) else {
+        return false;
+    };
+    let key = uuid_key(grid.uuid);
+    let next = !archive.remote_full_stack.get(&key).copied().unwrap_or(true);
+    archive.remote_full_stack.insert(key, next);
+    let Some(replacement) = archive.encode() else {
+        return false;
+    };
+    commit_archive(grid_api, ctx, bytes.as_deref(), &replacement, &[], None)
+}
+
+/// Commit one archive replacement with optional player slot and cursor edits.
+fn commit_archive(
+    grid_api: Api,
+    ctx: &Action<'_>,
+    expected: Option<&[u8]>,
+    replacement: &[u8],
+    slots: &[SlotEdit<'_>],
+    cursor: Option<StackEdit<'_>>,
+) -> bool {
+    ctx.player
+        .with_entity_context(|world, entity| {
+            grid_api.archive.compare(
+                world,
+                entity,
+                ArchiveEdit {
+                    key: grid_api.key,
+                    expected,
+                    replacement,
+                    slots,
+                    selected: None,
+                    selected_after: None,
+                    cursor,
+                    item: None,
+                },
+            )
+        })
+        .unwrap_or(false)
+}
+
+/// The host has already checked the view and copied the exact clicked sample.
+pub fn catalogue_click(ctx: GhostClick<'_>) {
+    let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
+        return;
+    };
+    let Some((id, grid)) = session(ctx.context) else {
+        return;
+    };
+    let Some(slot) = ctx.slot else { return };
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return;
+    };
+    if id != ctx.inventory || !still_valid(api, &ctx.player, ctx.world, &grid) {
+        return;
+    }
+    if let Some(index) = MATRIX.iter().position(|&cell| cell == slot) {
+        if ctx.kind != GhostClickKind::QuickMove {
+            return;
+        }
+        let Some(clicked) = ctx.stack else { return };
+        clear(api, grid_api, ctx.world, &grid, Some((index, clicked)));
+    } else if (slot < LIST || ctx.player_slot.is_some())
+        && let Ok(net) = graph(api, ctx.world, grid.site)
+    {
+        crate::transfer_catalogue(api, &net, grid_api.kind, &ctx, grid.visible.get(slot));
+    }
+    refresh(ctx.world, id);
+}
+
+fn player_inventory(
+    grid_api: Api,
+    ctx: &Action<'_>,
+) -> Option<(player_transactions::InventorySnapshot, Vec<Option<Stack>>)> {
+    let snapshot = ctx
+        .player
+        .with_entity_context(|_, entity| grid_api.archive.snapshot(entity))
+        .flatten()?;
+    let slots: Vec<Option<Stack>> = snapshot
+        .slots
+        .iter()
+        .map(|raw| {
+            if raw.is_empty() {
+                Some(None)
+            } else {
+                Stack::parse(raw).map(Some)
+            }
+        })
+        .collect::<Option<_>>()?;
+    (slots.len() > OFFHAND).then_some((snapshot, slots))
+}
+
+fn images(slots: &[Option<Stack>]) -> Vec<Vec<u8>> {
+    slots
+        .iter()
+        .map(|slot| {
+            slot.as_ref()
+                .map(|item| item.raw.clone())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+fn slot_edits<'a>(after: &'a [Vec<u8>], before: &'a [Vec<u8>]) -> Vec<SlotEdit<'a>> {
+    after
+        .iter()
+        .zip(before)
+        .enumerate()
+        .filter(|(_, (after, before))| after != before)
+        .map(|(slot, (after, before))| SlotEdit {
+            slot: slot as u32,
+            expected: before,
+            replacement: after,
+        })
+        .collect()
+}
+
+/// ClearRecipeMessage and quickMoveStack leave refused quantities in the grid.
+/// Settle each native slot and the saved grid together, including partial merges.
+fn clear(
+    api: Runtime,
+    grid_api: Api,
+    world: World<'_>,
+    grid: &Grid,
+    selected: Option<(usize, &[u8])>,
+) -> bool {
+    let Ok(net) = graph(api, world, grid.site) else {
+        return false;
+    };
+    let Some((mut bytes, mut archive)) = read(grid_api, world) else {
+        return false;
+    };
+    let mut cells = archive.cells(grid.uuid);
+    let owner = uuid_key(grid.uuid);
+    let store = live(api, world);
+    let mut moved = 0;
+    for index in 0..cells.len() {
+        if selected.is_some_and(|(slot, expected)| {
+            slot != index || !same_stack(cells[index].as_deref(), Some(expected))
+        }) {
+            continue;
+        }
+        let Some(item) = cells[index].as_deref().and_then(Stack::parse) else {
+            continue;
+        };
+        moved += inventory::deposit(&store, &net, &item, item.count, |credit, part, before| {
+            let Some(target) = api.containers.at(world, credit.position, credit.face) else {
+                return false;
+            };
+            let remaining = before - u32::from(credit.count);
+            let mut next = cells.clone();
+            next[index] = if remaining == 0 {
+                None
+            } else {
+                let Some(rest) = item.with_count(remaining) else {
+                    return false;
+                };
+                Some(rest)
+            };
+            archive.grids.insert(owner.clone(), next.clone());
+            let Some(replacement) = archive.encode() else {
+                return false;
+            };
+            let edit = block_output::ArchiveEdit {
+                key: grid_api.key,
+                expected: bytes.as_deref(),
+                replacement: &replacement,
+            };
+            if !grid_api
+                .transfer
+                .insert(&target, credit.slot, credit.expected, part, edit)
+            {
+                return false;
+            }
+            cells = next;
+            bytes = Some(replacement);
+            true
+        });
+    }
+    if moved != 0 {
+        comparator::mark(world, net.root);
+    }
+    moved != 0
+}
+
+/// Inventory.add: merge into the selected slot, the offhand, then the main inventory,
+/// then fill the first free main slot. All or nothing, like craftShift's simulated insert.
+fn add_to_inventory(
+    api: Runtime,
+    slots: &mut [Option<Stack>],
+    selected: usize,
+    item: &Stack,
+) -> bool {
+    let max = max_stack(api, item);
+    let mut next = slots.to_vec();
+    let mut left = item.count;
+    for slot in [selected, OFFHAND].into_iter().chain(0..MAIN) {
+        if left == 0 {
+            break;
+        }
+        let Some(Some(existing)) = next.get(slot) else {
+            continue;
+        };
+        if !existing.same_item(item) || existing.count >= max {
+            continue;
+        }
+        let add = left.min(max - existing.count);
+        let Some(merged) = existing
+            .with_count(existing.count + add)
+            .and_then(|raw| Stack::parse(&raw))
+        else {
+            return false;
+        };
+        next[slot] = Some(merged);
+        left -= add;
+    }
+    for slot in next.iter_mut().take(MAIN) {
+        if left == 0 {
+            break;
+        }
+        if slot.is_some() {
+            continue;
+        }
+        let add = left.min(max);
+        let Some(placed) = item.with_count(add).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        *slot = Some(placed);
+        left -= add;
+    }
+    if left == 0 {
+        slots.clone_from_slice(&next);
+    }
+    left == 0
+}
+
+/// Each successful recipe already belongs to the player before its refills start.
+/// A crash can leave an empty cell, but cannot separate a chest debit from its grid credit.
+struct CraftState {
+    archive: Archive,
+    owner: String,
+    bytes: Option<Vec<u8>>,
+    matrix: [Option<Stack>; 9],
+}
+
+impl CraftState {
+    fn encode(&mut self) -> Option<Vec<u8>> {
+        self.archive
+            .grids
+            .insert(self.owner.clone(), to_cells(&self.matrix));
+        self.archive.encode()
+    }
+
+    /// SlotCraftingNetwork.onTake requests one item by id for each newly empty cell.
+    fn refill(
+        &mut self,
+        api: Runtime,
+        grid_api: Api,
+        world: World<'_>,
+        before: &[Option<Stack>; 9],
+        entries: &mut [inventory::Entry],
+    ) -> bool {
+        let mut changed = false;
+        for (index, previous) in before.iter().enumerate() {
+            let Some(previous) = previous else { continue };
+            if self.matrix[index].is_some() {
+                continue;
+            }
+            for entry in entries
+                .iter_mut()
+                .filter(|e| e.item.count != 0 && e.item.id == previous.id)
+            {
+                let Some(container) =
+                    api.containers
+                        .at(world, entry.endpoint.target, entry.endpoint.face)
+                else {
+                    continue;
+                };
+                let Some(one) = entry.item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+                    continue;
+                };
+                self.matrix[index] = Some(one);
+                let Some(replacement) = self.encode() else {
+                    self.matrix[index] = None;
+                    return changed;
+                };
+                let edit = block_output::ArchiveEdit {
+                    key: grid_api.key,
+                    expected: self.bytes.as_deref(),
+                    replacement: &replacement,
+                };
+                if grid_api
+                    .transfer
+                    .extract(&container, entry.slot, &entry.item.raw, 1, edit)
+                {
+                    self.bytes = Some(replacement);
+                    entry.item.count -= 1;
+                    if entry.item.count > 0 {
+                        let Some(raw) = entry.item.with_count(entry.item.count) else {
+                            return true;
+                        };
+                        entry.item.raw = raw;
+                    }
+                    changed = true;
+                    break;
+                }
+                self.matrix[index] = None;
+            }
+        }
+        changed
+    }
+}
+
+/// SlotCraftingNetwork.onTake for a click or ContainerNetwork.craftShift for a shift-click.
+fn craft(api: Runtime, grid_api: Api, ctx: &Action<'_>, grid: &Grid, shift: bool) -> bool {
+    let world = ctx.world;
+    let Ok(net) = graph(api, world, grid.site) else {
+        return false;
+    };
+    let Some((bytes, archive)) = read(grid_api, world) else {
+        return false;
+    };
+    let cells = archive.cells(grid.uuid);
+    if !cells
+        .iter()
+        .zip(&grid.shown)
+        .all(|(saved, shown)| same_stack(saved.as_deref(), shown.as_deref()))
+    {
+        return false;
+    }
+    let Some(matrix) = parse_cells(&cells) else {
+        return false;
+    };
+    let Some(first) = &grid.preview else {
+        return false;
+    };
+    let full = full_stack(world, grid, &archive);
+    let Some((mut snapshot, mut slots)) = player_inventory(grid_api, ctx) else {
+        return false;
+    };
+    let selected = usize::from(snapshot.selected);
+    let max = max_stack(api, first);
+    let limit = if shift && full { max } else { first.count };
+    let mut state = CraftState {
+        matrix,
+        archive,
+        bytes,
+        owner: uuid_key(grid.uuid),
+    };
+    let mut entries = inventory::list(&mut live(api, world), &net).unwrap_or_default();
+    let mut crafted = 0;
+    let mut refilled = false;
+    while crafted + first.count <= limit {
+        let Some((product, remainders)) = recipe(api, world, &state.matrix) else {
+            break;
+        };
+        if !product.same_item(first) || product.count != first.count {
+            break;
+        }
+        let mut next_slots = slots.clone();
+        let cursor = if shift {
+            if !add_to_inventory(api, &mut next_slots, selected, &product) {
+                break;
+            }
+            None
+        } else if snapshot.cursor.is_empty() {
+            Some(product.raw.clone())
+        } else {
+            let Some(held) = Stack::parse(&snapshot.cursor) else {
+                break;
+            };
+            if !held.same_item(&product) || held.count + product.count > max {
+                break;
+            }
+            let Some(merged) = held.with_count(held.count + product.count) else {
+                break;
+            };
+            Some(merged)
+        };
+        let before = state.matrix.clone();
+        if !consume(
+            api,
+            &mut state.matrix,
+            remainders,
+            &mut next_slots,
+            selected,
+        ) {
+            break;
+        }
+        let Some(replacement) = state.encode() else {
+            break;
+        };
+        let after = images(&next_slots);
+        let edits = slot_edits(&after, &snapshot.slots);
+        let cursor_edit = cursor.as_deref().map(|replacement| StackEdit {
+            expected: &snapshot.cursor,
+            replacement,
+        });
+        if !commit_archive(
+            grid_api,
+            ctx,
+            state.bytes.as_deref(),
+            &replacement,
+            &edits,
+            cursor_edit,
+        ) {
+            break;
+        }
+        state.bytes = Some(replacement);
+        snapshot.slots = after;
+        slots = next_slots;
+        crafted += product.count;
+        refilled |= state.refill(api, grid_api, world, &before, &mut entries);
+    }
+    if refilled {
+        comparator::mark(world, net.root);
+    }
+    crafted != 0
+}
+
+fn consume(
+    api: Runtime,
+    matrix: &mut [Option<Stack>; 9],
+    remainders: [Option<Stack>; 9],
+    slots: &mut [Option<Stack>],
+    selected: usize,
+) -> bool {
+    for (cell, remainder) in matrix.iter_mut().zip(remainders) {
+        if let Some(item) = cell.take()
+            && item.count > 1
+        {
+            let Some(rest) = item
+                .with_count(item.count - 1)
+                .and_then(|raw| Stack::parse(&raw))
+            else {
+                return false;
+            };
+            *cell = Some(rest);
+        }
+        if let Some(remainder) = remainder {
+            if cell.is_none() {
+                *cell = Some(remainder);
+            } else if !add_to_inventory(api, slots, selected, &remainder) {
+                return false;
+            }
+        }
+    }
+    true
+}
