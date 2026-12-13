@@ -535,7 +535,10 @@ def run(args):
         from port_crafting import scenario
         if destination.exists() or destination.suffix != ".txt":
             raise ValueError("scenario needs a new .txt file")
-        script, cases, skipped, matched = scenario(args, after, selected, CONDITIONS)
+        loader = Release(args.ingredient_tags) if args.ingredient_tags else None
+        if loader is not None:
+            report["ingredient_tags_sha256"] = loader.sha256
+        script, cases, skipped, matched = scenario(args, after, selected, CONDITIONS, loader=loader)
         files[destination] = script.encode()
         report[key] = cases
         report["skipped"] = skipped
@@ -591,6 +594,8 @@ def main(argv=None):
     parser.add_argument("--init", action="store_true", help="also create a new recipe-only Rust crate")
     parser.add_argument("--mod", action="append", default=[], help="extra package to load in the scenario")
     parser.add_argument("--ingredient", action="append", default=[], help="scenario tag example, e.g. minecraft:planks=minecraft:oak_planks")
+    parser.add_argument("--ingredient-tags", type=Path, metavar="JAR",
+                        help="exercise direct alternatives and loader tag members in --craft scenarios")
     parser.add_argument("--fluid", action="append", default=[], help="basin fluid tag example, e.g. c:milk=minecraft:milk")
     parser.add_argument("--item-alias", action="append", default=[], help="stonecutting or cooking test input only, old:id=new:id")
     args = parser.parse_args(argv)
@@ -609,8 +614,8 @@ def main(argv=None):
         parser.error("--init requires a full import with --write and no --against")
     if not scenario and (args.ingredient or args.mod or args.partial or args.filtered_pack):
         parser.error("scenario options require --craft, --stonecut, --cook, --basin, --grind or --fan")
-    if not args.craft and (args.polymorph or args.retry_failed):
-        parser.error("--polymorph and --retry-failed require --craft")
+    if not args.craft and (args.polymorph or args.retry_failed or args.ingredient_tags):
+        parser.error("--polymorph, --retry-failed and --ingredient-tags require --craft")
     if args.item_alias and not (args.stonecut or args.cook):
         parser.error("--item-alias requires --stonecut or --cook")
     if args.fluid and not args.basin:

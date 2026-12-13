@@ -177,6 +177,57 @@ class ImportTest(unittest.TestCase):
         self.assertIn("Found 3 matching item && clear crafter demo:widget 0", out.read_text())
         self.invoke(jar, "--port", self.crate, "--select", "*", "--craft", out, status=2)
 
+    def test_crafting_variants_share_repeated_slots_and_use_nested_loader_tags(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        loader = self.jar({
+            "data/c/tags/item/rods.json": {"values": ["#c:wood", "demo:brass"]},
+            "data/c/tags/item/wood.json": {"values": ["demo:oak", "demo:oak"]},
+        }, "loader.jar")
+        shaped = dict(SHAPED, type="sophisticatedcore:upgrade_next_tier", pattern=[" S", "SB"],
+                      key={"S": {"tag": "c:rods"}, "B": ["demo:x", {"item": "demo:y"}]})
+        jar = self.jar({RECIPE: shaped})
+        args = [jar, "--port", self.crate, "--select", "*", "--ingredient-tags", loader]
+        out = self.root / "craft.txt"
+        report = self.invoke(*args, "--craft", out)
+        self.assertEqual(report["ingredient_tags_sha256"], port_jar.Release(loader).sha256)
+        cases = report["crafts"]
+        self.assertEqual([case["inputs"] for case in cases], [
+            {"1": "demo:brass", "3": "demo:brass", "4": "demo:x"},
+            {"1": "demo:oak", "3": "demo:oak", "4": "demo:x"},
+            {"1": "demo:brass", "3": "demo:brass", "4": "demo:y"},
+        ])
+        self.assertEqual(cases[1]["variation"], {"ingredient": "#c:rods", "choice": "demo:oak"})
+        self.assertEqual(cases[1]["scope"], "base inputs and output only")
+        self.assertEqual(cases[1]["serializer"], shaped["type"])
+        self.assertEqual(out.read_text().count("Found 3 matching item && clear crafter demo:widget 0"), 3)
+        override = self.invoke(*args, "--ingredient", "c:rods=demo:oak", "--craft", self.root / "oak.txt")
+        self.assertEqual(override["crafts"][0]["inputs"], cases[1]["inputs"])
+
+    def test_crafting_variants_skip_uncertain_recipes_only_on_request_and_avoid_recoloring_itself(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        loader = self.jar({
+            "data/c/tags/item/colors.json": {"values": ["demo:black", "demo:white"]},
+            "data/c/tags/item/uncertain.json": {"values": [{"id": "demo:a", "required": False}]},
+            "data/c/tags/item/broken.json": b"{",
+        }, "loader.jar")
+        color = dict(type="refinedstorage:recoloring", color="black", ingredient="#c:colors", result="demo:black")
+        jar = self.jar({
+            RECIPE: color,
+            "data/demo/recipe/bad.json": dict(SHAPED, key={"S": "#c:broken"}),
+            "data/demo/recipe/optional.json": dict(SHAPED, key={"S": "#c:uncertain"}),
+            "data/demo/recipe/conditional.json": dict(SHAPED, **{"neoforge:conditions": []}),
+            "data/demo/recipe/custom.json": dict(SHAPED, key={"S": ["demo:item", {"type": "demo:predicate"}]}),
+            "data/demo/recipe/same.json": dict(color, ingredient="demo:black"),
+        })
+        out = self.root / "craft.txt"
+        args = [jar, "--port", self.crate, "--select", "*", "--ingredient-tags", loader, "--craft", out]
+        self.invoke(*args, status=2)
+        self.assertFalse(out.exists())
+        report = self.invoke(*args, "--partial")
+        self.assertEqual([c["inputs"] for c in report["crafts"]], [{"0": "demo:white", "1": "minecraft:black_dye"}])
+        self.assertEqual(len(report["skipped"]), 5)
+        self.assertIn("loader conditions", [s["reason"] for s in report["skipped"]])
+
     def test_stonecutting_preserves_legacy_counts_and_groups_shared_inputs(self):
         old = {"type": "minecraft:stonecutting", "ingredient": {"item": "minecraft:granite"},
                "result": "demo:slab", "count": 2}
