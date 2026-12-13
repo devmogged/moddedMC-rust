@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""Compare Java releases and import reviewed data into a drop-in Rust port."""
+
+import argparse
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+import zipfile
+from collections import Counter
+from pathlib import Path
+
+# Read entries in memory, never run loader code or extract a ZIP tree.
+MAX_ENTRIES = 100_000
+MAX_MEMBER = 32 << 20
+MAX_TOTAL = 512 << 20
+LEGACY = {"recipes": "recipe", "loot_tables": "loot_table", "advancements": "advancement"}
+TAG_LEGACY = {"blocks": "block", "items": "item", "entity_types": "entity_type",
+              "fluids": "fluid", "game_events": "game_event"}
+VANILLA_RECIPES = {
+    "minecraft:" + kind for kind in (
+        "crafting_shaped", "crafting_shapeless", "blasting", "campfire_cooking",
+        "smelting", "smoking", "stonecutting", "smithing_transform", "smithing_trim"
+    )
+}
+CONDITIONS = {"conditions", "neoforge:conditions", "forge:conditions", "fabric:load_conditions"}
+RESERVED = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?")
+
+
+def identifier(part):
+    return (re.fullmatch(r"[a-z0-9_.-]+", part) and not part.endswith(".")
+            and not RESERVED.fullmatch(part))
+
+
+def canonical(name):
+    """Use one key for a resource across singular/plural folder migrations."""
+    parts = name.split("/")
+    if len(parts) < 3 or not all(map(identifier, parts)) or parts[-1] == ".json":
+        raise ValueError(f"invalid data path {name!r}")
+    parts[1] = LEGACY.get(parts[1], parts[1])
+    if parts[1] == "tags" and len(parts) >= 4:
+        parts[2] = TAG_LEGACY.get(parts[2], parts[2])
+    return "/".join(parts)
+
+
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate key {key!r}")
+        result[key] = value
+    return result
+
+
+def decode(raw, path):
+    try:
+        value = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+        # Keep booleans distinct from integers and reject NaN/Infinity.
+        normalized = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return value, hashlib.sha256(normalized.encode()).hexdigest()
+    except (ValueError, RecursionError) as error:
+        raise ValueError(f"{path}: {error}") from error
+
+
+# Minecraft 1.21.9 split chain into iron and copper. Translate only actual
+# item fields, never a tag, recipe id, text component or loader condition.
+ITEM_RENAMES = {"minecraft:chain": "minecraft:iron_chain"}
+
+
+def target_recipe(value):
+    def convert(ingredient):
+        if isinstance(ingredient, str):
+            return ITEM_RENAMES.get(ingredient, ingredient)
+        if isinstance(ingredient, list):
+            return [convert(v) for v in ingredient]
+        if isinstance(ingredient, dict) and ingredient.keys() == {"item"}:
+            return {"item": convert(ingredient["item"])}
+        return ingredient
+
+    if not isinstance(value, dict):
+        return value
+    kind = value.get("type")
+    if kind == "minecraft:crafting_shaped" and isinstance(value.get("key"), dict):
+        return dict(value, key={k: convert(v) for k, v in value["key"].items()})
+    if kind == "minecraft:crafting_shapeless" and "ingredients" in value:
+        return dict(value, ingredients=convert(value["ingredients"]))
+    return value
+
+
+def category(name):
+    if name.startswith("data/") and name.endswith(".json"):
+        return "data"
+    if name.endswith(".class"):
+        return "class"
+    if name.endswith(".jar"):
+        return "nested"
+    if name.endswith(".json") and "mixin" in name.lower():
+        return "mixin"
+    if name.startswith("assets/"):
+        return "assets"
+    return "other"
+
+
+class Release:
+    def __init__(self, path):
+        self.data = {}
+        self.issues = {}
+        self.converted = {}
+        self.hashes = {}
+        with open(path, "rb") as source:
+            self.sha256 = hashlib.file_digest(source, "sha256").hexdigest()
+        with zipfile.ZipFile(path) as jar:
+            entries = jar.infolist()
+            if len(entries) > MAX_ENTRIES or sum(e.file_size for e in entries) > MAX_TOTAL:
+                raise ValueError(f"{path}: archive exceeds import limits")
+            seen = set()
+            for entry in entries:
+                if entry.is_dir():
+                    continue
+                name = entry.orig_filename
+                if len(name) > 1024 or entry.file_size > MAX_MEMBER or "\0" in name or "\\" in name:
+                    raise ValueError(f"invalid or oversized member {name!r}")
+                if name in seen:
+                    raise ValueError(f"{path}: duplicate ZIP entry {name!r}")
+                seen.add(name)
+                kind = category(name)
+                raw = jar.read(entry)
+                digest = hashlib.sha256(raw).hexdigest()
+                if kind == "data":
+                    name = canonical(name[5:])
+                    try:
+                        value, digest = decode(raw, name)
+                    except ValueError as error:
+                        # A broken worldgen file must not hide unrelated recipes.
+                        self.issues[name] = str(error)
+                        value = None
+                    previous = self.hashes.get((kind, name))
+                    if previous and previous != digest:
+                        self.issues[name] = "conflicting plural and singular resources"
+                        digest = hashlib.sha256((previous + digest).encode()).hexdigest()
+                    if name.split("/")[1] == "recipe":
+                        target = target_recipe(value)
+                        if target != value:
+                            raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
+                            value, self.converted[name] = decode(raw, name)
+                    self.data[name] = (value, raw)
+                self.hashes[kind, name] = digest
+
+    def changes(self, before):
+        previous = before.hashes if before else {}
+        for key in sorted(self.hashes.keys() | previous.keys()):
+            if self.hashes.get(key) != previous.get(key):
+                change = "removed" if key not in self.hashes else "changed" if key in previous else "added"
+                yield {"kind": key[0], "path": key[1], "change": change}
+
+
+def reason(name, value, recipe_types):
+    kind = name.split("/")[1]
+    if kind not in {"recipe", "tags", "loot_table"}:
+        return f"review {kind}"
+    if not isinstance(value, dict):
+        return "expected a JSON object"
+    if value.keys() & CONDITIONS:
+        return "loader conditions"
+    if kind == "recipe":
+        recipe = value.get("type")
+        if not isinstance(recipe, str) or recipe not in VANILLA_RECIPES | recipe_types:
+            return f"review recipe type {recipe!r}"
+    elif kind == "tags":
+        if len(name.split("/")) < 4 or not isinstance(value.get("values"), list):
+            return "invalid tag"
+        if value.keys() - {"values", "replace"}:
+            return "extended tag"
+    elif kind == "loot_table":
+        if not isinstance(value.get("pools"), list):
+            return "review loot table"
+    return None
+
+
+def local_data(port):
+    root = port / "resources/data"
+    files = {}
+    for path in root.rglob("*.json"):
+        name = canonical(path.relative_to(root).as_posix())
+        if name in files:
+            raise ValueError(f"{port}: duplicate data alias {name}")
+        files[name] = path
+    return files
+
+
+def safe_path(path):
+    # Do not follow a link into another port or a directory outside the checkout.
+    if path.resolve() != path.absolute() or any(p.is_symlink() for p in (path, *path.parents)):
+        raise ValueError(f"linked or indirect output path {path}")
+    if path.exists() and not path.is_file():
+        raise ValueError(f"not a regular file {path}")
+    return path
+
+
+def plan(release, before, port, selected, recipe_types):
+    local = local_data(port) if port else {}
+    for name in selected:
+        original = release.hashes.get(("data", name))
+        new = release.converted.get(name, original)
+        old = before.converted.get(name, before.hashes.get(("data", name))) if before else None
+        current = None
+        if name in local:
+            current = decode(safe_path(local[name]).read_bytes(), name)[1]
+        if name in release.issues:
+            state = release.issues[name]
+        elif not new:
+            state = "retired" if current else "absent"
+        elif current == new:
+            state = "match"
+        elif current and current == original and name in release.converted:
+            state = "update"
+        elif current and current != old:
+            state = "local edit"
+        elif old and not current:
+            state = "local omission"
+        else:
+            state = reason(name, release.data[name][0], recipe_types) or ("update" if current else "add")
+        yield {"path": name, "status": state}, local.get(name)
+
+
+def write_files(files):
+    for path in files:
+        safe_path(path)
+    for path, raw in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+        temp = Path(tmp.name)
+        try:
+            with tmp:
+                tmp.write(raw)
+            os.replace(temp, path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def scaffold(port):
+    crate = port.name
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", crate) or not identifier(crate):
+        raise ValueError(f"invalid crate name {crate!r}")
+    if port.exists():
+        raise ValueError(f"port already exists: {port}")
+    manifest = f'''[package]
+name = "{crate}"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+moddedmc-api.workspace = true
+'''
+    source = b'''use moddedmc_api::{InterfaceUnavailable, Mod, RegistrationError, Registry};
+
+struct Port;
+
+impl Mod for Port {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        Ok(())
+    }
+
+    fn register(&self, _registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        Ok(())
+    }
+}
+
+moddedmc_api::export_mod!(Port);
+'''
+    return {port / "Cargo.toml": manifest.encode(), port / "src/lib.rs": source}
+
+
+def summary(report):
+    def counts(values):
+        return ", ".join(f"{n} {key}" for key, n in sorted(Counter(values).items())) or "none"
+
+    print("Source SHA-256:", report["sha256"])
+    print("Changed entries:" if report["against"] else "Release entries:",
+          counts(entry["kind"] for entry in report["changes"]))
+    print("Selected data:", counts(row["status"] for row in report["data"]))
+    if report["converted"]:
+        print("26.3 ingredient renames:", len(report["converted"]))
+    for category in ("class", "mixin", "nested"):
+        entries = [entry["path"] for entry in report["changes"] if entry["kind"] == category]
+        if entries:
+            print(f"Review {category}:", ", ".join(entries[:5]), "..." if len(entries) > 5 else "")
+    for row in [r for r in report["data"] if r["status"] not in ("match", "add", "update")][:10]:
+        print(f"{row['status']}: {row['path']}")
+    if "crafts" in report:
+        print("Crafting checks:", len(report["crafts"]), "skipped:", len(report["skipped"]))
+        for case in report["skipped"][:5]:
+            print(f"{case['path']}: {case['reason']}")
+    print("Use --json for the full list. Data matches do not verify Java behavior.")
+
+
+def run(args):
+    after = Release(args.jar)
+    before = Release(args.against) if args.against else None
+    changes = list(after.changes(before))
+    data = [entry["path"] for entry in changes if entry["kind"] == "data"]
+    selected = set()
+    for pattern in args.select or ["*"]:
+        found = fnmatch.filter(data, pattern)
+        if args.select and not found:
+            raise ValueError(f"no release data matched {pattern!r}")
+        selected.update(found)
+    selected = sorted(selected)
+    report = {"sha256": after.sha256, "against": before.sha256 if before else None,
+              "changes": changes, "data": []}
+    report["converted"] = sorted(set(selected) & after.converted.keys())
+    files = {}
+    if args.init:
+        files.update(scaffold(args.port))
+    elif args.port and not (args.port / "Cargo.toml").is_file():
+        raise ValueError("expected a port with Cargo.toml (use --init for a new port)")
+    blocked = False
+    for row, local in plan(after, before, args.port, selected, set(args.recipe_type)):
+        report["data"].append(row)
+        name = row["path"]
+        if row["status"] in ("add", "update"):
+            if args.write:
+                files[local or args.port / "resources/data" / name] = after.data[name][1]
+        elif row["status"] not in ("match", "absent"):
+            blocked = True
+    if args.craft:
+        from port_crafting import scenario
+        if args.craft.exists() or args.craft.suffix != ".txt":
+            raise ValueError("--craft needs a new .txt file")
+        script, cases, skipped = scenario(args, after, selected, CONDITIONS)
+        files[args.craft] = script.encode()
+        report["crafts"] = cases
+        report["skipped"] = skipped
+    if args.json:
+        print(json.dumps(report, sort_keys=True, indent=2))
+    else:
+        summary(report)
+    if args.check:
+        return int(any(row["status"] not in ("match", "absent") for row in report["data"]))
+    if args.write and blocked:
+        print("Resolve or narrow the selection first. No files written.", file=sys.stderr)
+        return 1
+    write_files(files)
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jar", type=Path, help="original release JAR")
+    parser.add_argument("--against", type=Path, help="previous JAR, limit work to its delta")
+    parser.add_argument("--port", type=Path, help="Rust crate, e.g. mods/easy-villagers")
+    parser.add_argument("--select", action="append", help="glob below data/ using singular names (repeatable)")
+    parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
+    parser.add_argument("--json", action="store_true", help="print every entry instead of a summary")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--check", action="store_true", help="require selected data to match the port")
+    action.add_argument("--write", action="store_true", help="apply all selected additions and clean updates")
+    action.add_argument("--craft", type=Path, help="generate a server scenario from selected crafting recipes")
+    parser.add_argument("--filtered-pack", type=Path, help="test only recipes retained in a host-filtered pack")
+    parser.add_argument("--partial", action="store_true", help="report and skip unsupported crafting checks")
+    parser.add_argument("--init", action="store_true", help="also create a new recipe-only Rust crate")
+    parser.add_argument("--mod", action="append", default=[], help="extra package to load in the scenario")
+    parser.add_argument("--ingredient", action="append", default=[], help="scenario tag example, e.g. minecraft:planks=minecraft:oak_planks")
+    args = parser.parse_args(argv)
+    if (args.write or args.check or args.craft) and not args.port:
+        parser.error("--write, --check and --craft require --port")
+    if (args.write or args.craft) and not args.select:
+        parser.error("choose data with --select before writing")
+    if args.init and (not args.write or args.against):
+        parser.error("--init requires a full import with --write and no --against")
+    if (args.ingredient or args.mod or args.partial or args.filtered_pack) and not args.craft:
+        parser.error("--ingredient, --mod, --filtered-pack and --partial require --craft")
+    try:
+        return run(args)
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
+        print(f"port-jar: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
