@@ -289,7 +289,9 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
+| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1 | `register` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
+| [moddedmc:stored_item_placement](#stored-item-placement-moddedmcstored_item_placement-v1) | v1 | `place`, `insert` |
 | [moddedmc:structure_cells](#structure-cells-moddedmcstructure_cells-v1) | v1 | `capture`, `transform_state` |
 | [moddedmc:structure_mobs](#structure-mobs-moddedmcstructure_mobs-v1) | v1 | `on_load`, `add_spawn` |
 | `moddedmc:stuck_movement` | v1 | `apply` |
@@ -820,6 +822,25 @@ true after a successful exchange; the callback must not insert output separately
 | Call | Contract |
 | --- | --- |
 | `destination(dimension, out)`, `personal_respawn(player, position, dimension_sink)` | Query an exact active dimension by resource key. The snapshot contains the stored shared spawn block, build-height bounds and native border bounds (east, south and upper build height exclusive). Personal respawn reads the stored bed, anchor or forced spawn block and its active dimension. Both are read-only. They do not load chunks, search for a safe arrival position or consume anchor charges. Missing, ambiguous or shutting-down dimensions return false. SDK: `entities::require_dimension_destinations`. |
+
+### Stack interactions (`moddedmc:stack_interactions` v1)
+
+Use `stack_interactions::require()` and register an `Interaction` by
+item ID. The v1 table holds its size at byte 0 and `register` at byte 8
+(16 bytes total). Registration is staged with the rest of the mod.
+
+On a normal click, the host tries the cursor item first and then the
+clicked item. The callback receives the registered stack first, the
+other stack second, and flags for cursor origin and secondary click.
+Empty bytes represent an empty stack. Return `None` to decline or a
+pair of replacement stacks in the same order. Both must be complete
+saved stacks and fit their destinations. The menu retains its normal
+slot permissions. Result slots cannot be overridden.
+
+Click callbacks must be pure. A nonzero event in the replacement pair
+requests a feedback callback with the world, player and event after
+commit. A rejected trial inventory emits nothing. The menu is locked
+during feedback, so do not access player inventories from the callback.
 
 ### Stack data capacity (`moddedmc:stack_data_capacity` v1)
 
@@ -2046,6 +2067,28 @@ rules.
 namespace. An empty ID exempts operations with an empty right slot. The
 rule checks the right stack before an input is consumed and preserves the
 native experience and inventory transaction.
+
+### Stored item placement (`moddedmc:stored_item_placement` v1)
+
+Call `hotbar_placement::require_stored()` and use `place` during an
+item-on-block callback. The table contains size at byte 0, `place` at
+byte 8 and `insert` at byte 16 (24 bytes total). The placement descriptor holds the single source item and
+expected hand as saved stacks at bytes 0 and 16, a position pointer and
+count at 32 and 40, and a hand image pointer and count at 48 and 56.
+
+Supply up to 256 clicked positions within eight blocks per axis of the
+original click, in attempt order. The original face and hit are retained.
+Each successful placement commits its native cell changes and the next
+hand image in one journal. A blocked target skips to the next position
+without consuming a hand image. The host stops on a changed hand or when
+all images have been used and returns the number of placements committed.
+For Creative, supply the unchanged hand for each permitted placement.
+
+`insert` targets the native inventory at the original clicked position.
+Each 56-byte entry carries the slot at byte 0, expected destination at 8,
+offered stack at 24 and replacement hand at 40. The host checks access and
+commits each complete offer with its hand replacement. It returns the
+number committed before any stale image, unsupported slot or failed write.
 
 ### Hotbar placement (`moddedmc:hotbar_placement`)
 

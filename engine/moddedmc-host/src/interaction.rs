@@ -1,5 +1,7 @@
 //! `moddedmc:interaction`: item uses on blocks.
 
+pub mod stored_placement;
+
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -170,6 +172,7 @@ pub struct PreActions {
     block_attack_start: Option<abi::BlockAttackStartFn>,
     pre_use_ray: Option<abi::PreUseRayFn>,
     pub(crate) native_item_uses: Vec<(u16, abi::NativeItemUseFn)>,
+    pub(crate) stack_interactions: Vec<crate::stack_interactions::Rule>,
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
     entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
@@ -884,6 +887,7 @@ fn register_mined_loot(actions: &PreActions) {
 
 pub fn register_pre_actions(actions: &PreActions) {
     crate::native_item_use::commit(&actions.native_item_uses);
+    crate::stack_interactions::commit(&actions.stack_interactions);
     register_recipe_actions(actions);
     register_mined_loot(actions);
     if let Some(callback) = actions.explosion_resistance
@@ -2571,6 +2575,20 @@ struct ItemPlacementClick {
     cursor_pos: Vector3<f32>,
 }
 
+impl ItemPlacementClick {
+    fn hit(self, hand: Hand, position: BlockPos) -> SUseItemOn {
+        SUseItemOn {
+            hand: VarInt(i32::from(hand == Hand::Left)),
+            position,
+            face: VarInt(i32::from(self.face.to_index())),
+            cursor_pos: self.cursor_pos,
+            inside_block: false,
+            is_against_world_border: false,
+            sequence: VarInt(0),
+        }
+    }
+}
+
 impl ItemHands {
     pub const fn held_slot(self) -> usize {
         self.held.slot
@@ -3425,15 +3443,7 @@ unsafe extern "C" fn place_hotbar_item(
     let Some(player) = world.get_player_by_id(player.entity_id()) else {
         return false;
     };
-    let hit = SUseItemOn {
-        hand: VarInt(i32::from(hands.held.hand == Hand::Left)),
-        position: click.position,
-        face: VarInt(i32::from(click.face.to_index())),
-        cursor_pos: click.cursor_pos,
-        inside_block: false,
-        is_against_world_border: false,
-        sequence: VarInt(0),
-    };
+    let hit = click.hit(hands.held.hand, click.position);
     let placed = crate::player_transactions::place_hotbar_from_click(
         &player, hands, hand_slot, &hit, click.face, placement,
     );

@@ -87,6 +87,7 @@ mod saved_data;
 mod scoreboard;
 mod services;
 mod spawner_ticks;
+mod stack_interactions;
 mod stacks;
 mod stats;
 mod structure_cells;
