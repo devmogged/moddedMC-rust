@@ -219,6 +219,7 @@ jobs:
       - run: node --test .github/scripts/*.test.mjs scripts/*.test.mjs
       - run: python3 scripts/abi-index.py --check
       - run: python3 scripts/test_site_perf.py
+      - run: python3 scripts/test_site_contributors.py
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

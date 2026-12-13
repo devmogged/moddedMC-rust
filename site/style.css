@@ -267,3 +267,16 @@ footer p { flex-basis: 100%; font-weight: normal; max-width: 90ch; }
   .rows .sub { grid-column: 1/-2; }
   #areas .sub { grid-column: 1/-1; }
 }
+
+/* Contribution history remains usable on narrow screens. */
+.contributor-table { overflow-x: auto; margin-block: 1rem; max-width: 100%; }
+.contributor-table table { width: 100%; min-width: 43rem; font-variant-numeric: tabular-nums; }
+.contribution-add { color: var(--mint); }
+.contribution-delete { color: var(--peach); }
+#contributor-weeks { margin-block: 1rem; }
+.contribution-week { display: grid; grid-template-columns: 6.8rem minmax(4rem,1fr) minmax(9rem,auto); gap: .75rem; align-items: center; padding: .4rem 0; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.contribution-bar { height: 7px; margin-block: 3px; border-radius: 2px; background: currentColor; }
+@media (max-width: 480px) {
+  .contribution-week { grid-template-columns: 6.2rem minmax(0,1fr); gap: .3rem .5rem; }
+  .contribution-week > span:last-child { grid-column: 2; }
+}
