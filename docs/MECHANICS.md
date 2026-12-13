@@ -248,6 +248,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Network Crafting Table and Crafting Remote with a private 3×3 grid, single or full-stack crafting, refill and clear
 - [x] Exchange hopper input, output and comparator updates
 - [x] Processing cable input and output samples, machine filter import, queue controls and furnace restart recovery
+- [x] [Shaped Crafter feeding across crashes](../tests/scenarios/storagenetwork-crafter-feeder-crash.txt) with disabled slots and native redstone crafting
+- [x] [Cable removal](../tests/scenarios/storagenetwork-cable-contents.txt) returns installed upgrades and items in transit
 - [ ] Match the processing screen's scroll actions and preserve gaps between sample slots.
 - [ ] Match the release's menu layout and per-remote mode. Closing a remote currently returns ingredients to the player.
 - [ ] Cross-dimension Receiver and Cradle adapters
