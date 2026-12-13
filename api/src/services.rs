@@ -49,6 +49,7 @@ pub mod farmersdelight_pot_unpack;
 pub mod fluid_handlers;
 pub mod item_energy;
 pub mod item_fluid;
+pub mod item_storage;
 pub mod lootr_team;
 pub mod ship_operator;
 pub mod siege_operator;
@@ -57,14 +58,21 @@ pub mod stationary_energy;
 
 fn item_provider_name(id: &str, service: &str) -> Option<String> {
     let (owner, path) = id.split_once(':')?;
+    if path.is_empty()
+        || !path.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.' | b'/')
+        })
+    {
+        return None;
+    }
+    item_service_name(owner, service)
+}
+
+fn item_service_name(owner: &str, service: &str) -> Option<String> {
     if owner.is_empty()
-        || path.is_empty()
         || owner == "minecraft"
         || !owner.bytes().all(|b| {
             b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.')
-        })
-        || !path.bytes().all(|b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.' | b'/')
         })
     {
         return None;

@@ -7508,6 +7508,22 @@ block state, a transfer direction and an amount. The host returns the plan
 through the sink so the consumer can settle it with the matching carried
 energy participant.
 
+### Portable item storage v1
+
+An item owner may publish `<item namespace>:item_storage` v1 through `services::item_storage::publish`.
+Consumers resolve it with `for_item` after registration. The process-lifetime C table starts
+with its byte size. `inspect(stack, sink)` returns capacity in items, or zero for unsupported
+carriers. Each visit supplies a positive quantity as the key and a one-item stack as the
+value. Empty storage has a positive capacity and no records. The SDK accepts up to 4,096
+records and twice `MAX_STACK_BYTES` of sample data per carrier.
+
+`plan(stack, sample, amount, insert, sink)` returns the quantity accepted and emits a full
+replacement carrier at key zero on success. Both calls are synchronous and pure. Preserve
+the order of unrelated records. The SDK checks capacity, the requested delta and unrelated
+items using the consumer's component-aware sample key. The consumer checks carrier ID and
+count and commits the exact preimage with the other participant. Storage backed by an
+external archive must use a transaction that also covers that archive.
+
 ### Item energy v1
 
 Optional item fluid providers publish `<item namespace>:item_fluid` v1 with `services::item_fluid::Table`. Read-only inspection enumerates ordered tanks, including empty tanks, and returns canonical fluid IDs, canonical component patch bytes, amounts and capacities in millibuckets. The pure plan operation emits one complete replacement stack at key zero and returns the amount moved. The SDK checks the exact resource balance and rejects proposals that change another fluid. The caller compares and settles the held item with the counterparty.
