@@ -2226,7 +2226,8 @@ fn restore_archive_saved(
         return None;
     }
     let carrier = snapshot_carrier(kind)?;
-    let (mob, mut record) = prepare_mob_restore(world, kind, carrier, bytes, at, Some(yaw))?;
+    let (mob, mut record) =
+        prepare_mob_restore(world, kind, carrier, bytes, at, RestoreMode::Archive(yaw))?;
     mob.get_living_entity()?;
     record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
     let plan = DropPlan {
@@ -2259,8 +2260,15 @@ fn prepare_saved_mob(
     } else {
         types().get(kind)?.carrier
     };
-    let (mob, _) = prepare_mob_restore(world, kind, carrier, bytes, at, None)?;
+    let (mob, _) = prepare_mob_restore(world, kind, carrier, bytes, at, RestoreMode::Saved)?;
     Some(mob)
+}
+
+#[derive(Clone, Copy)]
+enum RestoreMode {
+    Saved,
+    Archive(f32),
+    Container { creative: bool },
 }
 
 fn prepare_mob_restore(
@@ -2269,22 +2277,41 @@ fn prepare_mob_restore(
     carrier: &'static EntityType,
     bytes: &[u8],
     at: [f64; 3],
-    yaw: Option<f32>,
+    mode: RestoreMode,
 ) -> Option<(Arc<dyn EntityBase>, NbtCompound)> {
     let [x, y, z] = at;
     let cell = BlockPos::new(x.floor() as i32, y.floor() as i32, z.floor() as i32);
     if !world.is_loaded(&cell) {
         return None;
     }
-    let mut reader = Cursor::new(bytes);
-    let mut saved = Nbt::read(&mut NbtReadHelperJava::new(&mut reader))
-        .ok()?
-        .root_tag;
+    let fresh_container = bytes.is_empty()
+        && matches!(mode, RestoreMode::Container { .. })
+        && kind.starts_with("minecraft:");
+    let mut saved = if fresh_container {
+        let mut fresh = NbtCompound::new();
+        fresh.put_string("id", kind.to_owned());
+        fresh.put_uuid("UUID", Uuid::new_v4());
+        fresh
+    } else {
+        let mut reader = Cursor::new(bytes);
+        let mut record = Nbt::read(&mut NbtReadHelperJava::new(&mut reader))
+            .ok()?
+            .root_tag;
+        if reader.position() != bytes.len() as u64
+            || matches!(mode, RestoreMode::Container { .. }) && record.get_uuid("UUID")?.is_nil()
+        {
+            return None;
+        }
+        if matches!(mode, RestoreMode::Container { creative: true }) {
+            record.put_uuid("UUID", Uuid::new_v4());
+        }
+        record
+    };
     let uuid = saved.get_uuid("UUID")?;
-    if reader.position() != bytes.len() as u64
-        || vanilla(saved.get_string("id")?) != Some(carrier)
+    if vanilla(saved.get_string("id")?) != Some(carrier)
         || crate::saved_data::drop_pending(world, uuid)
-        || (yaw.is_some() || kind == "minecraft:villager") && saved.get("Passengers").is_some()
+        || (!matches!(mode, RestoreMode::Saved) || kind == "minecraft:villager")
+            && saved.get("Passengers").is_some()
     {
         return None;
     }
@@ -2310,15 +2337,20 @@ fn prepare_mob_restore(
     saved.put("Motion", NbtTag::List(vec![NbtTag::Double(0.0); 3]));
     saved.put_bool("OnGround", false);
     saved.put_double("fall_distance", 0.0);
-    if let Some(yaw) = yaw {
+    if let RestoreMode::Archive(yaw) = mode {
         saved.put(
             "Rotation",
             NbtTag::List(vec![NbtTag::Float(yaw), NbtTag::Float(0.0)]),
         );
     }
     let mob = load_entity(carrier, Vector3::new(x, y, z), &saved, world);
+    if fresh_container {
+        // Some mobs apply size-dependent attributes after reading living health.
+        let living = mob.get_living_entity()?;
+        living.set_health(living.get_max_health());
+    }
     let base = mob.get_entity();
-    let kind_matches = if yaw.is_some() && kind.starts_with("minecraft:") {
+    let kind_matches = if !matches!(mode, RestoreMode::Saved) && kind.starts_with("minecraft:") {
         base.get_custom_data(NAMESPACE, TYPE_KEY).is_none()
     } else {
         storage_kind(mob.as_ref()) == Some(kind)
@@ -2331,6 +2363,27 @@ fn prepare_mob_restore(
         return None;
     }
     Some((mob, saved))
+}
+
+pub fn restore_from_container(
+    player: &pumpkin_core::entity::player::Player,
+    hands: crate::interaction::ItemHands,
+    edit: crate::player_transactions::Edit,
+    kind: &str,
+    saved: &[u8],
+    at: [f64; 3],
+) -> bool {
+    let (Ok(_lock), Some(carrier)) = (TRANSFER.try_lock(), snapshot_carrier(kind)) else {
+        return false;
+    };
+    let world = player.world();
+    let mode = RestoreMode::Container {
+        creative: player.is_creative(),
+    };
+    let Some((mob, _)) = prepare_mob_restore(&world, kind, carrier, saved, at, mode) else {
+        return false;
+    };
+    crate::player_transactions::publish_mob_with_hand_edit(&world, player, hands, edit, &*mob)
 }
 
 pub fn restore_from_hand(

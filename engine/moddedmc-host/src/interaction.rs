@@ -3030,6 +3030,23 @@ unsafe extern "C" fn compare_hand_entity(
     )
 }
 
+pub static MOB_CONTAINERS: abi::MobContainersV1 = abi::MobContainersV1 {
+    size: size_of::<abi::MobContainersV1>(),
+    capture: fill_mob_container,
+    release: empty_mob_container,
+};
+
+unsafe extern "C" fn fill_mob_container(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    ctx: *mut std::ffi::c_void,
+    encode: abi::CaptureMobFn,
+) -> bool {
+    // SAFETY: the player, mob and encoder are borrowed for this callback.
+    unsafe { capture_in_hand(raw, stack, target, ctx, encode, true) }
+}
+
 unsafe extern "C" fn capture_mob(
     raw: abi::EntityRef,
     stack: abi::StackRef,
@@ -3037,6 +3054,19 @@ unsafe extern "C" fn capture_mob(
     ctx: *mut std::ffi::c_void,
     encode: abi::CaptureMobFn,
 ) -> bool {
+    // SAFETY: the player, mob and encoder are borrowed for this callback.
+    unsafe { capture_in_hand(raw, stack, target, ctx, encode, false) }
+}
+
+unsafe fn capture_in_hand(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    target: abi::EntityRef,
+    ctx: *mut std::ffi::c_void,
+    encode: abi::CaptureMobFn,
+    consume: bool,
+) -> bool {
+    use crate::player_transactions::CaptureDestination;
     // SAFETY: the handles and encoder context are borrowed for this call.
     let (Some(player), Some(target)) = (unsafe {
         (
@@ -3048,13 +3078,22 @@ unsafe extern "C" fn capture_mob(
     };
     let world = player.world();
     let Some(hand) = matching_entity_hand(player, &world, stack, target)
-        .filter(|hand| hand.hand == Hand::Right && target.get_mob().is_some())
+        .filter(|hand| (consume || hand.hand == Hand::Right) && target.get_mob().is_some())
     else {
         return false;
     };
-    crate::player_transactions::capture_callback_mob(&world, player, target, Some(hand), |record| {
-        encoded_capture(ctx, encode, record)
-    })
+    let destination = if consume {
+        CaptureDestination::Container(hand)
+    } else {
+        CaptureDestination::Inventory(Some(hand))
+    };
+    crate::player_transactions::capture_callback_mob(
+        &world,
+        player,
+        target,
+        destination,
+        |record| encoded_capture(ctx, encode, record),
+    )
 }
 
 unsafe extern "C" fn capture_target_mob(
@@ -3084,7 +3123,7 @@ unsafe extern "C" fn capture_target_mob(
         &player.world(),
         player,
         target,
-        None,
+        crate::player_transactions::CaptureDestination::Inventory(None),
         |record| encoded_capture(ctx, encode, record),
     )
 }
@@ -3104,6 +3143,67 @@ fn encoded_capture(
         item.ok().flatten()
     } else {
         None
+    }
+}
+
+unsafe extern "C" fn empty_mob_container(
+    raw: abi::EntityRef,
+    stack: abi::StackRef,
+    kind: Str,
+    saved: Str,
+    at: abi::Vec3,
+    empty: Str,
+) -> i32 {
+    if kind.len == 0
+        || kind.len > 256
+        || kind.ptr.is_null()
+        || saved.len > abi::MAX_STACK_BYTES
+        || (saved.len != 0 && saved.ptr.is_null())
+        || !at.0.into_iter().all(f64::is_finite)
+    {
+        return -1;
+    }
+    // SAFETY: the player is borrowed until the block use returns.
+    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
+    else {
+        return -1;
+    };
+    let Some(hands) = transaction_item_hands(player) else {
+        return -1;
+    };
+    let Some(slot) = hands.active_slot(stack) else {
+        return -1;
+    };
+    let Some(empty) = crate::stacks::read_stack(empty).filter(|item| item.item_count == 1) else {
+        return -1;
+    };
+    // SAFETY: the stack matches the active block use. The descriptors are bounded above.
+    let (expected, kind, saved) = unsafe {
+        (
+            (&*stack.cast::<ItemStack>()).clone(),
+            kind.str(),
+            saved.bytes(),
+        )
+    };
+    if expected.item_count != 1 || player.is_spectator() {
+        return -1;
+    }
+    let replacement = if player.is_creative() {
+        expected.clone()
+    } else {
+        empty
+    };
+    if crate::mobs::restore_from_container(
+        player,
+        hands,
+        crate::player_transactions::Edit::new(slot, expected, replacement),
+        kind,
+        saved,
+        at.0,
+    ) {
+        i32::from(hands.held.hand == Hand::Right)
+    } else {
+        -1
     }
 }
 

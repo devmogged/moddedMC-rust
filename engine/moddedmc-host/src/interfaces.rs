@@ -272,6 +272,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ACTOR_RIDER_TRANSACTION, 1) => {
             ptr::from_ref(&crate::player_transactions::ACTOR_RIDER_TRANSACTION).cast()
         }
+        (abi::MOB_CONTAINERS, 1) => ptr::from_ref(&crate::interaction::MOB_CONTAINERS).cast(),
         (abi::MOB_HAND_TRANSACTION, 1) => {
             ptr::from_ref(&crate::interaction::MOB_HAND_TRANSACTION).cast()
         }

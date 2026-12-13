@@ -1470,6 +1470,63 @@ impl Interaction {
 }
 
 #[derive(Clone, Copy)]
+pub struct MobContainers(&'static abi::MobContainersV1);
+
+/// The hand that released the mob, for effects after the transaction.
+pub struct MobRelease {
+    pub main_hand: bool,
+}
+
+pub fn require_mob_containers() -> Result<MobContainers, InterfaceUnavailable> {
+    // SAFETY: request the complete v1 table.
+    unsafe { crate::require_interface(abi::MOB_CONTAINERS, 1) }.map(MobContainers)
+}
+
+impl MobContainers {
+    /// Consume one container in the clicked hand, including in Creative.
+    /// The encoder may only inspect the saved root and return a single filled stack.
+    /// Returning None declines capture without touching the mob or inventory.
+    pub fn capture(self, ctx: &mut UseMob<'_>, encode: fn(&[u8]) -> Option<Vec<u8>>) -> bool {
+        // SAFETY: the callback and all handles remain live until capture returns.
+        unsafe {
+            (self.0.capture)(
+                ctx.raw_player,
+                ctx.stack.raw,
+                ctx.raw_mob,
+                std::ptr::from_ref(&encode).cast_mut().cast(),
+                encode_capture,
+            )
+        }
+    }
+
+    /// Publish a saved mob from one filled container. Empty data creates a fresh
+    /// vanilla mob. Creative keeps the container and always gets a new mob UUID.
+    pub fn release(
+        self,
+        ctx: &mut UseOnBlock<'_>,
+        kind: &str,
+        saved: &[u8],
+        at: [f64; 3],
+        empty_container: &[u8],
+    ) -> Option<MobRelease> {
+        // SAFETY: the active hand, mob record and stack are borrowed for this call.
+        let hand = unsafe {
+            (self.0.release)(
+                ctx.raw_player,
+                ctx.stack.raw,
+                crate::s(kind),
+                abi::Str::new(saved),
+                abi::Vec3(at),
+                abi::Str::new(empty_container),
+            )
+        };
+        matches!(hand, 0 | 1).then_some(MobRelease {
+            main_hand: hand == 1,
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobHandTransaction(InterfacePrefix<abi::MobHandTransactionV1>);
 
 /// Exact native equipment to settle with a clicked mob's saved state.
