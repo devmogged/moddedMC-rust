@@ -124,42 +124,7 @@ pub fn load_all(
     } else {
         HashMap::new()
     };
-    let inspected: Vec<_> = files
-        .into_par_iter()
-        .map(|path| {
-            let is_mmc = path.extension().is_some_and(|ext| ext == "mmc");
-            if is_mmc {
-                let file_name = path
-                    .file_name()
-                    .map_or_default(|n| n.to_string_lossy().into_owned());
-                if let (Some((len, mtime_secs, mtime_nanos)), Some(entry)) =
-                    (file_stamp(&path), cached_keys.get(&file_name))
-                    && entry.len == len
-                    && entry.mtime_secs == mtime_secs
-                    && entry.mtime_nanos == mtime_nanos
-                    && entry.id.is_some()
-                {
-                    return (
-                        path.clone(),
-                        Ok(crate::load_order::Candidate {
-                            path,
-                            id: entry.id.clone(),
-                            dependencies: entry.dependencies.clone(),
-                        }),
-                    );
-                }
-            }
-            let res = crate::load_order::inspect(path.clone());
-            (path, res)
-        })
-        .collect();
-    let mut pending = Vec::with_capacity(inspected.len());
-    for (path, res) in inspected {
-        match res {
-            Ok(candidate) => pending.push(candidate),
-            Err(error) => tracing::error!("moddedmc: {}: {error}", path.display()),
-        }
-    }
+    let mut pending = inspect_packages(files, &cached_keys);
     let _ = PACKAGED_MODS.set(
         pending
             .iter()
@@ -277,6 +242,49 @@ fn file_stamp(path: &Path) -> Option<(u64, u64, u32)> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?;
     Some((meta.len(), modified.as_secs(), modified.subsec_nanos()))
+}
+
+fn inspect_packages(
+    files: Vec<PathBuf>,
+    cached_keys: &HashMap<String, CachedPackageKey>,
+) -> Vec<crate::load_order::Candidate> {
+    let inspected: Vec<_> = files
+        .into_par_iter()
+        .map(|path| {
+            let is_mmc = path.extension().is_some_and(|ext| ext == "mmc");
+            if is_mmc {
+                let file_name = path
+                    .file_name()
+                    .map_or_default(|n| n.to_string_lossy().into_owned());
+                if let (Some((len, mtime_secs, mtime_nanos)), Some(entry)) =
+                    (file_stamp(&path), cached_keys.get(&file_name))
+                    && entry.len == len
+                    && entry.mtime_secs == mtime_secs
+                    && entry.mtime_nanos == mtime_nanos
+                    && entry.id.is_some()
+                {
+                    return (
+                        path.clone(),
+                        Ok(crate::load_order::Candidate {
+                            path,
+                            id: entry.id.clone(),
+                            dependencies: entry.dependencies.clone(),
+                        }),
+                    );
+                }
+            }
+            let res = crate::load_order::inspect(path.clone());
+            (path, res)
+        })
+        .collect();
+    let mut pending = Vec::with_capacity(inspected.len());
+    for (path, res) in inspected {
+        match res {
+            Ok(candidate) => pending.push(candidate),
+            Err(error) => tracing::error!("moddedmc: {}: {error}", path.display()),
+        }
+    }
+    pending
 }
 
 fn load_package_keys(cache: &Path) -> HashMap<String, CachedPackageKey> {
@@ -399,7 +407,7 @@ fn extract_package_with_key(
     let out = cache.join(format!("{key}.{EXT}"));
     let pack = cache.join(&key);
     if out.exists() && pack.join(EXTRACTED).exists() {
-        return Ok((out, Some(pack), key.to_owned()));
+        return Ok((out, Some(pack), key));
     }
     extract_bytes(&bytes, &key, cache)
 }
