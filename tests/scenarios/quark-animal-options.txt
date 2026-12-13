@@ -1,0 +1,37 @@
+# Verify the tamed-wolf default, a pettable species and chicken config overrides.
+mods target/mods/quark.mmc
+config-file ../../tests/fixtures/quark-animal-interactions/grab-chickens.json quark/grab-chickens.json
+config-file ../../tests/fixtures/quark-animal-interactions/pat-the-dogs.json quark/pat-the-dogs.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128 138 138
+await-cmd 40 ^Test passed && execute if loaded 130 150 130
+cmd fill 128 149 128 138 149 138 minecraft:stone
+cmd fill 128 150 128 138 156 138 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 130.5 150 130.5
+cmd gamemode survival tester
+cmd summon minecraft:chicken 130.5 150 132.5 {NoAI:1b,Tags:["hen"]}
+cmd summon minecraft:wolf 132.5 150 130.5 {Owner:[I;24,81,8,22],NoAI:1b,Sitting:1b,Tags:["dog"]}
+cmd summon minecraft:cat 130.5 150 128.5 {NoAI:1b,Tags:["cat"]}
+cmd item replace entity tester armor.head with minecraft:iron_helmet
+bot hotbar 0
+bot input sneak
+wait 1.2
+bot use-entity wolf 132.5 150 130.5 main
+await 5 \[bot\] sound: entity\.wolf\.whine
+await-cmd 6 ^Test passed && execute if entity @e[tag=dog,nbt={Sitting:1b}]
+bot use-entity cat 130.5 150 128.5 main
+await 5 \[bot\] sound: entity\.cat\.purreow
+bot input none
+wait 0.25
+bot use-entity chicken 130.5 150 132.5 main
+await-cmd 6 ^Test passed && execute as tester on passengers if entity @s[tag=hen]
+await-cmd 6 ^Test passed && execute if data entity tester active_effects[{id:"minecraft:slow_falling"}] unless data entity tester active_effects[{id:"minecraft:slowness"}]
+cmd fill 130 150 130 130 151 130 minecraft:water
+await-cmd 6 ^Test passed && execute unless data entity tester active_effects[{id:"minecraft:slow_falling"}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

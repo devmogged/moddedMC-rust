@@ -1,0 +1,50 @@
+# Quark 4.1-490 GrabChickensModule. A real passenger grants short-lived effects.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128 138 138
+await-cmd 40 ^Test passed && execute if loaded 130 150 130
+cmd fill 128 149 128 138 149 138 minecraft:stone
+cmd fill 128 150 128 138 156 138 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 130.5 150 130.5
+cmd gamemode survival tester
+cmd summon minecraft:chicken 130.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Tags:["hen"]}
+cmd summon minecraft:chicken 132.5 150 130.5 {NoAI:1b,PersistenceRequired:1b,Age:-2000,Tags:["chick"]}
+cmd summon minecraft:pig 130.5 150 128.5 {NoAI:1b,PersistenceRequired:1b,Tags:["pig"]}
+wait 1
+bot hotbar 0
+bot use-entity chicken 132.5 150 130.5 main
+wait 0.35
+await-cmd 5 ^Test passed && execute unless data entity tester active_effects[{id:"minecraft:slow_falling"}]
+cmd item replace entity tester armor.head with minecraft:leather_helmet
+bot use-entity chicken 130.5 150 132.5 main
+wait 0.35
+await-cmd 5 ^Test passed && execute unless data entity tester active_effects[{id:"minecraft:slow_falling"}]
+cmd item replace entity tester armor.head with minecraft:air
+bot use-entity chicken 130.5 150 132.5 main
+await-cmd 6 ^Test passed && execute as tester on passengers if entity @s[tag=hen]
+await-cmd 6 ^Test passed && execute if data entity tester active_effects[{id:"minecraft:slow_falling"}] if data entity tester active_effects[{id:"minecraft:slowness"}]
+# Clicking another animal with an empty hand puts the hen down.
+bot use-entity pig 130.5 150 128.5 main
+await-cmd 6 ^Test passed && execute unless data entity tester active_effects[{id:"minecraft:slow_falling"}] unless data entity tester active_effects[{id:"minecraft:slowness"}]
+cmd tp @e[tag=hen] 130.5 150 132.5
+wait 1
+bot use-entity chicken 130.5 150 132.5 main
+await-cmd 6 ^Test passed && execute as tester on passengers if entity @s[tag=hen]
+cmd item replace entity tester armor.head with minecraft:iron_helmet
+await-cmd 6 ^Test passed && execute unless data entity tester active_effects[{id:"minecraft:slow_falling"}] unless data entity tester active_effects[{id:"minecraft:slowness"}]
+cmd save-all flush
+await 10 Saved the game
+bot quit
+stop
+start
+await-cmd 40 ^Test passed && execute if loaded 130 150 130 if entity @e[tag=hen] if entity @e[tag=chick]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 6 ^Test passed && execute if data entity tester Inventory[{Slot:103b,id:"minecraft:iron_helmet"}] unless data entity tester active_effects[{id:"minecraft:slow_falling"}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
