@@ -2067,3 +2067,8 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 ## Create goggles in the Curios head slot
 
 - **[review]** With Create, Curios and the companion, wear Engineer's Goggles in the Curios head slot with an empty helmet slot and look at a kinetic machine. The goggle overlay appears with the goggles icon, as with goggles in the helmet slot. Take them off: the overlay disappears. Capture a screenshot of the overlay.
+
+## Easy Villagers
+
+- **[auto]** [Merchant](../tests/client/easy-villagers-merchant.txt) and [stations](../tests/client/easy-villagers-stations.txt) passed together on Java 26.3 with the companion and the optional 1.1.49 screen art. They check the rebound pickup key, celebration sounds, trades across restarts, reroll controls, recipe cycling, inventory and equipment slots, and render errors.
+- **[review]** Compare the installed resident in the merchant check and a curing converter with the original release over several seconds. Check head movement, pose, shake and timing through the zombie-to-villager change. The screen captures only establish individual frames.

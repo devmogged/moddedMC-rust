@@ -41,7 +41,7 @@ No Java jars, game assets or private server files are stored in this repository.
 | Create Crafts & Additions | `createaddition` | `forge-1.20.1-1.3.3` | [neoforge-1.21.1-1.7.2](https://modrinth.com/mod/createaddition) (1.21.1; neoforge) | MIT License, Copyright 2022 MRH0 | Unknown (withhold assets) | create | port (L) | Electricity, alternators and motors | WS-4 | Modrinth exact file hash |
 | Cupboard | `cupboard` | `2.7` | [4.3](https://www.curseforge.com/minecraft/mc-mods/cupboard) (26.3; NeoForge) | ARR | ARR (until independently cleared) | None listed | library | Utility code shared by networking mods | dependent ports | CurseForge |
 | Curios API | `curios` | `5.14.1+1.20.1` | [9.6.0+1.21.1](https://modrinth.com/mod/curios) (1.21.1, 1.21; neoforge) | LGPL-3.0-or-later | Unknown (withhold assets) | None listed | library | Equipment and accessory slots | dependent ports | Modrinth exact file hash |
-| Easy Villagers | `easy_villagers` | `1.1.39` | [neoforge-1.1.49+26.3](https://modrinth.com/mod/easy-villagers) (26.3; neoforge) | ARR | ARR (until independently cleared) | None listed | port (M) | Villager conversion into functional utility blocks | WS-1 candidate | Modrinth project match |
+| Easy Villagers | `easy_villagers` | `1.1.39` | [neoforge-1.1.49+26.4](https://modrinth.com/mod/easy-villagers/version/7341v2RE) (26.4; neoforge) | ARR | ARR (until independently cleared) | None listed | port (M) | Villager conversion into functional utility blocks | WS-1 candidate | Modrinth project match |
 | Embeddium | `embeddium` | `0.3.31+mc1.20.1` | [1.0.15+mc1.21.1](https://modrinth.com/mod/embeddium) (1.21.1; neoforge) | LGPL-3.0-only | Unknown (withhold assets) | None listed | client | Client rendering performance | client only | Modrinth exact file hash |
 | Entity Culling | `entityculling` | `1.9.5` | [1.12.1](https://modrinth.com/mod/entityculling) (26.3; neoforge) | tr7zw Protective License | Unknown (withhold assets) | None listed | client | Client-side entity occlusion | client only | Modrinth exact file hash |
 | Epic Knights | `magistuarmory` | `10.11` | [10.18](https://modrinth.com/mod/epic-knights-shields-armor-and-weapons) (26.1.2; neoforge) | ARR | ARR (until independently cleared) | architectury, cloth_config | port (L) | Medieval weapons, shields and armor | WS-1 future | Modrinth exact file hash |
@@ -217,8 +217,8 @@ Before starting a port, read docs/PORTS.md, docs/MOD-ABI.md, the current main br
 - Milestones: M0 trace crafting match/select/consume order; M1 enumerate conflicting recipes and design a generic recipe-choice interface with WS-0; M2 crafting table/furnace integration without dupes; M3 original-mod reference fixtures and owner UI check. Respect the LGPL license and separate asset rights.
 
 ### WS-1f: Easy Villagers
-- Read first: [current release](https://modrinth.com/mod/easy-villagers) and NeoForge villager block/entity classes. The latest tracked release targets Java 26.3.
-- Owns: mods/easy_villagers, tests/scenarios/easy_villagers-*.txt; branch ws/buja-easy-villagers.
+- Compare the [1.1.49 release for 26.4](https://modrinth.com/mod/easy-villagers/version/7341v2RE) and its NeoForge villager block/entity classes against the 26.3 server.
+- Port and checks live under `mods/easy-villagers`, `tests/scenarios/easy-villagers-*.txt` and `tests/client/easy-villagers-*.txt`.
 - Milestones: M0 trace capture, villager NBT, trade and workstation callbacks; M1 correct vanilla-villager storage and release; M2 automated trading/farming/breeding per original; M3 cold-restart and original-mod parity. Coordinate E6 vanilla trading; do not implement engine AI or menus locally.
 
 ### WS-1g: Lootr

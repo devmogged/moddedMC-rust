@@ -24,7 +24,6 @@ type Compound = HashMap<String, Value>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    Missing,
     WrongType,
     InvalidUuid,
     Unsaveable,
@@ -157,25 +156,19 @@ pub fn decode_item(item: &[u8]) -> Result<Vec<u8>, Error> {
     ) {
         return Err(Error::Corrupt);
     }
-    let components = compound(fields.get("components").ok_or(Error::Missing)?)?;
+    let empty = Compound::new();
+    let components = fields
+        .get("components")
+        .map(compound)
+        .transpose()?
+        .unwrap_or(&empty);
     if components
         .get("minecraft:max_stack_size")
         .is_some_and(|maximum| maximum != &Value::Int(1))
     {
         return Err(Error::Corrupt);
     }
-    let custom = compound(components.get(COMPONENT).ok_or(Error::Missing)?)?;
-    let ours = compound(custom.get(KEY).ok_or(Error::Missing)?)?;
-    let legacy = match ours.get("version") {
-        Some(Value::Int(VERSION)) => false,
-        Some(Value::Int(LEGACY_VERSION)) => true,
-        _ => return Err(Error::Corrupt),
-    };
-    let Some(Value::ByteArray(mob)) = ours.get("mob") else {
-        return Err(Error::Corrupt);
-    };
-    let mob: Vec<u8> = mob.iter().map(|byte| *byte as u8).collect();
-    validate_mob(&mob)?;
+    let (mob, legacy) = villager_data(components)?;
     // Java VillagerData.loadInto applies the item custom name, including its
     // absence. Legacy capsules did not expose their captured names as components.
     let mut saved = parse(&mob)?;
@@ -203,6 +196,33 @@ pub fn decode_item(item: &[u8]) -> Result<Vec<u8>, Error> {
     let updated = fastnbt::to_bytes(&saved).map_err(|_| Error::Corrupt)?;
     validate_mob(&updated)?;
     Ok(updated)
+}
+
+fn villager_data(components: &Compound) -> Result<(Vec<u8>, bool), Error> {
+    let record = components
+        .get(COMPONENT)
+        .map(compound)
+        .transpose()?
+        .and_then(|custom| custom.get(KEY));
+    let Some(record) = record else {
+        // VillagerData.getOrCreate initializes a plain Creative stack. Never
+        // replace an existing, unreadable capture with a different villager.
+        let fresh = crate::utility::fresh_villager("minecraft:plains".into(), 0, 0)
+            .ok_or(Error::Corrupt)?;
+        return Ok((fresh, false));
+    };
+    let ours = compound(record)?;
+    let legacy = match ours.get("version") {
+        Some(Value::Int(VERSION)) => false,
+        Some(Value::Int(LEGACY_VERSION)) => true,
+        _ => return Err(Error::Corrupt),
+    };
+    let Some(Value::ByteArray(mob)) = ours.get("mob") else {
+        return Err(Error::Corrupt);
+    };
+    let mob: Vec<u8> = mob.iter().map(|byte| *byte as u8).collect();
+    validate_mob(&mob)?;
+    Ok((mob, legacy))
 }
 
 /// Older viewers wrote positional armor, which the 26.3 entity loader ignores.

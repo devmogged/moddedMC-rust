@@ -1,0 +1,39 @@
+# VillagerData.getOrCreate on plain Creative items and dispenser stacks.
+mods target/mods/easy-villagers.mmc
+start
+cmd difficulty peaceful
+botstart farmer
+await 60 \[bot\] joined as farmer
+cmd gamemode survival farmer
+cmd tp farmer 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 30 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 1 151 1 10 155 8 minecraft:glass hollow
+cmd item replace entity farmer hotbar.0 with easy_villagers:villager
+await-cmd 10 Found 1 matching item && clear farmer easy_villagers:villager 0
+bot hotbar 0
+bot use 4 151 3 up
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 4 152 3 if entity @e[type=minecraft:villager,distance=..10,nbt={Age:0,VillagerData:{profession:"minecraft:none"}}]
+await-cmd 10 No items were found && clear farmer easy_villagers:villager 0
+
+cmd setblock 7 152 4 minecraft:dispenser[facing=east]
+cmd item replace block 7 152 4 container.0 with easy_villagers:villager[minecraft:custom_name={text:"Second"}]
+cmd setblock 7 152 5 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 8 152 4 if entity @e[type=minecraft:villager,name=Second,distance=..3]
+await-cmd 10 ^Test passed$ && execute unless data block 7 152 4 Items[0]
+
+# An existing record without its saved mob must never be treated as empty.
+cmd item replace entity farmer hotbar.0 with easy_villagers:villager[minecraft:custom_data={easy_villagers:{version:2}}]
+await-cmd 10 Found 1 matching item && clear farmer easy_villagers:villager 0
+bot use 4 151 4 up
+await 10 Villager item data is damaged
+await-cmd 10 Found 1 matching item && clear farmer easy_villagers:villager 0
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+cmd forceload add 4 3
+await-cmd 30 ^Test passed\. Count: 2$ && execute positioned 4 152 3 if entity @e[type=minecraft:villager,distance=..10]
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 4 152 3 if entity @e[type=minecraft:villager,name=Second,distance=..10]
+stop

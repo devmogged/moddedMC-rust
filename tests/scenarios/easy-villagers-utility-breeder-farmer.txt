@@ -116,8 +116,7 @@ bot quit
 stop
 start
 cmd forceload add 1020 1020 1033 1033
-cmd data get block 1030 101 1028 EasyVillagersUtility.Seed
-await 3 minecraft:wheat_seeds
+await-cmd 30 minecraft:wheat_seeds && data get block 1030 101 1028 EasyVillagersUtility.Seed
 cmd data get block 1027 100 1025 Items[0].count
 await 3 following block data: 1$
 reject (?i)panic|panicked|failed to refund
