@@ -2,7 +2,10 @@
 
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{Mutex, PoisonError},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -78,6 +81,7 @@ pub(super) fn spawn_siblings(
 }
 type Pending = HashMap<(usize, [u8; 16]), Shot>;
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+static HAS_PENDING: AtomicBool = AtomicBool::new(false);
 
 struct Shot {
     main_hand: bool,
@@ -142,20 +146,30 @@ fn queue(
         .get_or_insert_with(Pending::new)
         .entry((world.id(), owner))
         .or_insert(shot);
+    HAS_PENDING.store(true, Ordering::Release);
     Some(())
 }
 
 pub(crate) fn tick(world: World<'_>) {
+    if !HAS_PENDING.load(Ordering::Acquire) {
+        return;
+    }
     let shots = {
         let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(pending) = pending.as_mut() else {
+            HAS_PENDING.store(false, Ordering::Release);
             return;
         };
         let id = world.id();
-        pending
+        let shots = pending
             .extract_if(|(key, _), _| *key == id)
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        HAS_PENDING.store(!pending.is_empty(), Ordering::Release);
+        shots
     };
+    if shots.is_empty() {
+        return;
+    }
     let Some(entities) = ENTITIES.get() else {
         return;
     };

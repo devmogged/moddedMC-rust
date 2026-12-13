@@ -1172,11 +1172,7 @@ fn relocate(
 // A binding is persisted independently of loaded chunks. The stock-client
 // fallback uses a server menu instead of the release's radial keybind UI.
 pub(crate) fn tick(world: World<'_>) {
-    let (Some(api), Some(transactions), Some(dimension)) = (
-        crate::ENTITIES.get(),
-        TRANSACTIONS.get(),
-        world.dimension_id(),
-    ) else {
+    let (Some(api), Some(transactions)) = (crate::ENTITIES.get(), TRANSACTIONS.get()) else {
         return;
     };
     let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1190,6 +1186,9 @@ pub(crate) fn tick(world: World<'_>) {
     if players.is_empty() {
         return;
     }
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
     let mut all = cached.clone();
     let old_len = all.len();
     for player_id in players {

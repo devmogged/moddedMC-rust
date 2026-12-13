@@ -1136,17 +1136,25 @@ pub fn pressure_tick(
             .into_iter()
             .any(|state| states.kinds.contains_key(&state) || states.endpoints.contains_key(&state))
     });
-    let refresh = {
-        let cache = PRESSURES.lock().unwrap_or_else(PoisonError::into_inner);
-        valve_changed
-            || topology_changed
-            || cache
-                .as_ref()
-                .and_then(|worlds| worlds.get(&world.id()))
-                .is_none_or(|before| before.pumps != pumps)
-    };
     let topology = LoadedTopology { world, states };
-    let faces = refresh.then(|| {
+    let refreshed_filters: Vec<_> = if kinetics.smart_pipes.is_empty() {
+        Vec::new()
+    } else {
+        kinetics
+            .smart_pipes
+            .iter_mut()
+            .filter_map(|(&pos, pipe)| pipe.tick(world, pos).then_some(pos))
+            .collect()
+    };
+    let mut cache = PRESSURES.lock().unwrap_or_else(PoisonError::into_inner);
+    let refresh = valve_changed
+        || topology_changed
+        || cache
+            .as_ref()
+            .and_then(|worlds| worlds.get(&world.id()))
+            .is_none_or(|before| before.pumps != pumps);
+    let faces = if refresh {
+        drop(cache);
         let mut faces = HashMap::new();
         for pump in &pumps {
             if pump.speed == 0.0 {
@@ -1162,14 +1170,11 @@ pub fn pressure_tick(
                 }
             }
         }
-        faces
-    });
-    let refreshed_filters: Vec<_> = kinetics
-        .smart_pipes
-        .iter_mut()
-        .filter_map(|(&pos, pipe)| pipe.tick(world, pos).then_some(pos))
-        .collect();
-    let mut cache = PRESSURES.lock().unwrap_or_else(PoisonError::into_inner);
+        cache = PRESSURES.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(faces)
+    } else {
+        None
+    };
     let pressure = cache
         .get_or_insert_with(HashMap::new)
         .entry(world.id())
