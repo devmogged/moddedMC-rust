@@ -1,6 +1,8 @@
 {
   "values": [
     "create:potato_cannon",
-    "create:extendo_grip"
+    "create:extendo_grip",
+    "create:super_glue",
+    "#create:sandpaper"
   ]
 }

@@ -1,6 +1,13 @@
 {
   "replace": false,
   "values": [
-    "quark:gold_button"
+    "quark:gold_button",
+    "quark:gold_bars",
+    "quark:golden_apple_crate",
+    "quark:golden_carrot_crate",
+    "quark:raw_gold_bricks",
+    "quark:raw_gold_bricks_slab",
+    "quark:raw_gold_bricks_stairs",
+    "quark:raw_gold_bricks_vertical_slab"
   ]
 }

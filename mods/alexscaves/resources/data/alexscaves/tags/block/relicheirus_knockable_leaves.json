@@ -4,6 +4,9 @@
     "alexscaves:pewen_pines",
     "alexscaves:tree_star",
     "alexscaves:thornwood_branch",
-    "alexscaves:pewen_branch"
+    "alexscaves:pewen_branch",
+    "#minecraft:leaves",
+    "minecraft:mangrove_propagule",
+    "minecraft:cocoa"
   ]
 }

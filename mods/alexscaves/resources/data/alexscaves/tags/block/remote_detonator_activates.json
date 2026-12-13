@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "alexscaves:nuclear_bomb"
+    "alexscaves:nuclear_bomb",
+    "minecraft:tnt"
   ]
 }

@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "alexscaves:sundrop"
+    "alexscaves:sundrop",
+    "minecraft:slime_block"
   ]
 }

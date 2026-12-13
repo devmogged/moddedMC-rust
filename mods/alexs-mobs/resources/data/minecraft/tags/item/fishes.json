@@ -1,4 +1,9 @@
 {
   "replace": false,
-  "values": ["alexsmobs:flying_fish", "alexsmobs:raw_catfish", "alexsmobs:cooked_catfish"]
+  "values": [
+    "alexsmobs:flying_fish",
+    "alexsmobs:raw_catfish",
+    "alexsmobs:cooked_catfish",
+    "alexsmobs:blobfish"
+  ]
 }

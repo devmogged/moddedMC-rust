@@ -1,0 +1,80 @@
+# Shared tags resolve across native ports and the vanilla crafting, block and item registries.
+mods target/mods/alexs-mobs.mmc target/mods/alexscaves.mmc target/mods/create.mmc target/mods/legendary-monsters.mmc target/mods/lootr.mmc target/mods/quark.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+cmd gamemode creative crafter
+cmd tp crafter 1026.5 105 1024.5 0 20
+await-cmd 45 ^Test passed && execute if loaded 1024 104 1024 if loaded 1032 110 1032
+cmd fill 1024 105 1024 1032 110 1032 minecraft:air
+cmd fill 1024 104 1024 1032 104 1032 minecraft:stone
+cmd tp crafter 1026.5 105 1024.5 0 20
+cmd gamemode survival crafter
+
+# A released ingredient that the original three-entry Animal Dictionary tag omitted.
+cmd setblock 1026 105 1026 minecraft:crafting_table
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with minecraft:book
+cmd item replace entity crafter inventory.1 with alexsmobs:bear_fur
+cmd item replace entity crafter inventory.2 with minecraft:green_dye
+await-cmd 5 Found 1 matching item && clear crafter #alexsmobs:animal_dictionary_ingredient 0
+bot use 1026 105 1026 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 12 left
+bot inventory-click 3 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"alexsmobs:animal_dictionary"}]}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+
+# A wrench recovers the entire folding door, exactly once, even from its upper half.
+cmd clear crafter
+cmd setblock 1026 105 1026 minecraft:air
+cmd item replace entity crafter hotbar.0 with railways:blue_folding_locometal_door
+await 5 Replaced a slot on crafter
+bot place 1026 104 1027 up
+await-cmd 10 ^Test passed && execute if block 1026 105 1027 #minecraft:wooden_doors if block 1026 106 1027 #quark:non_double_door if block 1026 106 1027 #create:wrench_pickup
+cmd item replace entity crafter hotbar.0 with create:wrench
+await 5 Replaced a slot on crafter
+bot input sneak
+wait 0.3
+bot use 1026 106 1027 north
+await-cmd 8 ^Test passed && execute if block 1026 105 1027 minecraft:air if block 1026 106 1027 minecraft:air
+await-cmd 5 Found 1 matching item && clear crafter railways:blue_folding_locometal_door 0
+cmd setblock 1026 105 1027 minecraft:repeater
+await-cmd 5 ^Test passed && execute if block 1026 105 1027 #create:wrench_pickup
+bot use 1026 105 1027 north
+await-cmd 5 Found 1 matching item && clear crafter minecraft:repeater 0
+bot input none
+
+# Combine two mods in one beacon layer and exercise nested tags in both registries.
+cmd fill 1028 104 1026 1030 104 1028 create:experience_block
+cmd setblock 1029 104 1027 quark:golden_apple_crate
+cmd setblock 1029 105 1027 minecraft:beacon
+await-cmd 15 block data: 1$ && data get block 1029 105 1027 Levels
+cmd setblock 1028 105 1025 quark:apple_crate
+cmd setblock 1029 105 1025 lootr:chest
+cmd setblock 1030 105 1025 minecraft:torch
+await-cmd 8 ^Test passed && execute if block 1028 105 1025 #c:storage_blocks if block 1029 105 1025 #lootr:containers if block 1030 105 1025 #alexscaves:gloomoth_light_sources
+cmd clear crafter
+cmd item replace entity crafter hotbar.0 with refinedstorage:quartz_enriched_iron 2
+cmd item replace entity crafter hotbar.1 with create:brass_ingot 3
+await-cmd 8 Found 5 matching item && clear crafter #c:ingots 0
+cmd item replace entity crafter hotbar.2 with sophisticatedstorage:storage_tool
+await-cmd 8 Found 1 matching item && clear crafter #c:tools/wrench 0
+cmd item replace entity crafter hotbar.3 with sophisticatedbackpacks:advanced_deposit_upgrade
+await-cmd 8 Found 1 matching item && clear crafter #sophisticatedbackpacks:upgrade 0
+cmd item replace entity crafter hotbar.4 with legendary_monsters:blastproof_helmet
+await-cmd 8 Found 1 matching item && clear crafter #minecraft:enchantable/head_armor 0
+cmd item replace entity crafter hotbar.5 with quark:carrot_crate 4
+await-cmd 8 Found 4 matching item && clear crafter #c:storage_blocks 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
