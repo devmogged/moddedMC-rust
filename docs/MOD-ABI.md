@@ -305,6 +305,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:worldgen_biomes` | v1 | `register_selector`, `register_surface`, `sample_climate` |
 | [moddedmc:worldgen_block_entities](#generation-block-entities-moddedmcworldgen_block_entities-v1) | v1 | `replace_generated`, `spawner_target`, `replace_spawner_target` |
 | [moddedmc:worldgen_configured_features](#native-configured-features-moddedmcworldgen_configured_features-v1) | v1 | `register`, `read`, `replace`, `replaceable`, `has_water`, `face_sturdy`, `ocean_floor_height`, `next_int`, `next_float` |
+| [moddedmc:worldgen_environment](#generation-environment-moddedmcworldgen_environment-v1) | v1 | `weather`, `is_solid`, `legacy_random`, `region_random`, `next_int`, `next_float`, `bonemeal_plant`, `release_random` |
 | `moddedmc:worldgen_features` | v1 | `register`, `read`, `replace`, `surface_height` |
 | `moddedmc:worldgen_lookup` | v1 | `biomes`, `noise_biomes`, `height_bounds` |
 | [moddedmc:worldgen_piece_chests](#piece-loot-chests-moddedmcworldgen_piece_chests-v1) | v1 | `register` |
@@ -706,6 +707,30 @@ The query reads immutable registry data and can run on generation threads.
 It never loads chunks or asks a block for an entity-dependent shape. Unknown
 IDs and unloaded sentinels return `None`. The ABI call `read(state, out)` returns
 false without writing on failure. The instrument key lives for the process.
+
+### Generation environment (`moddedmc:worldgen_environment` v1)
+
+Use `worldgen_environment::require()` at startup. The calls work on generation
+threads and never load chunks or place blocks.
+
+- `weather(biome)` reads the active synced biome definition after datapacks
+  load. It returns the base temperature, downfall and precipitation flag before
+  height or temperature modifiers. Missing and invalid entries return `None`
+  and leave the ABI output untouched.
+- `is_solid(state)` checks Java's legacy material solidity. A glass block can
+  be solid and transparent. Invalid runtime IDs return false.
+- `legacy_random(seed)` starts the 48-bit Java stream.
+  `region_random(seed, chunk_x, chunk_z)` starts the Overworld Xoroshiro
+  region stream at the source chunk's minimum X and Z, Y zero. Each call
+  returns a fresh stream. It does not include draws made by earlier features.
+- Call `next_int(exclusive)` for a bounded draw or `next_float()` for a value
+  in [0, 1). A nonpositive bound returns `None` (ABI -1) without drawing.
+  `bonemeal_plant(biome, pos)` selects a vegetation feature in biome order and
+  samples its block state provider at the given position using the same stream.
+  It returns `None` (ABI `UNLOADED_STATE`) when unavailable.
+
+C callers must use a successful random handle exclusively and call
+`release_random` on the allocating host exactly once. The SDK owns the handle.
 
 ### Generation sampling (`moddedmc:worldgen_sampling` v1)
 
