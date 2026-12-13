@@ -191,6 +191,8 @@ static NEXT_SESSION: AtomicU64 = AtomicU64::new(0x5253_0000_0000_0001);
 static OPERATIONS: Mutex<()> = Mutex::new(());
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+pub(crate) static HAS_MONITOR_SESSIONS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 /// Loaded automation sites; rebuilt from ordered block events each start.
 static PORTS: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -2609,6 +2611,10 @@ fn show_view(
         existing.owner != session.owner && now.saturating_sub(existing.created) <= SESSION_TTL
     });
     sessions.insert(id, session);
+    HAS_MONITOR_SESSIONS.store(
+        sessions.values().any(|s| s.role == Role::Monitor),
+        Ordering::Release,
+    );
     drop(sessions);
     let opened = if is_matrix || is_monitor || is_manager {
         let access = if is_matrix {
@@ -2651,6 +2657,10 @@ fn show_view(
     if !opened {
         if let Ok(mut sessions) = SESSIONS.lock() {
             sessions.remove(&id);
+            HAS_MONITOR_SESSIONS.store(
+                sessions.values().any(|s| s.role == Role::Monitor),
+                Ordering::Release,
+            );
         }
         return false;
     }
@@ -3365,6 +3375,10 @@ fn show_inactive_wireless(
     }
     if let Ok(mut sessions) = SESSIONS.lock() {
         sessions.retain(|_, session| session.owner != player.name());
+        HAS_MONITOR_SESSIONS.store(
+            sessions.values().any(|s| s.role == Role::Monitor),
+            Ordering::Release,
+        );
     }
     true
 }
@@ -5969,11 +5983,24 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
+    portable_grid::tick(api, world, now, events);
+    monitor_visual::tick(api, world, now, events);
+    let has_monitor = now.is_multiple_of(10) && HAS_MONITOR_SESSIONS.load(Ordering::Acquire);
+    if events.is_empty()
+        && !matrix_menu::has_pending()
+        && !has_monitor
+        && !HAS_PORTS.load(Ordering::Acquire)
+        && !energy::has_controllers()
+    {
+        return;
+    }
     let Some(dim) = world.dimension_id() else {
         return;
     };
-    bridge::index(api, dim, events);
-    constructor::observe_events(api, dim, events);
+    if !events.is_empty() {
+        bridge::index(api, dim, events);
+        constructor::observe_events(api, dim, events);
+    }
     tick_work(api, world, dim, now, events);
     energy::tick(api, world, dim, now, events);
 }
@@ -5981,8 +6008,6 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[ContentEvent]) {
     matrix_menu::tick(api, world, dim);
     monitor::tick(api, world, dim, now);
-    portable_grid::tick(api, world, now, events);
-    monitor_visual::tick(api, world, now, events);
     if events.is_empty() && !HAS_PORTS.load(Ordering::Acquire) {
         return;
     }
