@@ -4,10 +4,12 @@ from collections import defaultdict
 from functools import partial
 
 import port_probe
+import port_recipe_shapes as shapes
 from port_conditions import enabled, mod_list
 from port_cooking import STATIONS, station
 from port_crafting import TYPES, crafting_grid, item, simple_result, stonecut_result
-from port_jar import CONDITIONS
+from port_ingredients import members, tag_path
+from port_jar import CONDITIONS, Release
 
 PROBE = "port-recipe-probe"
 RESULTS = {
@@ -43,6 +45,10 @@ def query(path, value):
     namespace, _, tail = path[:-5].split("/", 2)
     key = item(f"{namespace}:{tail}")
     ticks, xp = 0, 0
+    serializer = kind
+    if kind in shapes.WRAPPED:
+        value = shapes.sample(value)
+        kind = value["type"]
     if kind in TYPES:
         grid = crafting_grid(value)
         cells = [alternatives(grid[i]) if i in grid else "" for i in range(9)]
@@ -62,10 +68,37 @@ def query(path, value):
         output, count = simple_result(value)
     else:
         raise ValueError(f"review recipe type {kind!r}")
-    return (kind, key, output, str(count), str(ticks), str(xp), *cells)
+    return (serializer, key, output, str(count), str(ticks), str(xp), *cells)
 
 
-def prepare(entries, directory, packages, patterns, *, mods=None):
+def witnesses(fields, loader, path, review):
+    """Vary one ingredient at a time, including every occurrence of a repeated key."""
+    yield fields, None
+    if loader is None:
+        return
+    cells = fields[6:]
+    for spec in dict.fromkeys(cells):
+        if not spec or ("," not in spec and not spec.startswith("#")):
+            continue
+        items = set()
+        for choice in spec.split(","):
+            if not choice.startswith("#"):
+                items.add(choice)
+            elif tag_path(choice[1:]) in loader.data:
+                try:
+                    items.update(members(choice[1:], loader, {}, {}))
+                except ValueError as error:
+                    review.append(dict(path=path, ingredient=choice, reason=str(error)[:512]))
+            if len(items) > 50_000:
+                raise ValueError("more than 50000 alternatives, narrow the selection")
+        for choice in sorted(items):
+            if fields[0] == shapes.RECOLOR and spec == cells[0] and choice == fields[2]:
+                continue
+            inputs = tuple(choice if cell == spec else cell for cell in cells)
+            yield fields[:6] + inputs, dict(ingredient=spec, choice=choice)
+
+
+def prepare(entries, directory, packages, patterns, *, mods=None, loader=None):
     reports, groups = [], defaultdict(list)
     total, size = 0, 0
     for report, release, paths in port_probe.stage(
@@ -92,18 +125,25 @@ def prepare(entries, directory, packages, patterns, *, mods=None):
             except ValueError as error:
                 review.append(dict(path=path, reason=str(error)[:512]))
                 continue
-            size += sum(len(field) + 1 for field in fields)
-            total += 1
-            if total > 50_000 or size > 16 << 20:
-                raise ValueError("more than 50000 recipes or 16 MiB of inputs, narrow the selection")
-            check = dict(path=path, type=fields[0], output=fields[2], count=int(fields[3]),
-                         inputs=list(fields[6:]))
-            if condition:
-                check["condition_review"] = condition
-            if fields[0] in STATIONS:
-                check.update(ticks=int(fields[4]), experience=float(fields[5]))
-            checks.append(check)
-            groups[fields].append(check)
+            for row, variation in witnesses(fields, loader, path, review):
+                size += sum(len(field) + 1 for field in row)
+                total += 1
+                if total > 50_000 or size > 16 << 20:
+                    raise ValueError("more than 50000 queries or 16 MiB of inputs, narrow the selection")
+                check = dict(path=path, type=row[0], output=row[2], count=int(row[3]),
+                             inputs=list(row[6:]))
+                if variation:
+                    check["variation"] = variation
+                if row[0] in shapes.WRAPPED:
+                    check["scope"] = "base inputs and output only"
+                if condition:
+                    check["condition_review"] = condition
+                if row[0] in STATIONS:
+                    check.update(ticks=int(row[4]), experience=float(row[5]))
+                checks.append(check)
+                groups[row].append(check)
+        if loader is not None:
+            report["ingredient_tags_sha256"] = loader.sha256
         reports.append(dict(report, checks=checks, review=review, disabled=disabled,
                             loaded_mods=sorted(mods) if mods is not None else None))
     rows = ("\t".join(fields) + "\n" for fields in groups)
@@ -117,7 +157,16 @@ def apply_results(log, queries):
             check["status"] = "conditional " + status if "condition_review" in check else status
 
 
+def changed_inputs(checks):
+    baseline = {c["path"]: c["status"] for c in checks if "variation" not in c}
+    return [dict(c["variation"], path=c["path"], status=c["status"], baseline=baseline[c["path"]])
+            for c in checks if "variation" in c and c["status"] != baseline[c["path"]]]
+
+
 def verify(entries, args):
     mods = None if args.loaded_mods is None else mod_list(args.loaded_mods)
-    return port_probe.run("recipes", PROBE, entries, args, partial(prepare, mods=mods), apply_results,
-                          {"matched", "stonecutter output", "smithing output"})
+    loader = Release(args.ingredient_tags) if args.ingredient_tags else None
+    prepare_inputs = partial(prepare, mods=mods, loader=loader)
+    return port_probe.run("recipes", PROBE, entries, args, prepare_inputs, apply_results,
+                          {"matched", "stonecutter output", "smithing output"},
+                          changes=changed_inputs if loader is not None else None)

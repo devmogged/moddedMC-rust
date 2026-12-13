@@ -8,6 +8,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+import port_recipe_shapes as shapes
 from port_crafting import crafting_grid, item, simple_result
 from port_jar import CONDITIONS, Release, canonical, decode, local_data, reason, safe_path, tag_member, write_files
 
@@ -131,7 +132,13 @@ def update_bytes(raw, current, changed):
     return (json.dumps(changed, ensure_ascii=False, indent=2) + "\n").encode()
 
 
-def plan(release, loader, port, patterns):
+def plan(release, loader, port, patterns, *, alias=None):
+    if alias is not None:
+        old, sep, new = alias.partition("=")
+        if not sep or old == new or any("/" in name for name in (old, new)):
+            raise ValueError("expected release_namespace=port_namespace")
+        for name in (old, new):
+            canonical(f"{name}/recipe/x.json")
     local = local_data(port)
     files, recipes, review, tags = {}, [], [], set()
     selected = set()
@@ -142,10 +149,20 @@ def plan(release, loader, port, patterns):
         selected.update(matches)
     for path in sorted(selected):
         source = release.data[path][0]
-        if (path.split("/")[1] != "recipe" or path not in local or not isinstance(source, dict)
-                or source.get("type") != "minecraft:crafting_shaped"):
+        namespace, folder, tail = path.split("/", 2)
+        if folder != "recipe" or not isinstance(source, dict):
             continue
-        destination = safe_path(local[path])
+        kind = source.get("type")
+        if not isinstance(kind, str) or kind not in shapes.SHAPED | {"minecraft:crafting_shaped"}:
+            continue
+        target = path
+        if alias is not None and namespace == old and path not in local:
+            target = f"{new}/recipe/{tail}"
+            if target in release.data:
+                raise ValueError(f"alias collides with release recipe {target}")
+        if target not in local:
+            continue
+        destination = safe_path(local[target])
         raw = destination.read_bytes()
         current = decode(raw, path)[0]
         if not isinstance(current, dict) or source.get("key") == current.get("key"):
@@ -153,13 +170,16 @@ def plan(release, loader, port, patterns):
         try:
             if path in release.issues:
                 raise ValueError(release.issues[path])
+            if kind in shapes.SHAPED:
+                source = shapes.sample(source)
             changed, edits, additions = restore(source, current, loader, local)
         except ValueError as error:
             review.append(dict(path=path, reason=str(error)))
             continue
         if not edits:
             continue
-        recipes.append(dict(path=path, replacements=edits, conditions=sorted(source.keys() & CONDITIONS)))
+        recipes.append(dict(path=path, target=target, serializer=kind, replacements=edits,
+                            conditions=sorted(source.keys() & CONDITIONS)))
         files[destination] = update_bytes(raw, current, changed)
         for tag, data in additions.items():
             files[port / "resources/data" / tag] = data
@@ -175,13 +195,16 @@ def main(argv=None):
     parser.add_argument("--loader", required=True, type=Path, help="loader JAR containing the base item tags")
     parser.add_argument("--port", required=True, type=Path)
     parser.add_argument("--select", action="append", default=[], help="canonical recipe path pattern")
+    parser.add_argument("--namespace-alias", metavar="RELEASE=PORT",
+                        help="find existing recipes stored under a different namespace")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--write", action="store_true", help="apply reviewed changes and new tag definitions")
     args = parser.parse_args(argv)
     try:
         if not (args.port / "Cargo.toml").is_file():
             raise ValueError("expected a port with Cargo.toml")
-        report, files = plan(Release(args.jar), Release(args.loader), args.port, args.select)
+        report, files = plan(Release(args.jar), Release(args.loader), args.port, args.select,
+                             alias=args.namespace_alias)
         if args.json:
             print(json.dumps(report, indent=2))
         else:

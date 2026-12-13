@@ -33,7 +33,7 @@ class IngredientTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value), encoding="utf-8")
 
-    def plan(self):
+    def plan(self, **options):
         def archive(name, files):
             path = self.root / name
             with zipfile.ZipFile(path, "w") as jar:
@@ -41,7 +41,7 @@ class IngredientTest(unittest.TestCase):
                     jar.writestr("data/" + key, json.dumps(value))
             return Release(path)
         return ingredients.plan(archive("mod.jar", {self.name: self.release}),
-                                archive("loader.jar", self.tags), self.port, [])
+                                archive("loader.jar", self.tags), self.port, [], **options)
 
     def test_restores_nested_tag_and_keeps_the_ports_output_and_settings(self):
         report, files = self.plan()
@@ -53,6 +53,22 @@ class IngredientTest(unittest.TestCase):
         changed = json.loads((self.data / self.name).read_bytes())
         self.assertEqual(changed, dict(self.local, key={"M": "#c:stones", "A": "demo:base"}))
         self.assertEqual(self.plan()[1], {})
+
+    def test_wrapped_upgrade_requires_an_explicit_namespace_alias(self):
+        self.release["type"] = "sophisticatedcore:upgrade_next_tier"
+        self.name = "original/recipe/widget.json"
+        self.assertFalse(self.plan()[1])
+        report, files = self.plan(alias="original=demo")
+        self.assertEqual(report["recipes"][0]["target"], "demo/recipe/widget.json")
+        updated = json.loads(files[self.data / "demo/recipe/widget.json"])
+        self.assertEqual(updated, dict(self.local, key={"M": "#c:stones", "A": "demo:base"}))
+        self.release["extra_predicate"] = True
+        report, files = self.plan(alias="original=demo")
+        self.assertFalse(files)
+        self.assertTrue(report["review"])
+        for alias in ("bad", "demo=../demo", "original=demo/name", "original=original"):
+            with self.subTest(alias=alias), self.assertRaises(ValueError):
+                self.plan(alias=alias)
 
     def test_local_extras_stay_and_omissions_block_the_whole_recipe(self):
         path = "c/tags/item/dark.json"
