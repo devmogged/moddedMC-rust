@@ -1,0 +1,61 @@
+# The bucket keeps the player's crab and its name, without inheriting world-only state.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 148 128 143 148 143 minecraft:stone
+cmd fill 128 149 128 143 149 143 minecraft:sand
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:crab_bucket[minecraft:bucket_entity_data={Variant:5,NoSpike:1b},minecraft:custom_name="Kelpie"]
+cmd setblock 132 150 132 minecraft:stone
+bot use 132 149 132 up
+wait 0.4
+await-cmd 5 ^Test passed && execute unless entity @e[type=minecraft:frog] if block 132 150 132 minecraft:stone
+await-cmd 5 "quark:crab_bucket" && data get entity tester Inventory[{Slot:0b}].id
+cmd setblock 132 150 132 minecraft:air
+bot use 132 149 132 up
+await 6 \[bot\] sound: quark:item\.bucket\.empty_crab
+await-cmd 6 ^Test passed && execute if block 132 150 132 minecraft:water if entity @e[type=minecraft:frog,name=Kelpie,nbt={PersistenceRequired:1b,data:{moddedmc:{mob:"quark:crab"}}}]
+await-cmd 5 following entity data: "minecraft:bucket"$ && data get entity tester Inventory[{Slot:0b}].id
+cmd data merge entity @e[type=minecraft:frog,name=Kelpie,limit=1] {NoAI:1b,Health:7f}
+cmd tp @e[type=minecraft:frog,name=Kelpie,limit=1] 132.5 150 132.5
+cmd summon minecraft:cow 132.9 150 132.5 {NoAI:1b,Tags:["contact"]}
+wait 0.6
+await-cmd 5 following entity data: 10f$ && data get entity @e[tag=contact,limit=1] Health
+cmd kill @e[tag=contact]
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use-entity frog 132.5 150 132.5 main
+await 5 \[bot\] sound: quark:item\.bucket\.fill_crab
+await-cmd 6 ^Test passed && execute unless entity @e[type=minecraft:frog] if entity @a[name=tester,advancements={quark:content/crab_in_a_bucket=true}]
+await-cmd 5 following entity data: "quark:crab_bucket"$ && data get entity tester Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: 5$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Variant
+await-cmd 5 following entity data: 1b$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".NoSpike
+await-cmd 5 ^Test passed && execute unless data entity tester Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
+cmd save-all flush
+await 15 Saved the game
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 132.5 150 129.5
+await-cmd 20 ^Test passed && execute if loaded 132 150 132 unless entity @e[type=minecraft:frog]
+await-cmd 6 Kelpie && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_name"
+wait 0.5
+bot use 132 149 132 up
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:frog,name=Kelpie,nbt={Health:20f,PersistenceRequired:1b,data:{moddedmc:{mob:"quark:crab"}}}]
+await-cmd 5 following entity data: "minecraft:bucket"$ && data get entity tester Inventory[{Slot:0b}].id
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

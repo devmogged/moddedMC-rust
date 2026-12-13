@@ -1,0 +1,28 @@
+{
+  "parent": "minecraft:husbandry/tactical_fishing",
+  "criteria": {
+    "crab_bucket": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancements.quark.crab_in_a_bucket.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "id": "quark:crab_bucket"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancements.quark.crab_in_a_bucket.title"
+    }
+  },
+  "requirements": [
+    [
+      "crab_bucket"
+    ]
+  ]
+}

@@ -80,28 +80,33 @@ impl Biomes {
 
     /// The spawn registry accepts unions of intersections. Distribute two
     /// allowlists so the pool also has the right weight in excluded biomes.
-    pub(crate) fn spawn_expression(&self, exclusion: &str) -> String {
-        let mut groups = if self.allow.is_empty() {
-            vec![format!("!#{exclusion}")]
-        } else {
-            self.allow
-                .iter()
-                .map(|id| format!("{id}&!#{exclusion}"))
-                .collect()
-        };
+    pub(crate) fn spawn_expression(&self, exclusion: Option<&str>) -> String {
+        let mut groups = self.allow.clone();
+        let mut denied = Vec::new();
+        if let Some(tag) = exclusion {
+            denied.push(format!("!#{tag}"));
+        }
         if let Some(filter) = &self.additional {
             if filter.blacklist {
-                for group in &mut groups {
-                    for id in &filter.entries {
-                        group.push_str("&!");
-                        group.push_str(id);
-                    }
-                }
+                denied.extend(filter.entries.iter().map(|id| format!("!{id}")));
             } else {
                 groups = groups
                     .iter()
                     .flat_map(|group| filter.entries.iter().map(move |id| format!("{group}&{id}")))
                     .collect();
+            }
+        }
+        if groups.is_empty() {
+            // The registry accepts only nonempty unions of intersections.
+            if denied.is_empty() {
+                return "minecraft:plains|!minecraft:plains".into();
+            }
+            return denied.join("&");
+        }
+        if !denied.is_empty() {
+            let suffix = format!("&{}", denied.join("&"));
+            for group in &mut groups {
+                group.push_str(&suffix);
             }
         }
         groups.join("|")

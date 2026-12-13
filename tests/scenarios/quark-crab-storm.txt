@@ -1,0 +1,60 @@
+# Thorn damage and shell growth. A second strike during the cooldown must not stack bonuses.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 148 128 143 148 143 minecraft:stone
+cmd fill 128 149 128 143 149 143 minecraft:sand
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:crab_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:crab" && data get entity @e[type=minecraft:frog,limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:frog,limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["king"]}
+cmd tp @e[tag=king,limit=1] 132.5 150 132.5
+cmd summon minecraft:cow 132.9 150 132.5 {NoAI:1b,Tags:["contact"]}
+wait 0.6
+await-cmd 5 following entity data: [1-9]f$ && data get entity @e[tag=contact,limit=1] Health
+cmd kill @e[tag=contact]
+cmd damage @e[tag=king,limit=1] 3 minecraft:cactus
+cmd damage @e[tag=king,limit=1] 3 minecraft:sweet_berry_bush
+await-cmd 5 following entity data: 20f$ && data get entity @e[tag=king,limit=1] Health
+await-cmd 5 is 1\.(?:79999|8)[0-9]*$ && attribute @e[tag=king,limit=1] minecraft:step_height get
+await-cmd 5 is 1$ && attribute @e[tag=king,limit=1] minecraft:scale get
+cmd effect give tester minecraft:resistance 60 4 true
+cmd effect give tester minecraft:fire_resistance 60 1 true
+cmd summon minecraft:lightning_bolt 132.5 150 132.5
+await-cmd 6 is 3$ && attribute @e[tag=king,limit=1] minecraft:scale get
+cmd summon minecraft:lightning_bolt 132.5 150 132.5
+wait 1
+await-cmd 5 is 3$ && attribute @e[tag=king,limit=1] minecraft:scale get
+await-cmd 5 is 20\.5$ && attribute @e[tag=king,limit=1] minecraft:max_health get
+await-cmd 5 is 3\.125$ && attribute @e[tag=king,limit=1] minecraft:armor get
+await-cmd 5 is 0\.2375$ && attribute @e[tag=king,limit=1] minecraft:movement_speed get
+await-cmd 5 following entity data: 20f$ && data get entity @e[tag=king,limit=1] Health
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket
+bot use-entity frog 132.5 150 132.5 main
+wait 0.7
+await-cmd 6 ^Test passed && execute as tester on vehicle if entity @s[tag=king]
+await-cmd 5 following entity data: "minecraft:water_bucket"$ && data get entity tester Inventory[{Slot:0b}].id
+cmd ride tester dismount
+cmd save-all flush
+await 15 Saved the game
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+await-cmd 30 is 3$ && attribute @e[tag=king,limit=1] minecraft:scale get
+await-cmd 5 is 20\.5$ && attribute @e[tag=king,limit=1] minecraft:max_health get
+await-cmd 5 is 3\.125$ && attribute @e[tag=king,limit=1] minecraft:armor get
+reject (?i)panicked|trapped|failed to register
+stop

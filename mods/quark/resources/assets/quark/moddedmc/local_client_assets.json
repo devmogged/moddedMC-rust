@@ -64,7 +64,16 @@
     "quark.subtitles.meep",
     "quark.subtitles.michael_here",
     "quark.subtitles.purr",
-    "quark.subtitles.take_stoneling"
+    "quark.subtitles.take_stoneling",
+    "advancements.quark.crab_in_a_bucket.title",
+    "advancements.quark.crab_in_a_bucket.description",
+    "item.quark.crab_bucket",
+    "quark.subtitles.bucket.fill_crab",
+    "entity.quark.crab",
+    "item.quark.crab_spawn_egg",
+    "quark.subtitles.crab_die",
+    "quark.subtitles.crab_hurt",
+    "quark.subtitles.crab_scuttle"
   ],
   "texture_aliases": {
     "textures/block/moddedmc/signs/standing/ancient.png": "textures/entity/signs/ancient.png",
@@ -90,6 +99,10 @@
     "textures/entity/stoneling/deepslate.png": "textures/model/entity/stoneling/deepslate.png",
     "textures/entity/stoneling/tuff.png": "textures/model/entity/stoneling/tuff.png",
     "textures/entity/stoneling/dripstone.png": "textures/model/entity/stoneling/dripstone.png",
-    "textures/entity/stoneling/lichen_layer.png": "textures/model/entity/stoneling/lichen_layer.png"
+    "textures/entity/stoneling/lichen_layer.png": "textures/model/entity/stoneling/lichen_layer.png",
+    "textures/entity/crab/red.png": "textures/model/entity/crab/red.png",
+    "textures/entity/crab/blue.png": "textures/model/entity/crab/blue.png",
+    "textures/entity/crab/green.png": "textures/model/entity/crab/green.png",
+    "textures/entity/crab/mold_layer.png": "textures/model/entity/crab/mold_layer.png"
   }
 }

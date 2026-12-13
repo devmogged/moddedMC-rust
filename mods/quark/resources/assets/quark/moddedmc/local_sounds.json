@@ -15,5 +15,10 @@
   "entity.stoneling.meep",
   "entity.stoneling.michael",
   "entity.stoneling.purr",
-  "entity.stoneling.take"
+  "entity.stoneling.take",
+  "entity.crab.die",
+  "entity.crab.hurt",
+  "entity.crab.idle",
+  "item.bucket.fill_crab",
+  "item.bucket.empty_crab"
 ]

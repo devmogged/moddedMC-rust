@@ -871,6 +871,7 @@ impl Mod for Quark {
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_use_on_block(registry, |args| match args.item {
                 "quark:diamond_heart" => mob_catalogue::use_heart(args),
+                "quark:crab_bucket" => mob_catalogue::empty_bucket(args),
                 "quark:trowel" => trowel::use_trowel(args),
                 _ => abacus::use_abacus(args),
             })?;

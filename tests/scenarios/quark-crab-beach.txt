@@ -1,0 +1,27 @@
+# A lit sand beach in a normal survival spawn radius. No eggs or summon commands.
+mods target/mods/quark.mmc
+datapack tests/fixtures/quark-beach-world quark-beach-flat
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd forceload add 1008 1008 1087 1087
+await-cmd 45 ^Test passed && execute if loaded 1008 -60 1008 if loaded 1087 -60 1087
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd effect give tester minecraft:resistance 180 4 true
+cmd tp tester 1048.5 -60 1048.5
+await-cmd 12 ^Test passed && execute if biome 1048 -60 1048 minecraft:beach if block 1048 -61 1048 minecraft:sand
+wait 2
+cmd kill @e[type=minecraft:turtle]
+cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 1200t
+await 10 The game is sprinting
+await-cmd 70 Target tick rate: [0-9.]+ per second\. && tick query
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 6 following entity data: \[B; && data get entity @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}},limit=1] data.moddedmc.state
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

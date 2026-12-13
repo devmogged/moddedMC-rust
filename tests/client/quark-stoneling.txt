@@ -1,7 +1,8 @@
-# Show a tame granite Stoneling holding five gold blocks before and after a restart.
+# A survival player befriends a Stoneling and changes its stone skin.
 seed 3324
 area -8 145 -8 8 158 8
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty normal
@@ -15,12 +16,36 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":25}
 client wait_chunks
 cmd summon minecraft:silverfish 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3324],data:{moddedmc:{mob:"quark:stoneling"}}}
-# Seed the saved mob payload before its first tick. The survival scenario exercises the actual swaps.
-cmd data modify entity 00000000-0000-0000-0000-000000000cfc data.moddedmc.state set value [B;10b,0b,0b,1b,0b,7b,118b,97b,114b,105b,97b,110b,116b,3b,1b,0b,10b,112b,108b,97b,121b,101b,114b,77b,97b,100b,101b,1b,7b,0b,12b,99b,97b,114b,114b,121b,105b,110b,103b,73b,116b,101b,109b,0b,0b,0b,43b,10b,0b,0b,8b,0b,2b,105b,100b,0b,20b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,103b,111b,108b,100b,95b,98b,108b,111b,99b,107b,3b,0b,5b,99b,111b,117b,110b,116b,0b,0b,0b,5b,0b,0b]
-client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cfc","expected":{"custom":true,"renderer":"quark:stoneling","texture":"quark:textures/entity/stoneling/granite.png","visible":true},"ranges":{"shadow_radius":[0.299,0.301]}}
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cfc","expected":{"custom":true,"renderer":"quark:stoneling","visible":true},"ranges":{"shadow_radius":[0.299,0.301]}}
 client entity_bounds {"entity":"00000000-0000-0000-0000-000000000cfc","expected":{"pickable":true},"ranges":{"width":[0.499,0.501],"height":[0.899,0.901]}}
+cmd item replace entity TestClient hotbar.1 with quark:glow_shroom 2
+client hotbar_select {"slot":1}
+client-step 24 wait_ticks {"ticks":16}
+cmd execute if entity @a[name=TestClient,gamemode=survival]
+expect ^Test passed
 client look_at {"pos":[0.5,150.3,0.5]}
-client assert_result {"pointer":"/target/type","equals":"entity"}
+client assert_result {"pointer":"/target/entity","equals":"00000000-0000-0000-0000-000000000cfc"}
+client-step 40 use {"ticks":3}
+client-step 12 wait_ticks {"ticks":8}
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect following entity data: 1$
+client assert_sound {"id":"quark:entity.stoneling.purr","since_tick":0}
+cmd item replace entity TestClient hotbar.2 with minecraft:polished_granite 2
+client hotbar_select {"slot":2}
+client-step 10 wait_ticks {"ticks":6}
+client-step 40 use {"ticks":3}
+client-step 12 wait_ticks {"ticks":8}
+cmd data get entity TestClient Inventory[{Slot:2b}].count
+expect following entity data: 1$
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000cfc","expected":{"custom":true,"renderer":"quark:stoneling","texture":"quark:textures/entity/stoneling/granite.png"}}
+cmd item replace entity TestClient hotbar.3 with minecraft:gold_block 5
+client hotbar_select {"slot":3}
+client-step 10 wait_ticks {"ticks":6}
+client-step 8 sneak {"phase":"hold"}
+client look_at {"pos":[0.5,150.3,0.5]}
+client-step 40 use {"ticks":2}
+client-step 8 sneak {"phase":"release"}
+client assert_sound {"id":"quark:entity.stoneling.take","since_tick":0}
 cmd execute if entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:gold_block",count:5}}]
 expect ^Test passed\. Count: 1$
 client screenshot {"name":"stoneling-granite-gold","hide_hud":true}
