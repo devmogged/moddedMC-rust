@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 72">
+  <defs>
+    <path id="d" fill-rule="evenodd" d="M0 0h22l8 8v21l-8 8H0zm11 9v19h6l2-2V11l-2-2z"/>
+    <g id="type">
+      <path d="M0 37V0h12l6 12 6-12h12v37H26V16l-8 14-8-14v21z"/>
+      <path fill-rule="evenodd" d="M47 0h18l7 7v23l-7 7H47l-7-7V7zm6 9-2 2v15l2 2h6l2-2V11l-2-2z"/>
+      <use href="#d" x="76"/>
+      <use href="#d" x="110"/>
+      <path d="M144 0h28v9h-17v5h14v8h-14v6h17v9h-28z"/>
+      <use href="#d" x="176"/>
+    </g>
+  </defs>
+  <path fill="#281207" d="M12 0h232l12 12v48l-12 12H12L0 60V12z"/>
+  <path fill="#126444" d="M14 6h228l8 8v43l-8 9H14l-8-9V14z"/>
+  <path fill="#56db84" d="M14 6h228l8 8v36l-8 8H14l-8-8V14z"/>
+  <path fill="#b1ffa8" d="M14 6h228l8 8v5l-8-8H14l-8 8v-5z"/>
+  <path fill="#193228" d="M10 29h6v6h-6zm230 0h6v6h-6z"/>
+  <use href="#type" x="25" y="17" fill="#17261f" stroke="#17261f" stroke-width="5"/>
+  <use href="#type" x="25" y="13" fill="#fff8dc" stroke="#17261f" stroke-width="4" paint-order="stroke"/>
+</svg>
