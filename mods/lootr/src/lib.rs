@@ -42,6 +42,7 @@ use std::sync::{LazyLock, Mutex, OnceLock};
 struct Interfaces {
     conversion: Conversion,
     private_containers: moddedmc_api::private_container::PrivateContainers,
+    private_frames: moddedmc_api::private_container::PrivateItemFrames,
     archive_drops: moddedmc_api::block_output::ArchiveDrops,
     held_archive_drops: moddedmc_api::block_output::HeldArchiveDrops,
     block_outputs: moddedmc_api::block_output::BlockOutputs,
@@ -110,6 +111,9 @@ impl Mod for Lootr {
         let commands = commands::require()?;
         commands.require_selectors()?;
         commands.require_tree()?;
+        let stacks = stacks::require()?;
+        stacks.require_extension(stacks::StacksExtension::RegistryId)?;
+        stacks.require_extension(stacks::StacksExtension::RegistryName)?;
         let content = content::require()?;
         content.require_extension(WorldExtension::Dimension)?;
         content.require_extension(WorldExtension::BlockEntities)?;
@@ -168,6 +172,7 @@ impl Mod for Lootr {
         let _ = API.set(Interfaces {
             conversion: container_conversion::require()?.require_extended()?,
             private_containers: moddedmc_api::private_container::require()?,
+            private_frames: moddedmc_api::private_container::require_item_frames()?,
             archive_drops: moddedmc_api::block_output::require_archive_drops()?,
             held_archive_drops: moddedmc_api::block_output::require_held_archive_drops()?,
             block_outputs,
@@ -184,7 +189,7 @@ impl Mod for Lootr {
             mobs,
             saved: saved_data::require()?,
             loot,
-            stacks: stacks::require()?,
+            stacks,
             tags: tags::require()?,
             status: moddedmc_api::lifecycle::require()?.require_components()?,
             reward_give: moddedmc_api::player_transactions::require_durable_overflow_give()?,

@@ -65,5 +65,28 @@ client close_screen
 client-step 15 wait_ticks {"ticks":15}
 client assert_sound {"id":"minecraft:block.barrel.close","since_tick":0}
 client screenshot {"name":"barrel-after-claim"}
+# The frame is horizontal, on top of the support block. Its private reference
+# survives a claim, but the same player cannot take a second diamond.
+cmd clear TestClient
+cmd execute positioned 3 149 4 run lootr item_frame minecraft:diamond
+expect Created Lootr item frame
+client camera {"pos":[3.5,149,2.5],"yaw":0,"pitch":38.5}
+client-step 15 wait_ticks {"ticks":15}
+client assert_pick {"expected":{"type":"entity"}}
+client screenshot {"name":"frame-before-claim"}
+client-step 12 attack {"ticks":1}
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] TestClient
+client-step 25 wait_ticks {"ticks":25}
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 1 matching item
+client assert_pick {"expected":{"type":"entity"}}
+client screenshot {"name":"frame-after-claim"}
+client-step 12 attack {"ticks":1}
+cmd execute if entity @e[type=minecraft:item_frame,nbt={Facing:1b,PumpkinPrivateContainerOwner:"lootr",Item:{id:"minecraft:diamond"}}]
+expect Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}]
+expect ^Test passed
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 1 matching item
 client assert_no_render_errors
 stop
