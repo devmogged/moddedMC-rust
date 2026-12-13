@@ -8,6 +8,7 @@ use std::{
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
 };
 
+use crate::actors::fresh_id;
 use archive::{Archive, Id, Totem};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -157,7 +158,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         return Ok(());
     };
     let key = host.saved.register(reg, "holding_totems")?;
-    let kind = host.actors.register(reg, actor_event)?;
+    let kind = crate::actors::kind(reg, host.actors)?;
     host.actors.on_damage(reg, hit)?;
     host.death.on_drops(reg, capture)?;
     let _ = RUNTIME.set(Runtime { host, key, kind });
@@ -171,13 +172,6 @@ fn read(runtime: Runtime, world: World<'_>) -> Option<(Option<Vec<u8>>, Archive)
         None => Archive::default(),
     };
     Some((bytes, archive))
-}
-
-fn fresh_id() -> Id {
-    let mut id: Id = rand::random();
-    id[6] = (id[6] & 0x0f) | 0x40;
-    id[8] = (id[8] & 0x3f) | 0x80;
-    id
 }
 
 fn capture(mut death: Death<'_>) {
@@ -235,7 +229,7 @@ fn capture(mut death: Death<'_>) {
     }
 }
 
-fn actor_event(event: Event<'_>) -> bool {
+pub(crate) fn actor_event(event: Event<'_>) -> bool {
     let Some(runtime) = RUNTIME.get() else {
         return false;
     };
@@ -286,6 +280,13 @@ fn hit(event: DamageEvent<'_>) -> bool {
     ) else {
         return false;
     };
+    if !LIVE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains_key(&(event.world.id(), totem))
+    {
+        return false;
+    }
     HITS.lock()
         .unwrap_or_else(PoisonError::into_inner)
         .entry(event.world.id())

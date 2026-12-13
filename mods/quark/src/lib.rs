@@ -7,6 +7,7 @@
 use std::sync::OnceLock;
 
 mod abacus;
+mod actors;
 mod ambient_discs;
 mod ancient_fruit;
 mod ancient_sapling_loot;
@@ -682,11 +683,14 @@ impl Mod for Quark {
                 })?;
         }
         ancient_fruit::register(registry)?;
-        if bottled_cloud::active() || ancient_fruit::active() {
+        if bottled_cloud::active() || ancient_fruit::active() || mob_catalogue::soul_bead::active()
+        {
             moddedmc_api::interaction::require()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
                 .on_item_use_stages(registry, |context, ticks| {
-                    if bottled_cloud::is_item(context.item) {
+                    if context.item == mob_catalogue::soul_bead::ID {
+                        mob_catalogue::soul_bead::use_item(context)
+                    } else if bottled_cloud::is_item(context.item) {
                         bottled_cloud::place(context)
                     } else {
                         ancient_fruit::finish_fruit(context, ticks)
@@ -835,6 +839,7 @@ impl Mod for Quark {
         let tick: content::Tick = |world, tick, events| {
             monster_box::forget_removed(world, events);
             mob_catalogue::clean_up(world, tick);
+            mob_catalogue::soul_bead::tick(world);
             campfire_flight::tick(world);
             wood_signs::tick(world, events);
             oddities::tiny_potato::tick(world, tick, events);

@@ -1,0 +1,30 @@
+# WraithModel, WraithRenderer and the invisible Soul Bead's rising trail.
+seed 3328
+area -8 145 -8 8 158 8
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:soul_soil
+cmd setblock -2 149 -1 minecraft:shroomlight
+cmd setblock 2 149 -1 minecraft:shroomlight
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":6}
+client wait_chunks
+cmd summon minecraft:zombie 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3328],Rotation:[180f,0f],data:{moddedmc:{mob:"quark:wraith"}}}
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-000000000d00","expected":{"custom":true,"renderer":"quark:wraith","texture":"quark:textures/entity/wraith.png","visible":true,"shadow_radius":0.0,"model_pass.soul.mode":"TRANSLUCENT","model_pass.soul.part_count":2,"model_pass.soul.correct_type":true}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000d00","expected":{"pickable":true},"ranges":{"width":[0.599,0.601],"height":[1.949,1.951]}}
+client assert_particle {"id":"minecraft:mycelium","since_tick":0}
+client screenshot {"name":"quark-wraith","hide_hud":true}
+cmd summon quark:soul_bead -1.5 150.25 0.5 {targetX:100,targetZ:20}
+client-step 24 assert_particle {"id":"minecraft:dust","since_tick":0}
+client assert_particle {"id":"minecraft:falling_dust","since_tick":0}
+client screenshot {"name":"quark-soul-bead","hide_hud":true}
+client assert_no_render_errors
+stop

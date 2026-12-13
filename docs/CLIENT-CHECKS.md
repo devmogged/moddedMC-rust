@@ -2000,6 +2000,12 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 - **[auto]** The [Java 26.3 client scenario](../tests/client/quark-toretoise.txt) passed all 38 steps with Quark 4.1-490 client assets. A survival Silk Touch attack dropped deepslate redstone ore and played the harvest sound. The client measured a 2-wide shell shrinking from 1.4 to 1 block high and keeping that height after restart. The custom renderer loaded without render errors.
 - **[manual]** Lure a wild Oretoise with glow berries, harvest its shell and feed it until ore returns. Check the overlay follows the body as it walks, turns and stomps. Compare the five ore textures, leg timing, particles and sound mix against 4.1-490.
 
+## Quark Wraith and Soul Bead (issue #2092)
+
+- **[auto]** The [Java 26.3 scenario](../tests/client/quark-wraith.txt) passed 24 steps. It checked the Wraith's translucent body and arms, absent shadow, hitbox, mycelium particles and the bead's dust and falling dust.
+- **[auto]** [Combat](../tests/scenarios/quark-wraith.txt) checked fire immunity, neutrality, retaliation, Slowness II, loot and pig sounds before and after a restart. The single-voice fixture cannot distinguish restoring the voice from choosing it again. The [bead scenario](../tests/scenarios/quark-soul-bead.txt) covered a dimension without a target, survival and Creative use in the Nether, a restart and expiry.
+- **[manual]** Compare the Wraith's swaying and borrowed voice pitch against 4.1-490. Use a Soul Bead near a fortress, then follow its rising spiral. Record the drift, particle density and sound falloff in both games. The probes identify particles, sounds and model parts but cannot judge how the movement looks or the voices blend during play.
+
 ## Quark Forgotten (issue #2092)
 
 - **[auto]** The [Java 26.3 scenario](../tests/client/quark-forgotten.txt) passed all 33 steps. It checked the 0.7 by 2.4 hitbox, clothing, emissive eyes, hat, bow and sword displays, then switched to the sword with a blinded survival target and back to the bow after losing the target.

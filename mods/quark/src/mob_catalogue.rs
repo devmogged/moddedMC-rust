@@ -2,8 +2,10 @@
 mod crab;
 mod forgotten;
 mod shared;
+pub(crate) mod soul_bead;
 mod stoneling;
 mod toretoise;
+mod wraith;
 
 pub(crate) use crab::empty_bucket;
 pub(crate) use stoneling::use_heart;
@@ -156,8 +158,13 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
         || module_enabled("toretoises.json")
         || module_enabled("crabs.json")
         || module_enabled("forgotten.json")
+        || module_enabled("wraiths.json")
     {
         shared::require()?;
+    }
+    if module_enabled("wraiths.json") {
+        wraith::require()?;
+        soul_bead::require()?;
     }
     if module_enabled("forgotten.json") {
         forgotten::require()?;
@@ -259,6 +266,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             continue;
         }
         let config = crate::world_generation::read(species.config);
+        if id == WRAITH {
+            wraith::register(reg, &config)?;
+            soul_bead::register(reg)?;
+        }
         for &(kind, name, biomes, defaults) in SPAWN_POOLS {
             if kind == id {
                 shared::add_pool(
@@ -280,6 +291,7 @@ pub(crate) fn clean_up(world: World<'_>, tick: u64) {
     if tick.is_multiple_of(20) {
         crab::clean_up(world);
         forgotten::clean_up(world);
+        wraith::clean_up(world);
     }
 }
 
@@ -287,6 +299,9 @@ fn select_loot(world: World<'_>, entity: Entity<'_>) {
     let Some(kind) = mobs::require().ok().and_then(|api| api.kind(entity)) else {
         return;
     };
+    if kind == WRAITH {
+        wraith::death(world, entity);
+    }
     if kind == forgotten::ID {
         forgotten::remove(world, entity.id());
     }

@@ -1,0 +1,50 @@
+# Server-side Soul Bead locator. The Overworld has no structure matching this tag.
+mods target/mods/quark.mmc
+start
+expect loaded quark
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 35 ^Test passed && execute in minecraft:the_nether if loaded 1028 180 1028
+cmd execute in minecraft:the_nether run fill 1024 179 1024 1039 179 1039 minecraft:stone
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with quark:soul_bead 3
+bot hotbar 0
+bot look 0 0
+bot use-item main
+wait 0.6
+await-cmd 6 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 5 ^Test passed && execute unless entity @e[type=quark:soul_bead]
+cmd execute in minecraft:the_nether run tp tester 1028.5 180 1028.5 0 0
+await 12 \[bot\] teleported to
+bot look 0 0
+wait 0.4
+bot use-item main
+await 12 \[bot\] sound: quark:item\.soul_powder\.spawn
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 6 ^Test passed\. Count: 1$ && execute in minecraft:the_nether positioned 1028.5 180.25 1030.5 if entity @e[distance=..0.1,type=quark:soul_bead,nbt={data:{moddedmc:{native_actor_type:"quark:soul_bead"}}}]
+bot quit
+stop
+start
+await-cmd 25 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=quark:soul_bead,nbt={data:{moddedmc:{native_actor_type:"quark:soul_bead"}}}]
+botstart tester
+await 15 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 1028.5 180 1028.5 0 0
+await 12 \[bot\] teleported to
+cmd gamemode creative tester
+cmd item replace entity tester weapon.offhand with quark:soul_bead 5
+bot look 0 0
+wait 0.5
+bot use-item off
+await 10 \[bot\] sound: quark:item\.soul_powder\.spawn
+await-cmd 5 following entity data: 5$ && data get entity tester Inventory[{Slot:-106b}].count
+await-cmd 5 ^Test passed\. Count: 2$ && execute in minecraft:the_nether if entity @e[type=quark:soul_bead,nbt={data:{moddedmc:{native_actor_type:"quark:soul_bead"}}}]
+# A trail with two seconds left must disappear and leave both younger ones intact.
+cmd execute in minecraft:the_nether run summon quark:soul_bead 1032 180 1032 {lifeTicks:5960,targetX:100,targetZ:-100}
+await-cmd 6 ^Test passed\. Count: 3$ && execute in minecraft:the_nether if entity @e[type=quark:soul_bead]
+await-cmd 8 ^Test passed\. Count: 2$ && execute in minecraft:the_nether if entity @e[type=quark:soul_bead]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
