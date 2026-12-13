@@ -1658,7 +1658,85 @@ fn extend_pane_overlays(
     }));
 }
 
-fn encode_creative_catalog(items: &[&'static Item]) -> io::Result<Option<Vec<u8>>> {
+#[derive(Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct CreativeModelData {
+    floats: Vec<f32>,
+    flags: Vec<bool>,
+    strings: Vec<String>,
+    colors: Vec<i32>,
+}
+
+// The general datapack converter turns null into an empty string and rounds
+// large unsigned integers to doubles. Neither is safe for item identity.
+fn creative_data_valid(value: &Value, depth: usize) -> bool {
+    if depth > MAX_ITEM_DEFINITION_DEPTH {
+        return false;
+    }
+    match value {
+        Value::Null => false,
+        Value::Number(n) => n.is_i64() || n.is_f64(),
+        Value::Array(list) => list.iter().all(|v| creative_data_valid(v, depth + 1)),
+        Value::Object(map) => map.values().all(|v| creative_data_valid(v, depth + 1)),
+        _ => true,
+    }
+}
+
+fn creative_stack(namespace: &str, entry: &Value, registered: &HashSet<&str>) -> Option<ItemStack> {
+    use pumpkin_core::data::datapack::context_provider_loader::json_value_to_nbt;
+    use pumpkin_data::data_component_impl::{CustomDataImpl, CustomModelDataImpl};
+
+    let (path, components) = match entry {
+        Value::String(path) => (path.as_str(), None),
+        Value::Object(fields) if fields.len() == 2 => (
+            fields.get("item")?.as_str()?,
+            Some(fields.get("components")?.as_object()?),
+        ),
+        _ => return None,
+    };
+    let id = format!("{namespace}:{path}");
+    if !registered.contains(id.as_str()) {
+        return None;
+    }
+    let mut stack = ItemStack::new(1, Item::from_registry_key(&id)?);
+    if let Some(components) = components {
+        if components.is_empty()
+            || serde_json::to_vec(components).ok()?.len() > MAX_ITEM_DEFINITION_BYTES
+        {
+            return None;
+        }
+        // Model IDs identify native items on the wire. Variants may only
+        // provide the data used by the registered model and the owning mod.
+        for (name, value) in components {
+            match name.as_str() {
+                "minecraft:custom_data" if creative_data_valid(value, 0) => {
+                    let data = CustomDataImpl::read_data(&json_value_to_nbt(value))?;
+                    let bytes = pumpkin_nbt::Nbt::from(data.data.clone()).write_canonical();
+                    if crate::content::read_nbt(&bytes).as_ref() != Some(&data.data) {
+                        return None;
+                    }
+                    stack.set_data_component(data);
+                }
+                "minecraft:custom_model_data" => {
+                    let model: CreativeModelData = serde_json::from_value(value.clone()).ok()?;
+                    if model.floats.iter().any(|v| !v.is_finite()) {
+                        return None;
+                    }
+                    stack.set_data_component(CustomModelDataImpl {
+                        floats: model.floats,
+                        flags: model.flags,
+                        strings: model.strings,
+                        colors: model.colors,
+                    });
+                }
+                _ => return None,
+            }
+        }
+    }
+    Some(stack)
+}
+
+fn encode_creative_catalog(items: &[ItemStack]) -> io::Result<Option<Vec<u8>>> {
     if items.is_empty() {
         return Ok(None);
     }
@@ -1673,10 +1751,9 @@ fn encode_creative_catalog(items: &[&'static Item]) -> io::Result<Option<Vec<u8>
         ))
         .map_err(io::Error::other)?;
     let mut entry = Vec::new();
-    for item in items {
-        let stack = ItemStack::new(1, item);
+    for stack in items {
         entry.clear();
-        ItemStackSerializer(Cow::Borrowed(&stack))
+        ItemStackSerializer(Cow::Borrowed(stack))
             .write_untrusted_with_version(&mut entry, &CURRENT_MC_VERSION)
             .map_err(io::Error::other)?;
         bytes
@@ -1691,6 +1768,54 @@ fn encode_creative_catalog(items: &[&'static Item]) -> io::Result<Option<Vec<u8>
         }
     }
     Ok(Some(bytes))
+}
+
+#[test]
+fn creative_variants_preserve_custom_data_and_model_flags_on_the_wire()
+-> Result<(), Box<dyn std::error::Error>> {
+    use pumpkin_data::data_component_impl::CustomModelDataImpl;
+    use pumpkin_protocol::ser::NetworkReadExt;
+
+    let registered = HashSet::from(["minecraft:paper"]);
+    let parse = |value: &Value| creative_stack("minecraft", value, &registered);
+    let plain = parse(&json!("paper")).ok_or("missing plain stack")?;
+    let variant = parse(&json!({"item":"paper","components":{
+        "minecraft:custom_data":{"age":-24000},
+        "minecraft:custom_model_data":{"flags":[true]}
+    }}))
+    .ok_or("missing variant")?;
+    let bytes = encode_creative_catalog(&[plain, variant])?.ok_or("missing catalog")?;
+    let mut input = bytes.as_slice();
+    assert_eq!(input.get_var_int()?.0, 2);
+    for marker in [None, Some(-24000)] {
+        let size = usize::try_from(input.get_var_int()?.0)?;
+        let (mut entry, rest) = input.split_at_checked(size).ok_or("truncated catalog")?;
+        let stack =
+            ItemStackSerializer::read_untrusted_with_version(&mut entry, &CURRENT_MC_VERSION)?.0;
+        assert!(entry.is_empty());
+        assert_eq!(
+            stack.custom_data_compound().and_then(|c| c.get_int("age")),
+            marker
+        );
+        assert_eq!(
+            stack
+                .get_data_component::<CustomModelDataImpl>()
+                .and_then(|m| m.flags.first().copied()),
+            marker.map(|_| true)
+        );
+        input = rest;
+    }
+    assert!(input.is_empty());
+    assert!(parse(&json!("apple")).is_none());
+    for invalid in [
+        json!({"minecraft:item_model":"example:other"}),
+        json!({"minecraft:custom_model_data":{"flags":[1]}}),
+        json!({"minecraft:custom_data":{"marker":null}}),
+        json!({"minecraft:custom_data":{"id":u64::MAX}}),
+    ] {
+        assert!(parse(&json!({"item":"paper","components":invalid})).is_none());
+    }
+    Ok(())
 }
 
 fn block_variant(block: &Block, state: pumpkin_data::BlockStateId) -> Option<String> {
@@ -2693,17 +2818,23 @@ impl Pack {
             else {
                 continue;
             };
-            let Ok(paths) = serde_json::from_slice::<Vec<String>>(&bytes) else {
+            if bytes.len() > MAX_CREATIVE_BYTES || entries.len() > MAX_CREATIVE_ENTRIES {
+                tracing::warn!("moddedmc: creative catalog exceeds the input limit {path}");
+                continue;
+            }
+            let Ok(paths) = serde_json::from_slice::<Vec<Value>>(&bytes) else {
                 tracing::warn!("moddedmc: invalid creative catalog {path}");
                 continue;
             };
-            for path in paths {
-                let id = format!("{namespace}:{path}");
-                if registered.contains(id.as_str())
-                    && seen.insert(id.clone())
-                    && let Some(item) = Item::from_registry_key(&id)
+            for entry in paths {
+                if let Some(stack) = creative_stack(namespace, &entry, &registered)
+                    && let Some(nbt) = stack.to_nbt()
+                    && seen.insert(pumpkin_nbt::Nbt::from(nbt).write_canonical())
                 {
-                    entries.push(item);
+                    entries.push(stack);
+                    if entries.len() > MAX_CREATIVE_ENTRIES {
+                        break;
+                    }
                 }
             }
         }
