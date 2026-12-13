@@ -206,6 +206,39 @@ impl MobPolicies {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobEnvironment(&'static abi::MobLifecycleV1Environment);
+
+pub fn require_environment() -> Result<MobEnvironment, InterfaceUnavailable> {
+    // SAFETY: this is the size-checked extension to the published lifecycle table.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobEnvironment)
+}
+
+impl MobEnvironment {
+    /// Set whether fluid currents push a registered species (`Entity.isPushedByFluid`).
+    pub fn set_pushed_by_fluids(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        pushed: bool,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and identifier are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_pushed_by_fluids)(reg.reg, s(kind), pushed)
+        })
+    }
+
+    /// Make a registered species immune to ignition, fire and lava damage.
+    pub fn set_fire_immune(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and identifier are borrowed for this call.
+        RegistrationError::from_code(unsafe { (self.0.set_fire_immune)(reg.reg, s(kind)) })
+    }
+}
+
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob lifecycle tick", (), || {
         if let (Some(callback), Some(world), Some(mob)) = (
