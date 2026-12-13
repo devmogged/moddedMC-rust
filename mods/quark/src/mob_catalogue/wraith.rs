@@ -139,19 +139,13 @@ pub(super) fn register(reg: &mut Registry<'_>, config: &Value) -> Result<(), Reg
         .set_fire_immune(reg, WRAITH)?;
     host.effects
         .mob_sounds(reg, WRAITH, "", "", "", "minecraft:entity.zombie.step")?;
-    let veto = mob_ai::require_target_veto().map_err(|_| invalid)?;
-    veto.register_active_filter(reg, WRAITH, can_target)?;
-    veto.register(reg, can_target)?;
-    host.entities.on_damage_accepted(reg, WRAITH, hurt)?;
-    host.entities.on_any_damage_accepted(reg, strike)
+    Ok(())
 }
 
-fn can_target(world: World<'_>, mob: Entity<'_>, _: Entity<'_>, _: u32) -> bool {
-    HOST.get()
-        .is_none_or(|host| host.mobs.kind(mob) != Some(WRAITH))
-        || instances()
-            .get(&(world.id(), mob.id()))
-            .is_some_and(|v| v.aggroed)
+pub(super) fn can_target(world: World<'_>, mob: Entity<'_>) -> bool {
+    instances()
+        .get(&(world.id(), mob.id()))
+        .is_some_and(|v| v.aggroed)
 }
 
 fn spawned(_: World<'_>, mob: Entity<'_>, _: u32, mut random: SpawnRandom<'_>) {
@@ -199,7 +193,7 @@ fn play(host: &Host, world: World<'_>, mob: Entity<'_>, key: &str) {
     }
 }
 
-fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+pub(super) fn hurt(world: World<'_>, mob: Entity<'_>) {
     let Some(host) = HOST.get() else { return };
     if mob.flags() & ENTITY_ALIVE == 0 || ensure(host, world, mob).is_none() {
         return;
@@ -220,33 +214,18 @@ fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
     play(host, world, mob, &voice.hurt_sound);
 }
 
-fn strike(world: World<'_>, victim: Entity<'_>, damage: &str, _: f32, _: f32, _: f32) {
-    if damage != "minecraft:mob_attack" {
-        return;
+pub(super) fn strike(mob: Entity<'_>, victim: Entity<'_>) {
+    victim.add_effect("minecraft:slowness", 60, 1, false, true);
+    if let (Some(from), Some(to)) = (mob.view(), victim.view()) {
+        mob.change(&EntityChange {
+            mask: entities::SET_MOTION,
+            motion: recoil(
+                from.position[0] - to.position[0],
+                from.position[2] - to.position[2],
+            ),
+            ..EntityChange::default()
+        });
     }
-    let Some(host) = HOST.get() else { return };
-    let Some((attacker, direct)) = host.ai.damage_source() else {
-        return;
-    };
-    if attacker != direct || !instances().contains_key(&(world.id(), attacker)) {
-        return;
-    }
-    host.entities.with_entity(world, attacker, |mob| {
-        if host.mobs.kind(mob) != Some(WRAITH) {
-            return;
-        }
-        victim.add_effect("minecraft:slowness", 60, 1, false, true);
-        if let (Some(from), Some(to)) = (mob.view(), victim.view()) {
-            mob.change(&EntityChange {
-                mask: entities::SET_MOTION,
-                motion: recoil(
-                    from.position[0] - to.position[0],
-                    from.position[2] - to.position[2],
-                ),
-                ..EntityChange::default()
-            });
-        }
-    });
 }
 
 fn recoil(dx: f64, dz: f64) -> [f64; 3] {

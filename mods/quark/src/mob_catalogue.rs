@@ -1,5 +1,6 @@
 //! Released mob identities, spawn pools, and loot tables.
 mod crab;
+mod dogs;
 mod forgotten;
 mod shared;
 pub(crate) mod soul_bead;
@@ -159,8 +160,12 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
         || module_enabled("crabs.json")
         || module_enabled("forgotten.json")
         || module_enabled("wraiths.json")
+        || dogs::enabled()
     {
         shared::require()?;
+    }
+    if dogs::enabled() {
+        dogs::require()?;
     }
     if module_enabled("wraiths.json") {
         wraith::require()?;
@@ -189,6 +194,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register_goals() -> Result<(), RegistrationError> {
     if module_enabled("stonelings.json")
         || module_enabled("feeding-trough.json")
+        || dogs::enabled()
         || module_enabled("crabs.json")
     {
         moddedmc_api::mob_ai::require()
@@ -196,6 +202,7 @@ pub(crate) fn register_goals() -> Result<(), RegistrationError> {
             .on_goal(|phase, key, world, mob| {
                 match shared::HOST.get().and_then(|host| host.mobs.kind(mob)) {
                     Some(crab::ID) => crab::goal(phase, mob),
+                    Some(FOXHOUND | SHIBA) => dogs::goal(phase, key, world, mob),
                     Some(stoneling::ID) => stoneling::goal(phase, key, world, mob),
                     _ => crate::trough::goal(phase, key, world, mob),
                 }
@@ -243,8 +250,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             },
         )?;
         eggs.bind(reg, &egg, &id)?;
-        if id != SHIBA {
-            mobs.on_death(reg, &id, select_loot)?;
+        mobs.on_death(reg, &id, select_loot)?;
+        if id == SHIBA {
+            dogs::register(reg, SHIBA, &crate::world_generation::read(species.config))?;
+            continue;
         }
         if id == forgotten::ID {
             forgotten::register(reg, &crate::world_generation::read(species.config))?;
@@ -269,6 +278,8 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         if id == WRAITH {
             wraith::register(reg, &config)?;
             soul_bead::register(reg)?;
+        } else {
+            dogs::register(reg, FOXHOUND, &config)?;
         }
         for &(kind, name, biomes, defaults) in SPAWN_POOLS {
             if kind == id {
@@ -283,11 +294,15 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             }
         }
     }
+    if module_enabled("wraiths.json") || module_enabled("foxhounds.json") {
+        shared::register_combat(reg)?;
+    }
     Ok(())
 }
 
 pub(crate) fn clean_up(world: World<'_>, tick: u64) {
     stoneling::clean_up(world, tick);
+    dogs::world_tick(world, tick);
     if tick.is_multiple_of(20) {
         crab::clean_up(world);
         forgotten::clean_up(world);
@@ -299,6 +314,12 @@ fn select_loot(world: World<'_>, entity: Entity<'_>) {
     let Some(kind) = mobs::require().ok().and_then(|api| api.kind(entity)) else {
         return;
     };
+    if matches!(kind, FOXHOUND | SHIBA) {
+        dogs::death(world, entity);
+        if kind == SHIBA {
+            return;
+        }
+    }
     if kind == WRAITH {
         wraith::death(world, entity);
     }
@@ -348,6 +369,13 @@ fn can_spawn(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
     let block = name.split('[').next().unwrap_or(&name);
     let floor_is = |tag| tags.contains("block", tag, block);
     match spawn.kind {
+        SHIBA => {
+            floor_is("minecraft:animals_spawnable_on")
+                && world
+                    .sky_darken()
+                    .and_then(|dark| world.raw_brightness(pos, dark))
+                    .is_some_and(|light| light > 8)
+        }
         FOXHOUND => {
             floor_is("quark:foxhound_spawnable")
                 && world

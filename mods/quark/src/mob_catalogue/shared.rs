@@ -14,11 +14,30 @@ use moddedmc_api::{
 };
 use serde_json::Value;
 
-use super::{WRAITH, crab, forgotten, stoneling, toretoise, wraith};
+use super::{FOXHOUND, SHIBA, WRAITH, crab, dogs, forgotten, stoneling, toretoise, wraith};
 use crate::{
     CONTENT,
     world_generation::{self, Biomes},
 };
+
+pub(super) const DYES: [&str; 16] = [
+    "white",
+    "orange",
+    "magenta",
+    "light_blue",
+    "yellow",
+    "lime",
+    "pink",
+    "gray",
+    "light_gray",
+    "cyan",
+    "purple",
+    "blue",
+    "brown",
+    "green",
+    "red",
+    "black",
+];
 
 pub(super) struct Host {
     pub mobs: mobs::Mobs,
@@ -130,6 +149,7 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crab::ID) => crab::tick(host, world, mob),
         Some(forgotten::ID) => forgotten::tick(host, world, mob),
         Some(WRAITH) => wraith::tick(host, world, mob),
+        Some(FOXHOUND | SHIBA) => dogs::tick(host, world, mob),
         Some(stoneling::ID) => stoneling::tick(host, world, mob),
         Some(toretoise::ID) => toretoise::tick(host, world, mob),
         _ => {}
@@ -154,9 +174,69 @@ fn interact(click: &mut UseMob<'_>) -> UseResult {
     };
     match host.mobs.kind(mob) {
         Some(crab::ID) => crab::interact(host, click, mob),
+        Some(FOXHOUND | SHIBA) => dogs::interact(host, click, mob),
         Some(stoneling::ID) => stoneling::interact(host, click, mob),
         Some(toretoise::ID) => toretoise::interact(host, click, mob),
         _ => UseResult::Pass,
+    }
+}
+
+pub(super) fn register_combat(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = RegistrationError::InvalidDefinition;
+    let host = HOST.get().ok_or(missing)?;
+    let veto = mob_ai::require_target_veto().map_err(|_| missing)?;
+    veto.register(reg, allow_target)?;
+    host.entities.on_any_damage_accepted(reg, strike)?;
+    for (kind, config) in [(FOXHOUND, "foxhounds.json"), (WRAITH, "wraiths.json")] {
+        if crate::module_enabled(config) {
+            veto.register_active_filter(reg, kind, proactive)?;
+            host.entities.on_damage_accepted(reg, kind, hurt_accepted)?;
+        }
+    }
+    Ok(())
+}
+
+fn proactive(world: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
+    match HOST.get().and_then(|host| host.mobs.kind(mob)) {
+        Some(WRAITH) => wraith::can_target(world, mob),
+        Some(FOXHOUND) => dogs::prey(world, candidate),
+        _ => true,
+    }
+}
+
+fn allow_target(world: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
+    let Some(host) = HOST.get() else { return true };
+    if host.mobs.kind(mob) == Some(WRAITH) {
+        return wraith::can_target(world, mob);
+    }
+    mob.type_id().trim_start_matches("minecraft:") != "iron_golem"
+        || host.mobs.kind(candidate) != Some(FOXHOUND)
+        || host.mobs.pet_owner(candidate).is_none()
+}
+
+fn hurt_accepted(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+    match HOST.get() {
+        Some(host) if host.mobs.kind(mob) == Some(WRAITH) => wraith::hurt(world, mob),
+        Some(host) if host.mobs.kind(mob) == Some(FOXHOUND) => dogs::wake(host, mob),
+        _ => {}
+    }
+}
+
+fn strike(world: World<'_>, victim: Entity<'_>, damage: &str, _: f32, _: f32, _: f32) {
+    if damage != "minecraft:mob_attack" {
+        return;
+    }
+    let Some(host) = HOST.get() else { return };
+    let Some((attacker, direct)) = host.ai.damage_source() else {
+        return;
+    };
+    if attacker == direct {
+        host.entities
+            .with_entity(world, attacker, |mob| match host.mobs.kind(mob) {
+                Some(WRAITH) => wraith::strike(mob, victim),
+                Some(FOXHOUND) => dogs::strike(host, victim),
+                _ => {}
+            });
     }
 }
 

@@ -1,0 +1,63 @@
+# Quark 4.1-490. A Shiba accepts one real sword from Creative, including components.
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+# Owner is the offline UUID of tester.
+cmd summon minecraft:wolf 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Health:7f,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Tags:["shiba"],data:{moddedmc:{mob:"quark:shiba"}}}
+await-cmd 8 "quark:shiba" && data get entity @e[tag=shiba,limit=1] data.moddedmc.mob
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:cooked_beef 4
+wait 0.5
+bot use-entity wolf 132.5 150 132.5 main
+await-cmd 5 following entity data: 15f$ && data get entity @e[tag=shiba,limit=1] Health
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+cmd item replace entity tester hotbar.0 with minecraft:blue_dye 2
+bot use-entity wolf 132.5 150 132.5 main
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use-entity wolf 132.5 150 132.5 main
+await-cmd 4 ^Test passed && execute if entity @e[tag=shiba,nbt={Sitting:1b}]
+cmd gamemode creative tester
+cmd item replace entity tester weapon.offhand with minecraft:diamond_sword[minecraft:custom_name="Trail marker",minecraft:damage=19]
+bot use-entity wolf 132.5 150 132.5 off
+await-cmd 5 ^Test passed && execute unless data entity tester Inventory[{Slot:-106b}]
+await-cmd 5 Trail marker && data get entity @e[type=minecraft:item_display,limit=1] item.components."minecraft:custom_name"
+cmd save-all flush
+await 15 Saved the game
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
+
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 132.5 150 129.5 0 0
+await-cmd 12 ^Test passed && execute if entity @e[tag=shiba,nbt={Sitting:1b,Health:15f}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:lapis_lazuli 7
+bot use-entity wolf 132.5 150 132.5 main
+await 5 \[bot\] sound: quark:entity\.shiba\.whine
+await-cmd 4 following entity data: 7$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 4 Trail marker && data get entity tester Inventory[{id:"minecraft:diamond_sword"}].components."minecraft:custom_name"
+await-cmd 4 following entity data: 19$ && data get entity tester Inventory[{id:"minecraft:diamond_sword"}].components."minecraft:damage"
+await-cmd 4 ^Test passed && execute unless entity @e[type=minecraft:item_display]
+cmd item replace entity tester hotbar.0 with minecraft:air
+bot use-entity wolf 132.5 150 132.5 main
+await-cmd 4 ^Test passed && execute if entity @e[tag=shiba,nbt={Sitting:0b}]
+cmd clear tester minecraft:diamond_sword 0
+await 5 Found 1 matching item
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

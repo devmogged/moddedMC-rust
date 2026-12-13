@@ -1,0 +1,59 @@
+# Quark 4.1-490 Shiba light finding and breeding, Foxhound prey selection and fire.
+mods target/mods/quark.mmc
+start
+expect moddedmc: loaded quark
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 128 128
+await-cmd 30 ^Test passed && execute if loaded 132 150 132
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd time set midnight
+cmd weather clear
+cmd tp tester 136.5 150 134.5 0 0
+cmd item replace entity tester weapon.offhand with minecraft:torch
+# Offline UUID of tester. A dark floor is visible around the owner.
+cmd summon minecraft:wolf 136.5 150 136.5 {PersistenceRequired:1b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Tags:["helper"],data:{moddedmc:{mob:"quark:shiba"}}}
+await 14 \[bot\] sound: quark:entity\.shiba\.(ambient|whine|pant)
+await-cmd 4 ^Test passed && execute unless entity @a[name=tester,advancements={quark:content/shiba_help=true}]
+cmd fill 128 149 128 143 149 143 minecraft:shroomlight
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={quark:content/shiba_help=true}]
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd tp @e[tag=helper] 136.5 150 136.5
+cmd summon minecraft:wolf 138.5 150 136.5 {PersistenceRequired:1b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306],Tags:["mate"],data:{moddedmc:{mob:"quark:shiba"}}}
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:cooked_beef 4
+cmd data merge entity @e[tag=helper,limit=1] {Health:20f}
+cmd data merge entity @e[tag=mate,limit=1] {Health:20f}
+wait 0.5
+bot use-entity wolf 136.5 150 136.5 main
+await-cmd 5 following entity data: 3$ && data get entity tester Inventory[{Slot:0b}].count
+bot use-entity wolf 138.5 150 136.5 main
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:wolf,nbt={data:{moddedmc:{mob:"quark:shiba"}}}]
+await-cmd 4 following entity data: -[0-9]+$ && data get entity @e[type=minecraft:wolf,tag=!helper,tag=!mate,limit=1] Age
+await-cmd 4 ^Test passed && execute if data entity @e[type=minecraft:wolf,tag=!helper,tag=!mate,limit=1] Owner
+cmd gamemode creative tester
+cmd kill @e[type=minecraft:wolf]
+wait 1.5
+cmd summon minecraft:cow 133.5 150 133.5 {NoAI:1b,Tags:["bystander"]}
+cmd summon minecraft:sheep 140.5 150 135.5 {NoAI:1b,Tags:["prey"]}
+cmd summon minecraft:wolf 133.5 150 135.5 {PersistenceRequired:1b,Tags:["hunter"],data:{moddedmc:{mob:"quark:foxhound"}}}
+await-cmd 16 following entity data: [1-9][0-9]*s$ && data get entity @e[tag=prey,limit=1] Fire
+await-cmd 4 ^Test passed && execute if entity @e[tag=bystander,nbt={Health:10f}]
+cmd kill @e[tag=prey]
+cmd tp @e[tag=hunter] 136.5 150 136.5
+cmd effect give tester minecraft:fire_resistance 120 0 true
+cmd gamemode survival tester
+wait 2
+await-cmd 5 following entity data: 20f$ && data get entity tester Health
+cmd effect clear tester minecraft:fire_resistance
+await-cmd 14 following entity data: [1-9][0-9]*s$ && data get entity tester Fire
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

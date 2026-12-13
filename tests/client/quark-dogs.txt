@@ -1,0 +1,57 @@
+# Quark FoxhoundRenderer, ShibaRenderer, coal taming and the Shiba's mouth.
+seed 3330
+area -8 145 -8 8 158 8
+properties gamemode=creative
+properties save-player-data=true
+config-file ../fixtures/quark-world/foxhound-tame.json quark/foxhounds.json
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd summon minecraft:wolf 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3330],Rotation:[180f,0f],data:{moddedmc:{mob:"quark:foxhound"}}}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000000d02","expected":{"custom":true,"renderer":"quark:foxhound","texture":"quark:textures/entity/foxhound/black/hostile.png","visible":true,"shadow_radius":0.5}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000d02","expected":{"pickable":true},"ranges":{"width":[0.799,0.801],"height":[0.799,0.801]}}
+client assert_particle {"id":"minecraft:flame","since_tick":0}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:coal
+client-step 12 wait_ticks {"ticks":5}
+client look_at {"pos":[0.5,150.4,0.5]}
+client assert_result {"pointer":"/target/entity","equals":"00000000-0000-0000-0000-000000000d02"}
+client-step 18 use {"ticks":2}
+# The wolf carrier predicts Pass for coal. The offhand must not undo taming's sit order.
+cmd data get entity 00000000-0000-0000-0000-000000000d02 Sitting
+expect following entity data: 1b$
+client-step 12 entity_presentation {"entity":"00000000-0000-0000-0000-000000000d02","expected":{"pose":"sitting","texture":"quark:textures/entity/foxhound/black/idle.png"}}
+cmd data get entity 00000000-0000-0000-0000-000000000d02 Health
+expect following entity data: 30f$
+client screenshot {"name":"foxhound-tamed","hide_hud":true}
+cmd tp 00000000-0000-0000-0000-000000000d02 2.5 150 0.5
+cmd summon minecraft:wolf 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Owner:[I;1,2,3,4],Sitting:1b,UUID:[I;0,0,0,3400],Rotation:[180f,0f],data:{moddedmc:{mob:"quark:shiba"}}}
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000000d48","expected":{"custom":true,"renderer":"quark:shiba","texture":"quark:textures/entity/shiba/shiba_rare.png","visible":true,"pose":"sitting","shadow_radius":0.5}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000d48","expected":{"pickable":true},"ranges":{"width":[0.799,0.801],"height":[0.799,0.801]}}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_sword
+client-step 12 wait_ticks {"ticks":5}
+client look_at {"pos":[0.5,150.4,0.5]}
+client assert_result {"pointer":"/target/entity","equals":"00000000-0000-0000-0000-000000000d48"}
+client-step 18 use {"ticks":2}
+cmd data get entity @e[type=minecraft:item_display,limit=1] item.id
+expect following entity data: "minecraft:iron_sword"$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:iron_sword"}]
+expect Test passed
+client screenshot {"name":"shiba-holding","hide_hud":true}
+client-step 18 use {"ticks":2}
+client assert_sound {"id":"quark:entity.shiba.whine","since_tick":0}
+cmd execute unless entity @e[type=minecraft:item_display]
+expect Test passed
+cmd clear TestClient minecraft:iron_sword 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop
