@@ -14,7 +14,10 @@ use moddedmc_api::{
     content::World,
     inventory_menu::{Access, Control, ManagedChange, Validity},
 };
-use std::sync::Mutex;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 pub const FIRST: usize = 36;
 const RESULT_SLOT: usize = 49;
@@ -23,6 +26,7 @@ const STACK_SLOT: usize = 48;
 
 /// Grids whose views need the saved matrix and result, by dimension.
 static REFRESH: Mutex<Vec<(String, Pos)>> = Mutex::new(Vec::new());
+static HAS_REFRESH: AtomicBool = AtomicBool::new(false);
 
 fn matrix_slot(slot: usize) -> bool {
     (FIRST..FIRST + matrix::SLOTS).contains(&slot)
@@ -255,11 +259,15 @@ pub fn queue(dimension: &str, site: Pos) {
             .any(|(dim, at)| dim == dimension && *at == site)
     {
         pending.push((dimension.to_owned(), site));
+        HAS_REFRESH.store(true, Ordering::Release);
     }
 }
 
 /// Refreshes the queued Grids of this dimension.
 pub fn tick(api: Runtime, world: World<'_>, dimension: &str) {
+    if !HAS_REFRESH.load(Ordering::Acquire) {
+        return;
+    }
     let due: Vec<Pos> = {
         let Ok(mut pending) = REFRESH.lock() else {
             return;
@@ -273,6 +281,7 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str) {
                 true
             }
         });
+        HAS_REFRESH.store(!pending.is_empty(), Ordering::Release);
         due
     };
     for site in due {

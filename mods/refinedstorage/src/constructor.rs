@@ -109,6 +109,9 @@ type Histories = HashMap<String, HashMap<Pos, WorkHistory>>;
 static HISTORY: LazyLock<Mutex<Histories>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn observe_events(api: Runtime, dimension: &str, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let Ok(mut all) = HISTORY.lock() else { return };
     let Some(sites) = all.get_mut(dimension) else {
         return;
