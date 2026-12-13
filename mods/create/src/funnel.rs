@@ -420,6 +420,9 @@ pub fn event(world: World<'_>, funnels: &mut Funnels, states: &StateIds, event: 
 
 /// Resolve the real block variant and POWERED before belts inspect the mouths.
 pub fn update_states(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
+    if kinetics.funnels.order.is_empty() {
+        return;
+    }
     for &pos in &kinetics.funnels.order {
         let Some(funnel) = kinetics.funnels.entries.get_mut(&pos) else {
             continue;
@@ -827,30 +830,51 @@ fn activate_extracting_belt_funnel(
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
+    if kinetics.funnels.order.is_empty() {
+        return;
+    }
     let order = std::mem::take(&mut kinetics.funnels.order);
     for &pos in &order {
+        let Some((state, cooldown)) = kinetics
+            .funnels
+            .entries
+            .get(&pos)
+            .map(|funnel| (funnel.state, funnel.data.transfer_cooldown))
+        else {
+            continue;
+        };
+        let funnel_mode = mode(state, kinetics, pos);
+        let needs_kinetics =
+            cooldown == 0 && matches!(funnel_mode, Mode::Extract | Mode::PushingToBelt);
+        if !needs_kinetics {
+            let Some(funnel) = kinetics.funnels.entries.get_mut(&pos) else {
+                continue;
+            };
+            if matches!(funnel_mode, Mode::Paused) {
+                funnel.data.transfer_cooldown = 0;
+            } else if !matches!(funnel_mode, Mode::TakingFromBelt) && cooldown > 0 {
+                funnel.data.transfer_cooldown -= 1;
+            }
+            funnel.dirty |= funnel.data.transfer_cooldown != cooldown;
+            if funnel.dirty
+                && let Ok(bytes) = fastnbt::to_bytes(&funnel.data)
+                && world.set_entity(pos, &bytes)
+            {
+                funnel.dirty = false;
+            }
+            render_filter(world, pos, funnel);
+            continue;
+        }
         let Some(mut funnel) = kinetics.funnels.entries.remove(&pos) else {
             continue;
         };
-        let mode = mode(funnel.state, kinetics, pos);
-        let cooldown = funnel.data.transfer_cooldown;
-        if matches!(mode, Mode::Paused) {
-            funnel.data.transfer_cooldown = 0;
-        } else if !matches!(mode, Mode::TakingFromBelt) {
-            let ent = match mode {
-                _ if cooldown > 0 => {
-                    funnel.data.transfer_cooldown -= 1;
-                    false
-                }
-                Mode::Extract => activate_extractor(world, kinetics, pos, &funnel),
-                Mode::PushingToBelt => {
-                    activate_extracting_belt_funnel(world, kinetics, pos, &funnel)
-                }
-                _ => false,
-            };
-            if ent {
-                funnel.data.transfer_cooldown = DEFAULT_EXTRACTION_TIMER;
-            }
+        let ent = match funnel_mode {
+            Mode::Extract => activate_extractor(world, kinetics, pos, &funnel),
+            Mode::PushingToBelt => activate_extracting_belt_funnel(world, kinetics, pos, &funnel),
+            _ => false,
+        };
+        if ent {
+            funnel.data.transfer_cooldown = DEFAULT_EXTRACTION_TIMER;
         }
         funnel.dirty |= funnel.data.transfer_cooldown != cooldown;
         if funnel.dirty

@@ -963,6 +963,9 @@ fn flush(world: World<'_>, pos: Pos, chute: &mut ChuteBlockEntity) {
 }
 
 pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
+    if kinetics.chutes.shape_updates.is_empty() && kinetics.chutes.order.is_empty() {
+        return;
+    }
     for pos in kinetics.chutes.shape_updates.drain() {
         let Some(chute) = kinetics.chutes.entries.get_mut(&pos) else {
             continue;

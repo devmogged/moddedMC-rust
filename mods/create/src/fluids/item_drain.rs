@@ -350,6 +350,9 @@ fn export(
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
+    if kinetics.item_drains.is_empty() {
+        return;
+    }
     let (Some(&stacks), Some(&displays)) = (STACKS.get(), DISPLAYS.get()) else {
         return;
     };

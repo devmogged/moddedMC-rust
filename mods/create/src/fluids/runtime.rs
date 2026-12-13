@@ -1098,8 +1098,7 @@ pub fn pressure_tick(
 ) {
     let Some(states) = index() else { return };
     let mut pumps: Vec<_> = kinetics
-        .positions_of(crate::kinetics::KindBucket::Pump)
-        .into_iter()
+        .iter_kind(crate::kinetics::KindBucket::Pump)
         .filter_map(|pos| {
             let be = kinetics.get(pos)?;
             let KineticKind::Pump(facing) = be.kind else {
@@ -1177,8 +1176,7 @@ pub fn pressure_tick(
         .or_default();
     if let Some(faces) = faces {
         let closed_valves: HashSet<_> = kinetics
-            .positions_of(crate::kinetics::KindBucket::Valve)
-            .into_iter()
+            .iter_kind(crate::kinetics::KindBucket::Valve)
             .filter(|&pos| topology.closed_valve(pos))
             .collect();
         pressure.flow.update_pressure(
@@ -1224,23 +1222,30 @@ pub fn pressure_tick(
     let changed = std::mem::take(&mut mounted.changed);
     let extensions = std::mem::take(&mut mounted.extensions);
     drop(mounted);
-    kinetics.portable_interfaces.sync(world, extensions);
-    use crate::portable_interface::Controller;
-    let trains = changed
-        .into_iter()
-        .filter_map(|controller| match controller {
-            Controller::Actuator(pos) => {
-                if let Some(be) = kinetics.bes.get_mut(&pos) {
-                    be.dirty = true;
+    if kinetics.portable_interfaces.has_loaded() || !extensions.is_empty() {
+        kinetics.portable_interfaces.sync(world, extensions);
+    }
+    if !changed.is_empty() {
+        use crate::portable_interface::Controller;
+        let trains = changed
+            .into_iter()
+            .filter_map(|controller| match controller {
+                Controller::Actuator(pos) => {
+                    if let Some(be) = kinetics.bes.get_mut(&pos) {
+                        be.dirty = true;
+                    }
+                    None
                 }
-                None
-            }
-            Controller::Train(id) => Some(id),
-        });
-    kinetics.train_runtime.save_dock_cargo(world, trains);
+                Controller::Train(id) => Some(id),
+            });
+        kinetics.train_runtime.save_dock_cargo(world, trains);
+    }
 }
 
 pub fn tick_valves(world: World<'_>, kinetics: &mut Kinetics) -> bool {
+    if !kinetics.has_kind(crate::kinetics::KindBucket::Valve) {
+        return false;
+    }
     let Some((states, content)) = index().zip(CONTENT.get()) else {
         return false;
     };
