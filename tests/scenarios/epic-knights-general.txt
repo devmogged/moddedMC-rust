@@ -1,0 +1,64 @@
+# GeneralConfig switches apply before item defaults and crafting hooks are installed.
+mods target/mods/epic-knights.mmc
+config-file epic-knights-fixtures/general.txt epic-knights/general.txt
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd tp tester 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 5 minecraft:stone
+cmd fill 3 152 1 5 154 5 minecraft:air
+cmd setblock 4 152 3 minecraft:crafting_table
+cmd gamemode survival tester
+
+# Only the mod's own surcoat-compatible chestplate should yield an output.
+cmd item replace entity tester hotbar.8 with minecraft:barrier
+cmd item replace entity tester inventory.0 with minecraft:iron_chestplate
+cmd item replace entity tester inventory.1 with minecraft:blue_banner
+cmd item replace entity tester inventory.2 with magistuarmory:knight_chestplate
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 2 minecraft:blue_banner 1
+bot expect slot 1 minecraft:iron_chestplate 1
+bot expect slot 0 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 10 left
+bot inventory-click 12 left
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 0 magistuarmory:knight_chestplate 1
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 following entity data: "magistuarmory.withsurcoat.blue"$ && data get entity tester Inventory[{Slot:18b}].components."minecraft:custom_name".translate
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+
+# A full offhand does not reduce damage, and the pike gives no extra reach.
+cmd item replace entity tester weapon.offhand with minecraft:stick
+cmd item replace entity tester hotbar.0 with magistuarmory:steel_pike
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Attack Damage for entity tester is 7\.4188 && attribute tester minecraft:attack_damage get
+await-cmd 8 Entity Interaction Range for entity tester is 3(?:\.0)?$ && attribute tester minecraft:entity_interaction_range get
+
+# Verify that the hit landed before checking the lack of a max-health penalty.
+cmd setblock 4 152 3 minecraft:air
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester hotbar.0 with magistuarmory:iron_flamebladedsword
+cmd difficulty normal
+cmd summon minecraft:husk 4.5 152 4.5 {NoAI:1b,PersistenceRequired:1b,Tags:["knights_control"]}
+await-cmd 8 Max Health for entity Husk is 20(?:\.0+)?$ && attribute @e[tag=knights_control,limit=1] minecraft:max_health get
+bot look 0 0
+bot attack husk 4.5 152 4.5
+await 5 \[bot\] did: attack husk 4\.5 152 4\.5
+await-cmd 8 following entity data: (?:[1-9]|1[0-9])(?:\.\d+)?f$ && data get entity @e[tag=knights_control,limit=1] Health
+await-cmd 8 Max Health for entity Husk is 20(?:\.0+)?$ && attribute @e[tag=knights_control,limit=1] minecraft:max_health get
+reject (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

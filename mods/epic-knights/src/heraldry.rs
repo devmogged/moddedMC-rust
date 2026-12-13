@@ -152,6 +152,12 @@ fn target(item: &str) -> Option<Target> {
         ) {
             return Some(Target::Surcoat);
         }
+    } else {
+        return match registered_armor_slot(item)? {
+            "chest" => Some(Target::Surcoat),
+            "body" => Some(Target::Caparison),
+            _ => None,
+        };
     }
     None
 }
@@ -313,6 +319,25 @@ fn wearable_head_block(item: &str) -> bool {
     )
 }
 
+// ArmorComponents.slot(Item) reads the registered default. Use an unpatched
+// stack so a per-stack slot override cannot change the recipe target.
+fn registered_armor_slot(item: &str) -> Option<&'static str> {
+    let stack = fastnbt::to_bytes(&new_stack(item, Tag::new())).ok()?;
+    let bytes = moddedmc_api::stacks::require()
+        .ok()?
+        .component(&stack, EQUIPPABLE)?;
+    let root: Tag = fastnbt::from_bytes(&bytes).ok()?;
+    let Value::Compound(component) = root.get("value")? else {
+        return None;
+    };
+    let Value::String(slot) = component.get("slot")? else {
+        return None;
+    };
+    ["head", "chest", "legs", "feet", "body"]
+        .into_iter()
+        .find(|allowed| slot == allowed)
+}
+
 fn armor_slot(item: &str) -> Option<&'static str> {
     // ArmorComponents.java:11-22 and ArmorDecorationItem.java:86-90
     // (10.18) accept armor by its equipment slot, including elytra.
@@ -328,7 +353,10 @@ fn armor_slot(item: &str) -> Option<&'static str> {
             .find(|armor| armor.id == path)
             .map(|armor| armor.slot);
     }
-    let (material, piece) = item.strip_prefix("minecraft:")?.rsplit_once('_')?;
+    let Some(path) = item.strip_prefix("minecraft:") else {
+        return registered_armor_slot(item);
+    };
+    let (material, piece) = path.rsplit_once('_')?;
     if !matches!(
         material,
         "leather" | "chainmail" | "copper" | "iron" | "golden" | "diamond" | "netherite"
@@ -343,7 +371,7 @@ fn armor_slot(item: &str) -> Option<&'static str> {
 }
 
 fn can_remove(item: &str) -> bool {
-    if target(item).is_some() || armor_slot(item).is_some() || item == "minecraft:shield" {
+    if armor_slot(item).is_some() || target(item).is_some() || item == "minecraft:shield" {
         return true;
     }
     if let Some(path) = item.strip_prefix("magistuarmory:") {

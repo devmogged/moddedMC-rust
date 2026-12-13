@@ -19,6 +19,19 @@ spec.loader.exec_module(prepare)
 
 
 class PrepareResourcesTest(unittest.TestCase):
+    def test_equipment_targets_follow_registered_slots(self):
+        resources = {}
+        prepare.add_heraldry(resources, {"magistuarmory:iron_heatershield"})
+        for tag, slots in (
+            ("heraldry", {"chest", "body"}),
+            ("decoration", {"head", "chest"}),
+            ("decoration_remove", {"head", "chest", "body", "legs", "feet"}),
+        ):
+            with self.subTest(tag=tag):
+                values = resources[f"data/magistuarmory/tags/item/native_{tag}_targets.json"]["values"]
+                self.assertEqual({v for v in values if v.startswith("#")},
+                                 {f"#moddedmc:equippable/{slot}" for slot in slots})
+
     def test_creative_search_order_and_hidden_items(self):
         known = prepare.registered_ids()
         items = prepare.creative_items(known)

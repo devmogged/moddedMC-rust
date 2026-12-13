@@ -1144,7 +1144,8 @@ impl Mod for EpicKnights {
                 .iter()
                 .any(|id| resources.packaged_mod_present(id) == Some(true)),
         );
-        moddedmc_api::stacks::require()?;
+        moddedmc_api::stacks::require()?
+            .require_extension(moddedmc_api::stacks::StacksExtension::Component)?;
         let equipment = moddedmc_api::equipment::require()?;
         equipment.require_living_armor()?;
         equipment.require_living_hands()?;

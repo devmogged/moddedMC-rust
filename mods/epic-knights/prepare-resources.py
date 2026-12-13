@@ -205,6 +205,9 @@ def add_heraldry(resources, known):
     colors = ("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
               "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
     targets.update(f"minecraft:{color}_{piece}" for color in colors for piece in ("carpet", "harness"))
+    # Other mods can supply equipment after this archive is built. Keep the
+    # standalone targets for hosts predating the registered slot tags.
+    targets.update({"#moddedmc:equippable/chest", "#moddedmc:equippable/body"})
     resources["data/magistuarmory/tags/item/native_heraldry_targets.json"] = {
         "replace": False, "values": sorted(item for item in targets if not item.startswith("magistuarmory:") or item in known)
     }
@@ -224,6 +227,7 @@ def add_heraldry(resources, known):
     armor_ids.update({"minecraft:skeleton_skull", "minecraft:wither_skeleton_skull",
                       "minecraft:player_head", "minecraft:zombie_head", "minecraft:creeper_head",
                       "minecraft:dragon_head", "minecraft:piglin_head"})
+    armor_ids.update({"#moddedmc:equippable/head", "#moddedmc:equippable/chest"})
     for name, values in (("native_decoration_items", decoration_ids), ("native_decoration_targets", armor_ids)):
         resources[f"data/magistuarmory/tags/item/{name}.json"] = {
             "replace": False, "values": sorted(item for item in values if not item.startswith("magistuarmory:") or item in known)
@@ -236,6 +240,7 @@ def add_heraldry(resources, known):
     catalog = (SOURCE / "catalog.rs").read_text(encoding="utf-8")
     shields = set(re.findall(r'id:\s*"([^"]+)"', catalog.split("pub const SHIELDS", 1)[1].split("pub const CORRUPTED", 1)[0]))
     remove_targets = targets | armor_ids | {"minecraft:shield", "minecraft:turtle_helmet", "magistuarmory:corruptedroundshield"}
+    remove_targets.update({"#moddedmc:equippable/legs", "#moddedmc:equippable/feet"})
     remove_targets.update(item for item in known if item.split(":", 1)[1].split("_", 1)[-1] in shields)
     remove_targets.update("magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)"', armor))
     remove_targets.update(f"minecraft:{material}_{piece}" for material in

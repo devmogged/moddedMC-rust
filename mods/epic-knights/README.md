@@ -26,7 +26,9 @@ The default profile supplies 450 original recipe IDs and three native crafting f
 
 Minecraft 26.3 picks white wool slabs by default for three white wool blocks in a row. In BUJA, use Polymorph to select `magistuarmory:woolen_fabric_from_wool` for four fabric. The release's string recipe also works standalone.
 
-Run `tests/scenarios/*epic-knights*.txt` and `tests/client/epic-knights-*.txt` against the prepared package. Build Polymorph for the wool selection scenario. The optional-metal fixture supplies test-only tag members and never enters the package.
+The banner and decoration recipes accept equipment registered by other mods. A chest item can take a surcoat and a body item can take a caparison. If `enableSurcoatRecipeForAllArmor=false` in `config/epic-knights/general.txt`, only Epic Knights chest armor takes a surcoat. The recipes use the registered equipment slot even if a stack has been renamed or damaged.
+
+Run `tests/scenarios/*epic-knights*.txt` and `tests/client/epic-knights-*.txt` against the prepared package. Build Polymorph for the wool selection scenario and Legendary Monsters for the cross-mod armor scenario. The optional-metal fixture supplies test-only tag members and never enters the package.
 
 To generate Survival crafting checks for the standalone grid recipes, use the [release importer](../../docs/PORT-IMPORT.md). Keep its generated scenarios local. The white wool case needs the separate Polymorph selection described above.
 
