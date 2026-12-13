@@ -6,7 +6,7 @@ Every port ships as a `.mmc` in the server's `mods/` folder. Follow the [world s
 
 Check the **latest release** across loaders and Minecraft versions with `python scripts/port-progress.py --check-releases <crate>` on Modrinth or check CurseForge directly. Verify ambiguous pins by release ID. Use only that release’s behavior, data and permitted assets. Record its version in the crate’s `description`.
 
-[Scan a pack, try native item generation and check release recipes](PORT-IMPORT.md) or scaffold with `scripts/new-mod.ps1 -Id <id>`. Test `tests/scenarios/<id>.txt` on a fresh server. See [Create](../mods/create), [Chunky](../mods/chunky), the [SDK](../api) and [ABI](MOD-ABI.md).
+[Scan a pack, generate items and test recipes](PORT-IMPORT.md) or scaffold with `scripts/new-mod.ps1 -Id <id>`. Test `tests/scenarios/<id>.txt` on a fresh server. See [Create](../mods/create), [Chunky](../mods/chunky), the [SDK](../api) and [ABI](MOD-ABI.md).
 
 1. Require the named interface versions the port uses in `Mod::start`. A server that lacks a required version logs its name and skips the mod before worlds load.
 2. Keep mechanics in the mod. Create owns its kinetic networks, and each boss or dragon mod owns its AI. The host exposes operations the engine can perform safely. Plan new operations in [INTERFACES-PLAN.md](INTERFACES-PLAN.md).
