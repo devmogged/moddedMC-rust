@@ -424,20 +424,31 @@ pub fn update_states(world: World<'_>, states: &StateIds, kinetics: &mut Kinetic
         return;
     }
     for &pos in &kinetics.funnels.order {
-        let Some(funnel) = kinetics.funnels.entries.get_mut(&pos) else {
+        let Some(old_state) = kinetics.funnels.entries.get(&pos).map(|f| f.state) else {
             continue;
         };
-        let mut state = funnel.state;
+        let mut state = old_state;
         state.powered = world.has_neighbor_signal(pos);
-        let below = shift(pos, DOWN);
-        let below_state = state_at(world, below);
-        let belt = match states.kind(below_state) {
-            Some(Kind::Belt(belt)) if can_transport_objects(belt) => Some(belt.facing),
-            _ => None,
+        let (belt, valid) = if state.facing >= 2 {
+            let below = shift(pos, DOWN);
+            if let Some(Kind::Belt(b)) = kinetics.kind(below) {
+                let belt = can_transport_objects(b).then_some(b.facing);
+                (belt, belt.is_some())
+            } else if kinetics.depots.contains_key(&below) {
+                (None, true)
+            } else {
+                let below_state = state_at(world, below);
+                let belt = match states.kind(below_state) {
+                    Some(Kind::Belt(belt)) if can_transport_objects(belt) => Some(belt.facing),
+                    _ => None,
+                };
+                let valid = belt.is_some()
+                    || crate::addon_stationary_item_output::supports_funnel(below_state);
+                (belt, valid)
+            }
+        } else {
+            (None, false)
         };
-        let valid = belt.is_some()
-            || kinetics.depots.contains_key(&below)
-            || crate::addon_stationary_item_output::supports_funnel(below_state);
         if state.facing >= 2 && valid {
             let desired = shape_for_position(belt, state.facing, state.extracting);
             state.shape = match (desired, state.shape) {
@@ -451,13 +462,14 @@ pub fn update_states(world: World<'_>, states: &StateIds, kinetics: &mut Kinetic
         } else if let Some(shape) = state.shape.take() {
             state.extracting = shape == Shape::Pushing;
         }
-        if state != funnel.state
+        if state != old_state
             && let Some(id) = state.state_id(states)
             && world.write(&[BlockUpdate {
                 position: pos,
                 state: id,
                 flags: content::UPDATE_CLIENTS,
             }]) == 1
+            && let Some(funnel) = kinetics.funnels.entries.get_mut(&pos)
         {
             // The normal and belt blocks have separate engine IDs. Save into the new entity.
             funnel.dirty |= state.id() != funnel.state.id();
@@ -479,9 +491,6 @@ pub fn insert(
     {
         return accepted;
     }
-    if crate::creative_crate::is_at(world, pos) {
-        return crate::creative_crate::insert(&item.item);
-    }
     if kinetics.tunnels.contains_key(&pos) {
         return crate::belt_tunnel::insert(world, kinetics, pos, item, simulate);
     }
@@ -491,24 +500,37 @@ pub fn insert(
     if let Some(chute) = kinetics.chutes.entries.get_mut(&pos) {
         return chute.insert(item, 1.0, simulate);
     }
-    if matches!(kinetics.kind(pos), Some(Kind::Belt(_))) {
-        return belt_inventory::insert_into_segment(kinetics, pos, item, simulate);
-    }
-    if kinetics.kind(pos) == Some(Kind::Millstone) {
-        return crate::millstone::insert(kinetics, pos, &item.item, simulate);
-    }
-    if let Some(accepted) = crate::crafter::insert(kinetics, pos, &item.item, simulate) {
-        return accepted;
-    }
-    if let Some(accepted) = crate::deployer::insert(kinetics, pos, item, simulate) {
-        return accepted;
-    }
-    if let Some(accepted) = crate::saw_processing::insert(kinetics, pos, face, &item.item, simulate)
-    {
-        return accepted;
+    match kinetics.kind(pos) {
+        Some(Kind::Belt(_)) => {
+            return belt_inventory::insert_into_segment(kinetics, pos, item, simulate);
+        }
+        Some(Kind::Millstone) => {
+            return crate::millstone::insert(kinetics, pos, &item.item, simulate);
+        }
+        Some(Kind::Crafter(_)) => {
+            if let Some(accepted) = crate::crafter::insert(kinetics, pos, &item.item, simulate) {
+                return accepted;
+            }
+        }
+        Some(Kind::Deployer { .. }) => {
+            if let Some(accepted) = crate::deployer::insert(kinetics, pos, item, simulate) {
+                return accepted;
+            }
+        }
+        Some(Kind::Saw(_)) => {
+            if let Some(accepted) =
+                crate::saw_processing::insert(kinetics, pos, face, &item.item, simulate)
+            {
+                return accepted;
+            }
+        }
+        _ => {}
     }
     if kinetics.crushers.contains_key(&pos) {
         return crate::crusher::insert(kinetics, pos, &item.item, simulate);
+    }
+    if crate::creative_crate::is_at(world, pos) {
+        return crate::creative_crate::insert(&item.item);
     }
     if let Some(accepted) = crate::basin::insert(world, pos, &item.item, simulate) {
         return accepted;
@@ -541,38 +563,42 @@ fn extract_custom(
     if kinetics.portable_interfaces.storage_at(pos) {
         return crate::portable_storage::extract(world, kinetics, pos, amount, simulate, accepts);
     }
-    if crate::creative_crate::is_at(world, pos) {
-        return crate::creative_crate::extract_batch(world, pos, amount, accepts);
-    }
-    if crate::logistics_packager::is_package_machine(state_at(world, pos)) {
-        return (amount > 0)
-            .then(|| crate::logistics_packager::extract_package(world, pos, simulate, accepts))
-            .flatten();
-    }
-    if crate::logistics_port::is_port(state_at(world, pos)) {
-        return crate::logistics_port::extract_batch(world, pos, amount, simulate, accepts);
-    }
-    if crate::logistics_stock::is_ticker(state_at(world, pos)) {
-        return crate::logistics_checkout::extract_batch(world, pos, amount, simulate, accepts);
-    }
     if let Some(depot) = kinetics.depots.get_mut(&pos) {
         return depot.extract_items(world, amount, simulate, accepts);
     }
     if let Some(chute) = kinetics.chutes.entries.get_mut(&pos) {
         return extract_single(simulate, accepts, |sim| chute.extract(world, amount, sim));
     }
-    if matches!(kinetics.kind(pos), Some(Kind::Belt(_))) {
-        return extract_single(simulate, accepts, |sim| {
-            belt_inventory::extract_from_segment(world, kinetics, pos, amount, sim)
-        });
+    match kinetics.kind(pos) {
+        Some(Kind::Belt(_)) => {
+            return extract_single(simulate, accepts, |sim| {
+                belt_inventory::extract_from_segment(world, kinetics, pos, amount, sim)
+            });
+        }
+        Some(Kind::Millstone) => {
+            return crate::millstone::extract(kinetics, pos, amount, simulate, accepts);
+        }
+        Some(Kind::Deployer { .. }) => {
+            return extract_single(simulate, accepts, |sim| {
+                crate::deployer::extract(kinetics, pos, amount, sim)
+            });
+        }
+        _ => {}
     }
-    if kinetics.kind(pos) == Some(Kind::Millstone) {
-        return crate::millstone::extract(kinetics, pos, amount, simulate, accepts);
+    let state = state_at(world, pos);
+    if crate::creative_crate::is_state(state) {
+        return crate::creative_crate::extract_batch(world, pos, amount, accepts);
     }
-    if matches!(kinetics.kind(pos), Some(Kind::Deployer { .. })) {
-        return extract_single(simulate, accepts, |sim| {
-            crate::deployer::extract(kinetics, pos, amount, sim)
-        });
+    if crate::logistics_packager::is_package_machine(state) {
+        return (amount > 0)
+            .then(|| crate::logistics_packager::extract_package(world, pos, simulate, accepts))
+            .flatten();
+    }
+    if crate::logistics_port::is_port(state) {
+        return crate::logistics_port::extract_batch(world, pos, amount, simulate, accepts);
+    }
+    if crate::logistics_stock::is_ticker(state) {
+        return crate::logistics_checkout::extract_batch(world, pos, amount, simulate, accepts);
     }
     crate::basin::extract(world, pos, amount, simulate, accepts)
 }
