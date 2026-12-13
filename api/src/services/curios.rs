@@ -1,4 +1,6 @@
 //! Worn accessory slots published by the Curios port.
+pub mod storage;
+
 use std::{
     ffi::c_void,
     panic::{AssertUnwindSafe, catch_unwind},
