@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeMap,
     ptr,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock, PoisonError, RwLock},
 };
 
 use moddedmc_api::abi::{self, Str, WorldRef};
@@ -596,8 +596,8 @@ unsafe extern "C" fn prime_tnt(raw: WorldRef, position: abi::Pos, fuse: u32, ign
 }
 
 const FLIGHT: &str = "controlled_projectile";
-static RESUME: LazyLock<Mutex<BTreeMap<String, abi::ProjectileResumeFn>>> =
-    LazyLock::new(Mutex::default);
+static RESUME: LazyLock<RwLock<BTreeMap<String, abi::ProjectileResumeFn>>> =
+    LazyLock::new(RwLock::default);
 
 pub static STATE: abi::ProjectileStateV1 = abi::ProjectileStateV1 {
     size: size_of::<abi::ProjectileStateV1>(),
@@ -621,7 +621,10 @@ unsafe extern "C" fn register_resume(reg: abi::Reg, callback: abi::ProjectileRes
 
 pub fn commit_resume(mod_id: &str, callback: Option<abi::ProjectileResumeFn>) {
     if let Some(callback) = callback {
-        crate::lock(&RESUME).insert(mod_id.to_owned(), callback);
+        RESUME
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(mod_id.to_owned(), callback);
     }
 }
 
@@ -637,7 +640,11 @@ pub fn resume(projectile: &dyn EntityBase) {
     if state.is_empty() || state.len() > abi::MAX_PROJECTILE_STATE {
         return;
     }
-    let callback = crate::lock(&RESUME).get(mod_id).copied();
+    let callback = RESUME
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(mod_id)
+        .copied();
     if let Some(callback) = callback {
         let state: Vec<_> = state.iter().map(|b| b.cast_unsigned()).collect();
         let world = base.world.load();
@@ -671,7 +678,9 @@ fn registered_mod(mod_id: Str) -> Option<String> {
     }
     // SAFETY: the SDK borrows the ID byte range for this call.
     let mod_id = std::str::from_utf8(unsafe { mod_id.bytes() }).ok()?;
-    crate::lock(&RESUME)
+    RESUME
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
         .get_key_value(mod_id)
         .map(|(key, _)| key.clone())
 }

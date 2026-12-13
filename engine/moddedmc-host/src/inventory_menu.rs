@@ -3,7 +3,7 @@ use std::{
     collections::HashMap,
     ptr,
     sync::{
-        Arc, LazyLock, Mutex, Weak,
+        Arc, LazyLock, Mutex, PoisonError, RwLock, Weak,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -85,7 +85,7 @@ struct LiveInventory {
     controls: u64,
 }
 static NEXT_KIND: AtomicU64 = AtomicU64::new(1);
-static KINDS: LazyLock<Mutex<HashMap<u64, Kind>>> = LazyLock::new(Mutex::default);
+static KINDS: LazyLock<RwLock<HashMap<u64, Kind>>> = LazyLock::new(RwLock::default);
 static INVENTORIES: LazyLock<Mutex<HashMap<InventoryId, Weak<OpenInventory>>>> =
     LazyLock::new(Mutex::default);
 
@@ -273,26 +273,32 @@ unsafe extern "C" fn stage_action(reg: Reg, callback: abi::InventoryMenuActionCa
 
 pub fn register(owner: &'static str, registration: Registration) {
     if let Some((id, callback)) = registration.binding {
-        lock(&KINDS).insert(
-            id,
-            Kind {
-                owner,
-                callback: Some(callback),
-                managed: None,
-                action: registration.legacy_action,
-            },
-        );
+        KINDS
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                id,
+                Kind {
+                    owner,
+                    callback: Some(callback),
+                    managed: None,
+                    action: registration.legacy_action,
+                },
+            );
     }
     if let Some((id, callback)) = registration.managed {
-        lock(&KINDS).insert(
-            id,
-            Kind {
-                owner,
-                callback: None,
-                managed: Some(callback),
-                action: registration.managed_action,
-            },
-        );
+        KINDS
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(
+                id,
+                Kind {
+                    owner,
+                    callback: None,
+                    managed: Some(callback),
+                    action: registration.managed_action,
+                },
+            );
     }
 }
 
@@ -499,7 +505,12 @@ fn open_menu(
     {
         return false;
     }
-    let Some(kind) = lock(&KINDS).get(&request.kind).copied() else {
+    let Some(kind) = KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&request.kind)
+        .copied()
+    else {
         return false;
     };
     if kind.callback.is_none() {
