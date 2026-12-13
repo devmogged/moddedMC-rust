@@ -90,6 +90,19 @@ def item_registries(methods):
     return result
 
 
+def registration_helper(code):
+    if (len(code) < 5 or code[1:3] != [("ALOAD_0",), ("ALOAD_1",)]
+            or code[3][0] != "INVOKEVIRTUAL" or code[3][1] not in REGISTERS or code[3][2] != "register"):
+        return False
+    if code[4:] == [("ARETURN",)]:
+        return True
+    # Farmer's Delight also puts the returned holder into its creative tab collection.
+    return (len(code) == 11 and code[4] == ("ASTORE_2",) and code[5][0] == "GETSTATIC"
+            and code[5][3] == "Ljava/util/LinkedHashSet;" and code[6] == ("ALOAD_2",)
+            and code[7] == ("INVOKEVIRTUAL", "java/util/LinkedHashSet", "add", "(Ljava/lang/Object;)Z")
+            and code[8:] == [("POP",), ("ALOAD_2",), ("ARETURN",)])
+
+
 def declarations(methods):
     registers = item_registries(methods)
     for code in initializers(methods):
@@ -98,10 +111,7 @@ def declarations(methods):
                 continue
             if op[0] == "INVOKESTATIC" and code[i - 1][0] == "SUPPLIER":
                 wrapper = methods.get(op[1:], [])
-                # A registration helper may append the returned holder to a creative tab.
-                if (len(wrapper) < 5 or wrapper[1:3] != [("ALOAD_0",), ("ALOAD_1",)]
-                        or wrapper[3][0] != "INVOKEVIRTUAL" or wrapper[3][1] not in REGISTERS
-                        or wrapper[3][2] != "register"):
+                if not registration_helper(wrapper):
                     continue
                 holder, key, factory = wrapper[0], code[i - 2], code[i - 1][1:]
             elif op[0] != "INVOKEVIRTUAL" or op[1] not in REGISTERS:

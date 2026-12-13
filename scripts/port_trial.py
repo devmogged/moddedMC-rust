@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from port_jar import write_files
-from port_native import crate, extract, module, scenario
+from port_native import crate, evidence, extract, module, scenario
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,8 +51,7 @@ def generate(entries, directory):
         release, items, skipped = extract(path, [])
         if conflict := all_items.keys() & items.keys():
             raise ValueError(f"multiple releases declare {min(conflict)}")
-        report = dict(entry, sha256=release.sha256, items=items, skipped=skipped,
-                      classes=sum(kind == "class" for kind, _ in release.hashes))
+        report = dict(entry, **evidence(release, items, skipped))
         if "against" in entry:
             previous, old, _ = extract(entry["against"], [])
             # Synthetic supplier names often shift when unrelated declarations change.
@@ -128,6 +127,7 @@ def trial(entries, args):
     end = time.monotonic()
     result = {
         "status": "pass", "output": str(directory), "releases": len(entries), "packages": len(packages),
+        "without_supported_items": [r["port"] for r in reports if not r["items"]],
         "items": len(items), "foods_eaten": sum("minecraft:food" in r["components"] for r in items.values()) if args.eat else 0,
         "skipped_declarations": sum(len(r["skipped"]) for r in reports),
         "seconds": {"extract": round(generated - start, 2), "build": round(built - generated, 2),
@@ -139,6 +139,7 @@ def trial(entries, args):
     else:
         print(f"PASS {len(packages)} native packages from {len(entries)} releases, {len(items)} inventory checks, "
               f"{result['foods_eaten']} foods eaten in {result['seconds']['total']} s.")
-        print(f"Skipped {result['skipped_declarations']} other recognized declarations. Custom behavior still needs review.")
+        print(f"{len(result['without_supported_items'])} releases produced no item package. "
+              f"Skipped {result['skipped_declarations']} other recognized declarations. Custom behavior still needs review.")
         print(f"Evidence in {directory}")
     return 0

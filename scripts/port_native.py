@@ -137,6 +137,21 @@ def extract(path, selection):
     return release, supported, skipped
 
 
+def evidence(release, items, skipped):
+    # Models include alternates and block items, so they are leads for review, not an item count.
+    unmatched = []
+    for kind, path in release.hashes:
+        if kind == "assets" and (match := re.fullmatch(r"assets/([^/]+)/models/item/(.+)\.json", path)):
+            key = f"{match[1]}:{match[2]}"
+            if key not in items and key not in skipped:
+                unmatched.append(key)
+    return {"sha256": release.sha256, "items": items, "skipped": skipped,
+            "classes": sum(kind == "class" for kind, _ in release.hashes),
+            "other_models": sorted(unmatched),
+            "mixins": sorted(path for kind, path in release.hashes if kind == "mixin"),
+            "nested_jars": sorted(path for kind, path in release.hashes if kind == "nested")}
+
+
 def eating_steps(items):
     """Drain hunger, eat in Survival and verify the exact server-side result."""
     foods = [(key, item["components"]["minecraft:food"]) for key, item in sorted(items.items())
@@ -193,13 +208,12 @@ def scenario(packages, items, eat=False):
 
 def run(args):
     release, items, skipped = extract(args.jar, args.select)
-    report = {"sha256": release.sha256, "items": items, "skipped": skipped,
-              "classes": sum(kind == "class" for kind, _ in release.hashes)}
+    report = evidence(release, items, skipped)
     if args.json:
         print(json.dumps(report, sort_keys=True, indent=2))
     else:
         print(f"{len(items)} supported items, {len(skipped)} other recognized declarations. "
-              f"{report['classes']} classes in release.")
+              f"{report['classes']} classes and {len(report['other_models'])} other item models in release.")
         for reason, count in Counter(skipped.values()).most_common(6):
             print(f"{count:5} {reason}")
         print("Registration evidence only. Review events, mixins, custom factories and missing IDs separately.")

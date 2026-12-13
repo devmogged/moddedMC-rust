@@ -17,6 +17,42 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 - For an update, `--against` supplies the original base. The importer updates only clean copies. A local edit, omission, retired file or unsupported selection blocks the batch before writing. It never deletes a port file. Resolve these separately or narrow the selection. Use `--check` to require matches against the 26.3 target. The `converted` list identifies legacy crafting ingredients translated from `minecraft:chain` to `minecraft:iron_chain`.
 - `--craft` writes a new [scenario](../scripts/scenario.ps1) for vanilla shaped and shapeless recipes. Run it on a fresh server with your built packages. Add `--mod create` for a dependency. It supplies inputs, clicks a real table in Survival and verifies the server's item ID, destination and count. It tries one example per tag, using the port and engine data. Override a choice with `--ingredient minecraft:planks=minecraft:oak_planks`. Explicit `--partial` allows a mixed selection and lists skipped recipes in `--json`. For a port such as Quark that filters its own resources at boot, pass `--filtered-pack` with the matching `mods/.cache/*-filtered-v1-*` directory. This tests the recipes retained by that configuration. It cannot prove whether a module should be enabled. Cover remaining variants, disabled recipes, machines, remainders and components separately.
 
+## Find shared work across a pack
+
+Keep a local manifest such as `cache/releases.json`. Use one entry per release and paths relative to the repository root. Omit `against` to look for missing data in an existing port. Include it to limit the comparison to changes since the last verified release.
+
+```json
+[
+  {"port": "mods/demo", "jar": "cache/demo.jar"},
+  {"port": "mods/addon", "jar": "cache/addon.jar", "against": "cache/old-addon.jar"}
+]
+```
+
+```sh
+python scripts/port_batch.py cache/releases.json --limit 12
+python scripts/port_batch.py cache/releases.json --json
+python scripts/port_batch.py cache/releases.json --trial --eat --port-number 25585
+```
+
+The first two commands rank missing and changed data by how many ports use the same tag family or recipe serializer. They separate loader conditions and local edits from import candidates. Review the paths and release hashes in the JSON before using `port_jar.py` to write a selection. A missing path can be intentional.
+
+The trial builds temporary native packages and runs a real server and bot. It needs JDK 25, Cargo, PowerShell and the `pack-dev` and `moddedmc-bot` binaries. Build them with `cargo build --manifest-path engine/Cargo.toml --profile pack -p pack-dev -p moddedmc-bot`. Supply `--bin-dir` if the binaries are outside `$CARGO_TARGET_DIR/pack` or the default `engine/target/pack`. Each trial needs unique port directory names, a free TCP port and non-overlapping item IDs. The names need not exist under `mods/` for a trial.
+
+Keep the short summary for successful runs. Inspect `cache/port-trials/native-*/declarations.json` for exact factories, unsupported declarations, input hashes, release updates and changed classes. The same directory holds the generated Rust, packages, scenario and logs. Each item must appear under its own ID with the expected stack count. With `--eat`, a Survival player consumes every generated food and the bot checks hunger and saturation. The trial uses local JARs as asset sources and never installs them as server plugins. It leaves existing ports alone.
+
+## Generate native items
+
+```sh
+python scripts/port_native.py cache/demo.jar --json
+python scripts/port_native.py cache/demo.jar --port mods/demo --init --description "Demo 1.2.3" --partial --write --scenario cache/items.txt --eat
+python scripts/port_native.py cache/demo.jar --port mods/demo --partial --check
+python scripts/port_native.py cache/new.jar --against cache/demo.jar --port mods/demo --partial --write
+```
+
+The JDK reader parses class files as data. It recognizes literal Forge and NeoForge item registrations with simple suppliers and ordinary item constructors. It can recover original IDs, English labels, models, stack limits, fire resistance and simple food properties. It skips unfamiliar constructors, control flow and effects. The counts cover recognized registrations only. Check the original source for other registries, generated IDs, events, mixins, configuration and interactions. A successful trial establishes only the behavior its assertions cover.
+
+Use repeated `--select "demo:fruit_*"` patterns for reviewed item IDs. Mixed selections require explicit `--partial`. On an existing port, add `fastnbt`, declare `mod release_items;` and call `release_items::start()` and `release_items::register(registry)` from the corresponding hooks. Keep handwritten IDs out of the selection. `--init` does this wiring for a new crate. Maintain custom behavior outside `src/release_items.rs`. An update needs the previous JAR and the same selection. Edited modules and lost IDs stop the write. Check the release pin and asset rights separately. Client appearance, drop behavior, timings and custom handlers need their own checks.
+
 ## Check a stonecutter
 
 `--stonecut` generates Survival checks from the selected release recipes. The importer translates legacy string results and moves a top-level count into the result stack. The `converted` list records each translation. Conflicting counts, ambiguous output IDs and component-bearing results require review. A mixed selection needs `--partial`. Inspect `skipped` as well as `cuts` in the JSON report.

@@ -62,6 +62,11 @@ SOURCES = {
             static final FoodProperties FOOD = new FoodProperties.Builder().nutrition(3).saturationModifier(0.5f).fast().build();
             static Item.Properties food(FoodProperties p) { return new Item.Properties().food(p); }
             static Supplier<Item> helper(String id, Supplier<Item> f) { return ITEMS.register(id, f); }
+            static Supplier<Item> more(String id, Supplier<Item> f) {
+                Supplier<Item> item = ITEMS.register(id, f);
+                System.nanoTime();
+                return item;
+            }
             static class Custom extends Item { Custom() { super(new Item.Properties()); } }
             static final Supplier<Item> A = helper("apple", () -> new Item(food(FOOD)));
             static final Supplier<Item> B = ITEMS.register("cup", () -> new Item(new Item.Properties().stacksTo(16)));
@@ -69,6 +74,7 @@ SOURCES = {
             static final Supplier<Item> D = helper("custom", () -> new Custom());
             static final Supplier<Item> E = helper("unknown", () -> new Item(new Item.Properties().unknown()));
             static final Supplier<Item> F = helper("choice", () -> System.nanoTime() > 0 ? new Item(new Item.Properties()) : null);
+            static final Supplier<Item> G = more("more", () -> new Item(new Item.Properties()));
         }
     """
 }
@@ -99,14 +105,15 @@ class NativeTest(unittest.TestCase):
             for path in self.root.rglob("*.class"):
                 release.write(path, path.relative_to(self.root).as_posix())
             labels = {}
-            for key in ("apple", "cup", "custom", "choice", "unknown", "wrong"):
+            for key in ("apple", "cup", "custom", "choice", "unknown", "wrong", "more"):
                 labels["item.demo." + key] = key.title()
                 release.writestr(f"assets/demo/models/item/{key}.json", "{}")
             labels["item.demo.cup"] = 'Joe "the guy"\\cup'
             release.writestr("assets/demo/lang/en_us.json", json.dumps(labels))
-        _, items, skipped = port_native.extract(jar, [])
+        release, items, skipped = port_native.extract(jar, [])
         self.assertEqual(set(items), {"demo:apple", "demo:cup"})
         self.assertEqual(set(skipped), {"demo:choice", "demo:custom", "demo:unknown"})
+        self.assertEqual(port_native.evidence(release, items, skipped)["other_models"], ["demo:more", "demo:wrong"])
         self.assertEqual(items["demo:cup"]["components"], {"minecraft:max_stack_size": 16})
         defaults = items["demo:apple"]["components"]
         self.assertEqual(defaults["minecraft:food"]["saturation"], 3.0)
