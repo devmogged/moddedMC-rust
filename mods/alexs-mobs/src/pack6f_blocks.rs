@@ -240,6 +240,7 @@ fn increment(
 
 static DECAY: LazyLock<Mutex<HashMap<usize, HashMap<Pos, i64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_DECAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn schedule_decay(world: World<'_>, pos: Pos) {
     if let Some(now) = world.game_time() {
@@ -250,6 +251,7 @@ fn schedule_decay(world: World<'_>, pos: Pos) {
             .or_default()
             .entry(pos)
             .or_insert(now + 20 + super::random(21) as i64);
+        HAS_DECAY.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -319,6 +321,9 @@ fn decay(world: World<'_>, pos: Pos, state: u32, c: content::Content) {
 }
 
 fn tick_decay(world: World<'_>, c: content::Content) {
+    if !HAS_DECAY.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(now) = world.game_time() else { return };
     let due = {
         let mut scheduled = DECAY.lock().unwrap_or_else(|e| e.into_inner());
@@ -332,6 +337,10 @@ fn tick_decay(world: World<'_>, c: content::Content) {
         for pos in &due {
             positions.remove(pos);
         }
+        HAS_DECAY.store(
+            scheduled.values().any(|p| !p.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         due
     };
     for pos in due {
@@ -471,14 +480,21 @@ impl Beak {
 }
 static BEAKS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Beak>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_BEAKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn tick_beaks(world: World<'_>, events: &[ContentEvent], c: content::Content) {
+    if events.is_empty() && !HAS_BEAKS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut beaks = {
         let mut map = BEAKS.lock().unwrap_or_else(|e| e.into_inner());
         if events.is_empty() && !map.contains_key(&world.id()) {
+            HAS_BEAKS.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
             return;
         }
-        map.remove(&world.id()).unwrap_or_default()
+        let removed = map.remove(&world.id()).unwrap_or_default();
+        HAS_BEAKS.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        removed
     };
     for event in events {
         if event.reason != content::UNLOADED && is_block(c, event.state, BEAK) {
@@ -525,10 +541,13 @@ fn tick_beaks(world: World<'_>, events: &[ContentEvent], c: content::Content) {
         }
         true
     });
-    BEAKS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(world.id(), beaks);
+    if !beaks.is_empty() {
+        BEAKS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(world.id(), beaks);
+        HAS_BEAKS.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -717,6 +736,7 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
 
 static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn capsid_recipe(item: &super::MobNbt) -> Option<(&'static str, u16)> {
     capsid_recipe_with(item, |id| {
@@ -742,12 +762,18 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
     let Ok(c) = content::require() else { return };
     tick_beaks(world, events, c);
     tick_decay(world, c);
+    if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut positions = {
         let mut map = LOADED.lock().unwrap_or_else(|e| e.into_inner());
         if events.is_empty() && !map.contains_key(&world.id()) {
+            HAS_LOADED.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
             return;
         }
-        map.remove(&world.id()).unwrap_or_default()
+        let removed = map.remove(&world.id()).unwrap_or_default();
+        HAS_LOADED.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        removed
     };
     for event in events {
         if event.reason != content::UNLOADED && is_block(c, event.state, CAPSID) {
@@ -793,8 +819,11 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
     }
-    LOADED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(world.id(), positions);
+    if !positions.is_empty() {
+        LOADED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(world.id(), positions);
+        HAS_LOADED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }

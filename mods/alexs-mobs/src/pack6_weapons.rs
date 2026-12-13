@@ -38,6 +38,7 @@ struct Request {
     item: &'static str,
     stack: Vec<u8>,
 }
+static HAS_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PENDING: LazyLock<Mutex<HashMap<usize, Vec<Request>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -267,6 +268,7 @@ fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u16) -> ItemUseRe
             item,
             stack,
         });
+        HAS_PENDING.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     ItemUseResult::Handled
 }
@@ -719,11 +721,15 @@ fn reload_ray(world: World<'_>, player: Entity<'_>, req: &Request) {
 }
 
 pub(super) fn tick(world: World<'_>) {
-    let Some(requests) = PENDING
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&world.id())
-    else {
+    if !HAS_PENDING.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let Some(requests) = ({
+        let mut map = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+        let removed = map.remove(&world.id());
+        HAS_PENDING.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        removed
+    }) else {
         return;
     };
     if requests.is_empty() {

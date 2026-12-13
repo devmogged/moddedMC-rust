@@ -329,6 +329,7 @@ pub fn bottle_collect(ctx: &mut UseBlock<'_>) -> BlockUseResult {
 fn next_age(age: u8) -> Option<u8> {
     (age < 3).then(|| age + 1)
 }
+static HAS_DECAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DECAY: LazyLock<Mutex<HashMap<usize, HashMap<Pos, i64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 fn schedule(world: World<'_>, pos: Pos) {
@@ -340,9 +341,13 @@ fn schedule(world: World<'_>, pos: Pos) {
             .or_default()
             .entry(pos)
             .or_insert(now + 50 + super::random(51) as i64);
+        HAS_DECAY.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 pub(super) fn tick(world: World<'_>) {
+    if !HAS_DECAY.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let due = {
         let mut queue = DECAY.lock().unwrap_or_else(|e| e.into_inner());
         let Some(positions) = queue.get_mut(&world.id()) else {
@@ -359,6 +364,10 @@ pub(super) fn tick(world: World<'_>) {
         for pos in &due {
             positions.remove(pos);
         }
+        HAS_DECAY.store(
+            queue.values().any(|p| !p.is_empty()),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         due
     };
     for pos in due {
