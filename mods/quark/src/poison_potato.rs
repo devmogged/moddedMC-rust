@@ -5,7 +5,7 @@ use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
     content::{Content, WorldExtension},
     effects::{self, Effects, ParticleOption},
-    interaction::{self, Interaction, InteractionExtension, UseMob, UseResult},
+    interaction::{UseMob, UseResult},
     mobs::{self, JuvenileRetention, Mobs, MobsExtension},
     resources,
 };
@@ -13,7 +13,6 @@ use moddedmc_api::{
 struct Host {
     retention: JuvenileRetention,
     mobs: Mobs,
-    interaction: Interaction,
     effects: Effects,
     chance: f64,
     poison: bool,
@@ -30,8 +29,6 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         resources::require()?;
         return Ok(());
     }
-    let interaction = interaction::require()?;
-    interaction.require_extension(InteractionExtension::PreLivingUse)?;
     content.require_extension(WorldExtension::Random)?;
     content.require_extension(WorldExtension::RandomDistributions)?;
     let mobs = mobs::require()?;
@@ -41,13 +38,16 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     effects.require_particle_options()?;
     let _ = HOST.set(Host {
         retention: mobs::require_juvenile_retention()?,
-        interaction,
         mobs,
         effects,
         chance: config["chance"].as_f64().unwrap_or(0.1),
         poison: config["poisonEffect"].as_bool().unwrap_or(true),
     });
     Ok(())
+}
+
+pub(crate) fn enabled() -> bool {
+    HOST.get().is_some()
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -57,10 +57,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             .disable_pack_resource(reg, "quark:advancement/content/poison_baby.json");
     };
     host.retention.enable(reg);
-    host.interaction.on_pre_use_living(reg, feed)
+    Ok(())
 }
 
-fn feed(args: &mut UseMob<'_>) -> UseResult {
+pub(crate) fn feed(args: &mut UseMob<'_>) -> UseResult {
     let (Some(host), Some(mob), Some(player)) = (HOST.get(), args.mob, args.player) else {
         return UseResult::Pass;
     };

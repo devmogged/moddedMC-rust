@@ -1,0 +1,40 @@
+# Quark 4.1-490. With seed 4512, chunk (0,0) is a slime chunk and (-1,0) is not.
+seed 4512
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-0.5,150,0.5],"yaw":0,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:bucket
+cmd summon minecraft:slime -0.5 150 2.5 {Size:0,Health:1.0f,NoAI:1b,PersistenceRequired:1b,CustomName:"Sprout",UUID:[I;0,0,0,4512]}
+client hotbar_select {"slot":0}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[-0.5,150.25,2.5]}
+client assert_result {"pointer":"/target/entity","equals":"00000000-0000-0000-0000-0000000011a0"}
+client-step 20 use {"ticks":2}
+cmd execute unless entity @e[type=minecraft:slime] if data entity TestClient Inventory[{Slot:0b,id:"quark:slime_in_a_bucket"}]
+expect Test passed
+client assert_item_context {"slot":"hand","item":"quark:slime_in_a_bucket","context":"gui","expected":"quark:slime_in_a_bucket","different":"minecraft:bucket"}
+client assert_result {"pointer":"/geometry/sprite","equals":"quark:item/slime_in_a_bucket"}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":25}
+client-step 16 wait_ticks {"ticks":12}
+client assert_item_context {"slot":"hand","item":"quark:slime_in_a_bucket","context":"gui","expected":"quark:slime_in_a_bucket","different":"minecraft:bucket"}
+client assert_result {"pointer":"/geometry/sprite","equals":"quark:item/slime_in_a_bucket_excited"}
+client screenshot {"name":"slime-bucket-excited"}
+client look_at {"pos":[0.5,149.99,2.5]}
+client-step 20 use {"ticks":2}
+cmd execute if entity @e[type=minecraft:slime,nbt={UUID:[I;0,0,0,4512],Size:0}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket"}]
+expect Test passed
+client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
+client assert_no_render_errors
+stop
