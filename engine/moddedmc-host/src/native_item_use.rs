@@ -1,5 +1,9 @@
 //! Registered ordinary native item use, separate from pre-use rays and block use.
-use std::{collections::BTreeMap, ptr, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    ptr,
+    sync::{PoisonError, RwLock},
+};
 
 use moddedmc_api::abi::{self, NativeItemUseFn, Reg, Str, code};
 use pumpkin_core::{
@@ -9,7 +13,7 @@ use pumpkin_core::{
 use pumpkin_data::{item::Item, item_stack::ItemStack};
 use pumpkin_util::Hand;
 
-static CALLBACKS: Mutex<BTreeMap<u16, Vec<NativeItemUseFn>>> = Mutex::new(BTreeMap::new());
+static CALLBACKS: RwLock<BTreeMap<u16, Vec<NativeItemUseFn>>> = RwLock::new(BTreeMap::new());
 
 pub static TABLE: abi::NativeItemUseV1 = abi::NativeItemUseV1 {
     size: size_of::<abi::NativeItemUseV1>(),
@@ -42,7 +46,7 @@ pub fn commit(entries: &[(u16, NativeItemUseFn)]) {
     if entries.is_empty() {
         return;
     }
-    let mut callbacks = crate::lock(&CALLBACKS);
+    let mut callbacks = CALLBACKS.write().unwrap_or_else(PoisonError::into_inner);
     if callbacks.is_empty() && !registry::install_vanilla_item_use_hook(dispatch) {
         tracing::error!("moddedmc: ordinary native item use hook is already installed");
         return;
@@ -53,7 +57,12 @@ pub fn commit(entries: &[(u16, NativeItemUseFn)]) {
 }
 
 fn dispatch(player: &Player, hand: Hand, stack: &ItemStack, yaw: f32, pitch: f32) -> bool {
-    let Some(callbacks) = crate::lock(&CALLBACKS).get(&stack.item.id).cloned() else {
+    let Some(callbacks) = CALLBACKS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&stack.item.id)
+        .cloned()
+    else {
         return false;
     };
     let current = player.inventory().get_stack_in_hand(hand);
