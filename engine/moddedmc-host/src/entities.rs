@@ -2174,36 +2174,43 @@ pub unsafe extern "C" fn flags(raw: abi::EntityRef) -> u32 {
 }
 
 fn flags_in(base: &dyn EntityBase, mask: u32) -> u32 {
+    if mask == 0 {
+        return 0;
+    }
     let entity = base.get_entity();
-    let alive = mask & (abi::ENTITY_ALIVE | abi::ENTITY_PUSH_IGNORED) != 0
+    let check_alive = mask & abi::ENTITY_ALIVE != 0
+        || (mask & abi::ENTITY_PUSH_IGNORED != 0 && entity.entity_type == &EntityType::ARMOR_STAND);
+    let alive = check_alive
         && base
             .get_living_entity()
             .map_or_else(|| entity.is_alive(), LivingEntity::is_alive);
     let mut flags = 0;
-    if alive {
+    if mask & abi::ENTITY_ALIVE != 0 && alive {
         flags |= abi::ENTITY_ALIVE;
     }
-    if entity.sneaking.load(Ordering::Relaxed) {
+    if mask & abi::ENTITY_SNEAKING != 0 && entity.sneaking.load(Ordering::Relaxed) {
         flags |= abi::ENTITY_SNEAKING;
     }
-    if base.get_player().is_some_and(Player::is_flying) {
+    if mask & abi::ENTITY_FLYING != 0 && base.get_player().is_some_and(Player::is_flying) {
         flags |= abi::ENTITY_FLYING;
     }
-    if HANGING.contains(&entity.entity_type) {
+    if mask & abi::ENTITY_HANGING != 0 && HANGING.contains(&entity.entity_type) {
         flags |= abi::ENTITY_HANGING;
     }
-    // ArmorStandEntity.can_hit is false only for a marker while the stand is alive.
-    let marker = entity.entity_type == &EntityType::ARMOR_STAND && alive && !base.can_hit();
-    if marker || PUSH_IGNORED.contains(&entity.entity_type) {
-        flags |= abi::ENTITY_PUSH_IGNORED;
+    if mask & abi::ENTITY_PUSH_IGNORED != 0 {
+        // ArmorStandEntity.can_hit is false only for a marker while the stand is alive.
+        let marker = entity.entity_type == &EntityType::ARMOR_STAND && alive && !base.can_hit();
+        if marker || PUSH_IGNORED.contains(&entity.entity_type) {
+            flags |= abi::ENTITY_PUSH_IGNORED;
+        }
     }
-    if entity.no_physics.load(Ordering::Relaxed) {
+    if mask & abi::ENTITY_NO_PHYSICS != 0 && entity.no_physics.load(Ordering::Relaxed) {
         flags |= abi::ENTITY_NO_PHYSICS;
     }
-    if entity.get_vehicle().is_some() {
+    if mask & abi::ENTITY_PASSENGER != 0 && entity.get_vehicle().is_some() {
         flags |= abi::ENTITY_PASSENGER;
     }
-    if entity.is_in_water() {
+    if mask & abi::ENTITY_IN_WATER != 0 && entity.is_in_water() {
         flags |= abi::ENTITY_IN_WATER;
     }
     if mask & abi::ENTITY_ON_CLIMBABLE != 0 && base.on_climbable() {
@@ -2216,16 +2223,17 @@ fn flags_in(base: &dyn EntityBase, mask: u32) -> u32 {
     {
         flags |= abi::ENTITY_BLOCKING;
     }
-    if base
-        .get_mob()
-        .is_some_and(|mob| mob.get_mob_entity().is_attacking())
+    if mask & abi::ENTITY_AGGRESSIVE != 0
+        && base
+            .get_mob()
+            .is_some_and(|mob| mob.get_mob_entity().is_attacking())
     {
         flags |= abi::ENTITY_AGGRESSIVE;
     }
     if mask & abi::ENTITY_PUSHABLE != 0 && base.is_pushable() {
         flags |= abi::ENTITY_PUSHABLE;
     }
-    flags & mask
+    flags
 }
 
 pub unsafe extern "C" fn seat_occupant(raw: abi::EntityRef, index: usize) -> i32 {
@@ -2827,11 +2835,10 @@ pub unsafe extern "C" fn entities_matching(
             visit(found.as_ref());
             std::ops::ControlFlow::Continue(())
         });
-        for player in world
-            .entity_index
-            .query_players(world.players.load_full(), aabb)
-        {
-            visit(player.as_ref());
+        for player in world.players.load().iter() {
+            if player.get_entity().bounding_box.load().intersects(&aabb) {
+                visit(player.as_ref());
+            }
         }
     }
     count
