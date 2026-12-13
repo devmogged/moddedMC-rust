@@ -91,7 +91,7 @@ def prepare_scenes():
     (tests / "mobs_equipment.json5").write_text(json.dumps({"equipments": [
         "minecraft:zombie minecraft:overworld 1.0 magistuarmory:armet magistuarmory:iron_pike"
     ]}) + "\n", encoding="utf-8")
-    for scene in ("shield-profile", "equipment-presentation", "lance-presentation", "mob-equipment",
+    for scene in ("shield-profile", "shield-response", "equipment-presentation", "lance-presentation", "mob-equipment",
                   "pavise-presentation", "ranged-presentation", "inventory-presentation"):
         source = ROOT / "tests/client" / f"epic-knights-{scene}.txt"
         lines = []

@@ -30,14 +30,15 @@ await-cmd 5 following entity data: 18$ && data get entity tester Inventory[{Slot
 await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity tester Health
 cmd tick sprint 20t
 await 20 \[bot\].*commands.tick.sprint.report
+# CommonEvents applies four more wear even though this rear hit lowers health.
 cmd damage tester 4 minecraft:mob_attack at 1024.5 300 1021.5
 await-cmd 5 following entity data: 16(?:\.0)?f$ && data get entity tester Health
-await-cmd 5 following entity data: 18$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+await-cmd 5 following entity data: 22$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
 cmd tick sprint 20t
 await 20 \[bot\].*commands.tick.sprint.report
 cmd damage tester 21 minecraft:mob_attack at 1024.5 300 1028.5
 await-cmd 5 following entity data: 12(?:\.0)?f$ && data get entity tester Health
-await-cmd 5 following entity data: 71$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
+await-cmd 5 following entity data: 75$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:damage"
 bot release-item
 reject (?i)panic|panicked|failed to register|\[bot\] error
 bot quit

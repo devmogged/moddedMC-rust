@@ -1,0 +1,50 @@
+# Keep the use key held through every hit. Check the original offhand stack after each one.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd fill -8 150 -8 8 157 8 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient weapon.offhand with magistuarmory:iron_heatershield
+client-step 80 wait_ticks {"ticks":80}
+client-step 20 use {"phase":"hold","ticks":15}
+cmd damage TestClient 4 minecraft:mob_attack at 0.5 150 4.5
+cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
+expect following entity data: 9$
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+client-step 24 wait_ticks {"ticks":24}
+cmd damage TestClient 4 minecraft:mob_attack at 0.5 150 4.5
+cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
+expect following entity data: 18$
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+client-step 24 wait_ticks {"ticks":24}
+# The mod applies four points of wear from the rear even though vanilla blocks none of it.
+cmd damage TestClient 4 minecraft:mob_attack at 0.5 150 -3.5
+cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
+expect following entity data: 22$
+cmd data get entity TestClient Health
+expect following entity data: 16(?:\.0)?f$
+client-step 24 wait_ticks {"ticks":24}
+cmd damage TestClient 16 minecraft:mob_attack at 0.5 150 4.5
+cmd data get entity TestClient equipment.offhand.components."minecraft:damage"
+expect following entity data: 63$
+cmd data get entity TestClient Health
+expect following entity data: 12(?:\.0)?f$
+client-step 24 wait_ticks {"ticks":24}
+client-step 4 use {"phase":"release"}
+# Only the two ordinary frontal hits produce the block sound. The overflow
+# hit already triggered the damage cooldown before native blocking.
+client assert_sound {"id":"minecraft:item.shield.block","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_no_render_errors
+client disconnect
+stop

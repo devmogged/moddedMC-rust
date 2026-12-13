@@ -36,6 +36,8 @@ if ($LASTEXITCODE) { throw 'Inspect the Fabric Creative report' }
 python -B "$adapter/catalog-epic-knights.py" "$reference/equipment.json" --creative-report "$run/creative.json" --compare-icons "$run/original" "$run/fabric"
 ```
 
-The registry comparison checks stored IDs on both servers. Each Fabric inventory page checks names, model IDs, stack limits, durability, repair tags and the full default tooltip. The hidden cat-ears item has an explicit name fallback. The Creative comparison checks all 459 visible models in order.
+The registry comparison checks stored IDs on both servers. Each Fabric inventory page checks names, translation keys, model IDs, stack limits, durability, repair tags and the full default tooltip. The hidden cat-ears item has an explicit name fallback. The Creative comparison checks all 459 visible models in order.
+
+Run the generated `shield-response`, `pavise-presentation` and `ranged-presentation` scenes to check playback in both clients. The reference adapter listens to played sounds and supports `assert_sound` with a sound ID and optional `since_tick`. The shield scene also checks the original offhand stack and health after four hits while holding the use key.
 
 The optional `--compare-icons` measurement uses Pillow and compares 32 × 32 pixel slot interiors across 13 pages at GUI scale 2. It reports every difference for inspection. It does not certify held, placed or worn models. Run the corresponding scenes on both clients and inspect the captures under each run's `client/screenshots` directory. Keep the reports, screenshots, server installation and mod files under the ignored cache.

@@ -1651,9 +1651,15 @@ impl EventRwHandler<EntityDamageEvent> for BlockingHurtHandler {
                 } else {
                     EquipmentSlot::OFF_HAND
                 };
-                living.damage_equipped_item(&world, &slot, wear);
-                if held_stack(base, hand == Hand::Right).is_none() {
-                    living.clear_active_hand();
+                if living.damage_equipped_item(&world, &slot, wear) {
+                    // The directional check compares the active stack including
+                    // damage. A durability change must not cancel this same hit.
+                    match held_stack(base, hand == Hand::Right) {
+                        Some(updated) if updated.item.id == stack.item.id => {
+                            *lock(&living.item_in_use) = Some(updated);
+                        }
+                        _ => living.clear_active_hand(),
+                    }
                 }
             }
         })

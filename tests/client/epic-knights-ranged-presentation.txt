@@ -18,6 +18,7 @@ client screenshot {"name":"longbow-rest"}
 client-step 42 use {"phase":"hold","ticks":38}
 client screenshot {"name":"longbow-drawn"}
 client-step 8 use {"phase":"release"}
+client assert_sound {"id":"minecraft:entity.arrow.shoot","since_tick":0}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
 expect following entity data: 1$
 cmd data get entity TestClient Inventory[{Slot:1b}].count
@@ -34,7 +35,11 @@ expect following entity data: "minecraft:arrow"$
 cmd data get entity TestClient Inventory[{Slot:1b}].count
 expect following entity data: 1$
 client screenshot {"name":"heavy-crossbow-loaded"}
+client assert_sound {"id":"minecraft:item.crossbow.loading_start","since_tick":0}
+client assert_sound {"id":"minecraft:item.crossbow.loading_middle","since_tick":0}
+client assert_sound {"id":"minecraft:item.crossbow.loading_end","since_tick":0}
 client-step 8 use {"ticks":1}
+client assert_sound {"id":"minecraft:item.crossbow.shoot","since_tick":0}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
 expect following entity data: 1$
 client assert_no_render_errors

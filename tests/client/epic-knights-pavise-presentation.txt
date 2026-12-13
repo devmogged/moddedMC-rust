@@ -29,7 +29,8 @@ expect following block data: 7$
 cmd data get block 0 150 2 ItemStack.components."minecraft:banner_patterns"
 expect following block data: .*magistuarmory:lion1.*minecraft:border
 client camera {"pos":[0.5,150,-0.5],"yaw":0,"pitch":16}
-client-step 12 wait_ticks {"ticks":12}
+client-step 25 wait_ticks {"ticks":25}
+client assert_sound {"id":"minecraft:block.wood.place","since_tick":0}
 client screenshot {"name":"pavise-inside","hide_hud":true}
 client camera {"pos":[0.5,150,5.5],"yaw":180,"pitch":16}
 client-step 12 wait_ticks {"ticks":12}
