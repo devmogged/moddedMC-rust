@@ -174,6 +174,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for`, `player_may_access` |
 | `moddedmc:content` | v1 | `add_block`, `state`, `on_tick`, `on_replaced`, `set_comparator_output`, `on_random_tick`, `set_block_material`, `trigger_bred_animals`, `set_beacon_color`, `on_native_block_loot`, `on_neighbor_shape`, `set_model_tint`, `set_glass_render`, `on_can_survive`, `set_state_shapes`, `set_block_itemless`, `allow_sneak_use`, `on_comparator_output`, `set_model_position_noise_tint`, `on_tick_with_external_nbt`, `on_clone_item`, `set_block_entityless`, `set_potted_plant`, `set_state_map_color`, `set_axe_stripped`, `set_sign_pair`, `on_content_block_loot`, `on_active_entity_tick_end`, `set_multipart_model`, `trigger_bred_entities`, `set_collision_envelope`, `set_sign_text_color` |
+| [moddedmc:content_inventory_transfer](#content-inventory-transfers-moddedmccontent_inventory_transfer-v1) | v1 | `deposit`, `withdraw`, `to_inventory`, `place` |
 | `moddedmc:crafting` | v1 | `match_recipe`, `remainder`, `enumerate_recipes`, `current_choices`, `select_recipe`, `enable_result_cycle`, `current_machine_choices`, `select_machine_recipe`, `finish_recipe`, `stonecutting_results`, `smithing_result`, `cooking_recipe`, `cooking_fuel`, `anvil`, `match_placement`, `smithing_ingredient`, `match_selected_placement`, `discover_recipe`, `finish_packaged_recipe`, `smithing_menu_ingredient`, `register_native_serializer`, `recipe_catalog`, `register_native_serializer_exact`, `menu_context`, `select_recipe_id`, `register_fallback_serializer` |
 | [moddedmc:cross_world_player_pair_slots](#cross-world-paired-player-slots-moddedmccross_world_player_pair_slots-v1) | v1 | `compare` |
 | [moddedmc:death_inventories](#death-inventories-moddedmcdeath_inventories-v1) | v1 | `provide`, `on_drops` |
@@ -3095,6 +3096,27 @@ Block hoppers retain their native cooldown and the same transfer behavior.
 ## Pure container item plans (`moddedmc:container_item_plans` v1)
 
 The `insert` and `extract` callbacks propose a replacement cell image without mutating the live container. Settle the proposed image and any carrier custody through the separate durable compare operation, using the exact cell incarnation and archive preimages. Require the interface with `containers::require_item_plans()`.
+
+## Content inventory transfers (`moddedmc:content_inventory_transfer` v1)
+
+Use `containers::require_content_inventory_transfer()` from a deferred catalogue
+action for a loaded content block entity in the player's dimension. Supply the
+open menu kind and inventory, exact cursor and a `ContentEntityEdit` with the
+state, incarnation and complete old and new NBT. The caller must account for
+all items in the opaque replacement. The host rejects stale or unchanged cells.
+
+`deposit` debits a positive count from the cursor (slot -1, empty slot bytes)
+or an exact physical main inventory slot 0 through 35. `withdraw` credits one
+legal stack to the matching cursor or inventory, journaling overflow drops.
+The host validates the same open view and player image as native container
+transfers and settles both owners in one recovery decision.
+
+For a remote without a menu, `to_inventory` delivers a stack to a player in
+a loaded dimension of the same save. `place` requires a matching single item
+and a destination in the player's world. It uses the native transfer's reach,
+protection, block item and default entity checks. Both calls require a changed
+source cell and reject stale preimages. The table has a size word followed by
+`deposit`, `withdraw`, `to_inventory` and `place`.
 
 ## Native container deposit (`moddedmc:native_container_deposit` v1)
 

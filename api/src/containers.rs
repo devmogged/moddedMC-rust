@@ -118,6 +118,117 @@ unsafe extern "C" fn actor_hopper_action(raw: *const abi::ActorHopperEvent) -> u
 }
 
 #[derive(Clone, Copy)]
+pub struct ContentInventoryTransfer(&'static abi::ContentInventoryTransferV1);
+
+pub fn require_content_inventory_transfer() -> Result<ContentInventoryTransfer, InterfaceUnavailable>
+{
+    // SAFETY: this is the complete v1 table.
+    unsafe { crate::require_interface(abi::CONTENT_INVENTORY_TRANSFER, 1) }
+        .map(ContentInventoryTransfer)
+}
+
+/// The exact open catalogue and its current cursor, including an empty cursor.
+#[derive(Clone, Copy)]
+pub struct CatalogueView<'a> {
+    pub player: &'a crate::Player<'a>,
+    pub menu: (crate::inventory_menu::MenuKind, u64),
+    pub cursor: &'a [u8],
+}
+
+impl ContentInventoryTransfer {
+    /// Debit a physical main inventory slot or the cursor into a loaded cell.
+    /// The caller accounts for the credit inside the cell's replacement image.
+    pub fn deposit(
+        self,
+        world: World<'_>,
+        view: CatalogueView<'_>,
+        cell: crate::multi_entity_cas::Participant<'_>,
+        count: u8,
+        from_slot: Option<(u8, &[u8])>,
+    ) -> bool {
+        let (slot, expected) = from_slot.map_or((-1, abi::Str::EMPTY), |(slot, expected)| {
+            (i32::from(slot), abi::Str::new(expected))
+        });
+        // SAFETY: all descriptors, handles and bytes are borrowed synchronously.
+        unsafe {
+            (self.0.deposit)(
+                world.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                &cell.raw(),
+                abi::Str::new(view.cursor),
+                slot,
+                expected,
+                count,
+            )
+        }
+    }
+
+    /// Credit a cursor or inventory with overflow from an exact loaded cell.
+    /// The caller accounts for the debit in the replacement image.
+    pub fn withdraw(
+        self,
+        world: World<'_>,
+        view: CatalogueView<'_>,
+        cell: crate::multi_entity_cas::Participant<'_>,
+        moved: &[u8],
+        into_inventory: bool,
+    ) -> bool {
+        // SAFETY: all descriptors, handles and bytes are borrowed synchronously.
+        unsafe {
+            (self.0.withdraw)(
+                world.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                &cell.raw(),
+                abi::Str::new(view.cursor),
+                abi::Str::new(moved),
+                into_inventory,
+            )
+        }
+    }
+
+    /// Deliver an exact credit from a loaded cell across dimensions of one save.
+    pub fn to_inventory(
+        self,
+        source: World<'_>,
+        player: &crate::Player<'_>,
+        cell: crate::multi_entity_cas::Participant<'_>,
+        moved: &[u8],
+    ) -> bool {
+        // SAFETY: the handles, edit and one stack are borrowed for this call.
+        unsafe {
+            (self.0.to_inventory)(source.raw(), player.raw, &cell.raw(), abi::Str::new(moved))
+        }
+    }
+
+    /// Commit one matching block placement and the exact source debit together.
+    pub fn place(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        cell: crate::multi_entity_cas::Participant<'_>,
+        moved: &[u8],
+        destination: (Pos, u32, u32),
+    ) -> bool {
+        // SAFETY: the handles, edit and one stack are borrowed for this call.
+        unsafe {
+            (self.0.place)(
+                world.raw(),
+                player.raw,
+                &cell.raw(),
+                abi::Str::new(moved),
+                destination.0,
+                destination.1,
+                destination.2,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct NativeContainerDeposit(&'static abi::NativeContainerDepositV1);
 
 pub fn require_native_container_deposit() -> Result<NativeContainerDeposit, InterfaceUnavailable> {

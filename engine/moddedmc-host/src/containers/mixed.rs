@@ -207,6 +207,20 @@ pub static NATIVE_CONTAINER_DEPOSIT: abi::NativeContainerDepositV1 =
         deposit,
     };
 
+pub static CONTENT_INVENTORY_TRANSFER: abi::ContentInventoryTransferV1 =
+    abi::ContentInventoryTransferV1 {
+        size: size_of::<abi::ContentInventoryTransferV1>(),
+        deposit: deposit_cell,
+        withdraw: withdraw_cell_items,
+        to_inventory: deliver_cell_items,
+        place: place_from_cell,
+    };
+
+pub enum MenuTarget<'a> {
+    Native(&'a NativeMenuTransfer),
+    Cell(ContentEntitySettlement),
+}
+
 pub enum PlayerEnd {
     Inventory,
     Cursor,
@@ -256,6 +270,165 @@ fn stack_or_empty(bytes: Str) -> Option<ItemStack> {
     }
 }
 
+fn deposit_source(
+    cursor: &ItemStack,
+    player_slot: i32,
+    expected_slot: Str,
+    count: u8,
+) -> Option<(PlayerEnd, ItemStack)> {
+    let (slot, source) = match player_slot {
+        -1 if expected_slot.len == 0 => (None, cursor.clone()),
+        0..=35 => (Some(player_slot as usize), read_exact_stack(expected_slot)?),
+        _ => return None,
+    };
+    if source.is_empty() || !(1..=source.item_count).contains(&count) {
+        return None;
+    }
+    let moved = source.copy_with_count(count);
+    Some((PlayerEnd::Deposit { slot, source }, moved))
+}
+
+unsafe extern "C" fn deposit_cell(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cell: *const abi::ContentEntityEdit,
+    cursor: Str,
+    player_slot: i32,
+    expected_slot: Str,
+    count: u8,
+) -> bool {
+    // SAFETY: the caller borrows the world, player and edit only for this call.
+    let (Some(world), Some(player), Some(cell), Some(cursor)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { cell.as_ref() }.and_then(decode_participant),
+        stack_or_empty(cursor),
+    ) else {
+        return false;
+    };
+    let Some((end, moved)) = deposit_source(&cursor, player_slot, expected_slot, count) else {
+        return false;
+    };
+    crate::player_transactions::transfer_menu::<false>(
+        world,
+        player,
+        Some(((kind, inventory), &cursor)),
+        &moved,
+        &end,
+        MenuTarget::Cell(cell),
+    )
+}
+
+unsafe extern "C" fn withdraw_cell_items(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cell: *const abi::ContentEntityEdit,
+    cursor: Str,
+    moved: Str,
+    into_inventory: bool,
+) -> bool {
+    // SAFETY: the caller borrows the world, player and edit only for this call.
+    let (Some(world), Some(player), Some(cell), Some(cursor), Some(moved)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { cell.as_ref() }.and_then(decode_participant),
+        stack_or_empty(cursor),
+        read_exact_stack(moved),
+    ) else {
+        return false;
+    };
+    if moved.is_empty() || moved.item_count > moved.get_max_stack_size() {
+        return false;
+    }
+    let end = if into_inventory {
+        PlayerEnd::Inventory
+    } else {
+        PlayerEnd::Cursor
+    };
+    crate::player_transactions::transfer_menu::<false>(
+        world,
+        player,
+        Some(((kind, inventory), &cursor)),
+        &moved,
+        &end,
+        MenuTarget::Cell(cell),
+    )
+}
+
+unsafe extern "C" fn deliver_cell_items(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    cell: *const abi::ContentEntityEdit,
+    moved: Str,
+) -> bool {
+    // SAFETY: the caller lends the world, player and edit until this call returns.
+    let (Some(world), Some(player), Some(cell), Some(moved)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { cell.as_ref() }.and_then(decode_participant),
+        read_exact_stack(moved),
+    ) else {
+        return false;
+    };
+    if moved.is_empty() || moved.item_count > moved.get_max_stack_size() {
+        return false;
+    }
+    crate::player_transactions::transfer_menu::<true>(
+        world,
+        player,
+        None,
+        &moved,
+        &PlayerEnd::Inventory,
+        MenuTarget::Cell(cell),
+    )
+}
+
+unsafe extern "C" fn place_from_cell(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    cell: *const abi::ContentEntityEdit,
+    moved: Str,
+    position: Pos,
+    before: u32,
+    after: u32,
+) -> bool {
+    // SAFETY: the caller lends the world, player and edit until this call returns.
+    let (Some(world), Some(player), Some(cell), Some(moved), Some(before), Some(after)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { cell.as_ref() }.and_then(decode_participant),
+        read_exact_stack(moved),
+        BlockStateId::from_runtime_id(before),
+        BlockStateId::from_runtime_id(after),
+    ) else {
+        return false;
+    };
+    if crate::content::block_owner(cell.expected.state.to_block()).is_none()
+        || saved_data::external_checkpoint().is_some()
+        || crate::interaction::has_staged_hand_use(player)
+    {
+        return false;
+    }
+    let Some(placement) = player_placement(world, player, &moved, position, before, after) else {
+        return false;
+    };
+    let Ok(changes) = crate::menu_checkpoint::transfer::block::settle_placement_plan(
+        world,
+        &[cell],
+        &[placement],
+    ) else {
+        return false;
+    };
+    for change in changes {
+        change.publish(world);
+    }
+    true
+}
+
 unsafe extern "C" fn deposit(
     raw: WorldRef,
     player: abi::PlayerRef,
@@ -278,27 +451,19 @@ unsafe extern "C" fn deposit(
     else {
         return false;
     };
-    let (slot, source) = match player_slot {
-        -1 if expected_slot.len == 0 => (None, cursor.clone()),
-        0..=35 => {
-            let Some(stack) = read_exact_stack(expected_slot) else {
-                return false;
-            };
-            (Some(player_slot as usize), stack)
-        }
-        _ => return false,
-    };
-    if source.is_empty() || !(1..=source.item_count).contains(&credit.count) {
+    let Some((player_end, moved)) =
+        deposit_source(&cursor, player_slot, expected_slot, credit.count)
+    else {
         return false;
-    }
+    };
     let transfer = NativeMenuTransfer {
         position: credit.position,
         state: credit.state,
         slot: credit.slot,
         face: credit.face,
         expected,
-        moved: source.copy_with_count(credit.count),
-        player_end: PlayerEnd::Deposit { slot, source },
+        moved,
+        player_end,
     };
     crate::player_transactions::transfer_native::<false>(
         world,
@@ -423,43 +588,15 @@ unsafe fn withdraw_cell<const DEFAULT_ENTITY: bool>(
     ) else {
         return false;
     };
-    let position = block_pos(position);
-    let previous = before.to_state();
-    if debit.count != 1
-        || !(previous.is_air() || previous.is_liquid())
-        || previous.has_block_entity()
-        || (DEFAULT_ENTITY && !after.is_vanilla())
+    if (DEFAULT_ENTITY && !after.is_vanilla())
         || (!DEFAULT_ENTITY && after.to_state().has_block_entity())
-        || after.to_block().item_id != withdrawal.expected.item.id
-        || !std::ptr::eq(world, player.world().as_ref())
-        || !player.may_build()
-        || !player.living_entity.is_alive()
-        || !player.can_interact_with_block_at(&position, 1.0)
-        || world.is_in_spawn_protection(player, &position)
-        || !crate::lock(&world.worldborder).contains_block(position.0.x, position.0.z)
-        || !pumpkin_core::block::registry::player_block_allowed(
-            world, player, position, after, true,
-        )
     {
         return false;
     }
-    let entity = if after.to_state().has_block_entity() {
-        let Some(entity) =
-            pumpkin_core::block::entities::create_block_entity_for_state(after, position)
-        else {
-            return false;
-        };
-        let mut saved = NbtCompound::new();
-        entity.write_internal(&mut saved);
-        Some(saved)
-    } else {
-        None
-    };
-    let placement = JournaledPlacementCell {
-        position,
-        before,
-        after,
-        entity,
+    let Some(placement) =
+        player_placement(world, player, &withdrawal.moved, position, before, after)
+    else {
+        return false;
     };
     settle_native::<1>(
         world,
@@ -473,16 +610,69 @@ unsafe fn withdraw_cell<const DEFAULT_ENTITY: bool>(
     )
 }
 
+fn player_placement(
+    world: &World,
+    player: &pumpkin_core::entity::player::Player,
+    moved: &ItemStack,
+    position: Pos,
+    before: BlockStateId,
+    after: BlockStateId,
+) -> Option<JournaledPlacementCell> {
+    let position = block_pos(position);
+    let previous = before.to_state();
+    if moved.item_count != 1
+        || moved.is_empty()
+        || !(previous.is_air() || previous.is_liquid())
+        || previous.has_block_entity()
+        || (!after.is_vanilla() && after.to_state().has_block_entity())
+        || after.to_block().item_id != moved.item.id
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !player.may_build()
+        || !player.living_entity.is_alive()
+        || !player.can_interact_with_block_at(&position, 1.0)
+        || world.is_in_spawn_protection(player, &position)
+        || !crate::lock(&world.worldborder).contains_block(position.0.x, position.0.z)
+        || !pumpkin_core::block::registry::player_block_allowed(
+            world, player, position, after, true,
+        )
+    {
+        return None;
+    }
+    let entity = if after.to_state().has_block_entity() {
+        let entity = pumpkin_core::block::entities::create_block_entity_for_state(after, position)?;
+        let mut saved = NbtCompound::new();
+        entity.write_internal(&mut saved);
+        Some(saved)
+    } else {
+        None
+    };
+    Some(JournaledPlacementCell {
+        position,
+        before,
+        after,
+        entity,
+    })
+}
+
 /// The caller owns the player and entity fences. Keep the container locked and
 /// publish its trial only after the combined native/player decision retires.
 pub fn settle_menu_transfer(
     world: &World,
     server: &pumpkin_core::server::Server,
     gate: &tokio::sync::MutexGuard<'_, ()>,
-    change: &NativeMenuTransfer,
-    other: &mut impl super::Storage,
+    target: MenuTarget<'_>,
+    mut other: impl super::Storage,
     commit: impl FnOnce(Edit, &mut dyn super::Storage) -> bool,
 ) -> bool {
+    let change = match target {
+        MenuTarget::Native(change) => change,
+        MenuTarget::Cell(cell) => {
+            return settle_content_menu(world, server, gate, cell, other, commit);
+        }
+    };
+    let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
+        return false;
+    };
     let Some((cells, index, handler, physical)) = resolve(
         world,
         block_pos(change.position),
@@ -491,9 +681,6 @@ pub fn settle_menu_transfer(
         change.slot,
         1,
     ) else {
-        return false;
-    };
-    let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
         return false;
     };
     let cell = &cells[index];
@@ -547,7 +734,7 @@ pub fn settle_menu_transfer(
                     chunk: &cell.chunk,
                     position: cell.position,
                     target: target.clone(),
-                    other: &mut *other,
+                    other: &mut other,
                 };
                 commit
                     .take()
@@ -562,6 +749,44 @@ pub fn settle_menu_transfer(
         handler.container.mark_dirty();
     }
     applied
+}
+
+fn settle_content_menu(
+    world: &World,
+    server: &pumpkin_core::server::Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    cell: ContentEntitySettlement,
+    other: impl super::Storage,
+    commit: impl FnOnce(Edit, &mut dyn super::Storage) -> bool,
+) -> bool {
+    let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
+        return false;
+    };
+    let position = cell.position;
+    let state = cell.expected.state;
+    if crate::content::block_owner(state.to_block()).is_none()
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    world
+        .with_block_checkpoint(gate, position, |checkpoint| {
+            let (mut storage, edit) = super::LiveCellStorage::prepare(
+                server,
+                checkpoint,
+                dimension,
+                [position.0.x, position.0.y, position.0.z],
+                cell.expected,
+                state,
+                Some(cell.replacement),
+                other,
+            )?;
+            Some(commit(edit?, &mut storage))
+        })
+        .is_some_and(|(applied, change)| {
+            debug_assert!(change.is_none());
+            applied
+        })
 }
 
 fn extract_trial(

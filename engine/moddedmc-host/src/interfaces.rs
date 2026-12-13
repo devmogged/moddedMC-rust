@@ -216,6 +216,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::containers::actor_hopper::ACTOR_HOPPER).cast()
         }
+        (abi::CONTENT_INVENTORY_TRANSFER, 1) => {
+            ptr::from_ref(&crate::containers::CONTENT_INVENTORY_TRANSFER).cast()
+        }
         (abi::NATIVE_CONTAINER_DEPOSIT, 1) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_DEPOSIT).cast()
         }

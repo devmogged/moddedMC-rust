@@ -5631,6 +5631,65 @@ pub struct ActorHopperV2 {
     pub accepts: unsafe extern "C" fn(*const c_void, u32, Str) -> bool,
 }
 
+pub const CONTENT_INVENTORY_TRANSFER: &str = "moddedmc:content_inventory_transfer";
+
+/// Settle an exact content inventory image with a player or block placement.
+#[repr(C)]
+pub struct ContentInventoryTransferV1 {
+    /// Byte size of this table.
+    pub size: usize,
+    /// Debit the exact cursor (-1) or a physical player slot (0..35) into the cell.
+    pub deposit: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cell: *const ContentEntityEdit,
+        expected_cursor: Str,
+        player_slot: i32,
+        expected_slot: Str,
+        count: u8,
+    ) -> bool,
+    /// Credit the given stack from the cell to the exact cursor or player inventory.
+    pub withdraw: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cell: *const ContentEntityEdit,
+        expected_cursor: Str,
+        moved: Str,
+        into_inventory: bool,
+    ) -> bool,
+    /// Deliver a stack to a player in the same save, without a menu.
+    pub to_inventory: unsafe extern "C" fn(
+        source: WorldRef,
+        player: PlayerRef,
+        cell: *const ContentEntityEdit,
+        moved: Str,
+    ) -> bool,
+    /// Place one matching block after player admission, without a menu.
+    pub place: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        cell: *const ContentEntityEdit,
+        moved: Str,
+        position: Pos,
+        before: u32,
+        after: u32,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(ContentInventoryTransferV1, size) == 0);
+    assert!(std::mem::offset_of!(ContentInventoryTransferV1, deposit) == word);
+    assert!(std::mem::offset_of!(ContentInventoryTransferV1, withdraw) == 2 * word);
+    assert!(std::mem::offset_of!(ContentInventoryTransferV1, to_inventory) == 3 * word);
+    assert!(std::mem::offset_of!(ContentInventoryTransferV1, place) == 4 * word);
+    assert!(std::mem::size_of::<ContentInventoryTransferV1>() == 5 * word);
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
