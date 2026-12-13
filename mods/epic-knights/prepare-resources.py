@@ -14,12 +14,13 @@ from prepare_layers import export_layers, layered_assets, client_cache
 from prepare_presentation import equipment_assets, item_assets, status_and_banner_assets
 
 ROOT = Path(__file__).resolve().parent
+SOURCE = ROOT / "src"
 SHA512 = "8cf8a58c6688906687e412968a9af70b1187734185083704df09cbb7385627e21602186e2f74444735da40950a4da9274beb3298228e8e1411c5fd7abafff970"
+ARMOR_IDS = set(re.findall(r'id:\s*"([^"]+)"', (SOURCE / "armor_catalog.rs").read_text(encoding="utf-8")))
 
 
-def registered_ids(profiles=None):
-    catalog = (ROOT / "src/catalog.rs").read_text(encoding="utf-8")
-    armor = (ROOT / "src/armor_catalog.rs").read_text(encoding="utf-8")
+def catalog_groups():
+    catalog = (SOURCE / "catalog.rs").read_text(encoding="utf-8")
     def ids(start, end):
         return re.findall(r'id:\s*"([^"]+)"', catalog.split(start, 1)[1].split(end, 1)[0])
     tiers = ids("pub const TIERS", "pub struct Weapon")
@@ -27,15 +28,66 @@ def registered_ids(profiles=None):
     shields = ids("pub const SHIELDS", "pub const CORRUPTED")
     special = ids("pub const SPECIAL_WEAPONS", "pub struct Shield")
     material = re.findall(r'\(\s*"([^"]+)"\s*,\s*"[^"]+"', catalog.split("pub const MATERIALS", 1)[1])
+    decorations = re.findall(r'"([^"]+)"', catalog.split("pub const DECORATIONS", 1)[1])
+    heraldry = (SOURCE / "heraldry.rs").read_text(encoding="utf-8")
+    patterns = re.findall(r'"([^"]+)"', heraldry.split("pub const PATTERN_ITEMS", 1)[1].split("];", 1)[0])
+    return tiers, weapons, shields, special, material, decorations, patterns
+
+
+def decoration_colors():
+    source = (SOURCE / "heraldry.rs").read_text(encoding="utf-8")
+    table = source.split("const DECORATION_COLORS:", 1)[1].split("];", 1)[0]
+    return {name: int(value, 0) for name, value in re.findall(r'\("([^"]+)",\s*(-?[\da-fx]+)\)', table)}
+
+
+def creative_items(known):
+    """Flatten the release's seven groups in Creative search order."""
+    _, weapons, shields, special, material, decorations, patterns = catalog_groups()
+    tiers = "iron wood stone gold diamond copper steel silver netherite tin bronze".split()
+    armor = """
+        armet knight_chestplate knight_leggings knight_boots
+        stechhelm jousting_chestplate jousting_leggings jousting_boots
+        sallet gothic_chestplate gothic_leggings gothic_boots
+        maximilian_helmet maximilian_chestplate maximilian_leggings maximilian_boots
+        chainmail_helmet chainmail_chestplate chainmail_leggings chainmail_boots
+        kettlehat platemail_chestplate platemail_leggings platemail_boots
+        barbute halfarmor_chestplate greathelm crusader_chestplate crusader_leggings crusader_boots
+        ceremonialarmet ceremonial_chestplate ceremonial_boots
+        coif gambeson_chestplate pantyhose gambeson_boots brigandine_chestplate norman_helmet shishak
+        bascinet xivcenturyknight_chestplate xivcenturyknight_leggings xivcenturyknight_boots
+        wingedhussar_chestplate cuirassier_helmet cuirassier_chestplate cuirassier_leggings cuirassier_boots
+        grand_bascinet kastenbrust_chestplate kastenbrust_leggings kastenbrust_boots
+        face_helmet lamellar_chestplate lamellar_boots barding chainmail_horse_armor
+    """.split()
+    rusted = """
+        rusted_bastardsword rusted_heavymace corruptedroundshield rustedbarbute rustedhalfarmor_chestplate
+        rustedgreathelm rustedcrusader_chestplate rustedcrusader_boots rustednorman_helmet
+        rustedchainmail_helmet rustedchainmail_chestplate rustedchainmail_leggings rustedchainmail_boots
+        rustedkettlehat
+    """.split()
+    # Three wearable crowns are registered with armor but listed with decorations.
+    at = decorations.index("unicorn_decoration")
+    decorations[at:at] = ["crown_decoration", "flowercrown_decoration"]
+    decorations.insert(decorations.index("torse_decoration"), "minicrown_decoration")
+    entries = patterns + [item for item in material if item not in armor] + armor
+    entries.extend(f"{tier}_{kind}" for kind in weapons for tier in tiers)
+    entries.extend(item for item in special if item not in rusted)
+    entries.extend(["longbow", "heavy_crossbow"])
+    entries.extend(f"{tier}_{kind}" for kind in shields for tier in tiers)
+    entries.extend(rusted)
+    entries.extend(item for item in decorations if item != "cat_ears_decoration")
+    return [item for item in entries if "magistuarmory:" + item in known]
+
+
+def registered_ids(profiles=None):
+    tiers, weapons, shields, special, material, decorations, patterns = catalog_groups()
     names = {f"{tier}_{kind}" for tier in tiers for kind in weapons + shields}
-    names.update(special + material + re.findall(r'id:\s*"([^"]+)"', armor))
-    names.update(re.findall(r'"([^"]+)"', catalog.split("pub const DECORATIONS", 1)[1]))
-    heraldry = (ROOT / "src/heraldry.rs").read_text(encoding="utf-8")
-    names.update(re.findall(r'"([^"]+)"', heraldry.split("pub const PATTERN_ITEMS", 1)[1].split("];", 1)[0]))
+    names.update(special + material + decorations + patterns)
+    names.update(ARMOR_IDS)
     names.update(["corruptedroundshield", "longbow", "heavy_crossbow", "medieval_bag"])
     if profiles is not None:
         flags = {}
-        for line in profiles.read_text(encoding="utf-8").splitlines():
+        for line in profiles.read_text(encoding="utf-8-sig").splitlines():
             key, sep, value = line.partition("=")
             key = key.strip()
             if sep and not key.startswith("#") and key.endswith(".enabled"):
@@ -43,7 +95,7 @@ def registered_ids(profiles=None):
         families = {name: name for name in names if name != "medieval_bag"}
         families.update({f"{tier}_{kind}": kind for tier in tiers for kind in weapons + shields})
         families.update({name: name for name in special + ["corruptedroundshield", "longbow", "heavy_crossbow"]})
-        for name in re.findall(r'id:\s*"([^"]+)"', armor):
+        for name in ARMOR_IDS:
             family = {"coif": "gambeson", "pantyhose": "gambeson", "face_helmet": "lamellar",
                       "maximilian_helmet": "maximilian_helmet", "greathelm": "crusader",
                       "rustedgreathelm": "rustedcrusader"}.get(name)
@@ -139,7 +191,7 @@ def normalize_recipe_tags(recipe):
 def add_heraldry(resources, known):
     """A native shapeless match followed by our stack-preserving finisher."""
     paintable = {"heatershield", "tartsche", "ellipticalshield", "roundshield", "pavese", "kiteshield"}
-    armor = (ROOT / "src/armor_catalog.rs").read_text(encoding="utf-8")
+    armor = (SOURCE / "armor_catalog.rs").read_text(encoding="utf-8")
     targets = {"magistuarmory:" + name for name in re.findall(r'id:\s*"([^"]+)",\s*slot:\s*"chest"', armor)}
     targets.update(item for item in known if item.split(":", 1)[1].split("_", 1)[-1] in paintable)
     targets.update({"magistuarmory:barding", "magistuarmory:chainmail_horse_armor"})
@@ -181,7 +233,7 @@ def add_heraldry(resources, known):
         "ingredients": [{"tag": "magistuarmory:native_decoration_targets"}, {"tag": "magistuarmory:native_decoration_items"}],
         "result": {"id": "magistuarmory:medieval_bag", "count": 1},
     }
-    catalog = (ROOT / "src/catalog.rs").read_text(encoding="utf-8")
+    catalog = (SOURCE / "catalog.rs").read_text(encoding="utf-8")
     shields = set(re.findall(r'id:\s*"([^"]+)"', catalog.split("pub const SHIELDS", 1)[1].split("pub const CORRUPTED", 1)[0]))
     remove_targets = targets | armor_ids | {"minecraft:shield", "minecraft:turtle_helmet", "magistuarmory:corruptedroundshield"}
     remove_targets.update(item for item in known if item.split(":", 1)[1].split("_", 1)[-1] in shields)
@@ -337,12 +389,14 @@ def main(jar, profiles=None, game=None):
     layers = export_layers(jar, game) if game is not None else None
     known = registered_ids(profiles)
     output = ROOT / "resources"
-    resources = {}
+    resources = {"assets/magistuarmory/moddedmc/creative.json": creative_items(known)}
     with ZipFile(jar) as archive:
         pavise_assets(archive, output)
-        item_assets(archive, output, known)
+        item_assets(archive, output, known, decoration_colors())
         textures = layered_assets(archive, output, known, layers) if layers is not None else set()
-        status_and_banner_assets(archive, output, textures, layers is not None)
+        named_targets = {name for name in ARMOR_IDS | {"barding", "chainmail_horse_armor"}
+                         if "magistuarmory:" + name in known}
+        status_and_banner_assets(archive, output, textures, layers is not None, named_targets)
         equipment_assets(archive, output)
         for entry in archive.namelist():
             if not re.fullmatch(r"data/(?:magistuarmory|c|minecraft)/(?:recipe|loot_table|tags/item|banner_pattern|tags/banner_pattern|damage_type|tags/damage_type)/[a-z0-9_/]+\.json", entry):
@@ -372,6 +426,10 @@ def main(jar, profiles=None, game=None):
     # Keep the singular tag empty by default; a datapack can supply its values.
     resources.setdefault("data/magistuarmory/tags/item/woolen_fabric.json", {"replace": False, "values": []})
     resources.setdefault("data/magistuarmory/tags/item/unrepairable.json", {"replace": False, "values": []})
+    # Recipe-book results send named repair sets. A 26.3 client must resolve
+    # these keys even when no other pack supplies the optional ingots.
+    for metal in ("silver", "tin", "bronze"):
+        resources.setdefault(f"data/c/tags/item/ingots/{metal}.json", {"replace": False, "values": []})
     # Forge conventional aliases are absent from a standalone vanilla-compatible server.
     for tag, item in {
         "ingots/iron": "iron_ingot", "ingots/gold": "gold_ingot",
@@ -405,6 +463,13 @@ def main(jar, profiles=None, game=None):
             del resources[entry]
         elif "/recipe/" in entry:
             normalize_recipe_tags(resources[entry])
+    # A second run may disable a family that was present in the previous package.
+    # Restrict cleanup to definitions owned by the catalog, preserving local additions.
+    if profiles is not None:
+        definitions = output / "assets/magistuarmory/moddedmc/item_definitions"
+        for identifier in registered_ids() - known:
+            item = identifier.removeprefix("magistuarmory:")
+            (definitions / f"{item}.json").unlink(missing_ok=True)
     # Remove stale generated recipes when switching profiles, including the
     # three native finishers whose input tags can become empty.
     for name in ("heraldry_recipes", "armor_decoration_recipes", "decoration_remove_recipes"):

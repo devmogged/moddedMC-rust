@@ -12,7 +12,7 @@ await 30 \[bot\] joined as tester
 cmd tp tester 1024.5 300 1024.5 0 0
 cmd gamemode survival tester
 cmd item replace entity tester weapon.offhand with magistuarmory:wood_pavese
-await 5 Replaced a slot on tester with \[Wood Pavise\]
+await 5 Replaced a slot on tester with \[Wooden Pavise\]
 await-cmd 5 following entity data: (?:300(?:\.0+)?|299\.9)d?$ && data get entity tester Pos[1]
 await-cmd 5 following entity data: 20(?:\.0)?f$ && data get entity tester Health
 bot look 0 0

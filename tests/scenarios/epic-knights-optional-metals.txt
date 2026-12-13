@@ -98,5 +98,75 @@ await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{
 await-cmd 10 ^Found 1 matching item && clear crafter magistuarmory:tin_target 0
 bot inventory-close
 await 10 \[bot\] did: inventory-close
+
+# ModItemTier 10.18 uses the same provider tags at the anvil as at the crafting table.
+# For each Targe, reject the unrelated vanilla ingot and consume one tagged item.
+cmd experience set crafter 15 levels
+cmd clear crafter
+cmd setblock 4 152 3 minecraft:anvil[facing=north]
+cmd item replace entity crafter hotbar.0 with magistuarmory:bronze_target[minecraft:damage=200]
+cmd item replace entity crafter hotbar.1 with minecraft:iron_ingot
+cmd item replace entity crafter hotbar.2 with minecraft:prismarine_crystals
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 38 minecraft:barrier 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:iron_ingot 1
+bot expect slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 31 left
+bot inventory-click 32 shift-left
+bot expect inventory-within 5 slot 2 minecraft:shield 1
+bot inventory-click 2 left
+bot inventory-click 30 left
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 following entity data: 73$ && data get entity crafter Inventory[{Slot:0b,id:"magistuarmory:bronze_target"}].components."minecraft:damage"
+await-cmd 10 ^Found 1 matching item && clear crafter minecraft:iron_ingot 0
+cmd clear crafter
+cmd setblock 4 152 3 minecraft:anvil[facing=north]
+cmd item replace entity crafter hotbar.0 with magistuarmory:silver_target[minecraft:damage=200]
+cmd item replace entity crafter hotbar.1 with minecraft:gold_ingot
+cmd item replace entity crafter hotbar.2 with minecraft:rabbit_hide
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 38 minecraft:barrier 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:gold_ingot 1
+bot expect slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 31 left
+bot inventory-click 32 shift-left
+bot expect inventory-within 5 slot 2 minecraft:shield 1
+bot inventory-click 2 left
+bot inventory-click 30 left
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 following entity data: 67$ && data get entity crafter Inventory[{Slot:0b,id:"magistuarmory:silver_target"}].components."minecraft:damage"
+await-cmd 10 ^Found 1 matching item && clear crafter minecraft:gold_ingot 0
+cmd clear crafter
+cmd setblock 4 152 3 minecraft:anvil[facing=north]
+cmd item replace entity crafter hotbar.0 with magistuarmory:tin_target[minecraft:damage=200]
+cmd item replace entity crafter hotbar.1 with minecraft:copper_ingot
+cmd item replace entity crafter hotbar.2 with minecraft:popped_chorus_fruit
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 38 minecraft:barrier 1
+bot inventory-click 30 shift-left
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 1 minecraft:copper_ingot 1
+bot expect slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 31 left
+bot inventory-click 32 shift-left
+bot expect inventory-within 5 slot 2 minecraft:shield 1
+bot inventory-click 2 left
+bot inventory-click 30 left
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 following entity data: 87$ && data get entity crafter Inventory[{Slot:0b,id:"magistuarmory:tin_target"}].components."minecraft:damage"
+await-cmd 10 ^Found 1 matching item && clear crafter minecraft:copper_ingot 0
 bot quit
 stop

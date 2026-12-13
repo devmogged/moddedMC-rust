@@ -254,10 +254,49 @@ fn kind(state: u32) -> Option<(bool, u8)> {
         .copied()
 }
 
+fn enchanted(components: Option<&Tag>) -> bool {
+    matches!(
+        components.and_then(|data| data.get("minecraft:enchantments")),
+        Some(Value::Compound(values)) if !values.is_empty()
+    )
+}
+
 fn saved_stack(raw: &[u8]) -> Option<Vec<u8>> {
     let mut stack: Tag = fastnbt::from_bytes(raw).ok()?;
     stack.insert("count".into(), Value::Int(1));
-    fastnbt::to_bytes(&crate::map([("ItemStack", Value::Compound(stack))])).ok()
+    let Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    let components = match stack.get("components") {
+        Some(Value::Compound(values)) => Some(values),
+        _ => None,
+    };
+    // PaviseBlockEntity.saveAdditional exposes these separately from the
+    // original stack used for drops and pick-block.
+    let patterns = components
+        .and_then(|data| data.get("minecraft:banner_patterns"))
+        .cloned()
+        .unwrap_or_else(|| Value::List(Vec::new()));
+    let mut saved = Tag::from([
+        (
+            "ShieldId".into(),
+            crate::text(id.strip_prefix("magistuarmory:")?),
+        ),
+        (
+            "Enchanted".into(),
+            Value::Byte(i8::from(enchanted(components))),
+        ),
+        ("patterns".into(), patterns),
+    ]);
+    if let Some(Value::String(color)) = components.and_then(|data| data.get("minecraft:base_color"))
+    {
+        let id = crate::heraldry::COLORS
+            .iter()
+            .position(|&name| name == color)?;
+        saved.insert("Base".into(), Value::Int(id as i32));
+    }
+    saved.insert("ItemStack".into(), Value::Compound(stack));
+    fastnbt::to_bytes(&saved).ok()
 }
 
 fn recovered_stack(raw: &[u8]) -> Option<Vec<u8>> {
@@ -562,6 +601,7 @@ fn display_stack(raw: &[u8]) -> Option<Vec<u8>> {
         "id": "minecraft:paper", "count": 1i32,
         "components": {
             "minecraft:item_model": "magistuarmory:moddedmc/parts/pavise",
+            "minecraft:enchantment_glint_override": i8::from(enchanted(components)),
             "minecraft:custom_model_data": {
                 "flags": [i8::from(base.is_some())],
                 "strings": names,
@@ -676,5 +716,52 @@ pub fn tick(world: World<'_>, events: &[ContentEvent]) {
         {
             show(world, event.position, r);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_pavise_keeps_the_stack_and_exposes_the_release_fields() {
+        let raw = fastnbt::nbt!({
+            "id": "magistuarmory:iron_pavese", "count": 1i32,
+            "components": {
+                "minecraft:damage": 7i32,
+                "minecraft:base_color": "blue",
+                "minecraft:enchantments": {"minecraft:unbreaking": 1i32},
+                "minecraft:banner_patterns": [{"pattern": "magistuarmory:lion1", "color": "yellow"}]
+            }
+        });
+        let bytes = saved_stack(&fastnbt::to_bytes(&raw).unwrap()).unwrap();
+        let saved: Tag = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(saved["ShieldId"], crate::text("iron_pavese"));
+        assert_eq!(saved["Base"], Value::Int(11));
+        assert_eq!(saved["Enchanted"], Value::Byte(1));
+        assert_eq!(
+            saved["patterns"],
+            fastnbt::nbt!([{"pattern": "magistuarmory:lion1", "color": "yellow"}])
+        );
+        let recovered = recovered_stack(&bytes).unwrap();
+        assert_eq!(fastnbt::from_bytes::<Value>(&recovered).unwrap(), raw);
+        let display: Tag = fastnbt::from_bytes(&display_stack(&recovered).unwrap()).unwrap();
+        let Value::Compound(components) = &display["components"] else {
+            panic!("missing display components");
+        };
+        assert_eq!(
+            components["minecraft:enchantment_glint_override"],
+            Value::Byte(1)
+        );
+    }
+
+    #[test]
+    fn plain_pavise_has_no_base_color_or_glint() {
+        let raw = fastnbt::nbt!({"id": "magistuarmory:wood_pavese", "count": 1i32});
+        let bytes = saved_stack(&fastnbt::to_bytes(&raw).unwrap()).unwrap();
+        let saved: Tag = fastnbt::from_bytes(&bytes).unwrap();
+        assert!(!saved.contains_key("Base"));
+        assert_eq!(saved["patterns"], Value::List(Vec::new()));
+        assert_eq!(saved["Enchanted"], Value::Byte(0));
     }
 }

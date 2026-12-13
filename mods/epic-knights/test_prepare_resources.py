@@ -5,7 +5,6 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -20,6 +19,18 @@ spec.loader.exec_module(prepare)
 
 
 class PrepareResourcesTest(unittest.TestCase):
+    def test_creative_search_order_and_hidden_items(self):
+        known = prepare.registered_ids()
+        items = prepare.creative_items(known)
+        self.assertEqual(len(items), 459)
+        self.assertEqual(set(items), {key.split(":")[1] for key in known}
+                         - {"medieval_bag", "cat_ears_decoration"})
+        # Ordered paths from the original client's minecraft:search display items.
+        self.assertEqual(hashlib.sha256("\n".join(items).encode()).hexdigest(),
+                         "c9b5f7a52423d02964647e52bb4d0a795f0a2e2518ffbfdd3495e17b0abd1531")
+        self.assertEqual(prepare.creative_items({"magistuarmory:armet", "magistuarmory:iron_target"}),
+                         ["armet", "iron_target"])
+
     @unittest.skipUnless(os.environ.get("EPIC_KNIGHTS_RELEASE_JAR"), "requires the local release jar")
     def test_exact_release_recipes_and_loot_are_imported(self):
         jar = Path(os.environ["EPIC_KNIGHTS_RELEASE_JAR"])
@@ -38,7 +49,6 @@ class PrepareResourcesTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            shutil.copytree(prepare.ROOT / "src", root / "src")
             with patch.object(prepare, "ROOT", root), patch.object(prepare, "pavise_assets"):
                 self.assertEqual(len(prepare.registered_ids()), 461)
                 prepare.main(jar)
@@ -65,14 +75,29 @@ class PrepareResourcesTest(unittest.TestCase):
             for metal in ("tin", "bronze", "silver"):
                 recipe = resources / f"data/magistuarmory/recipe/{metal}_target.json"
                 self.assertIn({"tag": f"c:ingots/{metal}"}, json.loads(recipe.read_bytes())["key"].values())
-                self.assertFalse((resources / f"data/c/tags/item/ingots/{metal}.json").exists())
+                # A named, empty tag is required on the wire. Only an external
+                # provider can supply actual ingredients or repair materials.
+                tag = resources / f"data/c/tags/item/ingots/{metal}.json"
+                self.assertEqual(json.loads(tag.read_bytes()), {"replace": False, "values": []})
             for path, table in loot.items():
                 self.assertEqual(json.loads((resources / path).read_text(encoding="utf-8")), table)
 
             assets = resources / "assets/magistuarmory"
             definitions = assets / "moddedmc/item_definitions"
+            for item in ("steel_ingot", "knight_chestplate", "iron_pike", "medieval_bag", "lion1_pattern"):
+                icon = json.loads((definitions / f"{item}.json").read_bytes())["model"]
+                self.assertEqual(icon["tints"], [{"type": "minecraft:dye", "default": -1}], item)
+            for item, color in (("big_plume_decoration", -10092544), ("lion_decoration", 0xfbc237 - 0x1000000)):
+                icon = json.loads((definitions / f"{item}.json").read_bytes())["model"]
+                self.assertEqual(icon["tints"], [{"type": "minecraft:dye", "default": color}], item)
             lance = json.loads((definitions / "iron_chivalrylance.json").read_text())["model"]
             self.assertEqual(lance["on_true"]["model"], "magistuarmory:item/iron_chivalrylance_raised")
+            for helmet in ("armet", "ceremonialarmet"):
+                model = json.loads((definitions / f"{helmet}.json").read_bytes())["model"]
+                self.assertEqual(model["model"], f"magistuarmory:item/{helmet}_with_plume")
+                self.assertEqual(model["tints"], [
+                    {"type": "moddedmc:decoration", "decoration": "magistuarmory:big_plume"}
+                ])
             bow = json.loads((definitions / "longbow.json").read_text())["model"]
             self.assertEqual(bow["on_true"]["property"], "moddedmc:configured_draw")
             crossbow = json.loads((definitions / "heavy_crossbow.json").read_text())["model"]
@@ -87,6 +112,13 @@ class PrepareResourcesTest(unittest.TestCase):
             self.assertIn("effect.magistuarmory.laceration", pack["translations"])
             self.assertIn("magistuarmory.decorated", pack["translations"])
             language = json.loads((assets / "lang/en_us.json").read_bytes())
+            named_targets = prepare.ARMOR_IDS | {"barding", "chainmail_horse_armor"}
+            self.assertEqual(len(named_targets), 72)
+            for target in named_targets:
+                key = f"item.magistuarmory.{target}"
+                self.assertIn(key, language)
+                self.assertIn(key, pack["translations"])
+            self.assertLessEqual(len(pack["translations"]), 256)
             for kind in ("surcoat", "caparison"):
                 keys = {key for key in language if key.startswith(f"magistuarmory.with{kind}.")}
                 self.assertEqual(len(keys), 16)
@@ -285,6 +317,25 @@ class PrepareResourcesTest(unittest.TestCase):
             self.assertIn("magistuarmory:iron_stylet", known)
             self.assertNotIn("magistuarmory:iron_pavese", known)
             self.assertNotIn("magistuarmory:heavy_crossbow", known)
+
+    def test_switching_profiles_removes_only_disabled_generated_definitions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            profiles = root / "profiles.txt"
+            profiles.write_text("heaterShield.enabled=false\niron_heatershield.enabled=true\n",
+                                encoding="utf-8-sig")
+            definitions = root / "resources/assets/magistuarmory/moddedmc/item_definitions"
+            definitions.mkdir(parents=True)
+            for name in ("wood_heatershield", "iron_heatershield", "local_item"):
+                (definitions / f"{name}.json").write_text("{}")
+            jar = root / "fixture.jar"
+            with ZipFile(jar, "w"):
+                pass
+            with patch.multiple(prepare, ROOT=root, SHA512=hashlib.sha512(jar.read_bytes()).hexdigest()):
+                prepare.main(jar, profiles)
+            self.assertFalse((definitions / "wood_heatershield.json").exists())
+            self.assertTrue((definitions / "iron_heatershield.json").exists())
+            self.assertTrue((definitions / "local_item.json").exists())
 
     def test_iron_nugget_recipe_survives_without_forge_tags(self):
         # Synthetic recipe exercising the dependency in 10.18's

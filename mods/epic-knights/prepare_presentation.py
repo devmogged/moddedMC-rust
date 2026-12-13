@@ -19,9 +19,10 @@ def write_json(output, path, value):
     write(output, path, json.dumps(value, separators=(",", ":")).encode("utf-8"))
 
 
-def status_and_banner_assets(archive, output, extra_textures, equipment_overlays):
+def status_and_banner_assets(archive, output, extra_textures, equipment_overlays, named_targets):
     textures = set(extra_textures)
     translations = {"effect.magistuarmory.laceration", "magistuarmory.decorated"}
+    translations.update(f"item.{NAMESPACE}.{name}" for name in named_targets)
     for path in archive.namelist():
         if re.fullmatch(r"data/magistuarmory/banner_pattern/[a-z0-9_]+\.json", path):
             translations.add(json.loads(archive.read(path))["translation_key"])
@@ -47,7 +48,9 @@ def status_and_banner_assets(archive, output, extra_textures, equipment_overlays
 def baked(path, dye=False):
     result = {"type": "minecraft:model", "model": MODEL + path}
     if dye:
-        result["tints"] = [{"type": "minecraft:dye", "default": 0xffffff}]
+        # ItemTint.calculate returns opaque white (-1) on undyed stacks.
+        # 26.3 uses the entire fallback ARGB value, including its alpha.
+        result["tints"] = [{"type": "minecraft:dye", "default": -1}]
     return result
 
 
@@ -72,7 +75,7 @@ def ranged_model(item):
                       for projectile, suffix in (("arrow", "arrow"), ("rocket", "firework"))]}
 
 
-def item_assets(archive, output, known):
+def item_assets(archive, output, known, decoration_colors):
     available = set(archive.namelist())
 
     def has_model(path):
@@ -86,8 +89,17 @@ def item_assets(archive, output, known):
         release = json.loads(archive.read(source))["model"] if source in available else {}
         # Vanilla dye handles the release's tint index 0 from the saved stack.
         model = baked(item, bool(release.get("tints")))
+        if item in decoration_colors and "tints" in model:
+            # A signed opaque ARGB tint keeps fresh decorations free of a
+            # synthetic dyed_color component and its extra tooltip.
+            model["tints"][0]["default"] = (decoration_colors[item] & 0xffffff) - 0x1000000
         if item in ("longbow", "heavy_crossbow"):
             model = ranged_model(item)
+        elif release.get("name") == "magistuarmory:has_plume":
+            # KnightItem.getPlumeDecorationInfo selects only the big plume.
+            # The alternate model has the same metal overlay on layer 1.
+            model = baked(item + "_with_plume")
+            model["tints"] = [{"type": "moddedmc:decoration", "decoration": "magistuarmory:big_plume"}]
         elif has_model(item + "_raised"):
             model = condition("custom_model_data", baked(item + "_raised"), model, index=0)
         elif has_model(item + "_blocking"):

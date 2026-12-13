@@ -30,6 +30,7 @@ pub struct General {
     pub override_equipment: bool,
     pub all_surcoats: bool,
     pub disable_reach: bool,
+    external_combat: bool,
     pub disable_lance: bool,
     pub disable_piercing: bool,
     pub disable_laceration: bool,
@@ -48,6 +49,7 @@ const DEFAULT: General = General {
     override_equipment: false,
     all_surcoats: true,
     disable_reach: false,
+    external_combat: false,
     disable_lance: false,
     disable_piercing: false,
     disable_laceration: false,
@@ -69,7 +71,7 @@ struct Profiles(HashMap<String, HashMap<String, String>>);
 impl Profiles {
     fn parse(text: &str) -> Self {
         let mut profiles = Self::default();
-        for line in text.lines() {
+        for line in text.trim_start_matches('\u{feff}').lines() {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
@@ -323,7 +325,7 @@ pub fn general() -> General {
 impl General {
     pub(super) fn parse(text: &str) -> Self {
         let mut result = DEFAULT;
-        for line in text.lines() {
+        for line in text.trim_start_matches('\u{feff}').lines() {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
@@ -361,6 +363,16 @@ impl General {
         result
     }
 
+    // MedievalWeaponItem.getBonusAttackReach delegates targeting to the other
+    // combat mod. The registered attribute still comes from WeaponType.
+    pub fn targeting_bonus(self, profile: Weapon) -> f32 {
+        if self.external_combat {
+            0.0
+        } else {
+            profile.reach
+        }
+    }
+
     pub fn weapon(self, mut profile: Weapon) -> Weapon {
         if self.disable_reach {
             profile.reach = 0.0;
@@ -385,7 +397,7 @@ impl General {
     }
 }
 
-pub fn load() {
+pub fn load(external_combat: bool) {
     let path = moddedmc_api::data_dir().join("general.txt");
     let config = match std::fs::read_to_string(&path) {
         Ok(text) => General::parse(&text),
@@ -404,7 +416,10 @@ pub fn load() {
             DEFAULT
         }
     };
-    let _ = GENERAL.set(config);
+    let _ = GENERAL.set(General {
+        external_combat,
+        ..config
+    });
     let path = moddedmc_api::data_dir().join("profiles.txt");
     let profiles = match std::fs::read_to_string(&path) {
         Ok(text) => Profiles::parse(&text),
@@ -424,4 +439,60 @@ pub fn load() {
         }
     };
     let _ = PROFILES.set(profiles);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::{ARMOR, WEAPONS};
+
+    #[test]
+    fn profile_aliases_and_item_overrides_match_the_release_importer() {
+        let profiles = Profiles::parse(
+            "\u{feff}heaterShield.enabled=false\niron_heatershield.enabled=true\n\
+             rustedCrusader.enabled=false\nrustedgreathelm.enabled=true\n\
+             heavyCrossbow.enabled=false\nmedieval_bag.enabled=false\n",
+        );
+        assert!(!profiles.item_enabled("wood_heatershield"));
+        assert!(profiles.item_enabled("iron_heatershield"));
+        assert!(!profiles.item_enabled("rustedcrusader_boots"));
+        assert!(profiles.item_enabled("rustedgreathelm"));
+        assert!(!profiles.item_enabled("heavy_crossbow"));
+        assert!(profiles.item_enabled("medieval_bag"));
+    }
+
+    #[test]
+    fn external_combat_owns_targeting_but_keeps_registered_reach() {
+        let pike = *WEAPONS.iter().find(|w| w.id == "pike").unwrap();
+        let external = General {
+            external_combat: true,
+            ..DEFAULT
+        };
+        assert!(DEFAULT.targeting_bonus(pike) > 0.0);
+        assert_eq!(external.targeting_bonus(pike), 0.0);
+        assert_eq!(external.weapon(pike).reach, pike.reach);
+        let disabled = General::parse("disableAttackReach=true");
+        assert_eq!(disabled.targeting_bonus(disabled.weapon(pike)), 0.0);
+    }
+
+    #[test]
+    fn overrides_apply_per_slot_and_honor_general_switches() {
+        let profiles = Profiles::parse(
+            "knight.chestplateDefense=12\nknight_chestplate.chestplateDefense=9\n\
+             knight.toughness=NaN\nranseur.canBlock=true\nranseur.bonusAttackReach=2\n",
+        );
+        let chest = *ARMOR.iter().find(|a| a.id == "knight_chestplate").unwrap();
+        let configured = profiles.armor(chest);
+        assert_eq!(configured.defense, 9.0);
+        assert_eq!(configured.toughness, chest.toughness);
+        let profile = profiles.weapon(*WEAPONS.iter().find(|w| w.id == "ranseur").unwrap());
+        assert!(profile.can_block);
+        assert_eq!(profile.reach, 2.0);
+        let general =
+            General::parse("\u{feff}disableWeaponBlocking=true\ndisableAttackReach=true\n");
+        let effective = general.weapon(profile);
+        assert!(!effective.can_block);
+        assert_eq!(effective.block_limit, 0.0);
+        assert_eq!(effective.reach, 0.0);
+    }
 }

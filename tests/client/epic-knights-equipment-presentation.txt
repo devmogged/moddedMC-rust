@@ -13,6 +13,7 @@ client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_heatershield[minecraft:base_color=blue,minecraft:banner_patterns=[{pattern:"magistuarmory:lion1",color:"yellow"},{pattern:"minecraft:border",color:"red"}]]
 client assert_item_context {"slot":"hand","item":"magistuarmory:iron_heatershield","context":"firstperson_righthand","expected":"magistuarmory:iron_heatershield","different":"minecraft:shield"}
+client-step 20 wait_ticks {"ticks":20}
 client screenshot {"name":"heater-shield-rest"}
 client-step 12 use {"phase":"hold","ticks":8}
 client screenshot {"name":"heater-shield-block"}

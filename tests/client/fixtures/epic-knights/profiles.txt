@@ -1,0 +1,9 @@
+# Release family keys, a per-item override and one invalid value.
+crusader.helmetDurability=301
+crusader.chestplateDurability=401
+crusader_chestplate.chestplateDurability=402
+heaterShield.baseDurability=740
+heaterShield.materialFactor=0.5
+heaterShield.repairable=false
+heavyCrossbow.durability=678
+longbow.durability=-1

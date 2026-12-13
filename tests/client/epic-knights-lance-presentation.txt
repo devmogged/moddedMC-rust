@@ -13,6 +13,7 @@ client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with magistuarmory:iron_chivalrylance
 client assert_item_context {"slot":"hand","item":"magistuarmory:iron_chivalrylance","context":"gui","expected":"magistuarmory:iron_chivalrylance","different":"minecraft:iron_sword"}
+client-step 20 wait_ticks {"ticks":20}
 client screenshot {"name":"lance-lowered"}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_model_data".flags[0]

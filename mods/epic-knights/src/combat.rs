@@ -385,7 +385,7 @@ pub fn sync_lance(
     }
     if let Ok(api) = equipment::require() {
         AUTOMATIC_CHARGE.set(true);
-        api.player_attack_aimed(player, weapon.reach);
+        api.player_attack_aimed(player, crate::config::general().targeting_bonus(weapon));
         AUTOMATIC_CHARGE.set(false);
         PENDING.set(None);
     }
