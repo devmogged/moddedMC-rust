@@ -71,12 +71,8 @@ def query(path, value):
     return (serializer, key, output, str(count), str(ticks), str(xp), *cells)
 
 
-def witnesses(fields, loader, path, review):
-    """Vary one ingredient at a time, including every occurrence of a repeated key."""
-    yield fields, None
-    if loader is None:
-        return
-    cells = fields[6:]
+def ingredient_choices(cells, loader, path, review, *, recolor=None):
+    """Collect the distinct literal alternatives and required loader tag members."""
     for spec in dict.fromkeys(cells):
         if not spec or ("," not in spec and not spec.startswith("#")):
             continue
@@ -91,9 +87,20 @@ def witnesses(fields, loader, path, review):
                     review.append(dict(path=path, ingredient=choice, reason=str(error)[:512]))
             if len(items) > 50_000:
                 raise ValueError("more than 50000 alternatives, narrow the selection")
-        for choice in sorted(items):
-            if fields[0] == shapes.RECOLOR and spec == cells[0] and choice == fields[2]:
-                continue
+        if recolor and spec == cells[0]:
+            items.discard(recolor)
+        yield spec, sorted(items)
+
+
+def witnesses(fields, loader, path, review):
+    """Vary one ingredient at a time, including every occurrence of a repeated key."""
+    yield fields, None
+    if loader is None:
+        return
+    cells = fields[6:]
+    recolor = fields[2] if fields[0] == shapes.RECOLOR else None
+    for spec, choices in ingredient_choices(cells, loader, path, review, recolor=recolor):
+        for choice in choices:
             inputs = tuple(choice if cell == spec else cell for cell in cells)
             yield fields[:6] + inputs, dict(ingredient=spec, choice=choice)
 

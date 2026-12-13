@@ -176,7 +176,88 @@ def opening(mods):
     ]
 
 
-def scenario(args, release, names, conditions, *, body_only=False):
+MAX_CRAFTS = 4096
+
+
+def crafting_cases(name, value, tags, loader):
+    """Vary one ingredient at a time with the same choices as the release probe."""
+    if loader is None:
+        grid, output, count = recipe(value, tags)
+        return [(grid, None)], output, count, None
+
+    import port_recipe_shapes as shapes
+    from port_recipe_probe import alternatives, ingredient_choices
+
+    kind = value.get("type") if isinstance(value, dict) else None
+    serializer = kind if isinstance(kind, str) and kind in shapes.WRAPPED else None
+    layout = shapes.sample(value) if serializer else value
+    specs = {slot: alternatives(spec) for slot, spec in crafting_grid(layout).items()}
+    output, count = simple_result(layout)
+    recolor = output if serializer == shapes.RECOLOR else None
+    review = []
+    choices = dict(ingredient_choices(tuple(specs.values()), loader, name, review, recolor=recolor))
+    if review:
+        raise ValueError(review[0]["reason"])
+
+    # Keep local examples and explicit overrides. Loader-only tags can use
+    # their first required member as the baseline.
+    examples = {spec: items[0] for spec, items in choices.items() if items}
+    grid = {}
+    for slot, spec in specs.items():
+        first = spec.split(",", 1)[0]
+        if first.startswith("#") and first[1:] not in tags and spec in examples:
+            stack = examples[spec]
+        else:
+            stack = ingredient(first, tags)
+        if slot == 0 and stack == recolor:
+            if spec not in examples:
+                raise ValueError("recoloring needs a different input color")
+            stack = examples[spec]
+        grid[slot] = stack
+    grids = [(grid, None)]
+    for spec, items in choices.items():
+        for choice in items:
+            sample = {i: choice if specs[i] == spec else stack for i, stack in grid.items()}
+            if sample != grid:
+                grids.append((sample, {"ingredient": spec, "choice": choice}))
+            if len(grids) > MAX_CRAFTS:
+                raise ValueError(f"more than {MAX_CRAFTS} crafting cases, narrow the selection")
+    return grids, output, count, serializer
+
+
+def crafting_steps(name, grid, output, count, recipe_id, polymorph):
+    # One real stack per cell works for unstackable ingredients too. Hotbar slot
+    # eight moves to menu slot 45 when the table opens, replacing the offhand.
+    steps = ["", f"# {name}", "cmd clear crafter",
+             "cmd item replace entity crafter hotbar.8 with minecraft:barrier"]
+    for slot, stack in grid.items():
+        steps.append(f"cmd item replace entity crafter inventory.{slot} with {stack}")
+    steps.extend(["bot use 4 152 3 north",
+                  "bot expect inventory-within 10 slot 45 minecraft:barrier 1"])
+    for slot in grid:
+        steps.extend([f"bot inventory-click {10 + slot} left", f"bot inventory-click {1 + slot} left"])
+    if polymorph:
+        # A tag-based vanilla recipe can match the same grid. Wait for a
+        # server reply after the transfer before clicking the output.
+        steps.extend([
+            f'bot menu-cmd polymorph transfer {{menu}} "{recipe_id}"',
+            "bot cmd polymorph list",
+            r"await-all 5 ^\[bot\] did: menu-cmd polymorph transfer "
+            rf"&& ^\[bot\] chat: .*\({re.escape(recipe_id)}\)$",
+        ])
+    # A stock client sees a carrier for custom items. Query the real stack on
+    # the server and require it in a slot that held none of the ingredients.
+    steps.extend([
+        "bot inventory-click 0 left", "bot inventory-click 19 left",
+        'await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:['
+        f'{{Slot:18b,id:"{output}"}}]}}]',
+        f"await-cmd 10 ^Found {count} matching item && clear crafter {output} 0",
+        "bot inventory-close", r"await 10 \[bot\] did: inventory-close",
+    ])
+    return steps
+
+
+def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     mods = [*args.mod, args.port.name]
     if (args.basin or args.grind or args.fan) and "create" not in mods:
         mods.insert(0, "create")
@@ -255,7 +336,7 @@ def scenario(args, release, names, conditions, *, body_only=False):
                     case.update(original_input=source, input=aliases[source])
                 cases.append(case)
                 continue
-            grid, output, count = recipe(value, tags)
+            grids, output, count, serializer = crafting_cases(name, value, tags, loader)
             if args.polymorph and len(f'polymorph transfer 255 "{recipe_id}"') > 256:
                 raise ValueError("recipe ID is too long for the transfer command")
         except ValueError as error:
@@ -263,46 +344,27 @@ def scenario(args, release, names, conditions, *, body_only=False):
                 raise ValueError(f"{name}: {error}") from error
             skipped.append({"path": name, "reason": str(error)})
             continue
-        # One real stack per cell works for unstackable ingredients too. Hotbar slot
-        # eight moves to menu slot 45 when the table opens, replacing the offhand.
-        steps = ["", f"# {name}", "cmd clear crafter",
-                 "cmd item replace entity crafter hotbar.8 with minecraft:barrier"]
-        for slot, stack in grid.items():
-            steps.append(f"cmd item replace entity crafter inventory.{slot} with {stack}")
-        steps.extend(["bot use 4 152 3 north",
-                      "bot expect inventory-within 10 slot 45 minecraft:barrier 1"])
-        for slot in grid:
-            steps.extend([f"bot inventory-click {10 + slot} left", f"bot inventory-click {1 + slot} left"])
-        if args.polymorph:
-            # A tag-based vanilla recipe can match the same grid. Wait for a
-            # server reply after the transfer before clicking the output.
-            steps.extend([
-                f'bot menu-cmd polymorph transfer {{menu}} "{recipe_id}"',
-                "bot cmd polymorph list",
-                r"await-all 5 ^\[bot\] did: menu-cmd polymorph transfer "
-                rf"&& ^\[bot\] chat: .*\({re.escape(recipe_id)}\)$",
-            ])
-        # A stock client sees a carrier for custom items. Query the real stack on
-        # the server and require it in a slot that held none of the ingredients.
-        steps.extend([
-            "bot inventory-click 0 left", "bot inventory-click 19 left",
-            'await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:['
-            f'{{Slot:18b,id:"{output}"}}]}}]',
-            f"await-cmd 10 ^Found {count} matching item && clear crafter {output} 0",
-            "bot inventory-close", r"await 10 \[bot\] did: inventory-close",
-        ])
-        if prior is not None:
-            index = len(cases) + len(matched)
-            if index >= len(prior) or prior[index][0] != case_inputs(steps):
-                raise ValueError(f"{name}: inputs or expected results differ from the previous run")
-            if not prior[index][1]:
-                matched.append(name)
-                continue
-        if args.polymorph and cases:
-            # The two player commands each cost 20 ticks on a default server.
-            lines.append("wait 2")
-        cases.append({"path": name, "inputs": grid, "output": output, "count": count})
-        lines.extend(steps)
+        for grid, variation in grids:
+            if loader and len(cases) + len(matched) >= MAX_CRAFTS:
+                raise ValueError(f"more than {MAX_CRAFTS} crafting cases, narrow the selection")
+            steps = crafting_steps(name, grid, output, count, recipe_id, args.polymorph)
+            if prior is not None:
+                index = len(cases) + len(matched)
+                if index >= len(prior) or prior[index][0] != case_inputs(steps):
+                    raise ValueError(f"{name}: inputs or expected results differ from the previous run")
+                if not prior[index][1]:
+                    matched.append(name)
+                    continue
+            if args.polymorph and cases:
+                # The two player commands each cost 20 ticks on a default server.
+                lines.append("wait 2")
+            entry = {"path": name, "inputs": grid, "output": output, "count": count}
+            if variation:
+                entry["variation"] = variation
+            if serializer:
+                entry.update(serializer=serializer, scope="base inputs and output only")
+            cases.append(entry)
+            lines.extend(steps)
     if prior is not None and len(cases) + len(matched) != len(prior):
         raise ValueError("selection omits cases from the previous run")
     if not cases:
