@@ -39,5 +39,9 @@
   "entity.shiba.hurt",
   "entity.shiba.pant",
   "entity.shiba.step",
-  "entity.shiba.whine"
+  "entity.shiba.whine",
+  "pet.device",
+  "pet.neko",
+  "pet.slime",
+  "pet.wire"
 ]

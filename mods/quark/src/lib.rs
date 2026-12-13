@@ -12,6 +12,7 @@ mod ambient_discs;
 mod ancient_fruit;
 mod ancient_sapling_loot;
 mod ancient_tomes;
+mod animal_interactions;
 mod anvil_tweaks;
 mod auto_walk;
 mod automation_catalogue;
@@ -507,7 +508,8 @@ impl Mod for Quark {
         poison_potato::require(content)?;
         slime_bucket::require(content)?;
         seed_pouch::require(content)?;
-        if poison_potato::enabled() || slime_bucket::enabled() {
+        animal_interactions::require(content)?;
+        if poison_potato::enabled() || slime_bucket::enabled() || animal_interactions::enabled() {
             use moddedmc_api::interaction::{self, InteractionExtension};
             interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
         }
@@ -674,13 +676,22 @@ impl Mod for Quark {
         ancient_tomes::register(registry)?;
         slime_bucket::register(registry)?;
         seed_pouch::register(registry)?;
-        if poison_potato::enabled() || slime_bucket::enabled() {
+        if poison_potato::enabled() || slime_bucket::enabled() || animal_interactions::enabled() {
             use moddedmc_api::interaction::{self, UseResult};
             interaction::require()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
-                .on_pre_use_living(registry, |args| match slime_bucket::capture(args) {
-                    UseResult::Pass => poison_potato::feed(args),
-                    result => result,
+                .on_pre_use_living(registry, |args| {
+                    for handler in [
+                        slime_bucket::capture,
+                        poison_potato::feed,
+                        animal_interactions::interact,
+                    ] {
+                        match handler(args) {
+                            UseResult::Pass => {}
+                            result => return result,
+                        }
+                    }
+                    UseResult::Pass
                 })?;
         }
         torch_arrow::register(registry)?;
@@ -863,6 +874,7 @@ impl Mod for Quark {
             mob_catalogue::clean_up(world, tick);
             mob_catalogue::soul_bead::tick(world);
             campfire_flight::tick(world);
+            animal_interactions::tick(world);
             wood_signs::tick(world, events);
             oddities::tiny_potato::tick(world, tick, events);
             oddities::totem::tick(world, tick);
