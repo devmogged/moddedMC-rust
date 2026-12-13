@@ -11,6 +11,7 @@ mod actors;
 mod ambient_discs;
 mod ancient_fruit;
 mod ancient_sapling_loot;
+mod ancient_tomes;
 mod anvil_tweaks;
 mod auto_walk;
 mod automation_catalogue;
@@ -479,6 +480,7 @@ impl Mod for Quark {
         items::require_vanilla_overrides()?;
         bookshelves::require()?;
         anvil_tweaks::require()?;
+        ancient_tomes::require()?;
         trowel::require()?;
         torch_arrow::require(content)?;
         environmental_rules::require()?;
@@ -667,6 +669,7 @@ impl Mod for Quark {
         spawner_replacer::register(registry)?;
         villagers_follow_emeralds::register(registry)?;
         catalog_items::register(registry)?;
+        ancient_tomes::register(registry)?;
         slime_bucket::register(registry)?;
         if poison_potato::enabled() || slime_bucket::enabled() {
             use moddedmc_api::interaction::{self, UseResult};

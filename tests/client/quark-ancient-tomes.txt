@@ -1,0 +1,49 @@
+# Quark 4.1-490. Take a generated tome from a library chest and upgrade a book.
+seed 12345
+area -2 149 -4 3 155 2
+properties gamemode=survival
+start
+cmd fill -2 149 -4 3 149 2 minecraft:stone
+cmd fill -2 150 -4 3 155 2 minecraft:air
+cmd setblock 0 150 0 minecraft:chest[facing=north]{LootTable:"minecraft:chests/stronghold_library",LootTableSeed:1L}
+cmd setblock 1 150 0 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack
+cmd experience set TestClient 30 levels
+cmd item replace entity TestClient hotbar.0 with minecraft:enchanted_book[minecraft:stored_enchantments={"minecraft:looting":3}]
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,0.01]}
+client-step 20 use {"ticks":1}
+client read_screen {"tooltip_slot":16}
+client assert_result {"pointer":"/slots/16/tooltip/0","equals":"Ancient Tome"}
+client assert_result {"pointer":"/slots/16/tooltip/1","equals":"+I Looting (Max. IV)"}
+client-step 5 slot_click {"slot":16,"button":0}
+client-step 5 slot_click {"slot":55,"button":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 5 close_screen
+cmd clear TestClient quark:ancient_tome 0
+expect Found 1 matching
+client look_at {"pos":[1.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/2/tooltip/1","equals":"Looting IV"}
+cmd experience query TestClient levels
+expect TestClient has 30 experience levels
+client-step 5 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":38}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/38/tooltip/1","equals":"Looting IV"}
+client-step 5 close_screen
+cmd experience query TestClient levels
+expect TestClient has 0 experience levels
+cmd execute if entity @a[name=TestClient,advancements={quark:content/overlevel_enchant=true}]
+expect Test passed
+cmd data get entity TestClient Inventory[{id:"minecraft:enchanted_book"}].components."minecraft:stored_enchantments"."minecraft:looting"
+expect following entity data: 4$
+stop
