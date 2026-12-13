@@ -83,7 +83,9 @@ Use repeated `--select "demo:fruit_*"` patterns for reviewed item IDs. Mixed sel
 
 ## Generate building blocks
 
-Use a checkout with `engine/pumpkin` populated. Block defaults and sounds come from its vanilla block data. The reader follows a Forge or NeoForge deferred registration and requires a plain block item bound to that same block. It reads ordinary cube, rotated pillar, slab, stair and wall constructors with `ofFullCopy` and supported property changes. A model shared by several axes does not remove their placement behavior.
+Use a checkout with `engine/pumpkin` populated. Block defaults, map colors and sounds come from its vanilla data. The reader follows Forge and NeoForge registrations for ordinary cubes, rotated pillars, slabs, stairs and walls. It accepts supported `ofFullCopy` chains and explicit materials with a known map color, strength and instrument. A model shared by several axes does not remove their placement behavior.
+
+For NeoForge helpers that register a block and its item together, the reader follows comparisons between known, distinct final block fields. It requires a plain block item on the matching branch. A slab or wall can copy a known cube's material even when that cube needs a custom item. Check separate hooks such as fire spread and stripping, which constructors alone cannot establish.
 
 ```sh
 python scripts/port_native.py cache/demo.jar --blocks --json

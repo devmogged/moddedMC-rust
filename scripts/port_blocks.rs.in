@@ -14,6 +14,8 @@ struct Spec {
     resistance: f32,
     tool: bool,
     sound: &'static str,
+    color: Option<&'static str>,
+    axis: bool,
     variants: &'static [(&'static str, &'static str, i16, i16)],
 }
 
@@ -77,7 +79,9 @@ pub fn register(registry: &mut Registry<'_>, pillar: Place) -> Result<(), Regist
         let mut variants = Vec::new();
         for &(properties, model, x, y) in block.variants {
             let mut add = |props: String, template: &str| {
-                let physical = if template.is_empty() {
+                let physical = if block.axis {
+                    format!("{}[{props}]", block.template)
+                } else if template.is_empty() {
                     block.template.to_owned()
                 } else {
                     format!("minecraft:{template}[{props}]")
@@ -135,7 +139,7 @@ pub fn register(registry: &mut Registry<'_>, pillar: Place) -> Result<(), Regist
             &BlockMaterial {
                 template: block.template,
                 hardness: None,
-                map_color: None,
+                map_color: block.color,
             },
         )?;
         physics.set(

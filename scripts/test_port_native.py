@@ -219,7 +219,14 @@ class NativeTest(unittest.TestCase):
                 public class DeferredRegister {
                     public static DeferredRegister create(Object kind, String id) { throw new AssertionError(); }
                     public <T> Supplier<T> register(String id, Supplier<T> f) { throw new AssertionError(); }
+                    public static Blocks createBlocks(String id) { throw new AssertionError(); }
+                    public static class Blocks {
+                        public <T> DeferredBlock<T> register(String id, Supplier<T> f) { throw new AssertionError(); }
+                    }
                 }
+            """,
+            "net/neoforged/neoforge/registries/DeferredBlock": """
+                public class DeferredBlock<T> { public T get() { throw new AssertionError(); } }
             """,
             "net/minecraft/world/level/block/state/BlockBehaviour": """
                 public class BlockBehaviour {
@@ -241,6 +248,39 @@ class NativeTest(unittest.TestCase):
             "net/minecraft/world/item/BlockItem": """
                 public class BlockItem extends Item {
                     public BlockItem(net.minecraft.world.level.block.Block block, Properties p) { super(p); }
+                }
+            """,
+            "demo/Family": """
+                import java.util.function.*;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.world.item.*;
+                import net.minecraft.world.level.block.*;
+                import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
+                import net.neoforged.neoforge.registries.*;
+                public class Family {
+                    static final DeferredRegister ITEMS = DeferredRegister.create(Registries.ITEM, "demo");
+                    static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks("demo");
+                    static DeferredBlock<Block> add(String id, Supplier<Block> supplier,
+                                                  Function<DeferredBlock<Block>, Supplier<BlockItem>> item) {
+                        DeferredBlock<Block> h = BLOCKS.register(id, supplier);
+                        ITEMS.register(id, item.apply(h));
+                        return h;
+                    }
+                    static DeferredBlock<Block> pair(String id, Supplier<Block> f) {
+                        return add(id, f, Family::item);
+                    }
+                    static Supplier<BlockItem> item(DeferredBlock<Block> h) {
+                        return () -> {
+                            DeferredBlock<Block> b = java.util.Objects.requireNonNull(h);
+                            if (b == CUSTOM || b == SPECIAL) return new BlockItem(b.get(), new Item.Properties().stacksTo(8));
+                            return new BlockItem(b.get(), new Item.Properties());
+                        };
+                    }
+                    static final DeferredBlock<Block> CUSTOM = pair("custom", () -> new Block(Properties.ofFullCopy(Blocks.STONE)));
+                    static final DeferredBlock<Block> SPECIAL = pair("special", () -> new Block(Properties.ofFullCopy(Blocks.STONE)));
+                    static final DeferredBlock<Block> COPY = pair("copy",
+                        () -> new Block(Properties.ofFullCopy(CUSTOM.get()).strength(1.75f)));
+                    static DeferredBlock<Block> mutable = pair("mutable", () -> new Block(Properties.ofFullCopy(Blocks.STONE)));
                 }
             """,
             "demo/Rocks": """
@@ -272,7 +312,12 @@ class NativeTest(unittest.TestCase):
         with zipfile.ZipFile(jar, "w") as release:
             for path in self.root.rglob("*.class"):
                 release.write(path, path.relative_to(self.root).as_posix())
-            release.writestr("assets/demo/lang/en_us.json", '{"block.demo.pillar":"Pillar"}')
+            release.writestr("assets/demo/lang/en_us.json", '{"block.demo.pillar":"Pillar","block.demo.copy":"Copy"}')
+            release.writestr("assets/demo/blockstates/copy.json", '{"variants":{"":{"model":"demo:block/pillar"}}}')
+            release.writestr("assets/demo/models/item/copy.json", "{}")
+            release.writestr("data/demo/loot_tables/blocks/copy.json", json.dumps({
+                "type": "minecraft:block", "pools": [{"rolls": 1, "entries": [
+                    {"type": "minecraft:item", "name": "demo:copy"}]}]}))
             release.writestr("assets/demo/blockstates/pillar.json", '{"variants":{"":{"model":"demo:block/pillar"}}}')
             release.writestr("assets/demo/models/block/pillar.json", "{}")
             release.writestr("assets/demo/models/item/pillar.json", "{}")
@@ -284,8 +329,10 @@ class NativeTest(unittest.TestCase):
         stone = dict(template="minecraft:stone", hardness=1.5, resistance=6, tool=True, sound="minecraft:stone")
         with patch("port_blocks.templates", return_value=({"STONE": stone}, {})):
             release, blocks, other = port_native.extract(jar, [], blocks=True)
-        self.assertEqual(other["demo:other"], "no matching plain block item")
-        self.assertEqual(set(blocks), {"demo:pillar"})
+        for key in ("demo:other", "demo:custom", "demo:special", "demo:mutable"):
+            self.assertEqual(other[key], "no matching plain block item")
+        self.assertEqual(set(blocks), {"demo:pillar", "demo:copy"})
+        self.assertEqual(blocks["demo:copy"]["hardness"], 1.75)
         block = blocks["demo:pillar"]
         self.assertEqual((block["hardness"], block["resistance"]), (2.5, 2.5))
         self.assertEqual([v[0] for v in block["variants"]], ["axis=y", "axis=x", "axis=z"])
