@@ -432,6 +432,7 @@ struct Active {
     dirty: HashSet<Pos>,
 }
 static ACTIVE: LazyLock<Mutex<HashMap<usize, Active>>> = LazyLock::new(Mutex::default);
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub(crate) fn dirty(world: World<'_>, pos: Pos) {
     ACTIVE
         .lock()
@@ -440,6 +441,7 @@ pub(crate) fn dirty(world: World<'_>, pos: Pos) {
         .or_default()
         .dirty
         .insert(pos);
+    HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
@@ -581,6 +583,9 @@ fn remove(world: World<'_>, mut visible: Visible) {
     visible.price_tag.clear(world);
 }
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut all = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     let active = if let Some(existing) = all.get_mut(&world.id()) {
         existing
@@ -602,8 +607,11 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
     }
     if active.displays.is_empty() && active.dirty.is_empty() {
+        all.remove(&world.id());
+        HAS_ACTIVE.store(!all.is_empty(), std::sync::atomic::Ordering::Relaxed);
         return;
     }
+    HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     // Release lazyTick samples neighbor occlusion every ten ticks, including
     // ordinary vanilla neighbor changes which do not emit content events.
     if time.is_multiple_of(10) {

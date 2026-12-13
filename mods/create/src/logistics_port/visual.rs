@@ -159,6 +159,7 @@ impl Flag {
 
 type Worlds = HashMap<usize, HashMap<Pos, Flag>>;
 static FLAGS: Mutex<Option<Worlds>> = Mutex::new(None);
+static HAS_FLAGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(super) fn manual_opened(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
     FLAGS
@@ -171,6 +172,7 @@ pub(super) fn manual_opened(world: World<'_>, pos: Pos, incarnation: u64, viewer
         .or_default()
         .viewers
         .opened(incarnation, viewer, moddedmc_api::tick_count());
+    HAS_FLAGS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub(super) fn manual_view(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
@@ -187,11 +189,12 @@ pub(super) fn manual_view(world: World<'_>, pos: Pos, incarnation: u64, viewer: 
 }
 
 pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    let mut flags = FLAGS.lock().unwrap_or_else(PoisonError::into_inner);
-    let flags = flags
-        .get_or_insert_with(HashMap::new)
-        .entry(world.id())
-        .or_default();
+    if events.is_empty() && !HAS_FLAGS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let mut locked = FLAGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let worlds = locked.get_or_insert_with(HashMap::new);
+    let flags = worlds.entry(world.id()).or_default();
     for event in events {
         if state(event.state).is_none() && state(event.previous).is_none() {
             continue;
@@ -214,6 +217,10 @@ pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             false
         }
     });
+    if flags.is_empty() {
+        worlds.remove(&world.id());
+    }
+    HAS_FLAGS.store(!worlds.is_empty(), std::sync::atomic::Ordering::Relaxed);
 }
 
 pub(super) fn mail_particles(world: World<'_>, pos: Pos) {

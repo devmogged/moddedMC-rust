@@ -26,6 +26,7 @@ use std::{
 const CLICK_ACTION: &str = "magistuarmory:lance_click/";
 const CLICK_WINDOW: i64 = 5;
 static LANCE_CLICKS: LazyLock<Mutex<HashMap<i32, LanceClick>>> = LazyLock::new(Mutex::default);
+static HAS_LANCE_CLICKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 struct LanceClick {
@@ -85,15 +86,20 @@ fn attack_click(world: World<'_>, player: Entity<'_>, _target: Entity<'_>, id: &
             tier: tier.id,
         },
     );
+    HAS_LANCE_CLICKS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn expire_lance_clicks(world: World<'_>) {
+    if !HAS_LANCE_CLICKS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut clicks = LANCE_CLICKS.lock().unwrap();
     if !clicks.is_empty()
         && let (Some(now), Some(dimension)) = (world.game_time(), world.dimension_id())
     {
         clicks.retain(|_, click| click.dimension != dimension || click.scale(now) > 0.0);
     }
+    HAS_LANCE_CLICKS.store(!clicks.is_empty(), std::sync::atomic::Ordering::Relaxed);
 }
 
 fn lance_click_scale(world: World<'_>, player: Entity<'_>, tier: Tier) -> f64 {
@@ -900,6 +906,7 @@ fn before_hit(
                         tier: tier.id,
                     },
                 );
+                HAS_LANCE_CLICKS.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             bonus = charge_bonus(speed, mount.minimum, weight, weapon.damage(tier));
             if bonus > 0.0 {

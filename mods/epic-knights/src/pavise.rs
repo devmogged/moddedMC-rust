@@ -26,6 +26,7 @@ static DISPLAYS: LazyLock<Mutex<HashMap<Cell, i32>>> = LazyLock::new(|| Mutex::n
 // Breaking one half must remove the other. Defer the companion write until
 // the native replacement callback has finished removing the original cell.
 static REMOVALS: LazyLock<Mutex<Vec<(Cell, bool)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+static HAS_REMOVALS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let api = content::require()?;
@@ -622,6 +623,7 @@ fn replaced(world: World<'_>, event: &ContentEvent) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .push(((world.id(), event.position), upper));
+    HAS_REMOVALS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn will_destroy(event: &PlayerWillDestroy<'_>) {
@@ -635,17 +637,21 @@ fn will_destroy(event: &PlayerWillDestroy<'_>) {
 }
 
 pub fn tick(world: World<'_>, events: &[ContentEvent]) {
-    let removals = {
+    let removals = if HAS_REMOVALS.load(std::sync::atomic::Ordering::Relaxed) {
         let mut pending = REMOVALS.lock().unwrap_or_else(PoisonError::into_inner);
         if pending.is_empty() {
+            HAS_REMOVALS.store(false, std::sync::atomic::Ordering::Relaxed);
             Vec::new()
         } else {
             let (ours, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *pending)
                 .into_iter()
                 .partition(|((id, _), _)| *id == world.id());
+            HAS_REMOVALS.store(!others.is_empty(), std::sync::atomic::Ordering::Relaxed);
             *pending = others;
             ours
         }
+    } else {
+        Vec::new()
     };
     for ((_, pos), upper) in removals {
         if state(world, pos).and_then(kind).is_some() {

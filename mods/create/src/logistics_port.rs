@@ -700,7 +700,9 @@ pub(crate) fn extract_batch(
 
 type LoadedPorts = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<LoadedPorts>> = Mutex::new(None);
+static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static ANIMATIONS: Mutex<Option<LoadedPorts>> = Mutex::new(None);
+static HAS_ANIMATIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn track_animation(world: World<'_>, pos: Pos) {
     ANIMATIONS
@@ -710,26 +712,34 @@ fn track_animation(world: World<'_>, pos: Pos) {
         .entry(world.id())
         .or_default()
         .insert(pos);
+    HAS_ANIMATIONS.store(true, std::sync::atomic::Ordering::Relaxed);
     frog_visual::notify(world, pos);
 }
 
 fn tick_animations(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_ANIMATIONS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let positions = {
         let mut active = ANIMATIONS.lock().unwrap_or_else(PoisonError::into_inner);
-        let active = active
-            .get_or_insert_with(HashMap::new)
-            .entry(world.id())
-            .or_default();
+        let worlds = active.get_or_insert_with(HashMap::new);
+        let entry = worlds.entry(world.id()).or_default();
         for event in events {
             if event.reason == content::UNLOADED
                 || !state(event.state).is_some_and(|s| s.block == FROG)
             {
-                active.remove(&event.position);
+                entry.remove(&event.position);
             } else if raw_snapshot(world, event.position).is_some_and(|(_, p)| p.busy()) {
-                active.insert(event.position);
+                entry.insert(event.position);
             }
         }
-        active.iter().copied().collect::<Vec<_>>()
+        if entry.is_empty() {
+            worlds.remove(&world.id());
+            HAS_ANIMATIONS.store(!worlds.is_empty(), std::sync::atomic::Ordering::Relaxed);
+            return;
+        }
+        HAS_ANIMATIONS.store(true, std::sync::atomic::Ordering::Relaxed);
+        entry.iter().copied().collect::<Vec<_>>()
     };
     for pos in positions {
         let mut finished = true;
@@ -753,13 +763,16 @@ fn tick_animations(world: World<'_>, events: &[ContentEvent]) {
             }
         }
         if finished {
-            ANIMATIONS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get_or_insert_with(HashMap::new)
-                .entry(world.id())
-                .or_default()
-                .remove(&pos);
+            let mut active = ANIMATIONS.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(worlds) = active.as_mut() {
+                if let Some(entry) = worlds.get_mut(&world.id()) {
+                    entry.remove(&pos);
+                    if entry.is_empty() {
+                        worlds.remove(&world.id());
+                    }
+                }
+                HAS_ANIMATIONS.store(!worlds.is_empty(), std::sync::atomic::Ordering::Relaxed);
+            }
         }
     }
 }
@@ -1029,6 +1042,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     tick_animations(world, events);
     frog_visual::tick(world, time, events);
     visual::tick(world, time, events);
+    if events.is_empty() && !HAS_LOADED.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let worlds = loaded.get_or_insert_with(HashMap::new);
@@ -1046,7 +1062,13 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 positions.insert(event.position);
             }
         }
-        if !time.is_multiple_of(11) || positions.is_empty() {
+        if positions.is_empty() {
+            worlds.remove(&world.id());
+            HAS_LOADED.store(!worlds.is_empty(), std::sync::atomic::Ordering::Relaxed);
+            return;
+        }
+        HAS_LOADED.store(true, std::sync::atomic::Ordering::Relaxed);
+        if !time.is_multiple_of(11) {
             return;
         }
         positions.iter().copied().collect::<Vec<_>>()

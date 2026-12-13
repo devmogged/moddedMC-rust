@@ -22,6 +22,7 @@ const DUAL: &str = "create:double_range_attribute_modifier";
 static ATTRIBUTES: OnceLock<AttributeModifiers> = OnceLock::new();
 type HeldGrips = HashMap<i32, u8>;
 static ACTIVE: LazyLock<Mutex<HashMap<usize, HeldGrips>>> = LazyLock::new(Mutex::default);
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ATTRIBUTES.set(mobs::require_attribute_modifiers()?);
@@ -34,13 +35,20 @@ pub(crate) fn tick(world: World<'_>) {
     };
     let players = entities.players(world);
     if players.is_empty() {
-        let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-        active.remove(&world.id());
+        if HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+            let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+            active.remove(&world.id());
+            HAS_ACTIVE.store(!active.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        }
         return;
     }
-    let mut held = {
+    let mut held = if HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
         let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-        active.remove(&world.id()).unwrap_or_default()
+        let removed = active.remove(&world.id()).unwrap_or_default();
+        HAS_ACTIVE.store(!active.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        removed
+    } else {
+        HeldGrips::new()
     };
     let had_any = !held.is_empty();
     let mut seen_any = false;
@@ -95,5 +103,6 @@ pub(crate) fn tick(world: World<'_>) {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(world.id(), held);
+        HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
