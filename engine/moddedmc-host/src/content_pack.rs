@@ -861,31 +861,111 @@ pub fn configure(
     Ok(display_models)
 }
 
+struct BlobIndex {
+    /// Sorted by 32-byte SHA-256 digest: `(digest, path_offset, path_len)`.
+    entries: Box<[([u8; 32], u32, u32)]>,
+    /// Contiguous UTF-8 arena of all zip entry paths (1 allocation instead of N).
+    paths: Box<str>,
+}
+
+impl BlobIndex {
+    fn from_map(blob_paths: HashMap<Box<str>, Box<str>>) -> Self {
+        let total_path_bytes: usize = blob_paths.values().map(|p| p.len()).sum();
+        let mut paths = String::with_capacity(total_path_bytes);
+        let mut entries = Vec::with_capacity(blob_paths.len());
+        for (hash, path) in blob_paths {
+            let Some(digest) = parse_sha256_hex(&hash) else {
+                continue;
+            };
+            let Ok(start) = u32::try_from(paths.len()) else {
+                continue;
+            };
+            let Ok(len) = u32::try_from(path.len()) else {
+                continue;
+            };
+            paths.push_str(&path);
+            entries.push((digest, start, len));
+        }
+        entries.sort_unstable_by_key(|(digest, _, _)| *digest);
+        Self {
+            entries: entries.into_boxed_slice(),
+            paths: paths.into_boxed_str(),
+        }
+    }
+
+    fn get(&self, hash: &str) -> Option<&str> {
+        let digest = parse_sha256_hex(hash)?;
+        let idx = self
+            .entries
+            .binary_search_by_key(&digest, |(entry, _, _)| *entry)
+            .ok()?;
+        let (_, start, len) = self.entries[idx];
+        let start = start as usize;
+        let end = start + len as usize;
+        self.paths.get(start..end)
+    }
+}
+
+fn parse_sha256_hex(hex: &str) -> Option<[u8; 32]> {
+    let bytes = hex.as_bytes();
+    if bytes.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (slot, pair) in out.iter_mut().zip(bytes.chunks_exact(2)) {
+        let hi = hex_nibble(pair[0])?;
+        let lo = hex_nibble(pair[1])?;
+        *slot = (hi << 4) | lo;
+    }
+    Some(out)
+}
+
+const fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 fn asset_route(
     zip_path: &FilePath,
     blob_paths: HashMap<Box<str>, Box<str>>,
 ) -> io::Result<axum::routing::MethodRouter> {
     // The generated archive is immutable for the lifetime of the listener.
-    // Keep one parsed central directory rather than reopening and parsing it
-    // for every blob. Waiting for the reader must not occupy blocking threads.
-    let archive = Arc::new(tokio::sync::Mutex::new(open_asset_archive(zip_path)?));
-    let blob_paths = Arc::new(blob_paths);
+    // Verify it is readable now, but defer parsing its central directory until
+    // a companion client actually requests `/assets/{hash}` so idle servers do
+    // not retain tens of thousands of zip metadata entries in RAM.
+    File::open(zip_path)?;
+    let zip_path = Arc::<FilePath>::from(zip_path);
+    let archive: Arc<tokio::sync::Mutex<Option<AssetArchive>>> =
+        Arc::new(tokio::sync::Mutex::new(None));
+    let blob_index = Arc::new(BlobIndex::from_map(blob_paths));
     Ok(get(move |Path(hash): Path<String>| {
-        let blob_paths = Arc::clone(&blob_paths);
+        let blob_index = Arc::clone(&blob_index);
         let archive = Arc::clone(&archive);
+        let zip_path = Arc::clone(&zip_path);
         async move {
-            let entry_path = blob_paths
+            let entry_path = blob_index
                 .get(hash.as_str())
-                .cloned()
+                .map(str::to_owned)
                 .ok_or(StatusCode::NOT_FOUND)?;
             let mut archive = archive.lock_owned().await;
-            tokio::task::spawn_blocking(move || read_zip_asset(&mut archive, &entry_path))
-                .await
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-                .map_err(|error| {
-                    tracing::warn!("moddedmc: cannot read resource pack asset {hash}: {error}");
-                    StatusCode::INTERNAL_SERVER_ERROR
-                })
+            tokio::task::spawn_blocking(move || {
+                let reader = if let Some(reader) = archive.as_mut() {
+                    reader
+                } else {
+                    archive.insert(open_asset_archive(&zip_path)?)
+                };
+                read_zip_asset(reader, &entry_path)
+            })
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .map_err(|error| {
+                tracing::warn!("moddedmc: cannot read resource pack asset {hash}: {error}");
+                StatusCode::INTERNAL_SERVER_ERROR
+            })
         }
     }))
 }
