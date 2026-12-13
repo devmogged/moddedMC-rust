@@ -24,6 +24,7 @@ use moddedmc_api::{
     lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
     tags::{self, Tags},
+    worldgen_environment::{self, BiomeWeather, Environment},
     worldgen_lookup::{self, Lookup, RegistryLookup, StructureGroups, Structures, WorldgenLookup},
 };
 use state::{EXPLORER, NATURE, State, Status};
@@ -41,6 +42,7 @@ struct Host {
     stacks: PlayerStackData,
     debit: Option<PlayerStackDataDebit>,
     biomes: WorldgenLookup,
+    environment: Environment,
     registry: RegistryLookup,
     structures: Structures,
     groups: Option<StructureGroups>,
@@ -73,11 +75,12 @@ fn structure_groups(host: &Host, world: World<'_>) -> Vec<group_search::Group> {
 /// The exact catalog presented by a dialog. A successful world lookup with
 /// zero entries is distinct from an unavailable world lookup. Group order and
 /// member order are part of the snapshot: both affect the selected structure.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Catalog {
     targets: Vec<String>,
     dimensions: HashMap<String, Vec<String>>,
     tags: HashMap<String, Vec<String>>,
+    weather: HashMap<String, BiomeWeather>,
     unavailable: HashSet<String>,
     groups: Vec<group_search::Group>,
     offered_groups: Vec<usize>,
@@ -125,6 +128,7 @@ impl Catalog {
         let mut targets = Vec::new();
         let mut dimensions = HashMap::new();
         let mut tags = HashMap::new();
+        let mut weather = HashMap::new();
         let mut unavailable = HashSet::new();
         for entry in global.visible(&hidden, |id| options.blocked(id)) {
             if !entry.may_generate_in(dimension) || !local.contains(&entry.id) {
@@ -138,6 +142,9 @@ impl Catalog {
                 memberships.sort_unstable();
                 memberships.dedup();
                 tags.insert(entry.id.clone(), memberships);
+                if let Some(settings) = host.environment.weather(&entry.id) {
+                    weather.insert(entry.id.clone(), settings);
+                }
             }
             targets.push(entry.id.clone());
             dimensions.insert(entry.id.clone(), entry.generating_dimensions.clone());
@@ -157,6 +164,7 @@ impl Catalog {
             targets,
             dimensions,
             tags,
+            weather,
             unavailable,
             groups,
             offered_groups,
@@ -167,7 +175,7 @@ impl Catalog {
 const MAX_JOBS: usize = 32;
 const MENU_TTL: u64 = 1200;
 const PAGE: usize = 18;
-const EXPLORER_ROW_WIDTH: u16 = 280;
+const WIDE_ROW_WIDTH: u16 = 280;
 const FILTER: u64 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,6 +202,8 @@ enum TargetSort {
     Tags,
     Dimension,
     Cost,
+    Rainfall,
+    Temperature,
     Group,
 }
 
@@ -205,7 +215,9 @@ impl TargetSort {
             Self::Source | Self::Tags => Self::Dimension,
             Self::Dimension => Self::Cost,
             Self::Cost if item == EXPLORER => Self::Group,
-            Self::Cost | Self::Group => Self::Name,
+            Self::Cost => Self::Rainfall,
+            Self::Rainfall => Self::Temperature,
+            Self::Temperature | Self::Group => Self::Name,
         }
     }
 
@@ -216,6 +228,8 @@ impl TargetSort {
             Self::Tags => "Tags",
             Self::Dimension => "Dimension",
             Self::Cost => "XP cost",
+            Self::Rainfall => "Rainfall",
+            Self::Temperature => "Temperature",
             Self::Group => "Group",
         }
     }
@@ -236,6 +250,7 @@ struct Selection {
     targets: Vec<String>,
     dimensions: HashMap<String, Vec<String>>,
     tags: HashMap<String, Vec<String>>,
+    weather: HashMap<String, BiomeWeather>,
     unavailable: HashSet<String>,
     groups: Vec<group_search::Group>,
     offered_groups: Vec<usize>,
@@ -244,6 +259,15 @@ struct Selection {
 }
 
 impl Selection {
+    fn climate_value(&self, id: &str) -> f32 {
+        // The release uses zero for biomes absent from the synced registry.
+        self.weather.get(id).map_or(0.0, |weather| match self.sort {
+            TargetSort::Rainfall => weather.downfall,
+            TargetSort::Temperature => weather.temperature,
+            _ => 0.0,
+        })
+    }
+
     fn displayed_targets(&self) -> Vec<&String> {
         let matches = |value: &str| value.to_ascii_lowercase().contains(&self.filter);
         let group_id = |id: &str| group_search::group_for(&self.groups, id).map(|g| g.id.as_str());
@@ -273,6 +297,9 @@ impl Selection {
             }),
             TargetSort::Tags => targets.sort_by_key(|id| self.tags.get(*id)),
             TargetSort::Dimension => targets.sort_by_key(|id| self.dimensions.get(*id)),
+            TargetSort::Rainfall | TargetSort::Temperature => {
+                targets.sort_by(|a, b| self.climate_value(a).total_cmp(&self.climate_value(b)))
+            }
             TargetSort::Cost => targets.sort_by_key(|id| {
                 options(self.item).map_or(0, |opts| {
                     opts.costs.quote(config::SearchIntent::Target(id)).levels
@@ -312,6 +339,7 @@ impl Selection {
         self.targets == catalog.targets
             && self.dimensions == catalog.dimensions
             && self.tags == catalog.tags
+            && self.weather == catalog.weather
             && self.unavailable == catalog.unavailable
             && self.groups == catalog.groups
             && self.offered_groups == catalog.offered_groups
@@ -580,7 +608,12 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
         .skip(start)
         .take(PAGE)
         .map(|(index, id)| MenuButton {
-            label: id.clone(),
+            label: match selection.sort {
+                TargetSort::Rainfall | TargetSort::Temperature => {
+                    format!("{id} ({:?})", selection.climate_value(id))
+                }
+                _ => id.clone(),
+            },
             tooltip: {
                 let dimensions = selection
                     .dimensions
@@ -591,6 +624,13 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
                     "No generating dimensions".into()
                 } else {
                     format!("Generates in: {}", dimensions.join(", "))
+                };
+                let generation = match selection.weather.get(id) {
+                    Some(weather) => format!(
+                        "{generation}. Temperature: {:?}. Rainfall: {:?}",
+                        weather.temperature, weather.downfall
+                    ),
+                    None => generation,
                 };
                 let generation = match selection.tags.get(id).filter(|tags| !tags.is_empty()) {
                     Some(tags) => format!("{generation}. Tags: {}", tags.join(", ")),
@@ -708,8 +748,13 @@ fn open_menu(player: &Player<'_>, selection: &Selection, page: usize) {
         body,
         buttons,
     };
-    if selection.item == EXPLORER {
-        player.show_menu_with_layout(&menu, 1, EXPLORER_ROW_WIDTH);
+    if selection.item == EXPLORER
+        || matches!(
+            selection.sort,
+            TargetSort::Rainfall | TargetSort::Temperature
+        )
+    {
+        player.show_menu_with_layout(&menu, 1, WIDE_ROW_WIDTH);
     } else {
         player.show_menu(&menu);
     }
@@ -771,7 +816,7 @@ fn open_group_menu(player: &Player<'_>, selection: &Selection, page: usize) {
             buttons,
         },
         1,
-        EXPLORER_ROW_WIDTH,
+        WIDE_ROW_WIDTH,
     );
 }
 
@@ -879,6 +924,7 @@ fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
         targets: catalog.targets,
         dimensions: catalog.dimensions,
         tags: catalog.tags,
+        weather: catalog.weather,
         unavailable: catalog.unavailable,
         groups: catalog.groups,
         offered_groups: catalog.offered_groups,
@@ -1402,6 +1448,7 @@ impl Mod for Compasses {
             stacks: interaction::require_player_stack_data()?,
             debit: interaction::require_player_stack_data_debit().ok(),
             biomes: worldgen_lookup::require()?,
+            environment: worldgen_environment::require()?,
             registry: worldgen_lookup::require_registry()?,
             structures: worldgen_lookup::require_structures()?,
             groups: worldgen_lookup::require_groups().ok(),
