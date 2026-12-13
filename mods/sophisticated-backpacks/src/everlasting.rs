@@ -43,8 +43,8 @@ fn set_motion(entity: Entity<'_>, velocity: [f64; 3]) -> bool {
 pub(super) fn tick(world: World<'_>, now: u64) {
     let Some(host) = HOST.get() else { return };
     let check_mob_music = now.is_multiple_of(10);
-    let (has_bags, _) = super::store_summary(world);
-    if !has_bags && !check_mob_music {
+    let has_everlasting = super::has_everlasting_bags(world);
+    if !has_everlasting && !check_mob_music {
         return;
     }
     let exclude = abi::ENTITY_HANGING | abi::ENTITY_PUSH_IGNORED;
@@ -61,11 +61,14 @@ pub(super) fn tick(world: World<'_>, now: u64) {
                 return;
             };
             if view.kind & abi::ENTITY_ITEM == 0 {
-                if now.is_multiple_of(10)
+                if check_mob_music
                     && (view.kind & (abi::ENTITY_PLAYER | abi::ENTITY_LIVING)) == abi::ENTITY_LIVING
                 {
                     super::mob_backpacks::music_tick(world, entity, now);
                 }
+                return;
+            }
+            if !has_everlasting {
                 return;
             }
             let Some(raw) = host.stacks.entity_stack(entity) else {
