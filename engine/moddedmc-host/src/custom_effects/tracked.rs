@@ -1,7 +1,10 @@
 //! Opt-in snapshots of registered effects on tracked living entities.
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, LazyLock, Mutex},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use pumpkin_core::{entity::effect::is_custom_effect, server::Server};
@@ -13,6 +16,7 @@ const CHANNEL: &str = "moddedmc:entity_effects";
 const VERSION: u8 = 1;
 const MAX_PACKET: usize = 65_536;
 static SUBSCRIBERS: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Default::default);
+static HAS_SUBSCRIBERS: AtomicBool = AtomicBool::new(false);
 static PROJECTED: LazyLock<Mutex<HashMap<(Uuid, Uuid), ProjectedState>>> =
     LazyLock::new(Default::default);
 
@@ -79,10 +83,16 @@ fn state_unchanged(prev: &ProjectedState, now: i64, current: &[Entry]) -> bool {
 
 pub(super) fn subscribe(id: Uuid) {
     crate::lock(&SUBSCRIBERS).insert(id);
+    HAS_SUBSCRIBERS.store(true, Ordering::Release);
 }
 
 pub(super) fn leave(id: Uuid) {
-    crate::lock(&SUBSCRIBERS).remove(&id);
+    let mut subs = crate::lock(&SUBSCRIBERS);
+    subs.remove(&id);
+    if subs.is_empty() {
+        HAS_SUBSCRIBERS.store(false, Ordering::Release);
+    }
+    drop(subs);
     let mut projected = crate::lock(&PROJECTED);
     for state in projected.values_mut() {
         state.viewers.retain(|viewer| *viewer != id);
@@ -92,6 +102,9 @@ pub(super) fn leave(id: Uuid) {
 /// Called once per second; scan each relevant world only once, not per viewer.
 #[allow(clippy::too_many_lines)]
 pub(super) fn project(server: &Server) {
+    if !HAS_SUBSCRIBERS.load(Ordering::Acquire) {
+        return;
+    }
     if crate::read(&super::CALLBACKS).is_empty() {
         crate::lock(&PROJECTED).clear();
         return;
