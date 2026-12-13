@@ -2,7 +2,7 @@
 
 This crate is a native Rust adaptation of Quark 1.21.1 by Vazkii and the Quark
 contributors. The Monster Box, stone clusters, underground styles, Nether
-obsidian spikes, Ashen and Trumpet trees, fallen logs, fairy rings, Toretoises and their data use
+obsidian spikes, Ashen and Trumpet trees, fallen logs, fairy rings, Toretoises, Stonelings and their data use
 [4.1-490](https://modrinth.com/mod/quark/version/EAcIW3dC).
 Earlier ports use 4.1-489, available at
 https://github.com/VazkiiMods/Quark/tree/release-4.1-489%2B1.21.1 and the original project at
@@ -10,8 +10,8 @@ https://github.com/VazkiiMods/Quark.
 
 The `CompressedBlocksModule` behavior and the recipe, loot-table, and mineable-tag data in this
 crate are derived from that release. The Rust registration and placement implementation has been
-adapted for the moddedMC native mod ABI. The Toretoise rig and animation are
-adapted from the released model and ore layer. Textures and sounds come from a local Quark jar.
+adapted for the moddedMC native mod ABI. The Toretoise and Stoneling rigs and animations are
+adapted from the released models and their layers. Textures and sounds come from a local Quark jar.
 
 The common biome tags and vanilla entries in the common stone tag follow
 [NeoForge 21.1.217](https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.217/).

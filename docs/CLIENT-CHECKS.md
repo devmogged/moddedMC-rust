@@ -2000,6 +2000,11 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 - **[auto]** The [Java 26.3 client scenario](../tests/client/quark-toretoise.txt) passed all 38 steps with Quark 4.1-490 client assets. A survival Silk Touch attack dropped deepslate redstone ore and played the harvest sound. The client measured a 2-wide shell shrinking from 1.4 to 1 block high and keeping that height after restart. The custom renderer loaded without render errors.
 - **[manual]** Lure a wild Oretoise with glow berries, harvest its shell and feed it until ore returns. Check the overlay follows the body as it walks, turns and stomps. Compare the five ore textures, leg timing, particles and sound mix against 4.1-490.
 
+## Quark Stoneling (issue #2092)
+
+- **[auto]** The [Java 26.3 client](../tests/client/quark-stoneling.txt) rendered a granite Stoneling from saved data with its 0.5 by 0.9 hitbox. One display held five gold blocks both before and after restart. The [survival scenario](../tests/scenarios/quark-stoneling.txt) checked taming, stone skins, named stack exchanges, reload, death drops and Heart of Diamond construction. The [wild encounter](../tests/scenarios/quark-stoneling-wary.txt) checked attraction, sneaking and escape.
+- **[manual]** The Java harness targeted the correct mob but its use key left the Glow Shroom count unchanged. Approach a wild Stoneling in survival with two Glow Shrooms, use one and listen for a purr. Confirm that one remains. Feed it polished granite, retrieve the treasure with an empty hand, then sneak-use a named stack. Capture the inventory and the overhead item as it moves and after rejoining.
+
 ## Quark crab items (issue #2092)
 
 - **[auto]** The [survival scenario](../tests/scenarios/quark-crab-items.txt) cooked legs in a furnace,

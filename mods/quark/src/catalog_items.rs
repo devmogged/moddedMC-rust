@@ -128,6 +128,14 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 fastnbt::Value::String(rarity.to_owned()),
             );
         }
+        if path == "diamond_heart"
+            && let fastnbt::Value::Compound(fields) = &mut components
+        {
+            fields.insert(
+                "minecraft:enchantment_glint_override".into(),
+                fastnbt::Value::Byte(1),
+            );
+        }
         let stack = fastnbt::to_bytes(&fastnbt::nbt!({
             "id": carrier,
             "components": components

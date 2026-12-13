@@ -14,7 +14,7 @@ use moddedmc_api::{
 };
 use serde_json::Value;
 
-use super::toretoise;
+use super::{stoneling, toretoise};
 use crate::{
     CONTENT,
     world_generation::{self, Biomes},
@@ -122,16 +122,19 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(host) = HOST.get() else {
         return;
     };
-    if host.mobs.kind(mob) == Some(toretoise::ID) {
-        toretoise::tick(host, world, mob);
+    match host.mobs.kind(mob) {
+        Some(stoneling::ID) => stoneling::tick(host, world, mob),
+        Some(toretoise::ID) => toretoise::tick(host, world, mob),
+        _ => {}
     }
 }
 
-fn hurt(world: World<'_>, mob: Entity<'_>, _: &str, _: f32) -> bool {
+fn hurt(world: World<'_>, mob: Entity<'_>, source: &str, _: f32) -> bool {
     let Some(host) = HOST.get() else {
         return true;
     };
     match host.mobs.kind(mob) {
+        Some(stoneling::ID) => stoneling::hurt(host, world, mob, source),
         Some(toretoise::ID) => toretoise::hurt(host, world, mob),
         _ => true,
     }
@@ -142,6 +145,7 @@ fn interact(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     match host.mobs.kind(mob) {
+        Some(stoneling::ID) => stoneling::interact(host, click, mob),
         Some(toretoise::ID) => toretoise::interact(host, click, mob),
         _ => UseResult::Pass,
     }

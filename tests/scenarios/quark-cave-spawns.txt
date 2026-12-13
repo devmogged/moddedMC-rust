@@ -19,9 +19,12 @@ cmd gamerule minecraft:spawn_mobs true
 cmd tick sprint 700t
 await 10 The game is sprinting
 await-cmd 45 Target tick rate: [0-9.]+ per second\. && tick query
-await-cmd 40 "quark:toretoise" && data get entity @e[type=minecraft:turtle,x=1008,y=-36,z=1008,dx=79,dy=2,dz=79,limit=1] data.moddedmc.mob
+await-cmd 40 "quark:toretoise" && data get entity @e[type=minecraft:turtle,nbt={data:{moddedmc:{mob:"quark:toretoise"}}},limit=1] data.moddedmc.mob
+await-cmd 40 "quark:stoneling" && data get entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}},limit=1] data.moddedmc.mob
 cmd gamerule minecraft:spawn_mobs false
-await-cmd 6 following entity data: \[B; && data get entity @e[type=minecraft:turtle,x=1008,y=-36,z=1008,dx=79,dy=2,dz=79,limit=1] data.moddedmc.state
+await-cmd 6 following entity data: \[B; && data get entity @e[type=minecraft:turtle,nbt={data:{moddedmc:{mob:"quark:toretoise"}}},limit=1] data.moddedmc.state
+await-cmd 6 following entity data: \[B; && data get entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"quark:stoneling"}}},limit=1] data.moddedmc.state
+await-cmd 6 ^Test passed && execute if entity @e[type=minecraft:item_display]
 cmd execute if entity @e[type=minecraft:turtle]
 await 6 ^Test passed\. Count: [1-9]
 reject (?i)panicked|trapped|failed to register|\[bot\] error

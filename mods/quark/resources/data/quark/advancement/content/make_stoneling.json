@@ -1,0 +1,28 @@
+{
+  "parent": "quark:content/get_diamond_heart",
+  "criteria": {
+    "make_stoneling": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancements.quark.make_stoneling.description"
+    },
+    "frame": "goal",
+    "hidden": false,
+    "icon": {
+      "id": "quark:diamond_heart"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancements.quark.make_stoneling.title"
+    }
+  },
+  "requirements": [
+    [
+      "make_stoneling"
+    ]
+  ]
+}

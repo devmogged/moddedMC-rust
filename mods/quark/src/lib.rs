@@ -412,6 +412,10 @@ fn adjacent(pos: moddedmc_api::Pos, face: u8) -> Option<moddedmc_api::Pos> {
     })
 }
 
+fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
+}
+
 fn change_count(bytes: &[u8], delta: i32) -> Option<Vec<u8>> {
     let mut fields: std::collections::HashMap<String, fastnbt::Value> =
         fastnbt::from_bytes(bytes).ok()?;
@@ -571,6 +575,7 @@ impl Mod for Quark {
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        mob_catalogue::register_goals()?;
         let content = CONTENT
             .get()
             .copied()
@@ -775,8 +780,8 @@ impl Mod for Quark {
         }
         gravisand::register(content, registry)?;
         redstone_randomizer::register_redstone(registry)?;
-        mob_catalogue::register(registry)?;
         world_vegetation::register(content, physics, registry)?;
+        mob_catalogue::register(registry)?;
         moddedmc_api::entities::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_entity_inside(registry, |world, pos, state, actor| {
@@ -829,6 +834,7 @@ impl Mod for Quark {
         bamboo_mats::register(content, physics, registry)?;
         let tick: content::Tick = |world, tick, events| {
             monster_box::forget_removed(world, events);
+            mob_catalogue::clean_up(world, tick);
             campfire_flight::tick(world);
             wood_signs::tick(world, events);
             oddities::tiny_potato::tick(world, tick, events);
@@ -864,6 +870,7 @@ impl Mod for Quark {
         moddedmc_api::interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_use_on_block(registry, |args| match args.item {
+                "quark:diamond_heart" => mob_catalogue::use_heart(args),
                 "quark:trowel" => trowel::use_trowel(args),
                 _ => abacus::use_abacus(args),
             })?;
