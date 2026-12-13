@@ -1,0 +1,28 @@
+{
+  "parent": "quark:content/mine_toretoise",
+  "criteria": {
+    "mine_fed_toretoise": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancements.quark.mine_fed_toretoise.description"
+    },
+    "frame": "task",
+    "hidden": false,
+    "icon": {
+      "id": "minecraft:glow_berries"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancements.quark.mine_fed_toretoise.title"
+    }
+  },
+  "requirements": [
+    [
+      "mine_fed_toretoise"
+    ]
+  ]
+}

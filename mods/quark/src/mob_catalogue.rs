@@ -1,4 +1,7 @@
 //! Released mob identities, spawn pools, and loot tables.
+mod caves;
+mod toretoise;
+
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{Difficulty, World, WorldExtension},
@@ -114,7 +117,7 @@ const SPECIES: &[Species] = &[
     },
     Species {
         name: "toretoise",
-        label: "Toretoise",
+        label: "Oretoise",
         config: "toretoises.json",
         carrier: "turtle",
         width: 2.0,
@@ -142,6 +145,10 @@ const SPECIES: &[Species] = &[
 ];
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    if module_enabled("toretoises.json") {
+        caves::require()?;
+        toretoise::require()?;
+    }
     mobs::require()?.require_extension(MobsExtension::NaturalSpawns)?;
     mobs::require_spawn_eggs()?;
     mobs::require_loot()?.require_select_default()?;
@@ -190,6 +197,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         eggs.bind(reg, &egg, &id)?;
         if id != SHIBA {
             mobs.on_death(reg, &id, select_loot)?;
+        }
+        if id == toretoise::ID {
+            toretoise::register(reg, &crate::world_generation::read(species.config))?;
+            continue;
         }
         if id != WRAITH && id != FOXHOUND {
             continue;
@@ -253,6 +264,9 @@ fn can_spawn(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
     let mut state = [0];
     if !world.read(&[floor], &mut state) {
         return false;
+    }
+    if spawn.kind == toretoise::ID {
+        return toretoise::can_spawn(world, spawn, state[0]);
     }
     let Some((name, tags)) = CONTENT
         .get()

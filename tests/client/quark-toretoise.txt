@@ -1,0 +1,43 @@
+# A frozen fixture gives a redstone shell, then a survival player mines it.
+seed 3322
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":12}
+client wait_chunks
+cmd summon minecraft:turtle 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3322],data:{moddedmc:{mob:"quark:toretoise"}}}
+cmd data modify entity 00000000-0000-0000-0000-000000000cfa data.moddedmc.state set value [B;123b,34b,116b,97b,109b,101b,100b,34b,58b,102b,97b,108b,115b,101b,44b,34b,111b,114b,101b,84b,121b,112b,101b,34b,58b,51b,44b,34b,101b,97b,116b,67b,111b,111b,108b,100b,111b,119b,110b,34b,58b,48b,44b,34b,97b,110b,103b,101b,114b,121b,84b,105b,99b,107b,115b,34b,58b,48b,125b]
+client-step 6 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cfa","expected":{"custom":true,"renderer":"quark:toretoise","texture":"quark:textures/entity/toretoise/base.png","shadow_radius":1.0}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000cfa","expected":{"pickable":true},"ranges":{"width":[1.999,2.001],"height":[1.399,1.401],"eye_height":[0.849,0.851]}}
+client screenshot {"name":"toretoise-redstone","hide_hud":true}
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,150.85,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+live 60000
+client attack {"ticks":1}
+client wait_ticks {"ticks":10}
+client assert_sound {"id":"quark:entity.toretoise.harvest","since_tick":0}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000cfa","expected":{"pickable":true},"ranges":{"width":[1.999,2.001],"height":[0.999,1.001],"eye_height":[0.849,0.851]}}
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:deepslate_redstone_ore"}}]
+expect ^Test passed
+client screenshot {"name":"toretoise-mined","hide_hud":true}
+freeze
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":12}
+client-step 10 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cfa","expected":{"custom":true,"renderer":"quark:toretoise","texture":"quark:textures/entity/toretoise/base.png","shadow_radius":1.0}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000cfa","expected":{"pickable":true},"ranges":{"width":[1.999,2.001],"height":[0.999,1.001],"eye_height":[0.849,0.851]}}
+client assert_no_render_errors
+stop

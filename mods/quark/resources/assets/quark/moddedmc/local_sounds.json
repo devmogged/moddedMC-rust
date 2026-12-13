@@ -1,3 +1,11 @@
 [
-  "block.monster_box.growl"
+  "block.monster_box.growl",
+  "entity.toretoise.angry",
+  "entity.toretoise.die",
+  "entity.toretoise.eat",
+  "entity.toretoise.eat_satiated",
+  "entity.toretoise.harvest",
+  "entity.toretoise.hurt",
+  "entity.toretoise.idle",
+  "entity.toretoise.regrow"
 ]

@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "coordinates": "citadel_model_pixels_radians",
+  "texture_size": [
+    128,
+    128
+  ],
+  "textures": [
+    "quark:textures/entity/toretoise/base.png",
+    "quark:textures/entity/toretoise/ore1.png",
+    "quark:textures/entity/toretoise/ore2.png",
+    "quark:textures/entity/toretoise/ore3.png",
+    "quark:textures/entity/toretoise/ore4.png",
+    "quark:textures/entity/toretoise/ore5.png"
+  ],
+  "overlay_textures": {
+    "coal": "quark:textures/entity/toretoise/ore1.png",
+    "iron": "quark:textures/entity/toretoise/ore2.png",
+    "redstone": "quark:textures/entity/toretoise/ore3.png",
+    "lapis": "quark:textures/entity/toretoise/ore4.png",
+    "copper": "quark:textures/entity/toretoise/ore5.png"
+  },
+  "shadow_radius": 1.0,
+  "keyframes": {},
+  "parts": [
+    {"name":"tilt","pivot":[0,16,16],"rotation":[0,0,0],"cubes":[]},
+    {"name":"motion","parent":"tilt","pivot":[0,-16,-16],"rotation":[0,0,0],"cubes":[]},
+    {"name":"body","parent":"motion","pivot":[0,8,0],"rotation":[0,0,0],"cubes":[{"uv":[0,0],"origin":[-11,0,-13],"size":[22,12,26],"inflate":0,"mirror":false}]},
+    {"name":"head","parent":"motion","pivot":[0,16,-13],"rotation":[0,0,0],"cubes":[{"uv":[0,38],"origin":[-4,-4,-8],"size":[8,5,8],"inflate":0,"mirror":false}]},
+    {"name":"mouth","parent":"head","pivot":[0,1,-1],"rotation":[0,0,0],"cubes":[{"uv":[66,38],"origin":[-4,-2,-8],"size":[9,4,8],"inflate":0,"mirror":false}]},
+    {"name":"leftFrontLeg","parent":"motion","pivot":[10,16,-12],"rotation":[0,-0.7853981633974483,0],"cubes":[{"uv":[34,38],"origin":[-4,-2,-4],"size":[8,10,8],"inflate":0,"mirror":true}]},
+    {"name":"rightBackLeg","parent":"motion","pivot":[-10,16,12],"rotation":[0,0.7853981633974483,0],"cubes":[{"uv":[34,38],"origin":[-4,-2,-4],"size":[8,10,8],"inflate":0,"mirror":false}]},
+    {"name":"rightFrontLeg","parent":"motion","pivot":[-10,16,-12],"rotation":[0,0.7853981633974483,0],"cubes":[{"uv":[34,38],"origin":[-4,-2,-4],"size":[8,10,8],"inflate":0,"mirror":false}]},
+    {"name":"leftBackLeg","parent":"motion","pivot":[10,16,12],"rotation":[0,-0.7853981633974483,0],"cubes":[{"uv":[34,38],"origin":[-4,-2,-4],"size":[8,10,8],"inflate":0,"mirror":true}]},
+    {"name":"CoalOre1","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[36,56],"origin":[0,-7,-6],"size":[3,3,3],"inflate":0,"mirror":false}]},
+    {"name":"CoalOre2","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[42,56],"origin":[7,-2,-10],"size":[6,6,6],"inflate":0,"mirror":false}]},
+    {"name":"CoalOre3","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[66,50],"origin":[-2,-7,-4],"size":[7,7,7],"inflate":0,"mirror":false}]},
+    {"name":"CoalOre4","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[60,64],"origin":[-15,0,1],"size":[4,6,6],"inflate":0,"mirror":false}]},
+    {"name":"IronOre1","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[36,89],"origin":[1,-3,1],"size":[8,3,8],"inflate":0,"mirror":false}]},
+    {"name":"IronOre2","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[32,81],"origin":[-7,-2,-11],"size":[6,2,6],"inflate":0,"mirror":false}]},
+    {"name":"IronOre3","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[30,76],"origin":[-9,-1,6],"size":[4,1,4],"inflate":0,"mirror":false}]},
+    {"name":"LapisOre1","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[0,51],"origin":[-5,-8,0],"size":[8,8,0],"inflate":0,"mirror":false}]},
+    {"name":"LapisOre2","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[0,53],"origin":[-1,-8,-4],"size":[0,8,8],"inflate":0,"mirror":false}]},
+    {"name":"LapisOre3","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[18,51],"origin":[-10,-8,8],"size":[8,8,0],"inflate":0,"mirror":false}]},
+    {"name":"LapisOre4","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[18,53],"origin":[-6,-8,4],"size":[0,8,8],"inflate":0,"mirror":false}]},
+    {"name":"RedstoneOre1","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[0,83],"origin":[-8,-12,-6],"size":[5,12,5],"inflate":0,"mirror":false}]},
+    {"name":"RedstoneOre2","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[0,74],"origin":[6,-6,-1],"size":[3,6,3],"inflate":0,"mirror":false}]},
+    {"name":"RedstoneOre3","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[12,76],"origin":[-7,-4,2],"size":[2,4,2],"inflate":0,"mirror":false}]},
+    {"name":"RedstoneOre4","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[20,87],"origin":[1,-9,-9],"size":[4,9,4],"inflate":0,"mirror":false}]},
+    {"name":"RedstoneOre5","parent":"body","pivot":[0,0,0],"rotation":[0,0,0],"cubes":[{"uv":[15,77],"origin":[-1,-5,5],"size":[5,5,5],"inflate":0,"mirror":false}]}
+  ]
+}

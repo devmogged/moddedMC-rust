@@ -78,6 +78,35 @@ impl Biomes {
         }
     }
 
+    /// The spawn registry accepts unions of intersections. Distribute two
+    /// allowlists so the pool also has the right weight in excluded biomes.
+    pub(crate) fn spawn_expression(&self, exclusion: &str) -> String {
+        let mut groups = if self.allow.is_empty() {
+            vec![format!("!#{exclusion}")]
+        } else {
+            self.allow
+                .iter()
+                .map(|id| format!("{id}&!#{exclusion}"))
+                .collect()
+        };
+        if let Some(filter) = &self.additional {
+            if filter.blacklist {
+                for group in &mut groups {
+                    for id in &filter.entries {
+                        group.push_str("&!");
+                        group.push_str(id);
+                    }
+                }
+            } else {
+                groups = groups
+                    .iter()
+                    .flat_map(|group| filter.entries.iter().map(move |id| format!("{group}&{id}")))
+                    .collect();
+            }
+        }
+        groups.join("|")
+    }
+
     pub(crate) fn needs_filter(&self) -> bool {
         self.additional.is_some()
     }

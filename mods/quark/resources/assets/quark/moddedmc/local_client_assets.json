@@ -43,7 +43,13 @@
     "quark.misc.you_came_to_the_wrong_neighborhood.13",
     "quark.misc.you_came_to_the_wrong_neighborhood.14",
     "quark.misc.you_came_to_the_wrong_neighborhood.15",
-    "quark.misc.you_came_to_the_wrong_neighborhood.16"
+    "quark.misc.you_came_to_the_wrong_neighborhood.16",
+    "item.quark.toretoise_spawn_egg",
+    "entity.quark.toretoise",
+    "advancements.quark.mine_toretoise.title",
+    "advancements.quark.mine_toretoise.description",
+    "advancements.quark.mine_fed_toretoise.title",
+    "advancements.quark.mine_fed_toretoise.description"
   ],
   "texture_aliases": {
     "textures/block/moddedmc/signs/standing/ancient.png": "textures/entity/signs/ancient.png",
@@ -51,6 +57,12 @@
     "textures/block/moddedmc/signs/standing/azalea.png": "textures/entity/signs/azalea.png",
     "textures/block/moddedmc/signs/hanging/azalea.png": "textures/entity/signs/hanging/azalea.png",
     "textures/block/moddedmc/signs/standing/blossom.png": "textures/entity/signs/blossom.png",
-    "textures/block/moddedmc/signs/hanging/blossom.png": "textures/entity/signs/hanging/blossom.png"
+    "textures/block/moddedmc/signs/hanging/blossom.png": "textures/entity/signs/hanging/blossom.png",
+    "textures/entity/toretoise/base.png": "textures/model/entity/toretoise/base.png",
+    "textures/entity/toretoise/ore1.png": "textures/model/entity/toretoise/ore1.png",
+    "textures/entity/toretoise/ore2.png": "textures/model/entity/toretoise/ore2.png",
+    "textures/entity/toretoise/ore3.png": "textures/model/entity/toretoise/ore3.png",
+    "textures/entity/toretoise/ore4.png": "textures/model/entity/toretoise/ore4.png",
+    "textures/entity/toretoise/ore5.png": "textures/model/entity/toretoise/ore5.png"
   }
 }
