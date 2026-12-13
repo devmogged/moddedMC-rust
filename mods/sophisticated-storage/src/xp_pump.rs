@@ -1,6 +1,9 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -43,6 +46,7 @@ const TAKE_UP: usize = 26;
 
 static LOADED: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_LOADED: AtomicBool = AtomicBool::new(false);
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 static MENDING_CONFIG: OnceLock<MendingConfig> = OnceLock::new();
 
@@ -133,8 +137,13 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
         let positions = loaded.entry(world.id()).or_default();
         if active {
             positions.insert(pos);
+            HAS_LOADED.store(true, Ordering::Release);
         } else {
             positions.remove(&pos);
+            HAS_LOADED.store(
+                loaded.values().any(|positions| !positions.is_empty()),
+                Ordering::Release,
+            );
         }
     }
 }
@@ -145,16 +154,22 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             continue;
         }
         if event.reason == content::UNLOADED {
-            if let Ok(mut loaded) = LOADED.lock()
-                && let Some(positions) = loaded.get_mut(&world.id())
+            if HAS_LOADED.load(Ordering::Acquire)
+                && let Ok(mut loaded) = LOADED.lock()
             {
-                positions.remove(&event.position);
+                if let Some(positions) = loaded.get_mut(&world.id()) {
+                    positions.remove(&event.position);
+                }
+                HAS_LOADED.store(
+                    loaded.values().any(|positions| !positions.is_empty()),
+                    Ordering::Release,
+                );
             }
         } else {
             changed(world, event.position);
         }
     }
-    if !now.is_multiple_of(COOLDOWN) {
+    if !now.is_multiple_of(COOLDOWN) || !HAS_LOADED.load(Ordering::Acquire) {
         return;
     }
     let positions = LOADED

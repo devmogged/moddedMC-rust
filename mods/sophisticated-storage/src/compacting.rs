@@ -1,6 +1,9 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -27,6 +30,7 @@ const MAX_FOLLOW_UP_COMPACTING_RECIPES: usize = 30;
 static DEFAULTS: LazyLock<Compound> = LazyLock::new(Compound::new);
 static PENDING: LazyLock<Mutex<HashMap<usize, HashSet<Retry>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_PENDING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Shape {
@@ -355,14 +359,22 @@ pub(crate) fn schedule(world: World<'_>, retries: Vec<Retry>) {
         && let Ok(mut pending) = PENDING.lock()
     {
         pending.entry(world.id()).or_default().extend(retries);
+        HAS_PENDING.store(true, Ordering::Release);
     }
 }
 
 pub(crate) fn tick(world: World<'_>) {
-    let pending = PENDING
-        .lock()
-        .ok()
-        .and_then(|mut queue| queue.remove(&world.id()));
+    if !HAS_PENDING.load(Ordering::Acquire) {
+        return;
+    }
+    let pending = PENDING.lock().ok().and_then(|mut queue| {
+        let removed = queue.remove(&world.id());
+        HAS_PENDING.store(
+            queue.values().any(|entries| !entries.is_empty()),
+            Ordering::Release,
+        );
+        removed
+    });
     for retry in pending.into_iter().flatten() {
         let Some(container) = Container::load(world, retry.position) else {
             continue;

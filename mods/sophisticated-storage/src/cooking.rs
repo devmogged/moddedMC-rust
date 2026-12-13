@@ -2,7 +2,10 @@
 //! upgrade stack, so moving or packing the storage never loses a cooking job.
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -80,6 +83,7 @@ impl Default for Config {
 static CONFIG: OnceLock<[Config; 6]> = OnceLock::new();
 type Schedule = HashMap<usize, HashMap<Pos, Option<u64>>>;
 static SCHEDULE: LazyLock<Mutex<Schedule>> = LazyLock::new(Mutex::default);
+static HAS_SCHEDULE: AtomicBool = AtomicBool::new(false);
 
 fn parse_config(bytes: &[u8]) -> Option<[Config; 6]> {
     let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
@@ -439,20 +443,33 @@ pub(crate) fn changed(world: World<'_>, pos: Pos) {
                 positions.remove(&pos);
             }
         }
+        HAS_SCHEDULE.store(
+            schedule.values().any(|positions| !positions.is_empty()),
+            Ordering::Release,
+        );
     }
 }
 
 pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     for event in events {
         if event.reason == content::UNLOADED {
-            if let Ok(mut schedule) = SCHEDULE.lock()
-                && let Some(positions) = schedule.get_mut(&world.id())
+            if HAS_SCHEDULE.load(Ordering::Acquire)
+                && let Ok(mut schedule) = SCHEDULE.lock()
             {
-                positions.remove(&event.position);
+                if let Some(positions) = schedule.get_mut(&world.id()) {
+                    positions.remove(&event.position);
+                }
+                HAS_SCHEDULE.store(
+                    schedule.values().any(|positions| !positions.is_empty()),
+                    Ordering::Release,
+                );
             }
         } else if storage(event.state).is_some() || storage(event.previous).is_some() {
             changed(world, event.position);
         }
+    }
+    if !HAS_SCHEDULE.load(Ordering::Acquire) {
+        return;
     }
     let due = SCHEDULE
         .lock()

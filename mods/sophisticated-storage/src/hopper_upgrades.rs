@@ -2,7 +2,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -196,6 +199,7 @@ struct Site {
 
 type Sites = HashMap<usize, HashMap<Pos, Site>>;
 static SITES: LazyLock<Mutex<Sites>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_SITES: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     configure_transfer();
@@ -252,14 +256,27 @@ pub(crate) fn changed(world: World<'_>, position: Pos) {
         .collect();
     if !upgrades.is_empty() {
         sites.insert(container.position, Site { upgrades });
+        HAS_SITES.store(true, Ordering::Release);
+    } else {
+        HAS_SITES.store(
+            all.values().any(|sites| !sites.is_empty()),
+            Ordering::Release,
+        );
     }
 }
 
 fn remove(world: World<'_>, position: Pos) {
-    if let Ok(mut all) = SITES.lock()
-        && let Some(sites) = all.get_mut(&world.id())
-    {
-        sites.remove(&position);
+    if !HAS_SITES.load(Ordering::Acquire) {
+        return;
+    }
+    if let Ok(mut all) = SITES.lock() {
+        if let Some(sites) = all.get_mut(&world.id()) {
+            sites.remove(&position);
+        }
+        HAS_SITES.store(
+            all.values().any(|sites| !sites.is_empty()),
+            Ordering::Release,
+        );
     }
 }
 
@@ -278,6 +295,9 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
             | content::EXTERNAL_NBT_CHANGED => changed(world, event.position),
             _ => {}
         }
+    }
+    if !HAS_SITES.load(Ordering::Acquire) {
+        return;
     }
     let due = {
         let Ok(mut all) = SITES.lock() else { return };
