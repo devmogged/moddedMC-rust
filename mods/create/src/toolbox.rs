@@ -30,6 +30,7 @@ const DISPOSE_ALL: usize = 18 + COMPARTMENTS;
 static SAVED: OnceLock<(SavedData, Key)> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static BINDINGS: LazyLock<Mutex<HashMap<usize, Vec<Binding>>>> = LazyLock::new(Mutex::default);
+static EMPTY_WORLDS: AtomicU64 = AtomicU64::new(0);
 static NONCE: AtomicU64 = AtomicU64::new(1);
 static SESSIONS: LazyLock<Mutex<HashMap<[i32; 4], EquipSession>>> = LazyLock::new(Mutex::default);
 const PORTABLE_KEY: &str = "create:toolbox_inventory";
@@ -339,7 +340,15 @@ fn save_bindings(
         serde_json::to_vec(bindings).is_ok_and(|bytes| api.write(&world, *key, &bytes))
     });
     if saved {
-        cache.insert(world.id(), bindings.to_vec());
+        let world_id = world.id();
+        if world_id < 64 {
+            if bindings.is_empty() {
+                EMPTY_WORLDS.fetch_or(1u64 << world_id, std::sync::atomic::Ordering::Relaxed);
+            } else {
+                EMPTY_WORLDS.fetch_and(!(1u64 << world_id), std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        cache.insert(world_id, bindings.to_vec());
     }
     saved
 }
@@ -1172,11 +1181,20 @@ fn relocate(
 // A binding is persisted independently of loaded chunks. The stock-client
 // fallback uses a server menu instead of the release's radial keybind UI.
 pub(crate) fn tick(world: World<'_>) {
-    let (Some(api), Some(transactions), Some(dimension)) = (
-        crate::ENTITIES.get(),
-        TRANSACTIONS.get(),
-        world.dimension_id(),
-    ) else {
+    let world_id = world.id();
+    if world_id < 64
+        && (EMPTY_WORLDS.load(std::sync::atomic::Ordering::Relaxed) & (1u64 << world_id)) != 0
+    {
+        return;
+    }
+    let (Some(api), Some(transactions)) = (crate::ENTITIES.get(), TRANSACTIONS.get()) else {
+        return;
+    };
+    let players = api.players(world);
+    if players.is_empty() {
+        return;
+    }
+    let Some(dimension) = world.dimension_id() else {
         return;
     };
     let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1184,10 +1202,9 @@ pub(crate) fn tick(world: World<'_>) {
         return;
     };
     if cached.is_empty() {
-        return;
-    }
-    let players = api.players(world);
-    if players.is_empty() {
+        if world_id < 64 {
+            EMPTY_WORLDS.fetch_or(1u64 << world_id, std::sync::atomic::Ordering::Relaxed);
+        }
         return;
     }
     let mut all = cached.clone();

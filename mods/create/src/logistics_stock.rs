@@ -339,8 +339,13 @@ pub(crate) fn has_link(world: World<'_>, pos: Pos) -> bool {
 type StockSample = Vec<(Value, i32)>;
 type MonitorCache = HashMap<(usize, Frequency), std::sync::Arc<StockSample>>;
 static MONITOR_SUMMARIES: LazyLock<Mutex<MonitorCache>> = LazyLock::new(Mutex::default);
+static HAS_MONITOR_SUMMARIES: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 fn invalidate_summaries() {
+    if !HAS_MONITOR_SUMMARIES.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     MONITOR_SUMMARIES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -586,6 +591,7 @@ pub(crate) fn monitor_summary(world: World<'_>, freq: Frequency) -> std::sync::A
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(key, value.clone());
+    HAS_MONITOR_SUMMARIES.store(true, std::sync::atomic::Ordering::Relaxed);
     value
 }
 #[derive(Clone, Serialize, Deserialize)]

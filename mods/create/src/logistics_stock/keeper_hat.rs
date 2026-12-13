@@ -22,6 +22,7 @@ struct Hats {
 }
 
 static HATS: LazyLock<Mutex<HashMap<usize, Hats>>> = LazyLock::new(Mutex::default);
+static HAS_HATS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn transform(pos: Pos, facing: u8, chef: bool) -> ItemDisplay {
     // BlazeBurnerVisual translates the hat 12/16 up, rotates opposite the
@@ -48,6 +49,9 @@ fn transform(pos: Pos, facing: u8, chef: bool) -> ItemDisplay {
 }
 
 pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_HATS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let mut dirty = HashSet::new();
     let mut unloaded = HashSet::new();
     let addon_hats = addon_burner_hats::active();
@@ -119,4 +123,8 @@ pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             hat.clear(world);
         }
     }
+    if hats.displays.is_empty() && hats.burners.is_empty() {
+        worlds.remove(&world.id());
+    }
+    HAS_HATS.store(!worlds.is_empty(), std::sync::atomic::Ordering::Relaxed);
 }

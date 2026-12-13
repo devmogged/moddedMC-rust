@@ -1024,6 +1024,8 @@ pub(crate) fn request_groups(
 
 type StockRefund = (Location, Vec<Debit>);
 static PENDING_REFUNDS: LazyLock<Mutex<Vec<StockRefund>>> = LazyLock::new(Mutex::default);
+static HAS_PENDING_REFUNDS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Keep an in-process refund until its original dimension/chunk is loaded.
 /// This does not make a stock order crash-atomic across saved inventories.
@@ -1061,10 +1063,14 @@ fn refund_stock(origin: World<'_>, refunds: Vec<StockRefund>) {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .extend(pending);
+        HAS_PENDING_REFUNDS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
 pub(crate) fn retry_stock_refunds(world: World<'_>) {
+    if !HAS_PENDING_REFUNDS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -1081,6 +1087,7 @@ pub(crate) fn retry_stock_refunds(world: World<'_>) {
                 i += 1;
             }
         }
+        HAS_PENDING_REFUNDS.store(!all.is_empty(), std::sync::atomic::Ordering::Relaxed);
         local
     };
     refund_stock(world, pending);
