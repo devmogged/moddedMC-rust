@@ -120,6 +120,10 @@ def normalize(value, basin_bucket=None):
             item(entry.removeprefix("#"))
         elif isinstance(entry, dict) and entry.keys() in ({"item"}, {"tag"}):
             item(next(iter(entry.values())))
+        elif (isinstance(entry, dict) and entry.keys() == {"type", "tag"}
+              and entry["type"] == "neoforge:block_tag"):
+            if item(entry["tag"]) == "minecraft:convertable_to_mud":
+                entry = dict(entry, tag="minecraft:convertible_to_mud")
         else:
             raise ValueError("unsupported item ingredient")
         items += 1
@@ -132,40 +136,50 @@ def normalize(value, basin_bucket=None):
     return dict(fields, ingredients=target, results=[convert_result(stack) for stack in results])
 
 
-def case_for(value, tags):
+def case_for(value, tags, fluid_tags, block_tags):
     recipe = normalize(value)
     heat = recipe.get("heat_requirement", "none")
     if heat not in ("none", "heated", "superheated"):
         raise ValueError("custom cooling source")
     if recipe.get("processing_time", 0) > 500:
         raise ValueError("long processing time")
-    if len(recipe["results"]) != 1:
-        raise ValueError("expected one basin result")
-    output = recipe["results"][0]
-    if output.get("chance", 1) != 1:
-        raise ValueError("random basin result")
+    products, liquids = [], []
+    for output in recipe["results"]:
+        if output.get("chance", 1) != 1:
+            raise ValueError("random basin result")
+        if "amount" in output:
+            if "components" in output:
+                paint(output["components"], output["id"])
+            liquids.append(output)
+        else:
+            products.append({"Slot": len(products), "id": output["id"], "count": output.get("count", 1)})
+    if (len(products) > 9 or len(liquids) > 2 or any(p["count"] > 64 for p in products)
+            or len({p["id"] for p in products + liquids}) != len(products) + len(liquids)):
+        raise ValueError("ambiguous or oversized basin result")
     items, fluids = Counter(), []
     for entry in recipe["ingredients"]:
+        if isinstance(entry, dict) and entry.get("type") == "neoforge:block_tag":
+            items[ingredient("#" + entry["tag"], block_tags)] += 1
+            continue
         if not isinstance(entry, dict) or "amount" not in entry:
             items[ingredient(entry, tags)] += 1
             continue
         if "fluid" in entry:
             fluid = entry["fluid"]
+        elif entry["tag"] in fluid_tags:
+            fluid = ingredient("#" + entry["tag"], fluid_tags)
         elif entry["tag"] in ("minecraft:water", "minecraft:lava"):
             fluid = entry["tag"]
         else:
-            raise ValueError("requires a concrete fluid tag example")
+            raise ValueError(f"supply --fluid {entry['tag']}=<fluid>")
         stack = {"id": fluid, "amount": entry["amount"]}
         if "components" in entry:
             stack["components"] = paint(entry["components"], fluid)
         fluids.append(stack)
-    if "components" in output:
-        paint(output["components"], output["id"])
-    if any(stack.get("amount", 0) > 1000 for stack in [*fluids, output]):
+    if any(stack["amount"] > 1000 for stack in fluids + liquids):
         raise ValueError("fluid stack exceeds one basin tank")
-    if output.get("count", 1) > 64:
-        raise ValueError("result exceeds one basin slot")
-    return dict(machine=recipe["type"], heat=heat, items=dict(items), fluids=fluids, output=output)
+    return dict(machine=recipe["type"], heat=heat, items=dict(items), fluids=fluids,
+                products=products, liquids=liquids)
 
 
 def basin_steps(cases):
@@ -197,12 +211,11 @@ def basin_steps(cases):
             data = {"InputItems": {"Size": 9, "Items": stacks},
                     "InputTanks": [{"TankContent": {"Fluid": f}} for f in case["fluids"]]}
             setup += [f"cmd kinetics {motor} 128", f"cmd data merge block {pos} {json.dumps(data, separators=(',', ':'))}"]
-            output = case["output"]
-            if "amount" in output:
-                match = {"OutputTanks": [{"TankContent": {"Fluid": output}}]}
-            else:
-                stack = {"Slot": 0, "id": output["id"], "count": output.get("count", 1)}
-                match = {"OutputItems": {"Items": [stack]}}
+            match = {}
+            if case["products"]:
+                match["OutputItems"] = {"Items": case["products"]}
+            if case["liquids"]:
+                match["OutputTanks"] = [{"TankContent": {"Fluid": f}} for f in case["liquids"]]
             checks += [f'# {case["path"]}',
                        f"cmd execute if data block {pos} {json.dumps(match, separators=(',', ':'))} "
                        f"unless data block {pos} InputItems.Items[0] unless data block {pos} InputTanks[].TankContent.Fluid",

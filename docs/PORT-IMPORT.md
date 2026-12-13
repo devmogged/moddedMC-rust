@@ -69,6 +69,17 @@ One tick before completion the input must still be present. For multi-tick recip
 
 Use `--ingredient`, `--item-alias` and `--filtered-pack` as for the stonecutter. Inspect `cooks` and `skipped` in the report. A legacy result string becomes a stack with that ID. Complex outputs and cooking times outside the supported range need review.
 
+## Check Create basins
+
+```sh
+python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/mixing/*" --recipe-type create:mixing --basin cache/mixer.txt
+python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/compacting_*" --recipe-type create:compacting --basin-bucket 81000 --basin cache/press.txt --partial
+```
+
+Use the same selection and reviewed recipe types with `--write` to import and `--check` to compare. The importer translates wrapped results, legacy item fields, processing times, heat and fluid amounts with declared units. It preserves the paint color on Steam 'n' Rails inputs and results. For separate `fluid_ingredients` arrays, verify the release's units per bucket and pass `--basin-bucket 81000` or `--basin-bucket 1000`. Mixed ingredient lists already use millibuckets unless the stack declares a unit. Fractional millibuckets, unknown NBT and ambiguous fields require review.
+
+`--basin` generates a scenario that loads Create and the port. Run it in a disposable world. It puts ingredients in fresh basins, powers real mixers and presses, supplies heat where needed and checks that the inputs are gone and the expected items and fluids are present. Use `--ingredient` to specify an item or block tag example and `--fluid c:milk=minecraft:milk` for a fluid tag. The report lists all cases and skips. Random outputs, custom cooling and loader conditions need separate checks. A successful transformation covers the supplied combination. It does not establish exact processing time, all tag variants or interactions with other packs.
+
 ## Retry conflicting recipes
 
 Keep the console output of `scripts/scenario.ps1`, including lines starting with `> ` and the final summary. In PowerShell, redirect the script's streams with `*> cache/first.out`. The server's `scenario.log` alone lacks the test results.

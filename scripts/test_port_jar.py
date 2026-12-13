@@ -280,6 +280,73 @@ class ImportTest(unittest.TestCase):
         self.assertEqual([row["path"] for row in report["crafts"]], [RECIPE[5:]])
         self.assertEqual([row["path"] for row in report["skipped"]], ["demo/recipe/other.json"])
 
+    def test_basin_translation_keeps_exact_fluids_and_generated_machine_results(self):
+        amount = {"railways:amount": 10125, "railways:amount:unit": 81000}
+        paint = {"fluid": "railways:paint", "nbt": {"Color": "royal_blue"}, **amount}
+        dye = {"type": "create:mixing", "ingredients": [{"tag": "demo:panels"}, paint],
+               "results": [{"item": "demo:blue"}]}
+        press = {"type": "create:compacting", "ingredients": ["demo:blue", "demo:blue"],
+                 "results": [{"item": {"id": "demo:panel"}}, dict(paint, nbt='{Color:"royal_blue"}')]}
+        jar = self.jar({RECIPE: dye, "data/demo/recipes/press.json": press,
+                        "data/demo/tags/items/panels.json": {"values": [{"id": "#c:other", "required": False},
+                                                                       "demo:panel"]}})
+        args = [jar, "--port", self.crate, "--select", "*", "--recipe-type", "create:mixing",
+                "--recipe-type", "create:compacting"]
+        self.invoke(*args, "--write", "--init")
+        saved = json.loads((self.crate / "resources" / RECIPE).read_text())
+        self.assertEqual(saved["ingredients"][1], {"type": "fluid_stack", "fluid": "railways:paint",
+                                                   "components": {"Color": "royal_blue"}, "amount": 125})
+        self.assertEqual(saved["results"], [{"id": "demo:blue"}])
+        self.invoke(*args, "--check")
+        script = self.root / "basin.txt"
+        report = self.invoke(jar, "--port", self.crate, "--select", "demo/recipe/*", "--basin", script)
+        first, second = report["basins"]
+        self.assertEqual(first["items"], {"demo:blue": 2})
+        self.assertEqual(first["liquids"], second["fluids"])
+        self.assertEqual(second["items"], {"demo:panel": 1})
+        text = script.read_text()
+        self.assertIn("create:mechanical_press", text)
+        self.assertIn("create:mechanical_mixer", text)
+        self.assertIn("unless data block", text)
+        self.assertNotIn("Output", "".join(line for line in text.splitlines() if "data merge" in line))
+
+    def test_split_fluids_require_reviewed_units_and_refuse_rounding(self):
+        recipe = {"type": "create:mixing", "ingredients": ["demo:panel"],
+                  "fluid_ingredients": [{"type": "fluid_stack", "amount": 4050, "fluid": "minecraft:lava"}],
+                  "results": [{"id": "demo:hot"}]}
+        args = ["--port", self.crate, "--select", "*", "--recipe-type", "create:mixing", "--write", "--init"]
+        jar = self.jar({RECIPE: recipe})
+        self.invoke(jar, *args, status=1)
+        self.assertFalse(self.crate.exists())
+        self.invoke(jar, *args, "--basin-bucket", "81000")
+        saved = json.loads((self.crate / "resources" / RECIPE).read_text())
+        self.assertEqual(saved["ingredients"][1]["amount"], 50)
+        recipe["fluid_ingredients"][0]["amount"] = 4051
+        bad = self.jar({RECIPE: recipe}, "fraction.jar")
+        result = self.invoke(bad, "--port", self.crate, "--against", jar, "--recipe-type", "create:mixing",
+                             "--basin-bucket", "81000", "--select", "*", "--write", status=1)
+        self.assertIn("exact", result["data"][0]["status"])
+        self.assertEqual(json.loads((self.crate / "resources" / RECIPE).read_text()), saved)
+
+    def test_basin_partial_reports_ambiguous_conditions_and_random_results(self):
+        jar = self.jar({RECIPE: SHAPED})
+        self.init(jar)
+        base = {"type": "create:mixing", "ingredients": [{"type": "neoforge:tag", "tag": "c:milk", "amount": 250}],
+                "results": [{"id": "demo:sweet"}]}
+        variants = {"ok": base, "conditional": dict(base, conditions=[]),
+                    "random": dict(base, results=[{"id": "demo:a", "chance": 0.4}]),
+                    "ambiguous": dict(base, results=[{"id": "demo:a", "item": "demo:b"}]),
+                    "extra": dict(base, ingredients=[{"fluid": "railways:paint", "amount": 125,
+                                                      "nbt": {"Color": "blue", "extra": True}}])}
+        jar = self.jar({f"data/demo/recipe/{name}.json": data for name, data in variants.items()})
+        path = self.root / "basin.txt"
+        args = [jar, "--port", self.crate, "--select", "*", "--basin", path, "--fluid", "c:milk=minecraft:milk"]
+        self.invoke(*args, status=2)
+        self.assertFalse(path.exists())
+        report = self.invoke(*args, "--partial")
+        self.assertEqual(len(report["skipped"]), 4)
+        self.assertEqual(report["basins"][0]["fluids"], [{"id": "minecraft:milk", "amount": 250}])
+
     def test_partial_batch_accounts_for_every_omission_and_rejects_command_injection(self):
         jar = self.jar({RECIPE: SHAPED})
         self.init(jar)

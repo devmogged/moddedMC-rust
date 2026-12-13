@@ -85,12 +85,8 @@ def target_recipe(value, basin_bucket=None):
     if not isinstance(value, dict):
         return value
     kind = value.get("type")
-    if isinstance(kind, str) and kind in BASIN_TYPES:
-        try:
-            return normalize_basin(value, basin_bucket)
-        except ValueError:
-            # Preserve the source. The planner will report the unsupported shape.
-            return value
+    if isinstance(kind, str) and kind in BASIN_TYPES and not value.keys() & CONDITIONS:
+        return normalize_basin(value, basin_bucket)
     if kind == "minecraft:crafting_shaped" and isinstance(value.get("key"), dict):
         return dict(value, key={k: convert(v) for k, v in value["key"].items()})
     if kind == "minecraft:crafting_shapeless" and "ingredients" in value:
@@ -167,7 +163,11 @@ class Release:
                         self.issues[name] = "conflicting plural and singular resources"
                         digest = hashlib.sha256((previous + digest).encode()).hexdigest()
                     if name.split("/")[1] == "recipe":
-                        target = target_recipe(value, basin_bucket)
+                        try:
+                            target = target_recipe(value, basin_bucket)
+                        except ValueError as error:
+                            self.issues.setdefault(name, str(error))
+                            target = value
                         if target != value:
                             raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
                             value, self.converted[name] = decode(raw, name)
@@ -194,11 +194,6 @@ def reason(name, value, recipe_types):
         recipe = value.get("type")
         if not isinstance(recipe, str) or recipe not in VANILLA_RECIPES | recipe_types:
             return f"review recipe type {recipe!r}"
-        if recipe in BASIN_TYPES:
-            try:
-                normalize_basin(value)
-            except ValueError as error:
-                return str(error)
         if recipe == "minecraft:stonecutting" or recipe in STATIONS:
             from port_crafting import simple_result, stonecut_result
             try:
@@ -375,14 +370,15 @@ def run(args):
                 files[local or args.port / "resources/data" / name] = after.data[name][1]
         elif row["status"] not in ("match", "absent"):
             blocked = True
-    destination = args.stonecut or args.cook or args.basin or args.craft
-    if destination:
+    for key, destination in (("cuts", args.stonecut), ("cooks", args.cook), ("basins", args.basin), ("crafts", args.craft)):
+        if not destination:
+            continue
         from port_crafting import scenario
         if destination.exists() or destination.suffix != ".txt":
             raise ValueError("scenario needs a new .txt file")
         script, cases, skipped, matched = scenario(args, after, selected, CONDITIONS)
         files[destination] = script.encode()
-        report["cuts" if args.stonecut else "cooks" if args.cook else "basins" if args.basin else "crafts"] = cases
+        report[key] = cases
         report["skipped"] = skipped
         if args.retry_failed:
             report["previous_matches"] = matched
@@ -423,6 +419,7 @@ def main(argv=None):
     parser.add_argument("--init", action="store_true", help="also create a new recipe-only Rust crate")
     parser.add_argument("--mod", action="append", default=[], help="extra package to load in the scenario")
     parser.add_argument("--ingredient", action="append", default=[], help="scenario tag example, e.g. minecraft:planks=minecraft:oak_planks")
+    parser.add_argument("--fluid", action="append", default=[], help="basin fluid tag example, e.g. c:milk=minecraft:milk")
     parser.add_argument("--item-alias", action="append", default=[], help="stonecutting or cooking test input only, old:id=new:id")
     args = parser.parse_args(argv)
     scenario = args.craft or args.stonecut or args.cook or args.basin
@@ -438,6 +435,8 @@ def main(argv=None):
         parser.error("--polymorph and --retry-failed require --craft")
     if args.item_alias and not (args.stonecut or args.cook):
         parser.error("--item-alias requires --stonecut or --cook")
+    if args.fluid and not args.basin:
+        parser.error("--fluid requires --basin")
     try:
         return run(args)
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:

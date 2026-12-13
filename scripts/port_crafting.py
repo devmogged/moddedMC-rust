@@ -109,22 +109,25 @@ def cutting_steps(cases):
                    + ",".join(stacks) + "]}]")
 
 
-def tag_examples(port):
+def tag_examples(port, registry="item"):
     # The first concrete member supplies one test input, not an assertion that
     # every variant of that tag works. Explicit examples override the defaults.
     assets = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets"
     roots = [assets / "datapack/data", assets / "conventional_tags/data", port / "resources/data"]
     tags = {}
     for root in roots:
-        for directory in ("item", "items"):
+        for directory in (registry, registry + "s"):
             for path in root.glob(f"*/tags/{directory}/**/*.json"):
                 ns, _, _, *parts = path.relative_to(root).parts
                 tag = f"{ns}:{'/'.join(parts)[:-5]}"
                 data = json.loads(path.read_text(encoding="utf-8-sig"))
                 if isinstance(data, dict) and isinstance(data.get("values"), list) and data["values"]:
                     # Loader tags often put an optional cross-mod tag before a direct fallback.
-                    members = data["values"]
-                    tags[tag] = next((v for v in members if isinstance(v, str)), members[0])
+                    members = [v for v in data["values"] if isinstance(v, str)]
+                    if registry == "fluid":
+                        members.sort(key=lambda v: ":flowing_" in v)
+                    if members:
+                        tags[tag] = members[0]
     return tags
 
 
@@ -171,9 +174,18 @@ def scenario(args, release, names, conditions):
             raise ValueError("--filtered-pack expects a completed host-filtered pack directory")
         active = root / "data"
     tags = tag_examples(args.port)
+    if args.basin:
+        from port_basin import basin_steps, case_for
+        fluid_tags = tag_examples(args.port, "fluid")
+        block_tags = tag_examples(args.port, "block")
+        for assignment in args.fluid:
+            key, _, example = assignment.partition("=")
+            fluid_tags[item(key)] = item(example)
     for assignment in args.ingredient:
         key, _, example = assignment.partition("=")
         tags[item(key)] = item(example)
+        if args.basin:
+            block_tags[key] = example
     aliases = {}
     for assignment in args.item_alias:
         key, _, mapped = assignment.partition("=")
@@ -210,8 +222,7 @@ def scenario(args, release, names, conditions):
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
             if args.basin:
-                from port_basin import case_for
-                cases.append(dict(path=name, **case_for(value, tags)))
+                cases.append(dict(path=name, **case_for(value, tags, fluid_tags, block_tags)))
                 continue
             if args.stonecut or args.cook:
                 case = {"path": name}
@@ -287,7 +298,6 @@ def scenario(args, release, names, conditions):
     if args.cook:
         lines.extend(cooking_steps(cases))
     if args.basin:
-        from port_basin import basin_steps
         lines.extend(basin_steps(cases))
     lines.extend(["bot quit", "stop"])
     return "\n".join(lines) + "\n", cases, skipped, matched
