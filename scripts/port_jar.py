@@ -95,24 +95,48 @@ def lang(raw, path):
     return value | dict.fromkeys(repeated, AMBIGUOUS)
 
 
-# Minecraft 1.21.9 split chain into iron and copper. Translate only actual
-# item fields, never a tag, recipe id, text component or loader condition.
-ITEM_RENAMES = {"minecraft:chain": "minecraft:iron_chain"}
+# Registry changes in 1.20.3 and 1.21.9. Tag names and recipe IDs are separate.
+REGISTRY_RENAMES = {"minecraft:grass": "minecraft:short_grass", "minecraft:chain": "minecraft:iron_chain"}
+
+
+def target_tag(value):
+    if not isinstance(value, dict) or not isinstance(value.get("values"), list):
+        return value
+
+    def rename(entry):
+        if isinstance(entry, str):
+            return REGISTRY_RENAMES.get(entry if ":" in entry else "minecraft:" + entry, entry)
+        if isinstance(entry, dict) and entry.keys() <= {"id", "required"} and isinstance(entry.get("id"), str):
+            return dict(entry, id=rename(entry["id"]))
+        return entry
+
+    return dict(value, values=[rename(entry) for entry in value["values"]])
 
 
 def target_recipe(value, basin_bucket=None):
     def convert(ingredient):
         if isinstance(ingredient, str):
-            return ITEM_RENAMES.get(ingredient, ingredient)
+            tag = ingredient.startswith("#")
+            name = ingredient.removeprefix("#")
+            if ":" not in name and name:
+                name = "minecraft:" + name
+            return "#" + name if tag else REGISTRY_RENAMES.get(name, name)
         if isinstance(ingredient, list):
             return [convert(v) for v in ingredient]
         if isinstance(ingredient, dict) and ingredient.keys() == {"item"}:
             return {"item": convert(ingredient["item"])}
+        if isinstance(ingredient, dict) and ingredient.keys() == {"tag"}:
+            tag = ingredient["tag"]
+            if isinstance(tag, str) and tag and ":" not in tag:
+                return {"tag": "minecraft:" + tag}
         return ingredient
 
     if not isinstance(value, dict):
         return value
     kind = value.get("type")
+    if isinstance(kind, str) and "minecraft:" + kind in VANILLA_RECIPES:
+        kind = "minecraft:" + kind
+        value = dict(value, type=kind)
     if isinstance(kind, str) and kind in VANILLA_RECIPES:
         # Output IDs changed with the registry too. Other fields may just be text with the same spelling.
         result = value.get("result")
@@ -205,9 +229,10 @@ class Release:
                     if previous and previous != digest:
                         self.issues[name] = "conflicting plural and singular resources"
                         digest = hashlib.sha256((previous + digest).encode()).hexdigest()
-                    if name.split("/")[1] == "recipe":
+                    kind_path = name.split("/")[1:3]
+                    if kind_path[0] == "recipe" or kind_path in (["tags", "item"], ["tags", "block"]):
                         try:
-                            target = target_recipe(value, basin_bucket)
+                            target = target_recipe(value, basin_bucket) if kind_path[0] == "recipe" else target_tag(value)
                         except ValueError as error:
                             self.issues.setdefault(name, str(error))
                             target = value

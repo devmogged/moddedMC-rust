@@ -103,6 +103,8 @@ def main(argv=None):
                       help="run release recipe inputs against trusted .mmc packages")
     parser.add_argument("--select", action="append", default=[], help="canonical path pattern for either verification mode")
     parser.add_argument("--loaded-mods", help="comma-separated Java mod IDs for recipe loader conditions")
+    parser.add_argument("--with-package", action="append", default=[], metavar="NAME",
+                        help="load an additional trusted native dependency without a reference jar")
     parser.add_argument("--blocks", action="store_true", help="trial generated blocks with placement, loot and restart")
     parser.add_argument("--eat", action="store_true", help="also verify nutrition and saturation in Survival")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
@@ -115,6 +117,8 @@ def main(argv=None):
     verifying = args.verify_tags or args.verify_recipes
     if args.select and not verifying:
         parser.error("--select requires --verify-tags or --verify-recipes")
+    if args.with_package and not verifying:
+        parser.error("--with-package requires --verify-tags or --verify-recipes")
     if args.loaded_mods is not None and not args.verify_recipes:
         parser.error("--loaded-mods requires --verify-recipes")
     if args.bin_dir and not (args.trial or verifying):

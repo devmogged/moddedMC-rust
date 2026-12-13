@@ -6,30 +6,88 @@ import json
 import re
 import shutil
 import time
+import tomllib
+import zipfile
 from collections import Counter
 from pathlib import Path
 
-from port_jar import Release, identifier, scaffold, write_files
+from port_conditions import MOD_ID
+from port_jar import Release, decode, identifier, scaffold, write_files
 from port_trial import build_and_run, new_workspace
 
 CHUNK = 256
 
 
+def package_name(port):
+    manifest = port / "Cargo.toml"
+    if not manifest.is_file():
+        return port.name
+    with manifest.open("rb") as file:
+        package = tomllib.load(file).get("package")
+    if not isinstance(package, dict) or not isinstance(package.get("name"), str):
+        raise ValueError(f"expected package.name in {manifest}")
+    return package["name"]
+
+
+def java_ids(path):
+    """Only combine references that declare distinct Java mods."""
+    ids = set()
+    with zipfile.ZipFile(path) as jar:
+        for name in ("fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
+            if name not in jar.namelist():
+                continue
+            if jar.getinfo(name).file_size > 1 << 20:
+                raise ValueError(f"oversized {name} in {path}")
+            raw = jar.read(name)
+            if name.endswith(".json"):
+                records = [decode(raw, name)[0]]
+                key = "id"
+            else:
+                records = tomllib.loads(raw.decode("utf-8-sig")).get("mods")
+                key = "modId"
+            if not isinstance(records, list) or not records:
+                raise ValueError(f"expected mod declarations in {path} ({name})")
+            for record in records:
+                mod = record.get(key) if isinstance(record, dict) else None
+                if not isinstance(mod, str) or not MOD_ID.fullmatch(mod):
+                    raise ValueError(f"invalid {key} in {path} ({name})")
+                ids.add(mod)
+    if not ids:
+        raise ValueError(f"multiple jars for one port require Java mod metadata in {path}")
+    return ids
+
+
+def stage_package(name, directory, packages, probe):
+    if not re.fullmatch("[a-z][a-z0-9_-]{0,62}", name) or not identifier(name) or name == probe:
+        raise ValueError(f"invalid or reserved package {name!r}")
+    target = directory / "mods" / f"{name}.mmc"
+    if target.exists():
+        raise ValueError(f"duplicate package {name}")
+    shutil.copyfile(packages / target.name, target)
+    with target.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
 def stage(entries, directory, packages, patterns, probe, accepts):
-    mods = directory / "mods"
-    mods.mkdir()
+    (directory / "mods").mkdir()
     matched = set()
-    for record in entries:
-        name = Path(record["port"]).name
-        if not re.fullmatch("[a-z][a-z0-9_-]{0,62}", name) or not identifier(name) or name == probe:
-            raise ValueError(f"invalid or reserved package {name!r}")
-        target = mods / f"{name}.mmc"
-        if target.exists():
-            raise ValueError(f"duplicate package {name}")
-        shutil.copyfile(packages / target.name, target)
-        with target.open("rb") as file:
-            package_hash = hashlib.file_digest(file, "sha256").hexdigest()
+    ports = [Path(record["port"]).resolve() for record in entries]
+    counts = Counter(ports)
+    staged, seen_ids, seen_jars = {}, set(), set()
+    for record, port in zip(entries, ports):
+        if port not in staged:
+            name = package_name(port)
+            staged[port] = name, stage_package(name, directory, packages, probe)
+        name, package_hash = staged[port]
         release = Release(record["jar"])
+        if (port, release.sha256) in seen_jars:
+            raise ValueError(f"duplicate release for {name}: {record['jar']}")
+        seen_jars.add((port, release.sha256))
+        if counts[port] > 1:
+            ids = java_ids(record["jar"])
+            if overlap := ids & seen_ids:
+                raise ValueError(f"multiple releases of Java mod {min(overlap)}")
+            seen_ids.update(ids)
         paths = [p for p in release.data if accepts(p)]
         selected = set()
         for pattern in patterns or ["*"]:
@@ -54,8 +112,9 @@ def build_probe(directory, probe, name, rows, dependencies=b""):
     write_files(files)
 
 
-def scenario(name, reports, count):
-    loaded = " && ".join(rf"moddedmc: loaded {r['package']}\s" for r in reports)
+def scenario(name, reports, count, support=()):
+    packages = dict.fromkeys(r["package"] for r in reports)
+    loaded = " && ".join(rf"moddedmc: loaded {p}\s" for p in (*packages, *support))
     lines = ["start", "expect-all " + loaded, f"cmd port_check_{name}"]
     # Replies can arrive out of order. One await-all collects them by index.
     responses = []
@@ -81,9 +140,11 @@ def responses(name, log, queries, results):
 def run(name, probe, entries, args, prepare, apply_results, success):
     start = time.monotonic()
     directory = new_workspace(name + "-")
-    reports, queries = prepare(entries, directory, getattr(args, "verify_" + name), args.select)
+    packages = getattr(args, "verify_" + name)
+    reports, queries = prepare(entries, directory, packages, args.select)
+    support = {p: stage_package(p, directory, packages, probe) for p in args.with_package}
     recipe = directory / f"{name}.txt"
-    recipe.write_text(scenario(name, reports, len(queries)), encoding="utf-8")
+    recipe.write_text(scenario(name, reports, len(queries), support), encoding="utf-8")
     built = build_and_run(directory, [probe], recipe, args, [r["jar"] for r in reports])
     apply_results((directory / "scenario.log").read_text(encoding="utf-8"), queries)
     totals = Counter()
@@ -93,7 +154,8 @@ def run(name, probe, entries, args, prepare, apply_results, success):
         report["counts"] = counts
         totals.update(counts)
     gaps = sum(value for key, value in totals.items() if key not in success)
-    result = dict(output=str(directory), packages=reports, counts=totals, distinct_checks=len(queries),
+    result = dict(output=str(directory), packages=reports, support_packages=support,
+                  counts=totals, distinct_checks=len(queries),
                   total_seconds=round(time.monotonic() - start, 2), server_seconds=round(time.monotonic() - built, 2))
     text = json.dumps(result, sort_keys=True, indent=2)
     (directory / "results.json").write_text(text, encoding="utf-8")
@@ -101,7 +163,11 @@ def run(name, probe, entries, args, prepare, apply_results, success):
         print(text)
     else:
         print(f"Checked {len(queries)} distinct {name.removesuffix('s')} queries in {result['total_seconds']} s.")
+        counts = Counter(r["package"] for r in reports)
         for report in reports:
-            print(report["package"], ", ".join(f"{n} {k}" for k, n in report["counts"].items() if n) or "no entries")
+            label = report["package"]
+            if counts[label] > 1:
+                label += f" ({Path(report['jar']).name})"
+            print(label, ", ".join(f"{n} {k}" for k, n in report["counts"].items() if n) or "no entries")
         print(f"See {directory / 'results.json'} for individual checks and skipped files.")
     return int(gaps > 0)
