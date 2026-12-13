@@ -2167,7 +2167,7 @@ fn cavalry_impact(world: World<'_>, rider: Entity<'_>, state: &Recruit, target: 
         position.map(|v| v - 2.0),
         position.map(|v| v + 2.0),
         rider.id(),
-        ENTITY_ALIVE,
+        ENTITY_ALIVE | moddedmc_api::abi::ENTITY_NON_LIVING,
     ) {
         if rider.vehicle() == Some(id) {
             continue;

@@ -323,7 +323,7 @@ pub(crate) fn plan(
                 body.min.map(|v| v - 100.),
                 body.max.map(|v| v + 100.),
                 leader.id(),
-                ENTITY_ALIVE,
+                ENTITY_ALIVE | moddedmc_api::abi::ENTITY_NON_LIVING,
             )
             .into_iter()
             .filter_map(|id| {

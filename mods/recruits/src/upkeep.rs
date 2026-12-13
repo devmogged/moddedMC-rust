@@ -382,7 +382,9 @@ pub fn command(tag: u64, command: Command<'_>, commands: Commands) -> i32 {
                 at.map(|n| n + 100.),
                 -1,
                 moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED
+                    | moddedmc_api::abi::ENTITY_NON_LIVING
+                    | moddedmc_api::abi::ENTITY_IS_PLAYER,
             );
             let mut count = 0;
             for id in nearby {
