@@ -1479,7 +1479,9 @@ fn auto_board(
         min,
         max,
         actor.entity.id(),
-        moddedmc_api::abi::ENTITY_PUSH_IGNORED,
+        moddedmc_api::abi::ENTITY_PUSH_IGNORED
+            | moddedmc_api::abi::ENTITY_NON_LIVING
+            | moddedmc_api::abi::ENTITY_IS_PLAYER,
     ) {
         if occupied.count_ones() as usize >= seats::usable(ship.kind, mask) {
             break;
