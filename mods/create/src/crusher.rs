@@ -663,6 +663,9 @@ fn flow_direction(axis: u8, side: u8, speed: f32) -> u8 {
 
 fn sync_controllers(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
     let wheels = kinetics.positions_of(crate::kinetics::KindBucket::Wheel);
+    if wheels.is_empty() {
+        return;
+    }
     let mut seen = std::collections::HashSet::new();
     for wheel in wheels {
         let Some(be) = kinetics.get(wheel) else {
@@ -686,9 +689,8 @@ fn sync_controllers(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics
             }
             let mut blocks = [content::UNLOADED_STATE];
             world.read(&[pos], &mut blocks);
-            if !states.crusher_controllers.contains_key(&blocks[0])
-                && !states.replaceable.contains(&blocks[0])
-            {
+            let existing = states.crusher_controllers.get(&blocks[0]).copied();
+            if existing.is_none() && !states.replaceable.contains(&blocks[0]) {
                 continue;
             }
             let other_speed = pair.get_speed();
@@ -707,20 +709,22 @@ fn sync_controllers(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics
             } else {
                 0.0
             };
-            let Some(state) = states.lookup(&format!(
-                "{CONTROLLER}[facing={},valid={valid}]",
-                DIRECTIONS[usize::from(face)]
-            )) else {
-                continue;
-            };
-            if state != blocks[0]
-                && world.write(&[BlockUpdate {
-                    position: pos,
-                    state,
-                    flags: content::UPDATE_ALL,
-                }]) == 0
-            {
-                continue;
+            if existing != Some((face, valid)) {
+                let Some(state) = states.lookup(&format!(
+                    "{CONTROLLER}[facing={},valid={valid}]",
+                    DIRECTIONS[usize::from(face)]
+                )) else {
+                    continue;
+                };
+                if state != blocks[0]
+                    && world.write(&[BlockUpdate {
+                        position: pos,
+                        state,
+                        flags: content::UPDATE_ALL,
+                    }]) == 0
+                {
+                    continue;
+                }
             }
             let controller = kinetics
                 .crushers
@@ -738,10 +742,22 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
     if kinetics.crushers.is_empty() {
         return;
     }
+    let active: Vec<Pos> = kinetics
+        .crushers
+        .iter()
+        .filter_map(|(&pos, controller)| {
+            let needs_tick = controller.speed != 0.0
+                && (controller.processing_entity.is_some() || controller.occupied());
+            (needs_tick || controller.dirty).then_some(pos)
+        })
+        .collect();
+    if active.is_empty() {
+        return;
+    }
     let Some(recipes) = crate::processing_recipes::current() else {
         return;
     };
-    for pos in kinetics.crushers.keys().copied().collect::<Vec<_>>() {
+    for pos in active {
         let Some(mut controller) = kinetics.crushers.remove(&pos) else {
             continue;
         };
