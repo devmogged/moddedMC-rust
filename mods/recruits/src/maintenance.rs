@@ -31,6 +31,7 @@ struct Request {
 
 static REQUESTS: LazyLock<Mutex<HashMap<usize, BTreeMap<i32, Request>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_REQUESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn enqueue(world: World<'_>, mob: Entity<'_>, state: &Recruit, periodic: bool) {
     enqueue_action(world, mob, state, periodic, false);
@@ -76,16 +77,21 @@ fn enqueue_action(
     request.periodic |= periodic;
     request.groups |= groups;
     request.supply_visit |= !periodic && !groups;
+    HAS_REQUESTS.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub(crate) fn tick(world: World<'_>) {
+    if !HAS_REQUESTS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(entities), Some(mobs), Some(queued)) = (
         ENTITIES.get(),
         MOBS.get(),
-        REQUESTS
-            .lock()
-            .ok()
-            .and_then(|mut requests| requests.remove(&world.id())),
+        REQUESTS.lock().ok().and_then(|mut requests| {
+            let queued = requests.remove(&world.id());
+            HAS_REQUESTS.store(!requests.is_empty(), std::sync::atomic::Ordering::Relaxed);
+            queued
+        }),
     ) else {
         return;
     };

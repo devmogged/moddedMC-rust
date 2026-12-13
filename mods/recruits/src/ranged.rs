@@ -37,6 +37,7 @@ struct Shot {
 
 type Flights = HashMap<&'static str, Vec<Shot>>;
 static FLIGHTS: OnceLock<Mutex<Flights>> = OnceLock::new();
+static HAS_FLIGHTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 static RECOVERY: OnceLock<ArrowRecovery> = OnceLock::new();
 static ARROW_DAMAGE: OnceLock<moddedmc_api::arrow_recovery::ArrowDamage> = OnceLock::new();
@@ -407,6 +408,7 @@ fn fire_at(
     if burning {
         let _ = entities.with_entity(world, id, |arrow| mobs.set_on_fire(arrow, 2000));
     }
+    HAS_FLIGHTS.store(true, std::sync::atomic::Ordering::Relaxed);
     flights()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -500,16 +502,20 @@ fn segment_loaded(world: World<'_>, from: [f64; 3], velocity: [f64; 3]) -> bool 
 }
 
 pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
+    if !HAS_FLIGHTS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(mobs), Some(entities), Some(dimension)) =
         (MOBS.get(), ENTITIES.get(), world.dimension_id())
     else {
         return;
     };
-    let mut active = flights()
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(dimension)
-        .unwrap_or_default();
+    let mut active = {
+        let mut map = flights().lock().unwrap_or_else(PoisonError::into_inner);
+        let active = map.remove(dimension).unwrap_or_default();
+        HAS_FLIGHTS.store(!map.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        active
+    };
     active.retain_mut(|shot| {
         entities
             .with_entity(world, shot.id, |arrow| {
@@ -634,5 +640,6 @@ pub(crate) fn tick(world: World<'_>, _time: u64, _events: &[ContentEvent]) {
             .entry(dimension)
             .or_default()
             .extend(active);
+        HAS_FLIGHTS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
