@@ -252,7 +252,10 @@ fn refresh_owned(world: World<'_>, owner: [u8; 16]) -> Option<Vec<Record>> {
             [-30_000_000.0; 3],
             [30_000_000.0; 3],
             -1,
-            moddedmc_api::abi::ENTITY_HANGING | moddedmc_api::abi::ENTITY_PUSH_IGNORED,
+            moddedmc_api::abi::ENTITY_HANGING
+                | moddedmc_api::abi::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING
+                | moddedmc_api::abi::ENTITY_IS_PLAYER,
         ) {
             let _ = entities.with_entity(level, id, |dragon| {
                 if !mobs

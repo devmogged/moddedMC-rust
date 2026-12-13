@@ -1840,32 +1840,55 @@ fn marker(id: &str) -> Stack {
 struct CachedStore {
     bytes: Vec<u8>,
     store: Store,
+    has_everlasting: bool,
+}
+
+fn store_has_everlasting(store: &Store) -> bool {
+    store.bags.values().any(|bag| {
+        bag.valid()
+            && bag.upgrades.iter().flatten().any(|stack| {
+                single_item_id(stack).as_deref()
+                    == Some("sophisticatedbackpacks:everlasting_upgrade")
+            })
+    })
 }
 
 static STORE_CACHE: LazyLock<Mutex<HashMap<usize, CachedStore>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-fn with_cached_store<R>(world: World<'_>, f: impl FnOnce(&Store) -> R) -> Option<R> {
+fn with_cached_entry<R>(world: World<'_>, f: impl FnOnce(&Store, bool) -> R) -> Option<R> {
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let Some(bytes) = host.saved.read(&world, key) else {
         if let Ok(mut cache) = STORE_CACHE.lock() {
             cache.remove(&world.id());
         }
-        return Some(f(&Store::default()));
+        return Some(f(&Store::default(), false));
     };
     if let Ok(cache) = STORE_CACHE.lock()
         && let Some(entry) = cache.get(&world.id())
         && entry.bytes == bytes
     {
-        return Some(f(&entry.store));
+        return Some(f(&entry.store, entry.has_everlasting));
     }
     let store = Store::decode(&bytes)?;
-    let result = f(&store);
+    let has_everlasting = store_has_everlasting(&store);
+    let result = f(&store, has_everlasting);
     if let Ok(mut cache) = STORE_CACHE.lock() {
-        cache.insert(world.id(), CachedStore { bytes, store });
+        cache.insert(
+            world.id(),
+            CachedStore {
+                bytes,
+                store,
+                has_everlasting,
+            },
+        );
     }
     Some(result)
+}
+
+fn with_cached_store<R>(world: World<'_>, f: impl FnOnce(&Store) -> R) -> Option<R> {
+    with_cached_entry(world, |store, _| f(store))
 }
 
 fn store_summary(world: World<'_>) -> (bool, bool) {
@@ -1873,6 +1896,10 @@ fn store_summary(world: World<'_>) -> (bool, bool) {
         (!store.bags.is_empty(), !store.placed.is_empty())
     })
     .unwrap_or((false, false))
+}
+
+fn has_everlasting_bags(world: World<'_>) -> bool {
+    with_cached_entry(world, |_, has_everlasting| has_everlasting).unwrap_or(false)
 }
 
 fn read(world: World<'_>) -> Option<Store> {
@@ -1895,6 +1922,7 @@ fn write(world: World<'_>, store: &Store) -> bool {
                 world.id(),
                 CachedStore {
                     bytes,
+                    has_everlasting: store_has_everlasting(store),
                     store: store.clone(),
                 },
             );
