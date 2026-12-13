@@ -538,6 +538,9 @@ pub(crate) fn tick(world: World<'_>) {
     let now = moddedmc_api::tick_count();
     let pending = {
         let mut actions = ACTIONS.lock().unwrap_or_else(PoisonError::into_inner);
+        if actions.is_empty() {
+            return;
+        }
         actions.retain(|_, a| a.expires > now);
         let keys: Vec<_> = actions
             .keys()
