@@ -340,7 +340,7 @@ impl HeldArchiveDrops {
     }
 }
 
-fn raw_archive(archive: ArchiveEdit<'_>) -> abi::OutputArchiveEdit {
+pub(crate) fn raw_archive(archive: ArchiveEdit<'_>) -> abi::OutputArchiveEdit {
     abi::OutputArchiveEdit {
         key: archive.key.0,
         expected_present: archive.expected.is_some(),

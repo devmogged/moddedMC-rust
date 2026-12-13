@@ -73,6 +73,44 @@ pub static MENU_EXPERIENCE: abi::InventoryMenuExperienceV1 = abi::InventoryMenuE
     commit: Transaction::commit_experience,
 };
 
+pub static CHECKED_SAVED_DATA: abi::CheckedSavedDataV1 = abi::CheckedSavedDataV1 {
+    size: size_of::<abi::CheckedSavedDataV1>(),
+    write: write_checked,
+    commit_menu: Transaction::commit_checked,
+};
+
+#[derive(Clone, Copy)]
+pub enum Preimage<'a> {
+    Any,
+    Exact(Option<&'a [u8]>),
+}
+
+impl<'a> Preimage<'a> {
+    unsafe fn from_edit(edit: &'a abi::OutputArchiveEdit) -> Option<Self> {
+        let valid = |bytes: Str| {
+            bytes.len <= abi::MAX_SAVED_DATA_BYTES && (bytes.len == 0 || !bytes.ptr.is_null())
+        };
+        if !valid(edit.expected)
+            || !valid(edit.replacement)
+            || (!edit.expected_present && edit.expected.len != 0)
+        {
+            return None;
+        }
+        // SAFETY: both bounded byte strings are lent for the life of this edit.
+        Some(Self::Exact(
+            edit.expected_present
+                .then(|| unsafe { edit.expected.bytes() }),
+        ))
+    }
+
+    fn matches(self, current: Option<&Vec<u8>>) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Exact(expected) => expected == current.map(Vec::as_slice),
+        }
+    }
+}
+
 pub struct Transaction {
     world: WorldRef,
     owner: &'static str,
@@ -312,6 +350,32 @@ impl Transaction {
     }
 
     pub unsafe extern "C" fn commit(transaction: *mut c_void, key: u64, value: Str) -> bool {
+        // SAFETY: forwarded from the current menu callback.
+        unsafe { Self::commit_value(transaction, key, value, Preimage::Any) }
+    }
+
+    unsafe extern "C" fn commit_checked(
+        transaction: *mut c_void,
+        edit: *const abi::OutputArchiveEdit,
+    ) -> bool {
+        // SAFETY: the descriptor, images and transaction are borrowed for this callback.
+        unsafe {
+            let Some(edit) = edit.as_ref() else {
+                return false;
+            };
+            let Some(expected) = Preimage::from_edit(edit) else {
+                return false;
+            };
+            Self::commit_value(transaction, edit.key, edit.replacement, expected)
+        }
+    }
+
+    unsafe fn commit_value(
+        transaction: *mut c_void,
+        key: u64,
+        value: Str,
+        expected: Preimage<'_>,
+    ) -> bool {
         // SAFETY: the current callback borrows a mutable transaction.
         let Some(transaction) = (unsafe { transaction.cast::<Self>().as_mut() }) else {
             return false;
@@ -339,13 +403,22 @@ impl Transaction {
             let result = commit_menu(
                 transaction.world,
                 checkpoint,
-                Some((key.stored, unsafe { value.bytes() })),
+                Some((key.stored, unsafe { value.bytes() }, expected)),
             );
             transaction.checkpoint_committed = result;
             result
         } else {
             // SAFETY: the transaction borrows the live world and value for this synchronous write.
-            unsafe { write_value(transaction.world, key, value, Some(transaction.owner), true) }
+            unsafe {
+                write_value(
+                    transaction.world,
+                    key,
+                    value,
+                    Some(transaction.owner),
+                    true,
+                    expected,
+                )
+            }
         };
         transaction.committed
     }
@@ -664,7 +737,20 @@ unsafe extern "C" fn read(raw: WorldRef, handle: u64, out: Sink) -> bool {
 
 unsafe extern "C" fn write(raw: WorldRef, handle: u64, value: Str) -> bool {
     // SAFETY: the ABI borrows the value for this call.
-    unsafe { write_value(raw, handle, value, None, false) }
+    unsafe { write_value(raw, handle, value, None, false, Preimage::Any) }
+}
+
+unsafe extern "C" fn write_checked(raw: WorldRef, edit: *const abi::OutputArchiveEdit) -> bool {
+    // SAFETY: the world, descriptor and images are borrowed for this call.
+    unsafe {
+        let Some(edit) = edit.as_ref() else {
+            return false;
+        };
+        let Some(expected) = Preimage::from_edit(edit) else {
+            return false;
+        };
+        write_value(raw, edit.key, edit.replacement, None, false, expected)
+    }
 }
 
 /// Commit the same snapshot used by inventory transactions before publishing external effects.
@@ -672,7 +758,7 @@ unsafe extern "C" fn write(raw: WorldRef, handle: u64, value: Str) -> bool {
 /// Chunk entities are independent: callers must never replay a committed claim.
 unsafe extern "C" fn commit(raw: WorldRef, handle: u64, value: Str) -> bool {
     // SAFETY: the ABI borrows the value for this call.
-    unsafe { write_value(raw, handle, value, None, true) }
+    unsafe { write_value(raw, handle, value, None, true, Preimage::Any) }
 }
 
 /// No external owners participate: both records live in the same durable archive.
@@ -749,6 +835,7 @@ unsafe fn write_value(
     value: Str,
     owner: Option<&str>,
     committed: bool,
+    expected: Preimage<'_>,
 ) -> bool {
     if value.len > abi::MAX_SAVED_DATA_BYTES {
         return false;
@@ -774,7 +861,9 @@ unsafe fn write_value(
     let Loaded::Ready(save) = get_or_load(&mut all, &path) else {
         return false;
     };
-    if !participant_available(&save.values, &key.stored) {
+    if !expected.matches(save.values.get(&key.stored))
+        || !participant_available(&save.values, &key.stored)
+    {
         return false;
     }
     let Some((reserved_keys, reserved_bytes)) = publication_reservation(&save.values) else {
@@ -1394,7 +1483,11 @@ pub fn fail_stop(reason: &str) -> ! {
 }
 
 #[allow(clippy::too_many_lines)] // Keep the durable commit and acknowledgement sequence together.
-pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String, &[u8])>) -> bool {
+pub fn commit_menu(
+    raw: WorldRef,
+    pending: &Pending,
+    participant: Option<(String, &[u8], Preimage<'_>)>,
+) -> bool {
     let Some(path) = data_path(raw) else {
         return false;
     };
@@ -1423,8 +1516,8 @@ pub fn commit_menu(raw: WorldRef, pending: &Pending, participant: Option<(String
         return false;
     }
     let mut values = save.values.clone();
-    let participant = if let Some((name, value)) = participant {
-        if !participant_available(&values, &name) {
+    let participant = if let Some((name, value, expected)) = participant {
+        if !expected.matches(values.get(&name)) || !participant_available(&values, &name) {
             return false;
         }
         let before = values

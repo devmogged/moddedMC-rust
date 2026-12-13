@@ -217,6 +217,17 @@ impl<'a> Change<'a> {
         unsafe { (api.commit)(self.raw.transaction, key.0, abi::Str::new(value), amount) }
     }
 
+    /// Compare the backing archive and persist its replacement with this click.
+    pub fn commit_checked(
+        &mut self,
+        checked: crate::saved_data::CheckedSavedData,
+        edit: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let edit = crate::block_output::raw_archive(edit);
+        // SAFETY: the live menu transaction and both images are lent for this call.
+        unsafe { (checked.0.commit_menu)(self.raw.transaction, &raw const edit) }
+    }
+
     /// Save the mod's replacement record. Only a successful commit applies the click.
     pub fn commit(&mut self, key: Key, value: &[u8]) -> bool {
         // SAFETY: transaction and bytes live for this synchronous call.

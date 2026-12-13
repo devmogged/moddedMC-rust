@@ -8,6 +8,23 @@ use crate::{
 #[derive(Clone, Copy)]
 pub struct SavedData(InterfacePrefix<abi::SavedDataV1Transfer>);
 
+#[derive(Clone, Copy)]
+pub struct CheckedSavedData(pub(crate) &'static abi::CheckedSavedDataV1);
+
+pub fn require_checked() -> Result<CheckedSavedData, InterfaceUnavailable> {
+    // SAFETY: the host publishes the entire checked saved-data v1 table.
+    unsafe { crate::require_interface(abi::CHECKED_SAVED_DATA, 1) }.map(CheckedSavedData)
+}
+
+impl CheckedSavedData {
+    /// Replace the in-memory record only if its current bytes match the expected image.
+    pub fn write(self, world: World<'_>, edit: crate::block_output::ArchiveEdit<'_>) -> bool {
+        let edit = crate::block_output::raw_archive(edit);
+        // SAFETY: the descriptor and its borrowed images live through the call.
+        unsafe { (self.0.write)(world.raw(), &raw const edit) }
+    }
+}
+
 /// Opaque runtime key, obtained during a successful mod registration. Re-register after restart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Key(pub(crate) u64);
