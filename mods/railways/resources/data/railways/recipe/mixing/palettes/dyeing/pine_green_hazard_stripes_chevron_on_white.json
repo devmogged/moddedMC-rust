@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/hazard_stripes_chevron_white"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "pine_green"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:pine_green_hazard_stripes_chevron_on_white"
+    }
+  ]
+}

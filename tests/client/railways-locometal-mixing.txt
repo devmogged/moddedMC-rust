@@ -1,0 +1,59 @@
+# Steam 'n' Rails mixer recipes require a full 125 mB level of the selected paint.
+seed 12345
+area -6 146 -6 8 156 8
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 8 155 8 minecraft:air
+cmd fill -6 148 -6 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 minecraft:smooth_stone
+cmd setblock 0 149 2 create:basin
+cmd setblock 0 151 2 create:mechanical_mixer
+cmd setblock -1 150 2 create:creative_motor[facing=up]
+cmd setblock -1 151 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics -1 150 2 128
+cmd summon minecraft:item 0.5 150.6 2.5 {Item:{id:"railways:riveted_locometal",count:1},PickupDelay:32767s}
+cmd data merge block 0 149 2 {InputTanks:[{TankContent:{Fluid:{id:"railways:paint",amount:124,components:{Color:"red"}}}},{}]}
+tick 160
+cmd data get block 0 149 2 InputItems.Items[0].id
+expect block data: "railways:riveted_locometal"$
+cmd data get block 0 149 2 InputTanks[0].TankContent.Fluid.amount
+expect block data: 124$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 150 0.5
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":45}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,149,2],"model":"railways:riveted_locometal","count":1}
+cmd data merge block 0 149 2 {InputTanks:[{TankContent:{Fluid:{id:"railways:paint",amount:130,components:{Color:"red"}}}},{}]}
+tick 160
+client-step 20 wait_ticks {"ticks":20}
+cmd data get block 0 149 2 OutputItems.Items[0].id
+expect block data: "railways:red_riveted_locometal"$
+cmd data get block 0 149 2 InputTanks[0].TankContent.Fluid.amount
+expect block data: 5$
+client assert_item_displays {"pos":[0,149,2],"model":"railways:red_riveted_locometal","count":1}
+client screenshot {"name":"locometal-mixer-result","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 150 0.5
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":45}
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[0,149,2],"model":"railways:red_riveted_locometal","count":1}
+client look_at {"pos":[0.5,149.6,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,2]}
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient railways:red_riveted_locometal 0
+expect Found 1 matching item
+client assert_item_displays {"pos":[0,149,2],"model":"railways:red_riveted_locometal","count":0}
+client assert_no_render_errors
+stop

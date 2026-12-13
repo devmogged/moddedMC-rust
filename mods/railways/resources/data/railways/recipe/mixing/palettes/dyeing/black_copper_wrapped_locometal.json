@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/copper_wrapped_slashed"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "black"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:black_copper_wrapped_locometal"
+    }
+  ]
+}

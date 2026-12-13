@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/two_pane_window"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "tuff"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:tuff_two_pane_locometal_window"
+    }
+  ]
+}

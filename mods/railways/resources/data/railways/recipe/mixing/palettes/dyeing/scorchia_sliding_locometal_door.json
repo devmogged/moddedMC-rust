@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/sliding_door"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "scorchia"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:scorchia_sliding_locometal_door"
+    }
+  ]
+}

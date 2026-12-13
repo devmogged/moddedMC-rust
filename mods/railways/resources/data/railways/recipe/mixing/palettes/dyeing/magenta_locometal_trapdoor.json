@@ -1,0 +1,21 @@
+{
+  "type": "create:mixing",
+  "ingredients": [
+    {
+      "tag": "railways:palettes/dye_groups/trapdoor"
+    },
+    {
+      "type": "fluid_stack",
+      "fluid": "railways:paint",
+      "amount": 125,
+      "components": {
+        "Color": "magenta"
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "railways:magenta_locometal_trapdoor"
+    }
+  ]
+}
