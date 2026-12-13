@@ -1,6 +1,6 @@
 //! Fuel timing from SnowmanCoolerBlockEntity and HeatLevel from SnowmanCoolerBlock.
 //! Source: iglee42/create-more-recipes, branch 1.21.1, commit 79cc098.
-//! Registered block behavior and saved NBT live in lib.rs; Create basin hooks remain pending.
+//! Registered block behavior and saved NBT live in lib.rs.
 
 pub const MAX_HEAT_CAPACITY: u32 = 10_000;
 pub const INSERTION_THRESHOLD: u32 = 500;

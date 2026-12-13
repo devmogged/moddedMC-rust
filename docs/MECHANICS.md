@@ -67,8 +67,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Create More Recipes
 - [x] Snow golem capture with the empty cooler
 - [x] Snowman cooler, block spout and smithing press
-- [ ] Fan processing integration
-- [ ] All 9 recipes checked against the release
+- [x] Fan processing with solid blocks, water and registered fluids
+- [x] All 9 recipe definitions checked against 1.2.1-fix1
+- [x] Bearing assembly, rotation and restart for the cooler, spout and press
+- [ ] Moving cooler head and conductor hat, viewer facing and scrolling flame (#2688)
 
 ## Create: New Age
 - [x] Energiser, motors and generators (36 blocks, 18 items, 55 recipes)
