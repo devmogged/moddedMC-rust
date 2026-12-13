@@ -235,6 +235,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mixed_item_transfer` | v1, v2 | `compare` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing` |
 | [moddedmc:mob_death_rules](#mob-death-rules-moddedmcmob_death_rules-v1) | v1 | `vexes_die_with_owner`, `guaranteed_villager_infection` |
+| [moddedmc:mob_goals](#native-goals-for-registered-mobs-moddedmcmob_goals-v1) | v1 | `add` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -1531,6 +1532,38 @@ dispatched without cancellation, not a guarantee that a block or item changed.
 ### Recipe selection (`moddedmc:recipe_selection` v1)
 
 `selected_recipe(player, out)`: The effective recipe definition ID in the active 2×2 or 3×3 crafting, Crafter, smithing, furnace, blast furnace or smoker menu, including its default match. The sink receives one UTF-8 ID at key zero, using the same identities as the crafting choice enumeration. No match, missing identity, unsupported menu, spectator, replaced machine or a changed recipe catalog returns false without emitting an ID. This query does not select or consume a recipe. SDK: `recipe_selection::require()` and `RecipeSelection::selected_recipe()`.
+
+### Native goals for registered mobs (`moddedmc:mob_goals` v1)
+
+Use `mob_ai::require_goals()?` and `MobGoals::add(reg, kind, priority, goal)`
+during registration. The species must already be registered. Every fresh or
+restored instance gets its own native goal after carrier goal replacement.
+Lower priorities run first. The regular selectors arbitrate controls and
+interruption. No callback or per-tick poll is needed.
+
+The table has a size at offset 0 and `add(reg, kind, definition)` at offset 8
+(16 bytes total on 64-bit hosts). `NativeGoalDefinition` is 40 bytes.
+Its fields are `goal` (u32 at 0), `priority` (u8 at 4), `option` (bool at 5),
+`speed` (f64 at 8), `distance` (f32 at 16), `stop_distance` (f32 at 20)
+and `target` (borrowed Str at 24). Use zero or empty values for unused fields.
+
+| Goal | Parameters |
+| --- | --- |
+| Swim (0), look around (3), sit when ordered (16) | None |
+| Melee attack (1) | Speed and long memory in option |
+| Leap at target (4) | Upward motion in distance |
+| Revenge (5) | Alert allies in option |
+| Look at entity (12) | Vanilla target ID and range in distance |
+| Follow owner (17) | Speed, start distance and stop distance |
+| Beg (18) | Range in distance |
+| Owner hurt by target (19), owner hurt target (20) | None |
+| Untamed target (21) | Vanilla target ID or empty for all mobs except players. Option requests line of sight. The species' active target filter applies. |
+
+Speeds, ranges and leap motion must be finite and positive. The follow stop
+distance must be finite, nonnegative and less than the start distance.
+Unknown classes and invalid required parameters fail registration. Use a
+carrier with the matching native capabilities, such as a tamable animal for
+sitting. The registration does not give the mob an owner or tame it.
 
 ### Global mob target veto
 

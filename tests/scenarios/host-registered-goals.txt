@@ -1,0 +1,39 @@
+# Unlike a vanilla wolf, this logical mob hunts pigs and follows from five blocks.
+mods target/fixtures/host_vanilla_spawn_fixture.dll
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 1024 1024
+await-cmd 35 ^Test passed && execute if loaded 1024 180 1024
+cmd fill 1024 179 1024 1039 179 1039 minecraft:stone
+cmd fill 1024 180 1024 1039 184 1039 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1026.5 180 1032.5
+cmd summon minecraft:pig 1036.5 180 1032.5 {NoAI:1b,Tags:["prey"]}
+cmd summon minecraft:cow 1030.5 180 1034.5 {NoAI:1b,Tags:["bystander"]}
+cmd summon minecraft:wolf 1030.5 180 1032.5 {Tags:["pet"],PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:pet"}}}
+await-cmd 16 ^Test passed && execute positioned 1036.5 180 1032.5 if entity @e[tag=pet,distance=..2.5]
+await-cmd 5 ^Test passed && execute if entity @e[tag=bystander,nbt={Health:10f}]
+cmd kill @e[tag=prey]
+cmd tp @e[tag=pet] 1033.5 180 1032.5
+# Owner is the offline UUID of tester.
+cmd data merge entity @e[tag=pet,limit=1] {Sitting:1b,Owner:[I;-578668020,-1186318689,-1395204654,-2015160306]}
+await-cmd 5 ^Test passed && execute if data entity @e[tag=pet,limit=1] Owner
+wait 2
+await-cmd 5 ^Test passed && execute positioned 1033.5 180 1032.5 if entity @e[tag=pet,distance=..0.5]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1026.5 180 1032.5
+await-cmd 15 ^Test passed && execute positioned 1033.5 180 1032.5 if entity @e[tag=pet,distance=..0.5,nbt={Sitting:1b}]
+cmd summon minecraft:pig 1036.5 180 1032.5 {NoAI:1b,Tags:["prey"]}
+cmd data merge entity @e[tag=pet,limit=1] {Sitting:0b}
+await-cmd 15 ^Test passed && execute positioned 1026.5 180 1032.5 if entity @e[tag=pet,distance=..2.5]
+await-cmd 5 ^Test passed && execute if entity @e[tag=prey,nbt={Health:10f}]
+reject (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop
