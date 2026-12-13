@@ -101,6 +101,7 @@ static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
 /// remains due until visited, including when the 128-cable budget rotates across a big network.
 static SITES: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_SITES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static OPERATIONS: Mutex<()> = Mutex::new(());
 static SORT_SETTINGS: LazyLock<Mutex<HashMap<String, Listing>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -2264,6 +2265,9 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cable::refresh(api, world, events);
     comparator::tick(api, world, tick, events);
     chunkload::tick(api, world, tick, events);
+    if events.is_empty() && !HAS_SITES.load(Ordering::Acquire) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -2303,6 +2307,12 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             .iter()
             .filter_map(|(&pos, &next_due)| (tick >= next_due).then_some(pos))
             .collect();
+        if !events.is_empty() {
+            HAS_SITES.store(
+                guard.values().any(|positions| !positions.is_empty()),
+                Ordering::Release,
+            );
+        }
         let count = due.len();
         if count == 0 {
             return;

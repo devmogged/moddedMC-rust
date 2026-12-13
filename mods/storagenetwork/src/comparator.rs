@@ -6,7 +6,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 #[derive(Default)]
@@ -16,6 +19,7 @@ struct Root {
 }
 static ROOTS: LazyLock<Mutex<HashMap<String, HashMap<Pos, Root>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_ROOTS: AtomicBool = AtomicBool::new(false);
 
 fn signal(api: Runtime, world: World<'_>, pos: Pos) -> u8 {
     let Ok(net) = graph(api, world, pos) else {
@@ -68,6 +72,9 @@ pub fn mark_dimension(world: World<'_>) {
 }
 
 pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_ROOTS.load(Ordering::Acquire) {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
@@ -90,7 +97,7 @@ pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) 
                 current.remove(&event.position);
             }
         }
-        current
+        let due = current
             .iter_mut()
             .filter_map(|(pos, root)| {
                 // Periodically rescan for changes made directly to vanilla inventories.
@@ -101,7 +108,14 @@ pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) 
                     None
                 }
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if !events.is_empty() {
+            HAS_ROOTS.store(
+                roots.values().any(|positions| !positions.is_empty()),
+                Ordering::Release,
+            );
+        }
+        due
     };
     for pos in due {
         let value = signal(api, world, pos);
