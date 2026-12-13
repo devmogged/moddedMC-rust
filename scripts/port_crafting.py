@@ -122,7 +122,9 @@ def tag_examples(port):
                 tag = f"{ns}:{'/'.join(parts)[:-5]}"
                 data = json.loads(path.read_text(encoding="utf-8-sig"))
                 if isinstance(data, dict) and isinstance(data.get("values"), list) and data["values"]:
-                    tags[tag] = data["values"]
+                    # Loader tags often put an optional cross-mod tag before a direct fallback.
+                    members = data["values"]
+                    tags[tag] = next((v for v in members if isinstance(v, str)), members[0])
     return tags
 
 
@@ -156,6 +158,8 @@ def previous_run(path):
 
 def scenario(args, release, names, conditions):
     mods = [*args.mod, args.port.name]
+    if args.basin and "create" not in mods:
+        mods.insert(0, "create")
     if args.polymorph and "polymorph" not in mods:
         mods.append("polymorph")
     if not all(re.fullmatch("[a-z][a-z0-9_-]*", name) for name in mods):
@@ -186,7 +190,7 @@ def scenario(args, release, names, conditions):
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
     ]
-    if not args.cook:
+    if not args.cook and not args.basin:
         lines.append("cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"))
     lines.append("cmd gamemode survival crafter")
     prior = previous_run(args.retry_failed) if args.retry_failed else None
@@ -205,6 +209,10 @@ def scenario(args, release, names, conditions):
                     raise ValueError("absent from filtered pack")
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
+            if args.basin:
+                from port_basin import case_for
+                cases.append(dict(path=name, **case_for(value, tags)))
+                continue
             if args.stonecut or args.cook:
                 case = {"path": name}
                 if args.cook:
@@ -278,5 +286,8 @@ def scenario(args, release, names, conditions):
         lines.extend(cutting_steps(cases))
     if args.cook:
         lines.extend(cooking_steps(cases))
+    if args.basin:
+        from port_basin import basin_steps
+        lines.extend(basin_steps(cases))
     lines.extend(["bot quit", "stop"])
     return "\n".join(lines) + "\n", cases, skipped, matched

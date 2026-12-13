@@ -13,6 +13,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+from port_basin import BASIN_TYPES, normalize as normalize_basin
 from port_cooking import STATIONS, station
 
 # Read entries in memory, never run loader code or extract a ZIP tree.
@@ -71,7 +72,7 @@ def decode(raw, path):
 ITEM_RENAMES = {"minecraft:chain": "minecraft:iron_chain"}
 
 
-def target_recipe(value):
+def target_recipe(value, basin_bucket=None):
     def convert(ingredient):
         if isinstance(ingredient, str):
             return ITEM_RENAMES.get(ingredient, ingredient)
@@ -84,6 +85,12 @@ def target_recipe(value):
     if not isinstance(value, dict):
         return value
     kind = value.get("type")
+    if isinstance(kind, str) and kind in BASIN_TYPES:
+        try:
+            return normalize_basin(value, basin_bucket)
+        except ValueError:
+            # Preserve the source. The planner will report the unsupported shape.
+            return value
     if kind == "minecraft:crafting_shaped" and isinstance(value.get("key"), dict):
         return dict(value, key={k: convert(v) for k, v in value["key"].items()})
     if kind == "minecraft:crafting_shapeless" and "ingredients" in value:
@@ -121,7 +128,7 @@ def category(name):
 
 
 class Release:
-    def __init__(self, path, visit=None):
+    def __init__(self, path, visit=None, *, basin_bucket=None):
         self.data = {}
         self.issues = {}
         self.converted = {}
@@ -160,7 +167,7 @@ class Release:
                         self.issues[name] = "conflicting plural and singular resources"
                         digest = hashlib.sha256((previous + digest).encode()).hexdigest()
                     if name.split("/")[1] == "recipe":
-                        target = target_recipe(value)
+                        target = target_recipe(value, basin_bucket)
                         if target != value:
                             raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
                             value, self.converted[name] = decode(raw, name)
@@ -187,6 +194,11 @@ def reason(name, value, recipe_types):
         recipe = value.get("type")
         if not isinstance(recipe, str) or recipe not in VANILLA_RECIPES | recipe_types:
             return f"review recipe type {recipe!r}"
+        if recipe in BASIN_TYPES:
+            try:
+                normalize_basin(value)
+            except ValueError as error:
+                return str(error)
         if recipe == "minecraft:stonecutting" or recipe in STATIONS:
             from port_crafting import simple_result, stonecut_result
             try:
@@ -323,7 +335,7 @@ def summary(report):
             print(f"Review {category}:", ", ".join(entries[:5]), "..." if len(entries) > 5 else "")
     for row in [r for r in report["data"] if r["status"] not in ("match", "add", "update")][:10]:
         print(f"{row['status']}: {row['path']}")
-    for key, label in [("crafts", "Crafting"), ("cuts", "Stonecutter"), ("cooks", "Cooking")]:
+    for key, label in [("crafts", "Crafting"), ("cuts", "Stonecutter"), ("cooks", "Cooking"), ("basins", "Basin")]:
         if key not in report:
             continue
         print(f"{label} checks:", len(report[key]), "skipped:", len(report["skipped"]))
@@ -335,8 +347,8 @@ def summary(report):
 
 
 def run(args):
-    after = Release(args.jar)
-    before = Release(args.against) if args.against else None
+    after = Release(args.jar, basin_bucket=args.basin_bucket)
+    before = Release(args.against, basin_bucket=args.basin_bucket) if args.against else None
     changes = list(after.changes(before))
     data = [entry["path"] for entry in changes if entry["kind"] == "data"]
     selected = set()
@@ -363,14 +375,14 @@ def run(args):
                 files[local or args.port / "resources/data" / name] = after.data[name][1]
         elif row["status"] not in ("match", "absent"):
             blocked = True
-    destination = args.stonecut or args.cook or args.craft
+    destination = args.stonecut or args.cook or args.basin or args.craft
     if destination:
         from port_crafting import scenario
         if destination.exists() or destination.suffix != ".txt":
             raise ValueError("scenario needs a new .txt file")
         script, cases, skipped, matched = scenario(args, after, selected, CONDITIONS)
         files[destination] = script.encode()
-        report["cuts" if args.stonecut else "cooks" if args.cook else "crafts"] = cases
+        report["cuts" if args.stonecut else "cooks" if args.cook else "basins" if args.basin else "crafts"] = cases
         report["skipped"] = skipped
         if args.retry_failed:
             report["previous_matches"] = matched
@@ -394,6 +406,8 @@ def main(argv=None):
     parser.add_argument("--port", type=Path, help="Rust crate, e.g. mods/easy-villagers")
     parser.add_argument("--select", action="append", help="glob below data/ using singular names (repeatable)")
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
+    parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000),
+                        help="reviewed source units per bucket for separate fluid_ingredients")
     parser.add_argument("--json", action="store_true", help="print every entry instead of a summary")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="require selected data to match the port")
@@ -401,6 +415,7 @@ def main(argv=None):
     action.add_argument("--craft", type=Path, help="generate a server scenario from selected crafting recipes")
     action.add_argument("--stonecut", type=Path, help="check visible stonecutter choices and Survival outputs")
     action.add_argument("--cook", type=Path, help="check cooking time, consumption and outputs in ticking stations")
+    action.add_argument("--basin", type=Path, help="check powered Create mixing and compacting recipes")
     parser.add_argument("--filtered-pack", type=Path, help="test only recipes retained in a host-filtered pack")
     parser.add_argument("--polymorph", action="store_true", help="load Polymorph and choose each recipe by ID")
     parser.add_argument("--retry-failed", type=Path, help="retry only failures from a scenario.ps1 console transcript")
@@ -410,15 +425,15 @@ def main(argv=None):
     parser.add_argument("--ingredient", action="append", default=[], help="scenario tag example, e.g. minecraft:planks=minecraft:oak_planks")
     parser.add_argument("--item-alias", action="append", default=[], help="stonecutting or cooking test input only, old:id=new:id")
     args = parser.parse_args(argv)
-    scenario = args.craft or args.stonecut or args.cook
+    scenario = args.craft or args.stonecut or args.cook or args.basin
     if (args.write or args.check or scenario) and not args.port:
-        parser.error("--write, --check, --craft, --stonecut and --cook require --port")
+        parser.error("writes, checks and scenarios require --port")
     if (args.write or scenario) and not args.select:
         parser.error("choose data with --select before writing")
     if args.init and (not args.write or args.against):
         parser.error("--init requires a full import with --write and no --against")
     if not scenario and (args.ingredient or args.mod or args.partial or args.filtered_pack):
-        parser.error("scenario options require --craft, --stonecut or --cook")
+        parser.error("scenario options require --craft, --stonecut, --cook or --basin")
     if not args.craft and (args.polymorph or args.retry_failed):
         parser.error("--polymorph and --retry-failed require --craft")
     if args.item_alias and not (args.stonecut or args.cook):
