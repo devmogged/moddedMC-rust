@@ -34,7 +34,7 @@ def ingredient(value, tags, chain=(), *, avoid=()):
     return ingredient(tags[tag], tags, (*chain, tag), avoid=avoid)
 
 
-def recipe(value, tags):
+def crafting_grid(value):
     if (not isinstance(value, dict) or not isinstance(value.get("type"), str)
             or value["type"] not in TYPES):
         raise ValueError("choose a shaped or shapeless recipe")
@@ -45,15 +45,20 @@ def recipe(value, tags):
                 or len({len(row) for row in rows}) != 1 or " " in keys
                 or set("".join(rows)) - {" "} != keys.keys()):
             raise ValueError("invalid 3x3 crafting pattern")
-        grid = {row * 3 + col: ingredient(keys[symbol], tags)
+        grid = {row * 3 + col: keys[symbol]
                 for row, line in enumerate(rows) for col, symbol in enumerate(line) if symbol != " "}
     else:
         inputs = value.get("ingredients")
         if not isinstance(inputs, list) or not 1 <= len(inputs) <= 9:
             raise ValueError("expected up to nine crafting ingredients")
-        grid = {slot: ingredient(v, tags) for slot, v in enumerate(inputs)}
+        grid = dict(enumerate(inputs))
     if not grid:
         raise ValueError("empty crafting grid")
+    return grid
+
+
+def recipe(value, tags):
+    grid = {slot: ingredient(v, tags) for slot, v in crafting_grid(value).items()}
     return grid, *simple_result(value)
 
 

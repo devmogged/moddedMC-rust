@@ -1,0 +1,203 @@
+//! Disposable console probe. All queries are data and all matches use the live host.
+use std::collections::HashMap;
+
+use fastnbt::Value;
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    content::{World, loaded_worlds},
+    crafting::{self, CookingKind, MAX_CRAFTING_CHOICES},
+    stacks, tags,
+};
+
+struct Probe;
+
+struct Matcher {
+    crafting: crafting::Crafting,
+    items: stacks::ItemStacks,
+    tags: tags::Tags,
+}
+
+impl Matcher {
+    fn registered(&self, item: &str) -> bool {
+        item != "minecraft:air"
+            && self
+                .items
+                .registry_id(item)
+                .and_then(|id| self.items.registry_name(id))
+                .as_deref()
+                == Some(item)
+    }
+
+    fn ingredient(&self, cell: &str) -> Result<Vec<u8>, char> {
+        if cell.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut problem = 'U';
+        for choice in cell.split(',') {
+            let selected = if let Some(tag) = choice.strip_prefix('#') {
+                problem = 'T';
+                self.tags
+                    .values("item", tag)
+                    .and_then(|ids| ids.into_iter().find(|item| self.registered(item)))
+            } else {
+                self.registered(choice).then(|| choice.to_owned())
+            };
+            if let Some(item) = selected {
+                return fastnbt::to_bytes(&fastnbt::nbt!({"id": item, "count": 1i32}))
+                    .map_err(|_| 'E');
+            }
+        }
+        Err(problem)
+    }
+
+    fn check(&self, world: World<'_>, row: &str) -> Result<char, char> {
+        let fields: Vec<_> = row.split('\t').collect();
+        let [kind, id, output, count, ticks, experience, cells @ ..] = fields.as_slice() else {
+            return Err('E');
+        };
+        if !self.registered(output) {
+            return Err('R');
+        }
+        let count: i32 = count.parse().map_err(|_| 'E')?;
+        let expected = |bytes: &[u8]| -> bool {
+            let Ok(stack) = fastnbt::from_bytes::<HashMap<String, Value>>(bytes) else {
+                return false;
+            };
+            let amount = match stack.get("count") {
+                Some(Value::Int(n)) => *n,
+                Some(Value::Byte(n)) => i32::from(*n),
+                None => 1,
+                _ => return false,
+            };
+            matches!(stack.get("id"), Some(Value::String(item)) if item == output)
+                && amount == count
+        };
+        let grid = cells
+            .iter()
+            .map(|cell| self.ingredient(cell))
+            .collect::<Result<Vec<_>, _>>()?;
+        if grid.len() == 9 {
+            let choices = self
+                .crafting
+                .enumerate_recipes(world, 3, 3, &grid, MAX_CRAFTING_CHOICES)
+                .ok_or('E')?;
+            let mut alternate = false;
+            for (index, recipe) in choices.matches.iter().enumerate() {
+                let matched = expected(&recipe.result);
+                if recipe.id.as_deref() == Some(id) {
+                    return Ok(if !matched {
+                        'W'
+                    } else if index == 0 {
+                        'Y'
+                    } else {
+                        'C'
+                    });
+                }
+                alternate |= matched;
+            }
+            return Ok(if choices.truncated {
+                'L'
+            } else if alternate {
+                'A'
+            } else {
+                'N'
+            });
+        }
+        if let [template, base, addition] = grid.as_slice() {
+            let result = self
+                .crafting
+                .smithing_result(world, template, base, addition)
+                .ok_or('N')?;
+            return Ok(if expected(&result) { 'M' } else { 'W' });
+        }
+        let [input] = grid.as_slice() else {
+            return Err('E');
+        };
+        let station = match *kind {
+            "minecraft:smelting" => CookingKind::Smelting,
+            "minecraft:blasting" => CookingKind::Blasting,
+            "minecraft:smoking" => CookingKind::Smoking,
+            "minecraft:stonecutting" => {
+                let choices = self
+                    .crafting
+                    .stonecutting_results(world, input, u16::MAX)
+                    .ok_or('E')?;
+                return Ok(if choices.iter().any(|stack| expected(stack)) {
+                    'S'
+                } else {
+                    'N'
+                });
+            }
+            _ => return Err('E'),
+        };
+        let recipe = self
+            .crafting
+            .cooking_recipe(world, station, input)
+            .ok_or('N')?;
+        if !expected(&recipe.result) {
+            return Err('W');
+        }
+        if recipe.ticks != ticks.parse::<u32>().map_err(|_| 'E')? {
+            return Err('D');
+        }
+        if recipe.experience != experience.parse::<f32>().map_err(|_| 'E')? {
+            return Err('X');
+        }
+        Ok(if recipe.id == *id { 'Y' } else { 'A' })
+    }
+}
+
+impl Mod for Probe {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        loaded_worlds::require()?;
+        crafting::require()?.require_cooking()?;
+        tags::require()?;
+        let items = stacks::require()?;
+        items.require_extension(stacks::StacksExtension::RegistryId)?;
+        items.require_extension(stacks::StacksExtension::RegistryName)
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        registry.add_command(
+            "port_check_recipes",
+            "Check release inputs against the pack",
+            0,
+        )
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        if command.player.is_some() {
+            return 0;
+        }
+        let (Ok(worlds), Ok(crafting), Ok(items), Ok(tags)) = (
+            loaded_worlds::require(),
+            crafting::require(),
+            stacks::require(),
+            tags::require(),
+        ) else {
+            return 0;
+        };
+        let matcher = Matcher {
+            crafting,
+            items,
+            tags,
+        };
+        let Some(answers) = worlds.with_world("minecraft:overworld", |world| {
+            include_str!("recipes.tsv")
+                .lines()
+                .map(|row| matcher.check(world, row).unwrap_or_else(|problem| problem))
+                .collect::<String>()
+        }) else {
+            return 0;
+        };
+        for (index, chunk) in answers.as_bytes().chunks(256).enumerate() {
+            command.reply(&format!(
+                "port_recipes {index} {}",
+                String::from_utf8_lossy(chunk)
+            ));
+        }
+        1
+    }
+}
+
+moddedmc_api::export_mod!(Probe);

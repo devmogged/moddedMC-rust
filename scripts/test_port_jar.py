@@ -331,6 +331,10 @@ class ImportTest(unittest.TestCase):
         self.invoke(jar, "--port", self.crate, "--check")
         converted["key"]["S"] = {"tag": "minecraft:chain"}
         self.assertEqual(port_jar.target_recipe(converted), converted)
+        source = dict(SHAPED, result={"id": "minecraft:chain", "components": {"label": "minecraft:chain"}})
+        self.assertEqual(port_jar.target_recipe(source)["result"],
+                         {"id": "minecraft:iron_chain", "components": {"label": "minecraft:chain"}})
+        self.assertEqual(port_jar.target_recipe(dict(source, type="demo:custom")), dict(source, type="demo:custom"))
 
     def test_conditioned_craft_uses_only_the_hosts_retained_recipes(self):
         jar = self.jar({RECIPE: SHAPED})
