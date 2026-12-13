@@ -54,6 +54,8 @@ cmd item replace entity tester hotbar.0 with magistuarmory:iron_flamebladedsword
 cmd difficulty normal
 cmd summon minecraft:husk 4.5 152 4.5 {NoAI:1b,PersistenceRequired:1b,Tags:["knights_control"]}
 await-cmd 8 Max Health for entity Husk is 20(?:\.0+)?$ && attribute @e[tag=knights_control,limit=1] minecraft:max_health get
+bot expect entity-within 8 minecraft:husk near 4.5 152 4.5 within 0.1 count 1
+await 10 \[bot\] expect entity ok minecraft:husk
 bot look 0 0
 bot attack husk 4.5 152 4.5
 await 5 \[bot\] did: attack husk 4\.5 152 4\.5
