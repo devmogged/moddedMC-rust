@@ -1,0 +1,49 @@
+# Stage both release jars with scripts/pack-compasses.ps1. The default carrier uses vanilla art.
+seed 42
+area -38 146 -8 8 159 14
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -38 150 -8 8 158 14 minecraft:air
+cmd fill -38 149 -8 8 149 14 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[-30.5,150,6.5],"yaw":90,"pitch":-12}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with naturescompass:naturescompass
+client hotbar_select {"slot":0}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nature's Compass"}
+client-step 8 screen_click {"label":"Sort: Name"}
+client-step 8 screen_click {"label":"Sort: Source"}
+client-step 8 screen_click {"label":"Sort: Tags"}
+client-step 8 screen_click {"label":"Sort: Dimension"}
+client-step 8 screen_click {"label":"Sort: XP cost"}
+client read_screen {"button_label":"minecraft:badlands (0.0)"}
+client assert_result {"pointer":"/button/text_fits","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client scroll {"amount":-24,"screen_offset":[0,0]}
+client-step 8 screen_click {"label":"Sort: Rainfall"}
+client read_screen {"button_label":"minecraft:frozen_peaks (-0.7)"}
+client assert_result {"pointer":"/button/text_fits","equals":true}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screenshot {"name":"temperature"}
+client scroll {"amount":-24,"screen_offset":[0,0]}
+client-step 8 screen_click {"label":"Sort: Temperature"}
+client-step 10 screen_click {"label":"minecraft:birch_forest"}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 180 wait_ticks {"ticks":180,"timeout_ms":30000}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.pos
+expect following entity data: .*\[(I;\s*)?-287,\s*-?[0-9]+,\s*6\]
+# Target due west. Turn through 180 degrees and let the compass settle on the opposite sprite.
+client assert_item_context {"slot":"hand","item":"naturescompass:naturescompass","context":"gui","expected":"naturescompass:naturescompass","different":"minecraft:compass"}
+client assert_result {"pointer":"/geometry/sprite","equals":"naturescompass:item/naturescompass_16"}
+client look_at {"yaw":-90,"pitch":-12}
+client-step 60 wait_ticks {"ticks":60}
+client assert_item_context {"slot":"hand","item":"naturescompass:naturescompass","context":"gui","expected":"naturescompass:naturescompass","different":"minecraft:compass"}
+client assert_result {"pointer":"/geometry/sprite","equals":"naturescompass:item/naturescompass_00"}
+client assert_no_render_errors
+stop

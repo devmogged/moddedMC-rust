@@ -1,0 +1,30 @@
+# Seed 42. Sort base biome values and select the coldest entry near known peaks.
+mods target\mods\compasses.mmc
+start
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester -2072.5 164 902.5
+await 15 \[bot\] teleported to Vector3 .*x: -2072\.5, y: 164\.0, z: 902\.5
+cmd item replace entity tester hotbar.0 with naturescompass:naturescompass
+bot hotbar 0
+wait 1
+bot use-item main
+await 5 \[bot\] dialog button: Sort: Name ->
+bot click-label Sort: Name
+await 5 \[bot\] dialog button: Sort: Source ->
+bot click-label Sort: Source
+await 5 \[bot\] dialog button: Sort: Tags ->
+bot click-label Sort: Tags
+await 5 \[bot\] dialog button: Sort: Dimension ->
+bot click-label Sort: Dimension
+await 5 \[bot\] dialog button: Sort: XP cost ->
+bot click-label Sort: XP cost
+await-all 5 \[bot\] dialog button: Sort: Rainfall -> && \[bot\] dialog button: minecraft:badlands \(0\.0\) -> compasses:pick/[0-9a-f]+/0$
+bot click-label Sort: Rainfall
+await-all 5 \[bot\] dialog button: Sort: Temperature -> && \[bot\] dialog button: minecraft:frozen_peaks \(-0\.7\) -> compasses:pick/[0-9a-f]+/0$ && \[bot\] dialog button: minecraft:jagged_peaks \(-0\.7\) -> compasses:pick/[0-9a-f]+/1$
+bot click-label minecraft:frozen_peaks (-0.7)
+await 5 Compass search started
+await 15 Found minecraft:frozen_peaks at
+bot quit
+stop
