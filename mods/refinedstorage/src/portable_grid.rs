@@ -2,7 +2,10 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, atomic::Ordering},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -900,21 +903,37 @@ pub(crate) fn placed(api: Runtime, context: &BlockItemPlaced<'_>) -> Option<()> 
 
 type Sites = HashMap<usize, HashSet<Pos>>;
 static SITES: LazyLock<Mutex<Sites>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_SITES: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64, events: &[ContentEvent]) {
+    if events.is_empty() && (!now.is_multiple_of(20) || !HAS_SITES.load(Ordering::Acquire)) {
+        return;
+    }
     let sites = {
         let Ok(mut all) = SITES.lock() else {
             return;
         };
-        let sites = all.entry(world.id()).or_default();
-        for event in events {
-            if event.reason != content::UNLOADED && block_id(api, event.state).is_some() {
-                sites.insert(event.position);
-            } else {
-                sites.remove(&event.position);
+        if !events.is_empty() {
+            let sites = all.entry(world.id()).or_default();
+            for event in events {
+                if event.reason != content::UNLOADED && block_id(api, event.state).is_some() {
+                    sites.insert(event.position);
+                } else {
+                    sites.remove(&event.position);
+                }
             }
+            HAS_SITES.store(
+                all.values().any(|positions| !positions.is_empty()),
+                Ordering::Release,
+            );
         }
         if !now.is_multiple_of(20) {
+            return;
+        }
+        let Some(sites) = all.get(&world.id()) else {
+            return;
+        };
+        if sites.is_empty() {
             return;
         }
         sites.iter().copied().collect::<Vec<_>>()

@@ -17,7 +17,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::{
+        LazyLock, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 const DEFAULT_CAPACITY: i64 = 1000;
@@ -27,6 +30,7 @@ static CAPACITY: OnceLock<i64> = OnceLock::new();
 static USAGE: OnceLock<Usage> = OnceLock::new();
 static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_CONTROLLERS: AtomicBool = AtomicBool::new(false);
 
 /// ControllerNetworkNode.getState(double), from the released 3.2.1 jar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -384,6 +388,9 @@ pub fn tick(
     now: u64,
     events: &[moddedmc_api::content::ContentEvent],
 ) {
+    if events.is_empty() && !HAS_CONTROLLERS.load(Ordering::Acquire) {
+        return;
+    }
     let sites = {
         let Ok(mut index) = CONTROLLERS.lock() else {
             return;
@@ -405,10 +412,17 @@ pub fn tick(
                 current.insert(event.position);
             }
         }
-        if current.is_empty() {
+        let collected: Vec<_> = current.iter().copied().collect();
+        if !events.is_empty() {
+            HAS_CONTROLLERS.store(
+                index.values().any(|positions| !positions.is_empty()),
+                Ordering::Release,
+            );
+        }
+        if collected.is_empty() {
             return;
         }
-        current.iter().copied().collect::<Vec<_>>()
+        collected
     };
     let Ok(_guard) = crate::OPERATIONS.try_lock() else {
         return;

@@ -194,6 +194,7 @@ static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
 /// Loaded automation sites; rebuilt from ordered block events each start.
 static PORTS: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_PORTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Copy)]
 struct Early {
@@ -5982,6 +5983,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
     monitor::tick(api, world, dim, now);
     portable_grid::tick(api, world, now, events);
     monitor_visual::tick(api, world, now, events);
+    if events.is_empty() && !HAS_PORTS.load(Ordering::Acquire) {
+        return;
+    }
     let sites = {
         let Ok(mut index) = PORTS.lock() else { return };
         let current = if let Some(existing) = index.get_mut(dim) {
@@ -6014,10 +6018,16 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                 current.insert(event.position, now);
             }
         }
-        if current.is_empty() {
+        let mut positions: Vec<_> = current.keys().copied().collect();
+        if !events.is_empty() {
+            HAS_PORTS.store(
+                index.values().any(|positions| !positions.is_empty()),
+                Ordering::Release,
+            );
+        }
+        if positions.is_empty() {
             return;
         }
-        let mut positions: Vec<_> = current.keys().copied().collect();
         positions.sort_by_key(|site| (site.x, site.y, site.z));
         let start = ((now as usize).wrapping_mul(64)) % positions.len();
         positions

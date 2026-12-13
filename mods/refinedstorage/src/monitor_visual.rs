@@ -2,7 +2,10 @@
 use std::{
     collections::HashMap,
     f64::consts::FRAC_PI_2,
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -40,8 +43,12 @@ struct Visual {
 
 static SITES: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Site>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_SITES: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_SITES.load(Ordering::Acquire) {
+        return;
+    }
     let (removed, due) = {
         let Ok(mut index) = SITES.lock() else { return };
         if events.is_empty() && !index.contains_key(&world.id()) {
@@ -69,6 +76,7 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64, events: &[ContentEv
         if sites.is_empty() {
             index.remove(&world.id());
         }
+        HAS_SITES.store(!index.is_empty(), Ordering::Release);
         (removed, due)
     };
     if removed.is_empty() && due.is_empty() {
