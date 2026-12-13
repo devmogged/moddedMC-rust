@@ -1308,8 +1308,8 @@ impl ActiveView {
         if self.context != context {
             return None;
         }
-        if context.selector_page().is_some() {
-            self.selector.as_ref()?.get(slot)
+        if let Some(preimages) = &self.selector {
+            preimages.get(slot)
         } else if context.page < UPGRADES && slot < context.slots {
             self.projection.get(slot)
         } else {
@@ -1322,6 +1322,7 @@ static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
 #[derive(Clone, Copy)]
 enum Destination {
     Page(u8),
+    RefreshFilter(u8),
     Child(usize),
     HoveredChild(usize, u64),
     Parent,
@@ -1433,7 +1434,7 @@ fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
 
 fn placed_destination_supported(page: u8, destination: Destination) -> bool {
     match destination {
-        Destination::Page(page) => placed_page_supported(page),
+        Destination::Page(page) | Destination::RefreshFilter(page) => placed_page_supported(page),
         Destination::Child(_) => (SELECTOR..SELECTOR + UPGRADES).contains(&page),
         Destination::HoveredChild(_, _) => page < UPGRADES,
         Destination::Parent => true,
@@ -2881,7 +2882,7 @@ fn open(
                 return Err("This page is not available for a placed backpack.");
             }
             match destination {
-                Destination::Page(page) => Ok((
+                Destination::Page(page) | Destination::RefreshFilter(page) => Ok((
                     context.bag,
                     context.link.map_or(context.tier, |link| link.carrier_tier),
                     page,
@@ -4606,6 +4607,43 @@ fn open(
             bag.items.len().div_ceil(PAGE_SIZE)
         )
     };
+    // Reopening the menu returns the held stack to the first empty inventory
+    // slot. Update a fixed-layout filter in place so it stays on the cursor.
+    if let OpenRequest::From {
+        context: previous,
+        destination: Destination::RefreshFilter(_),
+    } = request
+        && let Some((raw, _, _)) = &filter
+    {
+        let current = Context {
+            menu: previous.menu,
+            ..ctx
+        };
+        if current != previous {
+            return false;
+        }
+        drop(store_lock);
+        return host.menus.mutate_wide(
+            world,
+            kind,
+            previous.menu,
+            &access,
+            &stacks,
+            &[0; SLOTS],
+            || {
+                let Ok(mut views) = ACTIVE.lock() else {
+                    return false;
+                };
+                let Some(view) = views.get_mut(&root_id).filter(|v| v.context == previous) else {
+                    return false;
+                };
+                view.selector = Some(vec![Some(raw.to_vec())]);
+                view.projection.clone_from(&stacks);
+                view.bag = Some(bag.clone());
+                true
+            },
+        );
+    }
     if let Ok(mut active) = ACTIVE.lock() {
         active.insert(
             root_id,
@@ -4620,7 +4658,7 @@ fn open(
                     .or_else(|| smith_preview.map(|preview| vec![preview])),
                 anvil_preview,
                 projection: stacks.clone(),
-                // Keep preimages only for displayed child markers.
+                // The visible controls stand in for saved upgrades or nested bags.
                 selector: if let Some((raw, _, _)) = &filter {
                     Some(vec![Some(raw.to_vec())])
                 } else if let Some(slot) = xp_slot.or(pump_slot) {
@@ -5827,12 +5865,19 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     };
     *raw = Some(replacement);
     if write(event.world, &store) {
+        // Advanced refill adds or removes a target button with each template.
+        let destination =
+            if (GHOST..FILTER_MODE).contains(&event.tag) && !(kind == Kind::Refill && advanced) {
+                Destination::RefreshFilter(ctx.page)
+            } else {
+                Destination::Page(ctx.page)
+            };
         queue(
             event.world,
             ctx.owner,
             OpenRequest::From {
                 context: ctx,
-                destination: Destination::Page(ctx.page),
+                destination,
             },
         );
     }
