@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from port_jar import write_files
-from port_native import crate, evidence, extract, module, scenario
+from port_native import crate, evidence, extract, outputs, scenario
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -37,7 +37,7 @@ incremental = true
     shutil.copyfile(ROOT / "Cargo.lock", directory / "Cargo.lock")
 
 
-def generate(entries, directory):
+def generate(entries, directory, blocks=False):
     packages, all_items, reports = [], {}, []
     seen = set()
     for entry in entries:
@@ -48,25 +48,26 @@ def generate(entries, directory):
         path = Path(entry["jar"]).resolve()
         if os.pathsep in str(path):
             raise ValueError("asset JAR paths cannot contain a search-path separator")
-        release, items, skipped = extract(path, [])
+        release, items, skipped = extract(path, [], blocks)
         if conflict := all_items.keys() & items.keys():
             raise ValueError(f"multiple releases declare {min(conflict)}")
-        report = dict(entry, **evidence(release, items, skipped))
+        report = dict(entry, **evidence(release, items, skipped, blocks))
         if "against" in entry:
-            previous, old, _ = extract(entry["against"], [])
+            previous, old, _ = extract(entry["against"], [], blocks)
             # Synthetic supplier names often shift when unrelated declarations change.
             report["against_sha256"] = previous.sha256
             report["added"] = sorted(items.keys() - old.keys())
             report["removed_or_unsupported"] = sorted(old.keys() - items.keys())
             report["changed"] = sorted(key for key in items.keys() & old.keys()
-                                       if any(items[key][k] != old[key][k] for k in ("model", "label", "components")))
+                                       if any(items[key][k] != old[key].get(k)
+                                              for k in items[key].keys() - {"factory", "modifiers"}))
             report["changed_classes"] = [e["path"] for e in release.changes(previous) if e["kind"] == "class"]
         reports.append(report)
         if not items:
             continue
         port = directory / "crates" / name
-        files = crate(port, f"Isolated release trial {release.sha256}")
-        files[port / "src/release_items.rs"] = module(items)
+        files = crate(port, f"Isolated release trial {release.sha256}", blocks)
+        files.update(outputs(port, release, items, blocks))
         write_files(files)
         packages.append(name)
         all_items.update(items)
@@ -100,12 +101,13 @@ def trial(entries, args):
     parent.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="native-", dir=parent))
     workspace(directory)
-    packages, items, reports = generate(entries, directory)
+    kind = "blocks" if args.blocks else "items"
+    packages, items, reports = generate(entries, directory, args.blocks)
     (directory / "declarations.json").write_text(json.dumps(reports, sort_keys=True, indent=2), encoding="utf-8")
     if not packages:
-        raise ValueError(f"no supported item registrations, see {directory}")
-    recipe = directory / "items.txt"
-    recipe.write_bytes(scenario(packages, items, args.eat))
+        raise ValueError(f"no supported {kind}, see {directory}")
+    recipe = directory / f"{kind}.txt"
+    recipe.write_bytes(scenario(packages, items, args.eat, args.blocks))
     generated = time.monotonic()
     env = os.environ.copy()
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
@@ -127,19 +129,27 @@ def trial(entries, args):
     end = time.monotonic()
     result = {
         "status": "pass", "output": str(directory), "releases": len(entries), "packages": len(packages),
-        "without_supported_items": [r["port"] for r in reports if not r["items"]],
-        "items": len(items), "foods_eaten": sum("minecraft:food" in r["components"] for r in items.values()) if args.eat else 0,
+        f"without_supported_{kind}": [r["port"] for r in reports if not r[kind]],
+        kind: len(items),
         "skipped_declarations": sum(len(r["skipped"]) for r in reports),
         "seconds": {"extract": round(generated - start, 2), "build": round(built - generated, 2),
                     "verify": round(end - built, 2), "total": round(end - start, 2)},
     }
+    if args.blocks:
+        from port_blocks import STATE_COUNTS
+        result["registered_states"] = sum(STATE_COUNTS[block["kind"]] for block in items.values())
+        checks = f"{len(items)} block placement, drop and reload cases"
+    else:
+        result["foods_eaten"] = sum("minecraft:food" in r["components"] for r in items.values()) if args.eat else 0
+        checks = f"{len(items)} inventory checks, {result['foods_eaten']} foods eaten"
     (directory / "summary.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     if args.json:
         print(json.dumps(result))
     else:
-        print(f"PASS {len(packages)} native packages from {len(entries)} releases, {len(items)} inventory checks, "
-              f"{result['foods_eaten']} foods eaten in {result['seconds']['total']} s.")
-        print(f"{len(result['without_supported_items'])} releases produced no item package. "
+        print(f"PASS {len(packages)} native packages from {len(entries)} releases, {checks} in {result['seconds']['total']} s.")
+        missing = len(result[f"without_supported_{kind}"])
+        package_kind = "block" if args.blocks else "item"
+        print(f"{missing} releases produced no {package_kind} package. "
               f"Skipped {result['skipped_declarations']} other recognized declarations. Custom behavior still needs review.")
         print(f"Evidence in {directory}")
     return 0

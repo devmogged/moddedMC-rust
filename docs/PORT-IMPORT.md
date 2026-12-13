@@ -55,6 +55,23 @@ The reader stops before conditional or repeated registration code and skips unfa
 
 Use repeated `--select "demo:fruit_*"` patterns for reviewed item IDs. Mixed selections require explicit `--partial`. On an existing port, add `fastnbt`, declare `mod release_items;` and call `release_items::start()` and `release_items::register(registry)` from the corresponding hooks. Keep handwritten IDs out of the selection. `--init` does this wiring for a new crate. Maintain custom behavior outside `src/release_items.rs`. An update needs the previous JAR and the same selection. Edited modules and lost IDs stop the write. Check the release pin and asset rights separately. Client appearance, drop behavior, timings and custom handlers need their own checks.
 
+## Generate building blocks
+
+Use a checkout with `engine/pumpkin` populated. Block defaults and sounds come from its vanilla block data. The reader follows a Forge or NeoForge deferred registration and requires a plain block item bound to that same block. It reads ordinary cube, rotated pillar, slab, stair and wall constructors with `ofFullCopy` and supported property changes. A model shared by several axes does not remove their placement behavior.
+
+```sh
+python scripts/port_native.py cache/demo.jar --blocks --json
+python scripts/port_batch.py cache/releases.json --trial --blocks --port-number 25586
+python scripts/port_native.py cache/demo.jar --blocks --select "demo:slate*" --port mods/demo --init --description "Demo 1.2.3" --write --scenario cache/demo-blocks.txt
+python scripts/port_native.py cache/demo.jar --blocks --select "demo:slate*" --port mods/demo --check
+```
+
+The trial builds disposable packages. It checks each registered state count and places each block in Survival. It tests all three pillar axes and merges slabs. It also checks item consumption, evaluates the live loot table with a netherite pickaxe and verifies the placed states after restart. Run generated scenarios only in a disposable world. These checks do not exercise every state combination, break time, wrong tools or client rendering.
+
+Review the selected IDs and their release code before writing. Output includes `src/release_blocks.rs`, supported self-drop loot tables and direct entries from mining and tool-tier tags. Import additional tags and recipes separately. Keep the original assets available to the host. A write refuses conflicting files, including mining tags shared with existing blocks. Use `--against` with the previous JAR and the same selection to update clean outputs. A changed template, a removed resource or a local edit needs review.
+
+For existing crates, call `release_blocks::start()?` at startup and `release_blocks::register(registry, release_blocks::place)?` during registration. The SDK shares one placement callback per mod. If a port already has one, pass that callback and dispatch the generated pillars to `release_blocks::place` from it. Keep special mechanics outside the generated module.
+
 ## Check a stonecutter
 
 `--stonecut` generates Survival checks from the selected release recipes. The importer translates legacy string results and moves a top-level count into the result stack. The `converted` list records each translation. Conflicting counts, ambiguous output IDs and component-bearing results require review. A mixed selection needs `--partial`. Inspect `skipped` as well as `cuts` in the JSON report.

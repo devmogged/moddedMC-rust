@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a native item module and Survival checks from static Java declarations."""
+"""Generate a native item or block module and Survival checks from static Java declarations."""
 
 import argparse
 import fnmatch
@@ -12,8 +12,9 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+import port_blocks
 from port_items import Registrations, analyze
-from port_jar import Release, safe_path, scaffold, write_files
+from port_jar import Release, local_data, safe_path, scaffold, write_files
 
 
 def number(value):
@@ -94,11 +95,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
 ''').encode()
 
 
-def crate(port, description):
+def crate(port, description, blocks=False):
     files = scaffold(port)
     manifest = port / "Cargo.toml"
     text = files[manifest].decode().replace("publish = false", f"description = {literal(description)}\npublish = false")
-    files[manifest] = (text + 'fastnbt = "2.6.3"\n').encode()
+    files[manifest] = (text if blocks else text + 'fastnbt = "2.6.3"\n').encode()
     files[port / "src/lib.rs"] = b"""use moddedmc_api::{InterfaceUnavailable, Mod, RegistrationError, Registry};
 
 mod release_items;
@@ -117,19 +118,23 @@ impl Mod for Port {
 
 moddedmc_api::export_mod!(Port);
 """
+    if blocks:
+        lib = port / "src/lib.rs"
+        files[lib] = files[lib].replace(b"release_items", b"release_blocks").replace(
+            b"register(registry)", b"register(registry, release_blocks::place)")
     return files
 
 
-def extract(path, selection):
-    reg = Registrations()
+def extract(path, selection, blocks=False):
+    reg = port_blocks.BlockRegistrations() if blocks else Registrations()
     release = Release(path, reg)
-    supported, skipped = analyze(reg, reg.methods())
+    supported, skipped = port_blocks.analyze(reg, reg.methods(), release) if blocks else analyze(reg, reg.methods())
     all_ids = supported.keys() | skipped.keys()
     chosen = set()
     for pattern in selection:
         matches = fnmatch.filter(all_ids, pattern)
         if not matches:
-            raise ValueError(f"no declared items matched {pattern!r}")
+            raise ValueError(f"no declarations matched {pattern!r}")
         chosen.update(matches)
     if selection:
         supported = {key: value for key, value in supported.items() if key in chosen}
@@ -137,15 +142,16 @@ def extract(path, selection):
     return release, supported, skipped
 
 
-def evidence(release, items, skipped):
+def evidence(release, items, skipped, blocks=False):
     # Models include alternates and block items, so they are leads for review, not an item count.
     unmatched = []
+    directory = "blockstates" if blocks else "models/item"
     for kind, path in release.hashes:
-        if kind == "assets" and (match := re.fullmatch(r"assets/([^/]+)/models/item/(.+)\.json", path)):
+        if kind == "assets" and (match := re.fullmatch(rf"assets/([^/]+)/{directory}/(.+)\.json", path)):
             key = f"{match[1]}:{match[2]}"
             if key not in items and key not in skipped:
                 unmatched.append(key)
-    return {"sha256": release.sha256, "items": items, "skipped": skipped,
+    return {"sha256": release.sha256, "blocks" if blocks else "items": items, "skipped": skipped,
             "classes": sum(kind == "class" for kind, _ in release.hashes),
             "other_models": sorted(unmatched),
             "mixins": sorted(path for kind, path in release.hashes if kind == "mixin"),
@@ -179,7 +185,7 @@ def eating_steps(items):
         ]
 
 
-def scenario(packages, items, eat=False):
+def scenario(packages, items, eat=False, blocks=False):
     if not packages or not all(re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", name) for name in packages):
         raise ValueError("invalid package name")
     lines = [
@@ -192,6 +198,8 @@ def scenario(packages, items, eat=False):
         "cmd fill 3 152 1 5 154 4 minecraft:air",
         "cmd gamemode survival tester", "cmd clear tester",
     ]
+    if blocks:
+        return port_blocks.scenario(lines, items)
     for key, spec in sorted(items.items()):
         if not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", key):
             raise ValueError("invalid scenario item ID")
@@ -206,14 +214,50 @@ def scenario(packages, items, eat=False):
     return ("\n".join(lines) + "\n").encode()
 
 
+def outputs(port, release, items, blocks):
+    if not blocks:
+        return {port / "src/release_items.rs": module(items)}
+    files = {port / "src/release_blocks.rs": port_blocks.module(items)}
+    paths = local_data(port)
+    for name, raw in port_blocks.resources(release, items).items():
+        files[paths.get(name, port / "resources/data" / name)] = raw
+    return files
+
+
+def pending(args, release, items):
+    previous = {}
+    changed = {}
+    files = outputs(args.port, release, items, args.blocks)
+    if args.against:
+        before, old, _ = extract(args.against, args.select, args.blocks)
+        if retired := old.keys() - items.keys():
+            raise ValueError(f"refusing to remove {len(retired)} declarations, including {min(retired)}")
+        if old:
+            previous = outputs(args.port, before, old, args.blocks)
+        if removed := previous.keys() - files.keys():
+            raise ValueError(f"refusing to retire {min(removed)}")
+    for path, updated in files.items():
+        current = safe_path(path).read_bytes().replace(b"\r\n", b"\n") if path.exists() else None
+        if updated.replace(b"\r\n", b"\n") == current:
+            continue
+        if args.write and path in previous and current is None:
+            raise ValueError(f"{path}: previous file is missing locally")
+        if args.write and current is not None:
+            if path not in previous or current != previous[path].replace(b"\r\n", b"\n"):
+                raise ValueError(f"{path}: edited or lacks a matching --against release")
+        changed[path] = updated
+    return changed
+
+
 def run(args):
-    release, items, skipped = extract(args.jar, args.select)
-    report = evidence(release, items, skipped)
+    release, items, skipped = extract(args.jar, args.select, args.blocks)
+    report = evidence(release, items, skipped, args.blocks)
+    kind = "blocks" if args.blocks else "items"
     if args.json:
         print(json.dumps(report, sort_keys=True, indent=2))
     else:
-        print(f"{len(items)} supported items, {len(skipped)} other recognized declarations. "
-              f"{report['classes']} classes and {len(report['other_models'])} other item models in release.")
+        print(f"{len(items)} supported {kind}, {len(skipped)} other recognized declarations. "
+              f"{report['classes']} classes and {len(report['other_models'])} other models in release.")
         for reason, count in Counter(skipped.values()).most_common(6):
             print(f"{count:5} {reason}")
         print("Registration evidence only. Review events, mixins, custom factories and missing IDs separately.")
@@ -221,28 +265,17 @@ def run(args):
         return 0
     if skipped and not args.partial:
         raise ValueError("unsupported declarations in selection, narrow --select or use --partial")
-    output = args.port / "src/release_items.rs"
-    updated = module(items)
-    current = safe_path(output).read_bytes().replace(b"\r\n", b"\n") if output.exists() else None
+    files = pending(args, release, items) if args.write or args.check else {}
     if args.check:
-        return int(updated != current)
-    files = {}
+        return int(bool(files))
     if args.init:
-        files.update(crate(args.port, args.description))
+        files.update(crate(args.port, args.description, args.blocks))
     elif not (args.port / "Cargo.toml").is_file():
         raise ValueError("expected a Rust port with Cargo.toml or --init")
-    if args.write and updated != current:
-        if current is not None:
-            old = extract(args.against, args.select)[1] if args.against else {}
-            if not old or current != module(old):
-                raise ValueError("existing module is edited or lacks a matching --against release")
-            if retired := old.keys() - items.keys():
-                raise ValueError(f"refusing to remove {len(retired)} retired or unsupported items, including {min(retired)}")
-        files[output] = updated
     if args.scenario:
         if args.scenario.suffix != ".txt" or args.scenario.exists():
             raise ValueError("scenario must be a new .txt file")
-        files[args.scenario] = scenario([args.port.name], items, args.eat)
+        files[args.scenario] = scenario([args.port.name], items, args.eat, args.blocks)
     write_files(files)
     return 0
 
@@ -252,15 +285,16 @@ def main(argv=None):
     parser.add_argument("jar", type=Path)
     parser.add_argument("--port", type=Path)
     parser.add_argument("--against", type=Path, help="previous release to prove a clean generated module")
-    parser.add_argument("--select", action="append", default=[], help="namespaced item glob (repeatable)")
-    parser.add_argument("--partial", action="store_true", help="generate only recognized ordinary items")
+    parser.add_argument("--blocks", action="store_true", help="generate blocks with matching items and drops")
+    parser.add_argument("--select", action="append", default=[], help="namespaced ID glob (repeatable)")
+    parser.add_argument("--partial", action="store_true", help="generate only supported declarations")
     parser.add_argument("--json", action="store_true", help="include supplier identities and skipped declarations")
-    parser.add_argument("--scenario", type=Path, help="write an inventory scenario to a new text file")
+    parser.add_argument("--scenario", type=Path, help="write a Survival scenario to a new text file")
     parser.add_argument("--eat", action="store_true", help="also consume the generated foods and check hunger")
     parser.add_argument("--init", action="store_true", help="create a new port with this module wired in")
     parser.add_argument("--description", help="crate description including the release version")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--write", action="store_true", help="generate src/release_items.rs")
+    mode.add_argument("--write", action="store_true", help="write the generated module and any block resources")
     mode.add_argument("--check", action="store_true", help="compare with the existing generated module")
     args = parser.parse_args(argv)
     if (args.write or args.scenario or args.check) and not args.port:
@@ -271,8 +305,8 @@ def main(argv=None):
         parser.error("--against requires --write, use a batch trial for a read-only update report")
     if args.check and args.scenario:
         parser.error("--check is read-only")
-    if args.eat and not args.scenario:
-        parser.error("--eat requires --scenario")
+    if args.eat and (not args.scenario or args.blocks):
+        parser.error("--eat requires an item scenario")
     try:
         return run(args)
     except (ValueError, OSError, zipfile.BadZipFile, RuntimeError, subprocess.SubprocessError) as error:

@@ -88,15 +88,18 @@ def main(argv=None):
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
     parser.add_argument("--json", action="store_true", help="include exact candidate paths and release digests")
     parser.add_argument("--limit", type=int, default=20, help="maximum number of summary rows")
-    parser.add_argument("--trial", action="store_true", help="build and exercise isolated generated item ports")
+    parser.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
+    parser.add_argument("--blocks", action="store_true", help="trial generated blocks with placement, loot and restart")
     parser.add_argument("--eat", action="store_true", help="also verify nutrition and saturation in Survival")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
     parser.add_argument("--port-number", type=int, default=25565, help="trial server port")
     args = parser.parse_args(argv)
     if args.limit < 1:
         parser.error("--limit must be positive")
-    if (args.eat or args.bin_dir) and not args.trial:
-        parser.error("--eat and --bin-dir require --trial")
+    if (args.blocks or args.eat or args.bin_dir) and not args.trial:
+        parser.error("--blocks, --eat and --bin-dir require --trial")
+    if args.blocks and args.eat:
+        parser.error("--eat requires an item trial")
     if args.trial and args.recipe_type:
         parser.error("--recipe-type is for data scans")
     try:
