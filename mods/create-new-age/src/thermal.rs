@@ -1162,6 +1162,7 @@ fn rod_tick(content: Content, world: World<'_>, mut me: Saved, loaded: &mut Load
 }
 type FuelDrops = HashMap<usize, Vec<(Pos, Vec<u8>)>>;
 static FUEL_DROPS: LazyLock<Mutex<FuelDrops>> = LazyLock::new(Mutex::default);
+static HAS_FUEL_DROPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 // The host has already written the new block state, but the old block entity
 // remains readable during the replacement callback. Defer spawning to tick.
@@ -1189,14 +1190,23 @@ pub fn replaced(content: Content, world: World<'_>, event: &ContentEvent) {
             .entry(world.id())
             .or_default()
             .push((event.position, bytes));
+        HAS_FUEL_DROPS.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
 fn drop_fuel(world: World<'_>) {
-    let drops = FUEL_DROPS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&world.id());
+    if !HAS_FUEL_DROPS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
+    let drops = {
+        let mut all = FUEL_DROPS.lock().unwrap_or_else(PoisonError::into_inner);
+        let removed = all.remove(&world.id());
+        HAS_FUEL_DROPS.store(
+            all.values().any(|entries| !entries.is_empty()),
+            std::sync::atomic::Ordering::Release,
+        );
+        removed
+    };
     let (Some(stacks), Some(drops)) = (STACKS.get(), drops) else {
         return;
     };
@@ -1225,12 +1235,17 @@ struct Loaded {
 }
 type WorldHeat = BTreeMap<(i32, i32, i32), Loaded>;
 static WORLDS: LazyLock<Mutex<HashMap<usize, WorldHeat>>> = LazyLock::new(Mutex::default);
+static HAS_WORLDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 // FallingBlock schedules a two-tick check on placement and neighbor updates.
 // Schedule once per position, not every tick for every supported corium block.
 type FallChecks = HashMap<usize, BTreeMap<(i32, i32, i32), u64>>;
 static FALL_CHECKS: LazyLock<Mutex<FallChecks>> = LazyLock::new(Mutex::default);
+static HAS_FALL_CHECKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn tick_falling(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_FALL_CHECKS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Some(corium) = content.state(CORIUM) else {
         return;
     };
@@ -1260,6 +1275,10 @@ fn tick_falling(content: Content, world: World<'_>, time: u64, events: &[Content
                 true
             }
         });
+        HAS_FALL_CHECKS.store(
+            checks.values().any(|entries| !entries.is_empty()),
+            std::sync::atomic::Ordering::Release,
+        );
         due
     };
     for pos in due {
@@ -1422,6 +1441,9 @@ fn process(
 pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
     tick_falling(content, world, time, events);
     drop_fuel(world);
+    if events.is_empty() && !HAS_WORLDS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Some(&kinetics) = KINETICS.get() else {
         return;
     };
@@ -1584,4 +1606,8 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         process(content, world, me, entry, time, kinetics);
         true
     });
+    HAS_WORLDS.store(
+        worlds.values().any(|entries| !entries.is_empty()),
+        std::sync::atomic::Ordering::Release,
+    );
 }
