@@ -191,6 +191,8 @@ static NEXT_SESSION: AtomicU64 = AtomicU64::new(0x5253_0000_0000_0001);
 static OPERATIONS: Mutex<()> = Mutex::new(());
 static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+pub(crate) static HAS_MONITOR_SESSIONS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 /// Loaded automation sites; rebuilt from ordered block events each start.
 static PORTS: LazyLock<Mutex<HashMap<String, HashMap<Pos, u64>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -2608,6 +2610,9 @@ fn show_view(
     sessions.retain(|_, existing| {
         existing.owner != session.owner && now.saturating_sub(existing.created) <= SESSION_TTL
     });
+    if session.role == Role::Monitor {
+        HAS_MONITOR_SESSIONS.store(true, Ordering::Release);
+    }
     sessions.insert(id, session);
     drop(sessions);
     let opened = if is_matrix || is_monitor || is_manager {
@@ -2651,6 +2656,10 @@ fn show_view(
     if !opened {
         if let Ok(mut sessions) = SESSIONS.lock() {
             sessions.remove(&id);
+            HAS_MONITOR_SESSIONS.store(
+                sessions.values().any(|s| s.role == Role::Monitor),
+                Ordering::Release,
+            );
         }
         return false;
     }
@@ -3365,6 +3374,10 @@ fn show_inactive_wireless(
     }
     if let Ok(mut sessions) = SESSIONS.lock() {
         sessions.retain(|_, session| session.owner != player.name());
+        HAS_MONITOR_SESSIONS.store(
+            sessions.values().any(|s| s.role == Role::Monitor),
+            Ordering::Release,
+        );
     }
     true
 }

@@ -11,7 +11,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
 };
 
 type Compound = HashMap<String, Value>;
@@ -52,6 +55,8 @@ struct Sites {
 
 static SITES: LazyLock<Mutex<HashMap<String, Sites>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_LEASES: AtomicBool = AtomicBool::new(false);
+static INITIALIZED_WORLDS: AtomicU64 = AtomicU64::new(0);
 
 fn decode_index(data: Option<&[u8]>) -> Option<Compound> {
     match data {
@@ -183,6 +188,11 @@ fn reconcile(api: Runtime, world: World<'_>, dimension: &str, sites: &mut Sites,
     }
 }
 
+fn world_bit(world: World<'_>) -> Option<u64> {
+    let id = world.id();
+    (id < 64).then_some(1u64 << id)
+}
+
 fn with_sites(api: Runtime, world: World<'_>, visit: impl FnOnce(&str, &mut Sites)) {
     let Some(dimension) = world.dimension_id() else {
         return;
@@ -194,10 +204,17 @@ fn with_sites(api: Runtime, world: World<'_>, visit: impl FnOnce(&str, &mut Site
         let Some(initial) = api.chunkload.initial(world, dimension) else {
             return;
         };
+        if let Some(bit) = world_bit(world) {
+            INITIALIZED_WORLDS.fetch_or(bit, Ordering::Release);
+        }
         all.entry(dimension.to_owned()).or_insert(initial)
     };
     visit(dimension, sites);
     api.chunkload.persist(world, dimension, sites);
+    HAS_LEASES.store(
+        all.values().any(|s| !s.leases.is_empty()),
+        Ordering::Release,
+    );
 }
 
 /// Install/remove paths reconcile immediately, before a player can leave the area.
@@ -208,6 +225,12 @@ pub fn refresh(api: Runtime, world: World<'_>, pos: Pos) {
 }
 
 pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
+    if events.is_empty()
+        && world_bit(world).is_some_and(|bit| INITIALIZED_WORLDS.load(Ordering::Acquire) & bit != 0)
+        && (!tick.is_multiple_of(20) || !HAS_LEASES.load(Ordering::Acquire))
+    {
+        return;
+    }
     with_sites(api, world, |dimension, sites| {
         if events.is_empty() && (!tick.is_multiple_of(20) || sites.leases.is_empty()) {
             return;

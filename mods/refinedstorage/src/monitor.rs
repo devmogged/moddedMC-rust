@@ -2,8 +2,8 @@
 //! tasks with their progress, the current task's items, Cancel and Cancel all.
 
 use super::{
-    MENU_SLOTS, OPERATIONS, Role, Runtime, SESSION_TTL, SESSIONS, Stack, autocrafters,
-    autocrafting, current_block, decorated, graph, indicator, task,
+    HAS_MONITOR_SESSIONS, MENU_SLOTS, OPERATIONS, Role, Runtime, SESSION_TTL, SESSIONS, Stack,
+    autocrafters, autocrafting, current_block, decorated, graph, indicator, task,
 };
 use moddedmc_api::{
     Player, Pos,
@@ -336,7 +336,7 @@ fn render(
 
 /// Refresh every half-second, including while no Autocrafter is ticking.
 pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
-    if !now.is_multiple_of(10) {
+    if !now.is_multiple_of(10) || !HAS_MONITOR_SESSIONS.load(std::sync::atomic::Ordering::Acquire) {
         return;
     }
     let Ok(_guard) = OPERATIONS.try_lock() else {
@@ -346,15 +346,20 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
         let Ok(sessions) = SESSIONS.lock() else {
             return;
         };
-        sessions
-            .iter()
-            .filter(|(_, session)| {
-                session.role == Role::Monitor
-                    && session.dimension == dimension
-                    && now.saturating_sub(session.created) <= SESSION_TTL
-            })
-            .map(|(id, session)| (*id, session.clone()))
-            .collect::<Vec<_>>()
+        let mut any_live_monitor = false;
+        let mut views = Vec::new();
+        for (id, session) in sessions.iter() {
+            if session.role == Role::Monitor && now.saturating_sub(session.created) <= SESSION_TTL {
+                any_live_monitor = true;
+                if session.dimension == dimension {
+                    views.push((*id, session.clone()));
+                }
+            }
+        }
+        if !any_live_monitor {
+            HAS_MONITOR_SESSIONS.store(false, std::sync::atomic::Ordering::Release);
+        }
+        views
     };
     for (id, session) in views {
         if !super::security_manager::allowed_uuid(

@@ -1231,6 +1231,12 @@ fn tick(world: World<'_>, time: u64, _: &[content::ContentEvent]) {
     let Some(host) = HOST.get() else {
         return;
     };
+    if !time.is_multiple_of(hud::HUD_INTERVAL)
+        && !has_teleports()
+        && !HAS_RUNTIME_WORK.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
     let Some(dimension) = world.dimension_id() else {
         return;
     };
