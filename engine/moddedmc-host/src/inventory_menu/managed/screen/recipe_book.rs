@@ -4,9 +4,7 @@ use super::{
     lock,
 };
 use crate::inventory_menu::recipe_book::{Layout, Recipe};
-
-mod recipe_placement;
-use recipe_placement::{Placement, current_batch, plan};
+use pumpkin_inventory::crafting::recipe_placement::{Batch, Placement, plan};
 
 impl ManagedScreen {
     fn recipe_grid_valid(state: &State, layout: &Layout) -> bool {
@@ -48,13 +46,14 @@ impl ManagedScreen {
         recipe: &Recipe,
         inputs: &[ItemStack],
         player: &[ItemStack],
-        batch: u8,
+        amount: Batch,
     ) -> Option<Placement> {
         plan(
             inputs,
             player,
             &recipe.ingredients,
-            batch,
+            recipe.shaped,
+            amount,
             &|index, stack, batch| {
                 let slot = &self.inner.behaviour.slots[layout.inputs[index]];
                 slot.can_insert(stack) && slot.get_max_item_count_for_stack(stack) >= batch
@@ -84,7 +83,7 @@ impl ManagedScreen {
             .map(|&i| state.stacks[i].clone())
             .collect::<Vec<_>>();
         let before = PlayerSnapshot::capture(&self.player_inventory);
-        self.recipe_plan(layout, recipe, &inputs, before.main(), 1)
+        self.recipe_plan(layout, recipe, &inputs, before.main(), Batch::Single)
             .is_some()
     }
 
@@ -115,21 +114,13 @@ impl ManagedScreen {
             .map(|&i| state.stacks[i].clone())
             .collect::<Vec<_>>();
         let before = PlayerSnapshot::capture(&self.player_inventory);
-        let batch = current_batch(&inputs, &recipe.ingredients, recipe.shaped);
-        let proposed = if all {
-            (1..=99)
-                .rev()
-                .find_map(|count| self.recipe_plan(layout, recipe, &inputs, before.main(), count))
+        let amount = if all {
+            Batch::Maximum
         } else {
-            self.recipe_plan(
-                layout,
-                recipe,
-                &inputs,
-                before.main(),
-                batch.unwrap_or(0).saturating_add(1),
-            )
+            Batch::Increment
         };
-        let Some(proposed) = proposed else {
+        let Some(proposed) = self.recipe_plan(layout, recipe, &inputs, before.main(), amount)
+        else {
             return false;
         };
         let mut next = state.stacks.clone();

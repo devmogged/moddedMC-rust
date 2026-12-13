@@ -190,6 +190,12 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `log_tail` | optional `lines` (default 100, max 1000) | lines (array of strings, secrets redacted) |
 | `shutdown` | none | exiting=true |
 
+With JEI installed, `read_screen {"jei_recipe":"namespace:path"}` reads a visible recipe's category and
+input and output stacks, including each projected model and count. Use R on a hovered slot to open
+the viewer, then `screen_click {"jei_transfer":"namespace:path"}` to click that recipe's transfer button.
+The returned `handled` flag means the screen changed. Check the target inventory separately, as in
+[the server recipe fixture](../tests/client/jei-server-recipes.txt). Both options require the optional JEI mod.
+
 `teleport` is a harness-side composite step: send the server console's
 teleport command for the run's offline player, then issue `wait_position`.
 Do not grant operator permissions to the client or mutate its local position
