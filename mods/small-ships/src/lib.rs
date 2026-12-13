@@ -112,6 +112,7 @@ struct Live {
 }
 static LIVE: LazyLock<Mutex<HashMap<i32, Live>>> = LazyLock::new(Mutex::default);
 static SHOTS: LazyLock<Mutex<HashMap<i32, Shot>>> = LazyLock::new(Mutex::default);
+static HAS_SHOTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static SHIP_ACTION_LOCK: Mutex<()> = Mutex::new(());
 const CANNON_DATA: &str = "smallships:cannons";
 const SEAT_DATA: &str = "smallships:seats";
@@ -2092,6 +2093,7 @@ fn launch_round(
                 entered_water: false,
             },
         );
+        HAS_SHOTS.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     true
 }
@@ -2118,14 +2120,20 @@ fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
     }
     // Actor ticks acquire the ship lock before publishing new shots. Do not
     // hold the shot map lock while damage acquires the ship lock.
+    if !HAS_SHOTS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let shots: Vec<_> = {
         let mut guard = SHOTS.lock().unwrap();
         if guard.is_empty() {
+            HAS_SHOTS.store(false, std::sync::atomic::Ordering::Relaxed);
             return;
         }
-        guard
+        let drained = guard
             .extract_if(|_, shot| shot.dimension == dimension)
-            .collect()
+            .collect();
+        HAS_SHOTS.store(!guard.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        drained
     };
     for (id, mut shot) in shots {
         let keep = api
@@ -2283,6 +2291,7 @@ fn tick_shots(world: World<'_>, time: u64, events: &[ContentEvent]) {
             .unwrap_or(false);
         if keep {
             SHOTS.lock().unwrap().insert(id, shot);
+            HAS_SHOTS.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     }
 }
