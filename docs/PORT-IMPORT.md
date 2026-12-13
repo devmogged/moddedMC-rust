@@ -7,6 +7,7 @@ python scripts/port_jar.py cache/new.jar --port mods/demo
 python scripts/port_jar.py cache/new.jar --against cache/old.jar --port mods/demo --json
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --check
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --craft cache/demo.txt
+python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --stonecut cache/cuts.txt --partial --json
 ```
 
 - `--json` lists every changed entry, including classes, mixin configs and nested JARs. Compare source hashes and review those changes before updating a pin. Changes to a dependency, a base game or a loader can affect unchanged code. A data match says nothing about Java behavior.
@@ -14,6 +15,14 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 - Add `--write` to a reviewed selection to import recipes, tags or loot tables. Add `--init` for a new Rust crate that loads just the data. Record the release in its Cargo description and declare dependencies as usual. To accept a custom recipe serializer that the port already handles, pass e.g. `--recipe-type create:milling`. Review every ingredient, output, loader condition and special loot function against the runtime.
 - For an update, `--against` supplies the original base. The importer updates only clean copies. A local edit, omission, retired file or unsupported selection blocks the batch before writing. It never deletes a port file. Resolve these separately or narrow the selection. Use `--check` to require matches against the 26.3 target. The `converted` list identifies legacy crafting ingredients translated from `minecraft:chain` to `minecraft:iron_chain`.
 - `--craft` writes a new [scenario](../scripts/scenario.ps1) for vanilla shaped and shapeless recipes. Run it on a fresh server with your built packages. Add `--mod create` for a dependency. It supplies inputs, clicks a real table in Survival and verifies the server's item ID, destination and count. It tries one example per tag, using the port and engine data. Override a choice with `--ingredient minecraft:planks=minecraft:oak_planks`. Explicit `--partial` allows a mixed selection and lists skipped recipes in `--json`. For a port such as Quark that filters its own resources at boot, pass `--filtered-pack` with the matching `mods/.cache/*-filtered-v1-*` directory. This tests the recipes retained by that configuration. It cannot prove whether a module should be enabled. Cover remaining variants, disabled recipes, machines, remainders and components separately.
+
+## Check a stonecutter
+
+`--stonecut` generates Survival checks from the selected release recipes. The importer translates legacy string results and moves a top-level count into the result stack. The `converted` list records each translation. Conflicting counts, ambiguous output IDs and component-bearing results require review. A mixed selection needs `--partial`. Inspect `skipped` as well as `cuts` in the JSON report.
+
+The bot reads the choices sent to Java, selects a result by model and count, and takes it from slot 1. Up to 27 choices share an input stack. Each result goes to a separate inventory slot. The scenario checks that the cutter used all inputs and that the server stored the exact item IDs and counts in those slots. A matching output proves the transformation is available. Two recipes with identical inputs and outputs are indistinguishable in the menu.
+
+Use `--ingredient` for a tag example. When an old concrete input has changed names in the port, pass a reviewed `--item-alias quark:polished_tuff=minecraft:polished_tuff`. This changes only the scenario input and records `original_input` beside `input`. Outputs and port files are untouched. An unused alias fails generation. Use a fresh `--filtered-pack` after repacking a mod that filters resources. The crafting retry and Polymorph options apply only to crafting tables.
 
 ## Retry conflicting recipes
 

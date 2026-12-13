@@ -1,0 +1,53 @@
+# Two Quark blocks share one Java carrier. Never inherit the other block's options.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 45 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd setblock 4 152 3 minecraft:stonecutter
+cmd gamemode survival crafter
+cmd item replace entity crafter hotbar.0 with quark:black_shingles 2
+cmd item replace entity crafter hotbar.1 with quark:blue_shingles
+cmd item replace entity crafter hotbar.2 with minecraft:smooth_stone
+bot hotbar 8
+bot use 4 152 3 north
+bot expect inventory-within 8 slot 29 quark:black_shingles 2
+bot inventory-click 29 shift-left
+bot expect inventory-within 5 slot 0 quark:black_shingles 2
+bot stonecut quark:black_shingles_slab 2
+bot expect inventory-within 5 slot 1 quark:black_shingles_slab 2
+await 10 \[bot\] did: expect inventory-within 5 slot 1 quark:black_shingles_slab 2
+cmd reload
+bot expect inventory-within 10 slot 1 minecraft:air 0
+bot stonecut quark:black_shingles_stairs 1
+bot expect inventory-within 5 slot 1 quark:black_shingles_stairs 1
+bot inventory-click 1 left
+bot inventory-click 2 left
+bot expect inventory-within 5 slot 0 quark:black_shingles 1
+bot inventory-click 0 swap-1
+bot expect inventory-within 5 slot 0 quark:blue_shingles 1
+bot expect inventory-within 5 slot 1 minecraft:air 0
+bot stonecut quark:blue_shingles_vertical_slab 2
+bot expect inventory-within 5 slot 1 quark:blue_shingles_vertical_slab 2
+bot inventory-click 1 left
+bot inventory-click 3 left
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-click 31 shift-left
+bot expect inventory-within 5 slot 0 minecraft:smooth_stone 1
+bot stonecut minecraft:smooth_stone_slab 2
+bot expect inventory-within 5 slot 1 minecraft:smooth_stone_slab 2
+bot inventory-click 1 left
+bot inventory-click 4 left
+bot expect inventory-within 5 slot 0 minecraft:air 0
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+await-cmd 5 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:9b,id:"quark:black_shingles_stairs",count:1},{Slot:10b,id:"quark:blue_shingles_vertical_slab",count:2},{Slot:11b,id:"minecraft:smooth_stone_slab",count:2},{Slot:1b,id:"quark:black_shingles",count:1}]}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

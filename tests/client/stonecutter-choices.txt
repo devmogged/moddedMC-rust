@@ -1,0 +1,64 @@
+# Use the Java stonecutter buttons, including a change between two Quark items
+# with the same vanilla carrier. Recipe ordering depends on the loaded packs.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 minecraft:stonecutter
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with quark:black_shingles 2
+cmd item replace entity TestClient hotbar.1 with quark:blue_shingles 2
+cmd item replace entity TestClient hotbar.2 with minecraft:smooth_stone
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.4,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.StonecutterScreen"}
+client-step 12 slot_click {"slot":29,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 screen_click {"dx":-28,"dy":-60}
+client assert_result {"pointer":"/handled","equals":true}
+client screenshot {"name":"stonecutter-black"}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+cmd data get entity TestClient Inventory[{Slot:9b}].id
+expect entity data: "quark:black_shingles_(slab|stairs|vertical_slab)"$
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"swap"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 screen_click {"dx":-28,"dy":-60}
+client assert_result {"pointer":"/handled","equals":true}
+client screenshot {"name":"stonecutter-blue"}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":3,"button":0}
+cmd data get entity TestClient Inventory[{Slot:10b}].id
+expect entity data: "quark:blue_shingles_(slab|stairs|vertical_slab)"$
+client-step 12 close_screen
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+client-step 12 screen_click {"dx":-28,"dy":-60}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:smooth_stone_slab"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client screenshot {"name":"stonecutter-vanilla"}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":4,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:11b,id:"minecraft:smooth_stone_slab",count:2}] if data entity TestClient Inventory[{id:"quark:black_shingles",count:1}] if data entity TestClient Inventory[{id:"quark:blue_shingles",count:1}]
+expect Test passed
+client assert_no_render_errors
+stop

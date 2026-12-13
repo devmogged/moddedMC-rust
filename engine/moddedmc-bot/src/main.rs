@@ -2,6 +2,7 @@
 //! connection alive, prints chat it receives, and runs steps read from stdin:
 //!   cmd <command without slash>
 //!   menu-cmd <command>    replace {menu} with the currently open container ID
+//!   stonecut <output> <count>  select a visible stonecutter result for the current input
 //!   use <x> <y> <z>        right-click the top face of a block with the main hand
 //!   break <x> <y> <z>      start digging the block (instant in Creative)
 //!   click <action-id>      press a dialog button whose action is a custom click
@@ -24,6 +25,7 @@ mod fluids;
 mod inventory;
 mod movement;
 mod particles;
+mod stonecutting;
 mod terrain;
 mod vehicles;
 mod world_mesh;
@@ -231,7 +233,7 @@ async fn main() -> Result<(), String> {
                 }
             }
             "look" | "hotbar" | "attack" | "attack-dragon-part" | "interact" | "use-entity"
-            | "inventory-click" | "inventory-close" | "respawn" | "use-display" => {
+            | "inventory-click" | "inventory-close" | "stonecut" | "respawn" | "use-display" => {
                 actions::perform(&actions, &player, &writer, verb, rest).await
             }
             "move" if harness => actions::perform(&actions, &player, &writer, verb, rest).await,

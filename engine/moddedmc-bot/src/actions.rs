@@ -1,12 +1,16 @@
 use std::collections::HashMap;
 
-use pumpkin_data::packet::{CURRENT_MC_VERSION, PacketId, clientbound::play as p};
+use pumpkin_data::{
+    packet::{CURRENT_MC_VERSION, PacketId, clientbound::play as p},
+    screen::WindowType,
+};
 use pumpkin_protocol::{
     VarInt,
     codec::item_stack_seralizer::OptionalItemStackHash,
     java::server::play::{
         ActionType, SAttack, SClickSlot, SClientCommand, SClientTickEnd, SCloseContainer,
-        SCustomPayload, SInteract, SPlayerPosition, SPlayerRotation, SSetHeldItem, SlotActionType,
+        SContainerButtonClick, SCustomPayload, SInteract, SPlayerPosition, SPlayerRotation,
+        SSetHeldItem, SlotActionType,
     },
     ser::NetworkReadExt as _,
 };
@@ -21,6 +25,8 @@ pub struct State {
     revisions: HashMap<i32, VarInt>,
     inventory: Inventory,
     inventory_error: Option<String>,
+    stonecutter: bool,
+    recipe_inputs: Vec<u8>,
 }
 
 impl State {
@@ -44,8 +50,12 @@ impl State {
         match PacketId(kind) {
             p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => {
                 self.window = read_id(&mut payload)?.0;
+                self.stonecutter = PacketId(kind) == p::OPEN_SCREEN
+                    && read_id(&mut payload)?.0 == WindowType::Stonecutter as i32;
                 self.revisions.remove(&self.window);
             }
+            // Decode only when requested, so other scenarios can use arbitrary servers.
+            p::UPDATE_RECIPES => self.recipe_inputs = payload.to_vec(),
             p::CONTAINER_CLOSE => {
                 let id = read_id(&mut payload)?.0;
                 if self.window == id {
@@ -85,7 +95,7 @@ impl State {
         self.inventory.check(args, self.window)
     }
 
-    fn click(&self, target: &str, button: &str) -> Result<SClickSlot, String> {
+    fn click(&mut self, target: &str, button: &str) -> Result<SClickSlot, String> {
         let slot = if let Ok(slot) = target.parse::<i16>() {
             slot
         } else {
@@ -116,7 +126,7 @@ impl State {
             .copied()
             .or((self.window == 0).then_some(VarInt(0)))
             .ok_or_else(|| format!("no inventory revision received for window {}", self.window))?;
-        Ok(SClickSlot {
+        let packet = SClickSlot {
             sync_id: self.window.into(),
             revision,
             slot,
@@ -126,6 +136,28 @@ impl State {
             // Leave slot prediction to the server and predict an empty cursor.
             array_of_changed_slots: Vec::new(),
             carried_item: OptionalItemStackHash(None),
+        };
+        self.inventory.predict_empty_cursor();
+        Ok(packet)
+    }
+
+    fn stonecut(&self, output: &str, count: &str) -> Result<SContainerButtonClick, String> {
+        if self.window == 0 || !self.stonecutter {
+            return Err("no stonecutter is open".into());
+        }
+        if self.recipe_inputs.is_empty() {
+            return Err("server has not sent the Java recipe list".into());
+        }
+        let input = self.inventory.stonecutter_input()?;
+        let count = count
+            .parse::<u8>()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or("invalid result count")?;
+        Ok(SContainerButtonClick {
+            window_id: VarInt(self.window),
+            button_id: crate::stonecutting::button(&self.recipe_inputs, input, output, count)
+                .map_err(|e| e.to_string())?,
         })
     }
 
@@ -223,18 +255,17 @@ pub async fn perform(
         ("use-display", coords) => use_display(player, writer, coords).await,
         ("inventory-click", [slot, button]) => {
             let mut writer = writer.lock().await;
-            let packet = {
-                let mut state = state.lock().await;
-                let packet = state.click(slot, button)?;
-                state.inventory.predict_empty_cursor();
-                packet
-            };
+            let packet = state.lock().await.click(slot, button)?;
             send_framed_packet(&mut *writer, &packet).await
         }
         ("hotbar", [slot]) => {
             let slot = hotbar_slot(slot)?;
             state.lock().await.inventory.select(slot);
             send(writer, &SSetHeldItem { slot }).await
+        }
+        ("stonecut", [output, count]) => {
+            let packet = state.lock().await.stonecut(output, count)?;
+            send(writer, &packet).await
         }
         ("inventory-close", []) => {
             let packet = state.lock().await.close()?;

@@ -87,6 +87,19 @@ def target_recipe(value):
         return dict(value, key={k: convert(v) for k, v in value["key"].items()})
     if kind == "minecraft:crafting_shapeless" and "ingredients" in value:
         return dict(value, ingredients=convert(value["ingredients"]))
+    if kind == "minecraft:stonecutting" and "ingredient" in value:
+        result = value.get("result")
+        if isinstance(result, str):
+            result = {"id": result}
+        if isinstance(result, dict):
+            if "count" in result and "count" in value and (
+                    type(result["count"]) is not int or type(value["count"]) is not int
+                    or result["count"] != value["count"]):
+                return value
+            target = dict(value, ingredient=convert(value["ingredient"]), result=result)
+            if "count" in value:
+                target["result"] = dict(result, count=target.pop("count"))
+            return target
     return value
 
 
@@ -169,6 +182,12 @@ def reason(name, value, recipe_types):
         recipe = value.get("type")
         if not isinstance(recipe, str) or recipe not in VANILLA_RECIPES | recipe_types:
             return f"review recipe type {recipe!r}"
+        if recipe == "minecraft:stonecutting":
+            from port_crafting import stonecut_result
+            try:
+                stonecut_result(value)
+            except ValueError as error:
+                return str(error)
     elif kind == "tags":
         if len(name.split("/")) < 4 or not isinstance(value.get("values"), list):
             return "invalid tag"
@@ -216,7 +235,7 @@ def plan(release, before, port, selected, recipe_types):
         elif current == new:
             state = "match"
         elif current and current == original and name in release.converted:
-            state = "update"
+            state = reason(name, release.data[name][0], recipe_types) or "update"
         elif current and current != old:
             state = "local edit"
         elif old and not current:
@@ -288,15 +307,16 @@ def summary(report):
           counts(entry["kind"] for entry in report["changes"]))
     print("Selected data:", counts(row["status"] for row in report["data"]))
     if report["converted"]:
-        print("26.3 ingredient renames:", len(report["converted"]))
+        print("26.3 recipe conversions:", len(report["converted"]))
     for category in ("class", "mixin", "nested"):
         entries = [entry["path"] for entry in report["changes"] if entry["kind"] == category]
         if entries:
             print(f"Review {category}:", ", ".join(entries[:5]), "..." if len(entries) > 5 else "")
     for row in [r for r in report["data"] if r["status"] not in ("match", "add", "update")][:10]:
         print(f"{row['status']}: {row['path']}")
-    if "crafts" in report:
-        print("Crafting checks:", len(report["crafts"]), "skipped:", len(report["skipped"]))
+    if "crafts" in report or "cuts" in report:
+        key, label = ("cuts", "Stonecutter") if "cuts" in report else ("crafts", "Crafting")
+        print(f"{label} checks:", len(report[key]), "skipped:", len(report["skipped"]))
         if "previous_matches" in report:
             print("Already matched in previous run:", len(report["previous_matches"]))
         for case in report["skipped"][:5]:
@@ -333,13 +353,14 @@ def run(args):
                 files[local or args.port / "resources/data" / name] = after.data[name][1]
         elif row["status"] not in ("match", "absent"):
             blocked = True
-    if args.craft:
+    destination = args.stonecut or args.craft
+    if destination:
         from port_crafting import scenario
-        if args.craft.exists() or args.craft.suffix != ".txt":
-            raise ValueError("--craft needs a new .txt file")
+        if destination.exists() or destination.suffix != ".txt":
+            raise ValueError("scenario needs a new .txt file")
         script, cases, skipped, matched = scenario(args, after, selected, CONDITIONS)
-        files[args.craft] = script.encode()
-        report["crafts"] = cases
+        files[destination] = script.encode()
+        report["cuts" if args.stonecut else "crafts"] = cases
         report["skipped"] = skipped
         if args.retry_failed:
             report["previous_matches"] = matched
@@ -368,23 +389,29 @@ def main(argv=None):
     action.add_argument("--check", action="store_true", help="require selected data to match the port")
     action.add_argument("--write", action="store_true", help="apply all selected additions and clean updates")
     action.add_argument("--craft", type=Path, help="generate a server scenario from selected crafting recipes")
+    action.add_argument("--stonecut", type=Path, help="check visible stonecutter choices and Survival outputs")
     parser.add_argument("--filtered-pack", type=Path, help="test only recipes retained in a host-filtered pack")
     parser.add_argument("--polymorph", action="store_true", help="load Polymorph and choose each recipe by ID")
     parser.add_argument("--retry-failed", type=Path, help="retry only failures from a scenario.ps1 console transcript")
-    parser.add_argument("--partial", action="store_true", help="report and skip unsupported crafting checks")
+    parser.add_argument("--partial", action="store_true", help="report and skip unsupported recipe checks")
     parser.add_argument("--init", action="store_true", help="also create a new recipe-only Rust crate")
     parser.add_argument("--mod", action="append", default=[], help="extra package to load in the scenario")
     parser.add_argument("--ingredient", action="append", default=[], help="scenario tag example, e.g. minecraft:planks=minecraft:oak_planks")
+    parser.add_argument("--item-alias", action="append", default=[], help="stonecutter scenario input only, old:id=new:id")
     args = parser.parse_args(argv)
-    if (args.write or args.check or args.craft) and not args.port:
-        parser.error("--write, --check and --craft require --port")
-    if (args.write or args.craft) and not args.select:
+    scenario = args.craft or args.stonecut
+    if (args.write or args.check or scenario) and not args.port:
+        parser.error("--write, --check, --craft and --stonecut require --port")
+    if (args.write or scenario) and not args.select:
         parser.error("choose data with --select before writing")
     if args.init and (not args.write or args.against):
         parser.error("--init requires a full import with --write and no --against")
-    if not args.craft and (args.ingredient or args.mod or args.partial or args.filtered_pack
-                           or args.polymorph or args.retry_failed):
-        parser.error("crafting options require --craft")
+    if not scenario and (args.ingredient or args.mod or args.partial or args.filtered_pack):
+        parser.error("scenario options require --craft or --stonecut")
+    if not args.craft and (args.polymorph or args.retry_failed):
+        parser.error("--polymorph and --retry-failed require --craft")
+    if args.item_alias and not args.stonecut:
+        parser.error("--item-alias requires --stonecut")
     try:
         return run(args)
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
