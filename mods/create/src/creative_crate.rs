@@ -176,8 +176,12 @@ pub(crate) fn receive(offer: Offer<'_>) -> u32 {
     }
 }
 
+pub(crate) fn is_state(state: u32) -> bool {
+    crate::states().is_some_and(|states| is_crate(states, state))
+}
+
 pub(crate) fn is_at(world: World<'_>, pos: Pos) -> bool {
-    crate::states().is_some_and(|states| is_crate(states, read(world, pos)))
+    is_state(read(world, pos))
 }
 
 fn valid(item: &Value) -> bool {
