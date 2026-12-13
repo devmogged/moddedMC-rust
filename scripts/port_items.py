@@ -2,11 +2,9 @@
 
 import re
 import struct
-import subprocess
-import tempfile
-from pathlib import Path
 
 import port_registrate
+from port_classfile import read_classes
 from port_jar import decode
 
 FORGE = "net/minecraftforge/registries/DeferredRegister"
@@ -46,15 +44,8 @@ class Registrations:
     def methods(self):
         if not self.classes:
             return {}
-        source = Path(__file__).with_name("ReadRegistrations.java").resolve()
-        # Source-file mode only compiles our reader. Keep the release off the class path.
-        with tempfile.TemporaryDirectory() as empty:
-            cmd = ["java", "-Xmx256m", "--class-path", empty, "--source", "25", str(source)]
-            process = subprocess.run(cmd, input=self.classes + b"\0\0\0\0", capture_output=True, timeout=90)
-        if process.returncode:
-            raise ValueError("JDK 25 registration reader failed: " + process.stderr.decode(errors="replace")[:400])
         methods = {}
-        for line in process.stdout.decode("ascii").splitlines():
+        for line in read_classes("ReadRegistrations", self.classes):
             owner, name, descriptor, *body = line.split("\t")
             key = (owner, name, descriptor)
             if key in methods:

@@ -9,6 +9,7 @@ import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_classfile
 from port_jar import Release, decode, local_data, plan, reason
 
 
@@ -31,7 +32,7 @@ def validate(entry):
         raise ValueError("expected port, jar and optionally against as paths")
 
 
-def inspect(entry, allowed):
+def inspect(entry, allowed, methods=None):
     validate(entry)
     port = Path(entry["port"])
     if not (port / "Cargo.toml").is_file():
@@ -59,16 +60,20 @@ def inspect(entry, allowed):
         name = row["path"]
         value = (release.data if name in release.data else before.data)[name][0]
         candidates.append(dict(row, family=family(name, value)))
-    return dict(entry, sha256=release.sha256, previous_sha256=before.sha256 if before else None,
-                entries=dict(Counter(row["kind"] for row in changes)), candidates=candidates)
+    report = dict(entry, sha256=release.sha256, previous_sha256=before.sha256 if before else None,
+                  entries=dict(Counter(row["kind"] for row in changes)), candidates=candidates)
+    if methods and before:
+        report["methods"] = methods.collect(entry["against"], entry["jar"], before, release, changes)
+    return report
 
 
-def scan(entries, allowed):
+def scan(entries, allowed, *, methods=False):
     if not isinstance(entries, list) or not entries:
         raise ValueError("expected a nonempty JSON array of releases")
     reports, groups, seen = [], defaultdict(Counter), set()
+    batch = port_classfile.MethodDiff() if methods else None
     for entry in entries:
-        report = inspect(entry, allowed)
+        report = inspect(entry, allowed, batch)
         key = (Path(report["port"]).resolve(), report["sha256"])
         if key in seen:
             raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
@@ -76,6 +81,8 @@ def scan(entries, allowed):
         reports.append(report)
         for row in report["candidates"]:
             groups[row["family"], row["status"]][report["port"]] += 1
+    if batch:
+        batch.finish()
     families = [dict(family=kind, status=status, total=sum(ports.values()), ports=dict(ports))
                 for (kind, status), ports in sorted(groups.items())]
     families.sort(key=lambda g: (-len(g["ports"]), -g["total"]))
@@ -88,6 +95,7 @@ def main(argv=None):
     parser.add_argument("--recipe-type", action="append", default=[], help="allow a reviewed serializer")
     parser.add_argument("--json", action="store_true", help="include exact candidate paths and release digests")
     parser.add_argument("--limit", type=int, default=20, help="maximum number of summary rows")
+    parser.add_argument("--methods", action="store_true", help="compare Java methods for entries with against (JDK 25+)")
     parser.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
     parser.add_argument("--blocks", action="store_true", help="trial generated blocks with placement, loot and restart")
     parser.add_argument("--eat", action="store_true", help="also verify nutrition and saturation in Survival")
@@ -100,8 +108,8 @@ def main(argv=None):
         parser.error("--blocks, --eat and --bin-dir require --trial")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    if args.trial and args.recipe_type:
-        parser.error("--recipe-type is for data scans")
+    if args.trial and (args.recipe_type or args.methods):
+        parser.error("--recipe-type and --methods are for release scans")
     try:
         entries, _ = decode(args.manifest.read_bytes(), args.manifest)
         if args.trial:
@@ -111,13 +119,17 @@ def main(argv=None):
             for entry in entries:
                 validate(entry)
             return trial(entries, args)
-        report = scan(entries, set(args.recipe_type))
+        report = scan(entries, set(args.recipe_type), methods=args.methods)
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, subprocess.SubprocessError) as error:
         parser.error(str(error))
     if args.json:
         print(json.dumps(report, sort_keys=True, indent=2))
     else:
-        print(f"{len(entries)} releases. Missing paths and release changes are candidates, not gameplay failures.")
+        print(f"Scanned {len(entries)} releases. Check the listed differences against gameplay.")
+        for release in report["releases"]:
+            if "methods" in release:
+                print(release["port"])
+                port_classfile.summarize(release["methods"])
         print("Ports  Files  Family, status and examples")
         for row in report["families"][:args.limit]:
             ports = Counter(row["ports"])
