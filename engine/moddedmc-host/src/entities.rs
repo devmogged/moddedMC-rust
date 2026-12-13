@@ -2825,20 +2825,15 @@ pub unsafe extern "C" fn entities_matching(
                 visit(found.as_ref());
             }
         }
-        for player in world.players.load().iter() {
-            if player.get_entity().bounding_box.load().intersects(&aabb) {
-                visit(player.as_ref());
-            }
-        }
     } else {
         world.visit_entities_at_box(&aabb, |found| {
             visit(found.as_ref());
             std::ops::ControlFlow::Continue(())
         });
-        for player in world.players.load().iter() {
-            if player.get_entity().bounding_box.load().intersects(&aabb) {
-                visit(player.as_ref());
-            }
+    }
+    for player in world.players.load().iter() {
+        if player.get_entity().bounding_box.load().intersects(&aabb) {
+            visit(player.as_ref());
         }
     }
     count
