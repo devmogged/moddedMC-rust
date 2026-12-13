@@ -1000,6 +1000,23 @@ A pack can include `assets/<namespace>/moddedmc/creative.json` with a JSON array
 
 The host puts a versioned, bounded stack catalog in the verified resource pack. The companion uses it for the current connection and clears it on disconnect. Players can also obtain items through normal gameplay and commands.
 
+To list distinct stacks for one item, mix paths and objects in the same array. Each object supplies a local item path and either or both of `minecraft:custom_data` and `minecraft:custom_model_data`. The server controls the item model and count. For example, this lists a plain item and a second version with a marker and a model flag.
+
+```json
+[
+  "token",
+  {
+    "item": "token",
+    "components": {
+      "minecraft:custom_data": {"demo_variant": "green"},
+      "minecraft:custom_model_data": {"flags": [true]}
+    }
+  }
+]
+```
+
+Keep each file within 512 KiB and each patch within 16 KiB. Custom data is an object with up to eight levels of nesting. Use signed 64-bit integers or smaller, and omit missing values instead of writing `null`. The host skips invalid entries, unregistered items and duplicate stacks. Use a template marker for fresh entities or containers. Assign a unique identity on use so copies taken from Creative stay independent.
+
 ## C5 extension
 
 ### Logical block shapes
