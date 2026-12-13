@@ -85,6 +85,7 @@ pub mod saved_data;
 pub mod scoreboard;
 pub mod services;
 pub mod spawner_ticks;
+pub mod stack_interactions;
 pub mod stacks;
 pub mod structure_cells;
 pub mod tags;

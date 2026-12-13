@@ -1040,7 +1040,35 @@ pub const VANILLA_ITEM_OVERRIDES: &str = "moddedmc:vanilla_item_overrides";
 
 pub const ANVIL_RULES: &str = "moddedmc:anvil_rules";
 pub const ANVIL_RECIPES: &str = "moddedmc:anvil_recipes";
+pub const STACK_INTERACTIONS: &str = "moddedmc:stack_interactions";
 pub const NATIVE_BLOCK_RULES: &str = "moddedmc:native_block_rules";
+
+pub type StackInteractionEmitFn =
+    unsafe extern "C" fn(ctx: *mut c_void, stack: Str, other: Str, event: u32) -> bool;
+pub type StackInteractionFn = unsafe extern "C" fn(
+    stack: Str,
+    other: Str,
+    on_cursor: bool,
+    secondary: bool,
+    ctx: *mut c_void,
+    emit: StackInteractionEmitFn,
+);
+pub type StackInteractionEventFn = unsafe extern "C" fn(WorldRef, EntityRef, u32);
+
+/// Register ordinary cursor and slot interactions for an item, with post-commit feedback.
+#[repr(C)]
+pub struct StackInteractionsV1 {
+    pub size: usize,
+    pub register:
+        unsafe extern "C" fn(Reg, Str, StackInteractionFn, StackInteractionEventFn) -> i32,
+}
+
+#[test]
+fn stack_interactions_v1_layout() {
+    assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);
+    assert_eq!(std::mem::offset_of!(StackInteractionsV1, register), 8);
+    assert_eq!(std::mem::size_of::<StackInteractionsV1>(), 16);
+}
 
 /// Startup rules for native block environmental checks and sponge absorption.
 #[repr(C)]
@@ -3391,6 +3419,61 @@ pub struct HotbarPlacementEdit {
     pub source_expected: Str,
     pub hand_expected: Str,
     pub hand_replacement: Str,
+}
+
+pub const STORED_ITEM_PLACEMENT: &str = "moddedmc:stored_item_placement";
+pub const MAX_STORED_PLACEMENTS: usize = 256;
+
+/// Native placements from an item held inside the active hand stack.
+#[repr(C)]
+pub struct StoredItemPlacementV1 {
+    pub size: usize,
+    pub place: unsafe extern "C" fn(EntityRef, StackRef, *const StoredItemPlacement) -> usize,
+    pub insert:
+        unsafe extern "C" fn(EntityRef, StackRef, u8, Str, *const StoredItemInsert, usize) -> usize,
+}
+
+/// One checked destination slot and the resulting hand if the entire offer fits.
+#[repr(C)]
+pub struct StoredItemInsert {
+    pub slot: u32,
+    pub expected: Str,
+    pub offered: Str,
+    pub hand_after: Str,
+}
+
+/// Clicked positions in attempt order, and hand images indexed by successful placements.
+#[repr(C)]
+pub struct StoredItemPlacement {
+    pub source: Str,
+    pub hand_expected: Str,
+    pub positions: *const Pos,
+    pub position_count: usize,
+    pub hand_after: *const Str,
+    pub hand_count: usize,
+}
+
+#[test]
+fn stored_item_placement_v1_layout() {
+    assert_eq!(std::mem::offset_of!(StoredItemPlacementV1, size), 0);
+    assert_eq!(std::mem::offset_of!(StoredItemPlacementV1, place), 8);
+    assert_eq!(std::mem::offset_of!(StoredItemPlacementV1, insert), 16);
+    assert_eq!(std::mem::size_of::<StoredItemPlacementV1>(), 24);
+    assert_eq!(std::mem::offset_of!(StoredItemInsert, slot), 0);
+    assert_eq!(std::mem::offset_of!(StoredItemInsert, expected), 8);
+    assert_eq!(std::mem::offset_of!(StoredItemInsert, offered), 24);
+    assert_eq!(std::mem::offset_of!(StoredItemInsert, hand_after), 40);
+    assert_eq!(std::mem::size_of::<StoredItemInsert>(), 56);
+    assert_eq!(std::mem::offset_of!(StoredItemPlacement, source), 0);
+    assert_eq!(std::mem::offset_of!(StoredItemPlacement, hand_expected), 16);
+    assert_eq!(std::mem::offset_of!(StoredItemPlacement, positions), 32);
+    assert_eq!(
+        std::mem::offset_of!(StoredItemPlacement, position_count),
+        40
+    );
+    assert_eq!(std::mem::offset_of!(StoredItemPlacement, hand_after), 48);
+    assert_eq!(std::mem::offset_of!(StoredItemPlacement, hand_count), 56);
+    assert_eq!(std::mem::size_of::<StoredItemPlacement>(), 64);
 }
 
 pub const BLOCK_REPLACEMENT_SELECTION: &str = "moddedmc:block_replacement_selection";

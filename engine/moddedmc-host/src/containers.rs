@@ -1230,7 +1230,14 @@ unsafe extern "C" fn player_may_access(raw: WorldRef, actor: abi::EntityRef, pos
     ) else {
         return false;
     };
-    let pos = block_pos(pos);
+    player_may_access_at(world, player, block_pos(pos))
+}
+
+pub fn player_may_access_at(
+    world: &World,
+    player: &pumpkin_core::entity::player::Player,
+    pos: BlockPos,
+) -> bool {
     let Some(state) = world.get_block_state_id_if_loaded(&pos) else {
         return false;
     };

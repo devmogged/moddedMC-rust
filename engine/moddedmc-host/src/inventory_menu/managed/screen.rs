@@ -949,7 +949,7 @@ impl ScreenHandler for ManagedScreen {
             .iter()
             .filter_map(|effect| match effect {
                 SlotClickEffect::Drop(stack, _) => Some(stack.clone()),
-                SlotClickEffect::Equipment(..) => None,
+                SlotClickEffect::Equipment(..) | SlotClickEffect::ItemAction(_) => None,
             })
             .collect();
         let player_changed = !before.same_state(&after)

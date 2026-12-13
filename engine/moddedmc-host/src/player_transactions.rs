@@ -6457,7 +6457,7 @@ pub fn place_hotbar_from_click(
     if !player.is_creative() {
         source_replacement.decrement(1);
     }
-    let mut edits = Some(vec![
+    let edits = vec![
         Edit {
             slot,
             expected: source.clone(),
@@ -6468,14 +6468,90 @@ pub fn place_hotbar_from_click(
             expected: hand_expected,
             replacement: hand_replacement,
         },
-    ]);
+    ];
+    place_from_click(player, hands, hit, face, &source, edits)
+}
+
+pub fn deposit_from_hand(
+    world: &World,
+    player: &Player,
+    hands: crate::interaction::ItemHands,
+    position: abi::Pos,
+    face: u8,
+    deposit: &abi::StoredItemInsert,
+    hand: Edit,
+) -> bool {
+    let (Some(server), Some(expected), Some(offered)) = (
+        world.server.upgrade(),
+        parse_stack(deposit.expected),
+        crate::stacks::read_exact_stack(deposit.offered),
+    ) else {
+        return false;
+    };
+    if offered.is_empty() || offered.item_count > offered.get_max_stack_size() {
+        return false;
+    }
+    let storage = &server.player_data_storage;
+    let slots = [hand];
+    let result = storage.with_transfer_save(player, |save| {
+        let gate = world.try_entity_checkpoint()?;
+        let prepared = prepare(player.inventory(), &slots)?;
+        let (checkpoint, marker) = direct_player_checkpoint(
+            player,
+            &prepared,
+            save,
+            &slots,
+            saved_data::world_save_path(world),
+        )?;
+        storage
+            .save_menu_preimage(
+                &checkpoint.player,
+                checkpoint.before_order,
+                checkpoint.before_nbt,
+            )
+            .ok()?;
+        let source = TransferEdit {
+            target: Target::Player(checkpoint.player),
+            before: Some(checkpoint.before),
+            after: Some(checkpoint.after),
+        };
+        if !crate::containers::insert_from(
+            world,
+            &server,
+            &gate,
+            position,
+            face,
+            Some((deposit.slot, expected)),
+            &offered,
+            source,
+            &mut menu_checkpoint::transfer::player::PlayerStorage(storage),
+        ) {
+            return None;
+        }
+        player.menu_checkpoint.store(marker);
+        prepared.commit(&slots);
+        hands.mirror(slots[0].slot, &slots[0].replacement);
+        Some(())
+    });
+    result.is_some()
+}
+
+pub fn place_from_click(
+    player: &Arc<Player>,
+    hands: crate::interaction::ItemHands,
+    hit: &pumpkin_protocol::java::server::play::SUseItemOn,
+    face: pumpkin_data::BlockDirection,
+    source: &ItemStack,
+    edits: Vec<Edit>,
+) -> bool {
+    let mut edits = Some(edits);
     let world = player.world();
     let Some(server) = world.server.upgrade() else {
         return false;
     };
     server
         .block_registry
-        .place_player_block_journaled(player, &source, hit, face, &mut |cells| {
+        .place_player_block_journaled(player, source, hit, face, &mut |cells| {
             let Some(edits) = edits.take() else {
                 return false;
             };

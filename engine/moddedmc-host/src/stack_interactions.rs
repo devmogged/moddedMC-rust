@@ -1,0 +1,145 @@
+//! Item-specific cursor and slot replacements in ordinary menus.
+use std::sync::Arc;
+
+use moddedmc_api::abi::{self, Reg, Str, code};
+use pumpkin_core::entity::{EntityBase, player::Player};
+use pumpkin_data::item_stack::ItemStack;
+use pumpkin_inventory::{
+    container_click::MouseClick,
+    screen_handler::{InventoryPlayer, MenuAction, StackInteraction, install_stack_interaction},
+};
+
+use crate::{
+    crafting::saved_stack,
+    native::{HookList, staging},
+    stacks::read_exact_stack,
+    valid_resource_id,
+};
+
+#[derive(Clone)]
+pub struct Rule {
+    item: String,
+    click: abi::StackInteractionFn,
+    committed: abi::StackInteractionEventFn,
+}
+
+static RULES: HookList<Rule> = HookList::new();
+
+pub static TABLE: abi::StackInteractionsV1 = abi::StackInteractionsV1 {
+    size: size_of::<abi::StackInteractionsV1>(),
+    register,
+};
+
+unsafe extern "C" fn register(
+    reg: Reg,
+    item: Str,
+    click: abi::StackInteractionFn,
+    committed: abi::StackInteractionEventFn,
+) -> i32 {
+    // SAFETY: item and the exclusive registrar are borrowed during registration.
+    let (item, rules) = unsafe { (item.str(), &mut staging(reg).pre_actions.stack_interactions) };
+    if !valid_resource_id(item) || item == "minecraft:air" {
+        return code::INVALID_DEFINITION;
+    }
+    if rules.iter().any(|rule| rule.item == item) {
+        return code::DUPLICATE_ID;
+    }
+    rules.push(Rule {
+        item: item.into(),
+        click,
+        committed,
+    });
+    code::OK
+}
+
+pub fn commit(rules: &[Rule]) {
+    for rule in rules {
+        if RULES.push(rule.clone()) {
+            install_stack_interaction(dispatch);
+        }
+    }
+}
+
+struct Pair {
+    stack: ItemStack,
+    other: ItemStack,
+    event: u32,
+}
+
+fn decode(raw: Str) -> Option<ItemStack> {
+    if raw.len == 0 {
+        return Some(ItemStack::EMPTY.clone());
+    }
+    read_exact_stack(raw).filter(|s| !s.is_empty() && s.item_count <= s.get_max_stack_size())
+}
+
+unsafe extern "C" fn emit(ctx: *mut std::ffi::c_void, stack: Str, other: Str, event: u32) -> bool {
+    // SAFETY: dispatch lends its result slot to the synchronous sink.
+    let result = unsafe { &mut *ctx.cast::<Option<Pair>>() };
+    if result.is_some() {
+        return false;
+    }
+    let (Some(stack), Some(other)) = (decode(stack), decode(other)) else {
+        return false;
+    };
+    *result = Some(Pair {
+        stack,
+        other,
+        event,
+    });
+    true
+}
+
+fn feedback(callback: abi::StackInteractionEventFn, event: u32) -> MenuAction {
+    Arc::new(move |player: &dyn InventoryPlayer| {
+        let Some(player) = player.as_any().downcast_ref::<Player>() else {
+            return;
+        };
+        let world = player.world();
+        let player: &dyn EntityBase = player;
+        let raw = (&raw const player).cast();
+        // SAFETY: the world and player remain borrowed for this notification.
+        unsafe { callback(Arc::as_ptr(&world).cast(), raw, event) };
+    })
+}
+
+fn dispatch(cursor: &ItemStack, slot: &ItemStack, button: &MouseClick) -> Option<StackInteraction> {
+    let rules = RULES.snapshot()?;
+    for (stack, other, on_cursor) in [(cursor, slot, true), (slot, cursor, false)] {
+        if stack.is_empty() {
+            continue;
+        }
+        for rule in rules.iter().filter(|r| stack.item.has_id(&r.item)) {
+            let saved = saved_stack(stack)?;
+            let other = if other.is_empty() {
+                Vec::new()
+            } else {
+                saved_stack(other)?
+            };
+            let mut result: Option<Pair> = None;
+            let ctx = (&raw mut result).cast();
+            let secondary = *button == MouseClick::Right;
+            let (a, b) = (Str::new(&saved), Str::new(&other));
+            // SAFETY: both images and the output slot outlive the callback.
+            unsafe { (rule.click)(a, b, on_cursor, secondary, ctx, emit) };
+            if let Some(Pair {
+                stack,
+                other,
+                event,
+            }) = result
+            {
+                let (cursor, slot) = if on_cursor {
+                    (stack, other)
+                } else {
+                    (other, stack)
+                };
+                return Some(StackInteraction {
+                    cursor,
+                    slot,
+                    after_commit: (event != 0).then(|| feedback(rule.committed, event)),
+                });
+            }
+        }
+    }
+    None
+}

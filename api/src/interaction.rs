@@ -540,6 +540,35 @@ impl UseOnBlock<'_> {
         // SAFETY: the handles and descriptor are borrowed for this call.
         unsafe { (table.place)(self.raw_player, self.stack.raw, std::ptr::from_ref(input)) }
     }
+
+    pub(crate) fn place_stored_item(
+        &self,
+        table: &abi::StoredItemPlacementV1,
+        input: &abi::StoredItemPlacement,
+    ) -> usize {
+        // SAFETY: the hand, descriptor and slices are live for this call.
+        unsafe { (table.place)(self.raw_player, self.stack.raw, std::ptr::from_ref(input)) }
+    }
+
+    pub(crate) fn insert_stored_item(
+        &self,
+        table: &abi::StoredItemPlacementV1,
+        face: u8,
+        expected: &[u8],
+        edits: &[abi::StoredItemInsert],
+    ) -> usize {
+        // SAFETY: the click and all hand and slot images remain borrowed for this call.
+        unsafe {
+            (table.insert)(
+                self.raw_player,
+                self.stack.raw,
+                face,
+                abi::Str::new(expected),
+                edits.as_ptr(),
+                edits.len(),
+            )
+        }
+    }
 }
 
 pub type Use = fn(&mut UseOnBlock<'_>) -> UseResult;
