@@ -59,14 +59,40 @@ def unique(pairs):
     return result
 
 
-def decode(raw, path):
+def decode(raw, path, pairs=unique):
     try:
-        value = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+        value = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=pairs)
         # Keep booleans distinct from integers and reject NaN/Infinity.
         normalized = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
         return value, hashlib.sha256(normalized.encode()).hexdigest()
     except (ValueError, RecursionError) as error:
         raise ValueError(f"{path}: {error}") from error
+
+
+AMBIGUOUS = object()
+
+
+def lang(raw, path):
+    """Decode a language file whose comment keys often repeat.
+
+    Minecraft keeps the last value of a repeated key. A repeat with different text maps to
+    AMBIGUOUS instead, so no label is chosen by its position in the file."""
+    repeated = set()
+
+    def pairs(items):
+        # Inner objects finish first, so the last call is the top level.
+        result = {}
+        repeated.clear()
+        for key, value in items:
+            if key in result and result[key] != value:
+                repeated.add(key)
+            result[key] = value
+        return result
+
+    value, _ = decode(raw, path, pairs)
+    if not isinstance(value, dict):
+        return {}
+    return value | dict.fromkeys(repeated, AMBIGUOUS)
 
 
 # Minecraft 1.21.9 split chain into iron and copper. Translate only actual
@@ -264,7 +290,7 @@ def reason(name, value, recipe_types):
     elif kind == "tags":
         if len(name.split("/")) < 4 or not isinstance(value.get("values"), list):
             return "invalid tag"
-        if value.keys() - {"values", "replace"}:
+        if value.keys() - {"values", "replace", "__comment"} or not isinstance(value.get("__comment", ""), str):
             return "extended tag"
         if not isinstance(value.get("replace", False), bool) or value.get("replace"):
             return "review tag replacement"

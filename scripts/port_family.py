@@ -9,7 +9,7 @@ import zipfile
 from collections import defaultdict
 from pathlib import Path
 
-from port_jar import Release, decode, identifier, safe_path, write_files
+from port_jar import AMBIGUOUS, Release, decode, identifier, lang, safe_path, write_files
 from port_native import literal
 
 
@@ -33,9 +33,7 @@ def extract(path, spec):
 
     def visit(kind, name, raw):
         if kind == "assets" and name == root + "lang/en_us.json":
-            value, _ = decode(raw, name)
-            if isinstance(value, dict):
-                labels.update(value)
+            labels.update(lang(raw, name))
 
     release = Release(path, visit)
     assets = {name[len(root):] for kind, name in release.hashes if kind == "assets" and name.startswith(root)}
@@ -65,6 +63,8 @@ def extract(path, spec):
                 if member not in states or not ({f"models/item/{member}.json", f"items/{member}.json"} & assets):
                     raise ValueError(f"missing source or item model for {member}")
             title = labels.get(f"block.{namespace}.{name.replace('/', '.')}")
+            if title is AMBIGUOUS:
+                raise ValueError(f"ambiguous block label for {block}")
             if not isinstance(title, str) or not 0 < len(title.encode()) <= 256 or not title.isprintable():
                 raise ValueError(f"invalid block label for {block}")
             rows[block] = key, f"{namespace}:{source}", block, title

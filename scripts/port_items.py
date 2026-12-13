@@ -5,7 +5,7 @@ import struct
 
 import port_registrate
 from port_classfile import read_classes
-from port_jar import decode
+from port_jar import AMBIGUOUS, lang
 
 FORGE = "net/minecraftforge/registries/DeferredRegister"
 NEO = "net/neoforged/neoforge/registries/DeferredRegister"
@@ -35,9 +35,7 @@ class Registrations:
                 self.classes.extend(struct.pack(">I", len(raw)))
                 self.classes.extend(raw)
         elif match := re.fullmatch(r"assets/([a-z0-9_.-]+)/lang/en_us\.json", name):
-            value, _ = decode(raw, name)
-            if isinstance(value, dict):
-                self.labels[match[1]] = value
+            self.labels[match[1]] = lang(raw, name)
         elif match := re.fullmatch(r"assets/([a-z0-9_.-]+)/models/item/(.+)\.json", name):
             self.models.add(f"{match[1]}:{match[2]}")
 
@@ -293,6 +291,8 @@ def analyze(reg, methods):
                 raise ValueError("invalid resource key")
             components = item_components(factory, modifiers, methods, values)
             label = reg.labels.get(ns, {}).get(f"item.{ns}.{path.replace('/', '.')}")
+            if label is AMBIGUOUS:
+                raise ValueError("ambiguous item label")
             if not isinstance(label, str) or not label or len(label) > 256 or not label.isprintable():
                 raise ValueError("missing or invalid item label")
             if key not in reg.models:

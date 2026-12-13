@@ -9,7 +9,7 @@ from pathlib import Path
 
 from port_items import (NEO, PROPS, REGISTERS, Registrations, builder_call, declarations,
                         initializers, properties, registries)
-from port_jar import decode, identifier
+from port_jar import AMBIGUOUS, decode, identifier
 
 BASE = "net/minecraft/world/level/block/"
 BLOCK = BASE + "Block"
@@ -388,6 +388,8 @@ def analyze(reg, methods, release):
             if not paired:
                 raise ValueError("no matching plain block item")
             label = reg.labels.get(ns, {}).get(f"block.{ns}.{path.replace('/', '.')}")
+            if label is AMBIGUOUS:
+                raise ValueError("ambiguous block label")
             if not isinstance(label, str) or not label or len(label) > 256 or not label.isprintable():
                 raise ValueError("missing or invalid block label")
             if key not in reg.models or key not in reg.states:

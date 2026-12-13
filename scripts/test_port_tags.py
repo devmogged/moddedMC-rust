@@ -18,7 +18,10 @@ class TagProbeTest(unittest.TestCase):
                 (root / f"{name}.mmc").write_bytes(b"fixture")
                 jar = root / f"{name}.jar"
                 with zipfile.ZipFile(jar, "w") as archive:
-                    archive.writestr("data/c/tags/items/rods.json", json.dumps({"values": [member]}))
+                    archive.writestr("data/c/tags/items/rods.json",
+                                     json.dumps({"__comment": "Recipe inputs", "values": [member]}))
+                    archive.writestr("data/c/tags/items/invalid_comment.json",
+                                     json.dumps({"__comment": {}, "values": ["demo:other"]}))
                     archive.writestr("data/c/tags/blocks/rods.json", json.dumps({"values": ["#demo:poles"]}))
                     archive.writestr("data/c/tags/items/malformed.json", json.dumps({"values": ["demo:bad\nstop"]}))
                     archive.writestr("data/c/tags/items/unsafe.json", json.dumps({"replace": True, "values": []}))
@@ -28,7 +31,7 @@ class TagProbeTest(unittest.TestCase):
             reports, queries = port_tags.prepare(entries, directory, root, [])
             data = directory / "crates" / port_tags.PROBE / "src/tags.tsv"
             self.assertEqual(data.read_text(), "block\tc:rods\t#demo:poles\nitem\tc:rods\tminecraft:stick\n")
-            self.assertEqual(len(reports[0]["review"]), 2)
+            self.assertEqual(len(reports[0]["review"]), 3)
             self.assertEqual(len(queries), 2)
             port_tags.apply_results("  ok: port_tags 0 TU\n", queries)
             first, second = reports
