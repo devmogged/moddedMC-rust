@@ -469,6 +469,10 @@ public final class Testkit implements FabricClientGameTest {
             if (a.has("expected_class") && !a.get("expected_class").equals(info.get("class"))) {
                 throw fail("ASSERTION", "Expected screen " + a.get("expected_class") + ", got " + info.get("class"));
             }
+            if (a.has("jei_recipe")) {
+                if (!FabricLoader.getInstance().isModLoaded("jei")) throw blocked("PREREQUISITE", "JEI is not loaded");
+                info.add("jei", JeiScreen.read(screen, Wire.string(a, "jei_recipe")));
+            }
             if (a.has("button_label")) {
                 String label = Wire.string(a, "button_label");
                 var matches = namedWidgets(screen, label);
@@ -1989,6 +1993,11 @@ public final class Testkit implements FabricClientGameTest {
                 boolean handled = ctx.computeOnClient(mc -> {
                     Screen screen = mc.gui.screen();
                     if (screen == null) throw blocked("PREREQUISITE", "No open screen");
+                    if (a.has("jei_transfer")) {
+                        if (!FabricLoader.getInstance().isModLoaded("jei")) throw blocked("PREREQUISITE", "JEI is not loaded");
+                        JeiScreen.clickTransfer(mc, screen, Wire.string(a, "jei_transfer"));
+                        return mc.gui.screen() != screen;
+                    }
                     int x = screen.width / 2 + integer(a, "dx", -screen.width / 2, (screen.width - 1) / 2, 0);
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
                     if (a.has("label")) {

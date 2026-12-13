@@ -89,6 +89,7 @@ public final class Companion implements ClientModInitializer {
         BlockDisplayUse.register();
         PackScreens.register();
         ManagedRecipeBook.register();
+        RecipeKeys.register();
         ExploredTerrain.register();
         NamedStatistics.register();
         NativeScreens.register();
@@ -162,6 +163,7 @@ public final class Companion implements ClientModInitializer {
         negotiated = false;
         capabilities = 0;
         CustomEffects.clear();
+        RecipeKeys.clear();
         DisplayVisibility.clear();
         MeasurementTools.clear();
     }

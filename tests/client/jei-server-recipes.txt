@@ -1,0 +1,103 @@
+# Optional JEI 31.25.0.136, MezzConfig 0.7.3 and Fabric API 0.166.2+26.3.
+# Use the real R key on an inventory stack and the displayed JEI transfer button.
+seed 12345
+area -5 149 -5 5 155 5
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../scenarios/polymorph-fixtures/conflicts/pack.mcmeta datapacks/conflicts/pack.mcmeta
+world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/01_diamond.json datapacks/conflicts/data/polymorph_test/recipe/01_diamond.json
+# Echo shards have no local vanilla crafting category to mask the two server recipes.
+world-file fixtures/polymorph/echo_shard.json datapacks/conflicts/data/polymorph_test/recipe/02_echo_shard.json
+world-file fixtures/polymorph/echo_shard.json datapacks/conflicts/data/polymorph_test/recipe/03_echo_shard_copy.json
+start
+cmd datapack enable "file/conflicts" last
+restart
+cmd difficulty peaceful
+cmd fill -5 149 -5 5 149 5 minecraft:stone
+cmd fill -5 150 -5 5 155 5 minecraft:air
+cmd setblock 0 150 0 minecraft:furnace[facing=north]
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":24}
+client-step 32 wait_ticks {"ticks":24}
+cmd item replace entity TestClient hotbar.0 with farmersdelight:rice
+cmd item replace entity TestClient hotbar.1 with farmersdelight:rice_bag
+cmd item replace entity TestClient hotbar.2 with farmersdelight:tomato
+cmd item replace entity TestClient hotbar.3 with farmersdelight:tomato_crate
+cmd item replace entity TestClient hotbar.4 with farmersdelight:cooked_bacon
+cmd item replace entity TestClient hotbar.5 with farmersdelight:bacon
+cmd item replace entity TestClient hotbar.6 with minecraft:echo_shard
+cmd item replace entity TestClient hotbar.7 with minecraft:stone
+client hotbar_select {"slot":8}
+client-step 8 open_screen {"screen":"inventory"}
+client-step 12 screen_key {"key":"key.keyboard.r","slot":36}
+client read_screen {"jei_recipe":"farmersdelight:rice_from_bag"}
+client assert_result {"pointer":"/jei/category","equals":"moddedmc:crafting"}
+client assert_result {"pointer":"/jei/outputs/0/model","equals":"farmersdelight:rice"}
+client assert_result {"pointer":"/jei/outputs/0/count","equals":9}
+client screenshot {"name":"jei-rice"}
+client-step 12 screen_click {"jei_transfer":"farmersdelight:rice_from_bag"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":9}
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client-step 6 slot_click {"slot":0,"button":0}
+client-step 6 slot_click {"slot":9,"button":0}
+client-step 12 screen_key {"key":"key.keyboard.r","slot":38}
+client read_screen {"jei_recipe":"farmersdelight:tomato"}
+client assert_result {"pointer":"/jei/outputs/0/model","equals":"farmersdelight:tomato"}
+client-step 12 screen_click {"jei_transfer":"farmersdelight:tomato"}
+client-step 6 slot_click {"slot":0,"button":0}
+client-step 6 slot_click {"slot":10,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"farmersdelight:rice",count:9}] if data entity TestClient Inventory[{Slot:10b,id:"farmersdelight:tomato",count:9}]
+expect Test passed
+cmd recipe take TestClient polymorph_test:03_echo_shard_copy
+client-step 6 wait_ticks {"ticks":5}
+cmd recipe give TestClient polymorph_test:03_echo_shard_copy
+cmd recipe take TestClient farmersdelight:cooked_bacon
+cmd item replace entity TestClient hotbar.8 with minecraft:knowledge_book[minecraft:custom_data={Recipes:["farmersdelight:cooked_bacon"]}]
+client look_at {"pos":[4.5,154,-2.5]}
+client-step 10 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:8b}]
+expect Test passed
+client-step 32 wait_ticks {"ticks":30}
+client-step 8 open_screen {"screen":"inventory"}
+client-step 12 screen_key {"key":"key.keyboard.r","slot":42}
+client read_screen {"jei_recipe":"polymorph_test:03_echo_shard_copy"}
+client assert_result {"pointer":"/jei/outputs/0/item","equals":"minecraft:echo_shard"}
+client-step 12 screen_click {"jei_transfer":"polymorph_test:03_echo_shard_copy"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:echo_shard"}
+client-step 8 screen_click {"label":"↔","above_slot":0}
+client read_screen {"button_label":"minecraft:echo_shard (polymorph_test:03_echo_shard_copy) (selected)"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screen_key {"key":"escape"}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd item replace block 0 150 0 container.0 with farmersdelight:bacon
+cmd item replace block 0 150 0 container.1 with minecraft:coal
+client-step 40 wait_ticks {"ticks":38}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client-step 12 screen_key {"key":"key.keyboard.r","slot":34}
+client read_screen {"jei_recipe":"farmersdelight:cooked_bacon"}
+client assert_result {"pointer":"/jei/category","equals":"moddedmc:smelting"}
+client assert_result {"pointer":"/jei/inputs/0/model","equals":"farmersdelight:bacon"}
+client assert_result {"pointer":"/jei/outputs/0/model","equals":"farmersdelight:cooked_bacon"}
+client screenshot {"name":"jei-bacon"}
+client-step 12 screen_click {"jei_transfer":"farmersdelight:cooked_bacon"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/35/count","equals":0}
+cmd execute if data block 0 150 0 Items[{Slot:0b,id:"farmersdelight:bacon",count:2}]
+expect Test passed
+# A top-up preserves progress. Starting over on transfer cannot finish in this window.
+client-step 140 wait_ticks {"ticks":138}
+cmd execute if data block 0 150 0 Items[{Slot:2b,id:"farmersdelight:cooked_bacon",count:1}] if data block 0 150 0 Items[{Slot:0b,id:"farmersdelight:bacon",count:1}]
+expect Test passed
+client close_screen
+client assert_no_render_errors
+stop

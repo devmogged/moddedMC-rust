@@ -199,7 +199,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Live conflict scan
 - [x] Companion recipe chooser
 - [x] Conflict visibility and selected recipe outline across restart (#2932)
-- [ ] Recipe viewer transfers and optional integrations (#2697, #63)
+- [x] [JEI server recipe transfers](../tests/client/jei-server-recipes.txt) for crafting and furnace inputs, including identical crafting results (#2697)
+- [ ] Remaining viewer integrations and station types (#2697, #63)
 
 ## Quark
 - [x] Spawner replacement, obsidian pressure plate and ambient discs

@@ -1,13 +1,10 @@
 //! Recipe choices for live furnace and smithing menus.
 
 use moddedmc_api::abi::{self, PlayerRef, Sink, Str};
-use pumpkin_core::block::entities::{
-    BlockEntity, blasting_furnace::BlastingFurnaceBlockEntity, furnace::FurnaceBlockEntity,
-    furnace_like_block_entity::CookingBlockEntityBase, smoker::SmokerBlockEntity,
-};
+use pumpkin_core::block::entities::{BlockEntity, furnace_like_block_entity::cooking_machine};
 use pumpkin_data::{item_stack::ItemStack, recipes::CookingRecipeKind};
 use pumpkin_inventory::{
-    Inventory, crafting::recipe_provider::RecipeProvider,
+    crafting::recipe_provider::RecipeProvider,
     furnace_like::furnace_like_screen_handler::FurnaceLikeScreenHandler,
     smithing_table_screen_handler::SmithingTableScreenHandler,
 };
@@ -91,26 +88,6 @@ unsafe extern "C" fn selected_recipe(raw: PlayerRef, out: Sink) -> bool {
     // SAFETY: the sink consumes the borrowed ID before returning.
     unsafe { (out.put)(out.ctx, 0, Str::from(selected.as_str())) };
     true
-}
-
-fn cooking_machine(
-    inventory: &dyn Inventory,
-) -> Option<(&dyn CookingBlockEntityBase, CookingRecipeKind)> {
-    let inventory = inventory.as_any();
-    if let Some(furnace) = inventory.downcast_ref::<FurnaceBlockEntity>() {
-        return Some((furnace, CookingRecipeKind::Smelting));
-    }
-    if let Some(furnace) = inventory.downcast_ref::<BlastingFurnaceBlockEntity>() {
-        return Some((furnace, CookingRecipeKind::Blasting));
-    }
-    inventory
-        .downcast_ref::<SmokerBlockEntity>()
-        .map(|furnace| {
-            (
-                furnace as &dyn CookingBlockEntityBase,
-                CookingRecipeKind::Smoking,
-            )
-        })
 }
 
 const fn cooking_serializer(kind: &CookingRecipeKind) -> &'static str {
