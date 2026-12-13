@@ -1,0 +1,15 @@
+mods target/mods/lootr.mmc target/mods/quark.mmc
+start
+cmd difficulty peaceful
+botstart audit
+await 25 \[bot\] joined as audit
+cmd tp audit 1025.5 106 1024.5
+cmd forceload add 1008 1008 1055 1055
+await-cmd 45 ^Test passed$ && execute if loaded 1008 104 1008 if loaded 1055 104 1055
+# @each
+cmd setblock 1024 104 1024 {{source}}[facing=east,type=single,waterlogged=true]
+cmd data merge block 1024 104 1024 {LootTable:"lootr:tests/full_chest",LootTableSeed:{{index}}L}
+await-cmd 10 ^Test passed$ && execute if block 1024 104 1024 {{block}}[facing=east,type=single,waterlogged=true] if data block 1024 104 1024 {LootTableSeed:{{index}}L}
+# @end
+bot quit
+stop

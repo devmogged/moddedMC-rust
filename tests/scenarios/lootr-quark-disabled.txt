@@ -1,0 +1,14 @@
+# Quark's module switch must disable the private variants without breaking vanilla conversion.
+mods target/mods/lootr.mmc target/mods/quark.mmc
+config-file ../fixtures/quark-chests-disabled.json quark/variant-chests.json
+start
+reject registered content block quark:(?:trapped_)?(?:lootr_)?[a-z_]+_chest\s
+botstart alice
+await 25 \[bot\] joined as alice
+cmd tp alice 1025.5 105 1024.5
+await-cmd 35 ^Test passed$ && execute if loaded 1025 105 1026
+cmd setblock 1025 105 1026 minecraft:chest[facing=north]
+cmd data merge block 1025 105 1026 {LootTable:"lootr:tests/full_chest"}
+await-cmd 15 ^Test passed$ && execute if block 1025 105 1026 lootr:chest[facing=north]
+bot quit
+stop

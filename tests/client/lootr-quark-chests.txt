@@ -1,0 +1,44 @@
+# Use the same source chest command as a structure and the two Quark renderers.
+seed 20261207
+area -8 145 -8 8 158 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 quark:cherry_chest[facing=north]
+cmd data merge block 0 149 0 {LootTable:"lootr:tests/full_chest",LootTableSeed:34567L,CustomName:{text:"Cherry Cache"}}
+cmd setblock 3 149 0 quark:trapped_prismarine_chest[facing=north]
+cmd item replace block 3 149 0 container.4 with minecraft:diamond 7
+cmd lootr custom-chest 3 149 0
+expect Converted 1 populated Lootr containers
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 15 wait_ticks {"ticks":15}
+cmd execute if block 0 149 0 quark:lootr_cherry_chest[facing=north]
+expect ^Test passed
+client screenshot {"name":"cherry-before"}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Cherry Cache"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"cherry-after"}
+client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"prismarine-before"}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":7}
+client close_screen
+client-step 15 wait_ticks {"ticks":15}
+client screenshot {"name":"prismarine-after"}
+client assert_no_render_errors
+stop

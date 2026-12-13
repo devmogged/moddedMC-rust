@@ -111,6 +111,12 @@ fn advancement_completed(world: World<'_>, player: Entity<'_>, id: &str) {
 }
 
 pub(crate) fn container_trigger(kind: Variant) -> &'static str {
+    if kind.trapped() {
+        return "lootr:trapped_chest";
+    }
+    if kind.quark() {
+        return "lootr:chest_opened";
+    }
     match kind.id {
         "lootr:chest" => "lootr:chest_opened",
         "lootr:barrel" => "lootr:barrel_opened",

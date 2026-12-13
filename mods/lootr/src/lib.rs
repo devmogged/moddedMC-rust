@@ -8,6 +8,7 @@ mod native_containers;
 mod notifications;
 mod pot;
 mod progression;
+mod quark;
 mod scheduler;
 mod shards;
 mod state;
@@ -108,6 +109,7 @@ struct Lootr;
 
 impl Mod for Lootr {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::resources::require()?.require_packaged_mod_presence()?;
         let commands = commands::require()?;
         commands.require_selectors()?;
         commands.require_tree()?;
@@ -215,9 +217,14 @@ impl Mod for Lootr {
                 .and_then(|api| api.require_extension(EntitiesExtension::GlobalLookup))
                 .map_err(|_| RegistrationError::InvalidDefinition)?;
         }
-        if policy.replace_when_decayed {
+        if policy.replace_when_decayed || !quark::variants().is_empty() {
             api.content
                 .require_extension(WorldExtension::ContentEntityReplacement)
+                .map_err(|_| RegistrationError::InvalidDefinition)?;
+        }
+        if !quark::variants().is_empty() {
+            api.effects
+                .require_block_break_sound()
                 .map_err(|_| RegistrationError::InvalidDefinition)?;
         }
         let legacy = api.saved.register(registry, "inventories")?;
@@ -827,7 +834,7 @@ fn block_drops(
     if let Some(name) = &data.name {
         for drop in &mut drops {
             let mut fields: HashMap<String, fastnbt::Value> = fastnbt::from_bytes(drop).ok()?;
-            if matches!(fields.get("id"), Some(fastnbt::Value::String(id)) if id == variant.physical || id == variant.vanilla)
+            if matches!(fields.get("id"), Some(fastnbt::Value::String(id)) if id == variant.physical || id == variant.source)
             {
                 let components = fields
                     .entry("components".into())
@@ -1737,6 +1744,13 @@ fn used(context: &mut UseBlock<'_>) -> BlockUseResult {
     // LootrChestBlock overrides useWithoutItem only. Vanilla runs that
     // fallback for the main hand and does not open a menu from off-hand use.
     if context.with_item {
+        if context.creative
+            && !context.sneaking
+            && kind.chest()
+            && let Some(result) = quark::reskin(runtime, context, kind)
+        {
+            return result;
+        }
         return BlockUseResult::TryEmptyHand;
     }
     trace("block use hook entered");
