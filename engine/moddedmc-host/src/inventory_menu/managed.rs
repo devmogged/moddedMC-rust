@@ -52,6 +52,17 @@ pub(super) fn is_open_view(
         .is_some_and(|view| screen.is_view_of(&view))
 }
 
+pub(super) fn is_catalogue(
+    handler: &dyn pumpkin_inventory::screen_handler::ScreenHandler,
+    id: InventoryId,
+) -> bool {
+    handler
+        .as_any()
+        .downcast_ref::<ManagedScreen>()
+        .is_some_and(ManagedScreen::has_catalogue)
+        && is_open_view(handler, id)
+}
+
 pub(super) fn hover_slot(
     handler: &dyn pumpkin_inventory::screen_handler::ScreenHandler,
     player: &Player,

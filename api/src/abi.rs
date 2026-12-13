@@ -5631,6 +5631,50 @@ pub struct ActorHopperV2 {
     pub accepts: unsafe extern "C" fn(*const c_void, u32, Str) -> bool,
 }
 
+pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
+
+/// One exact sided destination for a cursor or inventory deposit.
+#[repr(C)]
+pub struct NativeContainerCredit {
+    pub position: Pos,
+    pub state: u32,
+    pub slot: u32,
+    pub face: u8,
+    pub count: u8,
+    pub expected: Str,
+}
+
+/// Deposit a cursor or main inventory stack into a native container in one journal decision.
+#[repr(C)]
+pub struct NativeContainerDepositV1 {
+    pub size: usize,
+    /// Player slot -1 debits the cursor. Slots 0 through 35 debit the main inventory.
+    pub deposit: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        credit: *const NativeContainerCredit,
+        expected_cursor: Str,
+        player_slot: i32,
+        expected_slot: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(NativeContainerDepositV1, size) == 0);
+    assert!(std::mem::offset_of!(NativeContainerDepositV1, deposit) == word);
+    assert!(std::mem::size_of::<NativeContainerDepositV1>() == 2 * word);
+    assert!(std::mem::offset_of!(NativeContainerCredit, position) == 0);
+    assert!(std::mem::offset_of!(NativeContainerCredit, state) == 12);
+    assert!(std::mem::offset_of!(NativeContainerCredit, slot) == 16);
+    assert!(std::mem::offset_of!(NativeContainerCredit, face) == 20);
+    assert!(std::mem::offset_of!(NativeContainerCredit, count) == 21);
+    assert!(std::mem::offset_of!(NativeContainerCredit, expected) == 24);
+    assert!(std::mem::size_of::<NativeContainerCredit>() == 24 + 2 * word);
+};
+
 pub const NATIVE_CONTAINER_WITHDRAW: &str = "moddedmc:native_container_withdraw";
 
 /// An exact debit from a loaded native container's logical slot.
@@ -9579,6 +9623,31 @@ pub struct InventoryMenuV1ResultActions {
     pub allow_result_actions: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
     pub action_quick_move: unsafe extern "C" fn(*const InventoryMenuAction) -> bool,
 }
+
+pub const INVENTORY_MENU_MANAGED_CATALOGUE: &str = "moddedmc:inventory_menu_managed_catalogue";
+
+/// Read-only catalogue controls alongside real slots on an existing managed view.
+#[repr(C)]
+pub struct InventoryMenuManagedCatalogueV1 {
+    pub size: usize,
+    /// Select read-only controls, returning inputs and optional player quick-moves.
+    pub allow: unsafe extern "C" fn(
+        PlayerRef,
+        u64,
+        u64,
+        u64,
+        u64,
+        bool,
+        InventoryMenuGhostCallback,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(InventoryMenuManagedCatalogueV1, size) == 0);
+    assert!(std::mem::offset_of!(InventoryMenuManagedCatalogueV1, allow) == word);
+    assert!(std::mem::size_of::<InventoryMenuManagedCatalogueV1>() == 2 * word);
+};
 
 pub const INVENTORY_MENU_RETURN: &str = "moddedmc:inventory_menu_return";
 

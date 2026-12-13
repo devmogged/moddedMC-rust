@@ -168,6 +168,12 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMen
     action_quick_move,
 };
 
+pub static MANAGED_CATALOGUE: abi::InventoryMenuManagedCatalogueV1 =
+    abi::InventoryMenuManagedCatalogueV1 {
+        size: size_of::<abi::InventoryMenuManagedCatalogueV1>(),
+        allow: allow_managed_catalogue,
+    };
+
 pub static RETURN: abi::InventoryMenuReturnV1 = abi::InventoryMenuReturnV1 {
     size: size_of::<abi::InventoryMenuReturnV1>(),
     open: managed::open_returning,
@@ -857,11 +863,15 @@ pub fn withdrawal_view(
     let screen = player.current_screen_handler.try_lock().ok()?.clone();
     {
         let handler = screen.try_lock().ok()?;
-        let menu = handler.as_any().downcast_ref::<NativeMenu>()?;
-        if !menu.can_use(player)
-            || !(legacy.is_some_and(|inventory| menu.is_view_of(&inventory))
-                || menu.is_ghost_view((id.1, id.2)))
-        {
+        let registered = handler
+            .as_any()
+            .downcast_ref::<NativeMenu>()
+            .is_some_and(|menu| {
+                legacy.is_some_and(|inventory| menu.is_view_of(&inventory))
+                    || menu.is_ghost_view((id.1, id.2))
+            })
+            || managed::is_catalogue(&*handler, id);
+        if !registered || !handler.can_use(player) {
             return None;
         }
     }
@@ -912,6 +922,34 @@ unsafe extern "C" fn accept_cursor(
             menu.accept_cursor_clicks(slots)
         })
     })
+}
+
+unsafe extern "C" fn allow_managed_catalogue(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    samples: u64,
+    quick_move_inputs: u64,
+    player_quick_move: bool,
+    callback: abi::InventoryMenuGhostCallback,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    let mut handler = lock(&handler);
+    if !managed::is_open_view(&*handler, id) {
+        return false;
+    }
+    let Some(screen) = handler
+        .as_any_mut()
+        .downcast_mut::<managed::screen::ManagedScreen>()
+    else {
+        return false;
+    };
+    let action = ghost_action(id, screen.context.to_vec(), callback);
+    screen.allow_catalogue(samples, quick_move_inputs, player_quick_move, action)
 }
 
 unsafe extern "C" fn allow_result_actions(

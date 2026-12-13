@@ -118,6 +118,63 @@ unsafe extern "C" fn actor_hopper_action(raw: *const abi::ActorHopperEvent) -> u
 }
 
 #[derive(Clone, Copy)]
+pub struct NativeContainerDeposit(&'static abi::NativeContainerDepositV1);
+
+pub fn require_native_container_deposit() -> Result<NativeContainerDeposit, InterfaceUnavailable> {
+    // SAFETY: this is the published complete v1 table.
+    unsafe { crate::require_interface(abi::NATIVE_CONTAINER_DEPOSIT, 1) }
+        .map(NativeContainerDeposit)
+}
+
+pub struct NativeSlotCredit<'a> {
+    pub position: Pos,
+    pub state: u32,
+    pub slot: u32,
+    pub face: u8,
+    pub count: u8,
+    pub expected: &'a [u8],
+}
+
+impl NativeContainerDeposit {
+    /// Journal a sided slot credit with an exact cursor or main inventory debit.
+    /// Use None for the cursor or pass the physical player slot and its complete image.
+    pub fn deposit(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        menu: (crate::inventory_menu::MenuKind, u64),
+        credit: NativeSlotCredit<'_>,
+        expected_cursor: &[u8],
+        from_slot: Option<(u8, &[u8])>,
+    ) -> bool {
+        let credit = abi::NativeContainerCredit {
+            position: credit.position,
+            state: credit.state,
+            slot: credit.slot,
+            face: credit.face,
+            count: credit.count,
+            expected: abi::Str::new(credit.expected),
+        };
+        let (slot, expected) = from_slot.map_or((-1, abi::Str::EMPTY), |(slot, expected)| {
+            (i32::from(slot), abi::Str::new(expected))
+        });
+        // SAFETY: the handles, descriptor and stack bytes are borrowed for this call.
+        unsafe {
+            (self.0.deposit)(
+                world.raw(),
+                player.raw,
+                menu.0.0,
+                menu.1,
+                &raw const credit,
+                abi::Str::new(expected_cursor),
+                slot,
+                expected,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct NativeContainerWithdraw(&'static abi::NativeContainerWithdrawV1);
 
 pub fn require_native_container_withdraw() -> Result<NativeContainerWithdraw, InterfaceUnavailable>

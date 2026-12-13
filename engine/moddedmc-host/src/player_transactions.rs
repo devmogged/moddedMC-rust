@@ -4192,18 +4192,18 @@ unsafe extern "C" fn give_block_or_drop(
     sync_give(player, result)
 }
 
-/// Journal one exact native slot debit with player inventory or menu delivery.
-pub fn withdraw_native<const REMOTE: bool>(
+/// Journal a sided native slot edit with the player's inventory or menu cursor.
+pub fn transfer_native<const REMOTE: bool>(
     world: &World,
     player: &Player,
     menu: Option<((u64, u64), &ItemStack)>,
-    withdrawal: &crate::containers::NativeWithdrawal,
-    into_inventory: bool,
+    change: &crate::containers::NativeMenuTransfer,
 ) -> bool {
+    use crate::containers::PlayerEnd;
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
-    if menu.is_none() && !into_inventory {
+    if menu.is_none() && !matches!(change.player_end, PlayerEnd::Inventory) {
         return false;
     }
     let view = menu.and_then(|(menu, cursor)| {
@@ -4233,7 +4233,6 @@ pub fn withdraw_native<const REMOTE: bool>(
             } else {
                 None
             };
-            let credit = withdrawal.expected.copy_with_count(withdrawal.debit.count);
             let id = player.gameprofile.id;
             let mut image = Image::from_nbt(id, &save.nbt)?;
             if !same(live_cursor, &image.cursor)
@@ -4241,16 +4240,8 @@ pub fn withdraw_native<const REMOTE: bool>(
             {
                 return None;
             }
-            let (slots, publications, cursor) = if into_inventory {
-                let (slots, publications) = plan_give(&destination, player, &image, &credit, true)?;
-                (slots, publications, image.cursor.clone())
-            } else {
-                (
-                    Vec::new(),
-                    Vec::new(),
-                    native_cursor_credit(live_cursor, &credit)?,
-                )
-            };
+            let (slots, publications, cursor) =
+                plan_native_transfer(&destination, player, &image, change)?;
             let prepared = prepare(player.inventory(), &slots)?;
             if !prepared.matches_image(&image) {
                 return None;
@@ -4275,11 +4266,11 @@ pub fn withdraw_native<const REMOTE: bool>(
             let path = saved_data::world_save_path(world);
             let mut storage =
                 menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
-            let committed = crate::containers::settle_withdrawal(
+            let committed = crate::containers::settle_menu_transfer(
                 world,
                 &server,
                 &gate,
-                withdrawal,
+                change,
                 &mut storage,
                 |cell, storage| {
                     let transfer = block_give_transfer(id, before, after, cell, publications);
@@ -4287,7 +4278,7 @@ pub fn withdraw_native<const REMOTE: bool>(
                         TransferOutcome::Rejected(_) => false,
                         TransferOutcome::Applied => true,
                         TransferOutcome::CommittedPending(_) => {
-                            saved_data::fail_stop("native container withdrawal requires recovery")
+                            saved_data::fail_stop("native container transfer requires recovery")
                         }
                     }
                 },
@@ -4301,6 +4292,38 @@ pub fn withdraw_native<const REMOTE: bool>(
             Some(slots)
         });
     sync_give(player, result)
+}
+
+fn plan_native_transfer(
+    world: &World,
+    player: &Player,
+    image: &Image,
+    change: &crate::containers::NativeMenuTransfer,
+) -> Option<(Vec<Edit>, Vec<TransferEdit>, ItemStack)> {
+    use crate::containers::PlayerEnd;
+    match &change.player_end {
+        PlayerEnd::Inventory => {
+            let (slots, publications) = plan_give(world, player, image, &change.moved, true)?;
+            Some((slots, publications, image.cursor.clone()))
+        }
+        PlayerEnd::Cursor => Some((
+            Vec::new(),
+            Vec::new(),
+            native_cursor_credit(&image.cursor, &change.moved)?,
+        )),
+        PlayerEnd::Deposit { slot, source } => {
+            let remainder = match source.item_count.checked_sub(change.moved.item_count)? {
+                0 => ItemStack::EMPTY.clone(),
+                count => source.copy_with_count(count),
+            };
+            if let Some(slot) = slot {
+                let edit = Edit::new(*slot, source.clone(), remainder);
+                Some((vec![edit], Vec::new(), image.cursor.clone()))
+            } else {
+                same(&image.cursor, source).then_some((Vec::new(), Vec::new(), remainder))
+            }
+        }
+    }
 }
 
 fn withdrawal_worlds<const REMOTE: bool>(
