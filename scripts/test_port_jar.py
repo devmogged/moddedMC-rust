@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import port_jar
+import port_recipes
 
 RECIPE = "data/demo/recipe/widget.json"
 SHAPED = {"type": "minecraft:crafting_shaped", "pattern": [" S", "S "],
@@ -364,6 +365,78 @@ class ImportTest(unittest.TestCase):
         report = self.invoke(*args, "--partial")
         self.assertEqual(len(report["skipped"]), 4)
         self.assertEqual(report["basins"][0]["fluids"], [{"id": "minecraft:milk", "amount": 250}])
+
+    def test_grinding_splits_random_rolls_and_checks_bonus_above_the_base_count(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        recipe = {"type": "create:crushing", "ingredient": "demo:rock", "processingTime": 350,
+                  "results": [{"item": "demo:stone", "count": 2}, {"id": "demo:stone", "chance": 0.75},
+                              {"item": {"id": "demo:rare"}, "chance": 0.05}]}
+        jar = self.jar({RECIPE: recipe})
+        out = self.root / "grind.txt"
+        report = self.invoke(jar, "--port", self.crate, "--select", "*", "--grind", out)
+        case, = report["grinds"]
+        self.assertEqual(case["products"][0], {"id": "demo:stone", "min": 2, "max": 3})
+        self.assertLessEqual(max(case["stacks"]) * 3, 64)
+        self.assertLess(0.95 ** sum(case["stacks"]), 1e-10)
+        script = out.read_text()
+        self.assertEqual(script.count("cmd kill @e[type=minecraft:item,"), 2)
+        self.assertIn('unless data block 2 153 4 Inventory.Items[{id:"demo:stone",count:42}]', script)
+        self.assertIn("if score #hit0_1 port_hits matches 1..", script)
+        with patch("port_grinding.stack_limits", return_value={"demo:rock": 1}):
+            recipe["results"].pop()
+            jar = self.jar({RECIPE: recipe})
+            report = self.invoke(jar, "--port", self.crate, "--select", "*", "--grind", self.root / "single.txt")
+            self.assertEqual(set(report["grinds"][0]["stacks"]), {1})
+
+    def test_grinding_rejects_unrepresentable_inputs_and_reports_unbounded_checks(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        valid = {"type": "create:milling", "ingredients": [{"tag": "demo:rocks"}],
+                 "processing_time": 250, "results": [{"id": "demo:dust"}]}
+        entries = {"ok": valid, "timer": dict(valid, processingTime=240),
+                   "two": dict(valid, ingredient="demo:rock"), "zero": dict(valid, processing_time=0),
+                   "mixed": dict(valid, results=[{"fluid": "minecraft:water", "amount": 90}]),
+                   "duplicate": dict(valid, results=[{"id": "demo:dust", "chance": 0.5}] * 2),
+                   "rare": dict(valid, results=[{"id": "demo:dust", "chance": 1e-50}]),
+                   "invalid": dict(valid, results=[{"id": "demo:dust", "chance": True}])}
+        jar = self.jar({f"data/demo/recipe/{name}.json": value for name, value in entries.items()})
+        out = self.root / "grind.txt"
+        args = [jar, "--port", self.crate, "--select", "*", "--grind", out, "--ingredient", "demo:rocks=demo:ore"]
+        self.invoke(*args, status=2)
+        self.assertFalse(out.exists())
+        report = self.invoke(*args, "--partial")
+        self.assertEqual(len(report["skipped"]), len(entries) - 1)
+        self.assertEqual(report["grinds"][0]["input"], "demo:ore")
+        self.assertIn('OutputInventory.Items[{id:"demo:dust",count:1}]', out.read_text())
+
+    def test_isolated_recipe_trial_reports_dependency_matches_and_checks_packaged_odds(self):
+        grinding = {"type": "create:milling", "ingredients": [{"tag": "demo:rocks"}],
+                    "processing_time": 100, "results": [{"id": "demo:gem", "chance": 0.3}]}
+        source = {"data/demo/recipes/grind.json": grinding, RECIPE: SHAPED, "Demo.class": b"opaque",
+                  "data/demo/tags/items/rocks.json": {"values": ["minecraft:stone"]},
+                  "data/demo/recipe/conditional.json": dict(SHAPED, conditions=[])}
+        jar = self.jar(source)
+        dep = self.jar({"mod.json": {"id": "create"}, "data/create/recipe/other.json": grinding}, "create.mmc")
+        out = self.root / "trial"
+        out.mkdir()
+        with patch("port_recipes.new_workspace", return_value=out), redirect_stdout(io.StringIO()):
+            port_recipes.main([jar, "--dependency", dep, "--partial"])
+        script = (out / "recipes.txt").read_text()
+        self.assertEqual(script.splitlines().count("start"), 1)
+        self.assertIn("minecraft:crafting_table", script)
+        self.assertIn("create:millstone", script)
+        report = json.loads((out / "recipes.json").read_bytes())
+        self.assertEqual(report["skipped"], [{"path": "demo/recipe/conditional.json", "reason": "loader conditions"}])
+        self.assertEqual(report["identical_in_dependencies"],
+                         {"demo/recipe/grind.json": ["create/create/recipe/other.json"]})
+        self.assertEqual(report["review"][0]["path"], "Demo.class")
+        data = next((out / "crates").iterdir()) / "resources/data"
+        files = {f.relative_to(data).as_posix(): f.read_bytes() for f in data.rglob("*.json")}
+        self.assertEqual(len(files), 3)
+        archive = {"data/" + k: raw for k, raw in files.items()}
+        port_recipes.compare_package(self.jar(archive, "fresh.mmc"), files)
+        archive["data/demo/recipe/grind.json"] = dict(grinding, results=[{"id": "demo:gem", "chance": 0.9}])
+        with self.assertRaisesRegex(ValueError, "changed for demo/recipe/grind.json"):
+            port_recipes.compare_package(self.jar(archive, "changed.mmc"), files)
 
     def test_partial_batch_accounts_for_every_omission_and_rejects_command_injection(self):
         jar = self.jar({RECIPE: SHAPED})

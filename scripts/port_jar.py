@@ -15,6 +15,7 @@ from pathlib import Path
 
 from port_basin import BASIN_TYPES, normalize as normalize_basin
 from port_cooking import STATIONS, station
+from port_grinding import GRIND_TYPES, normalize as normalize_grinding
 
 # Read entries in memory, never run loader code or extract a ZIP tree.
 MAX_ENTRIES = 100_000
@@ -87,6 +88,8 @@ def target_recipe(value, basin_bucket=None):
     kind = value.get("type")
     if isinstance(kind, str) and kind in BASIN_TYPES and not value.keys() & CONDITIONS:
         return normalize_basin(value, basin_bucket)
+    if isinstance(kind, str) and kind in GRIND_TYPES and not value.keys() & CONDITIONS:
+        return normalize_grinding(value)
     if kind == "minecraft:crafting_shaped" and isinstance(value.get("key"), dict):
         return dict(value, key={k: convert(v) for k, v in value["key"].items()})
     if kind == "minecraft:crafting_shapeless" and "ingredients" in value:
@@ -330,7 +333,8 @@ def summary(report):
             print(f"Review {category}:", ", ".join(entries[:5]), "..." if len(entries) > 5 else "")
     for row in [r for r in report["data"] if r["status"] not in ("match", "add", "update")][:10]:
         print(f"{row['status']}: {row['path']}")
-    for key, label in [("crafts", "Crafting"), ("cuts", "Stonecutter"), ("cooks", "Cooking"), ("basins", "Basin")]:
+    for key, label in [("crafts", "Crafting"), ("cuts", "Stonecutter"), ("cooks", "Cooking"),
+                       ("basins", "Basin"), ("grinds", "Grinding")]:
         if key not in report:
             continue
         print(f"{label} checks:", len(report[key]), "skipped:", len(report["skipped"]))
@@ -370,7 +374,8 @@ def run(args):
                 files[local or args.port / "resources/data" / name] = after.data[name][1]
         elif row["status"] not in ("match", "absent"):
             blocked = True
-    for key, destination in (("cuts", args.stonecut), ("cooks", args.cook), ("basins", args.basin), ("crafts", args.craft)):
+    for key, destination in (("cuts", args.stonecut), ("cooks", args.cook), ("basins", args.basin),
+                             ("grinds", args.grind), ("crafts", args.craft)):
         if not destination:
             continue
         from port_crafting import scenario
@@ -412,6 +417,7 @@ def main(argv=None):
     action.add_argument("--stonecut", type=Path, help="check visible stonecutter choices and Survival outputs")
     action.add_argument("--cook", type=Path, help="check cooking time, consumption and outputs in ticking stations")
     action.add_argument("--basin", type=Path, help="check powered Create mixing and compacting recipes")
+    action.add_argument("--grind", type=Path, help="check powered Create millstones and crushing wheels")
     parser.add_argument("--filtered-pack", type=Path, help="test only recipes retained in a host-filtered pack")
     parser.add_argument("--polymorph", action="store_true", help="load Polymorph and choose each recipe by ID")
     parser.add_argument("--retry-failed", type=Path, help="retry only failures from a scenario.ps1 console transcript")
@@ -422,7 +428,7 @@ def main(argv=None):
     parser.add_argument("--fluid", action="append", default=[], help="basin fluid tag example, e.g. c:milk=minecraft:milk")
     parser.add_argument("--item-alias", action="append", default=[], help="stonecutting or cooking test input only, old:id=new:id")
     args = parser.parse_args(argv)
-    scenario = args.craft or args.stonecut or args.cook or args.basin
+    scenario = args.craft or args.stonecut or args.cook or args.basin or args.grind
     if (args.write or args.check or scenario) and not args.port:
         parser.error("writes, checks and scenarios require --port")
     if (args.write or scenario) and not args.select:
@@ -430,7 +436,7 @@ def main(argv=None):
     if args.init and (not args.write or args.against):
         parser.error("--init requires a full import with --write and no --against")
     if not scenario and (args.ingredient or args.mod or args.partial or args.filtered_pack):
-        parser.error("scenario options require --craft, --stonecut, --cook or --basin")
+        parser.error("scenario options require --craft, --stonecut, --cook, --basin or --grind")
     if not args.craft and (args.polymorph or args.retry_failed):
         parser.error("--polymorph and --retry-failed require --craft")
     if args.item_alias and not (args.stonecut or args.cook):

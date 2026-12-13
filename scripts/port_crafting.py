@@ -159,14 +159,24 @@ def previous_run(path):
     return results
 
 
-def scenario(args, release, names, conditions):
+def opening(mods):
+    if not all(re.fullmatch("[a-z][a-z0-9_-]*", name) for name in mods):
+        raise ValueError("invalid package name")
+    return [
+        "mods " + " ".join(f"target/mods/{mod}.mmc" for mod in mods),
+        "start", "cmd difficulty peaceful", "botstart crafter",
+        r"await 60 \[bot\] joined as crafter", "bot physics manual",
+        "cmd tp crafter 4.5 152 2.5 0 0", r"await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5",
+        "await-cmd 45 ^Test passed$ && execute if loaded 4 152 3",
+    ]
+
+
+def scenario(args, release, names, conditions, *, body_only=False):
     mods = [*args.mod, args.port.name]
-    if args.basin and "create" not in mods:
+    if (args.basin or args.grind) and "create" not in mods:
         mods.insert(0, "create")
     if args.polymorph and "polymorph" not in mods:
         mods.append("polymorph")
-    if not all(re.fullmatch("[a-z][a-z0-9_-]*", name) for name in mods):
-        raise ValueError("invalid package name")
     active = None
     if args.filtered_pack:
         root = args.filtered_pack
@@ -174,6 +184,8 @@ def scenario(args, release, names, conditions):
             raise ValueError("--filtered-pack expects a completed host-filtered pack directory")
         active = root / "data"
     tags = tag_examples(args.port)
+    if args.grind:
+        from port_grinding import case_for as grind_case, grinding_steps
     if args.basin:
         from port_basin import basin_steps, case_for
         fluid_tags = tag_examples(args.port, "fluid")
@@ -193,16 +205,12 @@ def scenario(args, release, names, conditions):
             raise ValueError(f"duplicate or redundant input alias: {key}")
         aliases[item(key)] = item(mapped)
     used = set()
-    lines = [
-        "mods " + " ".join(f"target/mods/{mod}.mmc" for mod in mods),
-        "start", "cmd difficulty peaceful", "botstart crafter",
-        r"await 60 \[bot\] joined as crafter", "bot physics manual",
-        "cmd tp crafter 4.5 152 2.5 0 0", r"await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5",
-        "await-cmd 45 ^Test passed$ && execute if loaded 4 152 3",
+    lines = [] if body_only else opening(mods)
+    lines.extend([
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
-    ]
-    if not args.cook and not args.basin:
+    ])
+    if not args.cook and not args.basin and not args.grind:
         lines.append("cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"))
     lines.append("cmd gamemode survival crafter")
     prior = previous_run(args.retry_failed) if args.retry_failed else None
@@ -223,6 +231,9 @@ def scenario(args, release, names, conditions):
                 raise ValueError("loader conditions")
             if args.basin:
                 cases.append(dict(path=name, **case_for(value, tags, fluid_tags, block_tags)))
+                continue
+            if args.grind:
+                cases.append(dict(path=name, **grind_case(value, tags)))
                 continue
             if args.stonecut or args.cook:
                 case = {"path": name}
@@ -290,6 +301,8 @@ def scenario(args, release, names, conditions):
     if prior is not None and len(cases) + len(matched) != len(prior):
         raise ValueError("selection omits cases from the previous run")
     if not cases:
+        if body_only:
+            return "", [], skipped, matched
         raise ValueError("no supported recipes in selection")
     if unused := aliases.keys() - used:
         raise ValueError(f"unused input aliases: {', '.join(sorted(unused))}")
@@ -299,5 +312,8 @@ def scenario(args, release, names, conditions):
         lines.extend(cooking_steps(cases))
     if args.basin:
         lines.extend(basin_steps(cases))
-    lines.extend(["bot quit", "stop"])
+    if args.grind:
+        lines.extend(grinding_steps(cases))
+    if not body_only:
+        lines.extend(["bot quit", "stop"])
     return "\n".join(lines) + "\n", cases, skipped, matched
