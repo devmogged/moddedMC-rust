@@ -336,6 +336,23 @@ class ImportTest(unittest.TestCase):
                          {"id": "minecraft:iron_chain", "components": {"label": "minecraft:chain"}})
         self.assertEqual(port_jar.target_recipe(dict(source, type="demo:custom")), dict(source, type="demo:custom"))
 
+    def test_vanilla_shorthand_and_registry_renames_are_scoped_to_named_fields(self):
+        source = dict(SHAPED, type="crafting_shaped", key={"S": ["#logs", {"tag": "chain"}, "grass"]},
+                      result={"id": "chain"}, group="chain")
+        members = {"values": ["chain", "#minecraft:grass", {"id": "minecraft:grass", "required": False}]}
+        jar = self.jar({RECIPE: source, "data/demo/tags/blocks/gear.json": members,
+                        "data/demo/tags/items/gear.json": members, "data/demo/tags/fluids/gear.json": members})
+        data = port_jar.Release(jar).data
+        converted = data["demo/recipe/widget.json"][0]
+        self.assertEqual(converted["type"], "minecraft:crafting_shaped")
+        self.assertEqual(converted["key"]["S"], ["#minecraft:logs", {"tag": "minecraft:chain"}, "minecraft:short_grass"])
+        self.assertEqual(converted["result"], {"id": "minecraft:iron_chain"})
+        self.assertEqual(converted["group"], "chain")
+        for kind in ("item", "block"):
+            self.assertEqual(data[f"demo/tags/{kind}/gear.json"][0]["values"],
+                             ["minecraft:iron_chain", "#minecraft:grass", {"id": "minecraft:short_grass", "required": False}])
+        self.assertEqual(data["demo/tags/fluid/gear.json"][0], members)
+
     def test_conditioned_craft_uses_only_the_hosts_retained_recipes(self):
         jar = self.jar({RECIPE: SHAPED})
         self.init(jar)
