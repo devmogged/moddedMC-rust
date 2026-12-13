@@ -26,6 +26,7 @@ class PrepareResourcesTest(unittest.TestCase):
         with ZipFile(jar) as archive:
             recipes = {path for path in archive.namelist()
                        if path.startswith("data/magistuarmory/recipe/") and path.endswith(".json")}
+            originals = {path: json.loads(archive.read(path)) for path in recipes}
             loot = {path: json.loads(archive.read(path)) for path in archive.namelist()
                     if path.startswith("data/magistuarmory/loot_table/") and path.endswith(".json")}
         self.assertEqual(len(recipes), 453)
@@ -45,6 +46,22 @@ class PrepareResourcesTest(unittest.TestCase):
             actual = {path.relative_to(resources).as_posix()
                       for path in resources.glob("data/*/recipe/**/*.json")}
             self.assertEqual(actual, recipes)
+            # Only the three native finishers replace the release recipe body.
+            # Compare everything else, including shape, counts and ingredients.
+            def release_form(value):
+                if isinstance(value, list):
+                    return [release_form(part) for part in value]
+                if isinstance(value, dict):
+                    if value.keys() == {"tag"}:
+                        return "#" + value["tag"]
+                    return {key: release_form(part) for key, part in value.items()}
+                return value
+
+            ordinary = recipes.intersection(originals)
+            self.assertEqual(len(ordinary), 450)
+            for path in sorted(ordinary):
+                imported = json.loads((resources / path).read_bytes())
+                self.assertEqual(release_form(imported), release_form(originals[path]), path)
             for metal in ("tin", "bronze", "silver"):
                 recipe = resources / f"data/magistuarmory/recipe/{metal}_target.json"
                 self.assertIn({"tag": f"c:ingots/{metal}"}, json.loads(recipe.read_bytes())["key"].values())
