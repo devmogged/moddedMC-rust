@@ -168,6 +168,44 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(case["output"], "demo:old")
         self.assertEqual(json.loads(path.read_bytes())["ingredient"], "demo:old")
 
+    def test_cooking_checks_the_last_unfinished_tick_and_exact_recipe_or_drop(self):
+        meal = {"type": "minecraft:smelting", "ingredient": {"item": "demo:raw"}, "result": "demo:meal"}
+        jar = self.jar({RECIPE: meal,
+                        "data/demo/recipes/batch/blast.json": dict(meal, type="minecraft:blasting"),
+                        "data/demo/recipe/smoke.json": dict(meal, type="minecraft:smoking"),
+                        "data/demo/recipe/fire.json": dict(meal, type="minecraft:campfire_cooking",
+                                                           result={"id": "demo:meal", "count": 2}, cookingtime=12)})
+        target = self.init(jar)
+        self.assertEqual(json.loads(target.read_bytes())["result"], {"id": "demo:meal"})
+        out = self.root / "kitchen.txt"
+        report = self.invoke(jar, "--port", self.crate, "--select", "*", "--cook", out)
+        self.assertEqual({row["station"]: row["ticks"] for row in report["cooks"]},
+                         {"furnace": 200, "blast_furnace": 100, "smoker": 100, "campfire": 12})
+        text = out.read_text()
+        self.assertEqual(text.count("cmd tick sprint 99t"), 1)
+        self.assertIn('RecipesUsed:{"demo:batch/blast":1}', text)
+        self.assertIn('cooking_time_spent:199s,cooking_total_time:200s', text)
+        self.assertIn('CookingTimes:[I;11,0,0,0],CookingTotalTimes:[I;12,0,0,0]', text)
+        self.assertIn('nbt={Item:{id:"demo:meal",count:2}}', text)
+
+    def test_cooking_batches_are_isolated_and_invalid_timers_block_writes(self):
+        meal = {"type": "minecraft:smoking", "ingredient": "demo:raw", "result": "demo:meal", "cookingtime": 1}
+        entries = {f"data/demo/recipe/food_{i}.json": meal for i in range(26)}
+        for i, ticks in enumerate([True, 0, 1.5, 32768]):
+            entries[f"data/demo/recipe/bad_{i}.json"] = dict(meal, cookingtime=ticks)
+        jar = self.jar(entries)
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--init", "--write", status=1)
+        self.assertFalse(self.crate.exists())
+        self.invoke(jar, "--port", self.crate, "--select", "*/food_*", "--init", "--write")
+        out = self.root / "instant.txt"
+        report = self.invoke(jar, "--port", self.crate, "--select", "*", "--cook", out, "--partial")
+        self.assertEqual(len(report["skipped"]), 4)
+        text = out.read_text()
+        self.assertNotIn("sprint 0t", text)
+        self.assertEqual(text.count("cmd tick sprint 1t"), 2)
+        self.assertEqual(text.count("cmd setblock "), 26)
+        self.assertEqual(text.count("cmd kill @e[type=minecraft:item,"), 2)
+
     def test_polymorph_targets_recipe_path_in_the_active_menu_not_the_output_item(self):
         jar = self.jar({"data/demo/recipes/parts/a.b.json": SHAPED})
         self.init(jar)

@@ -8,6 +8,7 @@ python scripts/port_jar.py cache/new.jar --against cache/old.jar --port mods/dem
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --check
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --craft cache/demo.txt
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --stonecut cache/cuts.txt --partial --json
+python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --cook cache/cooking.txt --partial --json
 ```
 
 - `--json` lists every changed entry, including classes, mixin configs and nested JARs. Compare source hashes and review those changes before updating a pin. Changes to a dependency, a base game or a loader can affect unchanged code. A data match says nothing about Java behavior.
@@ -23,6 +24,14 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 The bot reads the choices sent to Java, selects a result by model and count, and takes it from slot 1. Up to 27 choices share an input stack. Each result goes to a separate inventory slot. The scenario checks that the cutter used all inputs and that the server stored the exact item IDs and counts in those slots. A matching output proves the transformation is available. Two recipes with identical inputs and outputs are indistinguishable in the menu.
 
 Use `--ingredient` for a tag example. When an old concrete input has changed names in the port, pass a reviewed `--item-alias quark:polished_tuff=minecraft:polished_tuff`. This changes only the scenario input and records `original_input` beside `input`. Outputs and port files are untouched. An unused alias fails generation. Use a fresh `--filtered-pack` after repacking a mod that filters resources. The crafting retry and Polymorph options apply only to crafting tables.
+
+## Check cooking times
+
+`--cook` generates checks for smelting, blasting, smoking and campfire cooking. Run the scenario in a fresh disposable world. It replaces blocks and clears dropped items in the test area. It sets up the input stacks and fuel directly and advances the real stations in batches of up to 25 with the same duration. It never sets the expected progress or creates the output stack.
+
+One tick before completion the input must still be present. For multi-tick recipes the stored progress and duration must also agree with the release. One tick later the input must be gone. Furnaces, blast furnaces and smokers must store the exact result and credit the original recipe ID once. Each campfire must drop one matching stack beside its own block. The generated checks cover station behavior. Menu interaction, experience awards, player pickup and mod-specific machines need separate scenarios.
+
+Use `--ingredient`, `--item-alias` and `--filtered-pack` as for the stonecutter. Inspect `cooks` and `skipped` in the report. A legacy result string becomes a stack with that ID. Complex outputs and cooking times outside the supported range need review.
 
 ## Retry conflicting recipes
 
