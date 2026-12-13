@@ -29,7 +29,7 @@ const PREFIX: &str = "create:toolbox_equip/";
 const DISPOSE_ALL: usize = 18 + COMPARTMENTS;
 static SAVED: OnceLock<(SavedData, Key)> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
-static BINDING_LOCK: Mutex<()> = Mutex::new(());
+static BINDINGS: LazyLock<Mutex<HashMap<usize, Vec<Binding>>>> = LazyLock::new(Mutex::default);
 static NONCE: AtomicU64 = AtomicU64::new(1);
 static SESSIONS: LazyLock<Mutex<HashMap<[i32; 4], EquipSession>>> = LazyLock::new(Mutex::default);
 const PORTABLE_KEY: &str = "create:toolbox_inventory";
@@ -223,8 +223,8 @@ pub(crate) fn player_will_destroy(ctx: &PlayerWillDestroy<'_>) {
     let Some(player) = ctx.player else {
         return;
     };
-    let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(mut all) = bindings(ctx.world) {
+    let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(mut all) = bindings(&mut cache, ctx.world) {
         let dimension = ctx.world.dimension_id();
         let matches = |b: &Binding| {
             dimension == Some(b.dimension.as_str())
@@ -251,7 +251,7 @@ pub(crate) fn player_will_destroy(ctx: &PlayerWillDestroy<'_>) {
             }
         }
         all.retain(|b| !matches(b));
-        save_bindings(ctx.world, &all);
+        save_bindings(&mut cache, ctx.world, &all);
     }
     if let Some(item) = ctx
         .world
@@ -310,17 +310,38 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = TRANSACTIONS.set(player_transactions::require()?);
     Ok(())
 }
-fn bindings(world: World<'_>) -> Option<Vec<Binding>> {
-    let &(api, key) = SAVED.get()?;
-    match api.read(&world, key) {
-        Some(bytes) => serde_json::from_slice(&bytes).ok(),
-        None => Some(Vec::new()),
+fn cached_bindings<'a>(
+    cache: &'a mut HashMap<usize, Vec<Binding>>,
+    world: World<'_>,
+) -> Option<&'a Vec<Binding>> {
+    use std::collections::hash_map::Entry;
+    match cache.entry(world.id()) {
+        Entry::Occupied(entry) => Some(entry.into_mut()),
+        Entry::Vacant(entry) => {
+            let &(api, key) = SAVED.get()?;
+            let loaded = match api.read(&world, key) {
+                Some(bytes) => serde_json::from_slice(&bytes).ok()?,
+                None => Vec::new(),
+            };
+            Some(entry.insert(loaded))
+        }
     }
 }
-fn save_bindings(world: World<'_>, bindings: &[Binding]) -> bool {
-    SAVED.get().is_some_and(|(api, key)| {
+fn bindings(cache: &mut HashMap<usize, Vec<Binding>>, world: World<'_>) -> Option<Vec<Binding>> {
+    cached_bindings(cache, world).cloned()
+}
+fn save_bindings(
+    cache: &mut HashMap<usize, Vec<Binding>>,
+    world: World<'_>,
+    bindings: &[Binding],
+) -> bool {
+    let saved = SAVED.get().is_some_and(|(api, key)| {
         serde_json::to_vec(bindings).is_ok_and(|bytes| api.write(&world, *key, &bytes))
-    })
+    });
+    if saved {
+        cache.insert(world.id(), bindings.to_vec());
+    }
+    saved
 }
 fn within_range(player: Entity<'_>, pos: Pos) -> bool {
     player.view().is_some_and(|view| {
@@ -470,8 +491,8 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             {
                 return;
             }
-            let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-            let Some(mut all) = bindings(world) else {
+            let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(mut all) = bindings(&mut cache, world) else {
                 return;
             };
             inventory.filters[compartment] = None;
@@ -482,7 +503,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                         || b.position != [session.pos.x, session.pos.y, session.pos.z]
                         || b.compartment != compartment
                 });
-                save_bindings(world, &all);
+                save_bindings(&mut cache, world, &all);
                 player.action_bar("Toolbox compartment filter cleared");
             }
             return;
@@ -500,8 +521,8 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         if compartment < COMPARTMENTS && inventory.filters[compartment].is_none() {
             return;
         }
-        let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(mut all) = bindings(world) else {
+        let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(mut all) = bindings(&mut cache, world) else {
             return;
         };
         let matches = |b: &Binding| {
@@ -520,7 +541,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         all.retain(|b| !matches(b));
         if compartment < COMPARTMENTS {
             if relocate(world, entity, session.pos, session.hotbar, compartment) != Some(true) {
-                save_bindings(world, &all);
+                save_bindings(&mut cache, world, &all);
                 player.action_bar("Not enough room to equip this compartment");
                 return;
             }
@@ -532,7 +553,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 compartment,
             });
         }
-        if save_bindings(world, &all) {
+        if save_bindings(&mut cache, world, &all) {
             player.action_bar(if compartment < COMPARTMENTS {
                 "Toolbox equipped"
             } else {
@@ -954,8 +975,8 @@ fn dispose_all(
     session: &EquipSession,
     uuid: [i32; 4],
 ) -> bool {
-    let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(mut all) = bindings(world) else {
+    let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut all) = bindings(&mut cache, world) else {
         return false;
     };
     let Some(before) = world.entity_snapshot(session.pos).filter(|snapshot| {
@@ -1007,7 +1028,7 @@ fn dispose_all(
             || binding.dimension != session.dimension
             || binding.position != [session.pos.x, session.pos.y, session.pos.z]
     });
-    original == all.len() || save_bindings(world, &all)
+    original == all.len() || save_bindings(&mut cache, world, &all)
 }
 
 /// Return a bound stack before disconnecting. The release leaves it alone if
@@ -1158,17 +1179,18 @@ pub(crate) fn tick(world: World<'_>) {
     ) else {
         return;
     };
+    let mut cache = BINDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(cached) = cached_bindings(&mut cache, world) else {
+        return;
+    };
+    if cached.is_empty() {
+        return;
+    }
     let players = api.players(world);
     if players.is_empty() {
         return;
     }
-    let _guard = BINDING_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(mut all) = bindings(world) else {
-        return;
-    };
-    if all.is_empty() {
-        return;
-    }
+    let mut all = cached.clone();
     let old_len = all.len();
     for player_id in players {
         api.with_entity(world, player_id, |player| {
@@ -1268,7 +1290,7 @@ pub(crate) fn tick(world: World<'_>) {
         });
     }
     if all.len() != old_len {
-        save_bindings(world, &all);
+        save_bindings(&mut cache, world, &all);
     }
 }
 
