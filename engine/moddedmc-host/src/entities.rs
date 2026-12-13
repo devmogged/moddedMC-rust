@@ -2233,6 +2233,12 @@ fn flags_in(base: &dyn EntityBase, mask: u32) -> u32 {
     if mask & abi::ENTITY_PUSHABLE != 0 && base.is_pushable() {
         flags |= abi::ENTITY_PUSHABLE;
     }
+    if mask & abi::ENTITY_NON_LIVING != 0 && base.get_living_entity().is_none() {
+        flags |= abi::ENTITY_NON_LIVING;
+    }
+    if mask & abi::ENTITY_IS_PLAYER != 0 && base.get_player().is_some() {
+        flags |= abi::ENTITY_IS_PLAYER;
+    }
     flags
 }
 
@@ -2820,7 +2826,11 @@ pub unsafe extern "C" fn entities_matching(
         && max.y >= 30_000_000.0
         && max.z >= 30_000_000.0
     {
+        let skip_non_living = exclude & abi::ENTITY_NON_LIVING != 0;
         for found in world.entities.load().iter() {
+            if skip_non_living && found.get_living_entity().is_none() {
+                continue;
+            }
             if found.get_entity().bounding_box.load().intersects(&aabb) {
                 visit(found.as_ref());
             }
@@ -2831,9 +2841,11 @@ pub unsafe extern "C" fn entities_matching(
             std::ops::ControlFlow::Continue(())
         });
     }
-    for player in world.players.load().iter() {
-        if player.get_entity().bounding_box.load().intersects(&aabb) {
-            visit(player.as_ref());
+    if exclude & abi::ENTITY_IS_PLAYER == 0 {
+        for player in world.players.load().iter() {
+            if player.get_entity().bounding_box.load().intersects(&aabb) {
+                visit(player.as_ref());
+            }
         }
     }
     count

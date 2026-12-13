@@ -58,7 +58,10 @@ pub(crate) fn admin_teleport(command: moddedmc_api::Command<'_>, commands: Comma
             [-30_000_001.0; 3],
             [30_000_001.0; 3],
             -1,
-            moddedmc_api::abi::ENTITY_HANGING | moddedmc_api::abi::ENTITY_PUSH_IGNORED,
+            moddedmc_api::abi::ENTITY_HANGING
+                | moddedmc_api::abi::ENTITY_PUSH_IGNORED
+                | moddedmc_api::abi::ENTITY_NON_LIVING
+                | moddedmc_api::abi::ENTITY_IS_PLAYER,
         ) {
             let moved = entities
                 .with_entity(world, id, |mob| {

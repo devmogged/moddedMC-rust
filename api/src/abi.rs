@@ -3090,6 +3090,10 @@ pub const ENTITY_BLOCKING: u32 = 512;
 pub const ENTITY_AGGRESSIVE: u32 = 1024;
 /// The native entity can be pushed by other entities.
 pub const ENTITY_PUSHABLE: u32 = 2048;
+/// The entity is not a living entity (e.g., item, XP orb, projectile, display, marker).
+pub const ENTITY_NON_LIVING: u32 = 4096;
+/// The entity is a player.
+pub const ENTITY_IS_PLAYER: u32 = 8192;
 
 pub const INTERACTION: &str = "moddedmc:interaction";
 
