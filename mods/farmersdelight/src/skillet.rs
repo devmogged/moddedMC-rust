@@ -1,6 +1,9 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -70,6 +73,7 @@ static HOST: OnceLock<Host> = OnceLock::new();
 static STATES: OnceLock<[[[Option<u32>; 2]; 2]; 4]> = OnceLock::new();
 type Active = HashMap<&'static str, HashSet<Pos>>;
 static ACTIVE: LazyLock<Mutex<Active>> = LazyLock::new(Mutex::default);
+static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 type DisplayIds = HashMap<(&'static str, Pos), i32>;
 static DISPLAY_IDS: LazyLock<Mutex<DisplayIds>> = LazyLock::new(Mutex::default);
 
@@ -349,8 +353,13 @@ fn update(world: World<'_>, pos: Pos, facing: usize, pan: Option<&Skillet>) {
         let positions = active.entry(dim).or_default();
         if ingredient.is_some() {
             positions.insert(pos);
+            HAS_ACTIVE.store(true, Ordering::Release);
         } else {
             positions.remove(&pos);
+            HAS_ACTIVE.store(
+                active.values().any(|positions| !positions.is_empty()),
+                Ordering::Release,
+            );
         }
     }
     let mut displays = DISPLAY_IDS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -411,6 +420,9 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 world.compare_state(pos, event.state, next);
             }
         }
+    }
+    if !HAS_ACTIVE.load(Ordering::Acquire) {
+        return;
     }
     let Some(dim) = world.dimension_id() else {
         return;

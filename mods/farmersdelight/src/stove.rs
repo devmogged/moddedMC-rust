@@ -1,6 +1,9 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::{IntArray, Value};
@@ -46,6 +49,7 @@ static STATES: OnceLock<[[Option<u32>; 2]; 4]> = OnceLock::new();
 type Positions = HashMap<&'static str, HashSet<Pos>>;
 type DisplayIds = HashMap<(&'static str, Pos), Vec<i32>>;
 static ACTIVE: LazyLock<Mutex<Positions>> = LazyLock::new(Mutex::default);
+static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 static DISPLAYS: LazyLock<Mutex<DisplayIds>> = LazyLock::new(Mutex::default);
 
 #[derive(Deserialize, Serialize)]
@@ -228,8 +232,13 @@ fn update_active(world: World<'_>, pos: Pos, active: bool) {
     let positions = worlds.entry(dim).or_default();
     if active {
         positions.insert(pos);
+        HAS_ACTIVE.store(true, Ordering::Release);
     } else {
         positions.remove(&pos);
+        HAS_ACTIVE.store(
+            worlds.values().any(|positions| !positions.is_empty()),
+            Ordering::Release,
+        );
     }
 }
 
@@ -312,6 +321,9 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             update_active(world, pos, false);
             display(world, pos, 0, None);
         }
+    }
+    if !HAS_ACTIVE.load(Ordering::Acquire) {
+        return;
     }
     let Some(dim) = world.dimension_id() else {
         return;
