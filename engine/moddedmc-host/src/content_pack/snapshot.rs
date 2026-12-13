@@ -60,11 +60,11 @@ pub(super) fn key(
     use fmt::Write as _;
     let mut digest = DigestWriter(Sha256::new());
     digest.0.update(MAGIC);
-    // The full pack has about 244k states, so chunks are hashed in parallel into a reusable buffer
-    // to avoid per-token Sha256::update overhead inside fmt::Debug.
-    let block_chunks = debug_chunk_digests(blocks);
-    let item_chunks = debug_chunk_digests(items);
-    let fluid_chunks = debug_chunk_digests(fluids);
+    // The full pack has about 244k states, so chunks are hashed in parallel directly into a
+    // reusable byte buffer via `Hash` instead of formatting every descriptor with `fmt::Debug`.
+    let block_chunks = hash_chunk_digests(blocks);
+    let item_chunks = hash_chunk_digests(items);
+    let fluid_chunks = hash_chunk_digests(fluids);
     let _ = writeln!(digest, "{} {} {}", blocks.len(), items.len(), fluids.len());
     for entry in block_chunks.iter().chain(&item_chunks).chain(&fluid_chunks) {
         digest.0.update(entry);
@@ -121,19 +121,30 @@ pub(super) fn key(
     hex(&digest.0.finalize())
 }
 
-fn debug_chunk_digests<T: fmt::Debug + Sync>(values: &[T]) -> Vec<[u8; 32]> {
-    use fmt::Write as _;
+struct BufHasher<'a>(&'a mut Vec<u8>);
+
+impl std::hash::Hasher for BufHasher<'_> {
+    fn finish(&self) -> u64 {
+        0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        self.0.extend_from_slice(bytes);
+    }
+}
+
+fn hash_chunk_digests<T: std::hash::Hash + Sync>(values: &[T]) -> Vec<[u8; 32]> {
     values
         .par_chunks(32)
         .map_init(
-            || String::with_capacity(4096),
+            || Vec::with_capacity(4096),
             |buf, chunk| {
                 let mut sha = Sha256::new();
                 for value in chunk {
                     buf.clear();
-                    let _ = write!(buf, "{value:?}");
+                    value.hash(&mut BufHasher(buf));
                     sha.update((buf.len() as u64).to_le_bytes());
-                    sha.update(buf.as_bytes());
+                    sha.update(buf.as_slice());
                 }
                 sha.finalize().into()
             },
