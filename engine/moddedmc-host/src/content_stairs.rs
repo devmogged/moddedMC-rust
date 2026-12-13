@@ -32,7 +32,7 @@ pub fn corner_carriers() -> impl Iterator<Item = &'static Block> {
     tag::Block::MINECRAFT_STAIRS
         .0
         .iter()
-        .filter_map(|name| Block::from_name(name))
+        .filter_map(Block::from_name)
         .filter(|block| {
             block.id != DISPLAY.0.id
                 && block.id != DISPLAY.1.id

@@ -1711,11 +1711,10 @@ fn effective_components_equal(a: &ItemStack, b: &ItemStack) -> bool {
     // Compare the effective maps, not the serialized patches. Explicit removal
     // of DAMAGE still changes map membership, even though its value is ignored.
     a.item
-        .components
-        .iter()
-        .map(|(id, _)| *id)
+        .iter_components()
+        .map(|(id, _)| id)
         .chain(a.patch.iter().map(|(id, _)| *id))
-        .chain(b.item.components.iter().map(|(id, _)| *id))
+        .chain(b.item.iter_components().map(|(id, _)| id))
         .chain(b.patch.iter().map(|(id, _)| *id))
         .all(|id| {
             match (
@@ -1752,9 +1751,8 @@ unsafe extern "C" fn components_empty(raw: Str) -> i32 {
     i32::from(
         stack
             .item
-            .components
-            .iter()
-            .map(|(id, _)| *id)
+            .iter_components()
+            .map(|(id, _)| id)
             .chain(stack.patch.iter().map(|(id, _)| *id))
             .all(|id| stack.get_data_component_by_id(id).is_none()),
     )

@@ -223,7 +223,15 @@ fn unlocked(player: &Player) -> HashSet<&'static str> {
         .map
         .iter()
         .filter(|(_, progress)| progress.is_done())
-        .flat_map(|(advancement, _)| advancement.reward.recipes.iter().copied())
+        .flat_map(|(advancement, _)| match &advancement.reward {
+            pumpkin_data::advancement_data::AdvancementReward::Recipe(recipe) => {
+                std::slice::from_ref(recipe)
+            }
+            pumpkin_data::advancement_data::AdvancementReward::Full(full) => full.recipes,
+            pumpkin_data::advancement_data::AdvancementReward::None
+            | pumpkin_data::advancement_data::AdvancementReward::Experience(_) => &[],
+        })
+        .copied()
         .collect()
 }
 

@@ -585,9 +585,8 @@ impl Matcher<'_> {
         // Compare the effective component map, not the patch representation:
         // explicitly setting a prototype value does not change the item.
         a.item
-            .components
-            .iter()
-            .map(|(id, _)| *id)
+            .iter_components()
+            .map(|(id, _)| id)
             .chain(a.patch.iter().map(|(id, _)| *id))
             .chain(b.patch.iter().map(|(id, _)| *id))
             .all(|id| {

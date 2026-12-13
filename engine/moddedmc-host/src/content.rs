@@ -6472,7 +6472,7 @@ fn reserve_dry_leaves() -> impl Iterator<Item = (BlockStateId, BlockStateId)> {
     tag::Block::MINECRAFT_LEAVES
         .0
         .iter()
-        .filter_map(|name| Block::from_name(name))
+        .filter_map(Block::from_name)
         .flat_map(|block| {
             reserve_variants(block, "distance", &["1", "2", "3", "4", "5", "6"], "7").filter(
                 move |(state, _)| {

@@ -322,6 +322,8 @@ struct Host {
 }
 
 static HOST: LazyLock<Host> = LazyLock::new(Host::default);
+static HAS_INDEXED_ENTITIES: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 static HAS_MODS: AtomicBool = AtomicBool::new(false);
 static LOADED_MODS: OnceLock<HashSet<String>> = OnceLock::new();
 
@@ -1339,6 +1341,7 @@ fn index_insert(world: &Arc<World>, pos: BlockPos, entity_type: usize, phases: u
             index.len() - 1
         });
     insert_phased(&mut index[i].by_type, entity_type, phases, pos);
+    HAS_INDEXED_ENTITIES.store(true, std::sync::atomic::Ordering::Release);
 }
 
 fn index_remove(world: &Arc<World>, pos: &BlockPos) {
@@ -1393,7 +1396,13 @@ fn discover(server: &Arc<Server>) {
             by_type,
         });
     }
+    let non_empty = index.iter().any(|w| {
+        w.by_type
+            .values()
+            .any(|phases| phases.values().any(|positions| !positions.is_empty()))
+    });
     *lock(&HOST.index) = index;
+    HAS_INDEXED_ENTITIES.store(non_empty, std::sync::atomic::Ordering::Release);
 }
 
 /// One mod's due block entities in one world.
@@ -1405,6 +1414,9 @@ struct Batch {
 }
 
 fn tick_due(tick: i32) {
+    if !HAS_INDEXED_ENTITIES.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Ok(tick) = u64::try_from(tick) else {
         return;
     };
