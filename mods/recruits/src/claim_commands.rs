@@ -556,7 +556,7 @@ pub(crate) fn faction_id_available(world: World<'_>, id: &str) -> bool {
 }
 
 pub(crate) fn tick(world: World<'_>, time: u64) {
-    if world.dimension_id() != Some("minecraft:overworld") || !time.is_multiple_of(100) {
+    if !time.is_multiple_of(100) || world.dimension_id() != Some("minecraft:overworld") {
         return;
     }
     let (Some(saved), Some(key), Some(mobs), Some(entities)) =

@@ -177,11 +177,11 @@ pub(crate) fn tick(world: World<'_>) {
     ) else {
         return;
     };
-    if mobs.boolean_gamerule(world, "raids") != Some(true) {
+    let player_ids = entities.players(world);
+    if player_ids.is_empty() || mobs.boolean_gamerule(world, "raids") != Some(true) {
         return;
     }
-    let players: Vec<_> = entities
-        .players(world)
+    let players: Vec<_> = player_ids
         .into_iter()
         .filter_map(|id| {
             entities
@@ -194,10 +194,18 @@ pub(crate) fn tick(world: World<'_>) {
                 .flatten()
         })
         .collect();
+    if players.is_empty() {
+        return;
+    }
     let mut seen = BTreeSet::new();
     for &(player, pos) in &players {
-        for id in entities.entities_in(world, pos.map(|v| v - 16.0), pos.map(|v| v + 16.0), player)
-        {
+        for id in entities.entities_matching(
+            world,
+            pos.map(|v| v - 16.0),
+            pos.map(|v| v + 16.0),
+            player,
+            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::abi::ENTITY_IS_PLAYER,
+        ) {
             if !seen.insert(id) {
                 continue;
             }

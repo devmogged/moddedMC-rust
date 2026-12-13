@@ -863,6 +863,9 @@ fn spawn_illagers(
 
 pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
     let config = crate::config::patrols();
+    if !config.recruits && !config.pillagers {
+        return;
+    }
     let (Some(dimension), Some(mobs), Some(entities)) =
         (world.dimension_id(), MOBS.get(), ENTITIES.get())
     else {
