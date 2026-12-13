@@ -99,7 +99,13 @@ fn throw_entities(world: World<'_>, pos: Pos, motion: [f64; 3], speed: f64) {
     if length > 4.0 {
         boost = boost.map(|component| component * 4.0 / length);
     }
-    for id in entities.entities_in(world, min, min.map(|coord| coord + 1.0), 0) {
+    for id in entities.entities_matching(
+        world,
+        min,
+        min.map(|coord| coord + 1.0),
+        0,
+        ENTITY_PUSH_IGNORED | ENTITY_PASSENGER,
+    ) {
         entities.with_entity(world, id, |entity| {
             if let Some(view) = entity.view()
                 && view.kind & ENTITY_ITEM == 0
