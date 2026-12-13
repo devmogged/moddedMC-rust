@@ -24,6 +24,16 @@ pub struct State {
 }
 
 impl State {
+    pub fn menu_command(&self, command: &str) -> Result<String, String> {
+        if self.window == 0 {
+            return Err("no container is open".into());
+        }
+        if !command.contains("{menu}") {
+            return Err("menu-cmd requires a {menu} placeholder".into());
+        }
+        Ok(command.replace("{menu}", &self.window.to_string()))
+    }
+
     pub fn steering_item(&self) -> bool {
         self.inventory
             .holds(&pumpkin_data::item::Item::CARROT_ON_A_STICK)

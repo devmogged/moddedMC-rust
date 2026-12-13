@@ -108,6 +108,52 @@ class ImportTest(unittest.TestCase):
         self.assertIn("Found 3 matching item && clear crafter demo:widget 0", out.read_text())
         self.invoke(jar, "--port", self.crate, "--select", "*", "--craft", out, status=2)
 
+    def test_polymorph_targets_recipe_path_in_the_active_menu_not_the_output_item(self):
+        jar = self.jar({"data/demo/recipes/parts/a.b.json": SHAPED})
+        self.init(jar)
+        out = self.root / "conflict.txt"
+        self.invoke(jar, "--port", self.crate, "--select", "*", "--craft", out,
+                    "--mod", "polymorph", "--polymorph")
+        text = out.read_text()
+        self.assertEqual(text.count("target/mods/polymorph.mmc"), 1)
+        self.assertIn(r"\(demo:parts/a\.b\)$", text)
+        transfer = text.index('bot menu-cmd polymorph transfer {menu} "demo:parts/a.b"')
+        self.assertLess(text.index("bot inventory-click 4 left"), transfer)
+        self.assertLess(transfer, text.index("bot inventory-click 0 left"))
+        self.assertIn('Slot:18b,id:"demo:widget"', text)
+
+    def test_retry_identifies_the_failing_grid_even_for_identical_outputs(self):
+        jar = self.jar({RECIPE: SHAPED, "data/demo/recipe/alternative.json":
+                        dict(SHAPED, key={"S": "minecraft:bone"})})
+        self.init(jar)
+        initial = self.root / "initial.txt"
+        common = [jar, "--port", self.crate, "--select", "*"]
+        self.invoke(*common, "--craft", initial)
+        log = self.root / "run.out"
+        lines = []
+        for step in initial.read_text().splitlines():
+            if not step or step.startswith("#"):
+                continue
+            lines.append("> " + step)
+            if "inventory.1 with minecraft:stick" in step:
+                lines.append("  FAIL: result mismatch")
+            if step.startswith("await 10 "):
+                lines.append("  ok: [bot] did: inventory-close")
+        lines.append("1 check(s) failed; log: run/scenario.log")
+        out = self.root / "retry.txt"
+        retry = [*common, "--craft", out, "--retry-failed", log, "--polymorph"]
+        transcript = "\n".join(lines)
+        for invalid in (transcript.split("> stop")[0], transcript.replace("minecraft:bone", "minecraft:dirt"),
+                        transcript.replace("  ok: [bot]", "  FAIL: [bot]")):
+            log.write_text(invalid, encoding="utf-8")
+            self.invoke(*retry, status=2)
+            self.assertFalse(out.exists())
+        log.write_bytes(transcript.replace("\n", "\r\n").encode("utf-16"))
+        report = self.invoke(*retry)
+        self.assertEqual(report["previous_matches"], ["demo/recipe/alternative.json"])
+        self.assertEqual([c["path"] for c in report["crafts"]], ["demo/recipe/widget.json"])
+        self.assertNotIn("minecraft:bone", out.read_text())
+
     def test_item_renames_apply_to_ingredients_without_altering_tags_or_conditions(self):
         source = dict(SHAPED, key={"S": {"item": "minecraft:chain"}}, group="minecraft:chain")
         jar = self.jar({RECIPE: source})

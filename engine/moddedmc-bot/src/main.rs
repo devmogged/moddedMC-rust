@@ -1,6 +1,7 @@
 //! Headless player for scenario tests. Joins an offline-mode server, keeps the
 //! connection alive, prints chat it receives, and runs steps read from stdin:
 //!   cmd <command without slash>
+//!   menu-cmd <command>    replace {menu} with the currently open container ID
 //!   use <x> <y> <z>        right-click the top face of a block with the main hand
 //!   break <x> <y> <z>      start digging the block (instant in Creative)
 //!   click <action-id>      press a dialog button whose action is a custom click
@@ -151,6 +152,13 @@ async fn main() -> Result<(), String> {
                 },
             ),
             "cmd" => send(&writer, &SChatCommand { command: rest }).await,
+            "menu-cmd" => {
+                let command = actions.lock().await.menu_command(rest);
+                match command {
+                    Ok(command) => send(&writer, &SChatCommand { command: &command }).await,
+                    Err(error) => Err(error),
+                }
+            }
             "action" => companion_action(&writer, rest).await,
             "rig-bone" => {
                 let mount = player.lock().await.vehicle;
