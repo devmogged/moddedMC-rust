@@ -1498,19 +1498,29 @@ enum OpenRequest {
 }
 type Pending = HashMap<(usize, i32), (Owner, OpenRequest)>;
 static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 type CapabilityRefresh = HashMap<(usize, i32), Context>;
 static CAPABILITY_REFRESH: LazyLock<Mutex<CapabilityRefresh>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_CAPABILITY_REFRESH: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+pub(crate) static HAS_ACTIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 fn queue_capability_refresh(world: World<'_>, context: Context) {
     if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
         pending.insert((world.id(), context.owner.entity), context);
+        HAS_CAPABILITY_REFRESH.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
 fn refresh_capability_views(world: World<'_>, host: &Host, now: u64) {
+    if !HAS_CAPABILITY_REFRESH.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let contexts = if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
         if pending.is_empty() {
+            HAS_CAPABILITY_REFRESH.store(false, std::sync::atomic::Ordering::Relaxed);
             return;
         }
         let keys: Vec<_> = pending
@@ -1518,9 +1528,14 @@ fn refresh_capability_views(world: World<'_>, host: &Host, now: u64) {
             .filter(|k| k.0 == world.id())
             .copied()
             .collect();
-        keys.into_iter()
+        let taken = keys
+            .into_iter()
             .filter_map(|key| pending.remove(&key))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if pending.is_empty() {
+            HAS_CAPABILITY_REFRESH.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        taken
     } else {
         return;
     };
@@ -2073,15 +2088,24 @@ fn closed_root(host: &Host, entity: Entity<'_>, id: u64) -> Option<bool> {
     Some(!ACTIVE.lock().ok()?.contains_key(&id))
 }
 fn retire_linked_sessions(world: World<'_>) {
+    if !HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
         return;
     };
     let contexts: Vec<_> = match ACTIVE.try_lock() {
-        Ok(views) => views
-            .values()
-            .map(|view| view.context)
-            .filter(|ctx| ctx.link.is_some())
-            .collect(),
+        Ok(views) => {
+            if views.is_empty() {
+                HAS_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+                return;
+            }
+            views
+                .values()
+                .map(|view| view.context)
+                .filter(|ctx| ctx.link.is_some())
+                .collect()
+        }
         Err(_) => return,
     };
     for ctx in contexts {
@@ -4550,6 +4574,7 @@ fn open(
         )
     };
     if let Ok(mut active) = ACTIVE.lock() {
+        HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
         active.insert(
             root_id,
             ActiveView {
@@ -5786,6 +5811,7 @@ fn queue_root(world: World<'_>, owner: Owner, bag: u64, tier: u8) {
 fn queue(world: World<'_>, owner: Owner, request: OpenRequest) {
     if let Ok(mut pending) = PENDING.lock() {
         pending.insert((world.id(), owner.entity), (owner, request));
+        HAS_PENDING.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 fn exclusive_linked_cooking_view(
@@ -6501,8 +6527,11 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
     jukebox::tick(world, now);
     battery::tick(world);
     tank::tick(world, now);
-    let jobs = if let Ok(mut pending) = PENDING.lock() {
+    let jobs = if !HAS_PENDING.load(std::sync::atomic::Ordering::Relaxed) {
+        Vec::new()
+    } else if let Ok(mut pending) = PENDING.lock() {
         if pending.is_empty() {
+            HAS_PENDING.store(false, std::sync::atomic::Ordering::Relaxed);
             Vec::new()
         } else {
             let keys: Vec<_> = pending
@@ -6510,9 +6539,14 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
                 .filter(|k| k.0 == world.id())
                 .copied()
                 .collect();
-            keys.into_iter()
+            let taken = keys
+                .into_iter()
                 .filter_map(|key| pending.remove(&key))
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            if pending.is_empty() {
+                HAS_PENDING.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
+            taken
         }
     } else {
         return;

@@ -392,6 +392,7 @@ enum Schedule {
 type ScheduleKey = (usize, u64, usize);
 type Schedules = HashMap<ScheduleKey, Schedule>;
 static SCHEDULE: LazyLock<Mutex<Schedules>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_SCHEDULE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn installed(bag: &Bag) -> impl Iterator<Item = (usize, &[u8])> {
     let finite = bag.infinity() == 0;
@@ -650,6 +651,7 @@ fn ready(key: ScheduleKey, now: u64) -> bool {
 
 fn schedule(key: ScheduleKey, now: u64, drink: Option<Drink>) {
     if let Ok(mut entries) = SCHEDULE.lock() {
+        HAS_SCHEDULE.store(true, std::sync::atomic::Ordering::Relaxed);
         entries.insert(
             key,
             match drink {
@@ -1076,11 +1078,18 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
 
 // Completion runs every tick, independent of the five-tick candidate scan.
 pub(super) fn finish_due(world: World<'_>, now: u64) {
+    if !HAS_SCHEDULE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let due = {
         let Ok(mut entries) = SCHEDULE.lock() else {
             return;
         };
+        if entries.is_empty() {
+            HAS_SCHEDULE.store(false, std::sync::atomic::Ordering::Relaxed);
+            return;
+        }
         let mut keys: Vec<_> = entries
             .iter()
             .filter_map(|(&key, state)| {
@@ -1093,7 +1102,8 @@ pub(super) fn finish_due(world: World<'_>, now: u64) {
         entries.retain(|(w, _, _), state| {
             *w != world.id() || !matches!(state, Schedule::Cooldown(due) if *due <= now)
         });
-        keys.into_iter()
+        let taken = keys
+            .into_iter()
             .filter_map(|key| {
                 let Schedule::Drinking { drink, .. } =
                     entries.insert(key, Schedule::Cooldown(now.saturating_add(CHECK_INTERVAL)))?
@@ -1102,7 +1112,11 @@ pub(super) fn finish_due(world: World<'_>, now: u64) {
                 };
                 Some((key, drink))
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if entries.is_empty() {
+            HAS_SCHEDULE.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        taken
     };
     for ((_, id, slot), drink) in due {
         finish(world, host, id, slot, drink);

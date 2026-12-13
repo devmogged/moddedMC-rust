@@ -116,14 +116,23 @@ pub(super) fn live_carrier_snapshot(
 /// STORE_LOCK or ACTIVE while querying native menus. Retire only the exact
 /// sampled session; a replacement view can never be removed by a stale sweep.
 pub(super) fn retire_sessions(world: World<'_>, events: &[content::ContentEvent]) {
+    if !super::HAS_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
         return;
     };
     let sessions: Vec<_> = match ACTIVE.try_lock() {
-        Ok(views) => views
-            .values()
-            .filter_map(|v| v.context.placed.map(|cell| (v.context, cell)))
-            .collect(),
+        Ok(views) => {
+            if views.is_empty() {
+                super::HAS_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+                return;
+            }
+            views
+                .values()
+                .filter_map(|v| v.context.placed.map(|cell| (v.context, cell)))
+                .collect()
+        }
         Err(_) => return,
     };
     for (ctx, cell) in sessions {
