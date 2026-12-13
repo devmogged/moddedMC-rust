@@ -35,6 +35,80 @@ pub static CONTAINER_LOOT: abi::ContainerLootV1 = abi::ContainerLootV1 {
     register_entity_pools,
 };
 
+pub static ENTITY_LOOT: abi::EntityLootV1 = abi::EntityLootV1 {
+    size: size_of::<abi::EntityLootV1>(),
+    roll_at,
+    roll_gift,
+};
+
+unsafe extern "C" fn roll_at(raw: abi::EntityRef, key: Str, sink: Sink) -> bool {
+    // SAFETY: this callback borrows the entity and table name until the sink returns.
+    unsafe { roll_for_entity(raw, key, None, &sink) }
+}
+
+unsafe extern "C" fn roll_gift(
+    raw: abi::EntityRef,
+    key: Str,
+    tool: Str,
+    luck: f32,
+    sink: Sink,
+) -> bool {
+    if !luck.is_finite() {
+        return false;
+    }
+    let tool = if tool.len == 0 {
+        None
+    } else {
+        let Some(stack) = crate::stacks::read_stack(tool) else {
+            return false;
+        };
+        Some(stack)
+    };
+    // SAFETY: this callback borrows the entity and table name until the sink returns.
+    unsafe { roll_for_entity(raw, key, Some((tool, luck)), &sink) }
+}
+
+unsafe fn roll_for_entity(
+    raw: abi::EntityRef,
+    key: Str,
+    gift: Option<(Option<ItemStack>, f32)>,
+    sink: &Sink,
+) -> bool {
+    if key.len == 0 || key.len > 256 || key.ptr.is_null() {
+        return false;
+    }
+    // SAFETY: the mod lends the callback entity and table name for this call.
+    let (Some(actor), Ok(key)) = (
+        unsafe { crate::content::entity(raw) },
+        std::str::from_utf8(unsafe { key.bytes() }),
+    ) else {
+        return false;
+    };
+    if !valid_loot_key(key) {
+        return false;
+    }
+    let native = actor.get_entity();
+    let world = native.world.load();
+    let Some(table) = world.get_loot_table(key) else {
+        return false;
+    };
+    let mut params = LootContextParameters {
+        world: Some(&world),
+        position: Some(native.pos.load()),
+        world_time: world.get_time_of_day() as u64,
+        is_raining: Some(world.is_raining()),
+        is_thundering: Some(world.is_thundering()),
+        ..Default::default()
+    };
+    if let Some((tool, luck)) = gift {
+        params.this_entity = Some(actor);
+        params.tool = tool;
+        params.luck = luck;
+    }
+    let seed = pumpkin_util::random::get_seed() as i64;
+    emit_roll(&generate_loot_from_handle(&table, seed, &params), sink)
+}
+
 fn valid_loot_key(key: &str) -> bool {
     if key.contains(':') {
         return crate::valid_resource_id(key);

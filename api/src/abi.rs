@@ -10099,6 +10099,27 @@ const _: () = {
     );
 };
 
+/// Named loot rolls at the exact position of a borrowed entity.
+pub const ENTITY_LOOT: &str = "moddedmc:entity_loot";
+
+/// Roll live-world loot without spawning items or consuming a tool.
+#[repr(C)]
+pub struct EntityLootV1 {
+    pub size: usize,
+    /// Only use the entity for its world and position.
+    pub roll_at: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+    /// Supply the entity, optional named-root tool NBT, and finite luck.
+    pub roll_gift: unsafe extern "C" fn(EntityRef, Str, Str, f32, Sink) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(EntityLootV1, size) == 0);
+    assert!(std::mem::offset_of!(EntityLootV1, roll_at) == word);
+    assert!(std::mem::offset_of!(EntityLootV1, roll_gift) == 2 * word);
+    assert!(std::mem::size_of::<EntityLootV1>() == 3 * word);
+};
+
 /// Generate a container's loot using the active world's datapacks and player context.
 pub const CONTAINER_LOOT: &str = "moddedmc:container_loot";
 
