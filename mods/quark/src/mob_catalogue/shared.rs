@@ -1,4 +1,4 @@
-//! Quark cave mobs share Zeta's spawn configuration and stone/light checks.
+//! Quark mob services, Zeta spawn pools and cave habitat checks.
 use std::sync::OnceLock;
 
 use moddedmc_api::{
@@ -14,7 +14,7 @@ use moddedmc_api::{
 };
 use serde_json::Value;
 
-use super::{stoneling, toretoise};
+use super::{crab, stoneling, toretoise};
 use crate::{
     CONTENT,
     world_generation::{self, Biomes},
@@ -123,6 +123,7 @@ fn tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     match host.mobs.kind(mob) {
+        Some(crab::ID) => crab::tick(host, world, mob),
         Some(stoneling::ID) => stoneling::tick(host, world, mob),
         Some(toretoise::ID) => toretoise::tick(host, world, mob),
         _ => {}
@@ -134,6 +135,7 @@ fn hurt(world: World<'_>, mob: Entity<'_>, source: &str, _: f32) -> bool {
         return true;
     };
     match host.mobs.kind(mob) {
+        Some(crab::ID) => crab::hurt(host, mob, source),
         Some(stoneling::ID) => stoneling::hurt(host, world, mob, source),
         Some(toretoise::ID) => toretoise::hurt(host, world, mob),
         _ => true,
@@ -145,6 +147,7 @@ fn interact(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     match host.mobs.kind(mob) {
+        Some(crab::ID) => crab::interact(host, click, mob),
         Some(stoneling::ID) => stoneling::interact(host, click, mob),
         Some(toretoise::ID) => toretoise::interact(host, click, mob),
         _ => UseResult::Pass,
@@ -156,6 +159,38 @@ pub(super) fn setting(value: &Value, key: &str, default: i32) -> i32 {
         .as_i64()
         .and_then(|n| n.try_into().ok())
         .unwrap_or(default)
+}
+
+pub(super) fn add_pool(
+    reg: &mut Registry<'_>,
+    kind: &str,
+    category: SpawnCategory,
+    group: &Value,
+    biomes: &str,
+    defaults: [i32; 3],
+) -> Result<(), RegistrationError> {
+    let weight = setting(group, "spawnWeight", defaults[0]);
+    if weight <= 0 {
+        return Ok(());
+    }
+    let min_count = setting(group, "minGroupSize", defaults[1]).clamp(1, 64);
+    let max_count = setting(group, "maxGroupSize", defaults[2]).clamp(min_count, 64);
+    mobs::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_spawn(
+            reg,
+            &Spawn {
+                kind,
+                biomes,
+                category,
+                weight,
+                min_count,
+                max_count,
+                location: SpawnLocation::OnGroundDefaultMob,
+                carrier_rules: false,
+            },
+            super::can_spawn,
+        )
 }
 
 pub(super) struct Habitat {
@@ -173,30 +208,18 @@ impl Habitat {
         defaults: [i32; 3],
     ) -> Result<Self, RegistrationError> {
         let group = &config["spawnConfig"];
-        let weight = setting(group, "spawnWeight", defaults[0]);
-        let min_count = setting(group, "minGroupSize", defaults[1]).clamp(1, 64);
-        let max_count = setting(group, "maxGroupSize", defaults[2]).clamp(min_count, 64);
-        if weight > 0
-            && let Some(biomes) = Biomes::load(
-                &group["biomes"],
-                &["#c:is_void", "#minecraft:is_nether", "#minecraft:is_end"],
-                true,
-            )
-        {
-            let host = HOST.get().ok_or(RegistrationError::InvalidDefinition)?;
-            host.mobs.add_spawn(
+        if let Some(biomes) = Biomes::load(
+            &group["biomes"],
+            &["#c:is_void", "#minecraft:is_nether", "#minecraft:is_end"],
+            true,
+        ) {
+            add_pool(
                 reg,
-                &Spawn {
-                    kind,
-                    biomes: &biomes.spawn_expression(exclusion),
-                    category: SpawnCategory::Monster,
-                    weight,
-                    min_count,
-                    max_count,
-                    location: SpawnLocation::OnGroundDefaultMob,
-                    carrier_rules: false,
-                },
-                super::can_spawn,
+                kind,
+                SpawnCategory::Monster,
+                group,
+                &biomes.spawn_expression(Some(exclusion)),
+                defaults,
             )?;
         }
         let dims = &config["dimensions"];

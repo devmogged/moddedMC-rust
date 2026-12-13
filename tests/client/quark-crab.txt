@@ -1,0 +1,54 @@
+# Quark 4.1-490 mold layer and CrabModel dance while a jukebox is playing.
+seed 3325
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:stone
+cmd fill -6 149 -6 6 149 6 minecraft:sand
+cmd setblock -1 150 0 minecraft:jukebox
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd summon minecraft:frog 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3325],data:{moddedmc:{mob:"quark:crab"}}}
+# Fix the random color to green with mold before the first tick.
+cmd data modify entity 00000000-0000-0000-0000-000000000cfd data.moddedmc.state set value [B;10b,0b,0b,3b,0b,7b,86b,97b,114b,105b,97b,110b,116b,0b,0b,0b,5b,0b]
+client-step 8 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cfd","expected":{"custom":true,"renderer":"quark:crab","texture":"quark:textures/entity/crab/green.png","pose":"","visible":true,"model_pass.base.part_count":13},"ranges":{"shadow_radius":[0.399,0.401]}}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000cfd","expected":{"pickable":true},"ranges":{"width":[0.899,0.901],"height":[0.499,0.501]}}
+client hotbar_select {"slot":0}
+client look_at {"pos":[-0.5,150.5,0.01]}
+cmd item replace entity TestClient hotbar.0 with quark:music_disc_drips
+client-step 12 wait_ticks {"ticks":10}
+client-step 40 use {"ticks":3}
+cmd data get block -1 150 0 RecordItem.id
+expect following block data: "quark:music_disc_drips"$
+client-step 16 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cfd","expected":{"pose":"raving"}}
+client assert_sound {"id":"minecraft:block.sand.break","since_tick":0}
+client assert_particle {"id":"minecraft:block","since_tick":0}
+client screenshot {"name":"crab-dance","hide_hud":true}
+client-step 30 use {"ticks":3}
+cmd execute if block -1 150 0 minecraft:jukebox[has_record=false]
+expect Test passed
+client-step 20 entity_presentation {"entity":"00000000-0000-0000-0000-000000000cfd","expected":{"pose":""}}
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client hotbar_select {"slot":1}
+client-step 12 wait_ticks {"ticks":10}
+client look_at {"pos":[0.5,150.2,0.5]}
+client assert_result {"pointer":"/target/entity","equals":"00000000-0000-0000-0000-000000000cfd"}
+client-step 20 use {"ticks":2}
+cmd data get entity TestClient Inventory[{Slot:1b}].id
+expect following entity data: "quark:crab_bucket"$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:bucket_entity_data".Variant
+expect following entity data: 5$
+client assert_sound {"id":"quark:item.bucket.fill_crab","since_tick":0}
+cmd execute unless entity @e[type=minecraft:frog]
+expect Test passed
+client assert_no_render_errors
+stop

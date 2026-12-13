@@ -1,15 +1,18 @@
 //! Released mob identities, spawn pools, and loot tables.
-mod caves;
+mod crab;
+mod shared;
 mod stoneling;
-pub(crate) use stoneling::{clean_up, use_heart};
 mod toretoise;
+
+pub(crate) use crab::empty_bucket;
+pub(crate) use stoneling::use_heart;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{Difficulty, World, WorldExtension},
     entities::{self, Entity},
     items::{self, Item},
-    mobs::{self, Mob, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mobs::{self, Mob, MobsExtension, SpawnCategory, SpawnCheck},
     resources, tags,
 };
 
@@ -61,6 +64,7 @@ const SPECIES: &[Species] = &[
         attributes: &[
             ("minecraft:max_health", 20.0),
             ("minecraft:movement_speed", 0.25),
+            ("minecraft:step_height", 0.6),
             ("minecraft:armor", 3.0),
             ("minecraft:armor_toughness", 2.0),
             ("minecraft:knockback_resistance", 0.5),
@@ -147,8 +151,14 @@ const SPECIES: &[Species] = &[
 ];
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    if module_enabled("stonelings.json") || module_enabled("toretoises.json") {
-        caves::require()?;
+    if module_enabled("stonelings.json")
+        || module_enabled("toretoises.json")
+        || module_enabled("crabs.json")
+    {
+        shared::require()?;
+    }
+    if module_enabled("crabs.json") {
+        crab::require()?;
     }
     if module_enabled("stonelings.json") {
         stoneling::require()?;
@@ -165,11 +175,15 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 // The SDK has one goal dispatcher per mod, shared by logical and vanilla mobs.
 pub(crate) fn register_goals() -> Result<(), RegistrationError> {
-    if module_enabled("stonelings.json") || module_enabled("feeding-trough.json") {
+    if module_enabled("stonelings.json")
+        || module_enabled("feeding-trough.json")
+        || module_enabled("crabs.json")
+    {
         moddedmc_api::mob_ai::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_goal(|phase, key, world, mob| {
-                match caves::HOST.get().and_then(|host| host.mobs.kind(mob)) {
+                match shared::HOST.get().and_then(|host| host.mobs.kind(mob)) {
+                    Some(crab::ID) => crab::goal(phase, mob),
                     Some(stoneling::ID) => stoneling::goal(phase, key, world, mob),
                     _ => crate::trough::goal(phase, key, world, mob),
                 }
@@ -220,6 +234,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         if id != SHIBA {
             mobs.on_death(reg, &id, select_loot)?;
         }
+        if id == crab::ID {
+            crab::register(reg, &crate::world_generation::read(species.config))?;
+            continue;
+        }
         if id == stoneling::ID {
             stoneling::register(reg, &crate::world_generation::read(species.config))?;
             continue;
@@ -231,49 +249,37 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         if id != WRAITH && id != FOXHOUND {
             continue;
         }
-        let config = std::fs::read_to_string(moddedmc_api::data_dir().join(species.config))
-            .ok()
-            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+        let config = crate::world_generation::read(species.config);
         for &(kind, name, biomes, defaults) in SPAWN_POOLS {
-            if kind != id {
-                continue;
-            }
-            let group = config.as_ref().and_then(|value| value.get(name));
-            let setting = |key, default| {
-                group
-                    .and_then(|value| value.get(key)?.as_i64())
-                    .and_then(|value| i32::try_from(value).ok())
-                    .unwrap_or(default)
-            };
-            let weight = setting("spawnWeight", defaults[0]);
-            if weight <= 0 {
-                continue;
-            }
-            let min_count = setting("minGroupSize", defaults[1]).clamp(1, 64);
-            let max_count = setting("maxGroupSize", defaults[2]).clamp(min_count, 64);
-            mobs.add_spawn(
-                reg,
-                &Spawn {
+            if kind == id {
+                shared::add_pool(
+                    reg,
                     kind,
+                    SpawnCategory::Monster,
+                    &config[name],
                     biomes,
-                    category: SpawnCategory::Monster,
-                    weight,
-                    min_count,
-                    max_count,
-                    location: SpawnLocation::OnGroundDefaultMob,
-                    carrier_rules: false,
-                },
-                can_spawn,
-            )?;
+                    defaults,
+                )?;
+            }
         }
     }
     Ok(())
+}
+
+pub(crate) fn clean_up(world: World<'_>, tick: u64) {
+    stoneling::clean_up(world, tick);
+    if tick.is_multiple_of(20) {
+        crab::clean_up(world);
+    }
 }
 
 fn select_loot(world: World<'_>, entity: Entity<'_>) {
     let Some(kind) = mobs::require().ok().and_then(|api| api.kind(entity)) else {
         return;
     };
+    if kind == crab::ID {
+        crab::forget(entity.id());
+    }
     if kind == stoneling::ID {
         stoneling::death(world, entity);
         return;
@@ -294,6 +300,9 @@ fn can_spawn(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
     let mut state = [0];
     if !world.read(&[floor], &mut state) {
         return false;
+    }
+    if spawn.kind == crab::ID {
+        return crab::can_spawn(world, pos, state[0]);
     }
     if spawn.kind == stoneling::ID {
         return stoneling::can_spawn(world, spawn, state[0]);

@@ -18,7 +18,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::caves::{self, HOST, Habitat, Host, setting};
+use super::shared::{self, HOST, Habitat, Host, setting};
 use crate::{change_count, item_id, world_generation};
 
 pub(super) const ID: &str = "quark:toretoise";
@@ -92,7 +92,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 pub(super) fn register(reg: &mut Registry<'_>, value: &Value) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let host = HOST.get().ok_or(missing)?;
-    caves::register(reg, ID)?;
+    shared::register(reg, ID)?;
     let env = mobs::require_environment().map_err(|_| missing)?;
     env.set_pushed_by_fluids(reg, ID, false)?;
     env.set_fire_immune(reg, ID)?;
@@ -294,7 +294,7 @@ fn harvest(
     world.emit_game_event("minecraft:entity_interact", view.position, Some(mob.id()));
     let [x, y, z] = view.position;
     for stack in stacks {
-        caves::drop_stack(host, world, [x, y + 1.2, z], &stack);
+        shared::drop_stack(host, world, [x, y + 1.2, z], &stack);
     }
     true
 }

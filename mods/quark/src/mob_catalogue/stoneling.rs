@@ -20,7 +20,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::caves::{self, HOST, Habitat, Host};
+use super::shared::{self, HOST, Habitat, Host};
 use crate::{CONTENT, change_count, item_id, module_enabled};
 
 pub(super) use goals::goal;
@@ -157,7 +157,7 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 pub(super) fn register(reg: &mut Registry<'_>, value: &Value) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let host = HOST.get().ok_or(missing)?;
-    caves::register(reg, ID)?;
+    shared::register(reg, ID)?;
     mobs::require_environment()
         .map_err(|_| missing)?
         .set_pushed_by_fluids(reg, ID, false)?;

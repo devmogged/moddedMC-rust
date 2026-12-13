@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Quark crab spawning on an open beach",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

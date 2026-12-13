@@ -2002,8 +2002,14 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
 
 ## Quark Stoneling (issue #2092)
 
-- **[auto]** The [Java 26.3 client](../tests/client/quark-stoneling.txt) rendered a granite Stoneling from saved data with its 0.5 by 0.9 hitbox. One display held five gold blocks both before and after restart. The [survival scenario](../tests/scenarios/quark-stoneling.txt) checked taming, stone skins, named stack exchanges, reload, death drops and Heart of Diamond construction. The [wild encounter](../tests/scenarios/quark-stoneling-wary.txt) checked attraction, sneaking and escape.
-- **[manual]** The Java harness targeted the correct mob but its use key left the Glow Shroom count unchanged. Approach a wild Stoneling in survival with two Glow Shrooms, use one and listen for a purr. Confirm that one remains. Feed it polished granite, retrieve the treasure with an empty hand, then sneak-use a named stack. Capture the inventory and the overhead item as it moves and after rejoining.
+- **[auto]** The [Java 26.3 survival scenario](../tests/client/quark-stoneling.txt) passed all 55 steps with player saves enabled. The player targeted the wild mob, consumed one Glow Shroom to tame it, heard the purr, changed its skin to granite and handed over five gold blocks. One display held all five both before and after restart. The [server scenario](../tests/scenarios/quark-stoneling.txt) also checked named stack exchanges, death drops and Heart of Diamond construction. The [wild encounter](../tests/scenarios/quark-stoneling-wary.txt) checked attraction, sneaking and escape.
+- **[manual]** Compare the lichen layer, arm motion and rotating treasure against Quark 4.1-490 while following a walking Stoneling. Capture the item crossing a chunk boundary and after rejoining.
+
+## Quark beach crabs (issue #2092)
+
+- **[auto]** The [Java 26.3 client scenario](../tests/client/quark-crab.txt) passed all 47 steps. A green crab rendered with 13 visible parts and a 0.9 by 0.5 hitbox. Playing a disc started the dance with moving claws, sand particles and sound. Ejecting it restored the idle pose. A survival player caught the crab and the bucket kept variant 5. Both this and the Stoneling fixture use `save-player-data=true` for durable inventory exchanges.
+- **[auto]** The [beach](../tests/scenarios/quark-crab-beach.txt), [breeding](../tests/scenarios/quark-crab-breeding.txt), [bucket](../tests/scenarios/quark-crab-bucket.txt) and [storm](../tests/scenarios/quark-crab-storm.txt) scenarios covered natural spawns, a juvenile from two adult crabs, a named crab with disabled spikes, lightning growth, mounting, cooldown and restart.
+- **[manual]** Compare the mold overlay and sideways walk with 4.1-490 on red, blue and green crabs. Record a juvenile and an adult by a jukebox, then a rider mounting and dismounting a lightning-grown crab on uneven ground.
 
 ## Quark crab items (issue #2092)
 

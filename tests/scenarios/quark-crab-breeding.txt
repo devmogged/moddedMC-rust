@@ -1,0 +1,46 @@
+# Native love and growth with the release foods. The frog carrier must not lay frogspawn.
+mods target/mods/quark.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd time set noon
+cmd weather clear
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 148 128 143 148 143 minecraft:stone
+cmd fill 128 149 128 143 149 143 minecraft:sand
+cmd fill 128 150 128 143 154 143 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 0
+wait 1
+cmd item replace entity tester hotbar.0 with quark:crab_spawn_egg
+bot use 132 149 132 up
+await-cmd 8 "quark:crab" && data get entity @e[type=minecraft:frog,limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:frog,limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["crab_a"]}
+cmd tp @e[tag=crab_a,limit=1] 132.5 150 132.5
+cmd item replace entity tester hotbar.0 with quark:crab_spawn_egg
+bot use 134 149 132 up
+await-cmd 8 "quark:crab" && data get entity @e[type=minecraft:frog,tag=!crab_a,limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:frog,tag=!crab_a,limit=1] {NoAI:1b,PersistenceRequired:1b,Tags:["crab_b"]}
+cmd tp @e[tag=crab_b,limit=1] 134.5 150 132.5
+cmd item replace entity tester hotbar.0 with minecraft:wheat 2
+wait 0.5
+bot use-entity frog 132.5 150 132.5 main
+await-cmd 5 following entity data: [1-6][0-9][0-9]$ && data get entity @e[tag=crab_a,limit=1] InLove
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd item replace entity tester hotbar.0 with minecraft:cod 2
+wait 0.5
+bot use-entity frog 134.5 150 132.5 main
+await-cmd 5 following entity data: [1-6][0-9][0-9]$ && data get entity @e[tag=crab_b,limit=1] InLove
+await-cmd 5 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd data merge entity @e[tag=crab_a,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=crab_b,limit=1] {NoAI:0b}
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:frog,nbt={data:{moddedmc:{mob:"quark:crab"}}}]
+await-cmd 6 following entity data: -[0-9]{5}$ && data get entity @e[type=minecraft:frog,tag=!crab_a,tag=!crab_b,limit=1] Age
+await-cmd 6 following entity data: \[B; && data get entity @e[type=minecraft:frog,tag=!crab_a,tag=!crab_b,limit=1] data.moddedmc.state
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
