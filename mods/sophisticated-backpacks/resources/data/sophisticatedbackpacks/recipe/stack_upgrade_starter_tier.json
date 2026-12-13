@@ -7,7 +7,7 @@
                 ],
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
-                "C":  "minecraft:copper_block"
+                "C":  "#c:storage_blocks/copper"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:stack_upgrade_starter_tier",

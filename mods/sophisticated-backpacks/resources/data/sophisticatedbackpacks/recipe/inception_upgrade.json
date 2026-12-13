@@ -7,8 +7,8 @@
   ],
   "key": {
     "E": "minecraft:ender_eye",
-    "S": "minecraft:nether_star",
-    "D": "minecraft:diamond",
+    "S": "#c:nether_stars",
+    "D": "#c:gems/diamond",
     "B": "sophisticatedbackpacks:upgrade_base"
   },
   "result": {

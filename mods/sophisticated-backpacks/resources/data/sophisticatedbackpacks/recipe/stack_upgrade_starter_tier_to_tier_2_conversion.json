@@ -6,7 +6,7 @@
                     "GGG"
                 ],
     "key":  {
-                "G":  "minecraft:gold_block",
+                "G":  "#c:storage_blocks/gold",
                 "S":  "sophisticatedbackpacks:stack_upgrade_starter_tier_to_tier_1_conversion"
             },
     "result":  {

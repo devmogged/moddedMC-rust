@@ -8,7 +8,7 @@
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
                 "C":  "#c:chests",
-                "I":  "minecraft:iron_ingot",
+                "I":  "#c:ingots/iron",
                 "T":  "minecraft:crafting_table"
             },
     "result":  {

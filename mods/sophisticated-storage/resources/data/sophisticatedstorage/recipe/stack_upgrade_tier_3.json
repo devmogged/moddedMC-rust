@@ -7,8 +7,8 @@
     "BMB"
   ],
   "key": {
-    "M": "minecraft:gold_ingot",
-    "B": "minecraft:gold_block",
+    "M": "#c:ingots/gold",
+    "B": "#c:storage_blocks/gold",
     "S": "sophisticatedstorage:stack_upgrade_tier_2"
   },
   "result": {

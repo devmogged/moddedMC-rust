@@ -8,7 +8,7 @@
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
                 "C":  "minecraft:end_crystal",
-                "S":  "minecraft:nether_star"
+                "S":  "#c:nether_stars"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:everlasting_upgrade",

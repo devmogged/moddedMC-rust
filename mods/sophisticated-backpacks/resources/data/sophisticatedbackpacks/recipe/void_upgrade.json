@@ -7,9 +7,9 @@
                 ],
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
-                "E":  "minecraft:ender_pearl",
-                "O":  "minecraft:obsidian",
-                "R":  "minecraft:redstone"
+                "E":  "#c:ender_pearls",
+                "O":  "#c:obsidians",
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:void_upgrade",

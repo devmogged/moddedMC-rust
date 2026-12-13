@@ -7,8 +7,8 @@
                 ],
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
-                "E":  "minecraft:ender_pearl",
-                "I":  "minecraft:iron_ingot",
+                "E":  "#c:ender_pearls",
+                "I":  "#c:ingots/iron",
                 "L":  "minecraft:lead"
             },
     "result":  {

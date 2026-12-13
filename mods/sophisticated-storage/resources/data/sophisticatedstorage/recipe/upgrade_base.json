@@ -8,7 +8,7 @@
   ],
   "key": {
     "P": "#minecraft:planks",
-    "I": "minecraft:iron_ingot"
+    "I": "#c:ingots/iron"
   },
   "result": {
     "id": "sophisticatedstorage:upgrade_base",

@@ -4,7 +4,7 @@
   "key": {
     "C": "minecraft:comparator",
     "E": "refinedstorage:quartz_enriched_iron",
-    "R": "minecraft:redstone",
+    "R": "#c:dusts/redstone",
     "U": "refinedstorage:upgrade"
   },
   "pattern": ["ECE", "RUR", "EEE"],

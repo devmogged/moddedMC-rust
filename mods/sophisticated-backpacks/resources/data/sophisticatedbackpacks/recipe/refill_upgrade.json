@@ -7,10 +7,10 @@
                 ],
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
-                "C":  "#c:chests",
-                "E":  "minecraft:ender_pearl",
-                "I":  "minecraft:iron_ingot",
-                "R":  "minecraft:redstone"
+                "C":  "#c:chests/wooden",
+                "E":  "#c:ender_pearls",
+                "I":  "#c:ingots/iron",
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:refill_upgrade",

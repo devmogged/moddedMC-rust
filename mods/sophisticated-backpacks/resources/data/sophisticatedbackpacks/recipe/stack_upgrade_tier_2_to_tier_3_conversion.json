@@ -6,7 +6,7 @@
                     "DDD"
                 ],
     "key":  {
-                "D":  "minecraft:diamond_block",
+                "D":  "#c:storage_blocks/diamond",
                 "L":  "minecraft:leather"
             },
     "result":  {

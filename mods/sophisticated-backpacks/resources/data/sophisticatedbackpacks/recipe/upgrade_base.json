@@ -6,9 +6,9 @@
     "SIS"
   ],
   "key": {
-    "S": "minecraft:string",
-    "I": "minecraft:iron_ingot",
-    "L": "minecraft:leather"
+    "S": "#c:strings",
+    "I": "#c:ingots/iron",
+    "L": "#c:leathers"
   },
   "result": {
     "id": "sophisticatedbackpacks:upgrade_base",

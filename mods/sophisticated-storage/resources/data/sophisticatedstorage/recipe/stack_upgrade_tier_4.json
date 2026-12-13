@@ -7,8 +7,8 @@
     "BMB"
   ],
   "key": {
-    "M": "minecraft:diamond",
-    "B": "minecraft:diamond_block",
+    "M": "#c:gems/diamond",
+    "B": "#c:storage_blocks/diamond",
     "S": "sophisticatedstorage:stack_upgrade_tier_3"
   },
   "result": {

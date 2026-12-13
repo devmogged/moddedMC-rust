@@ -7,7 +7,7 @@
                 ],
     "key":  {
                 "B":  "sophisticatedbackpacks:upgrade_base",
-                "I":  "minecraft:iron_block"
+                "I":  "#c:storage_blocks/iron"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:stack_upgrade_tier_1",

@@ -7,8 +7,8 @@
     "BCB"
   ],
   "key": {
-    "C": "minecraft:copper_ingot",
-    "B": "minecraft:copper_block",
+    "C": "#c:ingots/copper",
+    "B": "#c:storage_blocks/copper",
     "P": "#minecraft:planks"
   },
   "result": {

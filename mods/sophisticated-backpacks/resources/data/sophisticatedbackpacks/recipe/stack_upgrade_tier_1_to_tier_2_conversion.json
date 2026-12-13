@@ -6,7 +6,7 @@
                     "GGG"
                 ],
     "key":  {
-                "G":  "minecraft:gold_block",
+                "G":  "#c:storage_blocks/gold",
                 "L":  "minecraft:leather"
             },
     "result":  {

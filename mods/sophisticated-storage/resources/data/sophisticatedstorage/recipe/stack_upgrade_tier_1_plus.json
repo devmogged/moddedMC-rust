@@ -7,8 +7,8 @@
     "BMB"
   ],
   "key": {
-    "M": "minecraft:copper_ingot",
-    "B": "minecraft:copper_block",
+    "M": "#c:ingots/copper",
+    "B": "#c:storage_blocks/copper",
     "S": "sophisticatedstorage:stack_upgrade_tier_1"
   },
   "result": {
