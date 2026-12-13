@@ -6,6 +6,8 @@ The companion implements shared client capabilities. A pack supplies rig descrip
 
 ## Install
 
+[Watch Windfall from the companion handoff (0:40)](https://devmogged.github.io/moddedMC-rust/assets/windfall.mp4#t=40.8) to see the host share the JAR link and a player install it and join. The walkthrough uses an example address. Use the address and port your host sends you.
+
 Use the companion JAR from the [server’s release](https://github.com/devmogged/moddedMC-rust/releases) in your Fabric 26.3 profile’s `mods/` folder. If it is missing, use your host’s build or build from the same revision as the server. See [Join a server](../README.md#join-a-server).
 
 ## Build (developers)

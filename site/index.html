@@ -9,7 +9,7 @@
   <meta property="og:image" content="https://devmogged.github.io/moddedMC-rust/assets/banner.png">
   <meta property="og:title" content="moddedMC-rust">
   <meta property="og:description" content="A Rust server for Minecraft Java 26.3. One Fabric companion for every pack.">
-  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/apple-touch-icon.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <script src="data.js" defer></script>
@@ -21,7 +21,7 @@
   <a class="skip" href="#play">Skip to setup</a>
   <header class="bar">
     <nav aria-label="Main" class="wrap">
-      <a class="brand" href="#top"><img src="mark.svg" width="48" height="48" alt=""><img src="assets/wordmark.png" width="184" height="22" alt="moddedMC-rust"></a>
+      <a class="brand" href="#top"><img src="assets/apple-touch-icon.png" width="48" height="48" alt=""><img src="assets/wordmark.png" width="184" height="22" alt="moddedMC-rust"></a>
       <a href="#play">Setup</a>
       <a href="#progress">Mod progress</a>
       <a href="#performance">Performance</a>
@@ -42,10 +42,23 @@
           </div>
         </div>
       </div>
+      <a class="watch" id="watch" href="assets/showcase.mp4">
+        <svg width="23" height="24" viewBox="0 0 23 24" aria-hidden="true"><path fill="currentColor" d="M3 1h4v2h4v2h4v2h4v2h3v6h-3v2h-4v2h-4v2H7v2H3z"/></svg>
+        Watch showcase <span>0:58</span>
+      </a>
     </section>
+    <dialog id="showcase" aria-labelledby="showcase-title">
+      <form method="dialog">
+        <strong id="showcase-title">moddedMC-rust · Work in progress</strong>
+        <button>Close</button>
+      </form>
+      <video controls playsinline preload="none" aria-label="Server setup, Create, Farmer’s Delight and performance benchmarks"></video>
+      <p><a href="assets/windfall.mp4">Watch the full setup walkthrough (1:36)</a></p>
+    </dialog>
     <div class="wrap">
       <section id="play" aria-labelledby="setup-h">
         <h2 id="setup-h" class="sr">Get started</h2>
+        <p class="walkthrough"><a href="assets/windfall.mp4">Windfall setup walkthrough (1:36)</a> · Host a server, invite friends and join with Fabric.</p>
         <div class="guides">
           <details id="join" open>
             <summary><img src="assets/pack.png" alt="">Playing with friends</summary>
@@ -61,7 +74,7 @@
             <ol>
               <li>Run the <a href="https://github.com/devmogged/moddedMC-rust/releases/latest">setup .exe</a> on Windows x86-64. The app downloads the server on first launch.</li>
               <li>Choose <strong>New server</strong>. With it stopped, use <strong>Mods → Add mod</strong> for each trusted Windows x86-64 <code>.mmc</code> file.</li>
-              <li>Start the server and check the console. Join on <strong>This PC</strong>, share <strong>LAN</strong> locally or send your tunnel address to remote friends.</li>
+              <li>Start the server and check the console. Join on <strong>This PC</strong>, share <strong>LAN</strong> locally or invite remote friends via <a href="assets/windfall.mp4#t=25.6">playit.gg</a> or <a href="assets/windfall.mp4#t=32.8">Tailscale</a>.</li>
             </ol>
             <p>Mods run as native code. Check the <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/MOD-ABI.md#for-server-owners">world safety guide</a> before changing a pack. <a href="https://github.com/devmogged/moddedMC-rust#build-from-source">Build from source</a></p>
           </details>
@@ -132,7 +145,7 @@
     </div>
   </main>
   <footer class="wrap">
-    <a class="brand" href="#top"><img src="mark.svg" width="48" height="48" alt="">Back to top</a>
+    <a class="brand" href="#top"><img src="assets/apple-touch-icon.png" width="48" height="48" alt="">Back to top</a>
     <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/ARCHITECTURE.md">Architecture</a>
     <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/PORTS.md">Port a mod</a>
     <a href="https://github.com/devmogged/moddedMC-rust/blob/main/CONTRIBUTING.md">Contribute</a>
