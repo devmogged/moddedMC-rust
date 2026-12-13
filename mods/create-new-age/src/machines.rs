@@ -1,7 +1,10 @@
 //! Live generator coils and carbon brushes through Create's public kinetic ABI.
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -36,6 +39,7 @@ static TAGS: OnceLock<Tags> = OnceLock::new();
 static FLUID_WORLD: OnceLock<FluidWorld> = OnceLock::new();
 static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Machine>>>> =
     LazyLock::new(Mutex::default);
+static HAS_WORLDS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Kind {
@@ -595,6 +599,9 @@ fn save_output(world: World<'_>, pos: Pos, incarnation: u64, output: i32) {
 }
 
 pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_WORLDS.load(Ordering::Acquire) {
+        return;
+    }
     let Some(&kinetics) = KINETICS.get() else {
         return;
     };
@@ -671,6 +678,10 @@ pub fn tick(content: Content, world: World<'_>, time: u64, events: &[ContentEven
         brush.last_output = output;
         save_output(world, pos, brush.incarnation, output);
     }
+    HAS_WORLDS.store(
+        worlds.values().any(|entries| !entries.is_empty()),
+        Ordering::Release,
+    );
     // Foreign callbacks must never run under the producer-cache mutex.
     drop(worlds);
     for &(pos, _) in &brushes {

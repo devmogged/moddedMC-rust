@@ -1,7 +1,10 @@
 //! Released electrical motor tiers and their rear-mounted extensions.
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -32,6 +35,7 @@ const NAMES: [&str; 5] = [
 ];
 static KINETICS: OnceLock<Kinetics> = OnceLock::new();
 static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Motor>>>> = LazyLock::new(Mutex::default);
+static HAS_WORLDS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Kind {
@@ -351,6 +355,9 @@ struct Motor {
 }
 
 pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_WORLDS.load(Ordering::Acquire) {
+        return;
+    }
     let Some(&kinetics) = KINETICS.get() else {
         return;
     };
@@ -476,4 +483,8 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         }
         true
     });
+    HAS_WORLDS.store(
+        worlds.values().any(|entries| !entries.is_empty()),
+        Ordering::Release,
+    );
 }

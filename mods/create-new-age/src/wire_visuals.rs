@@ -2,7 +2,10 @@
 //! of transient, textured item displays replace the original client mesh.
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -21,6 +24,7 @@ static DISPLAYS: OnceLock<Displays> = OnceLock::new();
 static ENTITIES: OnceLock<Entities> = OnceLock::new();
 type WorldVisuals = HashMap<Edge, Visual>;
 static VISUALS: LazyLock<Mutex<HashMap<usize, WorldVisuals>>> = LazyLock::new(Mutex::default);
+static HAS_VISUALS: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
@@ -318,6 +322,9 @@ impl Visual {
 }
 
 pub(crate) fn tick(world: World<'_>, edges: Vec<(Pos, Pos, WireType)>) {
+    if edges.is_empty() && !HAS_VISUALS.load(Ordering::Acquire) {
+        return;
+    }
     let (Some(&displays), Some(&entities)) = (DISPLAYS.get(), ENTITIES.get()) else {
         return;
     };
@@ -357,4 +364,8 @@ pub(crate) fn tick(world: World<'_>, edges: Vec<(Pos, Pos, WireType)>) {
         }
         keep
     });
+    HAS_VISUALS.store(
+        worlds.values().any(|entries| !entries.is_empty()),
+        Ordering::Release,
+    );
 }

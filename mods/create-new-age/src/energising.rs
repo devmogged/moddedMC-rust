@@ -705,7 +705,11 @@ impl Beam {
 }
 static WORLDS: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Loaded>>>> =
     LazyLock::new(Mutex::default);
+static HAS_WORLDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_WORLDS.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
     let Some(&kinetics) = KINETICS.get() else {
         return;
     };
@@ -851,4 +855,8 @@ pub fn tick(content: Content, world: World<'_>, events: &[ContentEvent]) {
         }
         true
     });
+    HAS_WORLDS.store(
+        worlds.values().any(|entries| !entries.is_empty()),
+        std::sync::atomic::Ordering::Release,
+    );
 }
