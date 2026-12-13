@@ -1077,6 +1077,7 @@ pub type AnvilPreviewFn = unsafe extern "C" fn(
 pub type AnvilTakenFn =
     unsafe extern "C" fn(player: EntityRef, base: Str, addition: Str, output: Str);
 
+/// Register a pure two-input anvil preview and a callback for completed takes.
 #[repr(C)]
 pub struct AnvilRecipesV1 {
     pub size: usize,
