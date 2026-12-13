@@ -155,8 +155,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Wild crops and their generation
 - [x] Pies, cakes and placed feasts
 - [x] Chest loot
-- [ ] Remaining recipes
-- [ ] Real-client parity
+- [x] Standard crafting and cooking recipes, including the three configurable crop crates (#18, #3358, #3379)
+- [x] Java cookware, food effects and recipe book checks (#18, #2950). Steam timing remains tracked in #2788.
 
 ## L_Ender's Cataclysm
 - [x] Equipment
@@ -198,7 +198,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Smithing and furnace recipe choices
 - [x] Live conflict scan
 - [x] Companion recipe chooser
-- [ ] Graphical checklist
+- [x] Conflict visibility and selected recipe outline across restart (#2932)
+- [ ] Recipe viewer transfers and optional integrations (#2697, #63)
 
 ## Quark
 - [x] Spawner replacement, obsidian pressure plate and ambient discs
