@@ -40,6 +40,18 @@ class RecipeKeysTest {
         assertNull(RecipeKeys.current());
     }
 
+    @Test void unavailableIndexClearsStaleEntriesAndAllowsReload() {
+        var data = decode(new byte[]{1, 3, 0, 0, 0, 42, 0, 3, 'a', ':', 'b'});
+        RecipeKeys.beginRequest();
+        RecipeKeys.receive(data);
+        RecipeKeys.beginRequest();
+        RecipeKeys.receive(decode(new byte[]{1, 3, 0, 0, 0, 0}));
+        assertNull(RecipeKeys.current().get(42));
+        RecipeKeys.beginRequest();
+        RecipeKeys.receive(data);
+        assertEquals(Identifier.parse("a:b"), RecipeKeys.current().get(42));
+    }
+
     @Test void oversizedAndTruncatedKeysFailBeforeAllocating() {
         assertThrows(IllegalArgumentException.class, () -> decode(new byte[]{1, 3, 0, 0, 0, 0, 2, 1}));
         assertThrows(IllegalArgumentException.class, () -> decode(new byte[]{1, 3, 0, 0, 0, 0, 0, 3, 'x'}));

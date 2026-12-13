@@ -4,11 +4,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.moddedmc.testkit.mixin.MousePositionAccess;
+import mezz.jei.api.IModPlugin;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.runtime.IJeiRuntime;
 import mezz.jei.api.runtime.IRecipesGui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -16,7 +19,13 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** Loaded only for tests that run the optional JEI mod. */
-final class JeiScreen {
+public final class JeiScreen implements IModPlugin {
+    private static IJeiRuntime runtime;
+
+    @Override public Identifier getPluginUid() { return Identifier.parse("moddedmc_testkit:screen"); }
+    @Override public void onRuntimeAvailable(IJeiRuntime jei) { runtime = jei; }
+    @Override public void onRuntimeUnavailable() { runtime = null; }
+
     private static IRecipeLayoutDrawable<?> recipe(Screen screen, String key) {
         if (!(screen instanceof IRecipesGui gui)) throw new IllegalStateException("Expected the JEI recipes screen");
         var id = Identifier.parse(key);
@@ -43,6 +52,13 @@ final class JeiScreen {
 
     static void clickTransfer(Minecraft mc, Screen screen, String key) {
         var layout = recipe(screen, key);
+        // When JEI hides transfer, its bookmark button takes the same position.
+        if (runtime == null || mc.player == null
+                || !(((IRecipesGui) screen).getParentScreen().orElse(null) instanceof AbstractContainerScreen<?> parent)
+                || runtime.getRecipeTransferManager().transferRecipe(parent, layout, mc.player, mc.hasShiftDown(), false)
+                        .filter(error -> !error.getType().allowsTransfer).isPresent()) {
+            throw new IllegalStateException("JEI transfer is unavailable for " + key);
+        }
         var rect = layout.getRect();
         var button = layout.getSideButtonArea(0);
         int x = rect.getX() + button.getX() + button.getWidth() / 2;
