@@ -7,7 +7,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, Block, Content, Placement, ShapeBox, State, World},
     effects::SOUND_BLOCKS,
-    entities::{ENTITY_ALIVE, ENTITY_ITEM, Entity},
+    entities::{ENTITY_ALIVE, ENTITY_IS_PLAYER, ENTITY_ITEM, Entity},
     items::Item,
     stacks::{self, GroundItemOutputs},
 };
@@ -429,11 +429,12 @@ fn visit_items(
     };
     let [x, y, z] = [pos.x, pos.y, pos.z].map(f64::from);
     entities
-        .entities_in(
+        .entities_matching(
             world,
             [x + inset, y + inset, z + inset],
             [x + 1. - inset, y + 1. - inset, z + 1. - inset],
             0,
+            ENTITY_IS_PLAYER,
         )
         .into_iter()
         .any(|id| {
