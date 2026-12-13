@@ -17,9 +17,9 @@ def item(value):
     return value
 
 
-def ingredient(value, tags, chain=()):
+def ingredient(value, tags, chain=(), *, avoid=()):
     if isinstance(value, list) and value:
-        value = value[0]
+        value = next((v for v in value if isinstance(v, str) and v not in avoid), value[0]) if avoid else value[0]
     if isinstance(value, dict) and value.keys() == {"item"}:
         value = value["item"]
     if isinstance(value, dict) and value.keys() == {"tag"}:
@@ -31,7 +31,7 @@ def ingredient(value, tags, chain=()):
         raise ValueError(f"recursive or deep item tag {tag}")
     if tag not in tags:
         raise ValueError(f"supply --ingredient {tag}=<item>")
-    return ingredient(tags[tag], tags, (*chain, tag))
+    return ingredient(tags[tag], tags, (*chain, tag), avoid=avoid)
 
 
 def recipe(value, tags):
@@ -109,7 +109,7 @@ def cutting_steps(cases):
                    + ",".join(stacks) + "]}]")
 
 
-def tag_examples(port, registry="item"):
+def tag_examples(port, registry="item", *, alternatives=False):
     # The first concrete member supplies one test input, not an assertion that
     # every variant of that tag works. Explicit examples override the defaults.
     assets = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets"
@@ -127,7 +127,7 @@ def tag_examples(port, registry="item"):
                     if registry == "fluid":
                         members.sort(key=lambda v: ":flowing_" in v)
                     if members:
-                        tags[tag] = members[0]
+                        tags[tag] = members if alternatives else members[0]
     return tags
 
 
@@ -173,7 +173,7 @@ def opening(mods):
 
 def scenario(args, release, names, conditions, *, body_only=False):
     mods = [*args.mod, args.port.name]
-    if (args.basin or args.grind) and "create" not in mods:
+    if (args.basin or args.grind or args.fan) and "create" not in mods:
         mods.insert(0, "create")
     if args.polymorph and "polymorph" not in mods:
         mods.append("polymorph")
@@ -183,9 +183,9 @@ def scenario(args, release, names, conditions, *, body_only=False):
         if not (root / ".filtered-v1").is_file() or not (root / "data").is_dir():
             raise ValueError("--filtered-pack expects a completed host-filtered pack directory")
         active = root / "data"
-    tags = tag_examples(args.port)
-    if args.grind:
-        from port_grinding import case_for as grind_case, grinding_steps
+    tags = tag_examples(args.port, alternatives=bool(args.fan))
+    if args.grind or args.fan:
+        from port_processing import case_for as processing_case
     if args.basin:
         from port_basin import basin_steps, case_for
         fluid_tags = tag_examples(args.port, "fluid")
@@ -210,7 +210,7 @@ def scenario(args, release, names, conditions, *, body_only=False):
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
     ])
-    if not args.cook and not args.basin and not args.grind:
+    if not (args.cook or args.basin or args.grind or args.fan):
         lines.append("cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"))
     lines.append("cmd gamemode survival crafter")
     prior = previous_run(args.retry_failed) if args.retry_failed else None
@@ -232,8 +232,8 @@ def scenario(args, release, names, conditions, *, body_only=False):
             if args.basin:
                 cases.append(dict(path=name, **case_for(value, tags, fluid_tags, block_tags)))
                 continue
-            if args.grind:
-                cases.append(dict(path=name, **grind_case(value, tags)))
+            if args.grind or args.fan:
+                cases.append(dict(path=name, **processing_case(value, tags, fan=bool(args.fan))))
                 continue
             if args.stonecut or args.cook:
                 case = {"path": name}
@@ -313,7 +313,11 @@ def scenario(args, release, names, conditions, *, body_only=False):
     if args.basin:
         lines.extend(basin_steps(cases))
     if args.grind:
+        from port_grinding import grinding_steps
         lines.extend(grinding_steps(cases))
+    if args.fan:
+        from port_fan import fan_steps
+        lines.extend(fan_steps(cases))
     if not body_only:
         lines.extend(["bot quit", "stop"])
     return "\n".join(lines) + "\n", cases, skipped, matched

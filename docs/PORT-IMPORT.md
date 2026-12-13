@@ -28,15 +28,20 @@ python scripts/port_recipes.py cache/addon.jar --dependency target/mods/create.m
 
 The first command writes a disposable Rust crate, a combined scenario and a review list under `cache/port-trials/recipes-*`. Add `--trial` to build a native package, compare every packaged data file byte for byte with the normalized release and run all cases on a fresh server. Use the same build prerequisites as native trials below. Repeat `--dependency` for trusted local native packages only. These run in the server. `--asset-jar` supplies a local resource source, and the add-on JAR is already included as one.
 
-The trial groups shaped and shapeless crafting, cooking, stonecutting, Create basins, millstones and crushing wheels into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
+The trial groups shaped and shapeless crafting, cooking, stonecutting, Create basins, millstones, crushing wheels and fans into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
+
+Supply `--loaded-mods "minecraft,java,fabricloader,fabric-api,create,create_ultimate_factory"` for a trial using that exact set of Java mod IDs. The trial evaluates Fabric `all_mods_loaded`, Forge and NeoForge `mod_loaded`, and their negations. It reports inactive recipes separately, with each original condition and decision in `recipes.json`. Omit the option to leave conditional recipes for review. Unknown conditions, including configuration flags, always need review. Only the disposable trial package is specialized for this installation. Keep loader checks in a distributable port.
 
 For an existing port, generate just the grinding scenario with the regular importer.
 
 ```sh
 python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/milling*" --select "addon/recipe/crushing*" --grind cache/grind.txt
+python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/haunting*" --select "addon/recipe/splashing*" --fan cache/fan.txt
 ```
 
 The scenario feeds real stacks into powered machines. It checks input consumption, exact guaranteed counts and the presence of each random product across a bounded sample. For a bonus of the same item, at least one stack must exceed the guaranteed count. The sample targets less than one chance in ten billion of missing each individual random product under independent rolls. It cannot establish the exact distribution or timing. Very rare rolls, excessive samples, nonstandard stack limits and unsupported ingredients need separate checks.
+
+Fan checks place stacks on depots, drive an encased fan through a lit soul campfire or waterlogged fence and inspect both the held item and output buffer. Use a different input from the expected product when giving a tag example. A white wool input cannot prove washing changed its color.
 
 ## Find shared work across a pack
 
@@ -118,7 +123,7 @@ python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/rec
 
 Use the same selection and reviewed recipe types with `--write` to import and `--check` to compare. The importer translates wrapped results, legacy item fields, processing times, heat and fluid amounts with declared units. It preserves the paint color on Steam 'n' Rails inputs and results. For separate `fluid_ingredients` arrays, verify the release's units per bucket and pass `--basin-bucket 81000` or `--basin-bucket 1000`. Mixed ingredient lists already use millibuckets unless the stack declares a unit. Fractional millibuckets, unknown NBT and ambiguous fields require review.
 
-`--basin` generates a scenario that loads Create and the port. Run it in a disposable world. It puts ingredients in fresh basins, powers real mixers and presses, supplies heat where needed and checks that the inputs are gone and the expected items and fluids are present. Use `--ingredient` to specify an item or block tag example and `--fluid c:milk=minecraft:milk` for a fluid tag. The report lists all cases and skips. Random outputs, custom cooling and loader conditions need separate checks. A successful transformation covers the supplied combination. It does not establish exact processing time, all tag variants or interactions with other packs.
+`--basin` generates a scenario that loads Create and the port. Run it in a disposable world. It puts ingredients in fresh basins, powers real mixers and presses, supplies heat where needed and checks that the inputs are gone and the expected items and fluids are present. Use `--ingredient` to specify an item or block tag example and `--fluid c:milk=minecraft:milk` for a fluid tag. The report lists all cases and skips. For a single random product the check requires a real input and consumption on every attempt and a hit across the sample. Mixed random outputs and custom cooling need separate checks. A successful transformation covers the supplied combination. It does not establish exact processing time, all tag variants or interactions with other packs.
 
 ## Retry conflicting recipes
 
