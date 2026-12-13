@@ -1,7 +1,8 @@
 use std::{
-    fs::File,
+    fs::{File, Metadata},
     io::{self, BufRead, BufReader, BufWriter, Read, Seek, Write},
     path::{Path, PathBuf},
+    time::UNIX_EPOCH,
 };
 
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,8 @@ pub(super) struct Archive {
     pub sha1: [u8; 20],
     pub sha256: [u8; 32],
     pub size: u64,
+    #[serde(default)]
+    pub modified: Option<(u64, u32)>,
 }
 
 impl Archive {
@@ -40,9 +43,7 @@ impl Archive {
             .ok()
             .and_then(|file| serde_json::from_reader::<_, Self>(file.take(2048)).ok())
             && saved.inputs == inputs
-            && let Ok(file) = File::open(saved.path(cache))
-            && file.metadata().is_ok_and(|meta| meta.len() == saved.size)
-            && Self::hashes(file).is_ok_and(|hashes| hashes == (saved.sha1, saved.sha256))
+            && saved.is_intact(cache)
         {
             return Ok((saved, true));
         }
@@ -53,13 +54,16 @@ impl Archive {
         let size = temp.as_file().metadata()?.len();
         temp.as_file_mut().rewind()?;
         let (sha1, sha256) = Self::hashes(temp.as_file())?;
-        let archive = Self {
+        let mut archive = Self {
             inputs,
             sha1,
             sha256,
             size,
+            modified: None,
         };
-        temp.persist(archive.path(cache)).map_err(|e| e.error)?;
+        let path = archive.path(cache);
+        let persisted = temp.persist(&path).map_err(|e| e.error)?;
+        archive.modified = persisted.metadata().ok().and_then(|meta| file_mtime(&meta));
         // The resource pack can still be served when its reuse index cannot be published.
         let save = || -> io::Result<()> {
             let mut temp = NamedTempFile::new_in(cache)?;
@@ -71,6 +75,26 @@ impl Archive {
             tracing::warn!("moddedmc: cannot save resource pack index: {error}");
         }
         Ok((archive, false))
+    }
+
+    /// Verifies that the persisted archive still exists with the recorded size.
+    /// When the nanosecond modification timestamp also matches what we wrote, skip
+    /// re-reading and re-hashing the multi-tens-of-MB ZIP on warm restarts; fall back
+    /// to full SHA-1 + SHA-256 verification if the timestamp is absent or changed.
+    pub(super) fn is_intact(&self, cache: &Path) -> bool {
+        let Ok(file) = File::open(self.path(cache)) else {
+            return false;
+        };
+        let Ok(meta) = file.metadata() else {
+            return false;
+        };
+        if meta.len() != self.size {
+            return false;
+        }
+        if self.modified.is_some() && file_mtime(&meta) == self.modified {
+            return true;
+        }
+        Self::hashes(file).is_ok_and(|hashes| hashes == (self.sha1, self.sha256))
     }
 
     pub(super) fn hashes(file: impl Read) -> io::Result<([u8; 20], [u8; 32])> {
@@ -89,4 +113,9 @@ impl Archive {
         }
         Ok((sha1.finalize().into(), sha256.finalize().into()))
     }
+}
+
+fn file_mtime(meta: &Metadata) -> Option<(u64, u32)> {
+    let duration = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some((duration.as_secs(), duration.subsec_nanos()))
 }

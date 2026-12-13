@@ -278,12 +278,7 @@ pub(super) fn load(cache: &Path, key: &str) -> Option<Restored> {
     let mut input = Input(bytes.strip_prefix(MAGIC)?);
     let archive: Archive = serde_json::from_slice(input.bytes()?).ok()?;
     let visibility_tags = serde_json::from_slice(input.bytes()?).ok()?;
-    let intact = || {
-        let zip = File::open(archive.path(cache)).ok()?;
-        (zip.metadata().ok()?.len() == archive.size
-            && Archive::hashes(zip).ok()? == (archive.sha1, archive.sha256))
-            .then_some(())
-    };
+    let intact = || archive.is_intact(cache).then_some(());
     let (intact, decoded) = rayon::join(intact, || decode(input));
     intact?;
     let Decoded {
