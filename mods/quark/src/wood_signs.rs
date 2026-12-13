@@ -168,6 +168,9 @@ fn appearances(content: Content) -> HashMap<u32, String> {
 }
 
 pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() {
+        return;
+    }
     let (Some(&content), Some(&presentation)) = (CONTENT.get(), PRESENTATION.get()) else {
         return;
     };

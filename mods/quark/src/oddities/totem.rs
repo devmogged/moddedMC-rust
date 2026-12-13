@@ -99,7 +99,9 @@ static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static ARCHIVE_LOCK: Mutex<()> = Mutex::new(());
 type Projections = HashMap<(usize, Id), Projection>;
 static LIVE: LazyLock<Mutex<Projections>> = LazyLock::new(Mutex::default);
+static HAS_LIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static HITS: LazyLock<Mutex<HashMap<usize, Vec<Hit>>>> = LazyLock::new(Mutex::default);
+static HAS_HITS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let config = super::config("totem-of-holding.json");
@@ -243,12 +245,15 @@ pub(crate) fn actor_event(event: Event<'_>) -> bool {
                     ..Projection::default()
                 },
             );
+            HAS_LIVE.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         Phase::Unloaded | Phase::Removed => {
-            let removed = LIVE
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&key);
+            let removed = {
+                let mut live = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+                let removed = live.remove(&key);
+                HAS_LIVE.store(!live.is_empty(), std::sync::atomic::Ordering::Relaxed);
+                removed
+            };
             if let Some(body) = removed.and_then(|p| p.body) {
                 runtime.host.displays.remove(event.world, body);
             }
@@ -296,6 +301,7 @@ fn hit(event: DamageEvent<'_>) -> bool {
             player: uuid,
             entity: player.id(),
         });
+    HAS_HITS.store(true, std::sync::atomic::Ordering::Relaxed);
     // The original actor receives no damage; the serial tick owns recovery.
     false
 }
@@ -577,9 +583,12 @@ pub(crate) fn tick(world: World<'_>, tick: u64) {
     let Some(&runtime) = RUNTIME.get() else {
         return;
     };
-    let active: Vec<_> = {
+    let active: Vec<_> = if !HAS_LIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        Vec::new()
+    } else {
         let live = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
         if live.is_empty() {
+            HAS_LIVE.store(false, std::sync::atomic::Ordering::Relaxed);
             Vec::new()
         } else {
             live.iter()
@@ -588,12 +597,17 @@ pub(crate) fn tick(world: World<'_>, tick: u64) {
                 .collect()
         }
     };
-    let hits = {
+    let hits = if !HAS_HITS.load(std::sync::atomic::Ordering::Relaxed) {
+        Vec::new()
+    } else {
         let mut hits = HITS.lock().unwrap_or_else(PoisonError::into_inner);
         if hits.is_empty() {
+            HAS_HITS.store(false, std::sync::atomic::Ordering::Relaxed);
             Vec::new()
         } else {
-            hits.remove(&world.id()).unwrap_or_default()
+            let drained = hits.remove(&world.id()).unwrap_or_default();
+            HAS_HITS.store(!hits.is_empty(), std::sync::atomic::Ordering::Relaxed);
+            drained
         }
     };
     if active.is_empty() && hits.is_empty() && !tick.is_multiple_of(20) {

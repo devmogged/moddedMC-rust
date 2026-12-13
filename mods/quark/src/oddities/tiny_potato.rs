@@ -54,6 +54,7 @@ struct Host {
 static HOST: OnceLock<Host> = OnceLock::new();
 type DisplayMap = HashMap<(&'static str, Pos), Visual>;
 static DISPLAYS: LazyLock<Mutex<DisplayMap>> = LazyLock::new(Mutex::default);
+static HAS_DISPLAYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static STATES: OnceLock<HashSet<u32>> = OnceLock::new();
 static SOUND_COOLDOWNS: LazyLock<Mutex<HashMap<(&'static str, Pos), u64>>> =
     LazyLock::new(Mutex::default);
@@ -1344,6 +1345,7 @@ fn refresh(world: World<'_>, pos: Pos, potato: &Potato) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let visual = all.entry((dimension, pos)).or_default();
+    HAS_DISPLAYS.store(true, std::sync::atomic::Ordering::Relaxed);
     visual.facing = facing;
     visual.name = potato.root.get("name").map(potato_name).unwrap_or_default();
     visual.body_bytes = body_stack(potato, &visual.name);
@@ -1361,11 +1363,15 @@ fn clear_displays(world: World<'_>, pos: Pos) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .remove(&(dimension, pos));
-    if let Some(visual) = DISPLAYS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .remove(&(dimension, pos))
-    {
+    let removed = {
+        let mut all = DISPLAYS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let removed = all.remove(&(dimension, pos));
+        HAS_DISPLAYS.store(!all.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        removed
+    };
+    if let Some(visual) = removed {
         for id in visual
             .slots
             .into_iter()
@@ -1397,6 +1403,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         {
             refresh(world, event.position, &potato);
         }
+    }
+    if !HAS_DISPLAYS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
     }
     let mut all = DISPLAYS
         .lock()
