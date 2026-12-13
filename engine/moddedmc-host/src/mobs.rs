@@ -1046,7 +1046,7 @@ unsafe extern "C" fn set_multipart_regions(
     }
     let base = mob.get_entity();
     let had_regions = !base
-        .multipart_regions
+        .multipart_regions()
         .read()
         .unwrap_or_else(PoisonError::into_inner)
         .is_empty();
@@ -3295,10 +3295,10 @@ pub fn restore_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {
 }
 
 pub fn restore_sounds(entity: &pumpkin_core::entity::Entity, kind: &str) {
-    if entity.mob_sounds.get().is_none()
+    if entity.mob_sounds().is_none()
         && let Some(sounds) = types().get(kind).and_then(|mob| mob.sounds.clone())
     {
-        let _ = entity.mob_sounds.set(sounds);
+        let _ = entity.set_mob_sounds(sounds);
     }
 }
 
@@ -3636,7 +3636,7 @@ pub fn create_with_uuid(
             apply_geometry(entity, geometry);
         }
         if let Some(sounds) = &registered.sounds {
-            let _ = entity.mob_sounds.set(Arc::clone(sounds));
+            let _ = entity.set_mob_sounds(Arc::clone(sounds));
         }
         if let Some(living) = mob.get_living_entity() {
             for (attribute, value) in &registered.attributes {
@@ -4782,7 +4782,7 @@ fn journal_state(
         }
     }
     let record = world.checkpointed_entity_record(&gate, pos, id)?;
-    let mut saved = actor.custom_data.try_lock().ok()?;
+    let mut saved = actor.custom_data().try_lock().ok()?;
     if record.get_compound("data") != Some(&*saved)
         || record
             .get_list("Passengers")
@@ -4995,7 +4995,7 @@ unsafe extern "C" fn passengers(raw: EntityRef, out: *mut i32, capacity: usize) 
     };
     let passengers = base
         .get_entity()
-        .passengers
+        .passengers()
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     if !out.is_null() {
@@ -5232,7 +5232,7 @@ unsafe extern "C" fn take_riding_jump(mob: EntityRef, rider: EntityRef) -> i32 {
         return -1;
     }
     let passengers = mount
-        .passengers
+        .passengers()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if passengers

@@ -138,7 +138,7 @@ fn record_bone(player: &Player, id: i32, name: &str, position: [f64; 3]) {
     }
     // The first rider is the only report source. Native tameables additionally
     // require their owner above; mods can restrict lookup to their own owner.
-    if lock(&base.passengers)
+    if lock(base.passengers())
         .first()
         .is_none_or(|p| p.get_entity().entity_uuid != reporter)
     {

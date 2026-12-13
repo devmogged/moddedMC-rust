@@ -749,7 +749,7 @@ unsafe extern "C" fn set_state(raw: abi::EntityRef, state: Str) -> bool {
     if base.is_removed() {
         return false;
     }
-    let mut data = crate::lock(&base.custom_data);
+    let mut data = crate::lock(base.custom_data());
     let Some(NbtTag::Compound(namespace)) = data.child_tags.get_mut("moddedmc") else {
         return false;
     };

@@ -2469,6 +2469,7 @@ pub fn known_item(reg: &crate::Staging<'_>, id: &str) -> bool {
     pending.blocks.iter().any(|(_, entry)| entry.id == id)
         || pending.items.iter().any(|(_, entry)| entry.id == id)
 }
+static HAS_PENDING_WORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static WORLDS: LazyLock<Mutex<HashMap<Uuid, WorldState>>> = LazyLock::new(Mutex::default);
 
 #[derive(Default)]
@@ -2571,6 +2572,7 @@ impl WorldState {
         self.animations.remove(&pos);
         self.door_motions.remove(&pos);
         if let Some(owner) = owner(previous) {
+            HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             self.events.push((
                 owner,
                 event(pos, previous, BlockStateId::AIR, abi::UNLOADED),
@@ -5925,7 +5927,7 @@ impl CustomFishBuckets for FishBucketRegistry {
 
     fn save_state(&self, mob: &dyn EntityBase, item: &Item) -> Option<NbtCompound> {
         let data = self.data.get(&item.id)?;
-        lock(&mob.get_entity().custom_data)
+        lock(mob.get_entity().custom_data())
             .get_compound(&data.key)
             .cloned()
     }
@@ -5935,7 +5937,7 @@ impl CustomFishBuckets for FishBucketRegistry {
             return;
         };
         if Nbt::from(state.clone()).write_canonical().len() <= abi::MAX_ENTITY_DATA_BYTES {
-            lock(&mob.get_entity().custom_data).put_compound(&data.key, state.clone());
+            lock(mob.get_entity().custom_data()).put_compound(&data.key, state.clone());
             // SAFETY: the mob reference and registered key are borrowed for this callback.
             unsafe {
                 (data.restore)(
@@ -9167,6 +9169,7 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
                     .get()
                     .is_some_and(|runtime| runtime.external_nbt_ticks.contains(&owner))
             {
+                HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
                 lock(&WORLDS).entry(world.uuid).or_default().events.push((
                     owner,
                     event(pos, state, state, abi::EXTERNAL_NBT_CHANGED),
@@ -9538,6 +9541,9 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     if reason != abi::NEIGHBOR_CHANGED {
         if runtime_block(state.to_block().id).is_some_and(|block| block.registered_door) {
             content_doors::track_motion(&mut w.door_motions, pos, old, state, state.to_block());
+            if !w.door_motions.is_empty() {
+                HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
+            }
         } else if runtime_block(old.to_block().id).is_some_and(|block| block.registered_door) {
             w.door_motions.remove(&pos);
         }
@@ -9560,9 +9566,11 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
         w.animations.remove(&pos);
     }
     if let Some(before) = before.filter(|before| Some(*before) != after) {
+        HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
         w.events.push((before, event, None));
     }
     if let Some(after) = after {
+        HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
         w.events.push((after, event, None));
     }
 }
@@ -9598,10 +9606,12 @@ pub fn tick(server: &Arc<Server>, time: u64) {
     if runtime.blocks.is_empty() && runtime.ticks.is_empty() {
         return;
     }
+    let check_pending = HAS_PENDING_WORK.swap(false, std::sync::atomic::Ordering::AcqRel);
+    let mut still_pending = false;
     for world in server.worlds.load().iter() {
         let mut queued = Vec::new();
         let mut closed_doors = Vec::new();
-        if let Some(w) = lock(&WORLDS).get_mut(&world.uuid) {
+        if check_pending && let Some(w) = lock(&WORLDS).get_mut(&world.uuid) {
             queued = std::mem::take(&mut w.events);
             w.door_motions.retain(|&pos, motion| {
                 if !motion.tick() {
@@ -9614,6 +9624,9 @@ pub fn tick(server: &Arc<Server>, time: u64) {
                 }
                 false
             });
+            if !w.door_motions.is_empty() || !w.events.is_empty() {
+                still_pending = true;
+            }
         }
         let mut events: BTreeMap<usize, Vec<ContentEvent>> = BTreeMap::new();
         for (event_owner, mut event, incarnation) in queued {
@@ -9653,6 +9666,9 @@ pub fn tick(server: &Arc<Server>, time: u64) {
             TICK_OWNER.with(|current| current.set(None));
         }
         render(world, runtime, time);
+    }
+    if still_pending {
+        HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
     }
 }
 
