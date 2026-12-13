@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Variant {
     pub id: &'static str,
-    pub vanilla: &'static str,
+    pub source: &'static str,
     pub physical: &'static str,
     pub title: &'static str,
     pub entity: &'static str,
@@ -20,77 +20,77 @@ pub(crate) struct Variant {
 pub(crate) const VARIANTS: [Variant; 11] = [
     Variant {
         id: "lootr:chest",
-        vanilla: "minecraft:chest",
+        source: "minecraft:chest",
         physical: "minecraft:chest",
         title: "Loot Chest",
         entity: "lootr:chest",
     },
     Variant {
         id: "lootr:trapped_chest",
-        vanilla: "minecraft:trapped_chest",
+        source: "minecraft:trapped_chest",
         physical: "minecraft:trapped_chest",
         title: "Loot Chest",
         entity: "lootr:trapped_chest",
     },
     Variant {
         id: "lootr:barrel",
-        vanilla: "minecraft:barrel",
+        source: "minecraft:barrel",
         physical: "minecraft:barrel",
         title: "Loot Barrel",
         entity: "lootr:barrel",
     },
     Variant {
         id: "lootr:copper_chest",
-        vanilla: "minecraft:copper_chest",
+        source: "minecraft:copper_chest",
         physical: "minecraft:waxed_copper_chest",
         title: "Copper Loot Chest",
         entity: "lootr:chest",
     },
     Variant {
         id: "lootr:exposed_copper_chest",
-        vanilla: "minecraft:exposed_copper_chest",
+        source: "minecraft:exposed_copper_chest",
         physical: "minecraft:waxed_exposed_copper_chest",
         title: "Exposed Copper Loot Chest",
         entity: "lootr:chest",
     },
     Variant {
         id: "lootr:weathered_copper_chest",
-        vanilla: "minecraft:weathered_copper_chest",
+        source: "minecraft:weathered_copper_chest",
         physical: "minecraft:waxed_weathered_copper_chest",
         title: "Weathered Copper Loot Chest",
         entity: "lootr:chest",
     },
     Variant {
         id: "lootr:oxidized_copper_chest",
-        vanilla: "minecraft:oxidized_copper_chest",
+        source: "minecraft:oxidized_copper_chest",
         physical: "minecraft:waxed_oxidized_copper_chest",
         title: "Oxidized Copper Loot Chest",
         entity: "lootr:chest",
     },
     Variant {
         id: "lootr:shulker_box",
-        vanilla: "minecraft:shulker_box",
+        source: "minecraft:shulker_box",
         physical: "minecraft:yellow_shulker_box",
         title: "Loot Shulker Box",
         entity: "lootr:shulker_box",
     },
     Variant {
         id: "lootr:decorated_pot",
-        vanilla: "minecraft:decorated_pot",
+        source: "minecraft:decorated_pot",
         physical: "minecraft:decorated_pot",
         title: "Loot Decorated Pot",
         entity: "lootr:decorated_pot",
     },
     Variant {
         id: "lootr:suspicious_sand",
-        vanilla: "minecraft:suspicious_sand",
+        source: "minecraft:suspicious_sand",
         physical: "minecraft:suspicious_sand",
         title: "Loot Suspicious Sand",
         entity: "lootr:brushable_block",
     },
     Variant {
         id: "lootr:suspicious_gravel",
-        vanilla: "minecraft:suspicious_gravel",
+        source: "minecraft:suspicious_gravel",
         physical: "minecraft:suspicious_gravel",
         title: "Loot Suspicious Gravel",
         entity: "lootr:brushable_block",
@@ -117,7 +117,11 @@ impl Variant {
     }
 
     pub fn trapped(self) -> bool {
-        self.id == "lootr:trapped_chest"
+        self.physical == "minecraft:trapped_chest"
+    }
+
+    pub fn quark(self) -> bool {
+        self.source.starts_with("quark:")
     }
 
     pub fn barrel(self) -> bool {
@@ -184,7 +188,7 @@ impl Variant {
         Some(if self.id == "lootr:exposed_copper_chest" {
             format!("minecraft:waxed_exposed_copper_chain[axis=y,waterlogged={flag}]")
         } else if self.shulker() {
-            format!("{}[{}]", self.vanilla, self.properties(face, flag))
+            format!("{}[{}]", self.source, self.properties(face, flag))
         } else {
             format!("{}[{}]", self.physical, self.properties(face, flag))
         })
@@ -196,7 +200,7 @@ impl Variant {
         match self.id {
             "lootr:exposed_copper_chest" => None,
             "lootr:barrel" => Some("minecraft:barrel"),
-            "lootr:trapped_chest" => Some("minecraft:trapped_chest"),
+            _ if self.trapped() => Some("minecraft:trapped_chest"),
             "lootr:shulker_box" => Some("minecraft:shulker_box"),
             "lootr:decorated_pot" => Some("minecraft:decorated_pot"),
             "lootr:suspicious_sand" | "lootr:suspicious_gravel" => {
@@ -236,7 +240,10 @@ pub(crate) fn register(
     physics: BlockPhysics,
     resistance: crate::lifecycle::ResistanceMode,
 ) -> Result<(), RegistrationError> {
-    for variant in VARIANTS {
+    for variant in VARIANTS
+        .into_iter()
+        .chain(crate::quark::variants().iter().copied())
+    {
         let properties: Vec<_> = variant
             .faces()
             .iter()
@@ -327,11 +334,13 @@ pub(crate) fn register(
         } else {
             2.5
         };
+        let stone = crate::quark::material(variant);
+        let material = stone.unwrap_or(variant.physical);
         content.set_block_material(
             registry,
             variant.id,
             &BlockMaterial {
-                template: variant.physical,
+                template: material,
                 hardness: Some(hardness),
                 map_color: None,
             },
@@ -347,8 +356,8 @@ pub(crate) fn register(
             } else {
                 resistance.strength()
             },
-            variant.physical.contains("copper_chest"),
-            variant.physical,
+            variant.physical.contains("copper_chest") || stone.is_some(),
+            material,
         )?;
         if variant.single_slot() {
             content.allow_sneak_use(registry, variant.id)?;
@@ -463,7 +472,7 @@ struct Mapping {
     face: &'static str,
     flag: bool,
     custom: u32,
-    original: u32,
+    original: Option<u32>,
     physical: u32,
 }
 static STATES: OnceLock<Vec<Mapping>> = OnceLock::new();
@@ -473,30 +482,55 @@ fn mapping(content: Content) -> Option<&'static [Mapping]> {
         return Some(states);
     }
     let mut states = Vec::new();
-    for variant in VARIANTS {
+    for variant in VARIANTS
+        .into_iter()
+        .chain(crate::quark::variants().iter().copied())
+    {
         for face in variant.faces() {
             for &flag in variant.flags() {
                 let properties = variant.properties(face, flag);
+                let original = content.state(&format!("{}[{properties}]", variant.source));
+                if !variant.quark() {
+                    original?;
+                }
                 states.push(Mapping {
                     variant,
                     face,
                     flag,
                     custom: content.state(&format!("{}[{properties}]", variant.id))?,
-                    original: content.state(&format!("{}[{properties}]", variant.vanilla))?,
+                    original,
                     physical: content.state(&format!("{}[{properties}]", variant.physical))?,
                 });
             }
         }
     }
+    states.sort_unstable_by_key(|entry| entry.custom);
     let _ = STATES.set(states);
     STATES.get().map(Vec::as_slice)
 }
 
+fn lookup(content: Content, state: u32) -> Option<&'static Mapping> {
+    let states = mapping(content)?;
+    let index = states
+        .binary_search_by_key(&state, |entry| entry.custom)
+        .ok()?;
+    Some(&states[index])
+}
+
 pub(crate) fn kind(content: Content, state: u32) -> Option<Variant> {
-    mapping(content)?
-        .iter()
-        .find(|m| m.custom == state)
-        .map(|m| m.variant)
+    Some(lookup(content, state)?.variant)
+}
+
+pub(super) fn matching_state(content: Content, source: u32, target: Variant) -> Option<u32> {
+    let entry = lookup(content, source)?;
+    if !entry.variant.chest() || !target.chest() {
+        return None;
+    }
+    content.state(&format!(
+        "{}[{}]",
+        target.id,
+        target.properties(entry.face, entry.flag)
+    ))
 }
 
 // ServiceLoader order in the released Fabric JAR, sorted by descending
@@ -534,9 +568,14 @@ pub(crate) fn converted(content: Content, tags: Tags, source: u32) -> Option<u32
     let states = mapping(content)?;
     let entry = states
         .iter()
-        .find(|m| m.original == source || m.physical == source)?;
-    let source_id = if entry.original == source {
-        entry.variant.vanilla
+        .find(|m| m.original == Some(source) || (!m.variant.quark() && m.physical == source))?;
+    // QuarkLootrBlockReplacementProvider matches by source block identity,
+    // independently of the vanilla provider tags.
+    if entry.variant.quark() {
+        return Some(entry.custom);
+    }
+    let source_id = if entry.original == Some(source) {
+        entry.variant.source
     } else {
         entry.variant.physical
     };
@@ -565,7 +604,7 @@ pub(crate) fn decay_replacement(
     source: u32,
     pos: moddedmc_api::Pos,
 ) -> Option<(u32, Option<Vec<u8>>)> {
-    let entry = mapping(content)?.iter().find(|m| m.custom == source)?;
+    let entry = lookup(content, source)?;
     if entry.variant.single_slot() {
         return None;
     }
@@ -601,9 +640,7 @@ fn placed(args: Placement<'_>) -> Option<u32> {
 }
 
 pub(crate) fn appearance(content: Content, state: u32) -> Option<(Variant, u8)> {
-    let entry = mapping(content)?
-        .iter()
-        .find(|entry| entry.custom == state)?;
+    let entry = lookup(content, state)?;
     let face = ["down", "up", "north", "south", "west", "east"]
         .iter()
         .position(|&face| face == entry.face)?;

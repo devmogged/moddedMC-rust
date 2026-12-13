@@ -1,0 +1,102 @@
+# Conversion keeps the Quark material, trapped signal and each player's own inventory.
+mods target/mods/lootr.mmc target/mods/quark.mmc
+start
+await-all 20 moddedmc: loaded lootr && moddedmc: loaded quark
+cmd difficulty peaceful
+botstart alice
+await 20 \[bot\] joined as alice
+cmd forceload add 1020 1020 1034 1031
+await-cmd 45 ^Test passed$ && execute if loaded 1020 104 1020 if loaded 1034 104 1031
+cmd fill 1021 104 1021 1030 108 1030 minecraft:air
+cmd fill 1021 103 1021 1030 103 1030 minecraft:stone
+cmd tp alice 1025.5 104 1023.5
+cmd gamemode survival alice
+# A paired inventory must not be split by converting one half.
+cmd item replace entity alice hotbar.0 with quark:oak_chest 2
+wait 1
+bot place 1026 103 1025 up
+await-cmd 5 ^Test passed$ && execute if block 1026 104 1025 quark:oak_chest[type=single]
+bot place 1027 103 1025 up
+await-cmd 5 ^Test passed$ && execute unless block 1026 104 1025 quark:oak_chest[type=single] unless block 1027 104 1025 quark:oak_chest[type=single]
+cmd item replace block 1026 104 1025 container.0 with minecraft:gold_ingot 3
+cmd lootr custom-chest 1026 104 1025
+await 5 No eligible populated containers
+await-cmd 5 ^Test passed$ && execute if block 1026 104 1025 quark:oak_chest if block 1027 104 1025 quark:oak_chest if data block 1026 104 1025 Items[{id:"minecraft:gold_ingot",count:3}]
+cmd setblock 1023 104 1025 quark:cherry_chest[facing=east]
+cmd data merge block 1023 104 1025 {LootTable:"lootr:tests/full_chest",LootTableSeed:34567L}
+await-cmd 12 ^Test passed$ && execute if block 1023 104 1025 quark:lootr_cherry_chest[facing=east,type=single,waterlogged=false] if data block 1023 104 1025 {LootTableSeed:34567L,id:"quark:lootr_variant_chest"}
+bot use 1023 104 1025 north
+wait 0.75
+bot expect slot 0 minecraft:wooden_sword 1
+bot inventory-click 0 shift-left
+wait 0.5
+bot expect slot 0 minecraft:air 0
+bot inventory-close
+# A populated chest requires explicit conversion. Trapped chests emit the number of viewers.
+cmd setblock 1025 104 1026 minecraft:stone
+cmd setblock 1024 104 1026 minecraft:stone
+cmd setblock 1025 105 1026 quark:trapped_prismarine_chest[facing=north]
+cmd item replace block 1025 105 1026 container.4 with minecraft:diamond[minecraft:custom_data={Color:36}] 7
+await-cmd 8 Converted 1 populated Lootr containers && lootr custom-chest 1025 105 1026
+await-cmd 8 ^Test passed$ && execute if block 1025 105 1026 quark:trapped_lootr_prismarine_chest[facing=north,type=single] if data block 1025 105 1026 {id:"quark:lootr_variant_trapped_chest"}
+cmd setblock 1024 105 1026 minecraft:redstone_wire
+cmd setblock 1026 104 1026 minecraft:redstone_wire
+bot use 1025 105 1026 north
+await-cmd 8 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=1] if block 1026 104 1026 minecraft:redstone_wire[power=1]
+bot expect slot 4 minecraft:diamond 7
+bot inventory-click 4 shift-left
+await-cmd 5 ^Test passed$ && execute if data entity alice Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Color:36}}}]
+botstart bob
+await 20 \[bot\] joined as bob
+cmd tp bob 1025.5 104 1024.5
+cmd gamemode survival bob
+wait 1
+bot use 1025 105 1026 north
+await-cmd 8 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=2] if block 1026 104 1026 minecraft:redstone_wire[power=2]
+bot expect slot 4 minecraft:diamond 7
+bot inventory-close
+bot use 1023 104 1025 north
+wait 0.75
+bot expect slot 0 minecraft:wooden_sword 1
+bot inventory-close
+bot quit
+botselect alice
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if block 1024 105 1026 minecraft:redstone_wire[power=0]
+# A Creative player can change just the material. This must not reset a claim.
+cmd gamemode creative alice
+cmd item replace entity alice hotbar.0 with quark:lootr_dark_oak_chest
+bot hotbar 0
+wait 0.5
+bot use 1023 104 1025 north
+await-cmd 8 ^Test passed$ && execute if block 1023 104 1025 quark:lootr_dark_oak_chest[facing=east,type=single] if data block 1023 104 1025 {LootTableSeed:34567L}
+cmd item replace entity alice hotbar.0 with minecraft:air
+cmd gamemode survival alice
+bot quit
+stop
+start
+botstart alice
+await 20 \[bot\] joined as alice
+await-cmd 20 ^Test passed$ && execute if block 1023 104 1025 quark:lootr_dark_oak_chest[facing=east] if block 1025 105 1026 quark:trapped_lootr_prismarine_chest
+wait 1
+bot use 1023 104 1025 north
+wait 0.75
+bot expect slot 0 minecraft:air 0
+bot expect slot 1 minecraft:wooden_sword 1
+bot inventory-close
+bot use 1025 105 1026 north
+wait 0.75
+bot expect slot 4 minecraft:air 0
+bot inventory-close
+# Survival players must still get Lootr's warning after a material change and restart.
+cmd item replace entity alice hotbar.0 with minecraft:diamond_axe
+cmd effect give alice minecraft:haste 120 100 true
+bot hotbar 0
+wait 1
+bot dig start 1023 104 1025 north
+wait 6
+bot dig finish
+await 10 prevent others from obtaining loot
+await-cmd 5 ^Test passed$ && execute if block 1023 104 1025 quark:lootr_dark_oak_chest
+bot quit
+stop

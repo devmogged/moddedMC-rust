@@ -1,0 +1,18 @@
+{
+  "namespace": "quark",
+  "atlas": "chests",
+  "variants": [
+    {
+      "block": "lootr_*_chest",
+      "source": "*_chest",
+      "tag": "lootr:chests",
+      "sprites": ["quark_variant_chests/*/lootr_normal", "quark_variant_chests/*/lootr_opened"]
+    },
+    {
+      "block": "trapped_lootr_*_chest",
+      "source": "trapped_*_chest",
+      "tag": "lootr:trapped_chests",
+      "sprites": ["quark_variant_chests/*/lootr_trap", "quark_variant_chests/*/lootr_trap_opened"]
+    }
+  ]
+}

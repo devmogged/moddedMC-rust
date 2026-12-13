@@ -1,5 +1,6 @@
 package dev.moddedmc.companion;
 
+import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -12,6 +13,8 @@ import net.minecraft.world.item.ItemStack;
 
 /** Optional release artwork from the verified server resource pack. */
 public final class LootrArt {
+    private static final Pattern QUARK_CHEST = Pattern.compile("(trapped_)?lootr_([a-z_]+)_chest");
+
     private LootrArt() {}
 
     /** The release's special chest/shulker and barrel models select the vanilla
@@ -62,6 +65,26 @@ public final class LootrArt {
             default -> "normal";
         };
         return sprite(Sheets.CHEST_SHEET, "entity/chest/" + skin + (claimed ? "_opened" : ""));
+    }
+
+    record QuarkChest(String material, boolean trapped) {
+        SpriteId sprite(boolean claimed, boolean vanilla) {
+            String skin;
+            if (vanilla) skin = trapped ? "trap" : "normal";
+            else if (trapped) skin = claimed ? "lootr_trap_opened" : "lootr_trap";
+            else skin = claimed ? "lootr_opened" : "lootr_normal";
+            String folder = vanilla ? "entity/chest/quark_variant_chests/" : "quark_variant_chests/";
+            var id = Identifier.fromNamespaceAndPath("quark", folder + material + "/" + skin);
+            var sprite = new SpriteId(Sheets.CHEST_SHEET, id);
+            var actual = Minecraft.getInstance().getAtlasManager().get(sprite);
+            return actual.contents().name().equals(id) ? sprite : null;
+        }
+    }
+
+    static QuarkChest quarkChest(Identifier kind) {
+        if (!kind.getNamespace().equals("quark")) return null;
+        var match = QUARK_CHEST.matcher(kind.getPath());
+        return match.matches() ? new QuarkChest(match.group(2), match.group(1) != null) : null;
     }
 
     public static SpriteId shulker(boolean claimed) {

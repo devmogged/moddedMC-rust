@@ -65,6 +65,7 @@ public final class NativeContainerPresentation {
         boolean open;
         boolean claimed;
         String kind;
+        LootrArt.QuarkChest quark;
         long changed;
         long wobble = -1;
         float start;
@@ -97,10 +98,12 @@ public final class NativeContainerPresentation {
             return;
         }
         if (BRUSHES.remove(pos) != null) dirty(level, pos);
-        if (data == null || !kind.getNamespace().equals("lootr") || !data.has("facing")) {
+        var quark = LootrArt.quarkChest(kind);
+        if (data == null || (!kind.getNamespace().equals("lootr") && quark == null) || !data.has("facing")) {
             remove(level, pos);
             return;
         }
+        String path = quark == null ? kind.getPath() : quark.trapped() ? "trapped_chest" : "chest";
         try {
             int facing = data.get("facing").getAsBigDecimal().intValueExact();
             if (facing < 0 || facing > 5) return;
@@ -148,7 +151,7 @@ public final class NativeContainerPresentation {
                 setOpen(view, data.get("shulker_open").getAsBoolean(), tick);
                 SHULKER_CARRIERS.add(source);
             } else if (data.has("chest_open") && direction.getAxis().isHorizontal()) {
-                var block = switch (kind.getPath()) {
+                var block = switch (path) {
                     case "chest" -> Blocks.CHEST;
                     case "trapped_chest" -> Blocks.TRAPPED_CHEST;
                     case "copper_chest" -> Blocks.COPPER_CHEST.waxed().unaffected();
@@ -171,7 +174,8 @@ public final class NativeContainerPresentation {
             }
             view.entity.setLevel(level);
             view.claimed = claimed;
-            view.kind = kind.getPath();
+            view.kind = path;
+            view.quark = quark;
             VIEWS.put(pos, view);
             if (HIDDEN.put(pos, source) != source) dirty(level, pos);
         } catch (RuntimeException ignored) {
@@ -342,11 +346,12 @@ public final class NativeContainerPresentation {
             } else if (rendered instanceof ChestRenderState chest) {
                 float closed = 1 - view.progress(level.getGameTime(), state.worldPartialTicks);
                 chest.open = 1 - closed * closed * closed;
-                if (chest instanceof ChestMaterials.RenderState material
-                        && !BlockEntityPresentation.vanillaLootrTextures()) {
-                    var skin = LootrArt.chest(view.kind, view.claimed);
+                if (chest instanceof ChestMaterials.RenderState material) {
+                    boolean vanilla = BlockEntityPresentation.vanillaLootrTextures();
+                    var skin = view.quark == null ? null : view.quark.sprite(view.claimed, vanilla);
+                    if (skin == null && !vanilla) skin = LootrArt.chest(view.kind, view.claimed);
                     if (skin != null) material.variant = skin;
-                    else material.tint = claimTint(view.claimed);
+                    else if (!vanilla) material.tint = claimTint(view.claimed);
                 }
             }
             state.blockEntityRenderStates.add(rendered);
