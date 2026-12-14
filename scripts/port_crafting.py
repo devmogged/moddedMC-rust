@@ -81,6 +81,29 @@ def stonecut_result(value):
     return simple_result(value)
 
 
+def smithing_steps(cases):
+    # Three input slots and one result precede the player's inventory.
+    for case in cases:
+        yield from ["", f'# {case["path"]}', "cmd clear crafter",
+                    "cmd item replace entity crafter hotbar.8 with minecraft:barrier"]
+        for slot, stack in enumerate(case["inputs"]):
+            yield f"cmd item replace entity crafter inventory.{slot} with {stack}"
+        yield "bot use 4 152 3 north"
+        yield "bot expect inventory-within 10 slot 39 minecraft:barrier 1"
+        for slot in range(3):
+            yield f"bot inventory-click {slot + 4} left"
+            yield f"bot inventory-click {slot} left"
+        yield "bot inventory-click 3 left"
+        yield "bot inventory-click 13 left"
+        # Custom items look like their carriers on the wire. Ask the server for the real stack.
+        result = f'{{Slot:18b,id:"{case["output"]}",count:{case["count"]}}}'
+        yield f"await-cmd 5 ^Test passed && execute if entity @a[name=crafter,nbt={{Inventory:[{result}]}}]"
+        for slot in range(3):
+            yield f"bot expect inventory-within 5 slot {slot} minecraft:air 0"
+        yield "bot inventory-close"
+        yield r"await 10 \[bot\] did: inventory-close"
+
+
 def cutting_steps(cases):
     groups = {}
     for case in cases:
@@ -279,6 +302,7 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     mods = [*args.mod, args.port.name]
     depot = getattr(args, "depot", False)
     mechanical = getattr(args, "mechanical", False)
+    smith = getattr(args, "smith", False)
     if (args.basin or args.grind or args.fan or depot or mechanical) and "create" not in mods:
         mods.insert(0, "create")
     if args.polymorph and "polymorph" not in mods:
@@ -322,7 +346,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         "cmd fill 3 152 1 5 154 4 minecraft:air",
     ])
     if not (args.cook or args.basin or args.grind or args.fan or depot or mechanical):
-        lines.append("cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"))
+        table = "smithing_table" if smith else "stonecutter" if args.stonecut else "crafting_table"
+        lines.append("cmd setblock 4 152 3 minecraft:" + table)
     lines.append("cmd gamemode survival crafter")
     prior = previous_run(args.retry_failed) if args.retry_failed else None
     cases, skipped, matched = [], [], []
@@ -359,6 +384,13 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                         check(product["id"])
                 cases.append(dict(path=name, **case))
                 continue
+            if smith:
+                if not isinstance(value, dict) or value.get("type") != "minecraft:smithing_transform":
+                    raise ValueError("choose a smithing transform")
+                inputs = [ingredient(value.get(k), tags) for k in ("template", "base", "addition")]
+                output, count = simple_result(value)
+                cases.append(dict(path=name, inputs=inputs, output=output, count=count))
+                continue
             if args.stonecut or args.cook:
                 case = {"path": name}
                 if args.cook:
@@ -372,6 +404,11 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                 if source in aliases:
                     used.add(source)
                     case.update(original_input=source, input=aliases[source])
+                # A tag such as #minecraft:planks can resolve to a regular stack. Check
+                # the example the bot will see before rejecting an automatic trial.
+                if args.stonecut and body_only and any(not key.startswith("minecraft:")
+                                                      for key in (case["input"], output)):
+                    raise ValueError("stonecutter needs vanilla input and output IDs")
                 cases.append(case)
                 continue
             grids, output, count, serializer = crafting_cases(name, value, tags, loader)
@@ -411,6 +448,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         raise ValueError("no supported recipes in selection")
     if unused := aliases.keys() - used:
         raise ValueError(f"unused input aliases: {', '.join(sorted(unused))}")
+    if smith:
+        lines.extend(smithing_steps(cases))
     if args.stonecut:
         lines.extend(cutting_steps(cases))
     if args.cook:

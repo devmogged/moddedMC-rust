@@ -195,20 +195,19 @@ def runtime_checks(port, dependencies, release, resources, groups, review, check
     return steps, cases
 
 
-def samples(queries):
-    """Exercise every small batch at the workstation. Sample each serializer for larger sets."""
+def samples(queries, review, *, all_stations=False):
+    """Give every matcher path a station case or a reason it has none."""
     counts = defaultdict(int)
     groups = defaultdict(list)
-    limit = 16 if len(queries) <= 16 else 2
+    sample = not all_stations and len(queries) > 16
     for path, fields in queries.items():
         kind = fields[0]
-        if counts[kind] >= limit:
-            continue
         family = next((f for f, kinds in port_recipes.FAMILIES.items() if kind in kinds), None)
         if not family:
-            continue  # The matcher also handles smithing, for which we have no station driver.
-        # The client sees vanilla carriers, so only use the stonecutter bot for vanilla stacks.
-        if family == "stonecut" and any(not item.startswith("minecraft:") for item in (fields[2], *fields[6:])):
+            review.append(dict(path=path, kind=kind, reason="no station driver"))
+            continue
+        if sample and counts[kind] >= 2:
+            review.append(dict(path=path, kind=kind, reason="sample limit, rerun with --all-stations"))
             continue
         groups[family].append(path)
         counts[kind] += 1
@@ -302,7 +301,8 @@ def installed_name(entry):
     return name
 
 
-def prepare(directory, pair, source, package, dependencies, excluded, *, native=None, siblings=None):
+def prepare(directory, pair, source, package, dependencies, excluded, *, native=None, siblings=None,
+            all_stations=False):
     entry, release, declarations, updates = pair
     port = directory / ("references" if native else "crates") / package
     items, blocks = declarations["items"][0], declarations["blocks"][0]
@@ -334,12 +334,14 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     steps, cases = runtime_checks(port, dependencies, release, resources, groups, review, check_item)
     unlocks = port_unlocks.collect(port, release, dependencies, resources, review, check_item, decisions)
     java = [p for kind, p in release.hashes if kind in {"class", "mixin", "nested"} or p.endswith(".java")]
-    other_data = [p for kind, p in release.hashes if kind == "other" and p.startswith("data/")]
+    other_data = [p for kind, p in release.hashes
+                  if kind == "other" and (p.startswith("data/") or "/data/" in p)]
     report = dict(entry, package=package, source=source, sha256=release.sha256, changes=updates,
                   dependencies={k: dep.sha256 for k, dep in dependencies.items()},
                   conditions=decisions, basin_bucket=release.basin_bucket, items=items, blocks=blocks,
                   cases=cases, unlocks=unlocks, review=review, java=sorted(java),
-                  other_data=sorted(other_data), resources=sorted(resources))
+                  other_data=sorted(other_data), resources=sorted(resources),
+                  active_data=len(release.data), unselected=sorted(release.data.keys() - resources.keys()))
     if native:
         report["installed"] = dict(package=package, sha256=native.sha256)
     if not (items or blocks or queries or cases):
@@ -369,7 +371,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
         report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
                                for p, raw in files.items()}
     sample_review = []
-    station_steps, examples = runtime_checks(port, dependencies, release, resources, samples(queries), sample_review)
+    chosen = samples(queries, sample_review, all_stations=all_stations)
+    station_steps, examples = runtime_checks(port, dependencies, release, resources, chosen, sample_review)
     report.update(examples=examples, sample_review=sample_review)
     # A joint trial batches the machines once across all selected releases.
     if not siblings:
@@ -398,7 +401,7 @@ def finish(directory, packages, dependencies, report, selection):
     return Trial([*packages, *probes_to_build], selection.resources, checks)
 
 
-def generate(directory, pair, dependency_paths, excluded=None, *, installed=None):
+def generate(directory, pair, dependency_paths, excluded=None, *, installed=None, all_stations=False):
     entry, release, _, _ = pair
     source = identity(entry, release)
     package = installed_name(entry) if installed else package_id(entry, source)
@@ -407,7 +410,8 @@ def generate(directory, pair, dependency_paths, excluded=None, *, installed=None
         paths.append(port_jar.safe_path(installed / (package + ".mmc")))
     dependencies = port_recipes.stage_dependencies(paths, directory, None if installed else package)
     native = dependencies.pop(package) if installed else None
-    report, selection = prepare(directory, pair, source, package, dependencies, excluded, native=native)
+    report, selection = prepare(directory, pair, source, package, dependencies, excluded, native=native,
+                                all_stations=all_stations)
     if not selection:
         return report, None
     port_jar.write_files(selection.files)

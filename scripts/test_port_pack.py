@@ -57,6 +57,27 @@ class PackTest(unittest.TestCase):
         self.assertFalse(reports["generated-addon"]["conditions"]["addon/recipe/optional.json"]["active"])
         self.assertNotIn("generated-unported", (directory / "Cargo.toml").read_text())
 
+    def test_all_stations_keeps_the_same_pack_but_visits_every_supported_recipe(self):
+        colors = ["red", "orange", "yellow", "lime", "green", "blue", "purple", "white", "black"]
+        recipes = {f"addon/recipe/{color}_{kind}": recipe(f"minecraft:{color}_{kind}")
+                   for color in colors for kind in ("wool", "concrete")}
+        recipes["addon/recipe/optional"] = recipe(requires="missing")
+        recipes["addon/recipe/unknown"] = recipe("missing:thing")
+        self.add("addon", recipes)
+        releases = port_pack.catalog(self.entries, None)
+        _, reports, _, _, sampled = port_pack.generate(self.root, releases, [], {})
+        sample = reports["generated-addon"]
+        self.assertEqual(len(sample["examples"]), 2)
+        self.assertEqual(len(sample["sample_review"]), 16)
+        directory, reports, _, _, full = port_pack.generate(self.root, releases, [], {}, all_stations=True)
+        report = reports["generated-addon"]
+        self.assertEqual(full.resources, sampled.resources)
+        self.assertEqual(report["active_data"], 19)
+        self.assertEqual(report["unselected"], ["addon/recipe/unknown.json"])
+        self.assertEqual({case["path"] for case in report["examples"]}, full.resources.keys())
+        self.assertFalse(report["sample_review"])
+        self.assertEqual((directory / "gameplay.txt").read_text().count("bot inventory-click 0 left"), 18)
+
     def test_no_winner_on_overlap_but_unrelated_data_still_runs(self):
         path = "minecraft/recipe/bone_meal"
         tag = "c/tags/item/parts"

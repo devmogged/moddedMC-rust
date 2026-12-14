@@ -23,6 +23,7 @@ from port_trial import build_and_run, new_workspace
 
 FAMILIES = {
     "craft": TYPES, "stonecut": {"minecraft:stonecutting"}, "cook": set(STATIONS),
+    "smith": {"minecraft:smithing_transform"},
     "basin": BASIN_TYPES, "grind": GRIND_TYPES, "fan": FAN_TYPES, "depot": DEPOT_TYPES,
     "mechanical": {MECHANICAL},
 }
