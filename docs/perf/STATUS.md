@@ -15,6 +15,30 @@
 
 The Wave 5 candidate results above are recorded with exact artifact hashes, run identifiers and client-check scope in [BASELINE.md](BASELINE.md#wave-5-measurements-intel-core-i9-13900hx-32-logical-cpus). The implementation merged in [mmc-engine#127](https://github.com/devmogged/mmc-engine/pull/127); these are recorded measurements, not a fresh rerun of the current pack. The full-pack warm startup candidate reached about 1.3–1.4 s ([#2507](https://github.com/devmogged/moddedMC-rust/issues/2507)); the published restart figures are 1.5 s with 32 mods and 95 ms without mods. Wave 5 also measured 8,192 active hoppers at 2.44–3.20 ms/tick and 10,000 TNT at a 247.94 ms worst tick (previously 13,003 ms).
 
+## Health audit, 2026-12-14
+
+The benchmarks from Dec 7–14 all ran without mods, so they missed a full-pack regression. When the stock carrier states ran out, extra custom blocks fell back to one display entity per placed block, and Quark's stone blocks each kept a block entity. The full pack dropped from 20 TPS to about 8 TPS idle and 2.5–4.9 TPS while exploring ([#3544](https://github.com/devmogged/moddedMC-rust/issues/3544), fixed in [#3559](https://github.com/devmogged/moddedMC-rust/pull/3559)). Worlds saved by the old build heal as their chunks load. On a copy of the 31-mod soak world with one idle player, the old build ticked at 130–196 ms with 137,474 display entities and 1,349 MB RSS. After #3559 it ticks at 6.7–9.1 ms with about 170 entities and 380–400 MB. 268,609 stale Quark block entities were dropped and the spawn regions shrank from 5.61 to 3.60 MB.
+
+Idle cost, i9-13900HX, seed `20261126`, view and simulation distance 10, one bot idling at spawn unless noted (build `1c649433cc`):
+
+| Setup | Mean tick | RSS |
+| --- | --- | --- |
+| No mods, no players | 0.17 ms | 35 MB |
+| No mods | 2.71 ms | 138 MB |
+| Create alone | 3.36 ms | 172 MB |
+| 32 mods, new world | 6.3–10.5 ms | 323–326 MB |
+
+Open problems:
+
+- The full pack adds 3.5–8 ms to an idle tick with one player; single mods add under 1 ms ([#3567](https://github.com/devmogged/moddedMC-rust/issues/3567)).
+- Every content block gets a block entity unless its port opts out ([#3568](https://github.com/devmogged/moddedMC-rust/issues/3568)).
+- Live worlds use about 5,028 bytes per chunk (78,845 chunks, 396 MB, Pump v3), close to the ~4,660 bytes per chunk of the Anvil reference. The 9.65% result above was Pump v2 on a small edited fixture ([#3569](https://github.com/devmogged/moddedMC-rust/issues/3569)).
+- Guards against pack-scale regressions: a carrier budget test, a boot warning allowlist and full-pack benches ([#3571](https://github.com/devmogged/moddedMC-rust/issues/3571)).
+- The one-hour churn soak grew private memory from 2.7 to 3.4 GB before #3559 and needs a rerun ([#3572](https://github.com/devmogged/moddedMC-rust/issues/3572)).
+- Worst-tick spikes did not improve with the Dec 10–14 mean-tick gains ([#3573](https://github.com/devmogged/moddedMC-rust/issues/3573)).
+
+The Perf Suite workflow now runs without mods, with Create alone and with the full pack after every merged `perf` PR and nightly. The Progress site charts each run under Performance, "Main over time".
+
 ## Lag-machine capacity baselines (#2508)
 
 Measured on Windows 11, Intel Core i7-12700H (14C/20T), seed `20261126`, view and simulation distance 10, 60-second window with one stationary bot (`pack-dev` commit `2c7189c5d`, engine `082231936`, no mods vs Vanilla 26.3 on Temurin 25.0.5 `-Xmx4G`). Limit is the highest scale holding 20 TPS with median window p99 below 50 ms.
