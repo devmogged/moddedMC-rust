@@ -41,7 +41,7 @@ bot expect slot 0 minecraft:diamond 7
 # Grid and storage use 10 + 2 FE/t; wait longer than 1000/12 ticks.
 wait 7
 await-cmd 5 block data: 0L$ && data get block 1025 100 1025 stored
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
 bot expect slot 36 minecraft:air 0
@@ -62,7 +62,7 @@ wait 0.5
 bot use 1026 100 1025
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Requested 7 minecraft:diamond
 bot inventory-close

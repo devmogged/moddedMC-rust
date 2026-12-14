@@ -134,7 +134,11 @@ pub fn valid(validity: Validity<'_>) -> bool {
                             &validity.player,
                             &session.dimension,
                             session.site,
-                            !session.opened.monitor() && crate::energy::required(),
+                            // A Grid may spend its last FE on the first of several
+                            // slot edits. Each new action checks power separately.
+                            session.grid.is_none()
+                                && !session.opened.monitor()
+                                && crate::energy::required(),
                         ))
             })
         } else {

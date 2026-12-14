@@ -40,13 +40,13 @@ wait 0.5
 bot expect slot 0 minecraft:diamond 13
 cmd give tester minecraft:cobblestone 2304
 wait 1
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Grid delivery unavailable; storage unchanged
 bot expect slot 0 minecraft:diamond 13
 cmd item replace entity tester hotbar.0 with minecraft:air
 await Replaced a slot on tester
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Requested 13 minecraft:diamond
 bot expect slot 0 minecraft:air 0

@@ -47,7 +47,7 @@ await-cmd 5 following entity data: 7L$ && data get entity tester Inventory[{Slot
 # A replacement in the physical slot must not authorize clicks in the old menu.
 cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":12L,Marker:9}] 1
 await Replaced a slot on tester
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 await-cmd 5 following entity data: 12L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
 bot inventory-close
@@ -59,7 +59,7 @@ bot use-item off
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
 await-cmd 5 following entity data: 7L$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."refinedstorage:energy"
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Requested 7 minecraft:diamond
 await-cmd 5 following entity data: 2L$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."refinedstorage:energy"

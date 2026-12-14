@@ -79,7 +79,7 @@ bot inventory-click 45 left
 wait 0.5
 bot expect slot 0 minecraft:diamond 5
 bot expect slot 1 minecraft:diamond 64
-bot inventory-click 1 left
+bot inventory-click 1 shift-left
 wait 0.5
 expect Requested 64 minecraft:diamond
 await-cmd 5 following entity data: 2L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"

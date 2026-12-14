@@ -104,7 +104,25 @@ client assert_result {"pointer":"/slots/1/count","equals":0}
 client assert_result {"pointer":"/slots/36/count","equals":1}
 client assert_result {"pointer":"/slots/49/count","equals":4}
 client screenshot {"name":"crafting-grid-query"}
-client slot_click {"slot":0,"button":0}
+# A half pickup hides the stack under the exact-count filter. Both empty
+# cells still accept deposits, without clearing the query or the matrix.
+client slot_click {"slot":0,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client slot_click {"slot":1,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client slot_click {"slot":2,"button":0}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client wait_ticks {"ticks":12}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}

@@ -45,7 +45,7 @@ wait 2
 bot use 1026 100 1025
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Requested 7 minecraft:diamond
 bot inventory-close

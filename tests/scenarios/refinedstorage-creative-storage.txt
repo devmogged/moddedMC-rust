@@ -55,7 +55,7 @@ bot use 1025 100 1024
 wait 0.5
 bot expect slot 0 minecraft:diamond 64
 bot expect slot 1 minecraft:emerald 64
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Requested 64 minecraft:diamond
 bot inventory-close
@@ -72,7 +72,7 @@ bot use 1025 100 1024
 wait 0.5
 bot expect slot 0 minecraft:diamond 64
 bot expect slot 1 minecraft:emerald 64
-bot inventory-click 1 left
+bot inventory-click 1 shift-left
 wait 0.5
 expect Requested 64 minecraft:emerald
 bot inventory-close

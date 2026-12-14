@@ -62,7 +62,7 @@ wait 0.5
 bot inventory-close
 bot use 1025 100 1024
 wait 0.5
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Requested 64 minecraft:emerald
 bot inventory-close
@@ -81,7 +81,7 @@ wait 0.5
 bot inventory-close
 bot use 1025 100 1024
 wait 0.5
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Requested 64 minecraft:emerald
 bot inventory-close
@@ -91,9 +91,9 @@ wait 0.5
 bot use 1025 100 1024
 wait 0.5
 bot expect slot 0 minecraft:emerald 64
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
-expect No extractable digital storage has this item
+expect No extractable storage has this item
 bot inventory-close
 bot expect slot 36 minecraft:air 0
 # Filter does not debit the held item. Allowlist blocks new items but not extraction.
@@ -195,7 +195,7 @@ await-cmd 5 block data: 1L$ && data get block 1026 100 1025 refinedstorage_stora
 # Extraction of a preexisting unlisted item still succeeds.
 bot use 1025 100 1024
 wait 0.5
-bot inventory-click 1 left
+bot inventory-click 1 shift-left
 wait 0.5
 expect Requested 64 minecraft:emerald
 bot inventory-close

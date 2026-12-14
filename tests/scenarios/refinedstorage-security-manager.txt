@@ -76,7 +76,7 @@ bot use 1026 100 1025
 wait 0.5
 expect Security card installed
 botselect bob
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
 bot expect slot 36 minecraft:air 0
@@ -106,7 +106,7 @@ bot hotbar 8
 bot use 1025 100 1024
 wait 0.5
 bot expect slot 0 minecraft:diamond 10
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
 bot expect slot 36 minecraft:emerald 5
@@ -124,7 +124,7 @@ botselect bob
 bot use 1025 100 1024
 wait 0.5
 bot expect slot 0 minecraft:diamond 10
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Requested 10 minecraft:diamond
 bot inventory-close

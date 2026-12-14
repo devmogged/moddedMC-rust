@@ -48,13 +48,13 @@ bot use 1026 100 1026
 wait 0.5
 bot expect slot 0 minecraft:diamond 16
 botselect alice
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 expect Requested 16 minecraft:diamond
 bot inventory-close
 bot expect slot 36 minecraft:diamond 16
 botselect bob
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 wait 0.5
 bot inventory-close
 bot expect slot 36 minecraft:air 0

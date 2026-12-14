@@ -174,6 +174,8 @@ struct Runtime {
     crafting: Crafting,
     recipe_transfers: moddedmc_api::managed_recipe_transfer::Transfers,
     result_actions: inventory_menu::ResultActions,
+    catalogue: inventory_menu::ManagedCatalogue,
+    catalogue_transfer: containers::CatalogueTransfer,
     result_transfer: containers::MenuResultTransfer,
     menus: Actions,
     cursor: Cursor,
@@ -223,6 +225,8 @@ struct Early {
     crafting: Crafting,
     recipe_transfers: moddedmc_api::managed_recipe_transfer::Transfers,
     result_actions: inventory_menu::ResultActions,
+    catalogue: inventory_menu::ManagedCatalogue,
+    catalogue_transfer: containers::CatalogueTransfer,
     result_transfer: containers::MenuResultTransfer,
     interaction: Interaction,
     menus: Actions,
@@ -472,6 +476,8 @@ impl Mod for RefinedStorage {
             crafting,
             recipe_transfers: moddedmc_api::managed_recipe_transfer::require()?,
             result_actions: inventory_menu::require_result_actions()?,
+            catalogue: inventory_menu::require_managed_catalogue()?,
+            catalogue_transfer: containers::require_catalogue_transfer()?,
             result_transfer: containers::require_menu_result_transfer()?,
             interaction,
             menus: inventory_menu::require_actions()?,
@@ -771,6 +777,9 @@ impl Mod for RefinedStorage {
                 early.items.add_item(reg, &item)?;
             }
         }
+        inventory_menu::require_catalogue()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .bind(matrix_menu::valid, grid_search::click)?;
         let kind = early.menus.menus().register(reg, |_change| {})?;
         early.menus.on_action(reg, action)?;
         let matrix_kind = early.managed.register(
@@ -814,6 +823,8 @@ impl Mod for RefinedStorage {
                 crafting: early.crafting,
                 recipe_transfers: early.recipe_transfers,
                 result_actions: early.result_actions,
+                catalogue: early.catalogue,
+                catalogue_transfer: early.catalogue_transfer,
                 result_transfer: early.result_transfer,
                 menus: early.menus,
                 cursor: early.cursor,
@@ -1332,6 +1343,7 @@ enum ViewMode<'a> {
     Deposit,
     ManagerSearch(&'a str),
     GridSearch(&'a str),
+    PatternEdit(&'a str, u64),
 }
 
 fn show_view(
@@ -1342,12 +1354,15 @@ fn show_view(
     opened: Opened,
     view: ViewMode<'_>,
 ) -> bool {
-    let query = match &view {
-        ViewMode::GridSearch(query) => *query,
-        _ => "",
+    let (query, update) = match &view {
+        ViewMode::GridSearch(query) => (*query, None),
+        ViewMode::PatternEdit(query, id) => (*query, Some(*id)),
+        _ => ("", None),
     };
     let (request, deposit, manager_search) = match view {
-        ViewMode::Overview | ViewMode::GridSearch(_) => (None, false, ""),
+        ViewMode::Overview | ViewMode::GridSearch(_) | ViewMode::PatternEdit(_, _) => {
+            (None, false, "")
+        }
         ViewMode::Request(stack, amount) => (Some((stack, amount)), false, ""),
         ViewMode::Deposit => (None, true, ""),
         ViewMode::ManagerSearch(query) => (None, false, query),
@@ -2379,11 +2394,11 @@ fn show_view(
                             output.same_item(result) && output.count == result.count
                         });
                         slots[1 + n] = decorated(result, None, &[], selected);
-                        controls.push(Control {
-                            slot: (1 + n) as u8,
-                            tag: STONECUTTER_OUTPUT + n as u64,
-                        });
                     }
+                    controls.extend((0..special::STONECUTTER_RESULTS).map(|n| Control {
+                        slot: (1 + n) as u8,
+                        tag: STONECUTTER_OUTPUT + u64::from(n),
+                    }));
                 } else {
                     for (index, item) in editor.smithing.iter().enumerate() {
                         slots[index] = item.as_ref().map(|item| item.raw.clone());
@@ -2450,12 +2465,12 @@ fn show_view(
                     }
                     if choices.len() > 1 {
                         slots[47] = indicator("minecraft:arrow");
-                        controls.push(Control {
-                            slot: 47,
-                            tag: CYCLE_RECIPE,
-                        });
                     }
                 }
+                controls.push(Control {
+                    slot: 47,
+                    tag: CYCLE_RECIPE,
+                });
                 if role == Role::PatternGrid {
                     slots[35] = Stack::of(if pattern.fuzzy {
                         "minecraft:lime_dye"
@@ -2524,7 +2539,8 @@ fn show_view(
     };
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let is_matrix = shown_matrix.is_some();
-    let searchable = grid.is_some();
+    let samples = grid.as_ref().map(grid_search::Grid::samples);
+    let searchable = samples.is_some();
     let is_monitor = role == Role::Monitor;
     let is_manager = role == Role::AutocrafterManager;
     let manager_access = is_manager.then(|| manager::access(shown_manager.as_ref()));
@@ -2561,6 +2577,13 @@ fn show_view(
         manager_search: manager_search.into(),
         manager_player,
     };
+    // Changing a sample must leave the carried stack available for the next
+    // cell. Only the pattern editor with unchanged controls reuses the view.
+    if let Some(existing) = update {
+        return role == Role::PatternGrid
+            && searchable
+            && grid_search::publish(api, world, existing, session);
+    }
     let Ok(mut sessions) = SESSIONS.lock() else {
         return false;
     };
@@ -2615,6 +2638,10 @@ fn show_view(
         )
     };
     if !opened
+        || samples.is_some_and(|mask| {
+            !api.catalogue
+                .allow(player, api.matrix_kind, id, mask, 0, true)
+        })
         || (is_matrix
             && !api
                 .result_actions
@@ -2650,9 +2677,7 @@ fn show_view(
     let ghost_slots = controls
         .iter()
         .filter(|control| {
-            (PATTERN_SELECT..PATTERN_SELECT + 9).contains(&control.tag)
-                || (PROCESSING_INPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9).contains(&control.tag)
-                || (STONECUTTER_INPUT..PATTERN_EDITOR_CLEAR).contains(&control.tag)
+            pattern_sample(control.tag)
                 || (STORAGE_REMOVE..STORAGE_REMOVE + storage_policy::SLOTS as u64)
                     .contains(&control.tag)
                 || (matches!(
@@ -2679,6 +2704,12 @@ fn show_view(
         moddedmc_api::error("refinedstorage: grid ghost slots could not accept cursor clicks");
     }
     true
+}
+
+fn pattern_sample(tag: u64) -> bool {
+    (PATTERN_SELECT..PATTERN_SELECT + 9).contains(&tag)
+        || (PROCESSING_INPUT_SELECT..PROCESSING_OUTPUT_SELECT + 9).contains(&tag)
+        || (STONECUTTER_INPUT..PATTERN_EDITOR_CLEAR).contains(&tag)
 }
 
 /// The held stack for a ghost-slot click: None without an open view, Some(None) when empty-handed.
@@ -4152,7 +4183,14 @@ fn action(ctx: Action<'_>) {
                     session.site,
                     page,
                     session.opened,
-                    ViewMode::GridSearch(query),
+                    if session.role == Role::PatternGrid
+                        && session.grid.is_some()
+                        && pattern_sample(ctx.tag)
+                    {
+                        ViewMode::PatternEdit(query, ctx.inventory)
+                    } else {
+                        ViewMode::GridSearch(query)
+                    },
                 );
             };
             if matches!(ctx.tag, PREVIOUS | NEXT) {
@@ -4340,105 +4378,14 @@ fn action(ctx: Action<'_>) {
                 }
                 return;
             }
-            if session.role == Role::PatternGrid && ctx.tag == CLEAR_PATTERN {
-                if craft::update(ctx.world, session.site, |pattern| {
+            if session.role == Role::PatternGrid
+                && ctx.tag == CLEAR_PATTERN
+                && craft::update(ctx.world, session.site, |pattern| {
                     pattern.clear();
                     true
-                }) {
-                    reopen(session.page);
-                }
-                return;
-            }
-            let Ok(net) = graph(api, ctx.world, session.site) else {
-                return;
-            };
-            let Some(index) = ctx
-                .tag
-                .checked_sub(REQUEST)
-                .and_then(|index| usize::try_from(index).ok())
-            else {
-                return;
-            };
-            let pattern_type = if session.role == Role::PatternGrid {
-                let Some(pattern_type) = pattern_type(ctx.world, session.site) else {
-                    return;
-                };
-                pattern_type
-            } else {
-                special::PatternType::Crafting
-            };
-            let per_page = per_page(session.role, pattern_type);
-            if index >= per_page {
-                return;
-            }
-            let Some(record) = session.grid.as_ref().and_then(|grid| grid.get(index)) else {
-                return;
-            };
-            // A craftable entry with nothing stored opens the request screen, and
-            // so does any in the autocraftable view, standing in for the
-            // source's Ctrl+click, which a server menu cannot see.
-            if record.total == 0
-                || grid_preferences::get(ctx.world, &ctx.player).view
-                    == stack::ViewType::Autocraftable
+                })
             {
-                let _ = show_view(
-                    &ctx.player,
-                    ctx.world,
-                    session.site,
-                    session.page,
-                    session.opened,
-                    ViewMode::Request(record.sample.clone(), 1),
-                );
-                return;
-            }
-            if !security_manager::allowed(
-                api,
-                ctx.world,
-                session.site,
-                &ctx.player,
-                security_manager::Permission::Extract,
-            ) {
-                ctx.player.action_bar("No permission to extract resources");
-                return;
-            }
-            let charge = session.opened.charge(
-                &ctx.player,
-                &session.dimension,
-                session.site,
-                wireless_energy::Cost::Extract,
-            );
-            if session.opened.wireless() && charge.is_none() {
-                return;
-            }
-            let Some(limit) = record
-                .sample
-                .with_count(1)
-                .and_then(|raw| api.stacks.info(&raw))
-                .map(|info| info.max_count)
-            else {
-                return;
-            };
-            let count = record.total.min(u64::from(limit)) as u32;
-            match player_storage::withdraw(
-                api,
-                ctx.world,
-                &net,
-                &ctx.player,
-                &record.sample,
-                count,
-                player_storage::Delivery::Grid(charge),
-            ) {
-                Some(0) => ctx
-                    .player
-                    .action_bar("No extractable storage has this item"),
-                Some(taken) => {
-                    ctx.player
-                        .action_bar(&format!("Requested {taken} {}", record.sample.id));
-                    reopen(session.page);
-                }
-                None => ctx
-                    .player
-                    .action_bar("Grid delivery unavailable; storage unchanged"),
+                reopen(session.page);
             }
         }
         Role::Autocrafter => {
@@ -5544,28 +5491,16 @@ fn network_insert_debit(
     let mut stored = 0;
     let mut voided = 0;
     'transfer: {
-        for site in autocrafters(net) {
-            let amount = u64::from(held.remaining());
-            if amount == 0 {
-                break 'transfer;
-            }
-            let Some((snapshot, replacement, claimed)) =
-                autocrafting::prepare_update(world, site, |state| {
-                    let mut claimed = 0;
-                    for task in &mut state.tasks {
-                        claimed += task.before_insert(&key, amount - claimed);
-                        if claimed == amount {
-                            break;
-                        }
-                    }
-                    (claimed > 0).then_some(claimed as u32)
-                })
-            else {
-                continue;
-            };
-            if !held.commit(api, site, &snapshot, &replacement, claimed) {
-                break 'transfer;
-            }
+        if !claim_outputs(
+            world,
+            net,
+            &key,
+            held.remaining(),
+            |site, snapshot, replacement, amount| {
+                held.commit(api, site, &snapshot, &replacement, amount)
+            },
+        ) {
+            break 'transfer;
         }
         let external = transfer::external_connections(world, net);
         for provider in transfer::providers(&external, &targets, true) {
@@ -5598,17 +5533,56 @@ fn network_insert_debit(
             }
         }
     }
+    notify_inserted(world, net, &key, stored);
+    (item.count - held.remaining(), voided)
+}
+
+/// Child results belong to their waiting task before storage sees the remainder.
+fn claim_outputs(
+    world: World<'_>,
+    net: &Network,
+    key: &autocrafting::Item,
+    mut remaining: u32,
+    mut commit: impl FnMut(Pos, moddedmc_api::content::EntitySnapshot, Vec<u8>, u32) -> bool,
+) -> bool {
+    for site in autocrafters(net) {
+        let amount = u64::from(remaining);
+        if amount == 0 {
+            break;
+        }
+        let Some((snapshot, replacement, claimed)) =
+            autocrafting::prepare_update(world, site, |state| {
+                let mut claimed = 0;
+                for task in &mut state.tasks {
+                    claimed += task.before_insert(key, amount - claimed);
+                    if claimed == amount {
+                        break;
+                    }
+                }
+                (claimed > 0).then_some(claimed as u32)
+            })
+        else {
+            continue;
+        };
+        if !commit(site, snapshot, replacement, claimed) {
+            return false;
+        }
+        remaining -= claimed;
+    }
+    true
+}
+
+fn notify_inserted(world: World<'_>, net: &Network, key: &autocrafting::Item, stored: u32) {
     // Root output notifications acknowledge only items already in storage.
     // This is task bookkeeping, not another transfer of ownership.
     if stored > 0
         && let Some(mut waiting) = waiting_tasks(world, net)
     {
-        waiting.notify(&key, u64::from(stored), |task, item, left| {
+        waiting.notify(key, u64::from(stored), |task, item, left| {
             task.after_insert(item, left)
         });
         waiting.save(world);
     }
-    (item.count - held.remaining(), voided)
 }
 
 /// `RootStorageImpl.insert` of a non-player-owned stack: waiting tasks take their
