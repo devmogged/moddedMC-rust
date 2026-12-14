@@ -22,14 +22,14 @@ def builder_call(op, owner, names, argument=""):
             and op[2] in names and op[3] == f"({argument})L{owner};")
 
 
-def read_classes(reader, frames):
+def read_classes(reader, frames, *options):
     # Source-file mode only compiles the reader. Each class has a four-byte
     # big-endian length and a final zero length terminates the stream.
     source = Path(__file__).with_name(reader + ".java").resolve()
     frames.extend(bytes(4))
     try:
         with tempfile.TemporaryDirectory() as empty:
-            cmd = ["java", "-Xmx256m", "--class-path", empty, "--source", "25", str(source)]
+            cmd = ["java", "-Xmx256m", "--class-path", empty, "--source", "25", str(source), *options]
             process = subprocess.run(cmd, input=frames, capture_output=True, timeout=90)
     except subprocess.TimeoutExpired as error:
         raise ValueError(f"{reader} exceeded 90 seconds") from error

@@ -197,6 +197,32 @@ The reader stops before conditional or repeated registration code and skips unfa
 
 Use repeated `--select "demo:fruit_*"` patterns for reviewed item IDs. Mixed selections require explicit `--partial`. On an existing port, add `fastnbt`, declare `mod release_items;` and call `release_items::start()` and `release_items::register(registry)` from the corresponding hooks. Keep handwritten IDs out of the selection. `--init` does this wiring for a new crate. Maintain custom behavior outside `src/release_items.rs`. An update needs the previous JAR and the same selection. Edited modules and lost IDs stop the write. Check the release pin and asset rights separately. Client appearance, drop behavior, timings and custom handlers need their own checks.
 
+## Generate native mob goals
+
+```sh
+python scripts/port_batch.py cache/releases.json --goals
+python scripts/port_native.py cache/new.jar --goals --json
+python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --write
+python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --check
+```
+
+The batch survey counts direct registrations, reports unsupported constructors and compares goal methods for release pairs. A JDK 25+ reads the class files without loading the mod. The single-release JSON includes `classes` with selector, priority, constructor and either an SDK operation or a reason to review it. The reader handles straight-line `registerGoals` and `m_8099_` methods. Branches, exception handlers, custom subclasses, predicates and nonliteral arguments need review. An absent method may be inherited or use another mapping.
+
+Start with entries from `suggestions` whose class and entity label match. Check the actual species ID, selectors, superclass, mixins and any existing Rust registrations. Keep only the goals the port should own in a small JSON file.
+
+```json
+{
+  "demo:river_fish": {
+    "class": "example/entity/RiverFishEntity",
+    "goals": ["RandomSwimmingGoal", "LookAtPlayerGoal", "target/HurtByTargetGoal"]
+  }
+}
+```
+
+List the selected constructor names in release order, including repeated registrations. Generation requires every occurrence of each selected constructor to match. It rejects changes to that sequence and equal-priority goals that the host would install in a different order. For `BreedGoal` check the carrier's growth and offspring behavior. Add `"carrier_breeding": true` only if the port uses the SDK's separate carrier age and breeding state. Implement feeding and offspring rules in the port.
+
+Call `release_goals::require()?` at startup and `release_goals::register(registry, kind)?` for each selected species after adding it to the registry. The generated module adds goals to the existing selectors. The handwritten port owns any replacement of carrier AI, missing goals, priority ties with custom code and navigation settings. Check both spawning and reloading in live gameplay. For updates, add `--against cache/old.jar` to `--write`. The importer verifies the existing generated file against the previous release before changing it.
+
 ## Generate native biome spawns
 
 A biome file records the species, pool, weight and group size. The Java spawn

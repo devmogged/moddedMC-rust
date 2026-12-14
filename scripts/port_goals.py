@@ -1,0 +1,386 @@
+"""Translate direct Java goal registrations into reviewed native SDK calls."""
+
+import json
+import re
+import struct
+from collections import Counter
+
+from port_items import MAX_REGISTRATION_BYTES, method_groups
+from port_jar import Release, changed_files, decode, lang, write_files
+from port_spawns import resource
+
+AI = "net/minecraft/world/entity/ai/goal/"
+ENTITY = "net/minecraft/world/entity/"
+SELECTOR = AI + "GoalSelector"
+
+
+class GoalMethods:
+    def __init__(self):
+        self.classes = bytearray()
+        self.paths = set()
+        self.names = set()
+        self.lang_bytes = 0
+
+    def __call__(self, kind, name, raw):
+        if kind == "assets" and (match := re.fullmatch(r"assets/([a-z0-9_.-]+)/lang/en_us\.json", name)):
+            self.lang_bytes += len(raw)
+            namespace = match[1]
+            prefix = f"entity.{namespace}."
+            for key, value in lang(raw, name).items():
+                if isinstance(value, str) and key.startswith(prefix):
+                    self.names.add(namespace + ":" + key[len(prefix):])
+        if (kind != "class" or name.startswith("META-INF/")
+                or not (b"registerGoals" in raw or b"m_8099_" in raw)):
+            return
+        if len(self.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
+            raise ValueError("goal classes exceed 64 MiB")
+        self.classes.extend(struct.pack(">I", len(raw)))
+        self.classes.extend(raw)
+        self.paths.add(name.removesuffix(".class"))
+
+# Each row specifies the vanilla constructor's exact argument types after the owner.
+# Subclasses and extra arguments can change timing, targeting or movement.
+MOB = "L" + ENTITY + "Mob;"
+PATHFINDER = "L" + ENTITY + "PathfinderMob;"
+TAME = "L" + ENTITY + "TamableAnimal;"
+ANIMAL = "L" + ENTITY + "animal/Animal;"
+PLAYER = "L" + ENTITY + "player/Player;"
+CLASS = "Ljava/lang/Class;"
+EMPTY_CLASSES = [("INT", "0"), ("ANEWARRAY", "java/lang/Class")]
+SIGNATURES = {
+    "FloatGoal": MOB,
+    "RandomLookAroundGoal": MOB,
+    "LookAtPlayerGoal": MOB + CLASS + "F",
+    "SitWhenOrderedToGoal": TAME,
+    "LeapAtTargetGoal": MOB + "F",
+    "FollowOwnerGoal": TAME + "DFF",
+    "MeleeAttackGoal": PATHFINDER + "DZ",
+    "target/OwnerHurtByTargetGoal": TAME,
+    "target/OwnerHurtTargetGoal": TAME,
+    "target/HurtByTargetGoal": PATHFINDER + "[" + CLASS,
+    "PanicGoal": PATHFINDER + "D",
+    "WaterAvoidingRandomStrollGoal": PATHFINDER + "D",
+    "RandomStrollGoal": PATHFINDER + "D",
+    "RandomSwimmingGoal": PATHFINDER + "DI",
+    "MoveTowardsRestrictionGoal": PATHFINDER + "D",
+    "BreedGoal": ANIMAL + "D",
+}
+SIMPLE = {"FloatGoal": "Swim", "RandomLookAroundGoal": "LookAround",
+          "SitWhenOrderedToGoal": "SitWhenOrderedTo", "target/OwnerHurtByTargetGoal": "OwnerHurtByTarget",
+          "target/OwnerHurtTargetGoal": "OwnerHurtTarget"}
+NAVIGATION = {"PanicGoal": "ESCAPE_DANGER", "WaterAvoidingRandomStrollGoal": "WATER_AVOIDING_WANDER",
+              "RandomStrollGoal": "WANDER", "MoveTowardsRestrictionGoal": "MOVE_TOWARDS_RESTRICTION"}
+SELECTORS = {"goalSelector": "goals", "f_21345_": "goals", "targetSelector": "targets", "f_21346_": "targets"}
+ADD = {("INVOKEVIRTUAL", SELECTOR, name, f"(IL{AI}Goal;)V") for name in ("addGoal", "m_25352_")}
+
+
+def positive(op, literal):
+    return op[0] == literal and float(op[1]) > 0
+
+
+def arguments(name, args, alert):
+    """Return a typed SDK operation. Values come only from literal JVM instructions."""
+    if name in SIMPLE and not args:
+        return dict(native=SIMPLE[name])
+    if name == "LookAtPlayerGoal" and len(args) == 2 and args[0] == ("CLASS", PLAYER) and positive(args[1], "FLOAT"):
+        return dict(native="LookAt", target="minecraft:player", range=float(args[1][1]))
+    if name == "LeapAtTargetGoal" and len(args) == 1 and positive(args[0], "FLOAT"):
+        return dict(native="LeapAtTarget", motion=float(args[0][1]))
+    if name == "target/HurtByTargetGoal" and args == EMPTY_CLASSES:
+        return dict(native="Revenge", alert_others=alert)
+    if not args or not positive(args[0], "DOUBLE"):
+        return None
+    speed = float(args[0][1])
+    if name == "FollowOwnerGoal" and len(args) == 3 and positive(args[1], "FLOAT") and args[2][0] == "FLOAT":
+        start, stop = float(args[1][1]), float(args[2][1])
+        if 0 <= stop < start:
+            return dict(native="FollowOwner", speed=speed, start=start, stop=stop)
+    if name == "MeleeAttackGoal" and len(args) == 2 and args[1] in (("INT", "0"), ("INT", "1")):
+        return dict(native="MeleeAttack", speed=speed, long_memory=args[1][1] == "1")
+    if name in NAVIGATION and len(args) == 1:
+        return dict(navigation=NAVIGATION[name], speed=speed)
+    if name == "RandomSwimmingGoal" and len(args) == 2 and positive(args[1], "INT"):
+        return dict(swimming=int(args[1][1]), speed=speed)
+    if name == "BreedGoal" and len(args) == 1:
+        return dict(breeding=True, speed=speed)
+    return None
+
+
+def registration(owner, code):
+    field = code[1]
+    selector = SELECTORS[field[2]]
+    new = next((op[1] for op in code if op[0] == "NEW"), None)
+    row = dict(selector=selector, constructor=new)
+    if (len(code) < 8 or field[1] != owner or code[2][0] != "INT" or not 0 <= int(code[2][1]) <= 255
+            or not new or code[3:6] != [("NEW", new), ("DUP",), ("ALOAD_0",)]):
+        return dict(row, review="indirect goal or priority")
+    row["priority"] = int(code[2][1])
+    name = new.removeprefix(AI)
+    if not new.startswith(AI) or name not in SIGNATURES:
+        return dict(row, review="custom or unsupported goal")
+    if name.startswith("target/") != (selector == "targets"):
+        return dict(row, review="nonstandard selector")
+    init = ("INVOKESPECIAL", new, "<init>", "(" + SIGNATURES[name] + ")V")
+    body = code[6:-1]
+    alert = False
+    if name == "target/HurtByTargetGoal" and len(body) >= 4:
+        if body[-3:-1] == EMPTY_CLASSES and body[-1] in {
+            ("INVOKEVIRTUAL", new, m, "([" + CLASS + ")L" + new + ";")
+            for m in ("setAlertOthers", "m_26044_")
+        }:
+            body = body[:-3]
+            alert = True
+    if not body or body[-1] != init:
+        return dict(row, review="nonstandard constructor or chained calls")
+    sdk = arguments(name, body[:-1], alert)
+    if not sdk:
+        return dict(row, review="nonliteral or unsupported goal arguments")
+    return dict(row, sdk=sdk)
+
+
+def analyze(owner, ops):
+    if ops == [("CONTROL_FLOW",)]:
+        return [dict(review="conditional or exceptional registration")]
+    rows = []
+    start = 0
+    for i, op in enumerate(ops):
+        if op not in ADD:
+            continue
+        prefix = ops[start:i]
+        starts = [j for j, ins in enumerate(prefix) if j + 1 < len(prefix) and ins == ("ALOAD_0",)
+                  and prefix[j+1][0] == "GETFIELD" and prefix[j+1][2] in SELECTORS
+                  and prefix[j+1][3] == "L" + SELECTOR + ";"]
+        if len(starts) == 1:
+            if starts[0]:
+                rows.append(dict(review="other setup or superclass call"))
+            rows.append(registration(owner, prefix[starts[0]:] + [op]))
+        else:
+            rows.append(dict(review="indirect selector"))
+        start = i + 1
+    if ops[start:] != [("RETURN",)]:
+        rows.append(dict(review="other setup or superclass call"))
+    return rows
+
+
+def goal_classes(visitor, methods):
+    classes = {}
+    for (owner, _, _), code in methods.items():
+        if owner not in visitor.paths or owner in classes:
+            raise ValueError(f"ambiguous goal registration for {owner}")
+        classes[owner] = analyze(owner, code)
+    return dict(sorted(classes.items()))
+
+
+def extract(jar):
+    visitor = GoalMethods()
+    release = Release(jar, visitor)
+    methods, = method_groups([visitor], "--goals")
+    return release, goal_classes(visitor, methods), visitor.names
+
+
+def suggestions(classes, names):
+    """Propose only unambiguous label matches. A name is never enough to enable a goal."""
+    owners = {}
+    ids = {}
+    for key in sorted(names):
+        ids.setdefault(key.split(":")[1], []).append(key)
+    for owner in classes:
+        base = owner.rsplit("/", 1)[-1].removeprefix("Entity").removesuffix("Entity")
+        stem = re.sub(r"(?<!^)(?=[A-Z])", "_", base).lower()
+        if "$" not in owner and len(ids.get(stem, ())) == 1:
+            owners.setdefault(ids[stem][0], []).append(owner)
+    draft = {}
+    for key, matches in sorted(owners.items()):
+        if len(matches) != 1:
+            continue
+        owner, = matches
+        goals = [row["constructor"][len(AI):] for row in classes[owner] if "sdk" in row]
+        if goals:
+            rule = {"class": owner, "goals": goals}
+            try:
+                select(classes, {key: rule})
+            except ValueError:
+                continue
+            draft[key] = rule
+    return draft
+
+
+def select(classes, policy):
+    if not isinstance(policy, dict) or not policy:
+        raise ValueError("expected a nonempty map from species IDs to goal selections")
+    result = {}
+    for kind, rule in sorted(policy.items()):
+        if (not resource(kind) or not isinstance(rule, dict) or rule.keys() - {"class", "goals", "carrier_breeding"}
+                or not isinstance(rule.get("class"), str) or type(rule.get("carrier_breeding", False)) is not bool
+                or not isinstance(rule.get("goals"), list) or not rule["goals"]
+                or any(not isinstance(name, str) or name not in SIGNATURES for name in rule["goals"])):
+            raise ValueError(f"invalid goal selection for {kind}")
+        owner = rule["class"].replace(".", "/")
+        if owner not in classes:
+            raise ValueError(f"no goal method for {owner}")
+        wanted = rule["goals"]
+        accepted = {AI + name for name in wanted}
+        chosen = [row for row in classes[owner] if row.get("constructor") in accepted]
+        if any("sdk" not in row for row in chosen) or [row["constructor"][len(AI):] for row in chosen] != wanted:
+            raise ValueError(f"{kind}: missing, unsupported or reordered goals for {owner}")
+        if wanted.count("BreedGoal") > 1 or ("carrier_breeding" in rule and "BreedGoal" not in wanted):
+            raise ValueError(f"{kind}: expected a single breeding goal")
+        # The host installs breeding, then native, then navigation goals. A tie must
+        # have the same ordering as the Java selector, even for identical priorities.
+        phases = {}
+        for row in chosen:
+            slot = row["selector"], row["priority"]
+            sdk = row["sdk"]
+            phase = 0 if "breeding" in sdk else 1 if "native" in sdk else 2
+            if phases.get(slot, 0) > phase:
+                raise ValueError(f"{kind}: selector order requires manual registration at {slot}")
+            phases[slot] = phase
+        result[kind] = [dict(priority=row["priority"], sdk=row["sdk"] if "breeding" not in row["sdk"]
+                             else dict(row["sdk"], carrier=rule.get("carrier_breeding", False))) for row in chosen]
+    return result
+
+
+def batch(entries):
+    from port_native import registration_batches
+
+    def scan():
+        paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
+        for releases in registration_batches(paths, False, GoalMethods):
+            groups = method_groups([visitor for _, visitor in releases], "--goals")
+            for (release, visitor), methods in zip(releases, groups, strict=True):
+                classes = goal_classes(visitor, methods)
+                yield dict(sha256=release.sha256, classes=classes, suggestions=suggestions(classes, visitor.names))
+
+    results = scan()
+    rows = []
+    support = Counter()
+    review = Counter()
+    for entry in entries:
+        row = dict(entry, **next(results))
+        classes = row["classes"]
+        if "against" in entry:
+            old = next(results)
+            before = old["classes"]
+            row["changes"] = dict(previous_sha256=old["sha256"], added=sorted(classes.keys() - before.keys()),
+                                  removed=sorted(before.keys() - classes.keys()),
+                                  changed=sorted(name for name in before.keys() & classes.keys()
+                                                 if classes[name] != before[name]))
+        for declarations in classes.values():
+            for declaration in declarations:
+                if "sdk" in declaration:
+                    support[declaration["constructor"][len(AI):]] += 1
+                else:
+                    review[declaration.get("constructor") or declaration["review"]] += 1
+        rows.append(row)
+    if next(results, None) is not None:
+        raise ValueError("unexpected release in goal batch")
+    return {"releases": rows, "supported": support, "review": review}
+
+
+def summary(report, limit):
+    for row in report["releases"]:
+        classes = row["classes"]
+        supported = sum("sdk" in goal for rows in classes.values() for goal in rows)
+        delta = ""
+        if changes := row.get("changes"):
+            delta = f" (+{len(changes['added'])} -{len(changes['removed'])} ~{len(changes['changed'])} classes)"
+        print(f"{row['port']}  {len(classes)} goal methods, {supported} supported registrations, "
+              f"{len(row['suggestions'])} suggested species{delta}")
+    print(f"{report['supported'].total()} translated registrations. Review the remaining declarations and setup.")
+    for name, count in report["review"].most_common(limit):
+        print(f"{count:5} {name}")
+
+
+def call(row):
+    sdk = row["sdk"]
+    args = f'registry, kind, {row["priority"]}'
+    if "native" in sdk:
+        goal = "NativeGoal::" + sdk["native"]
+        params = [f"{k}: {json.dumps(v)}" for k, v in sdk.items() if k != "native"]
+        if params:
+            goal += " { " + ", ".join(params) + " }"
+        return f"goals.add({args}, {goal})?;"
+    if "swimming" in sdk:
+        return f'ai.add_random_swimming({args}, {sdk["speed"]}, {sdk["swimming"]})?;'
+    if "navigation" in sdk:
+        return (f'ai.add_navigation_goal(registry, kind, native_goal_kind::{sdk["navigation"]}, '
+                f'{row["priority"]}, {sdk["speed"]})?;')
+    method = "add_carrier_breeding_goal" if sdk["carrier"] else "add_breeding_goal"
+    return f'mobs.{method}({args}, {sdk["speed"]})?;'
+
+
+def module(chosen):
+    specs = [row["sdk"] for rows in chosen.values() for row in rows]
+    needs = set().union(*(s.keys() for s in specs))
+    uses = []
+    requires = []
+    bindings = []
+    if "native" in needs:
+        uses.append("use moddedmc_api::mob_ai::NativeGoal;")
+        requires.append("    moddedmc_api::mob_ai::require_goals()?;")
+        bindings.append("    let goals = moddedmc_api::mob_ai::require_goals().map_err(missing)?;")
+    if "navigation" in needs:
+        uses.append("use moddedmc_api::mob_ai::native_goal_kind;")
+    if needs & {"navigation", "swimming"}:
+        bindings.append("    let ai = moddedmc_api::mob_ai::require().map_err(missing)?;")
+        for op, extension in [("navigation", "NavigationGoals"), ("swimming", "RandomSwimming")]:
+            if op in needs:
+                requires.append("    moddedmc_api::mob_ai::require()?.require_extension("
+                                f"moddedmc_api::mob_ai::MobAiExtension::{extension})?;")
+    if "breeding" in needs:
+        bindings.append("    let mobs = moddedmc_api::mobs::require().map_err(missing)?;")
+        for carrier in sorted({s["carrier"] for s in specs if "breeding" in s}):
+            extension = "CarrierBreeding" if carrier else "LogicalBreeding"
+            requires.append("    moddedmc_api::mobs::require()?.require_extension("
+                            f"moddedmc_api::mobs::MobsExtension::{extension})?;")
+    groups = {}
+    for kind, rows in chosen.items():
+        groups.setdefault(tuple(map(call, rows)), []).append(kind)
+    code = []
+    for calls, kinds in groups.items():
+        pattern = " | ".join(json.dumps(kind) for kind in kinds)
+        code += [f"        {pattern} => {{", *("            " + line for line in calls), "        }"]
+    return "\n".join([
+        "// Generated by scripts/port_native.py from reviewed Java goal registrations.",
+        *sorted(uses), "use moddedmc_api::{InterfaceUnavailable, RegistrationError, Registry};", "",
+        "#[rustfmt::skip]", "pub(crate) fn require() -> Result<(), InterfaceUnavailable> {",
+        *requires, "    Ok(())", "}", "",
+        "#[rustfmt::skip]",
+        "pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {",
+        "    let missing = |_| RegistrationError::InvalidDefinition;", *bindings,
+        "    match kind {", *code, "        _ => return Err(RegistrationError::InvalidDefinition),",
+        "    }", "    Ok(())", "}", ""]).encode()
+
+
+def run(args):
+    release, classes, names = extract(args.jar)
+    policy = {} if args.goals is True else decode(args.goals.read_bytes(), args.goals)[0]
+    chosen = {} if args.goals is True else select(classes, policy)
+    draft = suggestions(classes, names)
+    if args.json:
+        print(json.dumps(dict(sha256=release.sha256, classes=classes, selected=chosen, suggestions=draft), indent=2, sort_keys=True))
+    else:
+        found = Counter(row["constructor"][len(AI):] for rows in classes.values() for row in rows if "sdk" in row)
+        print(f"{len(classes)} goal methods, {found.total()} supported registrations. "
+              f"Suggested {len(draft)} species. Selected {sum(map(len, chosen.values()))} "
+              f"registrations for {len(chosen)} species.")
+        for goal, count in found.most_common():
+            print(f"{count:5} {goal}")
+        review = Counter(row["review"] for rows in classes.values() for row in rows if "review" in row)
+        for reason, count in review.most_common():
+            print(f"{count:5} review: {reason}")
+        print("Check carrier goals, inherited behavior, priorities and custom goals before enabling.")
+    if not (args.write or args.check):
+        return 0
+    if not chosen or not (args.port / "Cargo.toml").is_file():
+        raise ValueError("provide a reviewed goal selection and an existing Rust port with Cargo.toml")
+    path = args.port / "src/release_goals.rs"
+    previous = {}
+    if args.against:
+        _, old, _ = extract(args.against)
+        previous[path] = module(select(old, policy))
+    changes = changed_files({path: module(chosen)}, previous, args.write)
+    if args.check:
+        return int(bool(changes))
+    write_files(changes)
+    return 0

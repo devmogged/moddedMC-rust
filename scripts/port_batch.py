@@ -154,6 +154,7 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, default=20, help="maximum number of summary rows")
     parser.add_argument("--methods", action="store_true", help="compare Java methods for entries with against (JDK 25+)")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--goals", action="store_true", help="survey native AI goals and release changes (JDK 25+)")
     mode.add_argument("--hooks", action="store_true", help="rank Java injection and event targets (JDK 25+)")
     parser.add_argument("--corpus-cache", type=Path, help="use a frozen corpus TSV and cached JARs with --hooks")
     mode.add_argument("--native", action="store_true",
@@ -194,7 +195,7 @@ def main(argv=None):
         parser.error("--eat requires an item trial")
     if args.corpus_cache and not args.hooks:
         parser.error("--corpus-cache requires --hooks")
-    if (args.trial or verifying or args.native or args.hooks) and (args.recipe_type or args.methods):
+    if (args.trial or verifying or args.native or args.hooks or args.goals) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
     try:
         if args.corpus_cache:
@@ -202,11 +203,19 @@ def main(argv=None):
             entries, missing = port_hooks.corpus_entries(args.manifest, args.corpus_cache)
         else:
             entries, _ = decode(args.manifest.read_bytes(), args.manifest)
-        if args.trial or verifying or args.native or args.hooks:
+        if args.trial or verifying or args.native or args.hooks or args.goals:
             if not isinstance(entries, list) or not entries:
                 raise ValueError("expected a nonempty JSON array of releases")
             for entry in entries:
                 validate(entry)
+            if args.goals:
+                import port_goals
+                report = port_goals.batch(entries)
+                if args.json:
+                    print(json.dumps(report, sort_keys=True, indent=2))
+                else:
+                    port_goals.summary(report, args.limit)
+                return 0
             if args.hooks:
                 import port_hooks
                 report = port_hooks.report(entries, args.select)

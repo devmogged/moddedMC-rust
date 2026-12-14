@@ -46,7 +46,7 @@ class Registrations:
         return next(method_groups([self]))
 
 
-def method_groups(registries):
+def method_groups(registries, *options):
     """One bounded reader per batch. Names are only unique inside a release."""
     if not any(reg.classes for reg in registries):
         for _ in registries:
@@ -54,14 +54,14 @@ def method_groups(registries):
         return
     frames = bytearray(struct.pack(">i", -1)).join(reg.classes for reg in registries)
     try:
-        lines = read_classes("ReadRegistrations", frames)
+        lines = read_classes("ReadRegistrations", frames, *options)
     except ValueError as error:
         # A group can exceed the output limit even when every release fits alone.
         if len(registries) == 1 or "Oversized registration index" not in str(error):
             raise
         middle = len(registries) // 2
-        yield from method_groups(registries[:middle])
-        yield from method_groups(registries[middle:])
+        yield from method_groups(registries[:middle], *options)
+        yield from method_groups(registries[middle:], *options)
         return
     methods = {}
     for line in lines:

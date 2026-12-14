@@ -147,11 +147,11 @@ def extract(path, selection, blocks=False):
     return release, supported, skipped
 
 
-def registration_batches(paths, blocks):
+def registration_batches(paths, blocks, factory=Registrations):
     pending = []
     size = entries = 0
     for path in paths:
-        reg = port_blocks.BlockRegistrations() if blocks else Registrations()
+        reg = port_blocks.BlockRegistrations() if blocks else factory()
         release = Release(path, reg)
         # Bound retained data as well as the bytecode passed to the JDK.
         weight = len(reg.classes) + reg.lang_bytes + sum(len(raw) for _, raw in release.data.values())
@@ -368,7 +368,10 @@ def main(argv=None):
     parser.add_argument("jar", type=Path)
     parser.add_argument("--port", type=Path)
     parser.add_argument("--against", type=Path, help="previous release to prove a clean generated module")
-    parser.add_argument("--spawns", type=Path, help="generate biome spawns using reviewed habitat rules")
+    ai = parser.add_mutually_exclusive_group()
+    ai.add_argument("--spawns", type=Path, help="generate biome spawns using reviewed habitat rules")
+    ai.add_argument("--goals", type=Path, nargs="?", const=True, metavar="POLICY",
+                    help="survey Java mob goals or generate a reviewed selection (JDK 25+)")
     parser.add_argument("--blocks", action="store_true", help="generate blocks with matching items and drops")
     parser.add_argument("--select", action="append", default=[], help="namespaced ID glob (repeatable)")
     parser.add_argument("--partial", action="store_true", help="generate only supported declarations")
@@ -391,9 +394,12 @@ def main(argv=None):
         parser.error("--check is read-only")
     if args.eat and (not args.scenario or args.blocks):
         parser.error("--eat requires an item scenario")
-    if args.spawns and (args.blocks or args.select or args.partial or args.scenario or args.init):
-        parser.error("--spawns selects its own species and needs an existing port for writes")
+    if (args.spawns or args.goals) and (args.blocks or args.select or args.partial or args.scenario or args.init):
+        parser.error("spawn and goal policies select their own species and need an existing port for writes")
     try:
+        if args.goals:
+            import port_goals
+            return port_goals.run(args)
         if args.spawns:
             return port_spawns.run(args)
         return run(args)
