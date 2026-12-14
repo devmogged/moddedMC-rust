@@ -101,6 +101,8 @@ def validate_fields(value):
         keys.update({"pattern", "key", "result", "show_notification"})
     elif kind == "minecraft:crafting_shapeless":
         keys.update({"ingredients", "result"})
+        if value.get("show_notification") is True:
+            keys.add("show_notification")
     elif kind == "minecraft:stonecutting":
         keys.update({"ingredient", "result"})
     elif kind == "minecraft:smithing_transform":
@@ -353,7 +355,7 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
         report["reward_errors"] = []
         for case in unlocks:
             value = native.data.get(case["path"], (None,))[0]
-            if not isinstance(value, dict) or value.get("rewards") != {"recipes": [case["recipe"]]}:
+            if not isinstance(value, dict) or value.get("rewards") != {"recipes": case["recipes"]}:
                 report["reward_errors"].append(case["path"])
         report["filters"] = [dict(path=p, expected=True) for p in tested]
         report["filters"].extend(dict(path=p, expected=False) for p, decision in decisions.items()

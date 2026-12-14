@@ -113,7 +113,9 @@ python scripts/port_unlock_batch.py cache/releases.json --check
 
 Use a manifest of local crates and trusted releases. The planner pairs inventory-triggered advancements with existing, unconditional recipes. It converts legacy item tags and groups checks by example stack. Include a dependency's tags and test package with `--with-package create`. Inspect local edits and skipped cases in the JSON. `--write` only applies supported additions and clean conversions. `--check` detects pending changes and local edits. For upstream updates use `port_jar.py --against` with the specific paths.
 
-Build the changed packages and run the emitted scenario through `scripts/scenario.ps1`. It checks a fresh player starts without the advancements, spawns real item drops and checks completion. The normal suite also runs these pickup checks for selected recipes and checks packaged reward IDs when replaying on installed ports. Each advancement uses one concrete pickup. Other branches and the client's display of the recipe book remain separate checks. The host ignores dynamic advancements in the Minecraft namespace, so overrides there stay in review along with conditional rewards, complex criteria and unverified parent trees.
+Build the changed packages and run the emitted scenario through `scripts/scenario.ps1`. It checks a fresh player starts without the advancements, spawns real item drops and checks completion. A reward list stays together in release order. Every recipe must be present and unconditional. The normal suite checks the packaged list on installed ports.
+
+For each required group the test picks one inventory criterion it can exercise. It collects all the stacks for those criteria before clearing the inventory. With no explicit requirements every criterion is required. The evidence records the ordered `recipes` and the concrete `items` for each case. Other branches and the client's recipe book display need separate checks. Minecraft namespace overrides, conditions, slot counts, custom triggers and unverified parents stay in review.
 
 ## Keep a verified project across releases
 

@@ -413,17 +413,16 @@ def plan(release, before, port, selected, recipe_types):
         else:
             state = reason(name, release.data[name][0], recipe_types) or ("update" if current else "add")
         if state in ("add", "update", "match") and port_unlocks.recipe_unlock(name, release.data[name][0]):
-            recipe = port_unlocks.reward(release.data[name][0])
-            key = recipe.replace(":", "/recipe/", 1) + ".json"
-            source = release.data.get(key, (None,))[0]
-            if key not in local and key not in selected_paths:
+            keys = port_unlocks.reward_paths(release.data[name][0])
+            if any(key not in local and key not in selected_paths for key in keys):
                 state = "missing staged reward" if state == "match" else "select or stage the recipe reward"
-            elif not isinstance(source, dict) or source.keys() & CONDITIONS:
-                state = "review conditional or external recipe reward"
-            elif key in local:
-                target = decode(safe_path(local[key]).read_bytes(), key)[0]
-                if not isinstance(target, dict) or target.keys() & CONDITIONS:
-                    state = "review conditional or external recipe reward"
+            else:
+                for key in keys:
+                    source = release.data.get(key, (None,))[0]
+                    target = decode(safe_path(local[key]).read_bytes(), key)[0] if key in local else source
+                    if any(not isinstance(v, dict) or v.keys() & CONDITIONS for v in (source, target)):
+                        state = "review conditional or external recipe reward"
+                        break
         yield {"path": name, "status": state}, local.get(name)
 
 

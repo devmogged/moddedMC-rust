@@ -6,34 +6,47 @@ import port_crafting
 from port_jar import CONDITIONS, REGISTRY_RENAMES
 
 
-def reward(value):
+def rewards(value):
     rewards = value.get("rewards")
     if not isinstance(rewards, dict) or rewards.keys() != {"recipes"}:
         raise ValueError("review advancement rewards")
     recipes = rewards["recipes"]
-    if not isinstance(recipes, list) or len(recipes) != 1:
-        raise ValueError("expected a single recipe reward")
-    return port_crafting.item(recipes[0])
+    if not isinstance(recipes, list) or not 1 <= len(recipes) <= 256:
+        raise ValueError("expected 1 to 256 recipe rewards")
+    names = [port_crafting.item(key) for key in recipes]
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate recipe reward")
+    return names
+
+
+def reward_paths(value):
+    return [name.replace(":", "/recipe/", 1) + ".json" for name in rewards(value)]
+
+
+def vanilla(key):
+    if isinstance(key, str) and ":" not in key:
+        key = "minecraft:" + key
+    return port_crafting.item(key)
 
 
 def inventory(rule):
     if not isinstance(rule, dict):
         raise ValueError("review inventory predicate")
     if rule.keys() == {"tag"}:
-        return "#" + port_crafting.item(rule["tag"])
+        return "#" + vanilla(rule["tag"])
     if rule.keys() != {"items"}:
         raise ValueError("review inventory predicate fields")
     values = rule["items"]
     if isinstance(values, str) and values.startswith("#"):
-        return "#" + port_crafting.item(values[1:])
+        return "#" + vanilla(values[1:])
     choices = values if isinstance(values, list) else [values]
     if not 1 <= len(choices) <= 128:
         raise ValueError("invalid inventory item list")
-    names = [REGISTRY_RENAMES.get(port_crafting.item(key), key) for key in choices]
+    names = [REGISTRY_RENAMES.get(key, key) for key in map(vanilla, choices)]
     return names if isinstance(values, list) else names[0]
 
 
-def normalize(value, recipe):
+def normalize(value, recipes):
     if value.keys() & CONDITIONS:
         raise ValueError("loader conditions")
     if (value.keys() - {"parent", "criteria", "requirements", "rewards", "sends_telemetry_event"}
@@ -44,34 +57,42 @@ def normalize(value, recipe):
     if not isinstance(criteria, dict) or not 1 <= len(criteria) <= 128:
         raise ValueError("invalid advancement criteria")
     required = value.get("requirements", [[key] for key in criteria])
-    if (not isinstance(required, list) or len(required) != 1 or not isinstance(required[0], list)
-            or not all(isinstance(k, str) for k in required[0]) or len(required[0]) != len(criteria)
-            or set(required[0]) != criteria.keys()):
-        raise ValueError("review combined advancement requirements")
-    result, inputs = {}, []
+    if (not isinstance(required, list) or not 1 <= len(required) <= len(criteria)
+            or any(not isinstance(group, list) or not 1 <= len(group) <= len(criteria) for group in required)):
+        raise ValueError("invalid advancement requirements")
+    names = [key for group in required for key in group]
+    if (len(names) != len(criteria) or not all(isinstance(k, str) and k for k in names)
+            or set(names) != criteria.keys()):
+        raise ValueError("review missing or repeated advancement criteria")
+    result, inputs = {}, {}
     for key, rule in criteria.items():
         if not isinstance(rule, dict) or rule.keys() - {"trigger", "conditions"}:
             raise ValueError("invalid advancement criterion")
         conditions = rule.get("conditions", {})
         if not isinstance(conditions, dict):
             raise ValueError("invalid advancement predicate")
-        trigger = rule.get("trigger")
+        trigger = vanilla(rule.get("trigger"))
+        rule = dict(rule, trigger=trigger)
         if trigger == "minecraft:recipe_unlocked":
-            if conditions not in ({"recipe": recipe}, {"recipes": recipe}, {"recipes": [recipe]}):
+            keys = conditions.get("recipes", conditions.get("recipe"))
+            single = (conditions.keys() in ({"recipe"}, {"recipes"})
+                      and isinstance(keys, str) and keys in recipes)
+            if not single and conditions != {"recipes": recipes}:
                 raise ValueError("review alternate recipe trigger")
         elif trigger == "minecraft:inventory_changed":
             items = conditions.get("items")
-            if conditions.keys() != {"items"} or not isinstance(items, list) or len(items) != 1:
-                raise ValueError("review multi-stack or slot predicate")
-            choices = inventory(items[0])
-            inputs.append(choices)
-            rule = dict(rule, conditions={"items": [{"items": choices}]})
+            if conditions.keys() != {"items"} or not isinstance(items, list) or not 1 <= len(items) <= 36:
+                raise ValueError("review inventory size or slot predicate")
+            inputs[key] = [inventory(entry) for entry in items]
+            rule["conditions"] = {"items": [{"items": choices} for choices in inputs[key]]}
         else:
             raise ValueError(f"review advancement trigger {trigger!r}")
         result[key] = rule
-    if not inputs:
-        raise ValueError("no inventory trigger")
-    return dict(value, criteria=result), inputs
+    # A group is OR. Every group must be reachable before the player knows a recipe.
+    groups = [[inputs[key] for key in group if key in inputs] for group in required]
+    if not all(groups):
+        raise ValueError("no inventory trigger for required group")
+    return dict(value, criteria=result), groups
 
 
 def recipe_unlock(path, value):
@@ -84,22 +105,38 @@ def target(path, value):
     # dynamic advancements. An existing vanilla criterion could mask this.
     if path.startswith("minecraft/"):
         raise ValueError("host ignores minecraft advancement overrides")
-    return normalize(value, reward(value))[0]
+    return normalize(value, rewards(value))[0]
+
+
+def pickup_items(group, tags, validate):
+    if validate:
+        for predicates in group:
+            for choices in predicates:
+                for key in choices if isinstance(choices, list) else [choices]:
+                    validate(key)
+    reason = "missing inventory trigger"
+    for predicates in group:
+        try:
+            items = [port_crafting.ingredient(entry, tags) for entry in predicates]
+            if validate:
+                for key in items:
+                    validate(key)
+            return items
+        except ValueError as error:
+            reason = str(error)
+    raise ValueError(reason)
 
 
 def example(path, value, tags, validate=None):
     if len(path) > 256:
         raise ValueError("advancement ID exceeds scenario limit")
-    recipe = reward(value)
-    _, inputs = normalize(value, recipe)
-    witness = port_crafting.ingredient(inputs[0], tags)
-    if validate:
-        for entries in inputs:
-            for key in entries if isinstance(entries, list) else [entries]:
-                validate(key)
-        validate(witness)
+    recipes = rewards(value)
+    _, groups = normalize(value, recipes)
+    items = dict.fromkeys(key for group in groups for key in pickup_items(group, tags, validate))
+    if len(items) > 36:
+        raise ValueError("pickup exceeds player inventory")
     advancement = port_crafting.item(path[:-5].replace("/advancement/", ":", 1))
-    return dict(path=path, advancement=advancement, recipe=recipe, item=witness)
+    return dict(path=path, advancement=advancement, recipes=recipes, items=list(items))
 
 
 def collect(port, release, dependencies, resources, review, validate, conditions):
@@ -111,11 +148,10 @@ def collect(port, release, dependencies, resources, review, validate, conditions
         try:
             if path in release.issues:
                 raise ValueError(release.issues[path])
-            recipe = reward(value)
-            target = recipe.replace(":", "/recipe/", 1) + ".json"
-            if target not in resources:
+            paths = reward_paths(value)
+            if any(p not in resources for p in paths):
                 raise ValueError("recipe outside verified selection")
-            if target in conditions:
+            if any(p in conditions for p in paths):
                 raise ValueError("conditional recipe reward")
             if len(cases) >= 4096:
                 raise ValueError("advancement scenario limit")
@@ -138,16 +174,26 @@ def steps(cases):
     # Use a fresh player's empty inventory, before any workstation or food tests.
     groups = defaultdict(list)
     for case in cases:
-        groups[case["item"]].append(case)
+        groups[tuple(case["items"])].append(case)
     lines = ["cmd gamemode survival crafter", "cmd fill 3 151 1 5 151 3 minecraft:stone",
              "cmd clear crafter", *assertions(cases, "false")]
-    items = list(groups)
-    for index in range(0, len(items), 16):
-        batch = items[index:index + 16]
-        for item in batch:
+
+    def pickup(items, checks):
+        for item in items:
             lines.append('cmd summon minecraft:item 4.5 152 2.5 {Item:{id:"' + item +
                          '",count:1},PickupDelay:0s,Motion:[0.0d,0.0d,0.0d]}')
-        lines.extend(assertions([case for key in batch for case in groups[key]], "true"))
+        lines.extend(assertions(checks, "true"))
         lines.append("cmd clear crafter")
+
+    # Keep all predicates for the same inventory event in one inventory.
+    items = []
+    for keys, checks in groups.items():
+        if len(keys) > 1:
+            pickup(keys, checks)
+        else:
+            items.append(keys[0])
+    for index in range(0, len(items), 16):
+        batch = items[index:index + 16]
+        pickup(batch, [case for key in batch for case in groups[(key,)]])
     lines.append("cmd fill 3 151 1 5 151 3 minecraft:air")
     return "\n".join(lines) + "\n"
