@@ -91,9 +91,9 @@ expect injected process termination at host_after_transfer_commit
 
 # The previous debit is durable. Crash on the matching delivery before
 # the other ingredients can be moved.
-start-crash host_after_transfer_commit
-cmd forceload add -3 -1 0 0
-await-crash
+# Restored force-load tickets can trigger the delivery on the first tick.
+recover-crash host_after_transfer_commit
+await-crash 30
 expect injected process termination at host_after_transfer_commit
 
 # A clean cold start completes the exact shaped grid without replaying either
