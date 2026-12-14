@@ -1,0 +1,80 @@
+# Requires JEI 31.25, MezzConfig, Fabric API and the native companion.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../scenarios/polymorph-fixtures/conflicts/pack.mcmeta datapacks/conflicts/pack.mcmeta
+world-file ../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/01_diamond.json datapacks/conflicts/data/polymorph_test/recipe/01_diamond.json
+world-file fixtures/polymorph/echo_shard.json datapacks/conflicts/data/polymorph_test/recipe/02_echo_shard.json
+world-file fixtures/jei/storage.json datapacks/conflicts/data/polymorph_test/recipe/storage.json
+start
+cmd datapack enable "file/conflicts" last
+restart
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock 0 150 0 storagenetwork:request
+cmd setblock 1 150 0 storagenetwork:master
+cmd setblock 2 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 0 minecraft:barrel
+cmd item replace block 3 150 0 container.0 with minecraft:stone 2
+cmd item replace block 3 150 0 container.1 with minecraft:oak_planks 3
+cmd item replace block 3 150 0 container.2 with minecraft:iron_ingot 5
+cmd item replace block 3 150 0 container.3 with minecraft:gold_ingot[minecraft:custom_name="Reserved"]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:echo_shard
+cmd item replace entity TestClient hotbar.1 with minecraft:heart_of_the_sea
+cmd item replace entity TestClient hotbar.2 with minecraft:stone
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_ingot
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+# One stone is taken from the player first. Explicitly choose the non-default recipe.
+client-step 12 screen_key {"key":"key.keyboard.r","slot":81}
+client read_screen {"jei_recipe":"polymorph_test:02_echo_shard"}
+client-step 16 screen_click {"jei_transfer":"polymorph_test:02_echo_shard"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:echo_shard"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+cmd execute if data block 3 150 0 Items[{Slot:0b,id:"minecraft:stone",count:2}]
+expect Test passed
+# The previous cell clears back into storage. Preserve the hole and leave named gold alone.
+client-step 12 screen_key {"key":"key.keyboard.r","slot":82}
+client read_screen {"jei_recipe":"polymorph_test:storage"}
+client-step 16 screen_click {"jei_transfer":"polymorph_test:storage"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+cmd execute if data block 3 150 0 Items[{Slot:0b,id:"minecraft:stone",count:3}] if data block 3 150 0 Items[{Slot:1b,id:"minecraft:oak_planks",count:2}] if data block 3 150 0 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}] if data block 3 150 0 Items[{Slot:3b,id:"minecraft:gold_ingot"}]
+expect Test passed
+cmd item replace block 3 150 0 container.4 with minecraft:gold_ingot
+client-step 12 screen_key {"key":"key.keyboard.r","slot":82}
+client read_screen {"jei_recipe":"polymorph_test:storage"}
+client-step 16 screen_click {"jei_transfer":"polymorph_test:storage"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:heart_of_the_sea"}
+client-step 12 slot_click {"slot":41,"button":0}
+client-step 8 slot_click {"slot":54,"button":0}
+client close_screen
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:heart_of_the_sea",count:1}]
+expect Test passed
+client assert_no_render_errors
+stop

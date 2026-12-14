@@ -16,6 +16,7 @@ use moddedmc_api::{
         self, Access, Action, Control, GhostClick, GhostClickKind, Managed, ManagedCatalogue,
         ManagedChange, ManagedSlots, MenuKind, ResultActions, ReturnSlot, Validity,
     },
+    managed_recipe_transfer,
     mobs::{self, Mobs},
     player_transactions::{self, ArchiveEdit, ArchiveTransfers, SlotEdit, StackEdit},
     saved_data::{self, Key},
@@ -25,6 +26,8 @@ use std::sync::{
     LazyLock, Mutex, OnceLock,
     atomic::{AtomicBool, Ordering},
 };
+
+mod transfer;
 
 const SLOTS: usize = 54;
 const LIST: usize = 27;
@@ -62,6 +65,7 @@ struct Api {
     mobs: Mobs,
     returning: ReturnSlot,
     results: ResultActions,
+    transfers: managed_recipe_transfer::Transfers,
 }
 static API: OnceLock<Api> = OnceLock::new();
 
@@ -76,6 +80,7 @@ struct Grid {
     page: search::Page,
     visible: Vec<Request>,
     preview: Option<Stack>,
+    selected_recipe: Option<String>,
     shown: Cells,
     pending_craft: Option<bool>,
     created: u64,
@@ -100,7 +105,10 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require()?;
     saved_data::require_checked()?;
     inventory_menu::require_managed_catalogue()?;
-    moddedmc_api::crafting::require()?.require_match_placement()?;
+    managed_recipe_transfer::require()?;
+    let crafting = moddedmc_api::crafting::require()?;
+    crafting.require_match_placement()?;
+    crafting.require_selected_placement()?;
     Ok(())
 }
 
@@ -129,6 +137,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         mobs: mobs::require().map_err(unavailable)?,
         returning: inventory_menu::require_return_slot().map_err(unavailable)?,
         results: inventory_menu::require_result_actions().map_err(unavailable)?,
+        transfers: managed_recipe_transfer::require().map_err(unavailable)?,
     })
     .map_err(|_| RegistrationError::DuplicateId)
 }
@@ -332,11 +341,23 @@ fn recipe(
     api: Runtime,
     world: World<'_>,
     matrix: &[Option<Stack>; 9],
+    selected: Option<&str>,
 ) -> Option<(Stack, [Option<Stack>; 9])> {
     if matrix.iter().all(Option::is_none) {
         return None;
     }
-    let placed = api.crafting.match_placement(world, 3, 3, &images(matrix))?;
+    let input = images(matrix);
+    let placed = if let Some(id) = selected {
+        let choices = api.crafting.enumerate_recipes(world, 3, 3, &input, 64)?;
+        let choice = choices
+            .matches
+            .iter()
+            .find(|recipe| recipe.id.as_deref() == Some(id))?;
+        api.crafting
+            .match_selected_placement(world, 3, 3, &input, choice)?
+    } else {
+        api.crafting.match_placement(world, 3, 3, &input)?
+    };
     let mut remainders = [const { None }; 9];
     if placed.cells.len() != remainders.len() {
         return None;
@@ -410,8 +431,13 @@ fn image(
     }
     grid.pending_craft = None;
     grid.shown = cells.clone();
-    grid.preview = parse_cells(cells)
-        .and_then(|matrix| recipe(api, world, &matrix))
+    let matrix = parse_cells(cells)?;
+    grid.preview = recipe(api, world, &matrix, grid.selected_recipe.as_deref())
+        .or_else(|| {
+            // A manual edit can change the recipe while the same view stays open.
+            grid.selected_recipe.take()?;
+            recipe(api, world, &matrix, None)
+        })
         .map(|(product, _)| product);
     slots[RESULT_SLOT] = grid.preview.as_ref().map(|item| item.raw.clone());
     Some(slots)
@@ -481,6 +507,7 @@ pub fn open(
         page: search::Page::default(),
         visible: Vec::new(),
         preview: None,
+        selected_recipe: None,
         shown: Cells::default(),
         pending_craft: None,
         created: moddedmc_api::tick_count(),
@@ -534,6 +561,9 @@ pub fn open(
             );
         if ready {
             search::attach(player, grid_api.kind, id, "");
+            grid_api
+                .transfers
+                .attach(player, grid_api.kind, id, transfer::submit);
         }
         return ready;
     }
@@ -923,13 +953,13 @@ fn toggle_full_stack(grid_api: Api, ctx: &Action<'_>, grid: &Grid) -> bool {
 /// Commit one archive replacement with optional player slot and cursor edits.
 fn commit_archive(
     grid_api: Api,
-    ctx: &Action<'_>,
+    player: &Player<'_>,
     expected: Option<&[u8]>,
     replacement: &[u8],
     slots: &[SlotEdit<'_>],
     cursor: Option<StackEdit<'_>>,
 ) -> bool {
-    ctx.player
+    player
         .with_entity_context(|world, entity| {
             grid_api.archive.compare(
                 world,
@@ -986,10 +1016,9 @@ pub fn catalogue_click(ctx: GhostClick<'_>) {
 
 fn player_inventory(
     grid_api: Api,
-    ctx: &Action<'_>,
+    player: &Player<'_>,
 ) -> Option<(player_transactions::InventorySnapshot, Vec<Option<Stack>>)> {
-    let snapshot = ctx
-        .player
+    let snapshot = player
         .with_entity_context(|_, entity| grid_api.archive.snapshot(entity))
         .flatten()?;
     let slots: Vec<Option<Stack>> = snapshot
@@ -1186,6 +1215,64 @@ impl CraftState {
         self.archive.encode()
     }
 
+    /// Commit the network debit with the matching grid credit. Refills and viewer
+    /// transfers must both respect remote links and the Cradle's disk journal.
+    fn take_network(
+        &mut self,
+        api: Runtime,
+        grid_api: Api,
+        world: World<'_>,
+        index: usize,
+        entry: &mut inventory::Entry<'_>,
+    ) -> bool {
+        if self.matrix[index].is_some() || entry.available == 0 {
+            return false;
+        }
+        let Some(one) = entry.item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
+            return false;
+        };
+        self.matrix[index] = Some(one);
+        let Some(replacement) = self.encode() else {
+            self.matrix[index] = None;
+            return false;
+        };
+        let edit = block_output::ArchiveEdit {
+            key: grid_api.key,
+            expected: self.bytes.as_deref(),
+            replacement: &replacement,
+        };
+        let committed = crate::topology::with_storage(world, entry.dimension, |world| {
+            if entry.endpoint.is_cradle() {
+                crate::cradle::plan(world, entry.endpoint.target, &entry.item, 1, false)
+                    .is_some_and(|cell| cell.with_archive(world, edit))
+            } else {
+                api.containers
+                    .at(world, entry.endpoint.target, entry.endpoint.face)
+                    .is_some_and(|container| {
+                        api.linked
+                            .archive
+                            .extract(&container, entry.slot, &entry.item.raw, 1, edit)
+                    })
+            }
+        })
+        .unwrap_or(false);
+        if !committed {
+            self.matrix[index] = None;
+            return false;
+        }
+        self.bytes = Some(replacement);
+        entry.available -= 1;
+        if !entry.endpoint.is_cradle() {
+            entry.item.count -= 1;
+            if let Some(raw) = entry.item.with_count(entry.item.count) {
+                entry.item.raw = raw;
+            } else {
+                entry.available = 0;
+            }
+        }
+        true
+    }
+
     /// SlotCraftingNetwork.onTake requests one item by id for each newly empty cell.
     fn refill(
         &mut self,
@@ -1205,56 +1292,10 @@ impl CraftState {
                 .iter_mut()
                 .filter(|e| e.available != 0 && e.item.id == previous.id)
             {
-                let Some(one) = entry.item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
-                    continue;
-                };
-                self.matrix[index] = Some(one);
-                let Some(replacement) = self.encode() else {
-                    self.matrix[index] = None;
-                    return changed;
-                };
-                let edit = block_output::ArchiveEdit {
-                    key: grid_api.key,
-                    expected: self.bytes.as_deref(),
-                    replacement: &replacement,
-                };
-                let committed = crate::topology::with_storage(world, entry.dimension, |world| {
-                    if entry.endpoint.is_cradle() {
-                        crate::cradle::plan(world, entry.endpoint.target, &entry.item, 1, false)
-                            .is_some_and(|cell| cell.with_archive(world, edit))
-                    } else {
-                        api.containers
-                            .at(world, entry.endpoint.target, entry.endpoint.face)
-                            .is_some_and(|container| {
-                                api.linked.archive.extract(
-                                    &container,
-                                    entry.slot,
-                                    &entry.item.raw,
-                                    1,
-                                    edit,
-                                )
-                            })
-                    }
-                })
-                .unwrap_or(false);
-                if committed {
-                    self.bytes = Some(replacement);
-                    entry.available -= 1;
-                    if entry.endpoint.is_cradle() {
-                        changed = true;
-                        break;
-                    }
-                    entry.item.count -= 1;
-                    if entry.item.count > 0 {
-                        let Some(raw) = entry.item.with_count(entry.item.count) else {
-                            return true;
-                        };
-                        entry.item.raw = raw;
-                    }
+                if self.take_network(api, grid_api, world, index, entry) {
                     changed = true;
                     break;
                 }
-                self.matrix[index] = None;
             }
         }
         changed
@@ -1285,7 +1326,7 @@ fn craft(api: Runtime, grid_api: Api, ctx: &Action<'_>, grid: &Grid, shift: bool
         return false;
     };
     let full = full_stack(world, grid, &archive);
-    let Some((mut snapshot, mut slots)) = player_inventory(grid_api, ctx) else {
+    let Some((mut snapshot, mut slots)) = player_inventory(grid_api, &ctx.player) else {
         return false;
     };
     let selected = usize::from(snapshot.selected);
@@ -1301,7 +1342,9 @@ fn craft(api: Runtime, grid_api: Api, ctx: &Action<'_>, grid: &Grid, shift: bool
     let mut crafted = 0;
     let mut refilled = false;
     while crafted + first.count <= limit {
-        let Some((product, remainders)) = recipe(api, world, &state.matrix) else {
+        let Some((product, remainders)) =
+            recipe(api, world, &state.matrix, grid.selected_recipe.as_deref())
+        else {
             break;
         };
         if !product.same_item(first) || product.count != first.count {
@@ -1348,7 +1391,7 @@ fn craft(api: Runtime, grid_api: Api, ctx: &Action<'_>, grid: &Grid, shift: bool
         });
         if !commit_archive(
             grid_api,
-            ctx,
+            &ctx.player,
             state.bytes.as_deref(),
             &replacement,
             &edits,
