@@ -1,7 +1,31 @@
 """Create legacy spawn egg definitions from locally provided Minecraft layers."""
 
+import hashlib
 import json
+import re
+from pathlib import Path
 from zipfile import ZipFile
+
+
+def release_colors(port, namespace, release):
+    """Use the generated palette without requiring Java at pack time."""
+    path = Path(__file__).resolve().parents[1] / "mods" / port / "release-egg-colors.json"
+    palette = json.loads(path.read_text(encoding="utf-8"))
+    with release.open("rb") as jar:
+        if hashlib.file_digest(jar, "sha256").hexdigest() != palette["sha256"]:
+            raise ValueError(f"{port}: jar does not match the generated spawn egg colors")
+    result = {}
+    for key, colors in palette["colors"].items():
+        owner, _, item = key.partition(":")
+        if (not re.fullmatch(r"[a-z0-9_./-]+", item) or any(s in ("", ".", "..") for s in item.split("/"))
+                or not isinstance(colors, list) or len(colors) != 2
+                or any(type(n) is not int or not 0 <= n <= 0xffffff for n in colors)):
+            raise ValueError(f"{key}: invalid egg or layer colors")
+        if owner == namespace:
+            result[item] = colors
+    if not result:
+        raise ValueError(f"{port}: no colors for {namespace}")
+    return result
 
 
 def egg_assets(namespace, eggs, client, version):

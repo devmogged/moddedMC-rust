@@ -4,6 +4,7 @@ import math
 import struct
 from collections import defaultdict
 
+import port_eggs
 from port_classfile import initializers
 from port_items import FORGE, NEO, MAX_REGISTRATION_BYTES, method_groups
 from port_jar import Release
@@ -17,7 +18,8 @@ CATEGORY = ENTITY + "MobCategory"
 ATTR = ENTITY + "ai/attributes/"
 SUPPLIER = ATTR + "AttributeSupplier"
 ATTR_BUILDER = SUPPLIER + "$Builder"
-MARKERS = [s.encode() for s in (BUILDER, ATTR_BUILDER, "/event/entity/EntityAttributeCreationEvent", "ENTITY_TYPE")]
+MARKERS = [s.encode() for s in (BUILDER, ATTR_BUILDER, "/event/entity/EntityAttributeCreationEvent",
+                                "ENTITY_TYPE", "SpawnEggItem")]
 STRING = "Ljava/lang/String;"
 JAVA_SUPPLIER = "java/util/function/Supplier"
 LOCATION = "net/minecraft/resources/ResourceLocation"
@@ -221,15 +223,15 @@ def geometry(methods, supplier):
     return result
 
 
-def analyze(methods):
+def catalog(methods):
     events = attribute_events(methods)
     entities, review = {}, {}
-    declared, fields = set(), set()
+    declared, fields = set(), {}
     for key, field, supplier in declarations(methods):
         if key in declared or field in fields:
             raise ValueError(f"repeated entity ID or holder for {key}")
         declared.add(key)
-        fields.add(field)
+        fields[field] = key
         if len(events[field]) != 1:
             review[key] = "no unique attribute event, possibly a nonliving entity"
             continue
@@ -242,12 +244,16 @@ def analyze(methods):
             entities[key] = row
         except ValueError as error:
             review[key] = str(error)
-    return entities, review
+    return dict(supported=entities, review=review, eggs=port_eggs.analyze(methods, fields))
 
 
-def extract(path):
+def scan(path):
     visitor = EntityMethods()
     release = Release(path, visitor)
     methods, = method_groups([visitor], "--entities")
-    entities, review = analyze(methods)
-    return release, entities, review
+    return release, catalog(methods)
+
+
+def extract(path):
+    release, result = scan(path)
+    return release, result["supported"], result["review"]

@@ -399,6 +399,8 @@ def main(argv=None):
                     help="survey or generate reviewed mob sound events (JDK 25+)")
     ai.add_argument("--entities", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="survey or generate native mob registrations from entity factories (JDK 25+)")
+    ai.add_argument("--eggs", type=Path, nargs="?", const=True, metavar="POLICY",
+                    help="extract egg colors and optionally generate eggs for existing native mobs (JDK 25+)")
     parser.add_argument("--against-goals", type=Path, metavar="OLD_POLICY",
                         help="check the previous goal module against its original rules when changing selections")
     parser.add_argument("--blocks", action="store_true", help="generate blocks with matching items and drops")
@@ -426,15 +428,19 @@ def main(argv=None):
         parser.error("--check is read-only")
     if args.eat and (not args.scenario or args.blocks):
         parser.error("--eat requires an item scenario")
-    if (args.spawns or args.goals or args.mob_sounds or args.entities) and (args.blocks or args.select or args.partial):
+    if (args.spawns or args.goals or args.mob_sounds or args.entities or args.eggs) and (
+            args.blocks or args.select or args.partial):
         parser.error("mob policies select their own species")
-    if (args.spawns or args.goals or args.mob_sounds) and args.init:
+    if (args.spawns or args.goals or args.mob_sounds or args.eggs) and args.init:
         parser.error("behavior policies need an existing port for writes")
     if args.against_goals and (not args.against or not args.goals or args.goals is True):
         parser.error("--against-goals requires --goals POLICY, --against and --write")
     if args.spawns and args.scenario:
         parser.error("spawn policies do not generate scenarios")
     try:
+        if args.eggs:
+            import port_egg_bindings
+            return port_egg_bindings.run(args)
         if args.entities:
             import port_entity_bindings
             return port_entity_bindings.run(args)

@@ -3,6 +3,7 @@ param(
     [string] $ReleaseJar,
     [string] $ReleaseSource,
     [string] $OutDir,
+    [string] $LegacyClient,
     [switch] $Release
 )
 
@@ -18,7 +19,9 @@ if (!$ReleaseJar -or !$ReleaseSource) {
 $root = Split-Path $PSScriptRoot -Parent
 $assetPack = Join-Path $root "target\alexs-mobs-release-$([Guid]::NewGuid()).zip"
 try {
-    python -B (Join-Path $PSScriptRoot 'stage-alexs-mobs-assets.py') --all-assets --jar $ReleaseJar --source $ReleaseSource --out $assetPack
+    $extra = @()
+    if ($LegacyClient) { $extra = @('--legacy-client', $LegacyClient) }
+    python -B (Join-Path $PSScriptRoot 'stage-alexs-mobs-assets.py') --all-assets --jar $ReleaseJar --source $ReleaseSource --out $assetPack @extra
     if ($LASTEXITCODE) { throw "Alex's Mobs release asset staging failed ($LASTEXITCODE)" }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem

@@ -381,6 +381,41 @@ For an existing port omit `--init`, declare `mod release_entities;`, call `relea
 
 Run the generated scenario against the built package. Separate dispensers place each species in its own pen. Checks cover the logical ID, carrier, release attribute bases and declared fire immunity. Add a specific test for dynamic spawn changes or a species without an egg. Geometry, AI, natural spawning, custom actions and client visuals still need their own checks.
 
+## Generate spawn eggs for existing mobs
+
+The importer follows literal Forge and NeoForge egg constructors to their entity holders.
+It keeps the item ID even when the creature has a different name. Run a survey before
+giving it the list of native mobs and their client carriers.
+
+```sh
+python scripts/port_native.py cache/new.jar --eggs --json
+python scripts/port_native.py cache/new.jar --eggs mods/demo/egg-rules.json --port mods/demo --write --scenario cache/eggs.txt
+python scripts/port_native.py cache/new.jar --eggs mods/demo/egg-rules.json --port mods/demo --check
+```
+
+Map each existing logical mob ID to a vanilla spawn egg, for example
+`{"demo:songbird":"minecraft:parrot_spawn_egg"}`. See [Legendary Monsters](../mods/legendary-monsters/egg-rules.json).
+Declare `mod release_eggs;`, call `release_eggs::require()?` at startup,
+`release_eggs::register_items(registry)?` with other items, then
+`release_eggs::bind(registry)?` after registering the creatures. Non-common
+rarities require the port's `fastnbt` dependency. Bind each egg once. A port that
+already registers eggs through `--entities` only needs the palette.
+
+`--eggs --port mods/demo --write` without a policy generates just
+`release-egg-colors.json`. This includes all recognized eggs, including those
+waiting for a native mob. Both modes support `--against cache/old.jar` and
+`--check`. Review renamed, removed and retargeted eggs separately. Custom
+constructors, dynamic colors and conditional bindings require source review.
+Test dispenser identity and fire immunity with the generated scenario. Exercise
+player use, spawners, restart and any mod-specific placement policy separately.
+The bot accepts an optional rarity after a slot or cursor expectation, for example
+`bot expect slot 36 minecraft:silverfish_spawn_egg 1 rarity epic`.
+
+The local asset scripts verify the palette against the release hash. For Alex's
+Mobs supply the original 1.20.1 client to `pack-alexs-mobs.ps1 -LegacyClient`
+or `stage-alexs-mobs-assets.py --legacy-client` to include the two tinted layers.
+Keep game assets and packages containing them local.
+
 ## Generate native mob goals
 
 ```sh

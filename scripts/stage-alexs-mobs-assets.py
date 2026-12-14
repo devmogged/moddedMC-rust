@@ -14,6 +14,8 @@ import sys
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
 
+from legacy_spawn_eggs import egg_assets, release_colors
+
 
 NAMESPACE = "alexsmobs"
 PREFIX = f"assets/{NAMESPACE}/"
@@ -240,11 +242,13 @@ def stage_release_assets(source: ZipFile, output: ZipFile) -> None:
 
 
 def stage(jar: Path, destination: Path, source_root: Path | None = None,
-          *, all_assets: bool = False) -> None:
+          *, all_assets: bool = False, legacy_client: Path | None = None) -> None:
     if jar.name != RELEASE:
         raise ValueError(f"Expected the original {RELEASE}")
     if jar.resolve() == destination.resolve():
         raise ValueError("Output must not replace the source JAR")
+    if legacy_client and legacy_client.resolve() == destination.resolve():
+        raise ValueError("Output must not replace the client JAR")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(jar) as source:
         names = source.namelist()
@@ -287,6 +291,16 @@ def stage(jar: Path, destination: Path, source_root: Path | None = None,
                     for asset in BANNER_TEXTURES:
                         path = PREFIX + asset
                         output.writestr(path, read_asset(source, path), compress_type=ZIP_STORED)
+                if legacy_client:
+                    colors = release_colors("alexs-mobs", NAMESPACE, jar)
+                    models = {Path(path).stem for path in names
+                              if path.startswith(PREFIX + "models/item/spawn_egg_") and path.endswith(".json")}
+                    if models != colors.keys():
+                        raise ValueError(f"Spawn egg catalog mismatch: {models ^ colors.keys()}")
+                    for name, data in sorted(egg_assets(NAMESPACE, colors, legacy_client, "1.20.1").items()):
+                        if name in output.namelist():
+                            raise ValueError(f"Duplicate staged asset: {name}")
+                        output.writestr(name, data)
                 if source_root is not None:
                     for kind, (class_name, textures) in DESERT_MODELS.items():
                         model = source_root / SOURCE_MODELS / f"Model{class_name}.java"
@@ -325,6 +339,7 @@ if __name__ == "__main__":
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--source", type=Path, help="matching 1.22.9 source checkout for model data")
+    parser.add_argument("--legacy-client", type=Path, help="local Minecraft 1.20.1 client JAR for spawn egg layers")
     parser.add_argument("--all-assets", action="store_true", help="stage all release resources and ordinary item definitions")
     args = parser.parse_args()
-    stage(args.jar, args.out, args.source, all_assets=args.all_assets)
+    stage(args.jar, args.out, args.source, all_assets=args.all_assets, legacy_client=args.legacy_client)

@@ -1,217 +1,13 @@
-//! Spawn egg registrations from Legendary Monsters 2.2.4.
-//! Registered native species keep their original 2.2.4 item IDs.
-//! The Spike Bug egg has epic rarity. The other eggs are ordinary stack-64
-//! SpawnEggItem registrations in the pinned NeoForge JAR.
-//! The local asset pack supplies the two original egg layers and the release tint pairs.
-
-use std::collections::HashMap;
-
-use fastnbt::Value;
+//! Legendary Monsters 2.2.4 spawn eggs and companion summoners.
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    Pos, RegistrationError, Registry, content,
     interaction::{Interaction, UseOnBlock, UseResult},
-    items::{Item, ItemDefaults, Items},
+    items::{Item, Items},
 };
 
-use crate::{ENTITIES, MOBS, encounters, wilds};
+use crate::{ENTITIES, MOBS, encounters, release_eggs, wilds};
 
-struct Egg {
-    id: &'static str,
-    label: &'static str,
-    carrier: &'static str,
-    kind: &'static str,
-    height: i32,
-    epic: bool,
-}
-
-const EGGS: [Egg; 23] = [
-    Egg {
-        id: "chorusling_spawn_egg",
-        label: "Chorusling Spawn Egg",
-        carrier: "minecraft:wither_skeleton_spawn_egg",
-        kind: wilds::CHORUSLING,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "endersent_spawn_egg",
-        label: "Chorusent Spawn Egg",
-        carrier: "minecraft:enderman_spawn_egg",
-        kind: crate::endersent::ID,
-        height: 6,
-        epic: false,
-    },
-    Egg {
-        id: "lava_eater_spawn_egg",
-        label: "Lava Eater Spawn Egg",
-        carrier: "minecraft:iron_golem_spawn_egg",
-        kind: crate::lava_eater::ID,
-        height: 2,
-        epic: false,
-    },
-    Egg {
-        id: "frostbitten_golem_spawn_egg",
-        label: "Frostbitten Golem Spawn Egg",
-        carrier: "minecraft:iron_golem_spawn_egg",
-        kind: crate::frostbitten_golem::ID,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "shulker_mimic_spawn_egg",
-        label: "Shulker Mimic Spawn Egg",
-        carrier: "minecraft:iron_golem_spawn_egg",
-        kind: crate::shulker_mimic::ID,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "ancient_guardian_spawn_egg",
-        label: "Ancient Guardian Spawn Egg",
-        carrier: "minecraft:iron_golem_spawn_egg",
-        kind: crate::ancient_guardian::ID,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "skeletosaurus_spawn_egg",
-        label: "Skeletosaurus Spawn Egg",
-        carrier: "minecraft:ravager_spawn_egg",
-        kind: crate::skeletosaurus::ID,
-        height: 4,
-        epic: false,
-    },
-    Egg {
-        id: "hovering_hurricane_spawn_egg",
-        label: "Hovering Hurricane Spawn Egg",
-        carrier: "minecraft:breeze_spawn_egg",
-        kind: crate::hovering_hurricane::ID,
-        height: 2,
-        epic: false,
-    },
-    Egg {
-        id: "stratling_spawn_egg",
-        label: "Stratling Spawn Egg",
-        carrier: "minecraft:breeze_spawn_egg",
-        kind: crate::stratling::ID,
-        height: 2,
-        epic: false,
-    },
-    Egg {
-        id: "ambusher_spawn_egg",
-        label: "Ambusher Spawn Egg",
-        carrier: "minecraft:spider_spawn_egg",
-        kind: encounters::AMBUSHER,
-        height: 2,
-        epic: false,
-    },
-    Egg {
-        id: "spike_bug_spawn_egg",
-        label: "Spike Bug Spawn Egg",
-        carrier: "minecraft:silverfish_spawn_egg",
-        kind: encounters::SPIKY_BUG,
-        height: 1,
-        epic: true,
-    },
-    Egg {
-        id: "bomber_spawn_egg",
-        label: "Bomber Spawn Egg",
-        carrier: "minecraft:creeper_spawn_egg",
-        kind: wilds::BOMBER,
-        height: 1,
-        epic: false,
-    },
-    Egg {
-        id: "wandering_eye_spawn_egg",
-        label: "Wandering Eye Spawn Egg",
-        carrier: "minecraft:blaze_spawn_egg",
-        kind: crate::wandering_eye::ID,
-        height: 2,
-        epic: false,
-    },
-    Egg {
-        id: "warped_fungussus_spawn_egg",
-        label: "Warped Fungussus Spawn Egg",
-        carrier: "minecraft:wither_skeleton_spawn_egg",
-        kind: crate::warped_fungussus::ID,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "fractured_spawn_egg",
-        label: "Fractured Spawn Egg",
-        carrier: "minecraft:wither_skeleton_spawn_egg",
-        kind: crate::fractured::ID,
-        height: 2,
-        epic: false,
-    },
-    Egg {
-        id: "flameborn_warrior_spawn_egg",
-        label: "Flameborn Warrior Spawn Egg",
-        carrier: "minecraft:wither_skeleton_spawn_egg",
-        kind: crate::flameborn_warrior::ID,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "fractured_apostle_spawn_egg",
-        label: "Fractured Apostle Spawn Egg",
-        carrier: "minecraft:wither_skeleton_spawn_egg",
-        kind: crate::fractured_apostle::ID,
-        height: 2,
-        epic: false,
-    },
-    Egg {
-        id: "dune_sentinel_spawn_egg",
-        label: "Dune Sentinel Spawn Egg",
-        carrier: "minecraft:iron_golem_spawn_egg",
-        kind: crate::dune_sentinel::ID,
-        height: 4,
-        epic: false,
-    },
-    Egg {
-        id: "haunted_guard_spawn_egg",
-        label: "Haunted Guard Spawn Egg",
-        carrier: "minecraft:wither_skeleton_spawn_egg",
-        kind: crate::haunted_guard::ID,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "haunted_knight_spawn_egg",
-        label: "Haunted Knight Spawn Egg",
-        carrier: "minecraft:wither_skeleton_spawn_egg",
-        kind: crate::haunted_knight::ID,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "flameborn_guard_spawn_egg",
-        label: "Flameborn Guard Spawn Egg",
-        carrier: "minecraft:wither_skeleton_spawn_egg",
-        kind: crate::flameborn_guard::ID,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "skeloraptor_spawn_egg",
-        label: "Skeloraptor Spawn Egg",
-        carrier: "minecraft:wolf_spawn_egg",
-        kind: crate::companions::SKELORAPTOR,
-        height: 3,
-        epic: false,
-    },
-    Egg {
-        id: "mossy_golem_spawn_egg",
-        label: "Mossy Golem Spawn Egg",
-        carrier: "minecraft:paper",
-        kind: crate::companions::MOSSY_GOLEM,
-        height: 2,
-        epic: false,
-    },
-];
-
-// Released eggs whose mob registrations are still pending.
+// Leave these unbound until their encounter behavior is available.
 const PENDING: [(&str, &str); 9] = [
     (
         "annihilation_pursuer_spawn_egg",
@@ -238,28 +34,6 @@ const PENDING: [(&str, &str); 9] = [
         "Withered Abomination Spawn Egg",
     ),
 ];
-
-fn egg(item: &str) -> Option<&'static Egg> {
-    let name = item.strip_prefix("legendary_monsters:")?;
-    EGGS.iter().find(|egg| egg.id == name)
-}
-
-fn epic_egg_defaults() -> Result<Vec<u8>, RegistrationError> {
-    fastnbt::to_bytes(&HashMap::from([
-        (
-            "id".to_owned(),
-            Value::String("minecraft:silverfish_spawn_egg".to_owned()),
-        ),
-        (
-            "components".to_owned(),
-            Value::Compound(HashMap::from([(
-                "minecraft:rarity".to_owned(),
-                Value::String("epic".to_owned()),
-            )])),
-        ),
-    ]))
-    .map_err(|_| RegistrationError::InvalidDefinition)
-}
 
 fn next_position(clicked: Pos, face: u8) -> Option<Pos> {
     let &[dx, dy, dz] = [
@@ -289,11 +63,64 @@ fn open_column(world: moddedmc_api::content::World<'_>, pos: Pos, height: i32) -
     })
 }
 
-fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
-    let summoned = crate::companions::summoner(context.item);
-    let Some((kind, height)) =
-        summoned.or_else(|| egg(context.item).map(|egg| (egg.kind, egg.height)))
+fn guard_egg(context: &mut UseOnBlock<'_>) -> UseResult {
+    let Some(egg) = release_eggs::EGGS
+        .iter()
+        .find(|egg| egg.item.id == context.item)
     else {
+        return UseResult::Pass;
+    };
+    // Configuring the spawner itself does not need room to spawn a mob.
+    let mut state = [content::UNLOADED_STATE];
+    if context.world.read(&[context.position], &mut state)
+        && content::require()
+            .ok()
+            .and_then(|content| content.describe_state(state[0]))
+            .is_some_and(|state| {
+                matches!(
+                    state.split('[').next(),
+                    Some("minecraft:spawner" | "minecraft:trial_spawner")
+                )
+            })
+    {
+        return UseResult::Pass;
+    }
+    let height = match egg.kind {
+        encounters::SPIKY_BUG | wilds::BOMBER => 1,
+        crate::lava_eater::ID
+        | crate::hovering_hurricane::ID
+        | crate::stratling::ID
+        | encounters::AMBUSHER
+        | crate::wandering_eye::ID
+        | crate::fractured::ID
+        | crate::fractured_apostle::ID
+        | crate::companions::MOSSY_GOLEM => 2,
+        wilds::CHORUSLING
+        | crate::frostbitten_golem::ID
+        | crate::shulker_mimic::ID
+        | crate::ancient_guardian::ID
+        | crate::warped_fungussus::ID
+        | crate::flameborn_warrior::ID
+        | crate::haunted_guard::ID
+        | crate::haunted_knight::ID
+        | crate::flameborn_guard::ID
+        | crate::companions::SKELORAPTOR => 3,
+        crate::skeletosaurus::ID | crate::dune_sentinel::ID => 4,
+        crate::endersent::ID => 6,
+        _ => return UseResult::Fail,
+    };
+    if open_column(context.world, context.position, height)
+        || next_position(context.position, context.face)
+            .is_some_and(|next| open_column(context.world, next, height))
+    {
+        UseResult::Pass
+    } else {
+        UseResult::Fail
+    }
+}
+
+fn use_summoner(context: &mut UseOnBlock<'_>) -> UseResult {
+    let Some((kind, height)) = crate::companions::summoner(context.item) else {
         return UseResult::Pass;
     };
     if context.stack.count() == 0 {
@@ -321,12 +148,8 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(id) = mobs.spawn(world, kind, at) else {
         return UseResult::Fail;
     };
-    // Vanilla spawn eggs mark the spawned mob as persistent. This also
-    // prevents it from vanishing before its saved native state is initialized.
     if let Some(entities) = ENTITIES.get() {
-        let owner = summoned
-            .and(context.player)
-            .and_then(|player| mobs.uuid(player));
+        let owner = context.player.and_then(|player| mobs.uuid(player));
         let initialized = entities.with_entity(world, id, |mob| {
             if owner.is_some_and(|owner| !crate::companions::bind_owner(mob, owner)) {
                 mob.discard();
@@ -339,51 +162,24 @@ fn use_egg(context: &mut UseOnBlock<'_>) -> UseResult {
             return UseResult::Fail;
         }
     }
-    if summoned.is_some() {
-        if let Some(effects) = crate::EFFECTS.get() {
-            effects.emit_game_event(
-                world,
-                "minecraft:entity_place",
-                at,
-                context.player.map(|player| player.id()),
-            );
-        }
-        context.stack.shrink(1);
-        return UseResult::Consume;
+    if let Some(effects) = crate::EFFECTS.get() {
+        effects.emit_game_event(
+            world,
+            "minecraft:entity_place",
+            at,
+            context.player.map(|player| player.id()),
+        );
     }
-    if !context.creative {
-        context.stack.shrink(1);
-    }
-    UseResult::Success
+    context.stack.shrink(1);
+    UseResult::Consume
 }
 
 pub fn register(
     items: Items,
-    defaults: ItemDefaults,
     interaction: Interaction,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    let epic = epic_egg_defaults()?;
-    for egg in EGGS {
-        // 26.3 removed item/template_spawn_egg. Use a valid stock model when
-        // no local 1.21.1 textures were staged, as for the other legacy eggs.
-        let model = egg
-            .carrier
-            .strip_prefix("minecraft:")
-            .filter(|name| name.ends_with("_spawn_egg"))
-            .unwrap_or("pig_spawn_egg");
-        let item = Item {
-            id: &format!("legendary_monsters:{}", egg.id),
-            display_name: egg.label,
-            carrier: egg.carrier,
-            model: &format!("minecraft:item/{model}"),
-        };
-        if egg.epic {
-            defaults.add_item(registry, &item, &epic)?;
-        } else {
-            items.add_item(registry, &item)?;
-        }
-    }
+    release_eggs::register_items(registry)?;
     for (id, display_name) in PENDING {
         items.add_item(
             registry,
@@ -395,5 +191,6 @@ pub fn register(
             },
         )?;
     }
-    interaction.on_use_on_block(registry, use_egg)
+    interaction.on_pre_use_on_block(registry, guard_egg)?;
+    interaction.on_use_on_block(registry, use_summoner)
 }

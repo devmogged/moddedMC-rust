@@ -29,6 +29,7 @@ mod haunted_knight;
 mod hovering_hurricane;
 mod lava_eater;
 mod mossy_golem;
+mod release_eggs;
 mod sand_cannon;
 mod shulker_mimic;
 mod skeletosaurus;
@@ -225,6 +226,7 @@ impl Mod for LegendaryMonsters {
         traps::require()?;
         let _ = PHYSICS.set(moddedmc_api::block_physics::require()?);
         let mobs = moddedmc_api::mobs::require()?;
+        release_eggs::require()?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::NaturalSpawns)?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::AgeAndBreeding)?;
@@ -246,6 +248,8 @@ impl Mod for LegendaryMonsters {
         let _ = COMMANDS.set(moddedmc_api::commands::require()?);
         let interaction = moddedmc_api::interaction::require()?;
         interaction.require_extension(moddedmc_api::interaction::InteractionExtension::BlockUse)?;
+        interaction
+            .require_extension(moddedmc_api::interaction::InteractionExtension::PreBlockUse)?;
         interaction.require_extension(moddedmc_api::interaction::InteractionExtension::MobUse)?;
         interaction
             .require_extension(moddedmc_api::interaction::InteractionExtension::PlayerPlaced)?;
@@ -338,7 +342,6 @@ impl Mod for LegendaryMonsters {
         discs::register(*defaults, registry)?;
         eggs::register(
             *items,
-            *defaults,
             *INTERACTION
                 .get()
                 .ok_or(RegistrationError::InvalidDefinition)?,
@@ -366,6 +369,7 @@ impl Mod for LegendaryMonsters {
         entity_catalog::register(registry)?;
         encounters::register(registry)?;
         companions::register(registry)?;
+        release_eggs::bind(registry)?;
         skeletosaurus_egg::register(registry)?;
         INTERACTION
             .get()
