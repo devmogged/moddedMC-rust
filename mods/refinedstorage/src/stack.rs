@@ -226,7 +226,12 @@ impl Direction {
 
 /// `ResourceRepositoryImpl.createSort`: the sorting type, then the name, the whole order
 /// reversed when descending. The stack bytes only break remaining ties deterministically.
-pub fn sort_requests(requests: &mut [Request], sort: Sort, direction: Direction) {
+pub fn sort_requests(
+    requests: &mut [Request],
+    sort: Sort,
+    direction: Direction,
+    text: moddedmc_api::text_localization::StackText,
+) {
     let key = |request: &Request| {
         (
             match sort {
@@ -235,7 +240,8 @@ pub fn sort_requests(requests: &mut [Request], sort: Sort, direction: Direction)
                 Sort::Id => request.registry_id.map_or(0, |id| u64::from(id) + 1),
                 Sort::LastModified => request.last_modified,
             },
-            request.sample.sort_name(),
+            text.resolve(&request.sample.raw, false)
+                .unwrap_or_else(|| request.sample.sort_name()),
             request.sample.raw.clone(),
         )
     };
