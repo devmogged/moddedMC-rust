@@ -1,5 +1,6 @@
-# Seed 12345, with convert_elytras_to_item_frames=false and convert_elytras_to_chests=true.
+# Seed 12345, with chest conversion in place of the private frame.
 mods target/mods/lootr.mmc
+config-file ../fixtures/lootr-lifecycle/end-ship-chest.txt lootr/lifecycle.txt
 start
 await 10 moddedmc: loaded lootr
 cmd difficulty peaceful

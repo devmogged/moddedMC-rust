@@ -1,5 +1,5 @@
-# Preseed config/lootr/lifecycle.txt with item_frames_self_support=true.
 mods target/mods/lootr.mmc
+config-file ../fixtures/lootr-lifecycle/frame-self-support.txt lootr/lifecycle.txt
 start
 await 10 moddedmc: loaded lootr
 botstart alice

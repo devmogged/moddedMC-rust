@@ -1,5 +1,5 @@
-# Released Lootr blast resistance resistant. Preseed lifecycle.txt with blast_resistance=resistant.
 mods target/mods/lootr.mmc
+config-file ../fixtures/lootr-lifecycle/blast-resistant.txt lootr/lifecycle.txt
 start
 await 10 moddedmc: loaded lootr
 botstart alice

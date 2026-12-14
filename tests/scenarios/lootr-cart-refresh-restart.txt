@@ -1,6 +1,6 @@
-# Preseed config/lootr/lifecycle.txt with refresh_all=true and refresh_value=160.
 # A cart resumes its deadline after restart and refreshes the next claim.
 mods target/mods/lootr.mmc
+config-file ../fixtures/lootr-lifecycle/cart-refresh-restart.txt lootr/lifecycle.txt
 start
 await 10 moddedmc: loaded lootr
 cmd difficulty peaceful

@@ -1,6 +1,6 @@
-# Preseed config/lootr/lifecycle.txt with team_loot=true.
 # Players already viewing the same team claim see each other's changes.
 mods target/mods/lootr.mmc
+config-file ../fixtures/lootr-lifecycle/team-viewers.txt lootr/lifecycle.txt
 start
 await 10 moddedmc: loaded lootr
 cmd difficulty peaceful

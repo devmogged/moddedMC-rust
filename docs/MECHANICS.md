@@ -178,8 +178,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Durable slot and cursor handling
 - [x] Administrative commands
 - [x] Comparator strength across all variants
-- [ ] Release checks
-- [ ] Real-client checks
+- [x] Release checks for 1.26.43.126 including [End ship chests](../tests/scenarios/lootr-end-ship-chest.txt), [frames](../tests/scenarios/lootr-end-ship-frame.txt), [team claims](../tests/scenarios/lootr-team-viewers.txt) and [Quark chests](../tests/scenarios/lootr-quark-chests.txt)
+- [x] [Real-client checks](../tests/client/lootr-multiplayer-claims.txt) for simultaneous claims, split stacks, cart titles and restart
 
 ## Musket Mod
 - [x] Projectiles and reloading

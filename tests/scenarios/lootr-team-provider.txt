@@ -1,6 +1,5 @@
-# Preseed config/lootr/lifecycle.txt with team_loot=true and
-# pinned_team_resolver=lootr_team_fixture:shared.
 mods target/mods/lootr.mmc target/mods/lootr-team-fixture.mmc
+config-file ../fixtures/lootr-lifecycle/team-provider.txt lootr/lifecycle.txt
 start
 await 15 lootr team fixture registered shared resolver
 cmd difficulty peaceful

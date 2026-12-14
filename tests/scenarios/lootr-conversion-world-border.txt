@@ -1,6 +1,6 @@
-# Preseed config/lootr/lifecycle.txt with check_world_border=false (no -Fresh).
 # Conversion beyond the border preserves the deferred table and seed.
 mods target/mods/lootr.mmc
+config-file ../fixtures/lootr-lifecycle/conversion-world-border.txt lootr/lifecycle.txt
 start
 await 10 moddedmc: loaded lootr
 botstart alice

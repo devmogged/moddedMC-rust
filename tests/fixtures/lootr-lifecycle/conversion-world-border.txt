@@ -1,0 +1,1 @@
+check_world_border=false

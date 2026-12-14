@@ -1,0 +1,5 @@
+dimension_whitelist=minecraft:overworld
+modid_dimension_whitelist=minecraft
+loot_table_blacklist=minecraft:chests/simple_dungeon,lootr:tests/full_chest
+loot_table_force_whitelist=lootr:tests/full_chest,minecraft:chests/abandoned_mineshaft
+loot_table_modid_blacklist=twilightforest

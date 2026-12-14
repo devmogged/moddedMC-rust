@@ -1,0 +1,2 @@
+convert_elytras_to_item_frames=false
+convert_elytras_to_chests=true
