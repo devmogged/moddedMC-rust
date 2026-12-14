@@ -101,7 +101,9 @@ expect injected process termination at host_after_transfer_commit
 start
 cmd forceload add -3 -1 0 0
 await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -3 150 0 if loaded 0 150 -1
-await-cmd 25 following block data: "minecraft:stick"$ && data get block 0 150 -1 Items[{Slot:7b}].id
+# A debit can retry next tick while later cells already have their items.
+# Wait for five occupied cells before inspecting every slot and the source.
+await-cmd 30 ^0, 150, -1 has the following block data: 1$ && data get block 0 150 -1 Items[4].count
 cmd data get block 0 150 -1 disabled_slots
 await 5 following block data: \[I; 3, 5, 6, 8\]$
 cmd data get block 0 150 0 storagenetwork_filter.process.escrow

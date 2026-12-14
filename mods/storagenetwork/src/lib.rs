@@ -71,18 +71,18 @@ const PROCESS_INPUT_FACE: u64 = 2015;
 const PROCESS_OUTPUT_FACE: u64 = 2016;
 const FILTER_REMOVE: u64 = 2100;
 const UPGRADE_REMOVE: u64 = 2200;
-const PROCESS_OUTPUT_REMOVE: u64 = 2300;
 const PROCESS_CRAFT_MODE: u64 = 2017;
 const PROCESS_CRAFT_SKIP: u64 = 2018;
 const PROCESS_CRAFT_RESET: u64 = 2019;
 /// Java `SET_COUNT` minus button and `IMPORT_FILTERS` button of the processing screen.
 const PROCESS_DEQUEUE: u64 = 2020;
 const PROCESS_IMPORT: u64 = 2021;
+const PROCESS_RESET: u64 = 2022;
 const PROCESS_CRAFT_CELL_REMOVE: u64 = 2400;
 /// Java `ScreenCableProcess.handleGridClick`: an empty ingredient or output ghost slot
 /// takes a one-count copy of the carried stack (`SAVE_FILTER_IN` / `SAVE_FILTER_OUT`).
 const PROCESS_INPUT_SET: u64 = 2500;
-const PROCESS_OUTPUT_SET: u64 = 2510;
+const PROCESS_OUTPUT_SET: u64 = PROCESS_INPUT_SET + PROCESS_GHOSTS as u64;
 const PROCESS_GHOSTS: usize = 9;
 const PROCESS_OUTPUT_SLOT: usize = 31;
 const DRAWER_EXTRACT_ONE: u64 = 3000;
@@ -719,7 +719,7 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
             slots[9] = stack::Stack::parse(&recipe.result)
                 .and_then(|result| result.with_count(result.count));
         }
-    } else {
+    } else if block != "storagenetwork:process_kabel" {
         for (i, pattern) in policy.patterns.iter().enumerate() {
             slots[i] = pattern.with_count(pattern.count.min(64));
             controls.push(Control {
@@ -742,10 +742,12 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
             tag: OP_CLEAR,
         });
     }
-    slots[25] = indicator("minecraft:comparator");
-    slots[26] = indicator("minecraft:lime_dye");
-    slots[27] = indicator("minecraft:red_dye");
-    slots[28] = indicator("minecraft:emerald");
+    if block != "storagenetwork:process_kabel" || policy.has_upgrade(filter::Upgrade::Operation) {
+        slots[25] = indicator("minecraft:comparator");
+        slots[26] = indicator("minecraft:lime_dye");
+        slots[27] = indicator("minecraft:red_dye");
+        slots[28] = indicator("minecraft:emerald");
+    }
     slots[29] = indicator("minecraft:gold_nugget");
     slots[30] = indicator("minecraft:iron_nugget");
     controls.extend([
@@ -776,24 +778,30 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
     ]);
     if block == "storagenetwork:process_kabel" {
         if !crafting_mode {
-            for (i, output) in policy.process.outputs.iter().enumerate() {
-                slots[PROCESS_OUTPUT_SLOT + i] = output.with_count(output.count);
-                controls.push(Control {
-                    slot: (PROCESS_OUTPUT_SLOT + i) as u8,
-                    tag: PROCESS_OUTPUT_REMOVE + i as u64,
-                });
-            }
-            for i in policy.patterns.len()..PROCESS_GHOSTS {
-                controls.push(Control {
-                    slot: i as u8,
-                    tag: PROCESS_INPUT_SET + i as u64,
-                });
-            }
-            for i in policy.process.outputs.len()..PROCESS_GHOSTS {
-                controls.push(Control {
-                    slot: (PROCESS_OUTPUT_SLOT + i) as u8,
-                    tag: PROCESS_OUTPUT_SET + i as u64,
-                });
+            for (start, tag, layout, samples) in [
+                (
+                    0,
+                    PROCESS_INPUT_SET,
+                    policy.process.input_slots,
+                    &policy.patterns,
+                ),
+                (
+                    PROCESS_OUTPUT_SLOT,
+                    PROCESS_OUTPUT_SET,
+                    policy.process.output_slots,
+                    &policy.process.outputs,
+                ),
+            ] {
+                for slot in 0..PROCESS_GHOSTS {
+                    if let Some(index) = layout.index(samples.len(), slot) {
+                        let sample = &samples[index];
+                        slots[start + slot] = sample.with_count(sample.count);
+                    }
+                    controls.push(Control {
+                        slot: (start + slot) as u8,
+                        tag: tag + slot as u64,
+                    });
+                }
             }
         }
         slots[40] = indicator(if policy.process.always_active {
@@ -804,8 +812,21 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
         slots[41] = craft::control("minecraft:clock", "Add cycle (Shift: 10)");
         slots[42] = craft::control("minecraft:barrier", "Clear inputs");
         slots[43] = craft::control("minecraft:lava_bucket", "Clear outputs");
-        slots[44] = craft::control("minecraft:hopper", "Change input face");
-        slots[46] = craft::control("minecraft:dropper", "Change output face");
+        let faces = ["Down", "Up", "North", "South", "West", "East"];
+        slots[44] = craft::control(
+            "minecraft:hopper",
+            &format!(
+                "Input face: {}",
+                faces[usize::from(policy.process.input_face)]
+            ),
+        );
+        slots[46] = craft::control(
+            "minecraft:dropper",
+            &format!(
+                "Output face: {}",
+                faces[usize::from(policy.process.output_face)]
+            ),
+        );
         slots[47] = indicator(if crafting_mode {
             "minecraft:lime_dye"
         } else {
@@ -842,9 +863,15 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
             },
         ]);
         if !crafting_mode {
+            slots[48] =
+                craft::control("minecraft:recovery_compass", "Restart cycle at first input");
             slots[50] = craft::control("minecraft:red_dye", "Remove cycle (Shift: 10)");
             slots[52] = craft::control("minecraft:writable_book", "Import filters from machine");
             controls.extend([
+                Control {
+                    slot: 48,
+                    tag: PROCESS_RESET,
+                },
                 Control {
                     slot: 50,
                     tag: PROCESS_DEQUEUE,
@@ -933,14 +960,18 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
             policy.process.crafting_cursor, policy.process.pending
         )
     } else if block == "storagenetwork:process_kabel" {
-        format!(
-            "Process {} #{} pending {}",
-            match policy.process.phase {
-                filter::ProcessPhase::Exporting => "export",
-                filter::ProcessPhase::Importing => "import",
-            },
-            policy.process.index,
-            policy.process.pending
+        let phase = match policy.process.phase {
+            filter::ProcessPhase::Exporting => "export",
+            filter::ProcessPhase::Importing => "import",
+        };
+        let count = if policy.process.always_active {
+            "INF".to_owned()
+        } else {
+            policy.process.pending.to_string()
+        };
+        inventory_menu::layout_title(
+            "storagenetwork:processing",
+            &format!("Process {phase} #{} pending {count}", policy.process.index),
         )
     } else {
         format!(
@@ -1436,31 +1467,18 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                     policy.process.crafting_grid[index] = Some(ghost.clone());
                     policy.process.crafting_cursor = (index + 1) as u8;
                     true
-                } else if ctx.sneaking {
-                    if policy.process.outputs.len() >= 9
-                        || policy
-                            .process
-                            .outputs
-                            .iter()
-                            .any(|existing| policy.matches(&item, existing))
+                } else {
+                    let nbt = policy.nbt;
+                    let (layout, samples) = policy.samples_mut(ctx.sneaking);
+                    if samples
+                        .iter()
+                        .any(|s| s.id == item.id && (!nbt || s.same_item(&item)))
                     {
                         return false;
                     }
-                    policy.process.outputs.push(item.clone());
-                    policy.process.phase = filter::ProcessPhase::Exporting;
-                    policy.process.index = 0;
-                    policy.process.progress = 0;
-                    true
-                } else if policy.patterns.len() < 9 {
-                    if !policy.add(&item) {
-                        return false;
-                    }
-                    policy.process.phase = filter::ProcessPhase::Exporting;
-                    policy.process.index = 0;
-                    policy.process.progress = 0;
-                    true
-                } else {
-                    false
+                    layout
+                        .first_empty(samples.len())
+                        .is_some_and(|slot| layout.insert(samples, slot, item.clone()))
                 }
             });
             ctx.action_bar(if updated {
@@ -1880,6 +1898,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             && matches!(
                 ctx.tag,
                 PROCESS_ALWAYS
+                    | PROCESS_RESET
                     | PROCESS_QUEUE
                     | PROCESS_CLEAR_INPUT
                     | PROCESS_CLEAR_OUTPUT
@@ -1896,6 +1915,19 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 match ctx.tag {
                     PROCESS_ALWAYS => {
                         policy.process.toggle_always_active();
+                    }
+                    PROCESS_RESET => {
+                        // Java resets only on a phase change. A stack in transit
+                        // still belongs to the original stage until delivered.
+                        if !policy.process.crafting_grid.is_empty()
+                            || policy.process.phase == filter::ProcessPhase::Exporting
+                            || policy.process.escrow.is_some()
+                        {
+                            return false;
+                        }
+                        policy.process.phase = filter::ProcessPhase::Exporting;
+                        policy.process.index = 0;
+                        policy.process.progress = 0;
                     }
                     PROCESS_QUEUE => {
                         let configured = if policy.process.crafting_grid.is_empty() {
@@ -1962,6 +1994,8 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                         }
                         policy.patterns = input.unwrap_or_default();
                         policy.process.outputs = output.unwrap_or_default();
+                        policy.process.input_slots = Default::default();
+                        policy.process.output_slots = Default::default();
                         policy.process.phase = filter::ProcessPhase::Exporting;
                         policy.process.index = 0;
                         policy.process.progress = 0;
@@ -1978,6 +2012,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                                 return false;
                             }
                             policy.patterns.clear();
+                            policy.process.input_slots = Default::default();
                             policy.process.phase = filter::ProcessPhase::Exporting;
                             policy.process.index = 0;
                             policy.process.progress = 0;
@@ -1996,6 +2031,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                             return false;
                         }
                         policy.process.outputs.clear();
+                        policy.process.output_slots = Default::default();
                         policy.process.phase = filter::ProcessPhase::Exporting;
                         policy.process.index = 0;
                         policy.process.progress = 0;
@@ -2080,53 +2116,35 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 true
             })
         } else if block == "storagenetwork:process_kabel"
-            && (PROCESS_OUTPUT_REMOVE..PROCESS_OUTPUT_REMOVE + 9).contains(&ctx.tag)
-        {
-            filter::update(ctx.world, session.site, block, |policy| {
-                if !process_can_reconfigure(api, ctx.world, session.site, &policy.process) {
-                    return false;
-                }
-                let index = usize::try_from(ctx.tag - PROCESS_OUTPUT_REMOVE).unwrap_or(usize::MAX);
-                if index >= policy.process.outputs.len() {
-                    return false;
-                }
-                if click.as_ref().is_some_and(|click| click.button == 1) {
-                    return adjust_ghost(&mut policy.process.outputs[index], ctx.quick_move);
-                }
-                policy.process.outputs.remove(index);
-                policy.process.phase = filter::ProcessPhase::Exporting;
-                policy.process.index = 0;
-                policy.process.progress = 0;
-                true
-            })
-        } else if block == "storagenetwork:process_kabel"
             && (PROCESS_INPUT_SET..PROCESS_OUTPUT_SET + PROCESS_GHOSTS as u64).contains(&ctx.tag)
         {
-            let ghost = click
-                .as_ref()
-                .and_then(|click| click.cursor)
-                .and_then(stack::Stack::parse)
-                .and_then(|item| item.with_count(1))
-                .and_then(|bytes| stack::Stack::parse(&bytes));
             let output = ctx.tag >= PROCESS_OUTPUT_SET;
-            ghost.is_some_and(|ghost| {
-                filter::update(ctx.world, session.site, block, |policy| {
-                    if !policy.process.crafting_grid.is_empty()
-                        || !process_can_reconfigure(api, ctx.world, session.site, &policy.process)
-                    {
-                        return false;
+            let first = if output {
+                PROCESS_OUTPUT_SET
+            } else {
+                PROCESS_INPUT_SET
+            };
+            let slot = (ctx.tag - first) as usize;
+            filter::update(ctx.world, session.site, block, |policy| {
+                if !policy.process.crafting_grid.is_empty()
+                    || !process_can_reconfigure(api, ctx.world, session.site, &policy.process)
+                {
+                    return false;
+                }
+                let (layout, samples) = policy.samples_mut(output);
+                if let Some(index) = layout.index(samples.len(), slot) {
+                    if click.as_ref().is_some_and(|click| click.button == 1) {
+                        return adjust_ghost(&mut samples[index], ctx.quick_move);
                     }
-                    let ghosts = if output {
-                        &mut policy.process.outputs
-                    } else {
-                        &mut policy.patterns
-                    };
-                    if ghosts.len() >= PROCESS_GHOSTS {
-                        return false;
-                    }
-                    ghosts.push(ghost.clone());
-                    true
-                })
+                    return layout.remove(samples, slot);
+                }
+                click
+                    .as_ref()
+                    .and_then(|click| click.cursor)
+                    .and_then(stack::Stack::parse)
+                    .and_then(|item| item.with_count(1))
+                    .and_then(|bytes| stack::Stack::parse(&bytes))
+                    .is_some_and(|ghost| layout.insert(samples, slot, ghost))
             })
         } else if ctx.tag == OP_CLEAR {
             filter::update(ctx.world, session.site, block, |policy| {
@@ -2173,6 +2191,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 }
                 policy.patterns.clear();
                 if block == "storagenetwork:process_kabel" {
+                    policy.process.input_slots = Default::default();
                     policy.process.phase = filter::ProcessPhase::Exporting;
                     policy.process.index = 0;
                     policy.process.progress = 0;
@@ -2220,28 +2239,13 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             refunded
         } else if let Some(index) = ctx.tag.checked_sub(FILTER_REMOVE) {
             filter::update(ctx.world, session.site, block, |policy| {
-                if block == "storagenetwork:process_kabel"
-                    && !process_can_reconfigure(api, ctx.world, session.site, &policy.process)
-                {
-                    return false;
-                }
                 let Ok(index) = usize::try_from(index) else {
                     return false;
                 };
-                if index >= policy.patterns.len() {
+                if block == "storagenetwork:process_kabel" || index >= policy.patterns.len() {
                     return false;
                 }
-                if block == "storagenetwork:process_kabel"
-                    && click.as_ref().is_some_and(|click| click.button == 1)
-                {
-                    return adjust_ghost(&mut policy.patterns[index], ctx.quick_move);
-                }
                 policy.patterns.remove(index);
-                if block == "storagenetwork:process_kabel" {
-                    policy.process.phase = filter::ProcessPhase::Exporting;
-                    policy.process.index = 0;
-                    policy.process.progress = 0;
-                }
                 true
             })
         } else {

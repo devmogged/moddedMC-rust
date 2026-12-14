@@ -112,8 +112,71 @@ impl EscrowSource {
     }
 }
 
+/// The stage cursor counts occupied samples in grid order. Older saves and
+/// machine imports have no gaps, so only sparse grids need a slot mask.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SampleSlots(u16);
+
+impl SampleSlots {
+    fn decode(value: Option<&Value>) -> Option<Self> {
+        match value {
+            None => Some(Self::default()),
+            Some(Value::Int(mask)) if (1..1 << crate::PROCESS_GHOSTS).contains(mask) => {
+                Some(Self(*mask as u16))
+            }
+            _ => None,
+        }
+    }
+
+    fn valid(self, len: usize) -> bool {
+        self.0 == 0 || self.0.count_ones() as usize == len
+    }
+
+    fn mask(self, len: usize) -> u16 {
+        if self.0 == 0 { (1 << len) - 1 } else { self.0 }
+    }
+
+    pub fn first_empty(self, len: usize) -> Option<usize> {
+        let slot = self.mask(len).trailing_ones() as usize;
+        (slot < crate::PROCESS_GHOSTS).then_some(slot)
+    }
+
+    pub fn index(self, len: usize, slot: usize) -> Option<usize> {
+        let mask = self.mask(len);
+        (mask & (1 << slot) != 0).then(|| (mask & ((1 << slot) - 1)).count_ones() as usize)
+    }
+
+    pub fn insert(&mut self, samples: &mut Vec<Stack>, slot: usize, item: Stack) -> bool {
+        if slot >= crate::PROCESS_GHOSTS || self.index(samples.len(), slot).is_some() {
+            return false;
+        }
+        let mask = self.mask(samples.len()) | (1 << slot);
+        let index = (mask & ((1 << slot) - 1)).count_ones() as usize;
+        samples.insert(index, item);
+        self.0 = mask;
+        true
+    }
+
+    pub fn remove(&mut self, samples: &mut Vec<Stack>, slot: usize) -> bool {
+        let Some(index) = self.index(samples.len(), slot) else {
+            return false;
+        };
+        self.0 = self.mask(samples.len()) & !(1 << slot);
+        samples.remove(index);
+        true
+    }
+
+    fn save(self, state: &mut Compound, key: &str) {
+        if self.0 != 0 && self.0 & (self.0 + 1) != 0 {
+            state.insert(key.into(), Value::Int(i32::from(self.0)));
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ProcessPlan {
+    pub input_slots: SampleSlots,
+    pub output_slots: SampleSlots,
     pub outputs: Vec<Stack>,
     pub phase: ProcessPhase,
     /// Current machine filter, or the exact Crafter destination while an item is in transit.
@@ -145,6 +208,8 @@ pub struct ProcessPlan {
 impl Default for ProcessPlan {
     fn default() -> Self {
         Self {
+            input_slots: SampleSlots::default(),
+            output_slots: SampleSlots::default(),
             outputs: Vec::new(),
             phase: ProcessPhase::Exporting,
             index: 0,
@@ -173,7 +238,11 @@ impl ProcessPlan {
     /// let the next transfer reinterpret prior machine input as another job.
     /// Newly placed / partially configured idle cables have no input yet.
     pub fn valid_stage(&self, inputs: &[Stack]) -> bool {
-        if self.input_face >= 6 || self.output_face >= 6 {
+        if self.input_face >= 6
+            || self.output_face >= 6
+            || !self.input_slots.valid(inputs.len())
+            || !self.output_slots.valid(self.outputs.len())
+        {
             return false;
         }
         if self.crafting_grid.is_empty() {
@@ -367,6 +436,14 @@ pub struct Filter {
 }
 
 impl Filter {
+    pub fn samples_mut(&mut self, output: bool) -> (&mut SampleSlots, &mut Vec<Stack>) {
+        if output {
+            (&mut self.process.output_slots, &mut self.process.outputs)
+        } else {
+            (&mut self.process.input_slots, &mut self.patterns)
+        }
+    }
+
     pub fn defaults(block: &str) -> Self {
         Self {
             allowlist: block == "storagenetwork:export_kabel",
@@ -700,6 +777,8 @@ impl Filter {
                     _ => return None,
                 };
                 ProcessPlan {
+                    input_slots: SampleSlots::decode(state.get("inputSlots"))?,
+                    output_slots: SampleSlots::decode(state.get("outputSlots"))?,
                     outputs: decoded_outputs,
                     phase,
                     index,
@@ -902,6 +981,8 @@ impl Filter {
                 Value::Byte(i8::from(self.process.crafting_loaded)),
             ),
         ]);
+        self.process.input_slots.save(&mut process, "inputSlots");
+        self.process.output_slots.save(&mut process, "outputSlots");
         if let Some(escrow) = &self.process.escrow {
             let source = self.process.escrow_source.as_ref()?;
             let mut item = escrow.key.clone();

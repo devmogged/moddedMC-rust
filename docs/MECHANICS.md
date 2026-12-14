@@ -254,7 +254,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Processing cable input and output samples, machine filter import, queue controls and furnace restart recovery
 - [x] [Shaped Crafter feeding across crashes](../tests/scenarios/storagenetwork-crafter-feeder-crash.txt) with disabled slots and native redstone crafting
 - [x] [Cable removal](../tests/scenarios/storagenetwork-cable-contents.txt) returns installed upgrades and items in transit
-- [ ] Match the processing screen's scroll actions and preserve gaps between sample slots.
+- [x] [Processing grids](../tests/client/storagenetwork-processing-menu.txt) with scroll counts, [saved sample positions and cycle reset](../tests/scenarios/storagenetwork-processing-slots.txt)
 - [x] [Inventory and Expanded Remotes](../tests/scenarios/storagenetwork-remote-menus.txt) with per-item sorting, shift-click deposits and cross-dimension access
 - [x] [Crafting Remote](../tests/scenarios/storagenetwork-remote-crafting.txt) with per-item shift-craft mode, cross-dimension refill and clear
 - [ ] Match the release's menu layout. Closing a remote currently returns ingredients to the player.

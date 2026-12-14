@@ -1,0 +1,98 @@
+# Enter samples out of order, fill a gap and remove an earlier slot.
+# The machine cursor follows occupied slots in grid order, including after reload.
+mods target/mods/storagenetwork.mmc
+start
+await 15 moddedmc: loaded storagenetwork
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 1025.5 101 1023.5
+await-cmd 30 Test passed && execute if loaded 1026 100 1026
+cmd fill 1022 100 1022 1031 105 1031 minecraft:air
+cmd fill 1022 99 1022 1031 99 1031 minecraft:stone
+cmd setblock 1026 100 1026 storagenetwork:process_kabel[south=inventory]
+cmd setblock 1026 100 1027 minecraft:furnace[facing=east]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:iron_ore 3
+cmd item replace entity tester hotbar.1 with minecraft:sand 5
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot 4
+await 10 Replaced a slot on tester with .*Iron Ingot
+bot hotbar 8
+bot use 1026 100 1026
+wait 0.6
+bot expect slot 81 minecraft:iron_ore 3
+bot inventory-click 81 left
+wait 0.3
+bot inventory-click 8 left
+wait 0.3
+bot expect slot 8 minecraft:iron_ore 1
+bot expect slot 0 minecraft:air 0
+bot expect cursor minecraft:iron_ore 3
+bot inventory-click 81 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 1 left
+wait 0.3
+bot inventory-click 4 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 1 left
+wait 0.3
+bot expect slot 1 minecraft:air 0
+bot expect slot 4 minecraft:sand 1
+bot expect slot 8 minecraft:iron_ore 1
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 39 left
+wait 0.3
+bot expect slot 39 minecraft:iron_ingot 1
+bot expect slot 31 minecraft:air 0
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 39 right
+wait 0.3
+bot expect slot 39 minecraft:iron_ingot 2
+bot inventory-close
+await-cmd 10 following block data: "minecraft:sand"$ && data get block 1026 100 1026 storagenetwork_filter.patterns[0].id
+await-cmd 10 following block data: "minecraft:iron_ore"$ && data get block 1026 100 1026 storagenetwork_filter.patterns[1].id
+# A partially collected output survives shutdown. Only the explicit reset
+# button can return it to the first input. This isolated machine has no master.
+cmd data merge block 1026 100 1026 {storagenetwork_filter:{process:{phase:"importing",progress:1,pending:1}}}
+await-cmd 10 following block data: "importing"$ && data get block 1026 100 1026 storagenetwork_filter.process.phase
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1025.5 101 1023.5
+await-cmd 30 Test passed && execute if loaded 1026 100 1026
+bot hotbar 8
+bot use 1026 100 1026
+wait 0.6
+bot expect slot 0 minecraft:air 0
+bot expect slot 4 minecraft:sand 1
+bot expect slot 8 minecraft:iron_ore 1
+bot expect slot 31 minecraft:air 0
+bot expect slot 39 minecraft:iron_ingot 2
+bot expect slot 81 minecraft:iron_ore 3
+bot expect slot 82 minecraft:sand 5
+bot expect slot 83 minecraft:iron_ingot 4
+bot inventory-click 48 left
+await-cmd 10 following block data: "exporting"$ && data get block 1026 100 1026 storagenetwork_filter.process.phase
+await-cmd 10 following block data: 0$ && data get block 1026 100 1026 storagenetwork_filter.process.progress
+await-cmd 10 following block data: 1$ && data get block 1026 100 1026 storagenetwork_filter.process.pending
+bot inventory-click 42 left
+wait 0.3
+bot inventory-click 43 left
+wait 0.3
+bot expect slot 4 minecraft:air 0
+bot expect slot 8 minecraft:air 0
+bot expect slot 39 minecraft:air 0
+bot inventory-close
+await-cmd 10 following block data: \[\]$ && data get block 1026 100 1026 storagenetwork_filter.patterns
+await-cmd 10 following block data: \[\]$ && data get block 1026 100 1026 storagenetwork_filter.process.outputs
+reject (?i)panicked|could not be restored|\[bot\] error:
+bot quit
+stop
