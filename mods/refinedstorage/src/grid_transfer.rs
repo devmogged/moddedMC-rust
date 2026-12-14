@@ -4,7 +4,7 @@ use crate::{
     ViewMode,
     craft::Pattern,
     graph, grid_search,
-    item_exchange::{Change, ExternalSlots},
+    item_exchange::Route,
     manager, matching_recipes, matrix, matrix_menu, pattern_layout, patterns,
     player_storage::HeldDebit,
     processing,
@@ -271,9 +271,16 @@ impl Transfer<'_, '_> {
         item: &Stack,
         insert: bool,
     ) -> Option<bool> {
-        let mut remaining = item.count;
-        let mut apply = |change: Change<'_>, moved: u32, rest: u32| {
-            let left = rest.checked_sub(moved)?;
+        let route = Route {
+            api: self.api,
+            world: self.world,
+            actor: self.player.name(),
+            skip: Some(self.site),
+            providers,
+            insert,
+        };
+        let mut changed = false;
+        route.apply(item, item.count, |change, _, left| {
             grid.matrix.items[index] = if !insert {
                 Some(item.clone())
             } else if left == 0 {
@@ -282,59 +289,36 @@ impl Transfer<'_, '_> {
                 Some(Stack::parse(&item.with_count(left)?)?)
             };
             let replacement = matrix::with_pattern(&grid.before, &grid.matrix, &grid.pattern)?;
-            let other = Participant {
-                position: self.site,
-                expected: &grid.before,
-                replacement: &replacement,
+            let settle = || {
+                change.commit(
+                    self.api,
+                    self.world,
+                    Participant {
+                        position: self.site,
+                        expected: &grid.before,
+                        replacement: &replacement,
+                    },
+                )
             };
-            change.commit(self.api, self.world, other).then_some(())?;
+            if !settle() {
+                // The host takes nonblocking checkpoints. A busy checkpoint
+                // just after payout can leave a refill unpaid. Retry once
+                // with both original preimages, never a replacement source.
+                let live = self.world.entity_snapshot(self.site)?;
+                if live.state != grid.before.state
+                    || live.incarnation != grid.before.incarnation
+                    || fastnbt::from_bytes::<Compound>(&live.nbt).ok()?
+                        != fastnbt::from_bytes::<Compound>(&grid.before.nbt).ok()?
+                {
+                    return None;
+                }
+                settle().then_some(())?;
+            }
             grid.before.nbt = replacement;
-            Some(left)
-        };
-        for provider in providers {
-            match provider {
-                Provider::Digital(target) => {
-                    let Some((before, replacement, moved)) = target.prepare_move_as(
-                        self.world,
-                        item,
-                        remaining,
-                        insert,
-                        Some(self.player.name()),
-                    ) else {
-                        continue;
-                    };
-                    let change = Change::Entity {
-                        site: target.site,
-                        before,
-                        replacement,
-                    };
-                    remaining = apply(change, moved.accepted, remaining)?;
-                }
-                Provider::Physical(endpoint, policy) => {
-                    if endpoint.pos == self.site {
-                        continue;
-                    }
-                    let Some(slots) = ExternalSlots::open(self.api, self.world, *endpoint) else {
-                        continue;
-                    };
-                    for slot in 0..slots.size {
-                        let Some((_, moved, change)) =
-                            slots.plan(slot, policy, item, remaining, insert, false)
-                        else {
-                            continue;
-                        };
-                        remaining = apply(change, moved, remaining)?;
-                        if remaining == 0 {
-                            break;
-                        }
-                    }
-                }
-            }
-            if remaining == 0 {
-                break;
-            }
-        }
-        Some(remaining != item.count)
+            changed = true;
+            Some(())
+        })?;
+        Some(changed)
     }
 }
 

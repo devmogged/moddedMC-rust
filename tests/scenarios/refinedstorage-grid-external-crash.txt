@@ -24,7 +24,7 @@ await 10 \[bot\] teleported to
 bot use 0 150 3
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 await-crash
 expect injected process termination at host_before_transfer_commit
 start-crash host_after_transfer_commit
@@ -38,7 +38,7 @@ await 10 \[bot\] teleported to
 bot use 0 150 3
 wait 0.5
 bot expect slot 0 minecraft:diamond 7
-bot inventory-click 0 left
+bot inventory-click 0 shift-left
 await-crash
 expect injected process termination at host_after_transfer_commit
 start

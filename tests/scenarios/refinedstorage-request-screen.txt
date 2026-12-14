@@ -78,7 +78,8 @@ wait 0.3
 bot inventory-click 39 left
 wait 0.3
 bot inventory-click 40 left
-wait 0.3
+bot expect inventory-within 7 slot 40 minecraft:oak_planks 1
+bot expect cursor minecraft:oak_planks 1
 bot inventory-click 82 left
 wait 0.3
 bot expect slot 40 minecraft:oak_planks 1
@@ -95,9 +96,11 @@ wait 0.5
 expect Autocrafter Pattern installed
 cmd item replace entity tester hotbar.0 with minecraft:air
 await Replaced a slot on tester
-# Sorted by id: the craftable table, the two logs, the craftable planks.
+# Choose ascending name order so the craftable table precedes logs and planks.
 bot use 1025 100 1024
-wait 0.5
+bot expect inventory-within 7 slot 51 minecraft:hopper 1
+bot inventory-click 51 left
+bot expect inventory-within 7 slot 51 minecraft:name_tag 1
 bot expect slot 0 minecraft:crafting_table 1
 bot expect slot 1 minecraft:oak_log 2
 bot expect slot 2 minecraft:oak_planks 1

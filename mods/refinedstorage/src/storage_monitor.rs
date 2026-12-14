@@ -535,15 +535,7 @@ pub fn extract(
         return Withdrawal::Unchanged;
     };
     let wanted = if full { limit } else { 1 };
-    let Some(moved) = player_storage::withdraw(
-        api,
-        world,
-        &net,
-        player,
-        &filter,
-        wanted,
-        player_storage::Delivery::Monitor,
-    ) else {
+    let Some(moved) = player_storage::withdraw(api, world, &net, player, &filter, wanted) else {
         return Withdrawal::Unchanged;
     };
     if moved > 0 {

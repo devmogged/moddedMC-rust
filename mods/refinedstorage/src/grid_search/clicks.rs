@@ -1,0 +1,325 @@
+//! AbstractGridScreen and the Fabric item insertion and extraction strategies.
+use crate::{
+    Network, OPERATIONS, RUNTIME, Runtime, SESSIONS, Session, Stack, ViewMode, autocrafting,
+    claim_outputs, graph,
+    item_exchange::{Change, Route},
+    mixed_export::native_stack,
+    notify_inserted, player_storage,
+    security_manager::{self, Permission},
+    show_view,
+    stack::ViewType,
+    storage_policy, transfer,
+    wireless_energy::{Charge, Cost},
+};
+use moddedmc_api::{
+    containers::{CatalogueEnd, CatalogueView},
+    inventory_menu::{CATALOGUE_SINGLE, GhostClick, GhostClickKind},
+};
+
+fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
+    let Some(grid) = &session.grid else { return };
+    let Some(slot) = ctx.slot else { return };
+    let (Some(before), Ok(net)) = (
+        super::current(api, ctx.world, &ctx.player, session),
+        graph(api, ctx.world, session.site),
+    ) else {
+        return;
+    };
+    if session.matrix.as_ref().is_some_and(|shown| {
+        !crate::matrix::decode(&before.nbt).is_some_and(|(saved, _)| saved.same(shown))
+    }) {
+        crate::matrix_menu::queue(&session.dimension, session.site);
+        return;
+    }
+
+    let gesture = if let Some(physical) = ctx.player_slot {
+        if ctx.kind != GhostClickKind::QuickMove || physical >= 36 {
+            return;
+        }
+        let Some(item) = ctx.stack.and_then(Stack::parse) else {
+            return;
+        };
+        Gesture::deposit(item, Some(physical as u8), false)
+    } else if slot >= 64 || grid.samples() & (1u64 << slot) == 0 {
+        return;
+    } else if let Some(held) = ctx.cursor {
+        let Some(item) = Stack::parse(held) else {
+            return;
+        };
+        if ctx.button == CATALOGUE_SINGLE {
+            return;
+        }
+        Gesture::deposit(item, None, ctx.button == 1)
+    } else {
+        let Some(record) = grid.get(slot - grid.start) else {
+            return;
+        };
+        if record.total == 0 || grid.preferences.view == ViewType::Autocraftable {
+            show_view(
+                &ctx.player,
+                ctx.world,
+                session.site,
+                session.page,
+                session.opened,
+                ViewMode::Request(record.sample.clone(), 1),
+            );
+            return;
+        }
+        let Some(shown) = ctx.stack.and_then(Stack::parse) else {
+            return;
+        };
+        if !shown.same_item(&record.sample) || shown.count != record.total.min(64) as u32 {
+            return;
+        }
+        let Some(limit) = shown
+            .with_count(1)
+            .and_then(|raw| api.stacks.info(&raw))
+            .map(|info| info.max_count)
+        else {
+            return;
+        };
+        let available = record.total.min(u64::from(limit)) as u32;
+        let mut amount = match ctx.button {
+            1 => (available / 2).max(1),
+            CATALOGUE_SINGLE => 1,
+            _ => available,
+        };
+        let quick = ctx.kind == GhostClickKind::QuickMove;
+        if quick {
+            amount = capacity(ctx, &shown, amount, limit);
+            if amount == 0 {
+                ctx.player
+                    .action_bar("Grid delivery unavailable; storage unchanged");
+                return;
+            }
+        }
+        Gesture {
+            item: shown,
+            amount,
+            direction: Direction::Withdraw { quick },
+        }
+    };
+    gesture.run(api, ctx, session, &net);
+}
+
+pub(crate) fn click(ctx: GhostClick<'_>) {
+    let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
+        return;
+    };
+    let Some(session) = SESSIONS
+        .lock()
+        .ok()
+        .and_then(|all| all.get(&ctx.inventory).cloned())
+    else {
+        return;
+    };
+    if ctx.context != ctx.inventory.to_le_bytes() {
+        return;
+    }
+    click_inner(api, &ctx, &session);
+}
+
+// Shift-clicking inserts only what fits. A matching offhand can merge, but
+// an empty offhand is not another main-inventory slot.
+fn capacity(ctx: &GhostClick<'_>, item: &Stack, wanted: u32, limit: u32) -> u32 {
+    ctx.player
+        .with_entity_context(|_, player| {
+            let mut inventory: Vec<_> = (0..36)
+                .map(|slot| player.player_inventory_stack(slot))
+                .collect();
+            if let Some(offhand) = player.player_inventory_stack(40) {
+                inventory.push(Some(offhand));
+            }
+            let sample = Stack::parse(&item.with_count(wanted)?)?;
+            player_storage::plan_up_to(&inventory, &sample, limit).map(|(_, count)| count)
+        })
+        .flatten()
+        .unwrap_or(0)
+}
+
+enum Direction {
+    Deposit { slot: Option<u8> },
+    Withdraw { quick: bool },
+}
+
+struct Gesture {
+    item: Stack,
+    amount: u32,
+    direction: Direction,
+}
+
+impl Gesture {
+    fn deposit(item: Stack, slot: Option<u8>, single: bool) -> Self {
+        Self {
+            amount: if single { 1 } else { item.count },
+            item,
+            direction: Direction::Deposit { slot },
+        }
+    }
+
+    fn run(&self, api: Runtime, ctx: &GhostClick<'_>, session: &Session, net: &Network) {
+        let world = ctx.world;
+        let insert = matches!(self.direction, Direction::Deposit { .. });
+        let (permission, cost, denied) = if insert {
+            (
+                Permission::Insert,
+                Cost::Insert,
+                "No permission to insert resources",
+            )
+        } else {
+            (
+                Permission::Extract,
+                Cost::Extract,
+                "No permission to extract resources",
+            )
+        };
+        if !security_manager::allowed(api, world, session.site, &ctx.player, permission) {
+            ctx.player.action_bar(denied);
+            return;
+        }
+        let mut charge = session
+            .opened
+            .charge(&ctx.player, &session.dimension, session.site, cost);
+        if session.opened.wireless() && charge.is_none() {
+            return;
+        }
+        let Some(targets) = storage_policy::targets(api, world, net, insert) else {
+            return;
+        };
+        let external = transfer::external_connections(world, net);
+        let providers = transfer::providers(&external, &targets, insert);
+        let route = Route {
+            api,
+            world,
+            actor: ctx.player.name(),
+            skip: Some(session.site),
+            providers: &providers,
+            insert,
+        };
+        let key = autocrafting::Item(self.item.clone());
+        let mut moved = 0;
+        let mut stored = 0;
+        let mut voided = 0;
+        let ready = !insert
+            || claim_outputs(
+                world,
+                net,
+                &key,
+                self.amount,
+                |site, before, replacement, amount| {
+                    let change = Change::Entity {
+                        site,
+                        before,
+                        replacement,
+                    };
+                    if !self.settle(api, ctx, &mut charge, change, moved, amount) {
+                        return false;
+                    }
+                    moved += amount;
+                    true
+                },
+            );
+        let completed = ready
+            && route
+                .apply(&self.item, self.amount - moved, |change, part, _| {
+                    self.settle(api, ctx, &mut charge, change, moved, part.accepted)
+                        .then_some(())?;
+                    moved += part.accepted;
+                    stored += part.stored;
+                    voided += part.accepted - part.stored;
+                    Some(())
+                })
+                .is_some();
+        if insert {
+            notify_inserted(world, net, &key, stored);
+            ctx.player
+                .action_bar(&format!("Deposited {moved} items ({voided} voided)"));
+        } else if moved > 0 {
+            ctx.player
+                .action_bar(&format!("Requested {moved} {}", self.item.id));
+        } else if completed {
+            ctx.player
+                .action_bar("No extractable storage has this item");
+        } else {
+            ctx.player
+                .action_bar("Grid delivery unavailable; storage unchanged");
+        }
+        let mut next = session.clone();
+        if let Some(grid) = &mut next.grid {
+            if session
+                .opened
+                .discharged(&ctx.player, &session.dimension, session.site)
+            {
+                // Reopening an inactive view would also collect the new cursor stack.
+                grid.visible = Default::default();
+                next.shown.fill(None);
+            } else {
+                grid.restock(api, world, net, &mut next.page, &mut next.shown);
+            }
+            super::publish(api, world, ctx.inventory, next);
+        }
+    }
+
+    // Each accepted part advances the exact slot or cursor image. All later
+    // parts recheck the paid device without charging the same gesture again.
+    fn settle(
+        &self,
+        api: Runtime,
+        ctx: &GhostClick<'_>,
+        charge: &mut Option<Charge>,
+        change: Change<'_>,
+        previous: u32,
+        count: u32,
+    ) -> bool {
+        let Some(moved) = native_stack(&self.item, count) else {
+            return false;
+        };
+        let mut cursor = ctx.cursor.unwrap_or_default();
+        let image;
+        let end = match self.direction {
+            Direction::Deposit { slot } => {
+                let Some(source) = native_stack(&self.item, self.item.count - previous) else {
+                    return false;
+                };
+                image = source;
+                if let Some(slot) = slot {
+                    if charge.as_ref().is_some_and(|c| c.slot == u32::from(slot)) {
+                        return false;
+                    }
+                    CatalogueEnd::FromSlot(slot, &image)
+                } else {
+                    cursor = &image;
+                    CatalogueEnd::FromCursor
+                }
+            }
+            Direction::Withdraw { quick: true } => CatalogueEnd::ToInventory,
+            Direction::Withdraw { quick: false } => {
+                if previous != 0 {
+                    let Some(current) = native_stack(&self.item, previous) else {
+                        return false;
+                    };
+                    image = current;
+                    cursor = &image;
+                }
+                CatalogueEnd::ToCursor
+            }
+        };
+        let view = CatalogueView {
+            player: &ctx.player,
+            menu: (api.matrix_kind, ctx.inventory),
+            cursor,
+        };
+        let accepted = api.catalogue_transfer.transfer(
+            ctx.world,
+            view,
+            change.storage(),
+            &moved,
+            end,
+            charge.as_ref().map(player_storage::device),
+        );
+        if accepted {
+            player_storage::paid(charge);
+        }
+        accepted
+    }
+}

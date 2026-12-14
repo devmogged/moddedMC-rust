@@ -1,5 +1,7 @@
 //! Refined Storage 3.2.1 Grid queries over a viewer's exact resource list.
 pub(super) mod catalogue;
+mod clicks;
+pub(super) use clicks::click;
 mod query;
 
 use super::{
@@ -48,6 +50,10 @@ impl Grid {
             capacity,
             query: String::new(),
         }
+    }
+
+    pub(super) fn samples(&self) -> u64 {
+        ((1u64 << self.capacity) - 1) << self.start
     }
 
     pub fn get(&self, index: usize) -> Option<&Request> {
@@ -344,6 +350,10 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
     };
     session.page = 0;
     grid.draw(requests, text, &mut session.page, &mut session.shown);
+    publish(api, world, id, session);
+}
+
+pub(super) fn publish(api: Runtime, world: World<'_>, id: u64, session: super::Session) -> bool {
     let access = if session.matrix.is_some() {
         matrix_menu::access()
     } else {
@@ -360,5 +370,7 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
         && let Some(open) = sessions.get_mut(&id)
     {
         *open = session;
+        return true;
     }
+    false
 }

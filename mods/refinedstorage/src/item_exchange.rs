@@ -3,7 +3,8 @@
 use crate::{
     Runtime, Stack,
     mixed_export::native_stack,
-    transfer::{self, Endpoint, External},
+    storage_policy::Moved,
+    transfer::{self, Endpoint, External, Provider},
 };
 use moddedmc_api::{
     Pos,
@@ -15,7 +16,7 @@ use moddedmc_api::{
 pub(super) struct ExternalSlots<'w> {
     container: Container<'w>,
     world: World<'w>,
-    position: Pos,
+    endpoint: Endpoint,
     state: u32,
     pub size: u32,
 }
@@ -27,6 +28,7 @@ pub(super) enum Change<'w> {
         replacement: Vec<u8>,
     },
     Slot {
+        endpoint: Endpoint,
         container: Container<'w>,
         slot: u32,
         state: u32,
@@ -37,7 +39,34 @@ pub(super) enum Change<'w> {
 }
 
 impl Change<'_> {
-    pub fn commit(self, api: Runtime, world: World<'_>, other: Participant<'_>) -> bool {
+    pub fn storage(&self) -> containers::LinkedItemEnd<'_> {
+        match self {
+            Self::Entity {
+                site,
+                before,
+                replacement,
+            } => containers::LinkedItemEnd::Content(Participant {
+                position: *site,
+                expected: before,
+                replacement,
+            }),
+            Self::Slot {
+                endpoint,
+                slot,
+                state,
+                expected,
+                ..
+            } => containers::LinkedItemEnd::Native {
+                position: endpoint.pos,
+                state: *state,
+                slot: *slot,
+                face: endpoint.face,
+                expected,
+            },
+        }
+    }
+
+    pub fn commit(&self, api: Runtime, world: World<'_>, other: Participant<'_>) -> bool {
         match self {
             Self::Entity {
                 site,
@@ -48,9 +77,9 @@ impl Change<'_> {
                 &[
                     other,
                     Participant {
-                        position: site,
-                        expected: &before,
-                        replacement: &replacement,
+                        position: *site,
+                        expected: before,
+                        replacement,
                     },
                 ],
             ),
@@ -61,9 +90,10 @@ impl Change<'_> {
                 expected,
                 raw,
                 insert,
+                ..
             } => api
                 .mixed_item
-                .compare(&container, slot, state, &expected, &raw, insert, &[other]),
+                .compare(container, *slot, *state, expected, raw, *insert, &[other]),
         }
     }
 }
@@ -79,7 +109,7 @@ impl<'w> ExternalSlots<'w> {
         Some(Self {
             container,
             world,
-            position: endpoint.pos,
+            endpoint,
             state: state[0],
             size,
         })
@@ -94,7 +124,7 @@ impl<'w> ExternalSlots<'w> {
         insert: bool,
         fuzzy: bool,
     ) -> Option<(Stack, u32, Change<'w>)> {
-        let provider = self.world.entity_snapshot(self.position);
+        let provider = self.world.entity_snapshot(self.endpoint.pos);
         let expected = self.container.stack(slot).unwrap_or_default();
         let (item, moved) = if insert {
             if !policy.can_insert || !policy.allows(want) {
@@ -147,12 +177,13 @@ impl<'w> ExternalSlots<'w> {
                 change.entity
             };
             Change::Entity {
-                site: self.position,
+                site: self.endpoint.pos,
                 before,
                 replacement,
             }
         } else {
             Change::Slot {
+                endpoint: self.endpoint,
                 container: self.container,
                 slot,
                 state: self.state,
@@ -162,5 +193,91 @@ impl<'w> ExternalSlots<'w> {
             }
         };
         Some((item, moved, edit))
+    }
+}
+
+/// Visit the same ordered providers for a catalogue gesture and a Grid refill.
+/// Re-plan after each accepted part. A failed compare stops the gesture.
+pub(super) struct Route<'a, 'w> {
+    pub api: Runtime,
+    pub world: World<'w>,
+    pub actor: &'a str,
+    pub skip: Option<Pos>,
+    pub providers: &'a [Provider<'a>],
+    pub insert: bool,
+}
+
+impl Route<'_, '_> {
+    pub fn apply(
+        &self,
+        item: &Stack,
+        mut remaining: u32,
+        mut commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
+    ) -> Option<()> {
+        for provider in self.providers {
+            if remaining == 0 {
+                break;
+            }
+            match provider {
+                Provider::Digital(target) => {
+                    let Some((before, replacement, moved)) = target.prepare_move_as(
+                        self.world,
+                        item,
+                        remaining,
+                        self.insert,
+                        Some(self.actor),
+                    ) else {
+                        continue;
+                    };
+                    remaining = remaining.checked_sub(moved.accepted)?;
+                    commit(
+                        Change::Entity {
+                            site: target.site,
+                            before,
+                            replacement,
+                        },
+                        moved,
+                        remaining,
+                    )?;
+                }
+                Provider::Physical(endpoint, policy) => {
+                    if Some(endpoint.pos) == self.skip {
+                        continue;
+                    }
+                    let Some(slots) = ExternalSlots::open(self.api, self.world, *endpoint) else {
+                        continue;
+                    };
+                    // Complete occupied stacks before allocating an empty slot.
+                    for empty in [false, true] {
+                        if empty && !self.insert {
+                            break;
+                        }
+                        for slot in 0..slots.size {
+                            if remaining == 0 {
+                                return Some(());
+                            }
+                            if self.insert && slots.container.stack(slot).is_none() != empty {
+                                continue;
+                            }
+                            let Some((_, count, change)) =
+                                slots.plan(slot, policy, item, remaining, self.insert, false)
+                            else {
+                                continue;
+                            };
+                            remaining = remaining.checked_sub(count)?;
+                            commit(
+                                change,
+                                Moved {
+                                    accepted: count,
+                                    stored: count,
+                                },
+                                remaining,
+                            )?;
+                        }
+                    }
+                }
+            }
+        }
+        Some(())
     }
 }
