@@ -2,15 +2,17 @@
 
 use moddedmc_api::{InterfaceUnavailable, Mod, RegistrationError, Registry};
 
+mod release_conditions;
+
 struct UltimateFactory;
 
 impl Mod for UltimateFactory {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        Ok(())
+        release_conditions::start()
     }
 
-    fn register(&self, _registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-        Ok(())
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        release_conditions::register(registry)
     }
 }
 
