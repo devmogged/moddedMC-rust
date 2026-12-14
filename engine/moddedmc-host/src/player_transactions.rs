@@ -2533,6 +2533,21 @@ fn give_edits(image: &Image, source: &ItemStack) -> Option<Vec<Edit>> {
 }
 
 fn give_split(image: &Image, source: &ItemStack) -> Option<(Vec<Edit>, u8)> {
+    let mut remaining = 0;
+    let edits = give_batch(image, [source], |_, count| {
+        remaining = count;
+        Some(())
+    })?;
+    Some((edits, remaining))
+}
+
+// Stage every insertion against the preceding one's image. A slot touched by
+// several outputs still has exactly one preimage and one final replacement.
+fn give_batch<'a>(
+    image: &Image,
+    sources: impl IntoIterator<Item = &'a ItemStack>,
+    mut spill: impl FnMut(&ItemStack, u8) -> Option<()>,
+) -> Option<Vec<Edit>> {
     let main: &[ItemStack; PlayerInventory::MAIN_SIZE] = image
         .slots
         .get(..PlayerInventory::MAIN_SIZE)?
@@ -2540,8 +2555,14 @@ fn give_split(image: &Image, source: &ItemStack) -> Option<(Vec<Edit>, u8)> {
         .ok()?;
     let mut main = main.clone();
     let mut offhand = image.slots.get(PlayerInventory::OFF_HAND_SLOT)?.clone();
-    let remaining = give_remainder(&mut main, &mut offhand, usize::from(image.selected), source)?;
-    Some((
+    for source in sources {
+        let remaining =
+            give_remainder(&mut main, &mut offhand, usize::from(image.selected), source)?;
+        if remaining != 0 {
+            spill(source, remaining)?;
+        }
+    }
+    Some(
         main.into_iter()
             .enumerate()
             .chain(std::iter::once((PlayerInventory::OFF_HAND_SLOT, offhand)))
@@ -2552,8 +2573,7 @@ fn give_split(image: &Image, source: &ItemStack) -> Option<(Vec<Edit>, u8)> {
                 replacement,
             })
             .collect(),
-        remaining,
-    ))
+    )
 }
 
 /// Publications are absent until the existing journal retires every source
@@ -4330,7 +4350,8 @@ fn settle_inventory<const REMOTE: bool>(
         return false;
     };
     let view = menu.and_then(|(menu, cursor)| {
-        crate::inventory_menu::withdrawal_view(player, menu).map(|view| (view, cursor))
+        let result = matches!(player_end, crate::containers::PlayerEnd::Result { .. });
+        crate::inventory_menu::withdrawal_view(player, menu, result).map(|view| (view, cursor))
     });
     if menu.is_some() && view.is_none() {
         return false;
@@ -4435,6 +4456,26 @@ fn plan_menu_transfer(
             Vec::new(),
             native_cursor_credit(&image.cursor, moved)?,
         )),
+        PlayerEnd::Result {
+            into_inventory,
+            remainders,
+        } => {
+            let cursor = if *into_inventory {
+                image.cursor.clone()
+            } else {
+                native_cursor_credit(&image.cursor, moved)?
+            };
+            if remainders.is_empty() && !into_inventory {
+                return Some((Vec::new(), Vec::new(), cursor));
+            }
+            let mut publications = Vec::new();
+            let sources = remainders.iter().chain(into_inventory.then_some(moved));
+            let slots = give_batch(image, sources, |source, count| {
+                publications.push(player_drop(world, player, source.copy_with_count(count))?);
+                Some(())
+            })?;
+            Some((slots, publications, cursor))
+        }
         PlayerEnd::Deposit { slot, source } => {
             let remainder = match source.item_count.checked_sub(moved.item_count)? {
                 0 => ItemStack::EMPTY.clone(),
@@ -7361,6 +7402,37 @@ mod contact_tests {
 
     fn stack(count: u8) -> ItemStack {
         ItemStack::new(count, &Item::DIAMOND)
+    }
+
+    #[test]
+    fn result_batch_coalesces_shared_slots_and_spills_only_the_unpaid_remainder() {
+        let mut image = Image {
+            player: Uuid::new_v4(),
+            selected: 1,
+            revision: 0,
+            cursor: ItemStack::EMPTY.clone(),
+            slots: vec![ItemStack::new(64, &Item::PAPER); 41],
+        };
+        image.slots[1] = stack(61);
+        image.slots[PlayerInventory::OFF_HAND_SLOT] = stack(63);
+        let inputs = [stack(2), stack(4)];
+        let mut excess = Vec::new();
+        let edits = give_batch(&image, &inputs, |_, count| {
+            excess.push(count);
+            Some(())
+        })
+        .unwrap();
+        assert_eq!(excess, [2]);
+        assert_eq!(edits.len(), 2);
+        assert_eq!(edits[0].slot, 1);
+        assert_eq!(edits[0].expected.item_count, 61);
+        assert_eq!(edits[0].replacement.item_count, 64);
+        assert_eq!(edits[1].slot, PlayerInventory::OFF_HAND_SLOT);
+        assert_eq!(edits[1].replacement.item_count, 64);
+        assert!(give_batch(&image, &inputs, |_, _| None).is_none());
+        assert_eq!(image.slots[1].item_count, 61);
+        assert!(native_cursor_credit(&stack(61), &stack(4)).is_none());
+        assert!(native_cursor_credit(&image.slots[0], &stack(1)).is_none());
     }
 
     #[test]

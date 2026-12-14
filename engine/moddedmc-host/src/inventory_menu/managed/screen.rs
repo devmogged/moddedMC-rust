@@ -670,6 +670,10 @@ impl ManagedScreen {
         true
     }
 
+    pub(super) const fn has_result_actions(&self) -> bool {
+        self.result_actions != 0
+    }
+
     pub(super) const fn has_catalogue(&self) -> bool {
         self.catalogue.is_some()
     }

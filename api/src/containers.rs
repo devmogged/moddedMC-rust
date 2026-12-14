@@ -292,7 +292,51 @@ pub fn require_content_inventory_transfer() -> Result<ContentInventoryTransfer, 
         .map(ContentInventoryTransfer)
 }
 
-/// The exact open catalogue and its current cursor, including an empty cursor.
+/// Joint block and player settlement for a managed result action.
+#[derive(Clone, Copy)]
+pub struct MenuResultTransfer(&'static abi::ContentInventoryTransferV2);
+
+pub fn require_menu_result_transfer() -> Result<MenuResultTransfer, InterfaceUnavailable> {
+    // SAFETY: require the complete v2 table including the result extension.
+    unsafe { crate::require_interface(abi::CONTENT_INVENTORY_TRANSFER, 2) }.map(MenuResultTransfer)
+}
+
+impl MenuResultTransfer {
+    /// Pay a result to the exact cursor or inventory of a managed result view.
+    /// Extra stacks go to inventory first. Any inventory overflow drops at the
+    /// player. A mismatched or full destination cursor rejects the whole edit.
+    pub fn withdraw_result(
+        self,
+        world: World<'_>,
+        view: CatalogueView<'_>,
+        cell: crate::multi_entity_cas::Participant<'_>,
+        result: &[u8],
+        into_inventory: bool,
+        remainders: &[&[u8]],
+    ) -> bool {
+        if remainders.len() > abi::MAX_RESULT_REMAINDERS {
+            return false;
+        }
+        let extra: Vec<_> = remainders.iter().map(|raw| abi::Str::new(raw)).collect();
+        // SAFETY: all descriptors, handles and bytes are borrowed for this call.
+        unsafe {
+            (self.0.withdraw_result)(
+                world.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                &cell.raw(),
+                abi::Str::new(view.cursor),
+                abi::Str::new(result),
+                into_inventory,
+                extra.as_ptr(),
+                extra.len(),
+            )
+        }
+    }
+}
+
+/// The exact open menu and its current cursor, including an empty cursor.
 #[derive(Clone, Copy)]
 pub struct CatalogueView<'a> {
     pub player: &'a crate::Player<'a>,
