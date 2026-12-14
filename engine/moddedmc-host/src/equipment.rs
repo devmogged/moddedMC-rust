@@ -1268,6 +1268,7 @@ fn armor_ids(living: &LivingEntity) -> [String; 4] {
 const EMPTY_ARMOR_IDS: &[u8] = b"minecraft:air\nminecraft:air\nminecraft:air\nminecraft:air";
 
 unsafe fn emit_armor_ids(living: &LivingEntity, out: &abi::Sink) {
+    const PREFIX: &[u8] = b"minecraft:";
     let keys: [&'static str; 4] = {
         let equipment = lock(&living.entity_equipment);
         if equipment.equipment.is_empty() {
@@ -1292,7 +1293,6 @@ unsafe fn emit_armor_ids(living: &LivingEntity, out: &abi::Sink) {
         }
         keys
     };
-    const PREFIX: &[u8] = b"minecraft:";
     let mut stack_buf = [0u8; 256];
     let mut len = 0usize;
     let mut overflow = false;

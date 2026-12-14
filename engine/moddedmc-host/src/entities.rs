@@ -1978,13 +1978,13 @@ fn inventory_stack(
     (!stack.is_empty()).then_some(stack)
 }
 
-pub(crate) unsafe fn emit_namespaced_key(key: &str, out: &abi::Sink) {
+pub unsafe fn emit_namespaced_key(key: &str, out: &abi::Sink) {
+    const PREFIX: &[u8] = b"minecraft:";
     if key.contains(':') {
         // SAFETY: `key` lives for the duration of the synchronous sink call.
         unsafe { (out.put)(out.ctx, 0, Str::new(key.as_bytes())) };
         return;
     }
-    const PREFIX: &[u8] = b"minecraft:";
     let key_bytes = key.as_bytes();
     let total = PREFIX.len() + key_bytes.len();
     let mut stack_buf = [0u8; 128];
