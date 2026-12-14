@@ -32,10 +32,10 @@ def validate(entry):
         raise ValueError("expected port, jar and optionally against as paths")
 
 
-def inspect(entry, allowed, methods=None):
+def inspect(entry, allowed, methods=None, *, allow_new=False):
     validate(entry)
     port = Path(entry["port"])
-    if not (port / "Cargo.toml").is_file():
+    if not allow_new and not (port / "Cargo.toml").is_file():
         raise ValueError(f"{port}: expected a Rust port with Cargo.toml")
     release = Release(entry["jar"])
     before = Release(entry["against"]) if "against" in entry else None
@@ -67,13 +67,13 @@ def inspect(entry, allowed, methods=None):
     return report
 
 
-def scan(entries, allowed, *, methods=False):
+def scan(entries, allowed, *, methods=False, allow_new=False):
     if not isinstance(entries, list) or not entries:
         raise ValueError("expected a nonempty JSON array of releases")
     reports, groups, seen = [], defaultdict(Counter), set()
     batch = port_classfile.MethodDiff() if methods else None
     for entry in entries:
-        report = inspect(entry, allowed, batch)
+        report = inspect(entry, allowed, batch, allow_new=allow_new)
         key = (Path(report["port"]).resolve(), report["sha256"])
         if key in seen:
             raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
@@ -154,6 +154,8 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, default=20, help="maximum number of summary rows")
     parser.add_argument("--methods", action="store_true", help="compare Java methods for entries with against (JDK 25+)")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--plan", action="store_true", help="plan native work and check reviewed AI and spawn outputs")
+    parser.add_argument("--port-dir", type=Path, help="existing or prospective Rust port for a single JAR with --plan")
     mode.add_argument("--goals", action="store_true", help="survey native AI goals and release changes (JDK 25+)")
     mode.add_argument("--hooks", action="store_true", help="rank Java injection and event targets (JDK 25+)")
     parser.add_argument("--corpus-cache", type=Path, help="use a frozen corpus TSV and cached JARs with --hooks")
@@ -193,11 +195,28 @@ def main(argv=None):
         parser.error("--bin-dir requires a trial or verification mode")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
+    if args.port_dir and not (args.plan and args.manifest.suffix.lower() == ".jar"):
+        parser.error("--port-dir requires --plan and a single JAR")
     if args.corpus_cache and not args.hooks:
         parser.error("--corpus-cache requires --hooks")
     if (args.trial or verifying or args.native or args.hooks or args.goals) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
     try:
+        if args.plan:
+            import port_plan
+            if args.manifest.suffix.lower() == ".jar":
+                if not args.port_dir:
+                    parser.error("provide the existing or prospective --port-dir for this JAR")
+                entries = [dict(port=str(args.port_dir), jar=str(args.manifest))]
+            else:
+                entries, _ = decode(args.manifest.read_bytes(), args.manifest)
+            data = scan(entries, set(args.recipe_type), methods=True, allow_new=True)
+            report = port_plan.build(data, native_report(entries), entries)
+            if args.json:
+                print(json.dumps(report, sort_keys=True, indent=2))
+            else:
+                port_plan.summary(report, args.limit)
+            return int(bool(report["drift"]))
         if args.corpus_cache:
             import port_hooks
             entries, missing = port_hooks.corpus_entries(args.manifest, args.corpus_cache)

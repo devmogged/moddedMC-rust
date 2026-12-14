@@ -1,0 +1,90 @@
+"""Exercise the read-only pack plan with an unseen release and a maintained port."""
+
+import io
+import json
+import unittest
+import zipfile
+from contextlib import redirect_stdout
+
+import port_batch
+import port_goals
+import port_native
+import port_plan
+from port_test_fixture import JavaFixture
+from test_port_goals import SOURCES
+
+
+class PlanTest(JavaFixture):
+    def plan(self, path, *args, status=0):
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(port_batch.main([str(path), "--plan", "--json", *args]), status)
+        return json.loads(out.getvalue())
+
+    def test_prospective_port_and_edited_output(self):
+        self.compile_fixture(SOURCES)
+        jar = self.root / "demo.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            for path in (self.root / "demo").glob("*.class"):
+                release.write(path, "demo/" + path.name)
+            release.writestr("assets/demo/lang/en_us.json", '{"entity.demo.river_fish":"Fish"}')
+            release.writestr("data/demo/tags/items/fish.json", '{"values":["minecraft:cod"]}')
+        port = self.root / "new"
+        report = self.plan(jar, "--port-dir", str(port))
+        self.assertFalse(port.exists())
+        row, = report["releases"]
+        self.assertFalse(row["existing"])
+        self.assertEqual(row["candidates"][0]["path"], "demo/tags/item/fish.json")
+        self.assertEqual(row["goals"]["supported"], 3)
+        self.assertIn("demo/Guarded", row["goals"]["review"])
+        self.assertIn("demo:river_fish", row["goals"]["suggestions"])
+        # The same class has two unsupported FloatGoal registrations.
+        gap, = [r for r in report["goal_constructors"] if r["constructor"] == port_goals.AI + "FloatGoal"]
+        self.assertEqual(gap["classes"], 1)
+
+        port.mkdir()
+        (port / "Cargo.toml").touch()
+        policy = port / "goal-rules.json"
+        policy.write_text(json.dumps(row["goals"]["suggestions"]))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_native.main([str(jar), "--port", str(port), "--goals", str(policy), "--write"]), 0)
+        manifest = self.root / "releases.json"
+        manifest.write_text(json.dumps([dict(jar=str(jar), port=str(port), against=str(jar))]))
+        row, = self.plan(manifest)["releases"]
+        self.assertEqual(row["generated"][0]["status"], "matches")
+        self.assertFalse(row["goals"]["suggestions"])
+        self.assertEqual(row["methods"], {})
+
+        output = port / "src/release_goals.rs"
+        output.write_text("// custom")
+        drift, = self.plan(manifest, status=1)["drift"]
+        self.assertEqual(drift["status"], "differs")
+        self.assertEqual(output.read_text(), "// custom")
+
+    def test_rule_errors_do_not_hide_other_outputs(self):
+        jar = self.root / "demo.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            release.writestr("data/demo/worldgen/biome/bay.json", json.dumps({"spawners": {
+                "water_ambient": [{"type": "demo:eel", "weight": 1, "minCount": 1, "maxCount": 2}]}}))
+        (self.root / "Cargo.toml").touch()
+        (self.root / "goal-rules.json").write_text("{}")
+        (self.root / "spawn-rules.json").write_text('{"demo:eel":{"location":"in_water","carrier_rules":false}}')
+        report = self.plan(jar, "--port-dir", str(self.root), status=1)
+        bad, missing = report["drift"]
+        self.assertIn("nonempty map", bad["reason"])
+        self.assertEqual((missing["status"], missing["registrations"]), ("missing", 1))
+        self.assertFalse((self.root / "src").exists())
+
+    def test_reject_mixed_release_digests(self):
+        with self.assertRaisesRegex(ValueError, "release changed"):
+            port_plan.build({"releases": [dict(sha256="a", port="demo", previous_sha256=None)]},
+                            {"releases": [dict(sha256="b")]}, [dict(port="demo", jar=str(self.jar()))])
+
+    def jar(self):
+        path = self.root / "empty.jar"
+        with zipfile.ZipFile(path, "w"):
+            pass
+        return path
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,46 @@
+# Automating native ports
+
+The first milestone is a playable BUJA pack. Use its gaps to build tools that also work on the next mod. Start with [the importer](PORT-IMPORT.md) and [the mechanics list](MECHANICS.md). The importer reads release data and JVM instructions. The player runs a native package.
+
+## How to choose the next job
+
+1. Start with a player action that fails, for example feeding two animals or retrieving a stack after restart. Record the exact release, dependencies, defaults and expected outcome. Use existing scenarios where possible.
+2. Run the pack plan. Check for an existing SDK operation, importer adapter, equivalent handwritten port and relevant Java method. On an update, focus on changed code, data, dependencies and configuration. Unchanged callers can inherit a change.
+3. Rank gaps by distinct affected ports, then distinct behaviors. Break ties in favor of something players need to progress. Look for the smallest shared rule that removes repeated work. A one-off boss phase can stay handwritten.
+4. Translate a well-defined subset. Test one positive example, one similar case that must be refused and a release change. Apply it to an actual port in the same batch of work. Keep shared host changes independent of mod changes.
+5. Check the outcome in the running pack, including failure cases. Keep the reusable test. Record any remaining exception with its class, release and player impact. Use the next run to choose what to tackle next.
+
+## What to automate
+
+| Stage | Available now | Next useful result and how to prove it |
+| --- | --- | --- |
+| Release intake | Pinned release lookup, digest verification, canonical paths and method deltas | Resolve loader, side, nested dependency and configuration constraints. Report incompatible or ambiguous inputs before generating. Compare the old and new dependency closures on a pack update. |
+| Triage | Data families, registration shapes, Mixin targets, events and SDK candidates | Link handlers, overrides and callees to mechanics and scenarios. Start with Quark modules. Show disabled, client-only, ambiguous and unobserved cases separately. A hook match is a place to read. |
+| Registries and assets | Ordinary blocks, items, food, models, block families and selected tags | Recognize repeated factory helpers and components. Compare IDs, defaults, state space, drops and placement with the live registry. Stage restricted assets locally and check the resource pack using the client harness. |
+| Recipes and processing | Crafting, stonecutting, cooking, several Create processes and recipe add-on trials | Read machine inputs, duration, catalysts, residual fluids and byproducts where their meaning is known. Test the last unfinished tick, blocked output, cancellation and restart. |
+| Creatures | Reviewed goal lists and biome pools generate Rust modules | Extend literal targeting, parent following, temptation and movement. Check that a carrier cannot select another logical species by accident. Compare priorities, target changes, breeding, offspring and reload with the release. Start with Quark and the two Alex mods. |
+| Interactions | Hook ranking and SDK methods for use, damage, inventory and world changes | Translate repeated guards and effects only when side, order, cancellation, hand, return value and ownership are known. Check both hands, failed actions and two players. Use the existing transaction journal for item transfers. |
+| World generation | Biome spawn lists with reviewed habitat rules | Start with repeated configured and placed feature types, crops, growth and drops. Compare seed, biome, height and neighboring chunk boundaries, then save and reload. Keep custom terrain and structures explicit until their rules are understood. |
+| Stateful systems | Native menus, shared storage and scenario fixtures | Derive reusable slot constraints, transfers, machine transitions and recovery cases from real storage and Create ports. Check item conservation during disconnects, chunk unloads and crash replay. |
+| Presentation | Companion definitions, local asset staging and isolated client checks | Map reusable variants, sounds, poses, animation triggers and menus. Check actual frame and interaction results. Keep custom animation code separate. |
+| Acceptance and updates | Server probes, bot scenarios, [client harness](CLIENT-HARNESS.md), release comparisons | Link each reviewed selection to its source and relevant tests. Rebuild affected packages, run the shared pack probes once, then exercise changed behaviors and dependent ports. Surface stale outputs and missing test evidence. |
+
+## What a generated feature owns
+
+Keep the release digest, class or data path, signature, selector and arguments in machine-readable analysis. Use a typed operation with explicit preconditions, output and refusal reasons for each supported behavior. Reuse the same operation for Rust output, update diffs and test inputs. Extend these records as real adapters need them.
+
+A checked-in rule chooses what the generator owns. Generated modules are replaceable. Custom behavior, initialization, local fixes and dependency wiring live beside them. Compare against the previous release before writing. Refuse to overwrite edits, remove saved IDs, silently change ordering or turn a custom predicate into a default. Require an explicit migration decision for saved state. A missing rule, an unsupported shape and a tested handwritten implementation mean different things.
+
+## Capture behavior once
+
+The static importer never runs a mod. For trusted releases with hard-to-read behavior, use the existing isolated reference harness and the same actions on both servers. Start with one reproducible action. Record release and engine digests, configuration, seed, initial state, ordered inputs, relative tick and observable changes. Compare inventory and cursor counts, block states, entity state, emitted events and failure results. Normalize only unstable identities such as generated UUIDs. Recheck random behaviors with controlled seeds or distributions. Keep opaque code under review when only one path was observed.
+
+Prefer a small replayable scenario over a permanent recording of a whole world. Keep binaries and restricted data in cache. Promote reproducible fixtures that detect a real regression. Reference observations should supply expectations independently of the Rust generator.
+
+## How to know it saves work
+
+Keep recognition, reviewed selection, matching generated output and verified gameplay separate. A generated goal can leave an entire custom movement controller outstanding. A checked file can still be unwired. Report checks that failed, were skipped or never ran.
+
+For the current pack use the same pinned release manifest before and after an adapter. Record changes in distinct ports, selected behaviors, skipped cases, manual investigations, edit and build rounds, checks passed and active time. Include token counts only when measured. Separate first-time tooling cost from reuse on another mod or update.
+
+For transfer to new mods, freeze a small licensed holdout from the existing corpus with release hashes, dependencies and acceptance scenarios chosen before adapting. Cover a recipe add-on, ordinary blocks or food, a creature and a stateful interaction. Compare equivalent manual and assisted work through the same acceptance checks. Keep failures and unfinished cases in the result. A whole-port speedup needs this end-to-end evidence.
