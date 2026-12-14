@@ -1,0 +1,218 @@
+[
+  {
+    "candidate": "moddedmc:interaction.on_pre_use_on_block",
+    "review": "Check priority, cancellation, item hand and the block-use fallback.",
+    "targets": [
+      "net/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock",
+      "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock",
+      "net/fabricmc/fabric/api/event/player/UseBlockCallback.EVENT",
+      "net/minecraft/server/level/ServerPlayerGameMode.useItemOn"
+    ]
+  },
+  {
+    "candidate": "moddedmc:interaction.on_use_item",
+    "review": "Check item ownership and any fallback after the callback.",
+    "targets": [
+      "net/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickItem",
+      "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickItem",
+      "net/fabricmc/fabric/api/event/player/UseItemCallback.EVENT",
+      "net/minecraft/server/level/ServerPlayerGameMode.useItem"
+    ]
+  },
+  {
+    "candidate": "moddedmc:interaction.on_pre_use_living",
+    "review": "Check living targets, hand and whether the Java handler also accepts nonliving entities.",
+    "targets": [
+      "net/minecraftforge/event/entity/player/PlayerInteractEvent$EntityInteract",
+      "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$EntityInteract",
+      "net/fabricmc/fabric/api/event/player/UseEntityCallback.EVENT",
+      "net/minecraft/world/entity/player/Player.interactOn"
+    ]
+  },
+  {
+    "candidate": "moddedmc:interaction.on_block_attack_start",
+    "review": "Check that only the initial hit is required.",
+    "targets": [
+      "net/minecraftforge/event/entity/player/PlayerInteractEvent$LeftClickBlock",
+      "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$LeftClickBlock",
+      "net/fabricmc/fabric/api/event/player/AttackBlockCallback.EVENT"
+    ]
+  },
+  {
+    "candidate": "moddedmc:interaction.on_pre_attack",
+    "review": "Check whether the attack is cancellable before any damage occurs.",
+    "targets": [
+      "net/minecraftforge/event/entity/player/AttackEntityEvent",
+      "net/neoforged/neoforge/event/entity/player/AttackEntityEvent",
+      "net/fabricmc/fabric/api/event/player/AttackEntityCallback.EVENT",
+      "net/minecraft/world/entity/player/Player.attack"
+    ]
+  },
+  {
+    "candidate": "moddedmc:interaction.on_pre_mine",
+    "review": "Check permissions and whether any experience or drop overrides are needed.",
+    "targets": [
+      "net/minecraftforge/event/level/BlockEvent$BreakEvent",
+      "net/neoforged/neoforge/event/level/BlockEvent$BreakEvent",
+      "net/fabricmc/fabric/api/event/player/PlayerBlockBreakEvents.BEFORE",
+      "net/minecraft/server/level/ServerPlayerGameMode.destroyBlock"
+    ]
+  },
+  {
+    "candidate": "moddedmc:interaction.on_player_destroyed",
+    "review": "Observe committed player breaks only.",
+    "targets": [
+      "net/fabricmc/fabric/api/event/player/PlayerBlockBreakEvents.AFTER"
+    ]
+  },
+  {
+    "candidate": "moddedmc:interaction.on_block_item_placed",
+    "review": "Post-placement only. Check existing item consumption and rollback.",
+    "targets": [
+      "net/minecraftforge/event/level/BlockEvent$EntityPlaceEvent",
+      "net/neoforged/neoforge/event/level/BlockEvent$EntityPlaceEvent",
+      "net/minecraft/world/item/BlockItem.place"
+    ]
+  },
+  {
+    "candidate": "moddedmc:interaction.on_bonemeal",
+    "review": "Check whether a failed application consumes an item.",
+    "targets": [
+      "net/minecraftforge/event/entity/player/BonemealEvent",
+      "net/neoforged/neoforge/event/entity/player/BonemealEvent",
+      "net/minecraft/world/item/BoneMealItem.growCrop"
+    ]
+  },
+  {
+    "candidate": "moddedmc:interaction.on_item_use_stages",
+    "review": "Match the use stage and interrupted item consumption.",
+    "targets": [
+      "net/minecraftforge/event/entity/living/LivingEntityUseItemEvent$Finish",
+      "net/neoforged/neoforge/event/entity/living/LivingEntityUseItemEvent$Finish",
+      "net/minecraftforge/event/entity/living/LivingEntityUseItemEvent$Start",
+      "net/neoforged/neoforge/event/entity/living/LivingEntityUseItemEvent$Start",
+      "net/minecraftforge/event/entity/living/LivingEntityUseItemEvent$Stop",
+      "net/neoforged/neoforge/event/entity/living/LivingEntityUseItemEvent$Stop",
+      "net/minecraftforge/event/entity/living/LivingEntityUseItemEvent$Tick",
+      "net/neoforged/neoforge/event/entity/living/LivingEntityUseItemEvent$Tick",
+      "net/minecraft/world/entity/LivingEntity.completeUsingItem"
+    ]
+  },
+  {
+    "candidate": "moddedmc:commands.add",
+    "review": "Check command permissions and argument types.",
+    "targets": [
+      "net/minecraftforge/event/RegisterCommandsEvent",
+      "net/neoforged/neoforge/event/RegisterCommandsEvent",
+      "net/fabricmc/fabric/api/command/v2/CommandRegistrationCallback.EVENT"
+    ]
+  },
+  {
+    "candidate": "moddedmc:lifecycle.on_player_join",
+    "review": "Compare join timing and data availability.",
+    "targets": [
+      "net/minecraftforge/event/entity/player/PlayerEvent$PlayerLoggedInEvent",
+      "net/neoforged/neoforge/event/entity/player/PlayerEvent$PlayerLoggedInEvent",
+      "net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents.JOIN"
+    ]
+  },
+  {
+    "candidate": "moddedmc:lifecycle.on_started",
+    "review": "Runs after registration and world startup.",
+    "targets": [
+      "net/minecraftforge/event/server/ServerStartedEvent",
+      "net/neoforged/neoforge/event/server/ServerStartedEvent",
+      "net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents.SERVER_STARTED"
+    ]
+  },
+  {
+    "candidate": "moddedmc:lifecycle.on_stopping",
+    "review": "Runs before the world save.",
+    "targets": [
+      "net/minecraftforge/event/server/ServerStoppingEvent",
+      "net/neoforged/neoforge/event/server/ServerStoppingEvent",
+      "net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents.SERVER_STOPPING"
+    ]
+  },
+  {
+    "candidate": "moddedmc:lifecycle.on_config_reload",
+    "review": "Confirm the same changes trigger both callbacks.",
+    "targets": [
+      "net/neoforged/fml/event/config/ModConfigEvent$Reloading",
+      "net/minecraftforge/fml/event/config/ModConfigEvent$Reloading"
+    ]
+  },
+  {
+    "candidate": "moddedmc:mob_ai.on_hurt",
+    "review": "Applies to supported mobs. Compare pre-mitigation timing and damage source.",
+    "targets": [
+      "net/minecraftforge/event/entity/living/LivingIncomingDamageEvent",
+      "net/neoforged/neoforge/event/entity/living/LivingIncomingDamageEvent",
+      "net/minecraftforge/event/entity/living/LivingHurtEvent",
+      "net/neoforged/neoforge/event/entity/living/LivingHurtEvent"
+    ]
+  },
+  {
+    "candidate": "moddedmc:mob_ai.on_heal",
+    "review": "Check which species the handler can veto.",
+    "targets": [
+      "net/minecraftforge/event/entity/living/LivingHealEvent",
+      "net/neoforged/neoforge/event/entity/living/LivingHealEvent",
+      "net/minecraft/world/entity/LivingEntity.heal"
+    ]
+  },
+  {
+    "candidate": "moddedmc:mobs.on_death",
+    "review": "Check species, player handling and whether death must be cancelled.",
+    "targets": [
+      "net/minecraftforge/event/entity/living/LivingDeathEvent",
+      "net/neoforged/neoforge/event/entity/living/LivingDeathEvent",
+      "net/minecraft/world/entity/LivingEntity.die"
+    ]
+  },
+  {
+    "candidate": "moddedmc:mob_loot.append_death",
+    "review": "Can append a loot table. Rewriting existing drops or player inventory needs separate review.",
+    "targets": [
+      "net/minecraftforge/event/entity/living/LivingDropsEvent",
+      "net/neoforged/neoforge/event/entity/living/LivingDropsEvent"
+    ]
+  },
+  {
+    "candidate": "moddedmc:mobs.on_spawn_context",
+    "review": "Only for fresh spawns of registered mobs. Review reload and transfer behavior.",
+    "targets": [
+      "net/minecraftforge/event/entity/living/MobSpawnEvent$FinalizeSpawn",
+      "net/neoforged/neoforge/event/entity/living/MobSpawnEvent$FinalizeSpawn",
+      "net/minecraft/world/entity/Mob.finalizeSpawn"
+    ]
+  },
+  {
+    "candidate": "moddedmc:effects.on_effect",
+    "review": "Check application timing, removal and species scope.",
+    "targets": [
+      "net/minecraftforge/event/entity/living/MobEffectEvent$Applicable",
+      "net/neoforged/neoforge/event/entity/living/MobEffectEvent$Applicable",
+      "net/minecraft/world/entity/LivingEntity.canBeAffected"
+    ]
+  },
+  {
+    "candidate": "moddedmc:mob_lifecycle.configure",
+    "review": "Only for a registered carrier. Check the tick phase, player scope and vanilla behavior.",
+    "targets": [
+      "net/minecraft/world/entity/LivingEntity.tick",
+      "net/minecraft/world/entity/Mob.tick",
+      "net/minecraft/world/entity/LivingEntity.travel"
+    ]
+  },
+  {
+    "candidate": "moddedmc:world_lifecycle.subscribe",
+    "review": "Observes bed entry and exit. Cannot cancel entry.",
+    "targets": [
+      "net/minecraftforge/event/entity/player/PlayerSleepInBedEvent",
+      "net/neoforged/neoforge/event/entity/player/PlayerSleepInBedEvent",
+      "net/minecraftforge/event/entity/player/PlayerWakeUpEvent",
+      "net/neoforged/neoforge/event/entity/player/PlayerWakeUpEvent"
+    ]
+  }
+]

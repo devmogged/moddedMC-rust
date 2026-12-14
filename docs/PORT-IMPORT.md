@@ -98,6 +98,25 @@ The trial builds temporary native packages and runs a real server and bot. It ne
 
 Keep the short summary for successful runs. Inspect `cache/port-trials/native-*/declarations.json` for exact factories, unsupported declarations, input hashes, release updates and changed classes. The same directory holds the generated Rust, packages, scenario and logs. Each item must appear under its own ID with the expected stack count. With `--eat`, a Survival player consumes every generated food and the bot checks hunger and saturation. The trial uses local JARs as asset sources and never installs them as server plugins. It leaves existing ports alone.
 
+## Find shared gameplay hooks
+
+Use the release manifest above to find the methods to inspect first. A port path can name a planned crate. Each Java class is read as data by a JDK 25+ class-file reader. It runs with an empty class path.
+
+```sh
+python scripts/port_batch.py cache/releases.json --hooks --limit 8
+python scripts/port_batch.py cache/releases.json --hooks --select "moddedmc:interaction.on_pre_use_on_block"
+python scripts/port_batch.py cache/releases.json --hooks --select "*FallingBlockEntity.tick" --json
+python scripts/port_batch.py recompiler/corpus/top500.tsv --hooks --corpus-cache cache/corpus
+```
+
+The first table ranks possible ABI calls by distinct port paths and then by Java methods. [The mapping](../scripts/port_hook_candidates.json) records review questions for each candidate. Separate tables rank unmapped targets and registration call signatures. An unmapped target may already have a Rust equivalent. Two releases from one port count once toward its reach.
+
+Use `--select` to limit the hooks and registrations by a case-sensitive glob matching a port, class, handler signature, target, registration call or candidate. Repeat it for alternatives. The short report shows matching server methods. In the JSON report, inspect `releases[].hooks` for full JVM descriptors, explicit Mixin annotation values such as `at`, `ordinal`, priority and cancellation, direct calls from annotated methods and event listener hints. A method name can hide very different work. For example, the same falling-block tick is patched at entry, around a block entity update and after movement in different packs.
+
+With `against`, the report shows added and removed declarations per release. Use `--methods` separately for body changes. Client-only declarations and unresolved selectors stay out of the server rankings. Review warnings and nested archive counts cover the full input even with a selection. Review conditional plugins, side restrictions, inferred listeners, event order and cancellation against the source. Reflection, remapped names, indirect registration and nested JARs can hide hooks. The scan cannot prove a callback runs or that the Rust behavior matches.
+
+The TSV mode uses the recompiler's frozen manifest and an existing cache. It checks each local file's SHA-512, reports missing releases separately and never downloads a JAR.
+
 ## Check installed native packages
 
 All verification commands read the package name from the port's `Cargo.toml`, falling back to the folder name when there is no manifest. For a combined port such as `mods/compasses`, list each release JAR under the same port path. The probe loads the native package once and records both releases separately. Combined references must declare distinct mod IDs in Fabric, Forge or NeoForge metadata.

@@ -2,13 +2,9 @@
 
 import io
 import json
-import shutil
-import subprocess
-import tempfile
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -18,6 +14,7 @@ import port_trial
 from port_classfile import read_classes
 from port_items import ITEM, NEO, PROPS, Registrations, analyze, method_groups
 from port_jar import Release
+from port_test_fixture import JavaFixture
 
 # Stand-ins only need to produce the registry and item descriptors. They are never executed.
 SOURCES = {
@@ -156,27 +153,7 @@ SOURCES = {
 }
 
 
-class NativeTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name).resolve()
-
-    def compile_fixture(self, classes):
-        if not shutil.which("javac") or not shutil.which("java"):
-            self.skipTest("JDK 25 not installed")
-        version = subprocess.check_output(["javac", "-version"], text=True).strip()
-        if int(version.split()[1].split(".")[0].split("-")[0]) < 25:
-            self.skipTest("requires JDK 25")
-        sources = []
-        for path, body in classes.items():
-            source = self.root / (path + ".java")
-            source.parent.mkdir(parents=True, exist_ok=True)
-            package = path.rsplit("/", 1)[0].replace("/", ".")
-            source.write_text(f"package {package};\n{body}", encoding="utf-8")
-            sources.append(source)
-        subprocess.run(["javac", "--release", "25", "-proc:none", "-d", self.root, *sources], check=True)
-
+class NativeTest(JavaFixture):
     def test_real_classfile_recognizes_only_proven_factories(self):
         self.compile_fixture(SOURCES)
         jar = self.root / "demo.jar"

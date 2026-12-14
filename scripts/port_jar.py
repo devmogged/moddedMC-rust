@@ -214,7 +214,7 @@ class Release:
                 seen.add(name)
                 kind = category(name)
                 raw = jar.read(entry)
-                if visit and kind in {"class", "assets"}:
+                if visit and kind in {"class", "assets", "mixin"}:
                     visit(kind, name, raw)
                 digest = hashlib.sha256(raw).hexdigest()
                 if kind == "data":

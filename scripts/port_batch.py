@@ -154,6 +154,8 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, default=20, help="maximum number of summary rows")
     parser.add_argument("--methods", action="store_true", help="compare Java methods for entries with against (JDK 25+)")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hooks", action="store_true", help="rank Java injection and event targets (JDK 25+)")
+    parser.add_argument("--corpus-cache", type=Path, help="use a frozen corpus TSV and cached JARs with --hooks")
     mode.add_argument("--native", action="store_true",
                       help="rank shared item and block registration gaps, including release changes")
     mode.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
@@ -162,7 +164,7 @@ def main(argv=None):
     mode.add_argument("--verify-tags", type=Path, metavar="MODS", help="check release tags against trusted .mmc packages")
     mode.add_argument("--verify-recipes", type=Path, metavar="MODS",
                       help="run release recipe inputs against trusted .mmc packages")
-    parser.add_argument("--select", action="append", default=[], help="canonical path, or namespaced item ID for --verify-items")
+    parser.add_argument("--select", action="append", default=[], help="glob for a canonical path, item ID or Java hook")
     parser.add_argument("--loaded-mods", help="comma-separated Java mod IDs for recipe loader conditions")
     parser.add_argument("--ingredient-tags", type=Path, metavar="JAR",
                         help="also check direct alternatives and required members of this JAR's item tags")
@@ -178,8 +180,8 @@ def main(argv=None):
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
     verifying = args.verify_items or args.verify_tags or args.verify_recipes
-    if args.select and not verifying:
-        parser.error("--select requires a verification mode")
+    if args.select and not (verifying or args.hooks):
+        parser.error("--select requires --hooks or a verification mode")
     if args.with_package and not verifying:
         parser.error("--with-package requires a verification mode")
     if args.ingredient_tags and not args.verify_recipes:
@@ -190,15 +192,31 @@ def main(argv=None):
         parser.error("--bin-dir requires a trial or verification mode")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    if (args.trial or verifying or args.native) and (args.recipe_type or args.methods):
+    if args.corpus_cache and not args.hooks:
+        parser.error("--corpus-cache requires --hooks")
+    if (args.trial or verifying or args.native or args.hooks) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
     try:
-        entries, _ = decode(args.manifest.read_bytes(), args.manifest)
-        if args.trial or verifying or args.native:
+        if args.corpus_cache:
+            import port_hooks
+            entries, missing = port_hooks.corpus_entries(args.manifest, args.corpus_cache)
+        else:
+            entries, _ = decode(args.manifest.read_bytes(), args.manifest)
+        if args.trial or verifying or args.native or args.hooks:
             if not isinstance(entries, list) or not entries:
                 raise ValueError("expected a nonempty JSON array of releases")
             for entry in entries:
                 validate(entry)
+            if args.hooks:
+                import port_hooks
+                report = port_hooks.report(entries, args.select)
+                if args.corpus_cache:
+                    report["uncached"] = missing
+                if args.json:
+                    print(json.dumps(report, indent=2, sort_keys=True))
+                else:
+                    port_hooks.summary(report, args.limit)
+                return 0
             if args.native:
                 report = native_report(entries)
                 if args.json:
