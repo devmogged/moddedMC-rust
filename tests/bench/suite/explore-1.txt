@@ -1,0 +1,24 @@
+# 1 player flying outward in creative at view distance 10, evenly spread directions.
+# Generated for the published benchmark suite (scripts/perf-suite.ps1). Measures 90 s of flight.
+start
+wait 15
+botstart explorer1
+await 120 \[bot\] joined as explorer1
+cmd gamemode creative explorer1
+cmd tp explorer1 4096.5 270 4096.5 -90 0
+await 60 \[bot\] teleported to .*4096\.5.*270.*4096\.5
+wait 5
+botselect explorer1
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+bot input forward
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+measure 90
+botselect explorer1
+bot input none
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+stop

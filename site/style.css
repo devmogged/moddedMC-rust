@@ -145,6 +145,34 @@ td small { display: block; }
 .plot { display: flex; align-items: end; height: 8rem; gap: .4%; margin-top: 1rem; border-bottom: 1px solid var(--line); }
 .plot i { background: var(--mint); flex: 1; }
 .plot i:hover { background: var(--peach); }
+.history { margin-top: 1.25rem; }
+#history-status { color: var(--soft); }
+#history-status code { color: var(--text); }
+.overview th small, .metrics th small { display: inline; font-weight: normal; }
+.overview td { padding: 0; }
+.overview .empty { color: var(--line); padding: .75rem .6rem; }
+.cell { width: 100%; min-height: 3.4rem; padding: .5rem .6rem; text-align: right; color: var(--text); font-weight: bold;
+  border-radius: 4px; transition: background-color .15s ease-out; }
+.cell small { display: block; font-weight: normal; }
+.cell:hover { text-decoration: none; background: var(--panel); }
+.cell[aria-pressed="true"] { background: var(--raised); box-shadow: inset 0 0 0 1px var(--mint); }
+.worse, .worse small, .failed { color: var(--peach); }
+#history-detail h4 { font-size: 1.15rem; margin: 1.5rem 0 0; }
+.metrics .group th { text-align: left; color: var(--mint); background: none; padding-top: 1.4rem; font-size: .9rem; }
+.metrics tr.worse th { color: var(--peach); }
+.metrics .trend { width: 24%; min-width: 9rem; text-align: left; }
+.trend svg { display: block; width: 100%; height: 2.2rem; overflow: visible; }
+.trend polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.trend .head { stroke: var(--mint); }
+.trend .base { stroke: var(--lilac); stroke-dasharray: 4 3; }
+.trend small { display: block; }
+.key { display: inline-flex; gap: .4rem; align-items: center; font-weight: normal; margin-left: .4rem; }
+.key i { display: inline-block; width: 1rem; border-top: 2px solid var(--mint); }
+.key i.base { border-top: 2px dashed var(--lilac); margin-left: .4rem; }
+.notes { margin-top: .5rem; }
+.notes ul { padding-left: 1.2rem; }
+.notes code { font-size: .85rem; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .cell { transition: none; } }
 .daily { columns: 10rem; }
 .rows li { display: grid; grid-template-columns: auto 1fr auto; gap: .1rem .6rem; align-items: baseline; padding-block: .75rem; }
 .rows li:has(.title:first-child), #areas li { grid-template-columns: 1fr auto; }
