@@ -224,7 +224,7 @@ def samples(queries, review, *, all_stations=False):
     return groups
 
 
-def probes(directory, resources, queries, report):
+def probes(directory, resources, queries, report, dependencies=()):
     checks, packages = {}, []
     tags = {p: (port_jar.decode(raw, p)[0], raw) for p, raw in resources.items() if p.split("/")[1] == "tags"}
     source = SimpleNamespace(data=tags, issues={})
@@ -258,6 +258,7 @@ def probes(directory, resources, queries, report):
         checks["filters"] = port_filter_probe.build(directory, groups)
         packages.append(port_filter_probe.PROBE)
     if report.get("materials"):
+        port_materials.reconcile(report["materials"], source, dependencies)
         checks["materials"] = port_materials.build(directory, report["materials"])
         packages.append(port_materials.PROBE)
     return packages, checks
@@ -412,7 +413,7 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
 
 
 def finish(directory, packages, dependencies, report, selection):
-    probes_to_build, checks = probes(directory, selection.resources, selection.queries, report)
+    probes_to_build, checks = probes(directory, selection.resources, selection.queries, report, dependencies.values())
     steps = list(selection.steps)
     # Saw filters can also select stonecutting recipes from sibling packages.
     # Wait for the pack-wide input witnesses before laying out the machines.

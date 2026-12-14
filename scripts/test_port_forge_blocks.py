@@ -43,6 +43,7 @@ class ForgeBlocks(JavaFixture):
                 public class BlockBehaviour {
                     public static class Properties {
                         public static Properties m_284310_() { return new Properties(); }
+                        public static Properties ofFullCopy(BlockBehaviour b) { return new Properties(); }
                         public Properties m_284180_(MapColor m) { return this; }
                         public Properties strength(float f) { return this; }
                         public Properties lightLevel(java.util.function.ToIntFunction<BlockState> f) { return this; }
@@ -52,6 +53,14 @@ class ForgeBlocks(JavaFixture):
             "net/minecraft/world/level/block/Block": """
                 public class Block extends net.minecraft.world.level.block.state.BlockBehaviour {
                     public Block(Properties p) {}
+                }
+            """,
+            "net/minecraft/world/level/block/Blocks": "public class Blocks { public static Block GLOWSTONE; }",
+            "demo/Lights": """
+                import net.minecraft.world.level.block.state.BlockState;
+                class Lights {
+                    static int off(BlockState state) { return 0; }
+                    static int variable(BlockState state) { return state.bright ? 15 : 0; }
                 }
             """,
             "demo/Registry": """
@@ -93,8 +102,10 @@ class ForgeBlocks(JavaFixture):
                         pair("lamp", () -> new Block(LIGHT));
                         add("second", () -> new Block(LIGHT), 100);
                         add("special", () -> new Block(LIGHT), 1);
+                        pair("off", () -> new Block(Properties.ofFullCopy(
+                                net.minecraft.world.level.block.Blocks.GLOWSTONE).lightLevel(Lights::off)));
                         pair("variable", () -> new Block(Properties.m_284310_().m_284180_(f_283818_)
-                                .strength(1f).lightLevel(s -> s.bright ? 15 : 0)));
+                                .strength(1f).lightLevel(Lights::variable)));
                         pair("shared", () -> new Block(SHARED));
                         pair("aliased", () -> new Block(ALIASED));
                         pair("modifier", () -> new Custom(ALIASED));
@@ -109,7 +120,7 @@ class ForgeBlocks(JavaFixture):
             for entry in (self.root / "demo").glob("*.class"):
                 jar.write(entry, "demo/" + entry.name)
             labels = {}
-            for key in ("lamp", "second", "special", "shared", "variable", "aliased", "mutable", "external"):
+            for key in ("lamp", "off", "second", "special", "shared", "variable", "aliased", "mutable", "external"):
                 labels["block.demo." + key] = key
                 jar.writestr(f"assets/demo/models/item/{key}.json", "{}")
                 jar.writestr(f"assets/demo/models/block/{key}.json", "{}")
@@ -118,11 +129,15 @@ class ForgeBlocks(JavaFixture):
                 pool = {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "demo:" + key}]}
                 jar.writestr(f"data/demo/loot_tables/blocks/{key}.json", json.dumps({"type": "minecraft:block", "pools": [pool]}))
             jar.writestr("assets/demo/lang/en_us.json", json.dumps(labels))
-        with (patch("port_blocks.templates", return_value=({}, {})),
+        glow = dict(template="minecraft:glowstone", hardness=0.3, resistance=0.3, sound="minecraft:glass",
+                    tool=False, emission=15)
+        with (patch("port_blocks.templates", return_value=({"GLOWSTONE": glow}, {})),
               patch("port_blocks.colors", return_value={"COLOR_GRAY": "color_gray"})):
             _, result = next(port_native.analyze_many([path], ("blocks",)))
         blocks, skipped = result["blocks"]
-        self.assertEqual(set(blocks), {"demo:lamp", "demo:second"})
+        self.assertEqual(set(blocks), {"demo:lamp", "demo:second", "demo:off"})
+        self.assertEqual(blocks["demo:off"]["emission"], 0)
+        self.assertIn(b"emission: Some(0)", port_blocks.module({"demo:off": blocks["demo:off"]}))
         self.assertEqual(blocks["demo:lamp"]["hardness"], 2.5)
         self.assertEqual(blocks["demo:lamp"]["emission"], 15)
         self.assertEqual(skipped["demo:special"], "no matching plain block item")
@@ -155,3 +170,21 @@ class Materials(unittest.TestCase):
             port_materials.apply_results(log.replace("15 ", "16 "), groups)
         del data["demo/tags/block/lamps.json"]
         self.assertNotIn("needs_iron_tool", port_materials.collect(release, blocks)[0]["expected"])
+
+    def test_conditional_child_preserves_direct_members_and_pack_tags_can_add_a_tier(self):
+        tag = "minecraft/tags/block/needs_iron_tool.json"
+        nested = "demo/tags/block/conditional.json"
+        release = SimpleNamespace(data={
+            tag: ({"values": ["demo:ore", "#demo:conditional"]}, b""),
+            nested: ({"values": ["demo:ore"], "forge:conditions": [{}]}, b""),
+        }, issues={})
+        ids = {"demo:ore", "demo:tile"}
+        self.assertEqual(port_blocks.mining_members(release, tag, ids), ({"demo:ore"}, False))
+        release.issues[tag] = "unknown conditions"
+        with self.assertRaisesRegex(ValueError, "check mining"):
+            port_blocks.mining_members(release, tag, ids)
+        selected = SimpleNamespace(data={tag: ({"values": ["#other:hard"]}, b"")}, issues={})
+        extra = SimpleNamespace(data={"other/tags/block/hard.json": ({"values": ["demo:ore"]}, b"")}, issues={})
+        checks = [dict(path=key, expected={"needs_iron_tool": False}) for key in sorted(ids)]
+        port_materials.reconcile(checks, selected, [extra])
+        self.assertEqual([c["expected"] for c in checks], [{"needs_iron_tool": True}, {"needs_iron_tool": False}])

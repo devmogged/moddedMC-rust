@@ -3,8 +3,10 @@
 import fnmatch
 import math
 import re
+from types import SimpleNamespace
 
 import port_blocks
+import port_jar
 import port_native
 import port_probe
 
@@ -26,6 +28,19 @@ def collect(release, blocks):
         expected.update({tag: key in ids for tag, (ids, complete) in mining.items() if complete or key in ids})
         checks.append(dict(path=key, expected=expected))
     return checks
+
+
+def reconcile(checks, source, dependencies):
+    """Other active packages may add an ID directly or extend a tag used by a sibling."""
+    by_id = {c["path"]: c["expected"] for c in checks}
+    for tag in TAGS:
+        ids, complete = port_blocks.mining_members(source, f"minecraft/tags/block/{tag}.json",
+                                                  by_id, dependencies)
+        for key, expected in by_id.items():
+            if key in ids:
+                expected[tag] = True
+            elif not complete and expected.get(tag) is False:
+                del expected[tag]
 
 
 def position(index):
@@ -85,7 +100,7 @@ def apply_results(log, groups):
         row.update(observed=observed, differences=changes, status="differs" if changes else "matches")
 
 
-def prepare(entries, directory, packages, patterns):
+def prepare(entries, directory, packages, patterns, sources):
     reports, checks, matched = [], [], set()
     indexed = port_native.analyze_many([e["jar"] for e in entries], ("blocks",))
     for report, release, data in port_probe.stage_releases(entries, directory, packages, PROBE, indexed):
@@ -96,6 +111,8 @@ def prepare(entries, directory, packages, patterns):
                 matched.add(pattern)
                 ids.update(found)
         rows = collect(release, {key: blocks[key] for key in ids})
+        sources.append(SimpleNamespace(issues=release.issues,
+                                       data={p: v for p, v in release.data.items() if "/tags/block/" in p}))
         reports.append(dict(report, checks=rows, review=skipped))
         checks.extend(rows)
     if missing := set(patterns) - matched:
@@ -104,5 +121,15 @@ def prepare(entries, directory, packages, patterns):
 
 
 def verify(entries, args):
-    return port_probe.run("materials", PROBE, entries, args, prepare, apply_results, {"matches", "review"},
-                          steps=commands)
+    sources = []
+
+    def stage(entries, directory, packages, patterns):
+        return prepare(entries, directory, packages, patterns, sources)
+
+    def script(groups, support):
+        sources.extend(port_jar.Release(path) for path in support)
+        reconcile([c for c, in groups], SimpleNamespace(data={}, issues={}), sources)
+        return commands(groups)
+
+    return port_probe.run("materials", PROBE, entries, args, stage, apply_results, {"matches", "review"},
+                          steps=script)
