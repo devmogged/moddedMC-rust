@@ -1,10 +1,14 @@
 //! Save-global replacement for the source client's Grid configuration.
 //! Separate UUID keys keep different players' choices independent.
-use crate::stack::{Direction, Sort, ViewType};
+use crate::{
+    SORTING_DIRECTION, SORTING_TYPE, Stack, VIEW_TYPE, decorated,
+    stack::{Direction, Sort, ViewType},
+};
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Player, RegistrationError, Registry,
     content::World,
+    inventory_menu::Control,
     mobs::{self, Mobs, MobsExtension},
     saved_data::{self, Key, SavedData},
 };
@@ -160,4 +164,40 @@ pub fn update(
         .get()
         .zip(KEY.get())
         .is_some_and(|(saved, key)| saved.write(&world, *key, &bytes))
+}
+
+pub fn buttons(
+    prefs: Preferences,
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+    [view, sort, direction]: [u8; 3],
+) {
+    for (slot, tag, icon, label) in [
+        (view, VIEW_TYPE, prefs.view.icon(), prefs.view.name()),
+        (sort, SORTING_TYPE, prefs.sort.icon(), prefs.sort.name()),
+        (
+            direction,
+            SORTING_DIRECTION,
+            prefs.direction.icon(),
+            prefs.direction.name(),
+        ),
+    ] {
+        slots[usize::from(slot)] =
+            Stack::of(icon).and_then(|item| decorated(&item, Some(label), &[], false));
+        controls.push(Control { slot, tag });
+    }
+}
+
+pub fn toggle(world: World<'_>, player: &Player<'_>, tag: u64) -> bool {
+    if !matches!(tag, VIEW_TYPE | SORTING_TYPE | SORTING_DIRECTION) {
+        return false;
+    }
+    if !update(world, player, |prefs| match tag {
+        VIEW_TYPE => prefs.view = prefs.view.toggle(),
+        SORTING_TYPE => prefs.sort = prefs.sort.toggle(),
+        _ => prefs.direction = prefs.direction.toggle(),
+    }) {
+        player.action_bar("Grid preference could not be saved");
+    }
+    true
 }

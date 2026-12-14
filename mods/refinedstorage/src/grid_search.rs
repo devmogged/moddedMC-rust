@@ -1,10 +1,11 @@
 //! Refined Storage 3.2.1 Grid queries over a viewer's exact resource list.
+pub(super) mod catalogue;
 mod query;
 
 use super::{
     Control, NEXT, Network, OPERATIONS, PREVIOUS, Player, REQUEST, RUNTIME, Request, Runtime,
-    SESSIONS, Stack, World, blocks, craftable, current_block, decorated, disk, graph,
-    grid_preferences::Preferences, indicator, matrix, matrix_menu, monitor, same_view,
+    SESSIONS, Stack, World, blocks, craftable, current_block, decorated, disk, fluid_storage,
+    graph, grid_preferences::Preferences, indicator, matrix, matrix_menu, monitor, same_view,
     security_manager, stack, storage_policy, visible_stacks,
 };
 use moddedmc_api::native_screen;
@@ -124,35 +125,37 @@ pub(super) fn resources(
                 .any(|output| output.same_item(&record.sample)),
         )
     });
-    if !input.is_empty() {
-        let Some(query) = Query::parse(input) else {
-            return Some(Vec::new());
-        };
-        let mut tags = HashMap::new();
-        requests
-            .retain(|record| matches_item(api, &query, &record.sample, record.total, &mut tags));
+    filter_items(api, &mut requests, input);
+    let mut history = Vec::new();
+    if preferences.sort == stack::Sort::LastModified {
+        for target in storage_policy::targets(api, world, net, true)? {
+            history.extend(target.tracked(world)?);
+        }
     }
+    sort_items(api, &mut requests, preferences, &history);
+    Some(requests)
+}
+
+pub(super) fn sort_items(
+    api: Runtime,
+    requests: &mut [Request],
+    preferences: Preferences,
+    history: &[disk::Tracked],
+) {
     let (sort, direction) = (preferences.sort, preferences.direction);
     if sort == stack::Sort::Id {
-        for request in &mut requests {
+        for request in requests.iter_mut() {
             request.registry_id = api.stacks.registry_id(&request.sample.id);
         }
     }
     if sort == stack::Sort::LastModified {
-        let targets = storage_policy::targets(api, world, net, true)?;
-        let mut tracked: HashMap<String, Vec<disk::Tracked>> = HashMap::new();
-        for target in targets {
-            let history = target.tracked(world)?;
-            for entry in history {
-                tracked
-                    .entry(entry.sample.id.clone())
-                    .or_default()
-                    .push(entry);
-            }
+        let mut tracked: HashMap<&str, Vec<&disk::Tracked>> = HashMap::new();
+        for entry in history {
+            tracked.entry(&entry.sample.id).or_default().push(entry);
         }
-        for request in &mut requests {
+        for request in requests.iter_mut() {
             request.last_modified = tracked
-                .get(&request.sample.id)
+                .get(request.sample.id.as_str())
                 .into_iter()
                 .flatten()
                 .filter(|entry| entry.sample.same_item(&request.sample))
@@ -161,8 +164,65 @@ pub(super) fn resources(
                 .unwrap_or(0);
         }
     }
-    stack::sort_requests(&mut requests, sort, direction, api.text);
-    Some(requests)
+    stack::sort_requests(requests, sort, direction, api.text);
+}
+
+fn mod_matches(resource: &str, value: &str) -> bool {
+    let id = resource.split_once(':').map_or("", |(id, _)| id);
+    id.contains(value) || id.replace('_', " ").contains(value)
+}
+
+fn tag_paths(api: Runtime, registry: &str, id: &str) -> Vec<String> {
+    api.tags
+        .and_then(|tags| tags.memberships(registry, id))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|name| name.split_once(':').map(|(_, path)| path.to_owned()))
+        .collect()
+}
+
+pub(super) fn filter_fluids(api: Runtime, records: &mut Vec<fluid_storage::Record>, input: &str) {
+    if input.is_empty() {
+        return;
+    }
+    let Some(query) = Query::parse(input) else {
+        records.clear();
+        return;
+    };
+    // GridQueryParser compares the repository's raw amount. Fabric's
+    // PlatformImpl.getBucketAmount() is 81,000, the native disk stores mB.
+    const UNITS_PER_MB: u64 = 81_000 / fluid_storage::BUCKET;
+    let mut tags = HashMap::new();
+    records.retain(|record| {
+        let mut name = None;
+        let resource = &record.resource;
+        query.matches(
+            record.amount.saturating_mul(UNITS_PER_MB),
+            &mut |field, value| match field {
+                Field::Name | Field::Tooltip => name
+                    .get_or_insert_with(|| resource.name(api).to_lowercase())
+                    .contains(value),
+                Field::Mod => mod_matches(&resource.id, value),
+                Field::Tag => tags
+                    .entry(resource.id.clone())
+                    .or_insert_with(|| tag_paths(api, "fluid", &resource.id))
+                    .iter()
+                    .any(|tag| tag.contains(value)),
+            },
+        )
+    });
+}
+
+pub(super) fn filter_items(api: Runtime, requests: &mut Vec<Request>, input: &str) {
+    if input.is_empty() {
+        return;
+    }
+    let Some(query) = Query::parse(input) else {
+        requests.clear();
+        return;
+    };
+    let mut tags = HashMap::new();
+    requests.retain(|record| matches_item(api, &query, &record.sample, record.total, &mut tags));
 }
 
 fn matches_item(
@@ -194,24 +254,15 @@ fn matches_item(
             });
             hover.contains(value) || original.as_ref().is_some_and(|name| name.contains(value))
         }
-        Field::Mod => {
-            let id = stack.id.split_once(':').map_or("", |(id, _)| id);
-            id.contains(value) || id.replace('_', " ").contains(value)
-        }
+        Field::Mod => mod_matches(&stack.id, value),
         Field::Tag => tags
             .entry(stack.id.clone())
             .or_insert_with(|| {
-                let Some(tags) = api.tags else {
-                    return Vec::new();
-                };
-                let mut names = tags.memberships("item", &stack.id).unwrap_or_default();
+                let mut names = tag_paths(api, "item", &stack.id);
                 if api.stacks.info(&stack.raw).is_some_and(|info| info.block) {
-                    names.extend(tags.memberships("block", &stack.id).unwrap_or_default());
+                    names.extend(tag_paths(api, "block", &stack.id));
                 }
                 names
-                    .into_iter()
-                    .filter_map(|name| name.split_once(':').map(|(_, path)| path.to_owned()))
-                    .collect()
             })
             .iter()
             .any(|tag| tag.contains(value)),
@@ -237,6 +288,7 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, text: &str) {
         return;
     };
     let Some(mut session) = SESSIONS.lock().ok().and_then(|all| all.get(&id).cloned()) else {
+        catalogue::submit(api, world, player, id, text);
         return;
     };
     if !session.can_interact(api, world, player) {
