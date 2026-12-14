@@ -64,6 +64,7 @@ struct Egg {
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    crate::release_goals::require()?;
     mobs::require()?;
     mobs::require_spawn_eggs()?;
     entities::require()?.require_extension(EntitiesExtension::MobGeometry)
@@ -110,5 +111,6 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             eggs.bind(registry, &egg.id, &row.id)?;
         }
     }
-    Ok(())
+    // A logical dinosaur must not hunt players like its ravager carrier.
+    crate::release_goals::register_replacements(registry)
 }

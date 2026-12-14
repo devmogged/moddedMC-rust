@@ -7,6 +7,7 @@ use moddedmc_api::{InterfaceUnavailable, RegistrationError, Registry};
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::mob_ai::require_goals()?;
     moddedmc_api::mob_ai::require()?.require_extension(moddedmc_api::mob_ai::MobAiExtension::NavigationGoals)?;
+    moddedmc_api::mob_ai::require()?.require_extension(moddedmc_api::mob_ai::MobAiExtension::VanillaTempt)?;
     moddedmc_api::mobs::require()?.require_extension(moddedmc_api::mobs::MobsExtension::CarrierBreeding)?;
     Ok(())
 }
@@ -37,6 +38,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
             goals.add(registry, kind, 1, NativeGoal::Swim)?;
             goals.add(registry, kind, 2, NativeGoal::SitWhenOrderedTo)?;
             goals.add(registry, kind, 6, NativeGoal::FollowOwner { speed: 1.0, start: 10.0, stop: 2.0 })?;
+            ai.add_vanilla_tempt(registry, kind, "minecraft:bone", 7, 1.0, false)?;
             mobs.add_carrier_breeding_goal(registry, kind, 8, 1.0)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::WATER_AVOIDING_WANDER, 9, 1.0)?;
             goals.add(registry, kind, 10, NativeGoal::LookAt { target: "minecraft:player", range: 8.0 })?;

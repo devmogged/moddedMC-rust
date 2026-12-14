@@ -41,7 +41,7 @@ def generated(entry, goals):
             if name == "goal":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_goals.select(goals["classes"], policy, goals.get("controllers"))
-                expected = port_goals.module(chosen)
+                expected = port_goals.module(chosen, policy)
                 row.update(species=sorted(chosen), registrations=sum(map(len, chosen.values())))
             elif name == "sound":
                 policy, _ = decode(rules.read_bytes(), rules)

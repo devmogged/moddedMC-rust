@@ -1,4 +1,48 @@
 {
+  "alexscaves:atlatitan": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/AtlatitanEntity",
+    "carrier": "minecraft:ravager",
+    "goals": [
+      "FloatGoal",
+      "TemptGoal",
+      "RandomLookAroundGoal"
+    ],
+    "replace_carrier_goals": true
+  },
+  "alexscaves:candicorn": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/CandicornEntity",
+    "carrier": "minecraft:horse",
+    "goals": [
+      "FloatGoal",
+      "WaterAvoidingRandomStrollGoal",
+      "TemptGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ],
+    "replace_carrier_goals": true
+  },
+  "alexscaves:grottoceratops": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GrottoceratopsEntity",
+    "carrier": "minecraft:ravager",
+    "goals": [
+      "FloatGoal",
+      "TemptGoal",
+      "RandomStrollGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ],
+    "replace_carrier_goals": true
+  },
+  "alexscaves:gummy_bear": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GummyBearEntity",
+    "carrier": "minecraft:polar_bear",
+    "goals": [
+      "FloatGoal",
+      "WaterAvoidingRandomStrollGoal",
+      "TemptGoal"
+    ],
+    "replace_carrier_goals": true
+  },
   "alexscaves:radgill": {
     "class": "com/github/alexmodguy/alexscaves/server/entity/living/RadgillEntity",
     "goals": [
@@ -11,6 +55,31 @@
       "LookAtPlayerGoal",
       "target/HurtByTargetGoal"
     ]
+  },
+  "alexscaves:raycat": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/RaycatEntity",
+    "carrier": "minecraft:cat",
+    "goals": [
+      "FloatGoal",
+      "SitWhenOrderedToGoal",
+      "TemptGoal",
+      "WaterAvoidingRandomStrollGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ],
+    "replace_carrier_goals": true
+  },
+  "alexscaves:relicheirus": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/RelicheirusEntity",
+    "carrier": "minecraft:ravager",
+    "goals": [
+      "FloatGoal",
+      "TemptGoal",
+      "RandomStrollGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ],
+    "replace_carrier_goals": true
   },
   "alexscaves:sea_pig": {
     "class": "com/github/alexmodguy/alexscaves/server/entity/living/SeaPigEntity",
@@ -39,6 +108,27 @@
       "target/HurtByTargetGoal"
     ]
   },
+  "alexscaves:tremorsaurus": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TremorsaurusEntity",
+    "carrier": "minecraft:ravager",
+    "goals": [
+      "FloatGoal",
+      "TemptGoal",
+      "RandomStrollGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ],
+    "replace_carrier_goals": true
+  },
+  "alexscaves:tremorzilla": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TremorzillaEntity",
+    "carrier": "minecraft:ravager",
+    "goals": [
+      "TemptGoal",
+      "RandomLookAroundGoal"
+    ],
+    "replace_carrier_goals": true
+  },
   "alexscaves:trilocaris": {
     "class": "com/github/alexmodguy/alexscaves/server/entity/living/TrilocarisEntity",
     "goals": [
@@ -57,5 +147,17 @@
       "target/HurtByTargetGoal"
     ],
     "move_control": "SmoothSwimmingMoveControl"
+  },
+  "alexscaves:vallumraptor": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/VallumraptorEntity",
+    "carrier": "minecraft:wolf",
+    "goals": [
+      "FloatGoal",
+      "SitWhenOrderedToGoal",
+      "TemptGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ],
+    "replace_carrier_goals": true
   }
 }

@@ -392,6 +392,8 @@ def main(argv=None):
                     help="survey Java mob goals or generate a reviewed selection (JDK 25+)")
     ai.add_argument("--mob-sounds", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="survey or generate reviewed mob sound events (JDK 25+)")
+    parser.add_argument("--against-goals", type=Path, metavar="OLD_POLICY",
+                        help="check the previous goal module against its original rules when changing selections")
     parser.add_argument("--blocks", action="store_true", help="generate blocks with matching items and drops")
     parser.add_argument("--select", action="append", default=[], help="namespaced ID glob (repeatable)")
     parser.add_argument("--partial", action="store_true", help="generate only supported declarations")
@@ -419,8 +421,10 @@ def main(argv=None):
         parser.error("--eat requires an item scenario")
     if (args.spawns or args.goals or args.mob_sounds) and (args.blocks or args.select or args.partial or args.init):
         parser.error("mob policies select their own species and need an existing port for writes")
-    if (args.goals or args.spawns) and args.scenario:
-        parser.error("spawn and goal policies do not generate scenarios")
+    if args.against_goals and (not args.against or not args.goals or args.goals is True):
+        parser.error("--against-goals requires --goals POLICY, --against and --write")
+    if args.spawns and args.scenario:
+        parser.error("spawn policies do not generate scenarios")
     try:
         if args.mob_sounds:
             import port_mob_sounds

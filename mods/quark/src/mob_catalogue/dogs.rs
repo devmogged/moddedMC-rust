@@ -217,8 +217,6 @@ pub(super) fn register(
         IGNORE_SKYLIGHT
             .set(config["ignoreAreasWithSkylight"].as_bool().unwrap_or(false))
             .map_err(|_| RegistrationError::DuplicateId)?;
-        host.ai
-            .add_vanilla_tempt(reg, kind, "minecraft:bone", 7, 1., false)?;
         host.effects.mob_sounds(
             reg,
             kind,
