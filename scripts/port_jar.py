@@ -231,9 +231,16 @@ class Release:
                         self.issues[name] = "conflicting plural and singular resources"
                         digest = hashlib.sha256((previous + digest).encode()).hexdigest()
                     kind_path = name.split("/")[1:3]
-                    if normalize and (kind_path[0] == "recipe" or kind_path in (["tags", "item"], ["tags", "block"])):
+                    if normalize and (kind_path[0] in ("recipe", "advancement")
+                                      or kind_path in (["tags", "item"], ["tags", "block"])):
                         try:
-                            target = target_recipe(value, basin_bucket) if kind_path[0] == "recipe" else target_tag(value)
+                            if kind_path[0] == "advancement":
+                                import port_unlocks
+                                target = port_unlocks.target(name, value) if port_unlocks.recipe_unlock(name, value) else value
+                            elif kind_path[0] == "recipe":
+                                target = target_recipe(value, basin_bucket)
+                            else:
+                                target = target_tag(value)
                         except ValueError as error:
                             self.issues.setdefault(name, str(error))
                             target = value
@@ -298,6 +305,15 @@ def extend_tag(path, source, local, previous=None):
 
 def reason(name, value, recipe_types):
     kind = name.split("/")[1]
+    if kind == "advancement":
+        import port_unlocks
+        if not port_unlocks.recipe_unlock(name, value):
+            return "review advancement"
+        try:
+            port_unlocks.target(name, value)
+        except ValueError as error:
+            return str(error)
+        return None
     if kind not in {"recipe", "tags", "loot_table", "curios"}:
         return f"review {kind}"
     if not isinstance(value, dict):
@@ -365,7 +381,10 @@ def safe_path(path):
 
 
 def plan(release, before, port, selected, recipe_types):
+    import port_unlocks
     local = local_data(port) if port else {}
+    selected = list(selected)
+    selected_paths = set(selected)
     for name in selected:
         original = release.hashes.get(("data", name))
         new = release.converted.get(name, original)
@@ -387,6 +406,18 @@ def plan(release, before, port, selected, recipe_types):
             state = "local omission"
         else:
             state = reason(name, release.data[name][0], recipe_types) or ("update" if current else "add")
+        if state in ("add", "update", "match") and port_unlocks.recipe_unlock(name, release.data[name][0]):
+            recipe = port_unlocks.reward(release.data[name][0])
+            key = recipe.replace(":", "/recipe/", 1) + ".json"
+            source = release.data.get(key, (None,))[0]
+            if key not in local and key not in selected_paths:
+                state = "missing staged reward" if state == "match" else "select or stage the recipe reward"
+            elif not isinstance(source, dict) or source.keys() & CONDITIONS:
+                state = "review conditional or external recipe reward"
+            elif key in local:
+                target = decode(safe_path(local[key]).read_bytes(), key)[0]
+                if not isinstance(target, dict) or target.keys() & CONDITIONS:
+                    state = "review conditional or external recipe reward"
         yield {"path": name, "status": state}, local.get(name)
 
 

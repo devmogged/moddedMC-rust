@@ -18,6 +18,7 @@ import port_probe
 import port_recipe_probe as matcher
 import port_recipes
 import port_tags
+import port_unlocks
 from port_conditions import bind, predicate
 from port_processing import stack_limits
 
@@ -125,6 +126,8 @@ def select(release, registered, dependencies, resources, review, excluded):
         path = row["path"]
         value, raw = release.data[path]
         kind = path.split("/")[1]
+        if port_unlocks.recipe_unlock(path, value):
+            continue  # Resolve rewards only after machine and crafting recipes are selected.
         if kind == "loot_table" and path in resources:
             continue  # Already checked by the block importer.
         try:
@@ -302,16 +305,24 @@ def generate(directory, pair, dependency_paths, excluded=None, *, installed=None
     release, aliases, decisions = for_pack(original, source, package, dependencies)
     data = port / "resources/data"
     resources = {p.relative_to(data).as_posix(): raw for p, raw in files.items() if p.is_relative_to(data)}
-    groups, queries = select(release, items.keys() | blocks.keys(), dependencies, resources, review, excluded or {})
+    # An installed port can provide items through custom constructors that cannot
+    # be emitted for standalone trials. The real inventory and recipe checks decide.
+    registered = items.keys() | blocks.keys()
+    providers = set(dependencies)
+    if native:
+        providers.update(source.get("mods", ()))
+    groups, queries = select(release, registered, providers, resources, review, excluded or {})
     # Resolve examples from the actual selected tag files, never from an unrelated port.
     port_jar.write_files({data / p: raw for p, raw in resources.items() if p.split("/")[1] == "tags"})
     steps, cases = runtime_checks(port, dependencies, release, resources, groups, review)
+    unlocks = port_unlocks.collect(port, release, dependencies, resources, review,
+                                   lambda key: require_item(key, registered, providers), decisions)
     java = [p for kind, p in release.hashes if kind in {"class", "mixin", "nested"} or p.endswith(".java")]
     other_data = [p for kind, p in release.hashes if kind == "other" and p.startswith("data/")]
     report = dict(entry, package=package, source=source, sha256=release.sha256, changes=updates,
                   dependencies={k: dep.sha256 for k, dep in dependencies.items()},
                   conditions=decisions, basin_bucket=release.basin_bucket, items=items, blocks=blocks,
-                  cases=cases, review=review, java=sorted(java),
+                  cases=cases, unlocks=unlocks, review=review, java=sorted(java),
                   other_data=sorted(other_data), resources=sorted(resources))
     if native:
         report["installed"] = dict(package=package, sha256=native.sha256)
@@ -325,6 +336,11 @@ def generate(directory, pair, dependency_paths, excluded=None, *, installed=None
         # A duplicate from a dependency could otherwise satisfy every station test
         # even if this port stopped shipping its own recipe.
         report["unpackaged"] = sorted(set(tested) - native.data.keys())
+        report["reward_errors"] = []
+        for case in unlocks:
+            value = native.data.get(case["path"], (None,))[0]
+            if not isinstance(value, dict) or value.get("rewards") != {"recipes": [case["recipe"]]}:
+                report["reward_errors"].append(case["path"])
         report["filters"] = [dict(path=p, expected=True) for p in tested]
         report["filters"].extend(dict(path=p, expected=False) for p, decision in decisions.items()
                                  if not decision["active"] and p in native.data)
@@ -342,6 +358,8 @@ def generate(directory, pair, dependency_paths, excluded=None, *, installed=None
     sample_review = []
     station_steps, examples = runtime_checks(port, dependencies, release, resources, samples(queries), sample_review)
     report.update(examples=examples, sample_review=sample_review)
+    if unlocks:
+        station_steps.insert(0, port_unlocks.steps(unlocks))
     gameplay = directory / "gameplay.txt"
     tests = {gameplay: scenario([*dependencies, package], items, blocks, {}, [*station_steps, *steps])}
     if checks:
