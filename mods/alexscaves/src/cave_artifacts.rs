@@ -7,6 +7,7 @@ use moddedmc_api::{
 use crate::static_materials::register_item;
 
 const DISPLAY_ITEMS: &[(&str, &str)] = &[
+    ("cave_map_inventory", "Cave Biome Map"),
     ("cave_map_loading", "Cave Map"),
     ("cave_map_filled", "Cave Map"),
     ("primitive_club_inventory", "Primitive Club"),

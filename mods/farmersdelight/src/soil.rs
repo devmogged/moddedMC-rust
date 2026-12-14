@@ -5,7 +5,7 @@ use moddedmc_api::{
     abi::{CollisionBox, ContentEvent, NEIGHBOR_CHANGED},
     content::{Block, Content, Placement, State, World, WorldExtension},
     effects::{self, Effects},
-    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    interaction::{BlockItemPlaced, BlockUseResult, UseBlock, UseOnBlock, UseResult},
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
@@ -50,6 +50,7 @@ pub(super) fn start(content: Content) -> Result<(), InterfaceUnavailable> {
         WorldExtension::SkyLight,
         WorldExtension::RawBrightness,
         WorldExtension::FaceSturdy,
+        WorldExtension::BlockSolid,
         WorldExtension::FluidId,
         WorldExtension::WeatherState,
         WorldExtension::Surface,
@@ -158,12 +159,11 @@ pub(super) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             id: FARMLAND,
             display_name: "Rich Soil Farmland",
             entity: "",
-            item_model: "farmersdelight:item/rich_soil",
+            item_model: "farmersdelight:item/rich_soil_farmland",
             states: &variants,
         },
-        Some(crate::place_block),
+        None,
     )?;
-    content.set_block_itemless(reg, FARMLAND, Some(SOIL))?;
 
     let props = ["age=0", "age=1", "age=2", "age=3"];
     for (id, name, physical) in [
@@ -256,21 +256,31 @@ fn root_support(world: World<'_>, pos: Pos) -> bool {
 
 fn farmland_survives(world: World<'_>, pos: Pos) -> bool {
     let above = above(pos);
-    at(world, above)
-        .and_then(block)
-        .is_some_and(|id| matches!(id.as_str(), "minecraft:melon" | "minecraft:pumpkin"))
-        || !world.face_sturdy(above, 0)
+    world.block_solid(above) != Some(true)
+        || at(world, above).and_then(block).is_some_and(|id| {
+            matches!(id.as_str(), "minecraft:melon" | "minecraft:pumpkin")
+                || HOST.get().is_some_and(|host| {
+                    host.tags
+                        .contains("block", "minecraft:maintains_farmland", &id)
+                })
+        })
+}
+
+// The placement selector can only return variants of the original block.
+pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
+    moisture(context.state)?;
+    if !farmland_survives(context.world, context.position) {
+        context.world.compare_transition(
+            update(context.position, states()?.soil?),
+            context.state,
+            None,
+        );
+    }
+    Some(())
 }
 
 pub(super) fn place(context: Placement<'_>) -> Option<u32> {
     let ids = states()?;
-    if moisture(context.state).is_some() {
-        return if farmland_survives(context.world, context.position) {
-            ids.farmland[0]
-        } else {
-            ids.soil
-        };
-    }
     let (kind, _) = colony(ids, context.state)?;
     root_support(context.world, context.position)
         .then_some(ids.colonies[kind][0])

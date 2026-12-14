@@ -7,7 +7,7 @@ cmd gamemode survival tester
 cmd gamerule minecraft:spawn_mobs false
 cmd tp tester 1025.5 105 1025.5
 cmd forceload add 1025 1025
-await 15 marked for force loading|already marked
+await-cmd 15 ^Test passed && execute if loaded 1025 105 1025
 cmd fill 1020 104 1030 1030 104 1020 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1020 105 1020 1030 109 1030 minecraft:air
@@ -46,12 +46,12 @@ await-cmd 5 No items were found on player tester && clear tester alexsmobs:cooke
 cmd item replace entity tester hotbar.0 with alexsmobs:blobfish
 await-cmd 10 following entity data: "alexsmobs:blobfish" && data get entity tester Inventory[{Slot:0b}].id
 bot use-item main
-await-cmd 5 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"minecraft:poison",amplifier:0b}]}]
+await-cmd 5 following entity data: (?!.*amplifier:).*minecraft:poison && data get entity tester active_effects[{id:"minecraft:poison"}]
 cmd effect clear tester
 cmd item replace entity tester hotbar.0 with alexsmobs:mosquito_repellent_stew
 await-cmd 10 following entity data: "alexsmobs:mosquito_repellent_stew" && data get entity tester Inventory[{Slot:0b}].id
 bot use-item main
-await-cmd 10 ^Test passed && execute if entity @a[name=tester,nbt={active_effects:[{id:"alexsmobs:mosquito_repellent",amplifier:0b}]}]
+await-cmd 10 following entity data: (?!.*amplifier:).*alexsmobs:mosquito_repellent && data get entity tester active_effects[{id:"alexsmobs:mosquito_repellent"}]
 await-cmd 5 following entity data: "minecraft:bowl" && data get entity tester Inventory[{Slot:0b}].id
 reject (?i)panic|panicked|\[bot\] error
 bot quit

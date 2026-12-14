@@ -1,4 +1,5 @@
 //! Tiger from Alex's Mobs 1.22.9.
+use super::pack2_items::distance_squared as dist2;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::World,
@@ -230,8 +231,7 @@ struct State {
     scared: Option<i32>,
     last_hit: i32,
     anger: u16,
-    food: Option<i32>,
-    food_walk: u8,
+    food_search: super::dropped_food::Search,
     ambient_time: i32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -268,8 +268,7 @@ impl Default for State {
             scared: None,
             last_hit: -1,
             anger: 0,
-            food: None,
-            food_walk: 0,
+            food_search: Default::default(),
             ambient_time: 0,
         }
     }
@@ -344,9 +343,6 @@ fn bred(_: World<'_>, parent: Entity<'_>, other: Entity<'_>, child: Entity<'_>) 
     s.white =
         super::random(100) < white_chance(State::load(parent).white, State::load(other).white);
     s.save(child);
-}
-fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (0..3).map(|i| (a[i] - b[i]).powi(2)).sum()
 }
 fn baby(mob: Entity<'_>) -> bool {
     mobs::require_lifecycle()
@@ -690,31 +686,6 @@ fn attack(world: World<'_>, mob: Entity<'_>, t: Entity<'_>, s: &mut State) {
         ai.walk_to(mob, tv.position, if s.stealth { 0.75 } else { 1. });
     }
 }
-fn meat(id: &str) -> bool {
-    matches!(
-        id,
-        "minecraft:beef"
-            | "minecraft:cooked_beef"
-            | "minecraft:porkchop"
-            | "minecraft:cooked_porkchop"
-            | "minecraft:chicken"
-            | "minecraft:cooked_chicken"
-            | "minecraft:mutton"
-            | "minecraft:cooked_mutton"
-            | "minecraft:rabbit"
-            | "minecraft:cooked_rabbit"
-            | "alexsmobs:moose_ribs"
-            | "alexsmobs:cooked_moose_ribs"
-            | "alexsmobs:lobster_tail"
-            | "alexsmobs:cooked_lobster_tail"
-            | "alexsmobs:kangaroo_meat"
-            | "alexsmobs:cooked_kangaroo_meat"
-            | "alexsmobs:kangaroo_burger"
-            | "alexsmobs:raw_catfish"
-            | "alexsmobs:cooked_catfish"
-            | "alexsmobs:flying_fish"
-    )
-}
 fn blessing_chance(id: &str) -> u64 {
     match id {
         "minecraft:porkchop" | "minecraft:cooked_porkchop" => 40,
@@ -723,130 +694,41 @@ fn blessing_chance(id: &str) -> u64 {
     }
 }
 fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bool {
-    let (Ok(st), Ok(e), Ok(ai), Ok(m), Some(v)) = (
-        stacks::require(),
-        entities::require(),
-        mob_ai::require(),
-        mobs::require(),
-        mob.view(),
-    ) else {
-        return false;
-    };
-    let eligible = |item: Entity<'_>| {
-        item.age().is_some_and(|a| a > 10)
-            && st
-                .entity_stack(item)
-                .and_then(|b| super::pack2_items::item(&b))
-                .is_some_and(|id| meat(&id))
-    };
-    if phase == goal_phase::STOP {
-        s.food = None;
-        s.food_walk = 0;
-        ai.stop(mob);
-        return false;
+    use super::dropped_food::{Hunter, Step};
+
+    let result = s.food_search.step(Hunter::Tiger, phase, world, mob);
+    if matches!(result, Step::Seeking) {
+        s.wake();
+        return true;
     }
-    if mob.vehicle().is_some()
-        || !m.passengers(mob).is_empty()
-        || equipment::require().is_ok_and(|eq| {
-            eq.living_held_item(mob, true)
-                .is_some_and(|id| id != "minecraft:air")
+    let Step::Ate { id, thrower } = result else {
+        return false;
+    };
+    if let Ok(mobs) = mobs::require() {
+        mobs.heal(mob, 5.);
+    }
+    if let (Ok(fx), Some(v)) = (effects::require(), mob.view()) {
+        fx.emit_game_event(world, "minecraft:eat", v.position, Some(mob.id()));
+        fx.play_entity_sound(world, mob.id(), "minecraft:entity.cat.eat", 7, 1., 1.);
+    }
+    if let Some(uuid) = thrower
+        && super::random(100) < blessing_chance(&id)
+        && let Ok(e) = entities::require()
+        && e.with_entity_uuid(world, uuid, |_, player| {
+            player.registry_id() == "minecraft:player"
+                && player.add_effect(BLESSING, 12000, 0, false, true)
         })
+        .unwrap_or(false)
     {
-        return false;
-    }
-    if phase == goal_phase::CAN_START {
-        if super::random(10) != 0 && world.game_time().is_none_or(|t| t % 10 != 0) {
-            return false;
-        }
-        let center = v.position.map(|p| p + 0.5);
-        s.food = e
-            .entities_matching(
-                world,
-                center.map(|p| p - 9.),
-                center.map(|p| p + 9.),
-                mob.id(),
-                moddedmc_api::entities::ENTITY_HANGING
-                    | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
-            )
-            .into_iter()
-            .filter_map(|id| {
-                e.with_entity(world, id, |item| {
-                    eligible(item)
-                        .then(|| item.view().map(|iv| (id, dist2(v.position, iv.position))))
-                        .flatten()
-                })
-                .flatten()
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(id, _)| id);
-        if s.food.is_some() {
-            s.wake();
+        s.target = None;
+        s.target_origin = TargetOrigin::Other;
+        s.anger = 0;
+        s.clear_combat();
+        if let Ok(ai) = mob_ai::require() {
+            ai.set_target(world, mob, None);
         }
     }
-    let Some(id) = s.food else {
-        return false;
-    };
-    e.with_entity(world, id, |item| {
-        if !eligible(item) {
-            return false;
-        }
-        let Some(iv) = item.view() else {
-            return false;
-        };
-        if phase == goal_phase::CONTINUE && !ai.navigating(mob) {
-            return false;
-        }
-        if matches!(phase, goal_phase::START | goal_phase::TICK) {
-            s.wake();
-            if s.food_walk == 0 {
-                ai.walk_to(mob, iv.position, 1.);
-                s.food_walk = 30 + super::random(40) as u8;
-            } else {
-                s.food_walk -= 1;
-            }
-            if dist2(v.position, iv.position) < 3.
-                && let Some(b) = st.entity_stack(item)
-                && let Some(name) = super::pack2_items::item(&b)
-            {
-                let thrower = st.thrower(item);
-                if st.take_one(item, &b).is_some() {
-                    m.heal(mob, 5.);
-                    if let Ok(fx) = effects::require() {
-                        fx.emit_game_event(world, "minecraft:eat", v.position, Some(mob.id()));
-                        fx.play_entity_sound(
-                            world,
-                            mob.id(),
-                            "minecraft:entity.cat.eat",
-                            7,
-                            1.,
-                            1.,
-                        );
-                    }
-                    if super::random(100) < blessing_chance(&name)
-                        && let Some(uuid) = thrower
-                    {
-                        let granted = e
-                            .with_entity_uuid(world, uuid, |_, player| {
-                                player.registry_id() == "minecraft:player"
-                                    && player.add_effect(BLESSING, 12000, 0, false, true)
-                            })
-                            .unwrap_or(false);
-                        if granted {
-                            s.target = None;
-                            s.target_origin = TargetOrigin::Other;
-                            s.anger = 0;
-                            s.clear_combat();
-                            ai.set_target(world, mob, None);
-                        }
-                    }
-                    s.food = None;
-                    ai.stop(mob);
-                }
-            }
-        }
-        true
-    })
-    .unwrap_or(false)
+    false
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let mut s = State::load(mob);
@@ -865,7 +747,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 }
                 false
             } else if !baby(mob)
-                && s.food.is_none()
+                && !s.food_search.active()
                 && let Some((id, uuid)) = s.target
                 && let (Ok(e), Ok(m)) = (entities::require(), mobs::require())
             {
@@ -979,7 +861,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     let wet = mob.water_contact().is_some_and(|(w, _, _)| w);
     let interrupted =
-        s.target.is_some() || s.food.is_some() || wet || m.is_in_love(mob) == Some(true);
+        s.target.is_some() || s.food_search.active() || wet || m.is_in_love(mob) == Some(true);
     s.rest_tick(interrupted);
     let still =
         dist2(v.motion, [0.; 3]) < 0.03 && s.animation == Animation::None && s.rest == Rest::Awake;

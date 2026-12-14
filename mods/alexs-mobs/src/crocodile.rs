@@ -269,13 +269,9 @@ pub(super) fn water_travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
     )
 }
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
-    let (Some(mob), Some(player), Ok(mobs), Ok(tags), Ok(_stacks)) = (
-        click.mob,
-        click.player,
-        mobs::require(),
-        tags::require(),
-        moddedmc_api::stacks::require(),
-    ) else {
+    let (Some(mob), Some(player), Ok(mobs), Ok(tags)) =
+        (click.mob, click.player, mobs::require(), tags::require())
+    else {
         return UseResult::Pass;
     };
     let raw = click.stack.read().unwrap_or_default();
@@ -285,10 +281,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     }
     if state.owner.is_some()
-        && (tags.contains("item", "minecraft:meat", &item)
-            || tags.contains("item", "c:foods/meat", &item))
-        && moddedmc_api::stacks::require_inspection()
-            .is_ok_and(|inspection| inspection.food(&raw).is_some())
+        && super::pack2_items::edible_meat(&item, &raw)
         && mobs.health(mob).is_some_and(|(health, max)| health < max)
     {
         mobs.heal(mob, 10.);

@@ -298,19 +298,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     Ok(())
 }
 
-fn breeding_food(kind: &str, id: &str, edible: bool, tagged: impl Fn(&str, &str) -> bool) -> bool {
-    match kind {
-        ROADRUNNER => tagged("alexsmobs:roadrunner_breedables", id),
-        RATTLESNAKE => {
-            edible
-                && (super::snow_leopard::meat(id)
-                    || tagged("minecraft:meat", id)
-                    || tagged("c:foods/meat", id))
-        }
-        _ => false,
-    }
-}
-
 pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(player), Ok(m)) = (click.mob, click.player, mobs::require()) else {
         return UseResult::Pass;
@@ -324,11 +311,12 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let Some(id) = super::pack2_items::item(&raw) else {
         return UseResult::Pass;
     };
-    let edible = stacks::require_inspection()
-        .ok()
-        .and_then(|s| s.food(&raw))
-        .is_some();
-    if breeding_food(kind, &id, edible, super::pack2_items::tagged) {
+    let food = match kind {
+        ROADRUNNER => super::pack2_items::tagged("alexsmobs:roadrunner_breedables", &id),
+        RATTLESNAKE => super::pack2_items::edible_meat(&id, &raw),
+        _ => false,
+    };
+    if food {
         if m.feed_breeding(mob, player, &mut click.stack) {
             UseResult::Success
         } else {
