@@ -1,0 +1,34 @@
+{
+  "quark:foxhound": {
+    "class": "org/violetmoon/quark/content/mobs/entity/Foxhound",
+    "goals": [
+      "FloatGoal",
+      "SitWhenOrderedToGoal",
+      "LeapAtTargetGoal",
+      "MeleeAttackGoal",
+      "BreedGoal",
+      "FollowOwnerGoal",
+      "WaterAvoidingRandomStrollGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal",
+      "target/OwnerHurtByTargetGoal",
+      "target/HurtByTargetGoal",
+      "target/OwnerHurtTargetGoal",
+      "target/HurtByTargetGoal"
+    ],
+    "carrier_breeding": true
+  },
+  "quark:shiba": {
+    "class": "org/violetmoon/quark/content/mobs/entity/Shiba",
+    "goals": [
+      "FloatGoal",
+      "SitWhenOrderedToGoal",
+      "FollowOwnerGoal",
+      "BreedGoal",
+      "WaterAvoidingRandomStrollGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ],
+    "carrier_breeding": true
+  }
+}
