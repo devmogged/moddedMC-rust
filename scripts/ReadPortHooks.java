@@ -1,0 +1,223 @@
+// Read class-file annotations and directly referenced calls. No mod code is loaded or executed.
+import java.io.BufferedInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.lang.classfile.Annotation;
+import java.lang.classfile.AnnotationValue;
+import java.lang.classfile.AttributedElement;
+import java.lang.classfile.Attributes;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.instruction.FieldInstruction;
+import java.lang.classfile.instruction.InvokeDynamicInstruction;
+import java.lang.classfile.instruction.InvokeInstruction;
+import java.lang.constant.DirectMethodHandleDesc;
+import java.lang.constant.MethodTypeDesc;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+// One bounded ASCII JSON row per candidate class. Keep annotation defaults implicit.
+class ReadPortHooks {
+    private static final int MAX_ROW = 2 << 20;
+    private static final int MAX_OUTPUT = 32 << 20;
+    private static final String MIXIN = "Lorg/spongepowered/asm/mixin/";
+    private static final String EXTRAS = "Lcom/llamalad7/mixinextras/";
+    private static final Set<String> SUBSCRIBE = Set.of(
+            "Lnet/minecraftforge/eventbus/api/SubscribeEvent;",
+            "Lnet/neoforged/bus/api/SubscribeEvent;",
+            "Lnet/minecraftforge/eventbus/api/listener/SubscribeEvent;");
+    private static final Set<String> BUSES = Set.of("net/minecraftforge/eventbus/api/IEventBus",
+            "net/neoforged/bus/api/IEventBus");
+    private static final Set<String> REGISTRATIONS = Set.of("register", "registerItem",
+            "registerSimpleItem", "registerBlock", "registerSimpleBlock", "registerBlockItem",
+            "registerSimpleBlockItem", "registerForHolder", "registerForHolderByKey", "create",
+            "createItems", "createBlocks", "item", "block", "entity");
+
+    private static void quote(StringBuilder out, String text) {
+        if (text.length() > 8192 || out.length() > MAX_ROW) throw new IllegalArgumentException();
+        out.append('"');
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c < ' ' || c > '~' || c == '"' || c == '\\') {
+                out.append("\\u").append(Integer.toHexString(0x10000 + c), 1, 5);
+            } else {
+                out.append(c);
+            }
+        }
+        out.append('"');
+    }
+
+    private static void json(StringBuilder out, Object value, int depth) {
+        if (depth > 24 || out.length() > MAX_ROW) throw new IllegalArgumentException();
+        if (value instanceof Map<?, ?> map) {
+            out.append('{');
+            boolean first = true;
+            for (var entry : map.entrySet()) {
+                if (!first) out.append(',');
+                quote(out, entry.getKey().toString());
+                out.append(':');
+                json(out, entry.getValue(), depth + 1);
+                first = false;
+            }
+            out.append('}');
+        } else if (value instanceof Collection<?> values) {
+            out.append('[');
+            boolean first = true;
+            for (var item : values) {
+                if (!first) out.append(',');
+                json(out, item, depth + 1);
+                first = false;
+            }
+            out.append(']');
+        } else if (value instanceof Annotation annotation) {
+            var fields = new LinkedHashMap<String, Object>();
+            fields.put("@", annotation.className().stringValue());
+            for (var pair : annotation.elements()) {
+                if (fields.put(pair.name().stringValue(), pair.value()) != null) throw new IllegalArgumentException();
+            }
+            json(out, fields, depth + 1);
+        } else if (value instanceof AnnotationValue.OfAnnotation nested) {
+            json(out, nested.annotation(), depth + 1);
+        } else if (value instanceof AnnotationValue.OfArray array) {
+            json(out, array.values(), depth + 1);
+        } else if (value instanceof AnnotationValue.OfClass type) {
+            quote(out, type.className().stringValue());
+        } else if (value instanceof AnnotationValue.OfEnum e) {
+            quote(out, e.constantName().stringValue());
+        } else if (value instanceof AnnotationValue.OfConstant constant) {
+            var literal = constant.resolvedValue();
+            if (literal instanceof Integer || literal instanceof Boolean) out.append(literal);
+            else quote(out, literal.toString());
+        } else {
+            quote(out, value.toString());
+        }
+    }
+
+    private static List<Annotation> annotations(AttributedElement element) {
+        var result = new ArrayList<Annotation>();
+        element.findAttribute(Attributes.runtimeVisibleAnnotations()).ifPresent(a -> result.addAll(a.annotations()));
+        element.findAttribute(Attributes.runtimeInvisibleAnnotations()).ifPresent(a -> result.addAll(a.annotations()));
+        result.removeIf(a -> {
+            String type = a.className().stringValue();
+            return !type.startsWith(MIXIN) && !type.startsWith(EXTRAS) && !SUBSCRIBE.contains(type)
+                    && !type.endsWith("/EventBusSubscriber;") && !type.endsWith("$EventBusSubscriber;")
+                    && !type.endsWith("/OnlyIn;") && !type.equals("Lnet/fabricmc/api/Environment;");
+        });
+        return result;
+    }
+
+    static boolean registration(String owner, String name) {
+        return REGISTRATIONS.contains(name) && (owner.startsWith("net/neoforged/neoforge/registries/DeferredRegister")
+                || owner.startsWith("net/minecraftforge/registries/DeferredRegister")
+                || owner.equals("net/minecraft/core/Registry")
+                || owner.equals("net/minecraft/class_2378")
+                || owner.endsWith("/Registrate") || owner.endsWith("/CreateRegistrate"));
+    }
+
+    static Map<String, Object> method(MethodModel method) {
+        var annotations = annotations(method);
+        var calls = new LinkedHashSet<String>();
+        var listeners = new ArrayList<List<String>>();
+        var registrations = new LinkedHashMap<String, Integer>();
+        boolean hooked = !annotations.isEmpty();
+        if (method.code().isPresent()) {
+            String event = "", handle = "", parameter = "";
+            for (var op : method.code().get()) {
+                if (op instanceof FieldInstruction field && field.opcode().name().equals("GETSTATIC")) {
+                    event = field.type().equalsString("Lnet/fabricmc/fabric/api/event/Event;")
+                            ? field.owner().asInternalName() + "." + field.name().stringValue() : "";
+                    handle = "";
+                    parameter = "";
+                } else if (op instanceof InvokeDynamicInstruction lambda) {
+                    handle = "";
+                    parameter = "";
+                    if (lambda.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
+                            && lambda.bootstrapArgs().size() >= 3
+                            && lambda.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc impl
+                            && lambda.bootstrapArgs().get(2) instanceof MethodTypeDesc callback) {
+                        handle = impl.owner().descriptorString() + impl.methodName() + impl.lookupDescriptor();
+                        // The instantiated SAM type excludes the receiver and captured arguments.
+                        if (callback.parameterCount() == 1 && callback.parameterType(0).isClassOrInterface())
+                            parameter = callback.parameterType(0).descriptorString();
+                    } else {
+                        event = "";
+                    }
+                } else if (op instanceof InvokeInstruction call) {
+                    var owner = call.owner().asInternalName();
+                    var name = call.name().stringValue();
+                    String ref = owner + "." + name + call.type().stringValue();
+                    if (hooked && calls.size() < 129) calls.add(ref);
+                    if (registration(owner, name)) registrations.merge(ref, 1, Integer::sum);
+                    boolean fabric = owner.equals("net/fabricmc/fabric/api/event/Event") && name.equals("register");
+                    if (fabric || (BUSES.contains(owner) && (name.equals("addListener")
+                            || name.equals("addGenericListener") || name.equals("register")))) {
+                        String target = fabric ? event : name.equals("register") ? "" : parameter;
+                        listeners.add(List.of(ref, target, handle));
+                    }
+                    // These are adjacent call-site hints. Do not carry them into another invocation.
+                    event = "";
+                    handle = "";
+                    parameter = "";
+                } else if (op instanceof java.lang.classfile.Instruction
+                        && !(op instanceof java.lang.classfile.instruction.LoadInstruction)
+                        && !(op instanceof java.lang.classfile.instruction.TypeCheckInstruction)
+                        || op instanceof java.lang.classfile.instruction.LabelTarget) {
+                    event = "";
+                    handle = "";
+                    parameter = "";
+                }
+            }
+        }
+        if (!hooked && registrations.isEmpty() && listeners.isEmpty()) return null;
+        var row = new LinkedHashMap<String, Object>();
+        row.put("method", method.methodName().stringValue() + method.methodType().stringValue());
+        if (hooked) {
+            row.put("annotations", annotations);
+            row.put("calls", calls);
+        }
+        if (!listeners.isEmpty()) row.put("listeners", listeners);
+        if (!registrations.isEmpty()) row.put("registrations", registrations);
+        return row;
+    }
+
+    static String read(byte[] bytes) {
+        var model = ClassFile.of().parse(bytes);
+        var annotations = annotations(model);
+        var methods = new ArrayList<Map<String, Object>>();
+        for (var method : model.methods()) {
+            var row = method(method);
+            if (row != null) methods.add(row);
+        }
+        var result = new LinkedHashMap<String, Object>();
+        result.put("owner", model.thisClass().asInternalName());
+        result.put("annotations", annotations);
+        result.put("methods", methods);
+        var line = new StringBuilder();
+        json(line, result, 0);
+        return line.toString();
+    }
+
+    public static void main(String[] args) throws IOException {
+        var input = new DataInputStream(new BufferedInputStream(System.in));
+        int emitted = 0;
+        for (int size; (size = input.readInt()) != 0; ) {
+            if (size < 0 || size > 32 << 20) throw new IOException("invalid class length");
+            byte[] bytes = new byte[size];
+            input.readFully(bytes);
+            String line;
+            try {
+                line = read(bytes);
+            } catch (RuntimeException | StackOverflowError unsupported) {
+                line = "{\"review\":true}";
+            }
+            emitted += line.length() + 1;
+            if (emitted > MAX_OUTPUT) throw new IOException("hook index too large");
+            System.out.println(line);
+        }
+    }
+}
