@@ -26,7 +26,10 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{
+        Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 pub(crate) const FROG: &str = "create:package_frogport";
@@ -700,36 +703,45 @@ pub(crate) fn extract_batch(
 
 type LoadedPorts = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<LoadedPorts>> = Mutex::new(None);
+static HAS_LOADED: AtomicBool = AtomicBool::new(false);
 static ANIMATIONS: Mutex<Option<LoadedPorts>> = Mutex::new(None);
+static HAS_ANIMATIONS: AtomicBool = AtomicBool::new(false);
 
 fn track_animation(world: World<'_>, pos: Pos) {
-    ANIMATIONS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    let mut active = ANIMATIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    active
         .get_or_insert_with(HashMap::new)
         .entry(world.id())
         .or_default()
         .insert(pos);
+    HAS_ANIMATIONS.store(true, Ordering::Release);
+    drop(active);
     frog_visual::notify(world, pos);
 }
 
 fn tick_animations(world: World<'_>, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_ANIMATIONS.load(Ordering::Acquire) {
+        return;
+    }
     let positions = {
         let mut active = ANIMATIONS.lock().unwrap_or_else(PoisonError::into_inner);
-        let active = active
-            .get_or_insert_with(HashMap::new)
-            .entry(world.id())
-            .or_default();
+        let worlds = active.get_or_insert_with(HashMap::new);
+        let positions = worlds.entry(world.id()).or_default();
         for event in events {
             if event.reason == content::UNLOADED
                 || !state(event.state).is_some_and(|s| s.block == FROG)
             {
-                active.remove(&event.position);
+                positions.remove(&event.position);
             } else if raw_snapshot(world, event.position).is_some_and(|(_, p)| p.busy()) {
-                active.insert(event.position);
+                positions.insert(event.position);
             }
         }
-        active.iter().copied().collect::<Vec<_>>()
+        let result = positions.iter().copied().collect::<Vec<_>>();
+        if positions.is_empty() {
+            worlds.remove(&world.id());
+        }
+        HAS_ANIMATIONS.store(!worlds.is_empty(), Ordering::Release);
+        result
     };
     for pos in positions {
         let mut finished = true;
@@ -753,18 +765,24 @@ fn tick_animations(world: World<'_>, events: &[ContentEvent]) {
             }
         }
         if finished {
-            ANIMATIONS
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get_or_insert_with(HashMap::new)
-                .entry(world.id())
-                .or_default()
-                .remove(&pos);
+            let mut active = ANIMATIONS.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(worlds) = active.as_mut() {
+                if let Some(positions) = worlds.get_mut(&world.id()) {
+                    positions.remove(&pos);
+                    if positions.is_empty() {
+                        worlds.remove(&world.id());
+                    }
+                }
+                HAS_ANIMATIONS.store(!worlds.is_empty(), Ordering::Release);
+            }
         }
     }
 }
 
 pub(super) fn ready_deposits(world: World<'_>) -> HashSet<Pos> {
+    if !HAS_ANIMATIONS.load(Ordering::Acquire) {
+        return HashSet::new();
+    }
     let positions = ANIMATIONS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -1029,6 +1047,9 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     tick_animations(world, events);
     frog_visual::tick(world, time, events);
     visual::tick(world, time, events);
+    if events.is_empty() && !HAS_LOADED.load(Ordering::Acquire) {
+        return;
+    }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let worlds = loaded.get_or_insert_with(HashMap::new);
@@ -1046,10 +1067,15 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 positions.insert(event.position);
             }
         }
-        if !time.is_multiple_of(11) || positions.is_empty() {
+        let empty = positions.is_empty();
+        if empty {
+            worlds.remove(&world.id());
+        }
+        HAS_LOADED.store(!worlds.is_empty(), Ordering::Release);
+        if !time.is_multiple_of(11) || empty {
             return;
         }
-        positions.iter().copied().collect::<Vec<_>>()
+        worlds[&world.id()].iter().copied().collect::<Vec<_>>()
     };
     for pos in positions {
         if state(read(world, pos)).is_some_and(|s| s.block == FROG) {
@@ -1423,6 +1449,9 @@ fn targets_station(port: &Port, position: Pos, station: Pos) -> bool {
 }
 
 fn loaded_positions(world: World<'_>) -> Vec<Pos> {
+    if !HAS_LOADED.load(Ordering::Acquire) {
+        return Vec::new();
+    }
     LOADED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

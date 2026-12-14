@@ -109,6 +109,7 @@ impl PackagerState {
 static STATES: OnceLock<HashMap<u32, PackagerState>> = OnceLock::new();
 type Loaded = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
+static HAS_LOADED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn register(
     content: Content,
@@ -1423,6 +1424,9 @@ fn send(world: World<'_>, pos: Pos, state: PackagerState, data: &mut Data) -> bo
 }
 
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_LOADED.load(Ordering::Acquire) {
+        return;
+    }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let worlds = loaded.get_or_insert_with(HashMap::new);
@@ -1442,10 +1446,15 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 positions.insert(event.position);
             }
         }
-        if positions.is_empty() {
+        let empty = positions.is_empty();
+        if empty {
+            worlds.remove(&world.id());
+        }
+        HAS_LOADED.store(!worlds.is_empty(), Ordering::Release);
+        if empty {
             return;
         }
-        positions.iter().copied().collect::<Vec<_>>()
+        worlds[&world.id()].iter().copied().collect::<Vec<_>>()
     };
     for pos in positions {
         let Some(mut state) = state(read(world, pos)) else {

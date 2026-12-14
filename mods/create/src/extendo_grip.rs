@@ -2,7 +2,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -22,6 +25,7 @@ const DUAL: &str = "create:double_range_attribute_modifier";
 static ATTRIBUTES: OnceLock<AttributeModifiers> = OnceLock::new();
 type HeldGrips = HashMap<i32, u8>;
 static ACTIVE: LazyLock<Mutex<HashMap<usize, HeldGrips>>> = LazyLock::new(Mutex::default);
+static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ATTRIBUTES.set(mobs::require_attribute_modifiers()?);
@@ -34,13 +38,20 @@ pub(crate) fn tick(world: World<'_>) {
     };
     let players = entities.players(world);
     if players.is_empty() {
-        let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-        active.remove(&world.id());
+        if HAS_ACTIVE.load(Ordering::Acquire) {
+            let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+            active.remove(&world.id());
+            HAS_ACTIVE.store(!active.is_empty(), Ordering::Release);
+        }
         return;
     }
-    let mut held = {
+    let mut held = if HAS_ACTIVE.load(Ordering::Acquire) {
         let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-        active.remove(&world.id()).unwrap_or_default()
+        let entry = active.remove(&world.id()).unwrap_or_default();
+        HAS_ACTIVE.store(!active.is_empty(), Ordering::Release);
+        entry
+    } else {
+        HeldGrips::new()
     };
     let had_any = !held.is_empty();
     let mut seen_any = false;
@@ -91,9 +102,8 @@ pub(crate) fn tick(world: World<'_>) {
         if had_any {
             held.retain(|id, _| players.contains(id));
         }
-        ACTIVE
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(world.id(), held);
+        let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        active.insert(world.id(), held);
+        HAS_ACTIVE.store(true, Ordering::Release);
     }
 }

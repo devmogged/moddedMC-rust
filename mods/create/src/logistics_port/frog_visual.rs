@@ -17,7 +17,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{Mutex, PoisonError},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 mod manual;
@@ -359,6 +362,7 @@ fn start_effects(world: World<'_>, pos: Pos, port: &Port, target: Option<[f64; 3
 
 type Frogs = HashMap<usize, HashMap<Pos, Frog>>;
 static FROGS: Mutex<Option<Frogs>> = Mutex::new(None);
+static HAS_FROGS: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn manual_opened(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
     let mut frogs = FROGS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -371,9 +375,13 @@ pub(super) fn manual_opened(world: World<'_>, pos: Pos, incarnation: u64, viewer
     frog.manual
         .opened(incarnation, viewer, moddedmc_api::tick_count());
     frog.force_poll = true;
+    HAS_FROGS.store(true, Ordering::Release);
 }
 
 pub(super) fn manual_view(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
+    if !HAS_FROGS.load(Ordering::Acquire) {
+        return;
+    }
     let mut frogs = FROGS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(frog) = frogs
         .as_mut()
@@ -386,15 +394,15 @@ pub(super) fn manual_view(world: World<'_>, pos: Pos, incarnation: u64, viewer: 
 }
 
 pub(super) fn notify(world: World<'_>, pos: Pos) {
-    FROGS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    let mut frogs = FROGS.lock().unwrap_or_else(PoisonError::into_inner);
+    frogs
         .get_or_insert_with(HashMap::new)
         .entry(world.id())
         .or_default()
         .entry(pos)
         .or_default()
         .force_poll = true;
+    HAS_FROGS.store(true, Ordering::Release);
 }
 
 pub(super) fn anticipate(world: World<'_>, pos: Pos) {
@@ -409,14 +417,16 @@ pub(super) fn anticipate(world: World<'_>, pos: Pos) {
         frog.anticipation = 1;
     }
     frog.force_poll = true;
+    HAS_FROGS.store(true, Ordering::Release);
 }
 
 pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    let mut frogs = FROGS.lock().unwrap_or_else(PoisonError::into_inner);
-    let frogs = frogs
-        .get_or_insert_with(HashMap::new)
-        .entry(world.id())
-        .or_default();
+    if events.is_empty() && !HAS_FROGS.load(Ordering::Acquire) {
+        return;
+    }
+    let mut frogs_guard = FROGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let worlds = frogs_guard.get_or_insert_with(HashMap::new);
+    let frogs = worlds.entry(world.id()).or_default();
     for event in events {
         if state(event.state).is_none() && state(event.previous).is_none() {
             continue;
@@ -437,4 +447,8 @@ pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             false
         }
     });
+    if frogs.is_empty() {
+        worlds.remove(&world.id());
+    }
+    HAS_FROGS.store(!worlds.is_empty(), Ordering::Release);
 }
