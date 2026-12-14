@@ -17,7 +17,7 @@ use moddedmc_api::{
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     items::{Item, ItemDefaults},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::{Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mobs::{Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 
 use crate::{CONTENT, EFFECTS, ENTITIES, MOB_AI, MOBS, WORLDGEN};
@@ -962,38 +962,6 @@ fn spawn_check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let mobs = MOBS.get().ok_or(missing)?;
-    mobs.add_mob(
-        registry,
-        &Mob {
-            id: BOMBER,
-            carrier: "minecraft:creeper",
-            // The 2.2.4 Bomber uses Monster.createMonsterAttributes()
-            // with the original movement-speed override of 0.4.
-            attributes: &[
-                ("minecraft:max_health", 20.0),
-                ("minecraft:movement_speed", 0.4),
-                ("minecraft:follow_range", BOMBER_FOLLOW_RANGE),
-            ],
-        },
-    )?;
-    mobs.add_mob(
-        registry,
-        &Mob {
-            id: CHORUSLING,
-            // Dark, tall, native living entity available on the stock client;
-            // no proprietary model bytes are bundled in this server-only mod.
-            carrier: "minecraft:wither_skeleton",
-            attributes: &[
-                ("minecraft:max_health", 70.0),
-                ("minecraft:knockback_resistance", 0.5),
-                ("minecraft:follow_range", CHORUS_FOLLOW_RANGE),
-                ("minecraft:armor", 6.0),
-                ("minecraft:movement_speed", 0.1),
-                ("minecraft:attack_knockback", 0.5),
-                ("minecraft:attack_damage", 5.0),
-            ],
-        },
-    )?;
     for spawn in SPAWNS {
         mobs.add_spawn(registry, spawn, spawn_check)?;
     }
@@ -1027,7 +995,6 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
             controls: goal_control::MOVE,
         },
     )?;
-    ai.replace_goals(registry, CHORUSLING)?;
     for (key, priority, controls) in [
         (CHORUS_FLOAT, 0, goal_control::JUMP),
         (CHORUS_TARGET, 1, goal_control::TARGET),

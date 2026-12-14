@@ -110,7 +110,6 @@ pub(crate) const EGGS: &[Egg] = &[
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     items::require()?;
     mobs::require_spawn_eggs()?;
-    mobs::require_environment()?;
     items::require_defaults()?;
     Ok(())
 }
@@ -135,14 +134,6 @@ pub(crate) fn register_items(registry: &mut Registry<'_>) -> Result<(), Registra
 
 pub(crate) fn bind(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let eggs = mobs::require_spawn_eggs().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let environment =
-        mobs::require_environment().map_err(|_| RegistrationError::InvalidDefinition)?;
-    environment.set_fire_immune(registry, "legendary_monsters:shulker_mimic")?;
-    environment.set_fire_immune(registry, "legendary_monsters:wandering_eye")?;
-    environment.set_fire_immune(registry, "legendary_monsters:fractured")?;
-    environment.set_fire_immune(registry, "legendary_monsters:flameborn_warrior")?;
-    environment.set_fire_immune(registry, "legendary_monsters:fractured_apostle")?;
-    environment.set_fire_immune(registry, "legendary_monsters:flameborn_guard")?;
     for egg in EGGS {
         eggs.bind(registry, egg.item.id, egg.kind)?;
     }

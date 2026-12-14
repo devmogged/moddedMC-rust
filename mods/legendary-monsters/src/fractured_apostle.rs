@@ -9,7 +9,6 @@ use moddedmc_api::{
     effects::SOUND_NEUTRAL,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity, EntityChange, SET_MOTION},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::Mob,
 };
 
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS, fractured};
@@ -20,7 +19,6 @@ const ATTACK: u64 = 0x4c4d_6002;
 const WALK: u64 = 0x4c4d_6003;
 const LOOK: u64 = 0x4c4d_6004;
 const PERSIST: u64 = 0x4c4d_6005;
-const FOLLOW: f64 = 18.0;
 const MELEE_REACH: f64 = 3.5;
 const SPELL_REACH: f64 = 10.0;
 const SPELL_MIN_REACH: f64 = 4.0;
@@ -358,26 +356,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let invalid = RegistrationError::InvalidDefinition;
-    MOBS.get().ok_or(invalid)?.add_mob(
-        registry,
-        &Mob {
-            id: ID,
-            // The source uses a 1x2 fire-immune monster. A Wither Skeleton
-            // preserves native movement/attack visibility on stock clients.
-            carrier: "minecraft:wither_skeleton",
-            attributes: &[
-                ("minecraft:max_health", 50.0),
-                ("minecraft:knockback_resistance", 0.7),
-                ("minecraft:follow_range", FOLLOW),
-                ("minecraft:armor", 10.0),
-                ("minecraft:movement_speed", 0.1),
-                ("minecraft:attack_knockback", 1.3),
-                ("minecraft:attack_damage", 11.0),
-            ],
-        },
-    )?;
     let ai = MOB_AI.get().ok_or(invalid)?;
-    ai.replace_goals(registry, ID)?;
     for (key, priority, controls) in [
         (PERSIST, 0, 0),
         (TARGET, 1, goal_control::TARGET),

@@ -14,7 +14,6 @@ use moddedmc_api::{
     content::World,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::Mob,
 };
 
 use crate::{
@@ -759,41 +758,7 @@ fn ambusher_death(world: World<'_>, mob: Entity<'_>) {
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let mobs = MOBS.get().ok_or(missing)?;
-    mobs.add_mob(
-        registry,
-        &Mob {
-            id: SPIKY_BUG,
-            carrier: "minecraft:silverfish",
-            attributes: &[
-                ("minecraft:max_health", 7.0),
-                ("minecraft:knockback_resistance", 0.1),
-                ("minecraft:follow_range", FOLLOW_RANGE),
-                ("minecraft:armor", 6.0),
-                ("minecraft:movement_speed", 0.105),
-                ("minecraft:attack_knockback", 0.5),
-                ("minecraft:attack_damage", 3.0),
-            ],
-        },
-    )?;
     mobs.on_death(registry, SPIKY_BUG, death)?;
-    mobs.add_mob(
-        registry,
-        &Mob {
-            id: AMBUSHER,
-            // Stock-client visual/physics carrier. Its AI and combat are native,
-            // not the spider's built-in goals; proprietary skin is unavailable.
-            carrier: "minecraft:spider",
-            attributes: &[
-                ("minecraft:max_health", 50.0),
-                ("minecraft:knockback_resistance", 0.5),
-                ("minecraft:follow_range", FOLLOW_RANGE),
-                ("minecraft:armor", 6.0),
-                ("minecraft:movement_speed", 0.1),
-                ("minecraft:attack_knockback", 0.5),
-                ("minecraft:attack_damage", 8.0),
-            ],
-        },
-    )?;
     mobs.on_death(registry, AMBUSHER, ambusher_death)?;
     let ai = MOB_AI.get().ok_or(missing)?;
     ai.on_goal(goal)?;
@@ -820,9 +785,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     haunted_guard::register(registry)?;
     haunted_knight::register(registry)?;
     flameborn_guard::register(registry)?;
-    ai.replace_goals(registry, SPIKY_BUG)?;
     ai.on_hurt(registry, SPIKY_BUG, hurt)?;
-    ai.replace_goals(registry, AMBUSHER)?;
     ai.on_hurt(registry, AMBUSHER, hurt)?;
     ai.on_hurt(registry, wilds::CHORUSLING, hurt)?;
     ai.on_hurt(registry, wilds::BOMBER, hurt)?;

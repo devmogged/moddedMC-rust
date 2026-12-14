@@ -9,7 +9,6 @@ use moddedmc_api::{
     content::World,
     entities::{Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::Mob,
 };
 use std::collections::HashMap;
 
@@ -20,7 +19,6 @@ const CHASE: u64 = 0x4c4d_8203;
 const WATCH: u64 = 0x4c4d_8204;
 const PERSIST: u64 = 0x4c4d_8205;
 const LOOK: u64 = 0x4c4d_8206;
-const FOLLOW: f64 = 18.0;
 const REACH: f64 = 3.0;
 const HIT_RADIUS: f64 = 2.5;
 const SLASH: u8 = 2;
@@ -628,28 +626,11 @@ fn death(world: World<'_>, mob: Entity<'_>) {
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let mobs = MOBS.get().ok_or(missing)?;
-    mobs.add_mob(
-        registry,
-        &Mob {
-            id: ID,
-            carrier: "minecraft:wither_skeleton",
-            attributes: &[
-                ("minecraft:max_health", 50.0),
-                ("minecraft:knockback_resistance", 0.7),
-                ("minecraft:follow_range", FOLLOW),
-                ("minecraft:armor", 5.0),
-                ("minecraft:movement_speed", 0.1),
-                ("minecraft:attack_knockback", 0.7),
-                ("minecraft:attack_damage", 11.0),
-            ],
-        },
-    )?;
     mobs.on_death(registry, ID, death)?;
     if let Ok(structures) = moddedmc_api::mobs::require_structure_mobs() {
         structures.on_load(registry, ID, crate::encounters::structure_init)?;
     }
     let ai = MOB_AI.get().ok_or(missing)?;
-    ai.replace_goals(registry, ID)?;
     for (key, priority, controls) in [
         (TARGET, 1, goal_control::TARGET),
         (ATTACK, 1, goal_control::MOVE | goal_control::LOOK),

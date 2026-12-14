@@ -9,7 +9,6 @@ use moddedmc_api::{
     effects::SOUND_NEUTRAL,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::Mob,
 };
 
 pub const ID: &str = "legendary_monsters:flameborn_warrior";
@@ -560,24 +559,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
-    MOBS.get().ok_or(missing)?.add_mob(
-        registry,
-        &Mob {
-            id: ID,
-            carrier: "minecraft:wither_skeleton",
-            attributes: &[
-                ("minecraft:max_health", 50.0),
-                ("minecraft:knockback_resistance", 0.3),
-                ("minecraft:follow_range", FOLLOW),
-                ("minecraft:armor", 4.0),
-                ("minecraft:movement_speed", 0.1),
-                ("minecraft:attack_knockback", 0.5),
-                ("minecraft:attack_damage", 10.0),
-            ],
-        },
-    )?;
     let ai = MOB_AI.get().ok_or(missing)?;
-    ai.replace_goals(registry, ID)?;
     for (key, priority, controls) in [
         (PERSIST, 0, 0),
         (FALL, 0, 0),

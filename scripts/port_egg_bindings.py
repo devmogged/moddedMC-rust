@@ -47,9 +47,17 @@ def select(path, release, catalog, policy):
     return selected
 
 
-def module(selected):
+def module(selected, port=None, *, entity_rules=None):
     from port_native import literal
 
+    # With separate entity and egg modules the entity registration owns immunity.
+    entities = entity_rules or {}
+    if port is not None and (rules := port / "entity-rules.json").exists():
+        entities = port_jar.decode(port_jar.safe_path(rules).read_bytes(), rules)[0]
+        if not isinstance(entities, dict) or any(not isinstance(row, dict) for row in entities.values()):
+            raise ValueError(f"{rules}: invalid entity rules")
+    if duplicate := {kind for kind in selected.keys() & entities.keys() if "egg" in entities[kind]}:
+        raise ValueError(f"{min(duplicate)}: egg already registered through entity rules")
     rows, immune = [], []
     rare = any(row["egg"]["rarity"] != "common" for row in selected.values())
     for kind, row in selected.items():
@@ -57,7 +65,7 @@ def module(selected):
         carrier = egg["carrier"]
         model = carrier.replace("minecraft:", "minecraft:item/")
         rarity = f', rarity: "{egg["rarity"]}"' if rare else ""
-        if row["fire_immune"]:
+        if row["fire_immune"] and kind not in entities:
             immune.append(f'    environment.set_fire_immune(registry, "{kind}")?;')
         rows.extend([f'    Egg {{ kind: "{kind}"{rarity}, item: Item {{',
                      f'        id: "{egg["id"]}", display_name: {literal(egg["label"])},',
@@ -114,7 +122,7 @@ def run(args):
         palette = args.port / COLORS
         files[palette] = colors(release, catalog)
         if chosen:
-            files[output] = module(chosen)
+            files[output] = module(chosen, args.port)
         if args.against:
             old, before = port_entities.scan(args.against)
             if any(row["entity"] != catalog["eggs"].get(key, {}).get("entity")
@@ -122,7 +130,7 @@ def run(args):
                 raise ValueError("review renamed or retargeted eggs")
             previous[palette] = colors(old, before)
             if chosen:
-                previous[output] = module(select(args.against, old, before, policy))
+                previous[output] = module(select(args.against, old, before, policy), args.port)
     if args.scenario:
         if args.scenario.exists() or args.scenario.suffix != ".txt" or args.eat:
             raise ValueError("choose a new .txt scenario without --eat")

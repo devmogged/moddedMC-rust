@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
 class ReadRegistrations {
     static long emitted;
     static final String DEFERRED_BLOCK = "Lnet/neoforged/neoforge/registries/DeferredBlock;";
+    static final String LOCATION = "Lnet/minecraft/resources/ResourceLocation;";
+    static final String PUZZLES = "Lfuzs/puzzleslib/api/init/v3/registry/RegistryManager;";
     static final String ENTITY = "Lnet/minecraft/world/entity/EntityType";
     static final String ATTRIBUTE_BUILDER = "Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;";
     // One tab-delimited row per method. Unusual names and constants are opaque.
@@ -82,6 +84,9 @@ class ReadRegistrations {
                         + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
             }
             case ConstantInstruction c -> name.equals("ACONST_NULL") ? name : switch (c.constantValue()) {
+                case String s when s.isEmpty() -> "EMPTY_STRING";
+                case String s when s.length() <= 256 && s.matches("[a-z0-9_-]+:") ->
+                    "NAMESPACE_PREFIX " + s.substring(0, s.length() - 1);
                 case String s -> "STRING " + symbol(s);
                 case Integer n -> "INT " + n;
                 case Float f when Float.isFinite(f) -> "FLOAT " + f;
@@ -284,8 +289,15 @@ class ReadRegistrations {
         }
         var finalBlocks = new HashSet<String>();
         for (var field : model.fields()) {
-            if (field.flags().has(java.lang.reflect.AccessFlag.FINAL) && field.fieldType().equalsString(DEFERRED_BLOCK)) {
+            if (!field.flags().has(java.lang.reflect.AccessFlag.FINAL)
+                    || !field.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
+            if (field.fieldType().equalsString(DEFERRED_BLOCK)) {
                 finalBlocks.add(field.fieldName().stringValue());
+            } else if ((field.fieldType().equalsString(LOCATION) || field.fieldType().equalsString(PUZZLES)
+                    || field.fieldType().equalsString("Ljava/util/function/Supplier;")
+                    || field.fieldType().stringValue().startsWith("Lnet/neoforged/neoforge/registries/DeferredRegister"))
+                    && !symbol(field.fieldName().stringValue()).equals("?")) {
+                emitGoal(new StringBuilder(owner).append("\t<constant>\t").append(field.fieldName().stringValue()));
             }
         }
         for (var method : model.methods()) {
@@ -301,8 +313,11 @@ class ReadRegistrations {
                     && !type.endsWith("/RotatedPillarBlock;") && !type.endsWith("/WallBlock;")
                     && !type.endsWith("/StairBlock;") && !type.endsWith("/SlabBlock;")
                     && !type.endsWith("/CreateRegistrate;") && !type.endsWith("/ItemEntry;")
+                    && !type.equals("(Ljava/lang/String;)" + LOCATION)
+                    && !type.startsWith("(" + LOCATION + "Ljava/util/function/Supplier;")
                     && !type.startsWith("(Ljava/lang/String;Ljava/util/function/Supplier;")
-                    && !type.startsWith("(" + DEFERRED_BLOCK + ")")) continue;
+                    && !type.startsWith("(" + DEFERRED_BLOCK + ")")
+                    && !type.startsWith("(" + DEFERRED_BLOCK + "[L")) continue;
             CodeModel code = method.code().orElseThrow();
             registrationCode(owner, name, type, code, blockItem, finalBlocks, false);
         }

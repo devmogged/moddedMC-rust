@@ -37,8 +37,15 @@ class Creatures:
         return replace(self, rules=rules, goals=usable)
 
     def files(self, port):
-        files = {port / "src/release_entities.rs": port_entity_bindings.module(self.species),
-                 port / port_egg_bindings.COLORS: self.palette}
+        files = {port / port_egg_bindings.COLORS: self.palette}
+        entities = dict(self.species)
+        if self.rules.get("egg"):
+            separate = {k: self.species[k] for k in self.rules["egg"]}
+            for key in separate:
+                entities[key] = {k: v for k, v in entities[key].items() if k != "egg"}
+            files[port / "src/release_eggs.rs"] = port_egg_bindings.module(
+                separate, entity_rules=self.rules["entity"])
+        files[port / "src/release_entities.rs"] = port_entity_bindings.module(entities)
         for name, rules in self.rules.items():
             if rules:
                 files[port / f"{name}-rules.json"] = (json.dumps(rules, indent=2) + "\n").encode()
@@ -55,17 +62,17 @@ def arguments(parser):
                         help="reviewed entity rules or directory also containing goal and sound rules")
 
 
-def read(path):
+def read(path, value_type=dict):
     raw = port_jar.safe_path(path).read_bytes()
     rules = port_jar.decode(raw, path)[0]
     if (not isinstance(rules, dict) or not rules
-            or any(not resource(k) or not isinstance(v, dict) for k, v in rules.items())):
+            or any(not resource(k) or not isinstance(v, value_type) for k, v in rules.items())):
         raise ValueError(f"{path}: expected a nonempty map of species IDs to rules")
     return rules
 
 
 def policies(paths):
-    rules = dict(entity={}, goal={}, sound={})
+    rules = dict(entity={}, goal={}, sound={}, egg={})
     for path in paths:
         directory = path.is_dir()
         species = read(path / "entity-rules.json" if directory else path)
@@ -73,10 +80,10 @@ def policies(paths):
             raise ValueError(f"duplicate creature rule for {min(repeated)}")
         rules["entity"].update(species)
         if directory:
-            for name in ("goal", "sound"):
+            for name in ("goal", "sound", "egg"):
                 file = path / f"{name}-rules.json"
                 if file.exists():
-                    selected = read(file)
+                    selected = read(file, str if name == "egg" else dict)
                     if missing := selected.keys() - species.keys():
                         raise ValueError(f"{file}: no entity rule for {min(missing)}")
                     rules[name].update(selected)
@@ -88,6 +95,12 @@ def select(row, rules):
     entities = rules["entity"]
     selected = port_entity_bindings.select(row["jar"], row["release"], catalog["supported"],
                                            entities, catalog["eggs"])
+    if rules.get("egg"):
+        eggs = port_egg_bindings.select(row["jar"], row["release"], catalog, rules["egg"])
+        for key, binding in eggs.items():
+            if "egg" in selected[key]:
+                raise ValueError(f"{key}: egg already registered through entity rules")
+            selected[key]["egg"] = binding["egg"]
     review = []
     for key, spec in list(selected.items()):
         if "egg" not in spec:

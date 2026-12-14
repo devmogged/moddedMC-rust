@@ -75,8 +75,9 @@ def modules(port, release, declarations, review):
     if conflict := eggs & (items.keys() | blocks.keys()):
         raise ValueError(f"duplicate egg item {min(conflict)}")
     if items or blocks or eggs:
+        rare = bool(mobs and any(s["egg"].get("rarity", "common") != "common" for s in mobs.species.values()))
         files = port_native.crate(port, f"Generated registrations for {port.name}",
-                                  blocks=bool(blocks), with_items=bool(items), entities=bool(eggs))
+                                  blocks=bool(blocks), with_items=bool(items), entities=bool(eggs), egg_defaults=rare)
     else:
         files = port_jar.scaffold(port)
     if mobs:
@@ -388,6 +389,7 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
         if guarded or report.get("creatures"):
             files[port / "src/lib.rs"] = port_native.library(
                 items, blocks, filters=bool(guarded), entities=bool(report.get("creatures")),
+                eggs=bool(mobs and mobs.rules.get("egg")),
                 goals=mobs.rules["goal"] if mobs else None, sounds=bool(mobs and mobs.sounds))
         files.update({data / p: raw for p, raw in resources.items()})
         report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()

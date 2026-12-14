@@ -71,7 +71,11 @@ Use a joint trial for up to 32 releases that belong in the same pack. Give unrel
 
 Both batch tools accept repeated `--creatures` arguments. Pass a reviewed
 `entity-rules.json` file, or pass its directory to include the reviewed
-`goal-rules.json` and `sound-rules.json` there too. Rules bind to the registered
+`goal-rules.json`, `sound-rules.json` and `egg-rules.json` there too.
+A separate egg policy selects only the listed species, looks up each
+constructor by its holder and preserves the egg's carrier and rarity.
+An inline egg and a separate binding for the same mob conflict.
+Rules bind to the registered
 species and factory in the supplied releases. A directory named in a manifest
 does not authorize importing any code or policies. The live trial checks the
 egg constructor, species, carrier, attribute bases and declared fire immunity.
@@ -81,7 +85,9 @@ species without testable eggs, handwritten callbacks, unavailable temptation
 items and custom audio. A generated project pins the carrier, factory and egg
 identity in its release lock to catch incompatible updates.
 
-Each package keeps its own data. For additive tags the probe checks the union, preserving the strongest required membership. If two releases supply the same recipe or advancement path, both versions go to review. The importer also sets aside recipes with competing inputs for the same campfire or Create machine. A missing ingredient, wrong output or disputed default can exclude a recipe and trigger a new trial. The earlier attempt keeps the failing checks. An ambiguous shared-tag failure or a failed player scenario stops publication.
+Each package keeps its own data. For additive tags the probe checks the union, preserving the strongest required membership. If a member fails, the importer checks the original declarations, sets aside the affected tag files and runs the remaining pack again. A missing optional entry in a different package can stay. An unattributed failure stops the run.
+
+If two releases supply the same recipe or advancement path, both versions go to review. The importer also sets aside recipes with competing inputs for the same campfire or Create machine. A missing ingredient, wrong output or disputed default can exclude a recipe and trigger a new trial. The earlier attempt keeps the failing checks. A failed player scenario stops publication.
 
 Read the printed `cache/port-trials/joint-*` directory.
 
@@ -325,9 +331,11 @@ their parent to spawn first. This test bypasses eggs, natural spawning and AI.
 
 The adjacent `drafts/<package>` directories contain proposed rules for
 `--creatures`. Each draft joins the observed carrier to a release factory and
-one common egg. Review the eye height when only an observed value is available,
-and check goals and sound handling before reusing them. Custom geometry needs
-its own policy. No installed package or port is edited.
+one common egg. For a port that already handles eggs, review the separate
+`registration-rules.json` and use it as `entity-rules.json` with `--entities`.
+This includes creatures without spawn eggs. Check any explicit eye height,
+extra carrier attributes, goals and sound handling before reusing the rules.
+Custom geometry needs its own policy. No installed package or port is edited.
 
 ### Check thousands of recipe inputs in one server boot
 
@@ -384,7 +392,9 @@ python scripts/port_native.py cache/demo.jar --port mods/demo --partial --check
 python scripts/port_native.py cache/new.jar --against cache/demo.jar --port mods/demo --partial --write
 ```
 
-The JDK reader parses class files as data. It recognizes literal Forge and NeoForge registrations, including `registerItem` constructor references, and Create Registrate item builders. It recovers IDs, English labels, model references, stack limits, vanilla rarity, fire resistance and simple food properties. It follows small ingredient helpers and property modifiers only when their bodies match supported operations. Import the release's item tags separately.
+The JDK reader parses class files as data. It recognizes literal Forge and NeoForge registrations, including `registerItem` constructor references, Create Registrate builders and Puzzles Lib v3 item suppliers. It recovers IDs, English labels, model references, stack limits, vanilla rarity, fire resistance and simple food properties. It follows small ingredient helpers and property modifiers only when their bodies match supported operations. Import the release's item tags separately.
+
+Some registries pass a resource ID through a helper or also put every item in creative groups. The reader follows static final resource IDs back to the literal namespace and path. It accepts a group helper when it forwards the name and supplier, stores the returned holder in a collection and returns that same holder. It also recognizes plain block items constructed from the registered block's name and holder. Group membership, custom item methods and events still need separate checks.
 
 For food, the reader distinguishes older saturation multipliers from the absolute saturation and eating duration in 1.21 records. It recognizes single-serving bowl returns and literal vanilla status effects, including simple effect suppliers. Legacy `meat()` foods contribute to `minecraft/tags/item/meat.json`. Check this file alongside the generated module. The writer refuses to replace local edits. The Survival trial checks tag membership and bowl returns. It checks guaranteed effects that last at least 100 ticks and leaves chance-based behavior to the component tests.
 
@@ -402,7 +412,9 @@ python scripts/port_native.py cache/new.jar --entities mods/demo/entity-rules.js
 
 The JDK reader follows a Forge or NeoForge entity registry through its constructor and the exact holder passed to the attribute creation event. Two creatures can use the same builder. The pack plan uses these identities to suggest goals and sounds even when a class name differs from the species ID. Review the unsupported entries and any custom constructor, events, superclass defaults, networking options and mixins.
 
-Keep the carrier choices in a JSON map. See [Alex's Caves](../mods/alexscaves/entity-rules.json) for a shipping example. Set `eyes` only when the release builder omits eye height. Include an egg only after checking its upstream binding. The generator verifies its label and model presence. Use `extra_attributes` only for reviewed carrier adjustments. They cannot replace an upstream value.
+Keep the carrier choices in a JSON map. See [Alex's Caves](../mods/alexscaves/entity-rules.json) for a shipping example. Omit `eyes` when the release provides an explicit eye height or inherits the standing default from a recognized vanilla parent. For a custom body, review the class and its ancestors before supplying an override. Include an egg only after checking its upstream binding. The generator verifies its label and model presence. Use `extra_attributes` only for reviewed carrier adjustments. They cannot replace an upstream value.
+
+[Legendary Monsters](../mods/legendary-monsters/entity-rules.json) keeps an independent egg module for custom items and rarities. Regenerate both modules when moving a species between policies. For shared species `release_entities` registers fire immunity and `release_eggs` handles only the egg. Registering the same egg in both is an error.
 
 ```json
 {

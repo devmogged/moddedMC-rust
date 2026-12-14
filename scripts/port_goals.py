@@ -279,6 +279,8 @@ def goal_classes(visitor, methods, hashes):
     classes, details = {}, {}
     items = port_tempt.aliases(methods)
     for (owner, name, descriptor), code in methods.items():
+        if name == "<parent>":
+            continue
         if name not in ("registerGoals", "m_8099_"):
             details.setdefault(owner, {})[name, descriptor] = code
             continue

@@ -9,7 +9,6 @@ use moddedmc_api::{
     entities::Entity,
     interaction::{Stack, UseMob, UseResult},
     mob_ai::{Goal, goal_control, goal_phase, native_goal_kind},
-    mobs::Mob,
     stacks::{self, ItemStacks},
 };
 
@@ -227,82 +226,9 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let mobs = MOBS.get().ok_or(missing)?;
-    let entities = ENTITIES.get().ok_or(missing)?;
     let ai = MOB_AI.get().ok_or(missing)?;
     let interaction = INTERACTION.get().ok_or(missing)?;
-    // ModEntities and each species' createAttributes in 2.2.4.
-    for (id, carrier, width, height, health, armor, resistance, follow, damage, knockback) in [
-        (
-            SKELORAPTOR,
-            "minecraft:wolf",
-            1.25,
-            2.6,
-            60.0,
-            10.0,
-            1.0,
-            30.0,
-            2.0,
-            0.5,
-        ),
-        (
-            MOSSY_GOLEM,
-            "minecraft:iron_golem",
-            1.0,
-            1.2,
-            60.0,
-            6.0,
-            0.5,
-            14.0,
-            16.0,
-            0.5,
-        ),
-        (
-            GUARD,
-            "minecraft:wither_skeleton",
-            1.0,
-            2.5,
-            140.0,
-            14.0,
-            f64::from(0.7_f32),
-            30.0,
-            18.0,
-            1.0,
-        ),
-        (
-            KNIGHT,
-            "minecraft:wither_skeleton",
-            1.0,
-            2.5,
-            120.0,
-            14.0,
-            f64::from(0.7_f32),
-            30.0,
-            18.0,
-            1.0,
-        ),
-    ] {
-        let mut attributes = vec![
-            ("minecraft:max_health", health),
-            ("minecraft:armor", armor),
-            ("minecraft:knockback_resistance", resistance),
-            ("minecraft:follow_range", follow),
-            ("minecraft:attack_damage", damage),
-            ("minecraft:attack_knockback", knockback),
-            ("minecraft:movement_speed", f64::from(0.1_f32)),
-        ];
-        if id == SKELORAPTOR {
-            attributes.push(("minecraft:jump_strength", 0.9));
-        }
-        mobs.add_mob(
-            registry,
-            &Mob {
-                id,
-                carrier,
-                attributes: &attributes,
-            },
-        )?;
-        entities.mob_geometry(registry, id, [width, height, height * 0.85], false, "")?;
-        ai.replace_goals(registry, id)?;
+    for id in [SKELORAPTOR, MOSSY_GOLEM, GUARD, KNIGHT] {
         if id == SKELORAPTOR {
             crate::skeloraptor::register(registry)?;
         }

@@ -349,6 +349,9 @@ class GoalTest(JavaFixture):
                 archive.write(path, "demo/" + path.name)
         release, classes, _, _ = goals.extract(jar)
         rows = classes["demo/Squid"]
+        # Reading parent classes for geometry must leave custom goal contracts intact.
+        combined, = goals.batch([dict(port="demo", jar=str(jar))], with_sounds=True)["releases"]
+        self.assertEqual(combined["classes"]["demo/Squid"], rows)
         self.assertEqual([i for i, r in enumerate(rows) if "binding" in r], [0, 1])
         self.assertEqual(rows[0]["binding"]["controls"], ["MOVE", "LOOK", "REDUCED_TICK"])
         self.assertEqual(rows[1]["binding"]["controls"], ["LOOK"])

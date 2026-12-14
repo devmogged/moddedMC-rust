@@ -8,7 +8,6 @@ use moddedmc_api::{
     effects::SOUND_NEUTRAL,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::Mob,
 };
 
 use crate::{CONTENT, EFFECTS, ENTITIES, MOB_AI, MOBS, wilds};
@@ -618,27 +617,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
-    MOBS.get().ok_or(missing)?.add_mob(
-        registry,
-        &Mob {
-            id: ID,
-            // The release has a floating, fire-immune 1x1.75 monster. Blaze
-            // gives vanilla clients a closest fire-immune, animated carrier;
-            // no licensed model bytes are shipped.
-            carrier: "minecraft:blaze",
-            attributes: &[
-                ("minecraft:max_health", 30.0),
-                ("minecraft:knockback_resistance", 0.34754),
-                ("minecraft:follow_range", FOLLOW),
-                ("minecraft:armor", 7.0),
-                ("minecraft:movement_speed", 0.1),
-                ("minecraft:attack_knockback", 0.5),
-                ("minecraft:attack_damage", 10.0),
-            ],
-        },
-    )?;
     let ai = MOB_AI.get().ok_or(missing)?;
-    ai.replace_goals(registry, ID)?;
     for (key, priority, controls) in [
         (PERSIST_GOAL, 0, 0),
         (FALL_GOAL, 0, 0),

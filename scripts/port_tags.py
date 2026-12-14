@@ -57,15 +57,19 @@ def build(directory, checks):
     return queries
 
 
+def member_status(status, required):
+    if not required:
+        if status in {"unknown member", "unregistered nested member", "empty nested tag"}:
+            return "optional absent"
+        if status == "partly registered nested tag":
+            return "registered subset"
+    return status
+
+
 def apply_results(log, queries):
     for group, status in port_probe.responses("tags", log, queries, RESULTS):
         for check in group:
-            check["status"] = status
-            if not check["required"]:
-                if status in {"unknown member", "unregistered nested member", "empty nested tag"}:
-                    check["status"] = "optional absent"
-                elif status == "partly registered nested tag":
-                    check["status"] = "registered subset"
+            check["status"] = member_status(status, check["required"])
 
 
 def verify(entries, args):

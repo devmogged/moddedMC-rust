@@ -54,8 +54,12 @@ def snapshot(directory, report):
                 blocks={k: v["kind"] for k, v in report["blocks"].items()},
                 files={name: digest(raw) for name, raw in files.items()})
     if report.get("creatures"):
-        lock["creatures"] = {key: dict(carrier=row["carrier"], egg=row["egg"]["id"], factory=row["class"])
-                             for key, row in report["creatures"].items()}
+        lock["creatures"] = {}
+        for key, row in report["creatures"].items():
+            binding = dict(carrier=row["carrier"], egg=row["egg"]["id"], factory=row["class"])
+            if (carrier := row["egg"].get("carrier", "minecraft:pig_spawn_egg")) != "minecraft:pig_spawn_egg":
+                binding["egg_carrier"] = carrier
+            lock["creatures"][key] = binding
     return files, lock
 
 

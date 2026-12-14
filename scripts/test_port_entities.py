@@ -125,6 +125,9 @@ class EntityTest(JavaFixture):
         self.assertEqual((bird["class"], bird["eyes"], bird["size"]), ("demo/Finch", 0.75, [0.3, 1.0]))
         self.assertNotIn("default_eyes", bird)
         self.assertEqual(found["demo:rare"]["default_eyes"], 0.85)
+        inferred = bindings.select(jar, release, found, {
+            "demo:rare": {"class": "demo/Finch", "carrier": "minecraft:parrot"}})
+        self.assertEqual(inferred["demo:rare"]["dimensions"], [0.35, 1.0, 0.85])
         self.assertEqual(bird["attributes"], {"minecraft:max_health": 12})
         self.assertEqual(port_goals.species_classes({"demo/Finch"}, {"demo:finch"}, found),
                          {"demo:songbird": "demo/Finch", "demo:rare": "demo/Finch"})
