@@ -9666,7 +9666,18 @@ pub fn owns_block_in_tick(world: WorldRef, state: BlockStateId) -> bool {
         && owner(state).is_some_and(|owner| TICK_OWNER.with(|current| current.get() == Some(owner)))
 }
 
+/// Set the same owner and dimension guards for a queued menu callback
+/// as for that mod's ordinary content tick.
+pub fn with_tick_owner(world: WorldRef, owner: usize, run: impl FnOnce()) {
+    let previous_world = TICK_WORLD.with(|current| current.replace(world));
+    let previous_owner = TICK_OWNER.with(|current| current.replace(Some(owner)));
+    run();
+    TICK_OWNER.with(|current| current.set(previous_owner));
+    TICK_WORLD.with(|current| current.set(previous_world));
+}
+
 pub fn tick(server: &Arc<Server>, time: u64) {
+    crate::inventory_menu::presentation::transfer::tick(server);
     let Some(runtime) = RUNTIME.get() else { return };
     // A mod may only subscribe to world ticks (e.g. save-global data) without
     // registering any custom blocks. It still needs its callback every tick.
@@ -9723,14 +9734,10 @@ pub fn tick(server: &Arc<Server>, time: u64) {
                 events.get(owner).map_or(&[][..], Vec::as_slice)
             };
             let raw = ptr::from_ref(world.as_ref()).cast();
-            TICK_WORLD.with(|current| current.set(raw));
-            TICK_OWNER.with(|current| current.set(Some(*owner)));
-            // SAFETY: the world and event array are live for this synchronous callback.
-            unsafe {
-                callback(raw, time, events.as_ptr(), events.len());
-            };
-            TICK_WORLD.with(|current| current.set(ptr::null()));
-            TICK_OWNER.with(|current| current.set(None));
+            with_tick_owner(raw, *owner, || {
+                // SAFETY: the world and event array are live for this synchronous callback.
+                unsafe { callback(raw, time, events.as_ptr(), events.len()) };
+            });
         }
         render(world, runtime, time);
     }
@@ -9874,12 +9881,10 @@ fn dispatch_active_entity_tick_end(world: &World, game_time: i64, runtime: &Runt
             continue;
         };
         let raw = ptr::from_ref(world).cast();
-        let previous_world = TICK_WORLD.with(|current| current.replace(raw));
-        let previous_owner = TICK_OWNER.with(|current| current.replace(Some(block.owner)));
-        // SAFETY: the world is borrowed synchronously, with all engine guards released.
-        unsafe { callback(raw, game_time, abi_pos(pos), state.as_u32(), incarnation) };
-        TICK_OWNER.with(|current| current.set(previous_owner));
-        TICK_WORLD.with(|current| current.set(previous_world));
+        with_tick_owner(raw, block.owner, || {
+            // SAFETY: the world is borrowed synchronously, with all engine guards released.
+            unsafe { callback(raw, game_time, abi_pos(pos), state.as_u32(), incarnation) };
+        });
     }
 }
 

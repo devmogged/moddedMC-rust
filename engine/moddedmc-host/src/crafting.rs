@@ -3,6 +3,7 @@
 mod catalog;
 mod recipe_keys;
 mod selection;
+pub mod transfer;
 pub use recipe_keys::attach as attach_recipe_keys;
 pub use selection::RECIPE_SELECTION;
 

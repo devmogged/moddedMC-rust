@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import com.google.gson.Gson;
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -13,11 +14,16 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.inventory.ChestMenu;
 
 final class NativeScreens {
     private static final int VERSION = 1;
     private static final int MAX = 8192;
     private static final int MAX_SEARCH_UNITS = 256;
+    private static final int RECIPE_TRANSFER = 6;
+    private static WeakReference<ChestMenu> transferMenu = new WeakReference<>(null);
+    private static long transferToken;
+    private static int transferSequence;
     private static final Gson GSON = new Gson();
     static final int RESULT = 2, CONTROL = 3, CURSOR_CONTROL = 4, HEAD = 5, FEET = 8, DISPLAY = 9;
 
@@ -115,6 +121,14 @@ final class NativeScreens {
 
     private static void receive(Minecraft client, byte[] bytes) {
         if (!Companion.negotiated() || client.player == null) return;
+        if (bytes.length == 11 && bytes[0] == VERSION && bytes[1] == RECIPE_TRANSFER) {
+            if (client.player.containerMenu instanceof ChestMenu menu && menu.containerId == Byte.toUnsignedInt(bytes[2])) {
+                transferMenu = new WeakReference<>(menu);
+                transferToken = ByteBuffer.wrap(bytes, 3, Long.BYTES).getLong();
+                transferSequence = 0;
+            }
+            return;
+        }
         var message = decode(bytes);
         if (message == null || message.menu != client.player.containerMenu.containerId) return;
         if (bytes[1] == 5) {
@@ -141,6 +155,24 @@ final class NativeScreens {
                     ? new TranslationScreen(menu, inventory, title, message)
                     : new NativeInventoryScreen(menu, inventory, title, message));
         }
+    }
+
+    // JEI replaces the parent screen while browsing, but the actual menu stays open.
+    static boolean transfer(ChestMenu menu, Identifier id, boolean apply) {
+        var client = Minecraft.getInstance();
+        var connection = client.getConnection();
+        if (!Companion.negotiated() || connection == null || client.player == null
+                || client.player.containerMenu != menu || menu != transferMenu.get()
+                || transferToken <= 0 || !menu.getCarried().isEmpty() || client.player.isSpectator()) return false;
+        var text = id.toString();
+        if (text.length() > 256) return false;
+        if (apply) {
+            var name = text.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = ByteBuffer.allocate(14 + name.length).put((byte) VERSION).put((byte) RECIPE_TRANSFER)
+                    .putLong(transferToken).putInt(++transferSequence).put(name).array();
+            connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));
+        }
+        return true;
     }
 
     static void click(long token, int sequence, int slot) {

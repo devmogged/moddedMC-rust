@@ -450,6 +450,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
 
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
         (abi::CLIENT_PRESENTATION, 1) => ptr::from_ref(&crate::client_presentation::TABLE).cast(),
+        (abi::MANAGED_RECIPE_TRANSFER, 1) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::transfer::TABLE).cast()
+        }
         (abi::NATIVE_SCREEN_SEARCH, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::SEARCH_TABLE).cast()
         }

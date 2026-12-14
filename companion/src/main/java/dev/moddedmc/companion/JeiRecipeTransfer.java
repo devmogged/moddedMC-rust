@@ -2,6 +2,7 @@ package dev.moddedmc.companion;
 
 import dev.moddedmc.companion.JeiBookCategory.Station;
 import mezz.jei.api.IModPlugin;
+import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.recipe.transfer.IRecipeTransferContext;
 import mezz.jei.api.recipe.transfer.IRecipeTransferListener;
@@ -86,6 +87,11 @@ public final class JeiRecipeTransfer implements IModPlugin {
     @Override
     public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
         if (Companion.negotiated()) {
+            var helper = registration.getTransferHelper();
+            registration.addRecipeTransferHandler(new JeiManagedTransfer<>(Station.CRAFTING.type, helper,
+                    recipe -> catalog != null && catalog.active(recipe) ? recipe.key() : null), Station.CRAFTING.type);
+            registration.addRecipeTransferHandler(new JeiManagedTransfer<>(RecipeTypes.CRAFTING, helper,
+                    recipe -> recipe.id().identifier()), RecipeTypes.CRAFTING);
             register(registration, InventoryMenu.class, null, Station.CRAFTING);
             register(registration, CraftingMenu.class, MenuType.CRAFTING, Station.CRAFTING);
             register(registration, FurnaceMenu.class, MenuType.FURNACE, Station.SMELTING);

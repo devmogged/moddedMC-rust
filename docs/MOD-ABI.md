@@ -235,6 +235,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | [moddedmc:managed_recipe_book](#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
+| [moddedmc:managed_recipe_transfer](#managed-crafting-transfers-moddedmcmanaged_recipe_transfer-v1) | v1 | `attach` |
 | [moddedmc:menu_layout](#menu-layout-moddedmcmenu_layout-v1) | v1 | `show` |
 | [moddedmc:merchant_offers](#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
@@ -9229,6 +9230,32 @@ of 1 to 256 UTF-16 units. The host checks the token, sequence, bound and
 current view before delivering an edit outside the menu lock. The callback
 borrows the world, viewer, inventory ID and UTF-8 text synchronously.
 An empty string clears the filter. The mod owns filtering and refresh.
+
+### Managed crafting transfers (`moddedmc:managed_recipe_transfer` v1)
+
+A mod calls `managed_recipe_transfer::require()` at startup and
+`Transfers::attach(player, kind, inventory, callback)` on each managed
+crafting or pattern menu. This opt-in works alongside a search field. The
+client's recipe viewer can request one crafting layout per click even if
+the ingredients are in remote storage. A plain chest has no transfer binding.
+
+The size-prefixed table places `attach(PlayerRef, u64, u64, ManagedRecipeTransferFn)`
+at offset one machine word. The callback borrows the world, player, inventory
+ID, live matcher identity and a fixed array of nine `ManagedRecipeCell`
+records. Each record contains a pointer to `Str` item IDs followed by a
+machine-word count. The row-major layout preserves empty cells and includes
+the current alternatives for tags. Built-in recipes use their stable generated
+matcher identity, as in `match_selected_placement`.
+
+The client sends a recipe name, a per-menu token and an increasing sequence.
+The host verifies the active menu and player, empty cursor, plugin permission
+and unchanged recipe and datapack generations. Unknown, ambiguous and
+special recipes have no fixed layout and are ignored. Closing the menu or
+reloading data invalidates the binding. The mod rechecks its backing storage
+and owns ingredient movement and persistence. The last accepted request
+per viewer runs on the next serial content tick under the menu owner's
+world and module guards. The callback runs outside the menu lock and
+receives no authority to grant a result.
 
 ### Managed view text input (`moddedmc:native_screen_text` v1)
 

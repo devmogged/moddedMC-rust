@@ -59,6 +59,7 @@ pub mod living_death;
 pub mod living_knockback;
 pub mod loaded_volume;
 pub mod managed_recipe_book;
+pub mod managed_recipe_transfer;
 pub mod mob_ai;
 pub mod mob_replacement;
 pub mod mobs;

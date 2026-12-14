@@ -11381,6 +11381,35 @@ const _: () = {
     assert!(std::mem::size_of::<StackTextV1>() == 2 * word);
 };
 
+pub const MANAGED_RECIPE_TRANSFER: &str = "moddedmc:managed_recipe_transfer";
+
+/// One cell of the server's fixed crafting layout, borrowed for the callback.
+#[repr(C)]
+pub struct ManagedRecipeCell {
+    pub alternatives: *const Str,
+    pub count: usize,
+}
+
+pub type ManagedRecipeTransferFn =
+    unsafe extern "C" fn(WorldRef, PlayerRef, u64, Str, *const [ManagedRecipeCell; 9]);
+
+/// Attach a server-resolved crafting recipe callback to the current managed menu.
+#[repr(C)]
+pub struct ManagedRecipeTransferV1 {
+    pub size: usize,
+    pub attach: unsafe extern "C" fn(PlayerRef, u64, u64, ManagedRecipeTransferFn) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(ManagedRecipeCell, alternatives) == 0);
+    assert!(std::mem::offset_of!(ManagedRecipeCell, count) == word);
+    assert!(std::mem::size_of::<ManagedRecipeCell>() == 2 * word);
+    assert!(std::mem::offset_of!(ManagedRecipeTransferV1, size) == 0);
+    assert!(std::mem::offset_of!(ManagedRecipeTransferV1, attach) == word);
+    assert!(std::mem::size_of::<ManagedRecipeTransferV1>() == 2 * word);
+};
+
 pub const NATIVE_SCREEN_SEARCH: &str = "moddedmc:native_screen_search";
 pub type NativeScreenSearchFn = unsafe extern "C" fn(WorldRef, PlayerRef, u64, Str);
 
