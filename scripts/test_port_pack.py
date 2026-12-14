@@ -6,6 +6,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+import port_art
+import port_catalog
 import port_pack
 import port_project
 
@@ -64,6 +66,84 @@ class PackTest(unittest.TestCase):
         self.assertIn("slot 0 demo:plate 1", gameplay)
         self.assertIn("bot stonecut demo:sheet 2", gameplay)
         self.assertIn('Slot:9b,id:"demo:sheet",count:2', gameplay)
+
+    def test_creative_catalog_uses_namespaces_and_only_generated_declarations(self):
+        self.add("first", {}, mod="zinc")
+        self.add("second", {}, mod="copper")
+        releases = port_pack.catalog(self.entries, None)
+        for package, namespace in (("first", "zinc"), ("second", "copper")):
+            generated, skipped = releases["generated-" + package][1][2]["items"]
+            for path in ("plate", "foil"):
+                generated[f"{namespace}:{path}"] = dict(label=path, model=f"{namespace}:item/{path}", components={})
+            skipped[f"{namespace}:coil"] = "custom item"
+        plain = port_pack.generate(self.root, releases, [], {})[0]
+        self.assertFalse(list(plain.rglob("creative.json")))
+        directory, reports, _, _, _ = port_pack.generate(self.root, releases, [], {}, creative=True)
+        path = "resources/assets/zinc/moddedmc/creative.json"
+        self.assertIn(path, reports["generated-first"]["generated"])
+        self.assertEqual(json.loads((directory / "crates/generated-first" / path).read_bytes()), ["plate", "foil"])
+        script = (directory / "client-creative.txt").read_text()
+        line = next(row for row in script.splitlines() if row.startswith("client assert_result "))
+        self.assertEqual(json.loads(line.split(" ", 2)[2])["equals"],
+                         ["copper:plate", "copper:foil", "zinc:plate", "zinc:foil"])
+        with self.assertRaisesRegex(ValueError, "duplicate creative catalog"):
+            port_catalog.entries({self.root / port / path: b"[]" for port in ("one", "two")}, {})
+        with self.assertRaisesRegex(ValueError, "4096"):
+            port_catalog.entries({self.root / path: json.dumps(list(range(4097))).encode()}, {})
+
+    def test_use_the_final_server_pack_to_select_client_blocks(self):
+        cache = self.root / "cache/moddedmc"
+        cache.mkdir(parents=True)
+        registry = ["demo:oak", "demo:pine", "demo:willow", "demo:wall"]
+        report = {"blocks": {key: dict(kind="wall" if key.endswith("wall") else "slab",
+                                      variants=[["" if key.endswith("wall") else "type=bottom",
+                                                 "demo:block/wood", 0, 0]]) for key in registry}}
+        with zipfile.ZipFile(cache / "resource-pack-test.zip", "w") as archive:
+            archive.writestr("assets/moddedmc/moddedmc/creative-v1.bin", b"catalog")
+            for key in registry:
+                archive.writestr("assets/demo/items/" + key.split(":")[1] + ".json", "{}")
+            archive.writestr("assets/demo/models/block/wood.json", "{}")
+            archive.writestr("assets/demo/items/moddedmc/multipart/wall.json", "{}")
+            archive.writestr("assets/demo/items/moddedmc/display/pine/0.json", "{}")
+        port_catalog.capture(self.root, self.root, registry, report)
+        scenario = (self.root / port_catalog.SCENARIO).read_text()
+        self.assertIn("demo:oak[type=bottom,waterlogged=false]", scenario)
+        self.assertIn('"expected": "demo:block/wood"', scenario)
+        self.assertIn('"model": "demo:moddedmc/display/pine/0"', scenario)
+        self.assertIn('"model": "demo:moddedmc/multipart/wall"', scenario)
+        self.assertEqual(scenario.count("cmd setblock "), 3)
+        self.assertEqual(report["client"]["entries"], 4)
+        with self.assertRaisesRegex(ValueError, "missing packaged item"):
+            port_catalog.capture(self.root, self.root, [*registry, "demo:missing"], report)
+        report["blocks"]["demo:oak"]["variants"].append(["type=top", "demo:block/missing", 0, 0])
+        with self.assertRaisesRegex(ValueError, "missing packaged model"):
+            port_catalog.capture(self.root, self.root, registry, report)
+        with zipfile.ZipFile(cache / "resource-pack-test.zip", "a") as archive:
+            archive.writestr("assets/demo/models/item/oak.json", '{"parent":"moddedmc:block/placeholder"}')
+        with self.assertRaisesRegex(ValueError, "placeholder.*oak"):
+            port_catalog.capture(self.root, self.root, registry, report)
+
+    def test_follow_model_parents_to_local_art_without_guessing_a_version(self):
+        report = dict(items={"demo:plate": {}}, blocks={})
+        source = self.root / "mod.jar"
+        with zipfile.ZipFile(source, "w") as archive:
+            archive.writestr("assets/demo/models/item/plate.json", '{"parent":"common:item/food"}')
+        parent = self.root / "parent.jar"
+        with zipfile.ZipFile(parent, "w") as archive:
+            archive.writestr("assets/common/models/item/food.json", json.dumps({
+                "parent": "minecraft:item/generated", "textures": {"layer0": "kitchen:item/plate", "other": "#layer0"}
+            }))
+        variants = [self.root / name for name in ("art.jar", "older.jar")]
+        for variant in variants:
+            with zipfile.ZipFile(variant, "w") as archive:
+                archive.writestr("assets/kitchen/textures/item/plate.png", variant.name)
+        with self.assertRaisesRegex(ValueError, "missing assets/kitchen/textures/item/plate.png"):
+            port_art.resolve(report, [source], [], [parent])
+        self.assertEqual(port_art.resolve(report, [source], [], [*variants[:1], parent]), [parent, variants[0]])
+        with self.assertRaisesRegex(ValueError, "multiple archives supply kitchen"):
+            port_art.resolve(report, [source], [], [parent, *variants])
+        self.assertEqual(port_art.resolve(report, [source, variants[1]], [], [parent, *variants]), [parent])
+        self.assertEqual(port_art.resolve(report, [source], [variants[1]], [parent]), [parent])
 
     def test_review_only_jar_cannot_enable_a_recipe(self):
         self.add("unported", {})

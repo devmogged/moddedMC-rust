@@ -98,15 +98,26 @@ Read the printed `cache/port-trials/joint-*` directory.
 ### Try the verified set locally
 
 ```sh
-python scripts/port_pack.py cache/releases.json --verify --local-server --bin-dir target/pack
+python scripts/port_pack.py cache/releases.json --verify --catalog --local-server --bin-dir target/pack
 python scripts/port_server.py cache/port-trials/joint-EXAMPLE/server
 python scripts/port_server.py cache/port-trials/joint-EXAMPLE/server --replay --port-number 25580
+python scripts/port_server.py cache/port-trials/joint-EXAMPLE/server --client target/pack/moddedmc-harness --port-number 25582
 python scripts/port_server.py cache/port-trials/joint-EXAMPLE/server --run
 ```
 
 Use the printed directory in place of `joint-EXAMPLE`. Add trusted dependencies and their local assets using the same flags as the joint trial. The tool checks the exact native package list against the final player log. It copies the tested server, bot, generated packages, dependencies and gameplay script. Original archives stay in a separate `assets/` directory in their original lookup order. They supply local resource data. No probe packages or test worlds go into the server.
 
 The default command checks file hashes. `--replay` repeats the player scenario in a fresh world without rebuilding, running the query probes or touching the local play world. `--run` starts the server in its own folder, initially on `127.0.0.1:25565`. It keeps the normal authentication defaults and saves there on subsequent runs. The checks cover the recorded inputs, excluding editable server settings and world data.
+
+### Check generated content in Creative
+
+Use `--catalog` with either suite to list the generated blocks, items and spawn eggs in the companion's Server Mods tab. The catalog is an inspection aid. It can include items hidden by the original mod, and does not reproduce custom tabs, vanilla variants or configuration choices. Omit the flag for a normal generation pass. It cannot change an installed mod. With `--projects`, the catalog is a generated file subject to the usual conflict checks.
+
+For packs without a native dependency catalog, `--verify --catalog` follows model parents and texture references before the build. Point `--asset-library` at a local release manifest or flat directory of archives. The importer adds referenced providers to the local asset list only. If several archives claim a needed namespace, choose one with `--asset-jar`. The original code stays out of the server. The local server records the chosen files by hash and in lookup order.
+
+After the bot checks, the importer checks item definitions, block models and placeholder references in the server's final resource pack. It writes `client-creative.txt` using that pack's model allocations. The fixture checks the complete ordered list of item model IDs and samples one placed block per shape and rendering path. It covers baked models, multipart walls and overflow displays when present. Native dependencies with their own catalogs can contain custom stacks and conditional entries. Such packs require a separate client fixture.
+
+Generating the fixture does not run a client. Follow the [client harness prerequisites](CLIENT-HARNESS.md), then use the `--client` command above with the local harness executable (include `.exe` on Windows). The staged scenario is checked by hash before the isolated client runs. Inspect the printed `result.json` and screenshot. Only a passing client run confirms these assertions. It still leaves custom animations, sounds, other states and visual fidelity for separate checks.
 
 Keep the folder private. It includes original archives and native code for the current platform. Only run or replay a trusted build you made yourself. Hashes detect changes relative to `verified.json` and do not establish who made it. Rebuild for other platforms. Use a new trial for updates and keep backups of worlds you want to retain.
 - Use `--projects cache/my-ports` to compare the generated source with a persistent workspace. Add `--write` to update it after verification. Each project gets the joint scenario. This tests generated source only. Run trusted extensions separately. Review removed ports before using the workspace with saved worlds.

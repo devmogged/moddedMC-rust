@@ -51,9 +51,10 @@ This fixed set of 15 NeoForge 1.21.1 releases exercises different registration s
 
 ```sh
 python scripts/port_intake.py TuD0Zvi3 9bEpNrvK XrUKaWrw dauEcrnZ qkTeGOXY 3kpPjcTc 9XTU6J5n jVdb0r4W u7BRX44F M9SMxdTX sAaG4pSA ja5Qg1xw hxl0dMZ3 DpW4EgJo j5Nzh8kh --fetch --out cache/java15
-python scripts/port_pack.py cache/java15/manifest.json --verify --all-stations --local-server
+python scripts/port_intake.py XTVZDOol --fetch --out cache/java15-art
+python scripts/port_pack.py cache/java15/manifest.json --verify --all-stations --catalog --asset-library cache/java15-art/manifest.json --local-server
 ```
 
-Follow the [native trial prerequisites](PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects). Reuse the verified manifest on both revisions and supply the same server binaries. No extra native dependencies or creature rules are supplied in this trial. The original JARs have required Java dependencies listed in `intake.lock.json`. These runs exercise the generated Rust subset only. Compare `summary.json` and `work.json` across all 15 inputs, including the releases with no output and every untested recipe. Record which player actions passed, how much source inspection the changes required and the time spent on failed attempts.
+Follow the [native trial prerequisites](PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects). Reuse the verified manifest on both revisions and supply the same server binaries. Farmer's Delight supplies a shared crate texture. No extra native dependencies or creature rules are supplied in this trial. The original JARs have required Java dependencies listed in `intake.lock.json`. These runs exercise the generated Rust subset only. Compare `summary.json` and `work.json` across all 15 inputs, including the releases with no output and every untested recipe. Record which player actions passed, how much source inspection the changes required and the time spent on failed attempts.
 
 For a regression check on loop expansion, compare the Stoneworks release's blockstate paths with its generated IDs. Its 572 blocks span 53,510 states across cubes, pillars, slabs, stairs and walls. Each has a stonecutting recipe. Check both the matcher inputs and the bot's workstation actions. A count alone would miss swapped materials, missing drops or a vanilla replacement registered twice.
