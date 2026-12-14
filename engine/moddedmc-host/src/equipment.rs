@@ -1268,29 +1268,68 @@ fn armor_ids(living: &LivingEntity) -> [String; 4] {
 const EMPTY_ARMOR_IDS: &[u8] = b"minecraft:air\nminecraft:air\nminecraft:air\nminecraft:air";
 
 unsafe fn emit_armor_ids(living: &LivingEntity, out: &abi::Sink) {
-    let equipment = lock(&living.entity_equipment);
-    if equipment.equipment.is_empty() {
-        drop(equipment);
-        // SAFETY: static slice lives beyond the synchronous sink call.
-        unsafe { (out.put)(out.ctx, 0, Str::new(EMPTY_ARMOR_IDS)) };
+    let keys: [&'static str; 4] = {
+        let equipment = lock(&living.entity_equipment);
+        if equipment.equipment.is_empty() {
+            drop(equipment);
+            // SAFETY: static slice lives beyond the synchronous sink call.
+            unsafe { (out.put)(out.ctx, 0, Str::new(EMPTY_ARMOR_IDS)) };
+            return;
+        }
+        let mut keys = ["air"; 4];
+        let mut any_armor = false;
+        for (idx, slot) in ARMOR.iter().enumerate() {
+            if let Some(stack) = equipment.equipment.get(slot).filter(|s| !s.is_empty()) {
+                keys[idx] = stack.item.registry_key;
+                any_armor = true;
+            }
+        }
+        if !any_armor {
+            drop(equipment);
+            // SAFETY: static slice lives beyond the synchronous sink call.
+            unsafe { (out.put)(out.ctx, 0, Str::new(EMPTY_ARMOR_IDS)) };
+            return;
+        }
+        keys
+    };
+    const PREFIX: &[u8] = b"minecraft:";
+    let mut stack_buf = [0u8; 256];
+    let mut len = 0usize;
+    let mut overflow = false;
+    for (idx, key) in keys.iter().enumerate() {
+        let kb = key.as_bytes();
+        let need_prefix = !kb.contains(&b':');
+        let add = usize::from(idx > 0) + if need_prefix { PREFIX.len() } else { 0 } + kb.len();
+        if len + add > stack_buf.len() {
+            overflow = true;
+            break;
+        }
+        if idx > 0 {
+            stack_buf[len] = b'\n';
+            len += 1;
+        }
+        if need_prefix {
+            stack_buf[len..len + PREFIX.len()].copy_from_slice(PREFIX);
+            len += PREFIX.len();
+        }
+        stack_buf[len..len + kb.len()].copy_from_slice(kb);
+        len += kb.len();
+    }
+    if !overflow {
+        // SAFETY: `stack_buf` lives until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&stack_buf[..len])) };
         return;
     }
-    let mut ids = String::with_capacity(64);
-    for (idx, slot) in ARMOR.iter().enumerate() {
+    let mut ids = String::with_capacity(256);
+    for (idx, key) in keys.iter().enumerate() {
         if idx > 0 {
             ids.push('\n');
         }
-        let key = equipment
-            .equipment
-            .get(slot)
-            .filter(|stack| !stack.is_empty())
-            .map_or("air", |stack| stack.item.registry_key);
         if !key.contains(':') {
             ids.push_str("minecraft:");
         }
         ids.push_str(key);
     }
-    drop(equipment);
     // SAFETY: the IDs live until the synchronous sink returns.
     unsafe { (out.put)(out.ctx, 0, Str::new(ids.as_bytes())) };
 }
@@ -1337,11 +1376,38 @@ unsafe extern "C" fn living_held_item(
     let Some(base) = (unsafe { crate::content::entity(raw) }) else {
         return false;
     };
-    let key: &'static str = if base.get_player().is_some() {
-        let Some(stack) = held_stack(base, main_hand) else {
-            return false;
-        };
-        stack.item.registry_key
+    let key: &'static str = if let Some(player) = base.get_player() {
+        let inv = player.inventory();
+        if main_hand {
+            let selected = inv.get_selected_slot() as usize;
+            let guard = inv
+                .main_inventory
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(stack) = guard.get(selected).filter(|s| !s.is_empty()) else {
+                return false;
+            };
+            stack.item.registry_key
+        } else {
+            let Some(equip_slot) = inv
+                .equipment_slots
+                .get(&pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT)
+            else {
+                return false;
+            };
+            let equipment = inv
+                .entity_equipment
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(stack) = equipment
+                .equipment
+                .get(equip_slot)
+                .filter(|s| !s.is_empty())
+            else {
+                return false;
+            };
+            stack.item.registry_key
+        }
     } else {
         let Some(living) = base.get_living_entity() else {
             return false;
@@ -1357,14 +1423,8 @@ unsafe extern "C" fn living_held_item(
         };
         stack.item.registry_key
     };
-    if key.contains(':') {
-        // SAFETY: static registry key lives beyond the synchronous sink call.
-        unsafe { (out.put)(out.ctx, 0, Str::new(key.as_bytes())) };
-    } else {
-        let id = format!("minecraft:{key}");
-        // SAFETY: the ID lives until the synchronous sink returns.
-        unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
-    }
+    // SAFETY: `out` is a valid synchronous sink.
+    unsafe { crate::entities::emit_namespaced_key(key, &out) };
     true
 }
 
