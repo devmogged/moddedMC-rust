@@ -129,13 +129,14 @@ NON_REGISTRY_TRANSLATIONS = {
 }
 
 
-def get(url):
+def get(url, *, max_bytes=None):
     with TemporaryDirectory() as directory:
         output = Path(directory, "download")
         subprocess.run([
             "curl", "--ipv4", "--fail", "--silent", "--show-error", "--location",
             "--connect-timeout", "15", "--max-time", "180",
             "--retry", "2", "--retry-all-errors", "--user-agent", "moddedmc-port-progress",
+            *(["--max-filesize", str(max_bytes)] if max_bytes is not None else []),
             "--output", str(output), url,
         ], check=True)
         return output.read_bytes()

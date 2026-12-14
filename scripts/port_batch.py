@@ -89,6 +89,23 @@ def scan(entries, allowed, *, methods=False):
     return {"families": families, "releases": reports}
 
 
+def review_methods(report, limit):
+    rows = report["methods"]
+    print(report["port"], " ".join(f"{kind}={n}" for kind, n in sorted(report["entries"].items())))
+    port_classfile.summarize(rows)
+    changed = [(name, row) for name, row in rows.items() if row["status"] != "normalized"]
+    for name, row in changed[:limit]:
+        methods = [sign + method.partition("(")[0] for kind, sign in
+                   (("added", "+"), ("removed", "-"), ("changed", "~")) for method in row.get(kind, ())]
+        if row.get("metadata"):
+            methods.append("metadata")
+        if len(methods) > 6:
+            methods = methods[:6] + [f"and {len(methods) - 6} more"]
+        print(f"  {name.removesuffix('.class')}: {' '.join(methods) or row['status']}")
+    if len(changed) > limit:
+        print(f"  {len(changed) - limit} more. Use --json for all paths and signatures.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path, help="JSON list of {port, jar, [against]} relative to the working directory")
@@ -155,8 +172,7 @@ def main(argv=None):
         print(f"Scanned {len(entries)} releases. Check the listed differences against gameplay.")
         for release in report["releases"]:
             if "methods" in release:
-                print(release["port"])
-                port_classfile.summarize(release["methods"])
+                review_methods(release, args.limit)
         print("Ports  Files  Family, status and examples")
         for row in report["families"][:args.limit]:
             ports = Counter(row["ports"])

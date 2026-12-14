@@ -59,9 +59,20 @@ Fan checks place stacks on depots, drive an encased fan through a lit soul campf
 
 ## Find shared work across a pack
 
-Keep a local manifest such as `cache/releases.json`. Use one entry per release and paths relative to the repository root. Omit `against` to look for missing data in an existing port. Include it to limit the comparison to changes since the last verified release.
+To prepare release pairs for the importer, name pack crates or Modrinth slugs. For a port outside the pack or a version number shared by several loaders, supply `--project SLUG BASELINE_ID PORT`. The baseline ID identifies the release you have already ported.
 
-Run `python scripts/port_batch.py cache/releases.json --methods` to compare all release pairs in batches of up to 64 MiB of class files. Entries without `against` still get the data scan. Add `--json` to get exact signatures per release. Repeated method names can point to a shared change across modules. Check each implementation before applying one fix to the group.
+```sh
+python scripts/port_updates.py sophisticated-backpacks --project chunky 86FKD9qx mods/chunky --fetch --manifest cache/updates.json
+python scripts/port_batch.py cache/updates.json --methods
+```
+
+The first command reads Modrinth metadata and checks both jars against their published sizes and SHA-512 digests. It reuses files under `cache/port-jars/` and any additional `--jars DIRECTORY`. Only `--fetch` downloads missing jars. It stores them by digest under `cache/port-jars/updates/`. Release code never runs. Pins and Rust sources stay unchanged.
+
+Review any Minecraft and loader changes before porting. The newest listed stable release may target an older Minecraft version. The manifest lists only changed releases. If all selected pins are current it contains `[]` and there is nothing to compare. A failed check leaves the previous manifest untouched, so only use the output after a successful run.
+
+To prepare a manifest by hand, use one entry per release and paths relative to the repository root. Omit `against` to look for missing data in an existing port. Include it to limit the comparison to changes since the last verified release.
+
+Run `python scripts/port_batch.py cache/releases.json --methods` to compare all release pairs in batches of up to 64 MiB of class files. Entries without `against` still get the data scan. The short report shows added (`+`), removed (`-`) and edited (`~`) methods. Use `--limit` to bound the classes per release and `--json` to get exact signatures. Repeated method names can point to a shared change across modules. Check each implementation before applying one fix to the group.
 
 ```json
 [
