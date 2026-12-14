@@ -264,6 +264,8 @@ python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --
 
 The batch survey counts direct registrations, reports unsupported constructors and compares goal methods for release pairs. A JDK 25+ reads the class files without loading the mod. The single-release JSON includes `classes` with selector, priority, constructor and either an SDK operation or a reason to review it. The reader handles straight-line `registerGoals` and `m_8099_` methods. Branches, exception handlers, custom subclasses, predicates and nonliteral arguments need review. An absent method may be inherited or use another mapping.
 
+For `NearestAttackableTargetGoal`, the importer accepts exact player, iron golem, snow golem and husk classes with literal visibility and reachability flags. It preserves the vanilla default interval of 10 or an explicit interval from 0 to 65535. An explicit predicate must be null. Logical mobs using these carriers are excluded. A `RandomStrollGoal` with a positive literal interval uses the timed SDK too.
+
 Start with entries from `suggestions` whose class and entity label match. Check the actual species ID, selectors, superclass, mixins and any existing Rust registrations. Keep only the goals the port should own in a small JSON file.
 
 ```json
