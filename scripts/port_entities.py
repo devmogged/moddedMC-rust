@@ -1,7 +1,6 @@
 """Recover registered entity IDs, factories, dimensions and attribute defaults without loading a mod."""
 
 import math
-import re
 import struct
 from collections import defaultdict
 
@@ -18,7 +17,7 @@ CATEGORY = ENTITY + "MobCategory"
 ATTR = ENTITY + "ai/attributes/"
 SUPPLIER = ATTR + "AttributeSupplier"
 ATTR_BUILDER = SUPPLIER + "$Builder"
-MARKERS = [s.encode() for s in (BUILDER, ATTR_BUILDER, "/event/entity/EntityAttributeCreationEvent")]
+MARKERS = [s.encode() for s in (BUILDER, ATTR_BUILDER, "/event/entity/EntityAttributeCreationEvent", "ENTITY_TYPE")]
 STRING = "Ljava/lang/String;"
 JAVA_SUPPLIER = "java/util/function/Supplier"
 LOCATION = "net/minecraft/resources/ResourceLocation"
@@ -31,12 +30,18 @@ ATTRIBUTES = {
     "MAX_HEALTH", "MOVEMENT_SPEED", "FOLLOW_RANGE", "KNOCKBACK_RESISTANCE", "FLYING_SPEED",
     "ATTACK_DAMAGE", "ATTACK_KNOCKBACK", "ATTACK_SPEED", "ARMOR", "ARMOR_TOUGHNESS", "LUCK",
     "STEP_HEIGHT", "JUMP_STRENGTH", "EXPLOSION_KNOCKBACK_RESISTANCE", "ENTITY_INTERACTION_RANGE",
-    "SPAWN_REINFORCEMENTS_CHANCE", "GRAVITY", "SCALE", "SAFE_FALL_DISTANCE", "FALL_DAMAGE_MULTIPLIER",
+    "SPAWN_REINFORCEMENTS", "GRAVITY", "SCALE", "SAFE_FALL_DISTANCE", "FALL_DAMAGE_MULTIPLIER",
 }
 # Forge 1.20.1 net.minecraft.world.entity.ai.attributes.Attributes.
 SRG = dict(zip((f"f_{i}_" for i in range(22276, 22286)),
                ("MAX_HEALTH", "FOLLOW_RANGE", "KNOCKBACK_RESISTANCE", "MOVEMENT_SPEED", "FLYING_SPEED",
                 "ATTACK_DAMAGE", "ATTACK_KNOCKBACK", "ATTACK_SPEED", "ARMOR", "ARMOR_TOUGHNESS"), strict=True))
+SRG["SPAWN_REINFORCEMENTS_CHANCE"] = "SPAWN_REINFORCEMENTS"
+FORGE_GRAVITY = [
+    ("GETSTATIC", "net/minecraftforge/common/ForgeMod", "ENTITY_GRAVITY", f"L{HOLDERS[FORGE]};"),
+    ("INVOKEVIRTUAL", HOLDERS[FORGE], "get", "()Ljava/lang/Object;"),
+    ("CHECKCAST", ATTR + "Attribute"),
+]
 
 
 class EntityMethods:
@@ -61,7 +66,7 @@ def registries(methods):
             source, namespace, call, field = code[i-3:i+1]
             if (call[0] != "INVOKESTATIC" or call[1] not in HOLDERS or call[2] != "create"
                     or namespace[0] != "STRING" or namespace[1] == "minecraft"
-                    or field[0] != "PUTSTATIC" or field[3] != f"L{call[1]};"
+                    or field[0] != "PUTSTATIC" or field[2] == "?" or field[3] != f"L{call[1]};"
                     or (field[1], "<register>", field[2]) not in methods):
                 continue
             if call[1] == FORGE:
@@ -88,7 +93,7 @@ def declarations(methods):
             loader, namespace = registers[source[1:]]
             holder = HOLDERS[loader]
             key = namespace + ":" + name[1]
-            if (not resource(key) or field[0] != "PUTSTATIC"
+            if (not resource(key) or field[0] != "PUTSTATIC" or field[2] == "?"
                     or field[3] not in {f"L{holder};", f"L{JAVA_SUPPLIER};"}
                     or (field[1], "<holder>", field[2]) not in methods
                     or call != ("INVOKEVIRTUAL", loader, "register", f"({STRING}L{JAVA_SUPPLIER};)L{holder};")):
@@ -131,6 +136,10 @@ def attributes(code):
     index = 1
     while index < len(code) - 1:
         field = code[index]
+        # The 1.20.1 Forge gravity attribute became a built-in living attribute.
+        if code[index:index+3] == FORGE_GRAVITY:
+            field = ("GETSTATIC", ATTR + "Attributes", "GRAVITY", f"L{ATTR}Attribute;")
+            index += 2
         if field[:2] != ("GETSTATIC", ATTR + "Attributes") or field[3] not in {
                 f"L{ATTR}Attribute;", "Lnet/minecraft/core/Holder;"}:
             raise ValueError("custom or computed attribute")
@@ -170,7 +179,8 @@ def finish(code, methods):
 
 def geometry(methods, supplier):
     code = methods.get(supplier[1:], [])
-    if (supplier[0] != "SUPPLIER" or supplier[3] != f"()L{TYPE};" or len(code) < 9
+    if (supplier[0] != "SUPPLIER" or "?" in supplier or supplier[3] != f"()L{TYPE};" or len(code) < 9
+            or any("?" in op for op in code)
             or code[0][0] != "ENTITY_FACTORY" or code[0][2:] != ("<init>", f"(L{TYPE};Lnet/minecraft/world/level/Level;)V")
             or code[1][0] != "GETSTATIC" or code[1][3] != f"L{CATEGORY};"
             or code[2][:2] != ("INVOKESTATIC", BUILDER) or code[2][2] not in {"of", "m_20704_"}

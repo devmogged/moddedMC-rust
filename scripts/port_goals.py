@@ -317,23 +317,27 @@ def extract(jar):
     return release, classes, visitor.names, controllers
 
 
-def species_classes(classes, names):
-    """Propose only unambiguous label matches. Names alone do not enable any behavior."""
+def species_classes(classes, names, entities=None):
+    """Prefer exact registered constructors over unambiguous label matches."""
+    known = {key: row["class"] for key, row in (entities or {}).items()}
+    bound = set(known.values())
     owners = {}
     ids = {}
-    for key in sorted(names):
+    for key in sorted(names - known.keys()):
         ids.setdefault(key.split(":")[1], []).append(key)
     for owner in classes:
         base = owner.rsplit("/", 1)[-1].removeprefix("Entity").removesuffix("Entity")
         stem = re.sub(r"(?<!^)(?<!_)(?=[A-Z])", "_", base).lower()
-        if "$" not in owner and len(ids.get(stem, ())) == 1:
+        if owner not in bound and "$" not in owner and len(ids.get(stem, ())) == 1:
             owners.setdefault(ids[stem][0], []).append(owner)
-    return {key: matches[0] for key, matches in sorted(owners.items()) if len(matches) == 1}
+    inferred = {key: matches[0] for key, matches in owners.items() if len(matches) == 1}
+    inferred.update((key, owner) for key, owner in known.items() if owner in classes)
+    return dict(sorted(inferred.items()))
 
 
-def suggestions(classes, names, controllers=None):
+def suggestions(classes, names, controllers=None, entities=None):
     draft = {}
-    for key, owner in species_classes(classes, names).items():
+    for key, owner in species_classes(classes, names, entities).items():
         goals = [row["constructor"][len(AI):] for row in classes[owner] if "sdk" in row]
         if goals:
             rule = {"class": owner, "goals": goals}
@@ -423,6 +427,7 @@ def batch(entries, *, with_sounds=False):
     factory, mode = GoalMethods, "--goals"
     if with_sounds:
         from functools import partial
+        import port_entities
         import port_mob_sounds
         factory, mode = partial(port_mob_sounds.VoiceMethods, goals=True), "--behavior"
 
@@ -432,11 +437,15 @@ def batch(entries, *, with_sounds=False):
             groups = method_groups([visitor for _, visitor in releases], mode)
             for (release, visitor), methods in zip(releases, groups, strict=True):
                 classes, controllers = goal_classes(visitor, methods, release.hashes)
-                row = dict(sha256=release.sha256, classes=classes, controllers=controllers,
-                           suggestions=suggestions(classes, visitor.names, controllers))
+                row = dict(sha256=release.sha256, classes=classes, controllers=controllers)
+                entities = {}
                 if with_sounds:
+                    entities, other = port_entities.analyze(methods)
+                    row["entities"] = dict(supported=entities, review=other)
                     profiles = port_mob_sounds.analyze(visitor, release, methods)
-                    row["sounds"] = dict(classes=profiles, suggestions=port_mob_sounds.suggestions(profiles, visitor.names))
+                    row["sounds"] = dict(classes=profiles,
+                                         suggestions=port_mob_sounds.suggestions(profiles, visitor.names, entities))
+                row["suggestions"] = suggestions(classes, visitor.names, controllers, entities)
                 yield row
 
     results = scan()
@@ -448,6 +457,12 @@ def batch(entries, *, with_sounds=False):
         classes = row["classes"]
         if "against" in entry:
             old = next(results)
+            if with_sounds:
+                prior, current = old["entities"]["supported"], row["entities"]["supported"]
+                row["entities"]["changes"] = dict(added=sorted(current.keys() - prior.keys()),
+                                                   removed=sorted(prior.keys() - current.keys()),
+                                                   changed=sorted(k for k in current.keys() & prior.keys()
+                                                                  if current[k] != prior[k]))
             before = old["classes"]
             row["changes"] = dict(previous_sha256=old["sha256"], added=sorted(classes.keys() - before.keys()),
                                   removed=sorted(before.keys() - classes.keys()),

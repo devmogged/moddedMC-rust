@@ -30,7 +30,7 @@ Use JDK 25+ and either a local JAR with an existing or prospective port path, or
 
 Follow the highest-impact gap that affects a real player action. The ranking counts distinct port paths and classes or methods, so a mob with many copies of a goal counts once for that constructor. SDK matches need a check of event timing and return values. Use `--json` for exact data paths, skipped declarations, suggested species and unresolved goals. Narrow a hook with [the hook survey](#find-shared-gameplay-hooks).
 
-For existing ports the plan checks `goal-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
+For existing ports the plan checks `entity-rules.json`, `goal-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
 
 ## Generate and test a batch of native projects
 
@@ -353,6 +353,33 @@ For food, the reader distinguishes older saturation multipliers from the absolut
 The reader stops before conditional or repeated registration code and skips unfamiliar constructors, builder operations and effects. The counts cover recognized registrations only. Check the original source for other registries, generated IDs, events, mixins, configuration and interactions. A successful trial establishes only the behavior its assertions cover.
 
 Use repeated `--select "demo:fruit_*"` patterns for reviewed item IDs. Mixed selections require explicit `--partial`. On an existing port, add `fastnbt`, declare `mod release_items;` and call `release_items::start()` and `release_items::register(registry)` from the corresponding hooks. Keep handwritten IDs out of the selection. `--init` does this wiring for a new crate. Maintain custom behavior outside `src/release_items.rs`. An update needs the previous JAR and the same selection. Edited modules and lost IDs stop the write. Check the release pin and asset rights separately. Client appearance, drop behavior, timings and custom handlers need their own checks.
+
+## Generate living entities and test spawn eggs
+
+```sh
+python scripts/port_native.py cache/new.jar --entities --json
+python scripts/port_native.py cache/new.jar --entities cache/entities.json --port mods/demo --init --description "Demo 1.0" --write --scenario cache/demo-eggs.txt
+python scripts/port_native.py cache/new.jar --entities mods/demo/entity-rules.json --port mods/demo --check
+```
+
+The JDK reader follows a Forge or NeoForge entity registry through its constructor and the exact holder passed to the attribute creation event. Two creatures can use the same builder. The pack plan uses these identities to suggest goals and sounds even when a class name differs from the species ID. Review the unsupported entries and any custom constructor, events, superclass defaults, networking options and mixins.
+
+Keep the carrier choices in a JSON map. See [Alex's Caves](../mods/alexscaves/entity-rules.json) for a shipping example. Set `eyes` only when the release builder omits eye height. Include an egg only after checking its upstream binding. The generator verifies its label and model presence. Use `extra_attributes` only for reviewed carrier adjustments. They cannot replace an upstream value.
+
+```json
+{
+  "demo:songbird": {
+    "class": "demo/entity/Finch",
+    "carrier": "minecraft:parrot",
+    "eyes": 0.4,
+    "egg": "demo:songbird_spawn_egg"
+  }
+}
+```
+
+For an existing port omit `--init`, declare `mod release_entities;`, call `release_entities::require()?` at startup and `release_entities::register(registry)?` before registering AI. On updates add `--against cache/old.jar` to `--write`. An edited output, missing definition or changed constructor stops the update.
+
+Run the generated scenario against the built package. Separate dispensers place each species in its own pen. Checks cover the logical ID, carrier, release attribute bases and declared fire immunity. Add a specific test for dynamic spawn changes or a species without an egg. Geometry, AI, natural spawning, custom actions and client visuals still need their own checks.
 
 ## Generate native mob goals
 

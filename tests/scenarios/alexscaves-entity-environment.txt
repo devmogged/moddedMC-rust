@@ -1,0 +1,43 @@
+# The 2.0.2 builders give three species fire immunity. All four use a ravager.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed && execute if loaded 1032 152 1032 if loaded 1048 152 1032 if loaded 1032 152 1048 if loaded 1048 152 1048
+cmd fill 1024 151 1024 1055 151 1055 minecraft:stone
+cmd fill 1024 152 1024 1055 168 1055 minecraft:air
+cmd setblock 1032 151 1032 minecraft:dispenser[facing=up]
+cmd setblock 1048 151 1032 minecraft:dispenser[facing=up]
+cmd setblock 1032 151 1048 minecraft:dispenser[facing=up]
+cmd setblock 1048 151 1048 minecraft:dispenser[facing=up]
+cmd item replace block 1032 151 1032 container.0 with alexscaves:spawn_egg_gum_worm
+cmd item replace block 1048 151 1032 container.0 with alexscaves:spawn_egg_luxtructosaurus
+cmd item replace block 1032 151 1048 container.0 with alexscaves:spawn_egg_tremorzilla
+cmd item replace block 1048 151 1048 container.0 with alexscaves:spawn_egg_tremorsaurus
+cmd setblock 1031 151 1032 minecraft:redstone_block
+cmd setblock 1047 151 1032 minecraft:redstone_block
+cmd setblock 1031 151 1048 minecraft:redstone_block
+cmd setblock 1047 151 1048 minecraft:redstone_block
+await-cmd 10 ^Test passed.*Count: 4 && execute if entity @e[type=minecraft:ravager,x=1024,y=150,z=1024,dx=31,dy=20,dz=31]
+cmd execute as @e[type=minecraft:ravager] run data merge entity @s {NoAI:1b,PersistenceRequired:1b}
+await-cmd 5 ^Test passed && execute if entity @e[nbt={data:{moddedmc:{mob:"alexscaves:gum_worm"}},attributes:[{id:"minecraft:gravity",base:0.15d}]}]
+cmd damage @e[nbt={data:{moddedmc:{mob:"alexscaves:tremorsaurus"}}},limit=1] 5 minecraft:in_fire
+await 5 ^Applied 5 damage
+cmd damage @e[nbt={data:{moddedmc:{mob:"alexscaves:gum_worm"}}},limit=1] 5 minecraft:in_fire
+await 5 ^Target is invulnerable
+cmd damage @e[nbt={data:{moddedmc:{mob:"alexscaves:luxtructosaurus"}}},limit=1] 5 minecraft:in_fire
+await 5 ^Target is invulnerable
+cmd damage @e[nbt={data:{moddedmc:{mob:"alexscaves:tremorzilla"}}},limit=1] 5 minecraft:in_fire
+await 5 ^Target is invulnerable
+stop
+start
+await-cmd 30 ^Test passed && execute if entity @e[nbt={data:{moddedmc:{mob:"alexscaves:gum_worm"}},attributes:[{id:"minecraft:gravity",base:0.15d}]}]
+cmd damage @e[nbt={data:{moddedmc:{mob:"alexscaves:gum_worm"}}},limit=1] 5 minecraft:in_fire
+await 5 ^Target is invulnerable
+cmd damage @e[nbt={data:{moddedmc:{mob:"alexscaves:luxtructosaurus"}}},limit=1] 5 minecraft:in_fire
+await 5 ^Target is invulnerable
+cmd damage @e[nbt={data:{moddedmc:{mob:"alexscaves:tremorzilla"}}},limit=1] 5 minecraft:in_fire
+await 5 ^Target is invulnerable
+reject (?i)panicked|trapped|failed to register
+stop

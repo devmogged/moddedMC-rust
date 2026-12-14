@@ -65,8 +65,8 @@ def stage(release_jar, legacy_client, output, base_pack=None):
     with release_jar.open("rb") as release:
         if hashlib.file_digest(release, "sha256").hexdigest() != RELEASE_SHA256:
             raise ValueError("Expected the original Alex's Caves 2.0.2 JAR")
-    catalog = Path(__file__).resolve().parents[1] / "mods/alexscaves/src/mob_catalog_2_0_2.json"
-    eggs = {row["egg"]["id"] for row in json.loads(catalog.read_text()) if row.get("egg")}
+    catalog = Path(__file__).resolve().parents[1] / "mods/alexscaves/entity-rules.json"
+    eggs = {row["egg"] for row in json.loads(catalog.read_text()).values() if row.get("egg")}
     expected = {f"alexscaves:spawn_egg_{species}" for species in COLORS}
     if eggs != expected:
         raise ValueError(f"Spawn egg catalog mismatch: {eggs ^ expected}")

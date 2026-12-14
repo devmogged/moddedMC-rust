@@ -233,7 +233,7 @@ class ReadRegistrations {
         if (owner.equals("?")) return;
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
         boolean ai = mode.equals("--goals") || mode.equals("--behavior");
-        boolean entities = mode.equals("--entities");
+        boolean entities = mode.equals("--entities") || mode.equals("--behavior");
         if (voices || ai || entities) {
             declarations(model, owner, voices, ai || entities, entities);
             if (ai) goals(model, owner);

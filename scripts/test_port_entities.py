@@ -1,0 +1,172 @@
+"""Exercise real class files, policy validation, regeneration and the shared behavior scan."""
+
+import io
+import json
+import unittest
+import zipfile
+from contextlib import redirect_stderr, redirect_stdout
+
+import port_entities as entities
+import port_entity_bindings as bindings
+import port_goals
+import port_native
+import port_plan
+from port_test_fixture import JavaFixture
+
+
+ENTITY = entities.ENTITY
+ATTR = entities.ATTR
+NEO = "net/neoforged/neoforge/"
+SOURCES = {
+    "net/minecraft/resources/ResourceKey": "public class ResourceKey {}",
+    "net/minecraft/core/registries/Registries": """public class Registries {
+        public static net.minecraft.resources.ResourceKey ENTITY_TYPE, BLOCK_ENTITY_TYPE;
+    }""",
+    "net/minecraft/world/level/Level": "public class Level {}",
+    ENTITY + "MobCategory": "public enum MobCategory { CREATURE }",
+    ENTITY + "EntityType": """import net.minecraft.world.level.Level;
+        public class EntityType {
+            public interface EntityFactory { Mob create(EntityType type, Level level); }
+            public static class Builder {
+                public static Builder of(EntityFactory f, MobCategory c) { return new Builder(); }
+                public Builder sized(float w, float h) { return this; }
+                public Builder eyeHeight(float v) { return this; }
+                public Builder fireImmune() { return this; }
+                public EntityType build(String name) { return new EntityType(); }
+            }
+        }""",
+    ENTITY + "Mob": """import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+        public class Mob {
+            public static AttributeSupplier.Builder createMobAttributes() { return null; }
+        }""",
+    "net/minecraft/core/Holder": "public class Holder {}",
+    ATTR + "Attributes": """public class Attributes {
+        public static net.minecraft.core.Holder MAX_HEALTH;
+    }""",
+    ATTR + "AttributeSupplier": """public class AttributeSupplier {
+        public static class Builder {
+            public Builder add(net.minecraft.core.Holder key, double value) { return this; }
+            public AttributeSupplier build() { return new AttributeSupplier(); }
+        }
+    }""",
+    NEO + "registries/DeferredHolder": """public class DeferredHolder<T> {
+        public T get() { return null; }
+    }""",
+    NEO + "registries/DeferredRegister": """public class DeferredRegister {
+        public static DeferredRegister create(net.minecraft.resources.ResourceKey key, String namespace) {
+            return new DeferredRegister();
+        }
+        public <T> DeferredHolder<T> register(String name, java.util.function.Supplier<T> supplier) {
+            return null;
+        }
+    }""",
+    NEO + "event/entity/EntityAttributeCreationEvent": """public class EntityAttributeCreationEvent {
+        public void put(net.minecraft.world.entity.EntityType type,
+                        net.minecraft.world.entity.ai.attributes.AttributeSupplier attributes) {}
+    }""",
+    "demo/Release": """import net.minecraft.world.entity.*;
+        import net.minecraft.world.level.Level;
+        import net.minecraft.world.entity.ai.attributes.*;
+        import net.minecraft.core.registries.Registries;
+        import net.neoforged.neoforge.registries.*;
+        import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+        class Finch extends Mob {
+            Finch(EntityType type, Level level) {}
+            public static AttributeSupplier.Builder stats() {
+                return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 12.0);
+            }
+        }
+        public class Release {
+            static boolean enabled;
+            static final DeferredRegister REG = DeferredRegister.create(Registries.ENTITY_TYPE, "demo");
+            static final DeferredRegister OTHER = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, "demo");
+            static final DeferredHolder<EntityType> FIRST = REG.register("songbird", () ->
+                EntityType.Builder.of(Finch::new, MobCategory.CREATURE).sized(0.3f, 1f)
+                    .eyeHeight(0.75f).fireImmune().build("bird"));
+            static final DeferredHolder<EntityType> SECOND = REG.register("rare", () ->
+                EntityType.Builder.of(Finch::new, MobCategory.CREATURE).sized(0.35f, 1f).build("rare"));
+            static final DeferredHolder<EntityType> DYNAMIC = REG.register("fragile", () ->
+                EntityType.Builder.of(Finch::new, MobCategory.CREATURE).sized(0.35f, 1f).build("fragile"));
+            static final DeferredHolder<EntityType> CONDITIONAL = REG.register("conditional", () ->
+                enabled ? EntityType.Builder.of(Finch::new, MobCategory.CREATURE).sized(1f, 1f).build("maybe") : null);
+            static final DeferredHolder<EntityType> UNBOUND = REG.register("missing", () -> null);
+            static final DeferredHolder<EntityType> DECOY = OTHER.register("decoy", () -> null);
+            static DeferredHolder<EntityType> MUTABLE = REG.register("mutable", () -> null);
+            static AttributeSupplier.Builder fragile() {
+                return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, Math.random());
+            }
+            static void event(EntityAttributeCreationEvent event) {
+                event.put(FIRST.get(), Finch.stats().build());
+                event.put(SECOND.get(), Finch.stats().build());
+                event.put(DYNAMIC.get(), fragile().build());
+                event.put(CONDITIONAL.get(), Finch.stats().build());
+            }
+        }""",
+}
+
+
+class EntityTest(JavaFixture):
+    def jar(self, name="demo", source=None):
+        self.compile_fixture(source or SOURCES)
+        jar = self.root / (name + ".jar")
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in (self.root / "demo").glob("*.class"):
+                archive.write(path, "demo/" + path.name)
+            archive.writestr("assets/demo/lang/en_us.json", '{"item.demo.bird_egg":"Finch Egg"}')
+            archive.writestr("assets/demo/models/item/bird_egg.json", '{"parent":"minecraft:item/template_spawn_egg"}')
+        return jar
+
+    def test_factories_join_event_holders_and_decline_dynamic_declarations(self):
+        jar = self.jar()
+        release, found, review = entities.extract(jar)
+        self.assertEqual(set(found), {"demo:songbird", "demo:rare"})
+        self.assertEqual(set(review), {"demo:fragile", "demo:missing", "demo:conditional"})
+        bird = found["demo:songbird"]
+        self.assertEqual((bird["class"], bird["eyes"], bird["size"]), ("demo/Finch", 0.75, [0.3, 1.0]))
+        self.assertEqual(bird["attributes"], {"minecraft:max_health": 12})
+        self.assertEqual(port_goals.species_classes({"demo/Finch"}, {"demo:finch"}, found),
+                         {"demo:songbird": "demo/Finch", "demo:rare": "demo/Finch"})
+        rule = {"class": "demo/Finch", "carrier": "minecraft:parrot", "egg": "demo:bird_egg"}
+        for change in (dict(eyes=0.5), {"class": "demo/Other"}, dict(carrier="demo:bird"),
+                       dict(extra_attributes={"minecraft:max_health": 5}), dict(egg="demo:unknown")):
+            with self.assertRaises(ValueError):
+                bindings.select(jar, release, found, {"demo:songbird": rule | change})
+        with self.assertRaisesRegex(ValueError, "repeated egg"):
+            bindings.select(jar, release, found, {"demo:songbird": rule, "demo:rare": rule | dict(eyes=0.5)})
+
+    def test_wired_project_plan_updates_and_local_edits(self):
+        old = self.jar()
+        port, rules, test = self.root / "birds", self.root / "rules.json", self.root / "eggs.txt"
+        rules.write_text(json.dumps({"demo:songbird": {"class": "demo/Finch", "carrier": "minecraft:parrot",
+                                                        "egg": "demo:bird_egg"}}))
+        options = ["--entities", str(rules), "--port", str(port), "--write"]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_native.main([str(old), *options, "--init", "--description", "Birds 1.0",
+                                               "--scenario", str(test)]), 0)
+        module = port / "src/release_entities.rs"
+        self.assertIn("release_entities::register(registry)", (port / "src/lib.rs").read_text())
+        self.assertIn("set_fire_immune", module.read_text())
+        self.assertIn("Finch Egg", module.read_text())
+        self.assertIn("with demo:bird_egg", test.read_text())
+        self.assertIn('mob:"demo:songbird"', test.read_text())
+        self.assertIn("minecraft:in_fire", test.read_text())
+        new = self.jar("new", SOURCES | {"demo/Release": SOURCES["demo/Release"].replace("12.0", "13.0")})
+        row, = port_goals.batch([dict(jar=new, against=old, port=port)], with_sounds=True)["releases"]
+        self.assertEqual(row["entities"]["changes"]["changed"], ["demo:rare", "demo:songbird"])
+        self.assertEqual(list(port_plan.generated(row, row))[0]["status"], "differs")
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(port_native.main([str(new), *options, "--against", str(old)]), 0)
+            self.assertEqual(list(port_plan.generated(row, row))[0]["status"], "matches")
+            module.write_text("// edited")
+            with self.assertRaises(SystemExit):
+                port_native.main([str(old), *options, "--against", str(new)])
+        self.assertEqual(module.read_text(), "// edited")
+
+    def test_repeated_id_has_no_winner(self):
+        source = SOURCES["demo/Release"].replace('REG.register("rare"', 'REG.register("songbird"')
+        with self.assertRaisesRegex(ValueError, "repeated entity ID"):
+            entities.extract(self.jar(source=SOURCES | {"demo/Release": source}))
+
+
+if __name__ == "__main__":
+    unittest.main()

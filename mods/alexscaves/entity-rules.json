@@ -1,0 +1,269 @@
+{
+  "alexscaves:teletor": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TeletorEntity",
+    "carrier": "minecraft:vex",
+    "eyes": 1.0945,
+    "egg": "alexscaves:spawn_egg_teletor"
+  },
+  "alexscaves:magnetron": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/MagnetronEntity",
+    "carrier": "minecraft:iron_golem",
+    "eyes": 1.1,
+    "egg": "alexscaves:spawn_egg_magnetron"
+  },
+  "alexscaves:boundroid": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/BoundroidEntity",
+    "carrier": "minecraft:shulker",
+    "eyes": 0.6375,
+    "egg": "alexscaves:spawn_egg_boundroid"
+  },
+  "alexscaves:boundroid_winch": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/BoundroidWinchEntity",
+    "carrier": "minecraft:shulker",
+    "eyes": 1.19
+  },
+  "alexscaves:ferrouslime": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/FerrouslimeEntity",
+    "carrier": "minecraft:slime",
+    "eyes": 0.53125,
+    "egg": "alexscaves:spawn_egg_ferrouslime",
+    "extra_attributes": {
+      "minecraft:follow_range": 16.0,
+      "minecraft:scale": 1.2
+    }
+  },
+  "alexscaves:notor": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/NotorEntity",
+    "carrier": "minecraft:allay",
+    "eyes": 0.5525,
+    "egg": "alexscaves:spawn_egg_notor"
+  },
+  "alexscaves:subterranodon": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/SubterranodonEntity",
+    "carrier": "minecraft:phantom",
+    "eyes": 1.02,
+    "egg": "alexscaves:spawn_egg_subterranodon"
+  },
+  "alexscaves:vallumraptor": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/VallumraptorEntity",
+    "carrier": "minecraft:wolf",
+    "eyes": 1.275,
+    "egg": "alexscaves:spawn_egg_vallumraptor"
+  },
+  "alexscaves:grottoceratops": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GrottoceratopsEntity",
+    "carrier": "minecraft:ravager",
+    "eyes": 2.125,
+    "egg": "alexscaves:spawn_egg_grottoceratops"
+  },
+  "alexscaves:trilocaris": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TrilocarisEntity",
+    "carrier": "minecraft:tropical_fish",
+    "eyes": 0.34,
+    "egg": "alexscaves:spawn_egg_trilocaris"
+  },
+  "alexscaves:tremorsaurus": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TremorsaurusEntity",
+    "carrier": "minecraft:ravager",
+    "eyes": 3.2725,
+    "egg": "alexscaves:spawn_egg_tremorsaurus"
+  },
+  "alexscaves:relicheirus": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/RelicheirusEntity",
+    "carrier": "minecraft:ravager",
+    "eyes": 5.841,
+    "egg": "alexscaves:spawn_egg_relicheirus"
+  },
+  "alexscaves:luxtructosaurus": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/LuxtructosaurusEntity",
+    "carrier": "minecraft:ravager",
+    "eyes": 7.225,
+    "egg": "alexscaves:spawn_egg_luxtructosaurus"
+  },
+  "alexscaves:atlatitan": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/AtlatitanEntity",
+    "carrier": "minecraft:ravager",
+    "eyes": 6.8,
+    "egg": "alexscaves:spawn_egg_atlatitan"
+  },
+  "alexscaves:nucleeper": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/NucleeperEntity",
+    "carrier": "minecraft:creeper",
+    "eyes": 3.3575,
+    "egg": "alexscaves:spawn_egg_nucleeper"
+  },
+  "alexscaves:radgill": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/RadgillEntity",
+    "carrier": "minecraft:salmon",
+    "eyes": 0.51,
+    "egg": "alexscaves:spawn_egg_radgill"
+  },
+  "alexscaves:brainiac": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/BrainiacEntity",
+    "carrier": "minecraft:husk",
+    "eyes": 2.125,
+    "egg": "alexscaves:spawn_egg_brainiac"
+  },
+  "alexscaves:gammaroach": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GammaroachEntity",
+    "carrier": "minecraft:silverfish",
+    "eyes": 0.765,
+    "egg": "alexscaves:spawn_egg_gammaroach"
+  },
+  "alexscaves:raycat": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/RaycatEntity",
+    "carrier": "minecraft:cat",
+    "eyes": 0.51,
+    "egg": "alexscaves:spawn_egg_raycat"
+  },
+  "alexscaves:tremorzilla": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TremorzillaEntity",
+    "carrier": "minecraft:ravager",
+    "eyes": 9.35,
+    "egg": "alexscaves:spawn_egg_tremorzilla"
+  },
+  "alexscaves:lanternfish": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/LanternfishEntity",
+    "carrier": "minecraft:cod",
+    "eyes": 0.34,
+    "egg": "alexscaves:spawn_egg_lanternfish"
+  },
+  "alexscaves:sea_pig": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/SeaPigEntity",
+    "carrier": "minecraft:cod",
+    "eyes": 0.5525,
+    "egg": "alexscaves:spawn_egg_sea_pig"
+  },
+  "alexscaves:hullbreaker": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/HullbreakerEntity",
+    "carrier": "minecraft:guardian",
+    "eyes": 2.025,
+    "egg": "alexscaves:spawn_egg_hullbreaker"
+  },
+  "alexscaves:gossamer_worm": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GossamerWormEntity",
+    "carrier": "minecraft:cod",
+    "eyes": 0.25,
+    "egg": "alexscaves:spawn_egg_gossamer_worm"
+  },
+  "alexscaves:tripodfish": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TripodfishEntity",
+    "carrier": "minecraft:tropical_fish",
+    "eyes": 0.425,
+    "egg": "alexscaves:spawn_egg_tripodfish"
+  },
+  "alexscaves:deep_one": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/DeepOneEntity",
+    "carrier": "minecraft:drowned",
+    "eyes": 1.87,
+    "egg": "alexscaves:spawn_egg_deep_one"
+  },
+  "alexscaves:deep_one_knight": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/DeepOneKnightEntity",
+    "carrier": "minecraft:drowned",
+    "eyes": 2.125,
+    "egg": "alexscaves:spawn_egg_deep_one_knight"
+  },
+  "alexscaves:deep_one_mage": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/DeepOneMageEntity",
+    "carrier": "minecraft:drowned",
+    "eyes": 2.125,
+    "egg": "alexscaves:spawn_egg_deep_one_mage"
+  },
+  "alexscaves:mine_guardian": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/MineGuardianEntity",
+    "carrier": "minecraft:guardian",
+    "eyes": 1.105,
+    "egg": "alexscaves:spawn_egg_mine_guardian"
+  },
+  "alexscaves:gloomoth": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GloomothEntity",
+    "carrier": "minecraft:bat",
+    "eyes": 0.8415,
+    "egg": "alexscaves:spawn_egg_gloomoth"
+  },
+  "alexscaves:underzealot": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/UnderzealotEntity",
+    "carrier": "minecraft:zombie",
+    "eyes": 1.02,
+    "egg": "alexscaves:spawn_egg_underzealot"
+  },
+  "alexscaves:watcher": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/WatcherEntity",
+    "carrier": "minecraft:enderman",
+    "eyes": 1.615,
+    "egg": "alexscaves:spawn_egg_watcher"
+  },
+  "alexscaves:corrodent": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/CorrodentEntity",
+    "carrier": "minecraft:silverfish",
+    "eyes": 0.765,
+    "egg": "alexscaves:spawn_egg_corrodent"
+  },
+  "alexscaves:vesper": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/VesperEntity",
+    "carrier": "minecraft:phantom",
+    "eyes": 1.4025,
+    "egg": "alexscaves:spawn_egg_vesper"
+  },
+  "alexscaves:forsaken": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/ForsakenEntity",
+    "carrier": "minecraft:warden",
+    "eyes": 2.975,
+    "egg": "alexscaves:spawn_egg_forsaken"
+  },
+  "alexscaves:sweetish_fish": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/SweetishFishEntity",
+    "carrier": "minecraft:cod",
+    "eyes": 0.3825,
+    "egg": "alexscaves:spawn_egg_sweetish_fish"
+  },
+  "alexscaves:caniac": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/CaniacEntity",
+    "carrier": "minecraft:zombie",
+    "eyes": 1.955,
+    "egg": "alexscaves:spawn_egg_caniac"
+  },
+  "alexscaves:gumbeeper": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GumbeeperEntity",
+    "carrier": "minecraft:creeper",
+    "eyes": 1.36,
+    "egg": "alexscaves:spawn_egg_gumbeeper"
+  },
+  "alexscaves:candicorn": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/CandicornEntity",
+    "carrier": "minecraft:horse",
+    "eyes": 1.9125,
+    "egg": "alexscaves:spawn_egg_candicorn"
+  },
+  "alexscaves:gum_worm": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GumWormEntity",
+    "carrier": "minecraft:ravager",
+    "eyes": 1.08,
+    "egg": "alexscaves:spawn_egg_gum_worm"
+  },
+  "alexscaves:caramel_cube": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/CaramelCubeEntity",
+    "carrier": "minecraft:slime",
+    "eyes": 0.4,
+    "egg": "alexscaves:spawn_egg_caramel_cube"
+  },
+  "alexscaves:gummy_bear": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GummyBearEntity",
+    "carrier": "minecraft:polar_bear",
+    "eyes": 1.02,
+    "egg": "alexscaves:spawn_egg_gummy_bear"
+  },
+  "alexscaves:licowitch": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/LicowitchEntity",
+    "carrier": "minecraft:witch",
+    "eyes": 1.615,
+    "egg": "alexscaves:spawn_egg_licowitch"
+  },
+  "alexscaves:gingerbread_man": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GingerbreadManEntity",
+    "carrier": "minecraft:husk",
+    "eyes": 0.765,
+    "egg": "alexscaves:spawn_egg_gingerbread_man"
+  }
+}
