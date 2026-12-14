@@ -5631,6 +5631,48 @@ pub struct ActorHopperV2 {
     pub accepts: unsafe extern "C" fn(*const c_void, u32, Str) -> bool,
 }
 
+pub const LINKED_ITEM_TRANSFER: &str = "moddedmc:linked_item_transfer";
+
+/// A sided logical slot. Empty bytes denote an empty slot.
+#[repr(C)]
+pub struct LinkedItemSlot {
+    pub position: Pos,
+    pub state: u32,
+    pub slot: u32,
+    pub face: u8,
+    pub expected: Str,
+}
+
+/// One exact item movement across two different loaded dimensions of a save.
+#[repr(C)]
+pub struct LinkedItemTransferV1 {
+    pub size: usize,
+    /// Supply exactly one non-null descriptor per endpoint. Each cell edit
+    /// must account for the full moved stack in its own storage format.
+    pub compare: unsafe extern "C" fn(
+        source: WorldRef,
+        debit: *const LinkedItemSlot,
+        source_cell: *const ContentEntityEdit,
+        destination: WorldRef,
+        credit: *const LinkedItemSlot,
+        destination_cell: *const ContentEntityEdit,
+        moved: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(LinkedItemSlot, position) == 0);
+    assert!(std::mem::offset_of!(LinkedItemSlot, state) == 12);
+    assert!(std::mem::offset_of!(LinkedItemSlot, slot) == 16);
+    assert!(std::mem::offset_of!(LinkedItemSlot, face) == 20);
+    assert!(std::mem::offset_of!(LinkedItemSlot, expected) == 24);
+    assert!(size_of::<LinkedItemSlot>() == 24 + 2 * word);
+    assert!(std::mem::offset_of!(LinkedItemTransferV1, size) == 0);
+    assert!(std::mem::offset_of!(LinkedItemTransferV1, compare) == word);
+    assert!(size_of::<LinkedItemTransferV1>() == 2 * word);
+};
+
 pub const LINKED_INVENTORY_TRANSFER: &str = "moddedmc:linked_inventory_transfer";
 
 /// Explicit same-save menu and archive access across loaded dimensions.

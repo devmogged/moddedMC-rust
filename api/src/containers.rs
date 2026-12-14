@@ -117,6 +117,86 @@ unsafe extern "C" fn actor_hopper_action(raw: *const abi::ActorHopperEvent) -> u
     })
 }
 
+/// One side of a cross-dimension transfer. A content participant encodes
+/// its own exact debit or credit. Native slots are checked by the host.
+pub enum LinkedItemEnd<'a> {
+    Native {
+        position: Pos,
+        state: u32,
+        slot: u32,
+        face: u8,
+        expected: &'a [u8],
+    },
+    Content(crate::multi_entity_cas::Participant<'a>),
+}
+
+impl LinkedItemEnd<'_> {
+    fn raw(&self) -> (Option<abi::LinkedItemSlot>, Option<abi::ContentEntityEdit>) {
+        match self {
+            Self::Native {
+                position,
+                state,
+                slot,
+                face,
+                expected,
+            } => (
+                Some(abi::LinkedItemSlot {
+                    position: *position,
+                    state: *state,
+                    slot: *slot,
+                    face: *face,
+                    expected: abi::Str::new(expected),
+                }),
+                None,
+            ),
+            Self::Content(edit) => (None, Some(edit.raw())),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedItemTransfer(&'static abi::LinkedItemTransferV1);
+
+pub fn require_linked_item_transfer() -> Result<LinkedItemTransfer, InterfaceUnavailable> {
+    // SAFETY: version 1 exposes the complete linked transfer table.
+    unsafe { crate::require_interface(abi::LINKED_ITEM_TRANSFER, 1) }.map(LinkedItemTransfer)
+}
+
+impl LinkedItemTransfer {
+    /// Commit both sides or neither. The two worlds must be distinct loaded
+    /// dimensions of the same save. A rejected attempt moves no items.
+    pub fn compare(
+        self,
+        source: World<'_>,
+        debit: LinkedItemEnd<'_>,
+        destination: World<'_>,
+        credit: LinkedItemEnd<'_>,
+        moved: &[u8],
+    ) -> bool {
+        if moved.is_empty() || moved.len() > abi::MAX_STACK_BYTES {
+            return false;
+        }
+        let (debit, source_cell) = debit.raw();
+        let (credit, destination_cell) = credit.raw();
+        // SAFETY: both worlds, descriptors and all NBT are borrowed for this call.
+        unsafe {
+            (self.0.compare)(
+                source.raw(),
+                debit.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                source_cell
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+                destination.raw(),
+                credit.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                destination_cell
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+                abi::Str::new(moved),
+            )
+        }
+    }
+}
+
 /// Journal a menu or crafting archive against an inventory in another loaded
 /// dimension of this save. Pass the storage world to each operation.
 #[derive(Clone, Copy)]

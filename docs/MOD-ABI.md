@@ -225,6 +225,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
+| [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1) | v1 | `subscribe` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
 | [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
@@ -3097,6 +3098,28 @@ Block hoppers retain their native cooldown and the same transfer behavior.
 ## Pure container item plans (`moddedmc:container_item_plans` v1)
 
 The `insert` and `extract` callbacks propose a replacement cell image without mutating the live container. Settle the proposed image and any carrier custody through the separate durable compare operation, using the exact cell incarnation and archive preimages. Require the interface with `containers::require_item_plans()`.
+
+## Linked item transfers (`moddedmc:linked_item_transfer` v1)
+
+Use `containers::require_linked_item_transfer()?.compare` to move one exact
+stack between **different loaded dimensions of one save**. Both worlds must
+belong to the same live server. Borrow the other dimension through
+`loaded_worlds`. For a local move use the existing container, mixed transfer
+or multi-entity interfaces.
+
+Each end is either a native slot or one registered content block entity.
+Pass exactly one non-null descriptor per end. Native slots use the loaded
+state, face, logical slot and complete saved stack (empty bytes for an empty
+destination). The host applies the same sided and ticking-inventory checks
+as mixed item transfer v3. The source and destination share one nonempty
+moved stack, including its count and components. For each opaque content
+entity, supply the exact state, incarnation and saved NBT plus a replacement
+that accounts for that debit or credit. The host checks the images and
+the caller owns the contents of its custom format.
+
+The host pins both worlds and commits all changes in one journal decision.
+False leaves both ends unchanged. Re-read the inventories and retry on a
+later tick if a world is busy. Never issue a separate refund.
 
 ## Linked inventory transfers (`moddedmc:linked_inventory_transfer` v1)
 

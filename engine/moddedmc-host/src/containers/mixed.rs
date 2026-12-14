@@ -20,13 +20,17 @@ use moddedmc_api::abi::{self, NO_FACE, Pos, Str, WorldRef};
 use pumpkin_core::{
     block::{HopperTransferArgs, entities::BlockEntity, registry::JournaledPlacementCell},
     entity::EntityBase,
-    world::World,
+    server::Server,
+    world::{BlockCellCheckpoint, World},
 };
 use pumpkin_data::{Block, BlockDirection, BlockStateId, item_stack::ItemStack};
 use pumpkin_nbt::{Nbt, compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
 use pumpkin_world::level::SyncChunk;
 use std::sync::Arc;
+
+mod linked;
+pub use linked::LINKED_ITEM_TRANSFER;
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
     size: size_of::<abi::MixedItemTransferV1>(),
@@ -691,13 +695,10 @@ pub fn settle_menu_transfer(
     let change = match target {
         MenuTarget::Native(change) => change,
         MenuTarget::Cell(cell) => {
-            return settle_content_menu(world, server, gate, cell, other, commit);
+            return settle_content_cell(world, server, gate, cell, other, commit);
         }
     };
-    let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
-        return false;
-    };
-    let Some((cells, index, handler, physical)) = resolve(
+    let Some(port) = resolve(
         world,
         block_pos(change.position),
         change.state,
@@ -707,75 +708,36 @@ pub fn settle_menu_transfer(
     ) else {
         return false;
     };
-    let cell = &cells[index];
-    let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
-    let target = Target::Block {
-        dimension,
-        pos: [cell.position.0.x, cell.position.0.y, cell.position.0.z],
-    };
-    let mut commit = Some(commit);
-    let result = world.with_block_checkpoints(gate, &positions, |checkpoints| {
-        if !cells.iter().all(|cell| cell.still_live(world)) {
+    // A hopper is already admitted by the original menu table. Fence its
+    // cooldown alongside the stack image just as for ticking cable transfers.
+    let _tick_gate = if port.cell().ticks {
+        let Some(gate) = world.try_block_entity_tick_checkpoint() else {
             return false;
-        }
-        let checkpoint = &checkpoints[index];
-        let mut before = NbtCompound::new();
-        cell.entity.write_internal(&mut before);
-        handler
-            .container
-            .try_update_inventory(&mut |current, trial| {
-                let plan = match change.player_end {
-                    PlayerEnd::Deposit { .. } => insert_trial,
-                    PlayerEnd::Inventory | PlayerEnd::Cursor => extract_trial,
-                };
-                let Some(after) = plan(
-                    &handler,
-                    physical,
-                    &change.expected,
-                    &change.moved,
-                    &before,
-                    current,
-                    trial,
-                ) else {
-                    return false;
-                };
-                let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
-                    return false;
-                };
-                records.insert(cell.position, before.clone());
-                drop(records);
-                if wait(server, checkpoint.flush()).is_err() {
-                    return false;
-                }
-                let edit = Edit {
-                    target: target.clone(),
-                    before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
-                    after: Some(Nbt::from(after).write_canonical().to_vec()),
-                };
-                let mut storage = NativeStorage {
-                    server,
-                    checkpoint,
-                    chunk: &cell.chunk,
-                    position: cell.position,
-                    target: target.clone(),
-                    other: &mut other,
-                };
-                commit
-                    .take()
-                    .is_some_and(|commit| commit(edit, &mut storage))
-            })
-    });
-    let applied = result.is_some_and(|(applied, changes)| {
-        debug_assert!(changes.is_empty());
-        applied
-    });
+        };
+        Some(gate)
+    } else {
+        None
+    };
+    let delta = match change.player_end {
+        PlayerEnd::Deposit { .. } => NativeDelta::Insert(&change.moved),
+        PlayerEnd::Inventory | PlayerEnd::Cursor => NativeDelta::Extract(&change.moved),
+    };
+    let applied = port.with_checkpoint(
+        world,
+        server,
+        gate,
+        &change.expected,
+        delta,
+        &mut other,
+        commit,
+    );
     if applied {
-        handler.container.mark_dirty();
+        port.handler.container.mark_dirty();
     }
     applied
 }
 
-fn settle_content_menu(
+fn settle_content_cell(
     world: &World,
     server: &pumpkin_core::server::Server,
     gate: &tokio::sync::MutexGuard<'_, ()>,
@@ -923,6 +885,13 @@ pub(super) fn ticking_inventory(kind: &str) -> bool {
     )
 }
 
+struct ResolvedSlot {
+    cells: Vec<NativeCell>,
+    index: usize,
+    handler: Handler,
+    physical: usize,
+}
+
 /// Resolve the same right-before-left order as vanilla `CompoundContainer`,
 /// without invoking the ordinary loot-generating chest handler.
 fn resolve(
@@ -932,7 +901,7 @@ fn resolve(
     face: u8,
     logical: u32,
     version: u8,
-) -> Option<(Vec<NativeCell>, usize, Handler, usize)> {
+) -> Option<ResolvedSlot> {
     let side = if face == NO_FACE {
         None
     } else {
@@ -968,7 +937,12 @@ fn resolve(
         let count = u32::try_from(handler.slots()).ok()?;
         if logical < count {
             let physical = handler.slot(logical)?;
-            return Some((cells, index, handler, physical));
+            return Some(ResolvedSlot {
+                cells,
+                index,
+                handler,
+                physical,
+            });
         }
         logical -= count;
     }
@@ -1070,7 +1044,157 @@ pub fn replace_dispenser_slot(
     )
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+impl ResolvedSlot {
+    fn positions(&self) -> Vec<BlockPos> {
+        self.cells.iter().map(|cell| cell.position).collect()
+    }
+
+    fn cell(&self) -> &NativeCell {
+        &self.cells[self.index]
+    }
+
+    /// Pin both halves of a double chest, even when only one is edited.
+    #[allow(clippy::too_many_arguments)]
+    fn with_checkpoint(
+        &self,
+        world: &World,
+        server: &Server,
+        gate: &tokio::sync::MutexGuard<'_, ()>,
+        expected: &ItemStack,
+        delta: NativeDelta<'_>,
+        other: &mut dyn Storage,
+        commit: impl FnOnce(Edit, &mut dyn Storage) -> bool,
+    ) -> bool {
+        let Some(dimension) = crate::menu_checkpoint::dimension_key(world) else {
+            return false;
+        };
+        world
+            .with_block_checkpoints(gate, &self.positions(), |checkpoints| {
+                self.with_edit(
+                    world,
+                    server,
+                    &dimension,
+                    checkpoints,
+                    expected,
+                    delta,
+                    other,
+                    commit,
+                )
+            })
+            .is_some_and(|(applied, changes)| {
+                debug_assert!(changes.is_empty());
+                applied
+            })
+    }
+
+    /// Keep the exact native trial locked until all other participants have
+    /// committed. Both mixed and linked transfers use this same preimage.
+    #[allow(clippy::too_many_arguments)]
+    fn with_edit(
+        &self,
+        world: &World,
+        server: &Server,
+        dimension: &str,
+        checkpoints: &[BlockCellCheckpoint<'_>],
+        expected: &ItemStack,
+        delta: NativeDelta<'_>,
+        other: &mut dyn Storage,
+        commit: impl FnOnce(Edit, &mut dyn Storage) -> bool,
+    ) -> bool {
+        if !self.cells.iter().all(|cell| cell.still_live(world)) {
+            return false;
+        }
+        let cell = self.cell();
+        let checkpoint = &checkpoints[self.index];
+        let target = Target::Block {
+            dimension: dimension.to_owned(),
+            pos: [cell.position.0.x, cell.position.0.y, cell.position.0.z],
+        };
+        let mut commit = Some(commit);
+        self.trial(expected, delta, &mut |before, after| {
+            let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
+                return false;
+            };
+            records.insert(cell.position, before.clone());
+            drop(records);
+            if wait(server, checkpoint.flush()).is_err() {
+                return false;
+            }
+            let edit = Edit {
+                target: target.clone(),
+                before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
+                after: Some(Nbt::from(after.clone()).write_canonical().to_vec()),
+            };
+            let mut storage = NativeStorage {
+                server,
+                checkpoint,
+                chunk: &cell.chunk,
+                position: cell.position,
+                target: target.clone(),
+                other: &mut *other,
+            };
+            commit
+                .take()
+                .is_some_and(|commit| commit(edit, &mut storage))
+        })
+    }
+
+    fn trial(
+        &self,
+        expected: &ItemStack,
+        delta: NativeDelta<'_>,
+        persist: &mut dyn FnMut(&NbtCompound, &NbtCompound) -> bool,
+    ) -> bool {
+        let cell = self.cell();
+        let handler = &self.handler;
+        let physical = self.physical;
+        if cell.ticks {
+            return cell.entity.try_inventory_checkpoint(
+                &mut |current, trial| {
+                    match delta {
+                        // The face and logical slot were resolved before locking.
+                        NativeDelta::Insert(moved) => archive_insert::insert_delta(
+                            handler, physical, expected, moved, current, trial, false,
+                        ),
+                        NativeDelta::Extract(moved) => {
+                            expected.are_items_and_components_equal(moved)
+                                && archive_insert::extract_delta(
+                                    handler,
+                                    physical,
+                                    expected,
+                                    moved.item_count,
+                                    current,
+                                    trial,
+                                )
+                        }
+                        NativeDelta::Replace(_) => false,
+                    }
+                },
+                persist,
+            );
+        }
+        let mut before = NbtCompound::new();
+        cell.entity.write_internal(&mut before);
+        handler
+            .container
+            .try_update_inventory(&mut |current, trial| {
+                let after = match delta {
+                    NativeDelta::Insert(moved) => {
+                        insert_trial(handler, physical, expected, moved, &before, current, trial)
+                    }
+                    NativeDelta::Extract(moved) => {
+                        extract_trial(handler, physical, expected, moved, &before, current, trial)
+                    }
+                    NativeDelta::Replace(replacement) => {
+                        replace_trial(physical, expected, replacement, &before, current, trial)
+                    }
+                };
+                after.is_some_and(|after| persist(&before, &after))
+            })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn settle_native<const VERSION: u8>(
     world: &World,
     position: BlockPos,
@@ -1081,13 +1205,10 @@ fn settle_native<const VERSION: u8>(
     delta: NativeDelta<'_>,
     destination: MixedDestination<'_>,
 ) -> bool {
-    let Some((native, index, handler, physical)) =
-        resolve(world, position, expected_state, face, slot, VERSION)
-    else {
+    let Some(port) = resolve(world, position, expected_state, face, slot, VERSION) else {
         return false;
     };
-    let positions = native.iter().map(|cell| cell.position).collect::<Vec<_>>();
-    let cell = &native[index];
+    let cell = port.cell();
     if matches!(delta, NativeDelta::Replace(_)) && cell.state.to_block().id != Block::DISPENSER.id {
         return false;
     }
@@ -1099,104 +1220,43 @@ fn settle_native<const VERSION: u8>(
     } else {
         None
     };
-    let path = saved_data::world_save_path(world);
     let applied = with_mixed_destination(
         world,
-        &positions,
+        &port.positions(),
         destination,
-        |server, dimension, _, checkpoints, edits, other| {
-            if !native.iter().all(|cell| cell.still_live(world)) {
-                return false;
-            }
-            let target = Target::Block {
-                dimension: dimension.to_owned(),
-                pos: [cell.position.0.x, cell.position.0.y, cell.position.0.z],
-            };
-            let checkpoint = &checkpoints[index];
-            let mut persist = |before: &NbtCompound, after: &NbtCompound| {
-                let mut decision = Transfer {
-                    id: uuid::Uuid::new_v4(),
-                    edits: edits.clone(),
-                };
-                decision.edits.push(Edit {
-                    target: target.clone(),
-                    before: Some(Nbt::from(before.clone()).write_canonical().to_vec()),
-                    after: Some(Nbt::from(after.clone()).write_canonical().to_vec()),
-                });
-                let Ok(mut records) = cell.chunk.pending_block_entities.lock() else {
-                    return false;
-                };
-                records.insert(cell.position, before.clone());
-                drop(records);
-                if wait(server, checkpoint.flush()).is_err() {
-                    return false;
-                }
-                let mut storage = NativeStorage {
-                    server,
-                    checkpoint,
-                    chunk: &cell.chunk,
-                    position: cell.position,
-                    target: target.clone(),
-                    other: &mut *other,
-                };
-                match saved_data::commit_transfer(&path, &decision, &mut storage) {
-                    TransferOutcome::Rejected(_) => false,
-                    TransferOutcome::Applied => true,
-                    TransferOutcome::CommittedPending(_) => {
-                        saved_data::fail_stop("mixed native item transfer requires recovery")
-                    }
-                }
-            };
-            if cell.ticks {
-                return cell.entity.try_inventory_checkpoint(
-                    &mut |current, trial| {
-                        match delta {
-                            NativeDelta::Insert(moved) => {
-                                // slot() applied the face mapping. Validate against the locked
-                                // inventory so the placement rule never relocks it.
-                                archive_insert::insert_delta(
-                                    &handler, physical, expected, moved, current, trial, false,
-                                )
-                            }
-                            NativeDelta::Extract(moved) => {
-                                expected.are_items_and_components_equal(moved)
-                                    && archive_insert::extract_delta(
-                                        &handler,
-                                        physical,
-                                        expected,
-                                        moved.item_count,
-                                        current,
-                                        trial,
-                                    )
-                            }
-                            NativeDelta::Replace(_) => false,
-                        }
-                    },
-                    &mut persist,
-                );
-            }
-            let mut before = NbtCompound::new();
-            cell.entity.write_internal(&mut before);
-            handler
-                .container
-                .try_update_inventory(&mut |current, trial| {
-                    let after = match delta {
-                        NativeDelta::Insert(moved) => insert_trial(
-                            &handler, physical, expected, moved, &before, current, trial,
-                        ),
-                        NativeDelta::Extract(moved) => extract_trial(
-                            &handler, physical, expected, moved, &before, current, trial,
-                        ),
-                        NativeDelta::Replace(replacement) => {
-                            replace_trial(physical, expected, replacement, &before, current, trial)
-                        }
-                    };
-                    after.is_some_and(|after| persist(&before, &after))
-                })
+        |server, dimension, _, checkpoints, mut edits, other| {
+            port.with_edit(
+                world,
+                server,
+                dimension,
+                checkpoints,
+                expected,
+                delta,
+                other,
+                |edit, storage| {
+                    edits.push(edit);
+                    commit_item_edits(world, edits, storage)
+                },
+            )
         },
     );
     if applied {
-        handler.container.mark_dirty();
+        port.handler.container.mark_dirty();
     }
     applied
+}
+
+fn commit_item_edits(world: &World, edits: Vec<Edit>, mut storage: &mut dyn Storage) -> bool {
+    let decision = Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits,
+    };
+    match saved_data::commit_transfer(&saved_data::world_save_path(world), &decision, &mut storage)
+    {
+        TransferOutcome::Rejected(_) => false,
+        TransferOutcome::Applied => true,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("mixed native item transfer requires recovery")
+        }
+    }
 }
