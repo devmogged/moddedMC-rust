@@ -138,12 +138,22 @@ pub fn item(b: &[u8]) -> Option<String> {
 pub fn tagged(tag: &str, item: &str) -> bool {
     tags::require().is_ok_and(|tags| tags.contains("item", tag, item))
 }
+
+/// FoodProperties.isMeat moved to a tag. A tag alone cannot make a stack edible.
+pub fn meat_tag(id: &str) -> bool {
+    tagged("minecraft:meat", id) || tagged("c:foods/meat", id)
+}
+
+pub fn edible_meat(id: &str, stack: &[u8]) -> bool {
+    meat_tag(id) && stacks::require_inspection().is_ok_and(|s| s.food(stack).is_some())
+}
+
+pub fn distance_squared(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
+}
+
 pub fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a.into_iter()
-        .zip(b)
-        .map(|(a, b)| (a - b).powi(2))
-        .sum::<f64>()
-        .sqrt()
+    distance_squared(a, b).sqrt()
 }
 pub fn nearest(
     world: World<'_>,

@@ -795,31 +795,7 @@ fn kangaroo_tick(world: World<'_>, mob: Entity<'_>) {
 
 pub(super) fn kangaroo_food(bytes: &[u8]) -> Option<i32> {
     let id = stack_id(bytes)?;
-    let name = id.strip_prefix("minecraft:").unwrap_or("");
-    // shortcut: modern food components no longer expose Java 1.20's isMeat flag.
-    // Use the released vanilla meat IDs and conventional meat/fish tags for modded foods.
-    if matches!(
-        name,
-        "beef"
-            | "cooked_beef"
-            | "porkchop"
-            | "cooked_porkchop"
-            | "chicken"
-            | "cooked_chicken"
-            | "mutton"
-            | "cooked_mutton"
-            | "rabbit"
-            | "cooked_rabbit"
-            | "rotten_flesh"
-    ) || matches!(
-        id.as_str(),
-        "alexsmobs:kangaroo_meat"
-            | "alexsmobs:cooked_kangaroo_meat"
-            | "alexsmobs:kangaroo_burger"
-            | "alexsmobs:moose_ribs"
-            | "alexsmobs:cooked_moose_ribs"
-    ) || tags::require().is_ok_and(|tags| tags.contains("item", "c:foods/meat", &id))
-    {
+    if super::pack2_items::meat_tag(&id) {
         return None;
     }
     Some(stacks::require_inspection().ok()?.food(bytes)?.nutrition)
@@ -2714,6 +2690,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             HashMap::from([("minecraft:max_stack_size".to_owned(), Value::Int(count))]);
         if id == "ancient_dart" {
             components.insert("minecraft:rarity".to_owned(), string("uncommon"));
+        } else if id == "emu_feather" {
+            components.insert(
+                "minecraft:damage_resistant".to_owned(),
+                compound([("types", string("#minecraft:is_fire"))]),
+            );
         }
         let bytes = fastnbt::to_bytes(&HashMap::from([
             ("id", string("minecraft:paper")),

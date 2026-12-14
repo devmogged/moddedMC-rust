@@ -82,6 +82,14 @@ client presentation capability, not the full-port registration or bite AI;
 the [full-port timeline scenario](../tests/client/pack/entity-presentation-rattlesnake.txt)
 still requires that package to register.
 
+## Animal feeding and Rich Soil Farmland
+
+Load Alex's Mobs, Alex's Caves and Farmer's Delight together.
+
+- **[manual]** Drop a dinosaur nugget and rotten flesh by a tiger. The tiger should eat the nugget and leave the rotten flesh. Check the eating sound and the blessing effect when awarded. A snow leopard should wait until a dropped trilocaris tail is over 30 ticks old before eating it.
+- **[manual]** Give an untamed kangaroo a carrot beside a sculk sensor. The bot verifies the horse eating sound and the kangaroo's eat event. The sensor stayed inactive during the first run. Check vibration delivery separately.
+- **[review]** In [the farmland scenario](../tests/client/farmersdelight-rich-soil-farmland.txt), compare the Rich Soil block with dry and fully hydrated farmland. Check the distinct top textures and reduced farmland height.
+
 ## Farmer's Delight Nether Salad (issue #18)
 
 - **[review]** In Java 26.3 Fabric with the companion, collect crimson fungus, warped fungus and a bowl. Check that the recipe unlocks and that placing all three ingredients in a crafting table produces the released Nether Salad model.

@@ -1,0 +1,76 @@
+# The release uses FoodProperties.isMeat for these targets. Check a vanilla exclusion,
+# a custom bone drop and foods supplied by two other native packages.
+mods target\mods\alexs-mobs.mmc target\mods\alexscaves.mmc target\mods\farmersdelight.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd gamemode creative tester
+cmd tp tester 1026.5 185 1028.5
+await 12 \[bot\] teleported to .*1026\.5.*185\.0.*1028\.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1029 184 1029
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 192 1039 minecraft:air
+await-cmd 10 ^Test passed && execute if block 1029 184 1029 minecraft:stone if block 1029 185 1029 minecraft:air
+bot hotbar 0
+cmd item replace entity tester hotbar.0 with alexscaves:green_soylent
+await-cmd 5 Found 1 matching item && clear tester #minecraft:meat 0
+cmd item replace entity tester hotbar.0 with alexscaves:slam
+await-cmd 5 Found 1 matching item && clear tester #minecraft:meat 0
+cmd item replace entity tester hotbar.0 with alexsmobs:lobster_tail
+await-cmd 5 Found 1 matching item && clear tester #minecraft:wolf_food 0
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd alexsmobs komodo_dragon 1029 185 1029
+await 10 Komodo Dragon spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:komodo_dragon"}}},limit=1] add dragon
+await 5 Added tag
+cmd data merge entity @e[tag=dragon,limit=1] {Health:7f}
+await-cmd 5 following entity data: 7(?:\.0)?f$ && data get entity @e[tag=dragon,limit=1] Health
+cmd execute at @e[tag=dragon,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:apple",count:1},PickupDelay:32767s,Tags:["apple"]}
+cmd execute at @e[tag=dragon,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"farmersdelight:bacon",count:1},PickupDelay:32767s,Tags:["bacon"]}
+await-cmd 8 following entity data: 17(?:\.0)?f$ && data get entity @e[tag=dragon,limit=1] Health
+await-cmd 5 ^Test passed && execute if entity @e[tag=apple] unless entity @e[tag=bacon]
+cmd kill @e[tag=dragon]
+cmd kill @e[type=minecraft:item]
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_tiger
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:spawn_egg_tiger 0
+bot use 1029 184 1029 up
+await-cmd 8 Added tag && tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:tiger"}}},limit=1] add tiger
+cmd data merge entity @e[tag=tiger,limit=1] {Health:10f}
+cmd execute at @e[tag=tiger,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:rotten_flesh",count:1},PickupDelay:32767s,Tags:["rotten"]}
+cmd execute at @e[tag=tiger,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"alexscaves:dinosaur_nugget",count:1},PickupDelay:32767s,Tags:["nugget"]}
+await-cmd 8 following entity data: 15(?:\.0)?f$ && data get entity @e[tag=tiger,limit=1] Health
+await-cmd 5 ^Test passed && execute if entity @e[tag=rotten] unless entity @e[tag=nugget]
+cmd kill @e[tag=tiger]
+cmd kill @e[type=minecraft:item]
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_snow_leopard
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:spawn_egg_snow_leopard 0
+bot use 1029 184 1029 up
+await-cmd 8 Added tag && tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}},limit=1] add leopard
+cmd tick freeze
+await 5 The game is frozen
+wait 0.25
+cmd data merge entity @e[tag=leopard,limit=1] {Health:10f}
+cmd execute at @e[tag=leopard,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"alexscaves:trilocaris_tail",count:1},PickupDelay:32767s,Tags:["tail"]}
+# A settled item is too young until its 31st tick, even when idle ticks are skipped.
+cmd tick step 30
+wait 2
+await-cmd 5 ^Test passed && execute if entity @e[tag=tail]
+await-cmd 5 following entity data: 10(?:\.0)?f$ && data get entity @e[tag=leopard,limit=1] Health
+cmd tick unfreeze
+await-cmd 8 following entity data: 15(?:\.0)?f$ && data get entity @e[tag=leopard,limit=1] Health
+await-cmd 5 ^Test passed && execute unless entity @e[tag=tail]
+cmd kill @e[tag=leopard]
+cmd kill @e[type=minecraft:item]
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_tasmanian_devil
+await-cmd 5 Found 1 matching item && clear tester alexsmobs:spawn_egg_tasmanian_devil 0
+bot use 1029 184 1029 up
+await-cmd 8 Added tag && tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:tasmanian_devil"}}},limit=1] add devil
+cmd execute at @e[tag=devil,limit=1] run summon minecraft:item ~ ~ ~ {Item:{id:"minecraft:bone",count:1},PickupDelay:32767s,Tags:["bone"]}
+await-cmd 8 ^Test passed && execute unless entity @e[tag=bone] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bone_meal"}}]
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop

@@ -40,6 +40,7 @@ pub const HAWK_ROAM: u64 = 5022;
 pub const HAWK_FLEE: u64 = 5023;
 pub const HAWK_BURY_GOAL: u64 = 5024;
 pub const TOAD_BREED: u64 = 5025;
+pub const KOMODO_FOOD: u64 = 5028;
 const HAWK_STING: &str = "alexsmobs:debilitating_sting";
 const HAWK_BROOD: &str = "alexsmobs:hawk_brood";
 const HAWK_FLIGHT: &str = "alexsmobs:hawk_flight";
@@ -2109,6 +2110,7 @@ fn toad_tongue(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     match key {
+        KOMODO_FOOD => super::dropped_food::komodo(phase, world, mob),
         KOMODO_BREED => breed(phase, world, mob, KOMODO),
         ANACONDA_BREED => breed(phase, world, mob, ANACONDA),
         HAWK_BREED => breed(phase, world, mob, HAWK),
@@ -2727,14 +2729,21 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [ANACONDA, KOMODO, TOAD, HAWK] {
         interactions.on_use_mob(reg, kind, use_pet)?;
     }
-    for (key, priority) in [(KOMODO_BREED, 6), (KOMODO_SIT, 1), (KOMODO_FOLLOW, 3)] {
+    let movement = goal_control::MOVE;
+    let both = movement | goal_control::LOOK;
+    for (key, priority, controls) in [
+        (KOMODO_BREED, 6, both),
+        (KOMODO_SIT, 1, both),
+        (KOMODO_FOLLOW, 3, both),
+        (KOMODO_FOOD, 4, movement),
+    ] {
         ai.add_goal(
             reg,
             &Goal {
                 kind: KOMODO,
                 key,
                 priority,
-                controls: goal_control::MOVE | goal_control::LOOK,
+                controls,
             },
         )?;
     }

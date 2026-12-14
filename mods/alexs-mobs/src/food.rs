@@ -151,25 +151,28 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     // AMItemRegistry: saturation is nutrition * modifier * 2.
-    for (id, name, model, nutrition, saturation) in [
+    for (id, name, model, nutrition, modifier) in [
         (
             "alexsmobs:maggot",
             "Maggot",
             "minecraft:item/wheat_seeds",
             1,
-            0.4,
+            0.2,
         ),
         (
             "alexsmobs:gongylidia",
             "Gongylidia",
             "minecraft:item/brown_mushroom",
             3,
-            7.2,
+            1.2,
         ),
     ] {
         let food = Value::Compound(HashMap::from([
             ("nutrition".into(), Value::Int(nutrition)),
-            ("saturation".into(), Value::Float(saturation)),
+            (
+                "saturation".into(),
+                Value::Float(nutrition as f32 * modifier * 2.0),
+            ),
         ]));
         let consumable = Value::Compound(HashMap::from([
             ("consume_seconds".into(), Value::Float(1.6)),

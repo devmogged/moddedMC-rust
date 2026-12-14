@@ -43,6 +43,7 @@ struct State {
     scare: u8,
     attack_delay: u8,
     tempt_delay: u8,
+    food_search: super::dropped_food::Search,
 }
 
 impl State {
@@ -107,17 +108,8 @@ impl State {
     }
 }
 
-fn meat(id: &str) -> bool {
-    // The modern food component no longer exposes the source isMeat flag.
-    super::snow_leopard::meat(id)
-}
-
 fn howl_food(id: &str) -> bool {
     items::tagged(HOWL_FOOD, id)
-}
-
-fn edible_drop(id: &str) -> bool {
-    id == "minecraft:bone" || meat(id)
 }
 
 fn sound(world: World<'_>, mob: Entity<'_>, id: &str, volume: f32, event: &str) {
@@ -345,17 +337,6 @@ pub fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
     (State::load(mob).rest != Rest::Awake).then_some([0.; 3])
 }
 
-fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
-    let st = stacks::require().ok()?;
-    items::nearest(world, mob, 9., |e| {
-        e.age().is_some_and(|age| age > 30)
-            && st
-                .entity_stack(e)
-                .and_then(|b| items::item(&b))
-                .is_some_and(|id| edible_drop(&id))
-    })
-}
-
 fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     items::nearest(world, mob, 10., |e| {
         e.registry_id() == "minecraft:player"
@@ -379,10 +360,41 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut s = State::load(mob);
+    if key == ITEMS {
+        use super::dropped_food::{Hunter, Step};
+        if phase != goal_phase::STOP && ai.target(mob).is_some() {
+            return false;
+        }
+        let previous = s.food_search;
+        let step = s
+            .food_search
+            .step(Hunter::TasmanianDevil, phase, world, mob);
+        if s.food_search != previous {
+            s.save(mob);
+        }
+        let Step::Ate { id, .. } = step else {
+            return matches!(step, Step::Seeking);
+        };
+        if id == "minecraft:bone" {
+            for _ in 0..3 {
+                drop_item(world, v.position, "minecraft:bone_meal");
+            }
+            sound(
+                world,
+                mob,
+                "minecraft:entity.skeleton.step",
+                1.,
+                "minecraft:eat",
+            );
+        } else if let Ok(mobs) = mobs::require() {
+            mobs.heal(mob, 5.);
+            sound(world, mob, "minecraft:entity.fox.eat", 1., "minecraft:eat");
+        }
+        return false;
+    }
     let selected = match key {
         MELEE => target(world, mob),
         TEMPT if ai.target(mob).is_none() => tempting(world, mob),
-        ITEMS if ai.target(mob).is_none() && s.rest == Rest::Awake => dropped(world, mob),
         _ => None,
     };
     if key == TEMPT && phase == goal_phase::CAN_START && !s.can_tempt() {
@@ -398,7 +410,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             ai.stop(mob);
         }
         goal_phase::START | goal_phase::TICK => {
-            if let Some((id, at)) = selected {
+            if let Some((_, at)) = selected {
                 let dist = items::distance(v.position, at);
                 match key {
                     MELEE => {
@@ -423,44 +435,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                             ai.walk_to(mob, at, 1.1);
                         }
                     }
-                    ITEMS => {
-                        if dist * dist >= 2. {
-                            ai.walk_to(mob, at, 1.);
-                        } else if let (Ok(es), Ok(st), Ok(m)) =
-                            (entities::require(), stacks::require(), mobs::require())
-                        {
-                            es.with_entity(world, id, |e| {
-                                if let Some(b) = st.entity_stack(e)
-                                    && let Some(item) = items::item(&b)
-                                    && edible_drop(&item)
-                                    && st.take_one(e, &b).is_some()
-                                {
-                                    if item == "minecraft:bone" {
-                                        for _ in 0..3 {
-                                            drop_item(world, v.position, "minecraft:bone_meal");
-                                        }
-                                        sound(
-                                            world,
-                                            mob,
-                                            "minecraft:entity.skeleton.step",
-                                            1.,
-                                            "minecraft:eat",
-                                        );
-                                    } else {
-                                        m.heal(mob, 5.);
-                                        sound(
-                                            world,
-                                            mob,
-                                            "minecraft:entity.fox.eat",
-                                            1.,
-                                            "minecraft:eat",
-                                        );
-                                    }
-                                    ai.stop(mob);
-                                }
-                            });
-                        }
-                    }
                     _ => {}
                 }
             }
@@ -472,12 +446,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 pub fn interact(click: &mut UseMob<'_>) -> UseResult {
-    let (Some(mob), Some(player), Ok(m), Some(id)) = (
-        click.mob,
-        click.player,
-        mobs::require(),
-        click.stack.read().and_then(|b| items::item(&b)),
-    ) else {
+    let (Some(mob), Some(player), Ok(m), Some(stack)) =
+        (click.mob, click.player, mobs::require(), click.stack.read())
+    else {
+        return UseResult::Pass;
+    };
+    let Some(id) = items::item(&stack) else {
         return UseResult::Pass;
     };
     if click.stack.count() == 0 {
@@ -500,7 +474,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         );
         s.save(mob);
         UseResult::Success
-    } else if meat(&id) && m.feed_breeding(mob, player, &mut click.stack) {
+    } else if items::edible_meat(&id, &stack) && m.feed_breeding(mob, player, &mut click.stack) {
         UseResult::Success
     } else {
         UseResult::Pass
@@ -587,7 +561,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 kind: KIND,
                 key,
                 priority,
-                controls: goal_control::MOVE | goal_control::LOOK,
+                controls: if key == ITEMS {
+                    goal_control::MOVE
+                } else {
+                    goal_control::MOVE | goal_control::LOOK
+                },
             },
         )?;
     }

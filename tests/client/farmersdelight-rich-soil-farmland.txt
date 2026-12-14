@@ -1,0 +1,37 @@
+# Run with Farmer's Delight, Alex's Mobs and Alex's Caves together to exercise overflow displays.
+# Verify the release's BlockItem in Survival and its dry and wet block models.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd setblock -1 150 0 farmersdelight:rich_soil
+cmd setblock 1 150 0 farmersdelight:rich_soil_farmland[moisture=7]
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":28}
+client-step 20 wait_ticks {"ticks":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with farmersdelight:rich_soil_farmland 2
+client wait_ticks {"ticks":5}
+client assert_item_context {"slot":"hand","item":"farmersdelight:rich_soil_farmland","context":"gui","expected":"farmersdelight:rich_soil_farmland","different":"farmersdelight:rich_soil"}
+client look_at {"pos":[0.5,149.99,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,149,0],"face":"up"}}
+client-step 10 use {"ticks":1}
+cmd execute if block 0 150 0 farmersdelight:rich_soil_farmland[moisture=0]
+expect Test passed
+cmd clear TestClient farmersdelight:rich_soil_farmland 0
+expect Found 1 matching item
+client-step 20 wait_ticks {"ticks":20}
+client assert_item_displays {"pos":[-1,150,0],"model":"farmersdelight:moddedmc/display/rich_soil/0","count":1}
+client assert_item_displays {"pos":[0,150,0],"model":"farmersdelight:moddedmc/display/rich_soil_farmland/0","count":1}
+client assert_item_displays {"pos":[1,150,0],"model":"farmersdelight:moddedmc/display/rich_soil_farmland/7","count":1}
+client screenshot {"name":"soil-dry-and-wet-farmland","hide_hud":true}
+client assert_no_render_errors
+stop

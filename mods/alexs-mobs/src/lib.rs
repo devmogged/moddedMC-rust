@@ -31,6 +31,7 @@ mod desert;
 mod devils_hole_pupfish;
 mod dispenser;
 mod dropbear;
+mod dropped_food;
 mod eggs;
 mod enderiophage;
 mod enderiophage_rocket;
@@ -846,6 +847,7 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | pack5::TOAD_TONGUE
             | pack5::TOAD_PREY
             | pack5::TOAD_RETALIATION
+            | pack5::KOMODO_FOOD
             | pack5::KOMODO_BREED
             | pack5::KOMODO_SIT
             | pack5::KOMODO_FOLLOW
