@@ -35,7 +35,7 @@ mod obj_mesh;
 mod ponder;
 mod snapshot;
 
-pub use snapshot::{OverlayModelRef, OverlayTable, StaticBodyRef};
+pub use snapshot::{OverlayModelRef, OverlayTable};
 
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
 const PLACEHOLDER: &str = "moddedmc:block/placeholder";
