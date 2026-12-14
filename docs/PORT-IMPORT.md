@@ -175,7 +175,7 @@ python scripts/port_recipes.py cache/addon.jar --dependency target/mods/create.m
 
 The first command writes a disposable Rust crate, a combined scenario and a review list under `cache/port-trials/recipes-*`. Add `--trial` to build a native package, compare every packaged data file byte for byte with the normalized release and run all cases on a fresh server. Use the same build prerequisites as native trials below. Repeat `--dependency` for trusted local native packages only. These run in the server. `--asset-jar` supplies a local resource source, and the add-on JAR is already included as one.
 
-The trial groups shaped and shapeless crafting, cooking, stonecutting, Create basins, millstones, crushing wheels and fans into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
+The trial groups shaped and shapeless crafting, cooking, stonecutting, Create basins, millstones, crushing wheels, fans, presses, saws and Deployers into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
 
 Supply `--loaded-mods "minecraft,java,fabricloader,fabric-api,create,create_ultimate_factory"` for a trial using that exact set of Java mod IDs. The trial evaluates the same [loader predicates](#switch-recipes-when-optional-mods-change) against that list. It reports inactive recipes separately, with each original condition and decision in `recipes.json`. Omit the option to leave conditional recipes for review. Unknown conditions, including configuration flags, always need review. Only the disposable trial package is specialized for this installation. Keep loader checks in a distributable port.
 
@@ -454,6 +454,16 @@ Use `--ingredient` for a tag example. When an old concrete input has changed nam
 One tick before completion the input must still be present. For multi-tick recipes the stored progress and duration must also agree with the release. One tick later the input must be gone. Furnaces, blast furnaces and smokers must store the exact result and credit the original recipe ID once. Each campfire must drop one matching stack beside its own block. The generated checks cover station behavior. Menu interaction, experience awards, player pickup and mod-specific machines need separate scenarios.
 
 Use `--ingredient`, `--item-alias` and `--filtered-pack` as for the stonecutter. Inspect `cooks` and `skipped` in the report. A legacy result string becomes a stack with that ID. Complex outputs and cooking times outside the supported range need review.
+
+## Check Create presses, saws and Deployers
+
+```sh
+python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/deploying/*" --select "addon/recipe/cutting/*" --depot cache/depot.txt --partial
+```
+
+Run the scenario in a disposable world with Create and the add-on. The importer understands `pressing`, `cutting`, `deploying` and `item_application` with a single guaranteed stack. It translates legacy result, time and retention fields. It feeds actual depots, powers the machines, sets the saw filter through a player and supplies Deployer tools through chutes. It checks output counts and whether the held item stays or is consumed. This checks the Deployer path for item application. Applying an item by hand, tool damage, timing and random or multiple outputs need separate checks.
+
+The suite also checks the selected machine inputs and outputs against available registrations. In a joint trial, different Deployer tools and different saw filter outputs can select distinct recipes. Competing recipes for the same selection go to review.
 
 ## Check Create basins
 

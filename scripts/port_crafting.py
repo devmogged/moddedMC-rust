@@ -277,7 +277,8 @@ def crafting_steps(name, grid, output, count, recipe_id, polymorph):
 
 def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     mods = [*args.mod, args.port.name]
-    if (args.basin or args.grind or args.fan) and "create" not in mods:
+    depot = getattr(args, "depot", False)
+    if (args.basin or args.grind or args.fan or depot) and "create" not in mods:
         mods.insert(0, "create")
     if args.polymorph and "polymorph" not in mods:
         mods.append("polymorph")
@@ -288,7 +289,9 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
             raise ValueError("--filtered-pack expects a completed host-filtered pack directory")
         active = root / "data"
     dependencies = getattr(args, "tag_sources", ())
-    tags = tag_examples(args.port, alternatives=bool(args.fan), dependencies=dependencies)
+    tags = tag_examples(args.port, alternatives=bool(args.fan or depot), dependencies=dependencies)
+    if depot:
+        import port_depot
     if args.grind or args.fan:
         from port_processing import case_for as processing_case
     if args.basin:
@@ -315,7 +318,7 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
     ])
-    if not (args.cook or args.basin or args.grind or args.fan):
+    if not (args.cook or args.basin or args.grind or args.fan or depot):
         lines.append("cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"))
     lines.append("cmd gamemode survival crafter")
     prior = previous_run(args.retry_failed) if args.retry_failed else None
@@ -334,11 +337,22 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                     raise ValueError("absent from filtered pack")
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
-            if args.basin:
-                cases.append(dict(path=name, **case_for(value, tags, fluid_tags, block_tags)))
-                continue
-            if args.grind or args.fan:
-                cases.append(dict(path=name, **processing_case(value, tags, fan=bool(args.fan))))
+            if args.basin or depot or args.grind or args.fan:
+                if args.basin:
+                    case = case_for(value, tags, fluid_tags, block_tags)
+                elif depot:
+                    case = port_depot.case_for(value, tags)
+                else:
+                    case = processing_case(value, tags, fan=bool(args.fan))
+                if check := getattr(args, "check_item", None):
+                    for field in ("input", "output", "tool"):
+                        if field in case:
+                            check(case[field])
+                    for key in case.get("items", {}):
+                        check(key)
+                    for product in case.get("products", []):
+                        check(product["id"])
+                cases.append(dict(path=name, **case))
                 continue
             if args.stonecut or args.cook:
                 case = {"path": name}
@@ -398,6 +412,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         lines.extend(cooking_steps(cases))
     if args.basin:
         lines.extend(basin_steps(cases))
+    if depot:
+        lines.extend(port_depot.depot_steps(cases))
     if args.grind:
         from port_grinding import grinding_steps
         lines.extend(grinding_steps(cases))

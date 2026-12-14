@@ -183,6 +183,23 @@ class SuiteTest(unittest.TestCase):
         self.assertIn("minecraft:brick", (self.directory / "gameplay.txt").read_text())
         self.assertEqual(list(trial.resources), ["addon/recipe/bricks.json"])
 
+    def test_include_only_depot_jobs_with_available_inputs_and_outputs(self):
+        dep = self.archive("create.mmc", {"mod.json": {"id": "create"},
+                                        "data/create/tags/item/tools.json": {"values": ["minecraft:honeycomb"]}})
+        recipe = dict(type="create:deploying", ingredients=["minecraft:copper_block", "#create:tools"],
+                      results=[{"item": "minecraft:waxed_copper_block"}])
+        jar = self.archive("addon.jar", {
+            "data/addon/recipe/good.json": recipe,
+            "data/addon/recipe/tool.json": dict(recipe, ingredients=["minecraft:paper", "addon:custom"]),
+            "data/addon/recipe/result.json": dict(recipe, results=[{"item": "missing:result"}]),
+        })
+        (_, pair), = port_suite.analyze([dict(jar=str(jar))])
+        report, trial = port_project.generate(self.directory, pair, [dep])
+        self.assertEqual([case["tool"] for case in report["cases"]], ["minecraft:honeycomb"])
+        self.assertEqual(set(trial.resources), {"addon/recipe/good.json"})
+        self.assertEqual({r["path"] for r in report["review"]}, {"addon/recipe/tool.json", "addon/recipe/result.json"})
+        self.assertIn("create:deployer", (self.directory / "gameplay.txt").read_text())
+
     def test_manifest_is_a_name_hint_and_generated_archive_cannot_escape(self):
         jar = self.archive("mix.zip", {"data/first/recipe/a.json": CRAFT, "data/second/recipe/b.json": CRAFT})
         with self.assertRaisesRegex(ValueError, "explicit port"):

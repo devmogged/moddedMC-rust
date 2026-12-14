@@ -15,13 +15,14 @@ from port_basin import BASIN_TYPES
 from port_cooking import STATIONS
 from port_conditions import bind, evaluate, mod_list, predicate
 from port_crafting import TYPES, opening, scenario
+from port_depot import TYPES as DEPOT_TYPES
 from port_processing import FAN_TYPES, GRIND_TYPES
 from port_jar import CONDITIONS, Release, decode, plan, scaffold, target_recipe, write_files
 from port_trial import build_and_run, new_workspace
 
 FAMILIES = {
     "craft": TYPES, "stonecut": {"minecraft:stonecutting"}, "cook": set(STATIONS),
-    "basin": BASIN_TYPES, "grind": GRIND_TYPES, "fan": FAN_TYPES,
+    "basin": BASIN_TYPES, "grind": GRIND_TYPES, "fan": FAN_TYPES, "depot": DEPOT_TYPES,
 }
 
 
@@ -98,10 +99,10 @@ def identical_recipes(release, tested, dependencies):
     return duplicates
 
 
-def family_cases(port, dependencies, release, family, paths, ingredient=(), fluid=()):
+def family_cases(port, dependencies, release, family, paths, ingredient=(), fluid=(), *, check_item=None):
     options = argparse.Namespace(
         port=port, mod=list(dependencies), ingredient=ingredient, fluid=fluid,
-        tag_sources=dependencies.values(),
+        tag_sources=dependencies.values(), check_item=check_item,
         item_alias=[], polymorph=family == "craft" and "polymorph" in dependencies,
         filtered_pack=None, retry_failed=None, partial=True,
         **{kind: kind == family for kind in FAMILIES},
@@ -134,7 +135,7 @@ def generate(args, release, directory, dependencies):
             groups[by_type[value["type"]]].append(name)
         else:
             skipped.append({"path": name, "reason": "no recipe check"})
-    if groups.keys() & {"basin", "grind", "fan"} and "create" not in dependencies:
+    if groups.keys() & {"basin", "grind", "fan", "depot"} and "create" not in dependencies:
         raise ValueError("Create recipes require --dependency <path>/create.mmc")
     # Write tags first so generated checks can choose examples from the new release.
     data = port / "resources/data"
