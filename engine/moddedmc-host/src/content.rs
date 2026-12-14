@@ -2515,6 +2515,64 @@ impl RuntimeBlockTable {
     }
 }
 
+/// Direct-indexed table mapping custom `Item` IDs to their owning mod index,
+/// with a sparse `HashMap` fallback for non-dense IDs or large owner indices.
+#[derive(Default)]
+struct ItemOwnerTable {
+    base: u16,
+    slots: Box<[u16]>,
+    fallback: HashMap<u16, usize>,
+}
+
+impl ItemOwnerTable {
+    fn from_entries(entries: Vec<(u16, usize)>) -> Self {
+        let len = entries.len();
+        if len == 0 {
+            return Self::default();
+        }
+        let mut min_id = u16::MAX;
+        let mut max_id = 0u16;
+        for &(id, _) in &entries {
+            min_id = min_id.min(id);
+            max_id = max_id.max(id);
+        }
+        let span = usize::from(max_id - min_id) + 1;
+        if span <= len.saturating_mul(2).saturating_add(64) {
+            let mut slots = vec![0u16; span].into_boxed_slice();
+            let mut fallback = HashMap::new();
+            for (id, owner) in entries {
+                if let Some(plus_one) = owner.checked_add(1).and_then(|v| u16::try_from(v).ok()) {
+                    slots[usize::from(id - min_id)] = plus_one;
+                } else {
+                    fallback.insert(id, owner);
+                }
+            }
+            Self {
+                base: min_id,
+                slots,
+                fallback,
+            }
+        } else {
+            Self {
+                base: 0,
+                slots: Box::new([]),
+                fallback: entries.into_iter().collect(),
+            }
+        }
+    }
+
+    #[inline]
+    fn get(&self, id: u16) -> Option<usize> {
+        if let Some(index) = id.checked_sub(self.base).map(usize::from)
+            && let Some(&slot) = self.slots.get(index)
+            && slot != 0
+        {
+            return Some(usize::from(slot - 1));
+        }
+        self.fallback.get(&id).copied()
+    }
+}
+
 #[derive(Clone, Copy)]
 struct NativePlacement {
     upper: Option<abi::SelectUpperPlacementFn>,
@@ -2562,7 +2620,7 @@ struct Runtime {
     player_destroyed: BTreeMap<usize, abi::PlayerWillDestroyFn>,
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
     /// Owning mod of each content item, block items included.
-    item_owners: HashMap<u16, usize>,
+    item_owners: ItemOwnerTable,
     dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
     carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
@@ -7762,7 +7820,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         player_will_destroy,
         player_destroyed,
         redstone,
-        item_owners: HashMap::new(),
+        item_owners: ItemOwnerTable::default(),
         dispenser_actions: HashMap::new(),
         item_ticks: HashMap::new(),
         carried_item_ticks: HashMap::new(),
@@ -7832,11 +7890,12 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     if !pumpkin_core::entity::player::mining_overflow::install(mining_overflow) {
         return Err(io::Error::other("repeated mining overflow registration"));
     }
-    runtime.item_owners = owners
+    let item_owners: Vec<(u16, usize)> = owners
         .into_iter()
         .filter_map(|(id, owner)| Some((Item::from_registry_key(&id)?.id, owner)))
         .collect();
-    crate::equipment::install_slot_tags(runtime.item_owners.keys().copied())?;
+    crate::equipment::install_slot_tags(item_owners.iter().map(|&(id, _)| id))?;
+    runtime.item_owners = ItemOwnerTable::from_entries(item_owners);
     runtime.dispenser_actions = dispenser_actions
         .into_iter()
         .filter_map(|(id, callback)| Some((Item::from_registry_key(&id)?.id, callback)))
@@ -12965,7 +13024,7 @@ pub fn melee_damage_callback(item: u16) -> Option<abi::MeleeDamageFn> {
     let runtime = RUNTIME.get()?;
     runtime
         .melee_damage
-        .get(runtime.item_owners.get(&item)?)
+        .get(&runtime.item_owners.get(item)?)
         .copied()
 }
 
@@ -12986,7 +13045,7 @@ pub fn use_item_callback(item: u16) -> Option<abi::UseItemFn> {
     let runtime = RUNTIME.get()?;
     runtime
         .use_item
-        .get(runtime.item_owners.get(&item)?)
+        .get(&runtime.item_owners.get(item)?)
         .copied()
 }
 
@@ -13014,7 +13073,7 @@ pub fn use_living_callback(item: u16) -> Option<abi::UseMobFn> {
     let runtime = RUNTIME.get()?;
     runtime
         .use_living
-        .get(runtime.item_owners.get(&item)?)
+        .get(&runtime.item_owners.get(item)?)
         .copied()
 }
 
@@ -13115,8 +13174,8 @@ pub fn block_item_placed(
     let Some(runtime) = RUNTIME.get() else { return };
     let Some(callback) = runtime
         .item_owners
-        .get(&original.item.id)
-        .and_then(|owner| runtime.block_item_placed.get(owner))
+        .get(original.item.id)
+        .and_then(|owner| runtime.block_item_placed.get(&owner))
     else {
         return;
     };
@@ -13162,7 +13221,7 @@ pub fn item_use_callback(item: u16) -> Option<ItemUseCallback> {
     let runtime = RUNTIME.get()?;
     runtime
         .item_use
-        .get(runtime.item_owners.get(&item)?)
+        .get(&runtime.item_owners.get(item)?)
         .copied()
 }
 
@@ -13219,7 +13278,7 @@ pub unsafe extern "C" fn item_use_animation(reg: Reg, item: Str, ticks: u16) -> 
 pub fn use_on_block_callbacks(item: u16) -> impl Iterator<Item = abi::UseOnBlockFn> {
     let runtime = RUNTIME.get();
     let owner =
-        runtime.and_then(|runtime| runtime.use_on_block.get(runtime.item_owners.get(&item)?));
+        runtime.and_then(|runtime| runtime.use_on_block.get(&runtime.item_owners.get(item)?));
     let vanilla = runtime
         .filter(|_| item < Item::VANILLA_COUNT)
         .into_iter()
@@ -13231,7 +13290,7 @@ pub fn pre_use_on_block_callback(item: u16) -> Option<abi::UseOnBlockFn> {
     let runtime = RUNTIME.get()?;
     runtime
         .pre_use_on_block
-        .get(runtime.item_owners.get(&item)?)
+        .get(&runtime.item_owners.get(item)?)
         .copied()
 }
 
