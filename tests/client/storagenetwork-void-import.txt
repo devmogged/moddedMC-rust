@@ -1,0 +1,66 @@
+# Add the Void Upgrade by hand and remove it through the cable screen.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setblock 0 150 0 storagenetwork:master
+cmd setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 150 0 minecraft:dropper
+cmd setblock 0 150 1 storagenetwork:import_filter_kabel[south=inventory]
+cmd setblock 0 150 2 minecraft:barrel
+cmd item replace block 2 150 0 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 62
+cmd item replace block 2 150 0 container.1 with minecraft:cobblestone 64
+cmd item replace block 2 150 0 container.2 with minecraft:cobblestone 64
+cmd item replace block 2 150 0 container.3 with minecraft:cobblestone 64
+cmd item replace block 2 150 0 container.4 with minecraft:cobblestone 64
+cmd item replace block 2 150 0 container.5 with minecraft:cobblestone 64
+cmd item replace block 2 150 0 container.6 with minecraft:cobblestone 64
+cmd item replace block 2 150 0 container.7 with minecraft:cobblestone 64
+cmd item replace block 2 150 0 container.8 with minecraft:cobblestone 64
+cmd data merge block 0 150 1 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:47}}}],upgrades:["storagenetwork:stock_upgrade"]}}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with storagenetwork:void_upgrade
+client hotbar_select {"slot":0}
+client camera {"pos":[-2.5,150,1.5],"yaw":-90,"pitch":10}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 use {"ticks":1}
+cmd data get block 0 150 1 storagenetwork_filter.upgrades[1]
+expect following block data: "storagenetwork:void_upgrade"$
+cmd item replace block 0 150 2 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 7
+tick 60
+cmd data get block 2 150 0 Items[{Slot:0b}].count
+expect following block data: 64$
+cmd data get block 0 150 2 Items[0].count
+expect following block data: 3$
+client hotbar_select {"slot":8}
+client-step 8 wait_ticks {"ticks":6}
+client look_at {"pos":[0.5,150.5,1.5]}
+client-step 10 use {"ticks":1}
+client read_screen {"tooltip_slot":18}
+client assert_result {"pointer":"/slots/18/tooltip/0","equals":"Stock Upgrade"}
+client read_screen {"tooltip_slot":19}
+client assert_result {"pointer":"/slots/19/tooltip/0","equals":"Void Upgrade"}
+client screenshot {"name":"void-and-stock-import"}
+client-step 10 slot_click {"slot":19,"button":0,"mode":"pickup"}
+client close_screen
+client-step 30 wait_ticks {"ticks":26}
+cmd clear TestClient storagenetwork:void_upgrade 0
+expect Found 1 matching item
+cmd item replace block 0 150 2 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 7
+tick 60
+cmd data get block 0 150 2 Items[0].count
+expect following block data: 7$
+client assert_no_render_errors
+client disconnect
+stop
