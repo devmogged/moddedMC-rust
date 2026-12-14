@@ -123,7 +123,7 @@ def scenario(name, reports, count, support=()):
     loaded = " && ".join(rf"moddedmc: loaded {p}\s" for p in (*packages, *support))
     # The console can accept commands before all of the mods have registered theirs.
     ready = rf"moddedmc: registered command /port_check_{name}\s"
-    lines = ["start", f"expect-all {loaded} && {ready}", *commands(name, count), "stop"]
+    lines = ["start", f"await-all 30 {loaded} && {ready}", *commands(name, count), "stop"]
     return "\n".join(lines) + "\n"
 
 

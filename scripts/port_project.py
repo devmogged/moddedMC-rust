@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,10 +18,19 @@ import port_tags
 from port_processing import stack_limits
 
 
+@dataclass
+class Trial:
+    packages: list
+    resources: dict
+    checks: dict
+
+
 def package_id(entry, release):
     """The manifest is a name hint only. Never follow its port path for writes."""
     if "port" in entry:
-        name = Path(entry["port"]).name
+        name = Path(entry["port"].replace("\\", "/")).name
+        if not name:
+            raise ValueError("expected a nonempty port name")
     else:
         metadata = {"fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml"}
         if any(path in metadata for _, path in release.hashes):
@@ -64,6 +74,24 @@ def require_item(key, registered, dependencies):
         raise ValueError(f"requires registered items from {namespace}")
 
 
+def validate_fields(value):
+    # Don't discard an unfamiliar loader flag, predicate or recipe finisher.
+    keys = {"type", "category", "group"}
+    kind = value["type"]
+    if kind == "minecraft:crafting_shaped":
+        keys.update({"pattern", "key", "result", "show_notification"})
+    elif kind == "minecraft:crafting_shapeless":
+        keys.update({"ingredients", "result"})
+    elif kind == "minecraft:stonecutting":
+        keys.update({"ingredient", "result"})
+    elif kind == "minecraft:smithing_transform":
+        keys.update({"base", "template", "addition", "result"})
+    elif kind in port_recipes.STATIONS:
+        keys.update({"ingredient", "result", "cookingtime", "experience"})
+    if unknown := value.keys() - keys:
+        raise ValueError(f"review recipe field {min(unknown)!r}")
+
+
 def fixed_recipe(path, value, registered, dependencies):
     fields = matcher.query(path, value)
     require_item(fields[2], registered, dependencies)
@@ -105,6 +133,8 @@ def select(release, registered, dependencies, resources, review, excluded):
                 resources[path] = merge_tag(path, value, resources) if path in resources else raw
             elif kind == "recipe":
                 serializer = value["type"]
+                if serializer.startswith("minecraft:"):
+                    validate_fields(value)
                 if serializer.startswith("create:"):
                     if "create" not in dependencies:
                         raise ValueError("requires create.mmc")
@@ -162,22 +192,27 @@ def samples(queries):
 
 def probes(directory, resources, queries, report):
     checks, packages = {}, []
+    tags = {p: (port_jar.decode(raw, p)[0], raw) for p, raw in resources.items() if p.split("/")[1] == "tags"}
+    source = SimpleNamespace(data=tags, issues={})
     if queries:
         rows = []
         recipe_checks = []
+        size = 0
+        report["ingredient_review"] = []
         for path, fields in queries.items():
-            if len(rows) >= 50_000:
-                raise ValueError("more than 50000 recipe queries")
-            rows.append("\t".join(fields) + "\n")
-            recipe_checks.append(dict(path=path, id=fields[1], inputs=fields[6:], output=fields[2],
-                                      count=int(fields[3]), type=fields[0]))
+            for row, variation in matcher.witnesses(fields, source, path, report["ingredient_review"]):
+                size += sum(len(field) + 1 for field in row)
+                if len(rows) >= 50_000 or size > 16 << 20:
+                    raise ValueError("more than 50000 recipe queries or 16 MiB of inputs")
+                rows.append("\t".join(row) + "\n")
+                recipe_checks.append(dict(path=path, id=row[1], inputs=row[6:], output=row[2],
+                                          count=int(row[3]), type=row[0], variation=variation,
+                                          ticks=int(row[4]), experience=float(row[5])))
         port_probe.build_probe(directory, matcher.PROBE, "recipes", rows, b'fastnbt = "2.6.3"\n')
         packages.append(matcher.PROBE)
         report["recipes"] = recipe_checks
         checks["recipes"] = [[c] for c in recipe_checks]
-    tags = {p: (port_jar.decode(raw, p)[0], raw) for p, raw in resources.items() if p.split("/")[1] == "tags"}
     if tags:
-        source = SimpleNamespace(data=tags, issues={})
         tag_checks, review = port_tags.collect(source, sorted(tags), 250_000)
         if review:
             raise ValueError(f"uncheckable generated tag {review[0]['path']}")
@@ -207,7 +242,7 @@ def scenario(packages, items, blocks, checks, steps):
         commands.extend(native)
     else:
         commands.append("stop")
-    return ("\n".join([*prefix, "expect-all " + " && ".join(loaded), *commands]) + "\n").encode()
+    return ("\n".join([*prefix, "await-all 30 " + " && ".join(loaded), *commands]) + "\n").encode()
 
 
 def generate(directory, pair, dependency_paths, excluded=None):
@@ -250,4 +285,4 @@ def generate(directory, pair, dependency_paths, excluded=None):
     if checks:
         tests[directory / "checks.txt"] = scenario([*dependencies, *packages], {}, {}, checks, [])
     port_jar.write_files(tests)
-    return report, (packages, resources, checks)
+    return report, Trial(packages, resources, checks)

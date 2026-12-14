@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -70,7 +71,8 @@ def summarize(row, report):
     reasons = Counter((r["kind"], r["reason"]) for r in report["review"])
     row.update(package=report["package"], sha256=report["sha256"], items=len(report["items"]),
                foods=sum("minecraft:food" in i["components"] for i in report["items"].values()),
-               blocks=len(report["blocks"]), recipes=len(report.get("recipes", ())) + len(report["cases"]),
+               blocks=len(report["blocks"]), recipes=sum(p.split("/")[1] == "recipe" for p in report["resources"])
+               if "generated" in report else 0, matcher_checks=len(report.get("recipes", ())),
                player_recipes=len(report["cases"]) + len(report.get("examples", ())),
                tag_members=len(report.get("tags", ())),
                java_files=len(report["java"]), other_data=len(report["other_data"]),
@@ -78,27 +80,54 @@ def summarize(row, report):
                common_gaps=[dict(kind=k, reason=r, count=n) for (k, r), n in reasons.most_common(5)])
 
 
+def missing_products(script, log, cases):
+    """Attribute only isolated, completed machine roll checks. Fail closed on setup or bot errors."""
+    paths = {c["path"] for c in cases}
+    labels = {}
+    lines = script.splitlines()
+    for i, line in enumerate(lines):
+        if (i and lines[i - 1].startswith("# ") and re.fullmatch(
+                r"cmd execute if score #hit[0-9_]+ port_(hits|basin|fan) matches 1\.\.", line)):
+            path, _, product = lines[i - 1][2:].partition(" ")
+            if path in paths:
+                labels["> " + line] = path, product
+    failures = {}
+    lines = log.splitlines()
+    if not lines or not re.match(r"\d+ check\(s\) failed; log:", lines[-1]):
+        return {}
+    count = 0
+    for i, line in enumerate(lines):
+        if not line.startswith("  FAIL:"):
+            continue
+        if (i < 2 or lines[i - 2] not in labels or lines[i - 1] != "> await 3 ^Test passed$"
+                or line != "  FAIL: no line matches /^Test passed$/"):
+            return {}
+        count += 1
+        path, product = labels[lines[i - 2]]
+        failures[path] = f"no observed machine output for {product or path}"
+    return failures if count == int(lines[-1].split()[0]) else {}
+
+
 def verify(directory, report, trial, args):
-    packages, resources, checks = trial
     package = report["package"]
 
     def check(path):
         if path.stem == package:
-            port_recipes.compare_package(path, resources)
+            port_recipes.compare_package(path, trial.resources)
 
     assets = [report["jar"], *args.asset_jar]
-    scenario = directory / ("checks.txt" if checks else "gameplay.txt")
-    port_trial.build_and_run(directory, packages, scenario, args, assets, report["dependencies"], check)
+    scenario = directory / ("checks.txt" if trial.checks else "gameplay.txt")
+    port_trial.build_and_run(directory, trial.packages, scenario, args, assets, report["dependencies"], check)
     log = (directory / "scenario.log").read_text(encoding="utf-8", errors="replace")
     issues = {}
-    for kind, groups in checks.items():
+    for kind, groups in trial.checks.items():
         probe = port_recipe_probe if kind == "recipes" else port_tags
         probe.apply_results(log, groups)
         for group in groups:
             for result in group:
                 if result["status"] not in ACCEPT[kind]:
                     issues[result["path"]] = result["status"]
-    if checks and not issues:
+    if trial.checks and not issues:
         # The final gameplay check must pass without the disposable query mods.
         play = directory / (directory.name + "-play")
         mods = play / "mods"
@@ -127,7 +156,18 @@ def attempt(root, row, pair, args):
         if not args.verify:
             row["status"] = "generated"
             return
-        issues = verify(directory, report, trial, args)
+        try:
+            issues = verify(directory, report, trial, args)
+        except RuntimeError:
+            play = directory / (directory.name + "-play") if trial.checks else directory
+            log = play / "scenario.log"
+            if not log.is_file():
+                raise
+            issues = missing_products((directory / "gameplay.txt").read_text(encoding="utf-8"),
+                                      log.read_text(encoding="utf-8", errors="replace"), report["cases"])
+            if not issues:
+                raise
+        report["discrepancies"] = issues
         save(directory / "evidence.json", report)
         if issues:
             if attempt_no == 2 or issues.keys() & excluded.keys():
