@@ -69,7 +69,22 @@ await-cmd 8 following entity data: 0$ && data get entity tester Inventory[{Slot:
 bot expect inventory-within 6 slot 0 minecraft:diamond 11
 bot expect slot 1 minecraft:oak_log 8
 await 8 expect inventory ok slot 1 oak_log 8
+# The Expanded Remote has a real crafting matrix too. Its shift craft always
+# requests a full stack. One placed log plus seven refills exhaust this network.
+bot inventory-click 1 left
+bot expect inventory-within 6 cursor minecraft:oak_log 8
+bot inventory-click 28 right
+bot expect inventory-within 6 cursor minecraft:oak_log 7
+bot inventory-click 1 left
+bot expect inventory-within 6 slot 1 minecraft:oak_log 7
+bot expect inventory-within 6 slot 41 minecraft:oak_planks 4
+bot inventory-click 41 shift-left
+bot expect inventory-within 6 slot 28 minecraft:air 0
+await-cmd 8 Found 32 matching item && clear tester minecraft:oak_planks 0
+await-cmd 8 following block data: 35$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[0].count
 bot inventory-close
+cmd item replace block 1028 150 1027 container.0 with minecraft:oak_log 8
+await-cmd 8 following block data: 8$ && data get block 1028 150 1027 Items[{Slot:0b}].count
 bot quit
 stop
 

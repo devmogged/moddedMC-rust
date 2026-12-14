@@ -16,7 +16,9 @@ mod energy;
 mod fluid_storage;
 mod grid_preferences;
 mod grid_search;
+mod grid_transfer;
 mod interface;
+mod item_exchange;
 mod item_storage;
 mod manager;
 mod matrix;
@@ -170,6 +172,7 @@ struct Runtime {
     player_transactions: Transactions,
     block_overflow_give: DurableBlockOverflowGive,
     crafting: Crafting,
+    recipe_transfers: moddedmc_api::managed_recipe_transfer::Transfers,
     menus: Actions,
     cursor: Cursor,
     stacks: ItemStacks,
@@ -217,6 +220,7 @@ struct Early {
     player_transactions: Transactions,
     block_overflow_give: DurableBlockOverflowGive,
     crafting: Crafting,
+    recipe_transfers: moddedmc_api::managed_recipe_transfer::Transfers,
     interaction: Interaction,
     menus: Actions,
     cursor: Cursor,
@@ -463,6 +467,7 @@ impl Mod for RefinedStorage {
             multi_entity_player: multi_entity_cas::require_player()?,
             block_overflow_give: player_transactions::require_durable_block_overflow_give()?,
             crafting,
+            recipe_transfers: moddedmc_api::managed_recipe_transfer::require()?,
             interaction,
             menus: inventory_menu::require_actions()?,
             cursor: inventory_menu::require_cursor()?,
@@ -802,6 +807,7 @@ impl Mod for RefinedStorage {
                 multi_entity_player: early.multi_entity_player,
                 block_overflow_give: early.block_overflow_give,
                 crafting: early.crafting,
+                recipe_transfers: early.recipe_transfers,
                 menus: early.menus,
                 cursor: early.cursor,
                 stacks: early.stacks,
@@ -2614,6 +2620,10 @@ fn show_view(
     }
     if searchable {
         grid_search::attach(api, player, id, query);
+        if matches!(role, Role::CraftingGrid | Role::PatternGrid) {
+            api.recipe_transfers
+                .attach(player, api.matrix_kind, id, grid_transfer::submit);
+        }
     }
     if let Some(access) = manager_access {
         manager::present(
@@ -4262,7 +4272,9 @@ fn action(ctx: Action<'_>) {
                 )
             {
                 let changed = match ctx.tag {
-                    CLEAR_PATTERN => matrix_menu::clear(api, ctx.world, session.site, &ctx.player),
+                    CLEAR_PATTERN => {
+                        grid_transfer::clear(api, ctx.world, session.site, &ctx.player)
+                    }
                     CLEAR_TO_INVENTORY => {
                         matrix_menu::clear_to_inventory(api, ctx.world, session.site, &ctx.player)
                     }

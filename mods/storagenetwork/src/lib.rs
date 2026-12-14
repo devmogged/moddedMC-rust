@@ -1259,8 +1259,9 @@ fn open_remote(
         return false;
     };
     let root = remote.target.pos;
-    let opened = if item.id == "storagenetwork:crafting_remote" {
-        craft::open(player, world, root, Some(remote))
+    let expanded = item.id == "storagenetwork:expanded_remote";
+    let opened = if expanded || item.id == "storagenetwork:crafting_remote" {
+        craft::open(player, world, root, Some(remote), expanded)
     } else {
         show_catalogue(
             player,
@@ -1631,9 +1632,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         if ctx.with_item {
             return BlockUseResult::TryEmptyHand;
         }
-        // BlockRequest is the Network Crafting Table; Inventory and Expanded list only.
-        let opened = if def.id == "storagenetwork:request" {
-            craft::open(&player, ctx.world, ctx.position, None)
+        let expanded = def.id == "storagenetwork:request_expanded";
+        let opened = if expanded || def.id == "storagenetwork:request" {
+            craft::open(&player, ctx.world, ctx.position, None, expanded)
         } else {
             show_catalogue(
                 &player,

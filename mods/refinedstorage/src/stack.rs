@@ -103,6 +103,11 @@ impl Stack {
         fastnbt::to_bytes(&nbt).ok()
     }
 
+    /// Parsing normalizes an empty component patch and removes the count.
+    pub fn plain(&self) -> bool {
+        self.key.len() == 1 && self.key.contains_key("id")
+    }
+
     pub fn same_item(&self, other: &Self) -> bool {
         self.key == other.key
     }

@@ -1,15 +1,15 @@
 //! Publish both ends of every move together, including external container transfers.
 use super::{Entry, FILTER_SLOTS, Interface, Move};
 use crate::{
-    Runtime, Stack,
-    mixed_export::native_stack,
+    Runtime,
+    item_exchange::ExternalSlots,
     network::Network,
     request,
     storage_policy::{self, Target},
     transfer::{self, Endpoint, External},
 };
 use moddedmc_api::{
-    Pos, containers,
+    Pos,
     content::{EntitySnapshot, UNLOADED_STATE, World},
     multi_entity_cas::Participant,
     services::fluid_handlers,
@@ -150,14 +150,14 @@ impl Exchange<'_> {
     fn external(&mut self, delta: &Move, endpoint: Endpoint, policy: &External) -> Option<bool> {
         let api = self.api;
         let world = self.world;
-        let mut state = [UNLOADED_STATE];
-        if endpoint.pos == self.site
-            || !world.read(&[endpoint.pos], &mut state)
-            || state[0] == UNLOADED_STATE
-        {
+        if endpoint.pos == self.site {
             return Some(false);
         }
         if let Entry::Fluid(fluid) = &delta.resource {
+            let mut state = [UNLOADED_STATE];
+            if !world.read(&[endpoint.pos], &mut state) || state[0] == UNLOADED_STATE {
+                return Some(false);
+            }
             let resource = &fluid.resource;
             if !resource.components.is_empty() || !policy.allows_fluid(resource) {
                 return Some(false);
@@ -205,14 +205,11 @@ impl Exchange<'_> {
             })?;
             return Some(true);
         }
-        let Some(container) = api.containers.at(world, endpoint.pos, endpoint.face) else {
-            return Some(false);
-        };
-        let Some(size) = container.slots().filter(|n| *n <= 256) else {
+        let Some(slots) = ExternalSlots::open(api, world, endpoint) else {
             return Some(false);
         };
         let mut committed = false;
-        for slot in 0..size {
+        for slot in 0..slots.size {
             let Some(next) = self.state.work(delta.slot) else {
                 break;
             };
@@ -223,92 +220,13 @@ impl Exchange<'_> {
                 break;
             };
             let remaining = u32::try_from(next.amount).ok()?;
-            let provider = world.entity_snapshot(endpoint.pos);
-            let expected = container.stack(slot).unwrap_or_default();
-            let (item, moved) = if next.insert {
-                if !policy.allows(want) {
-                    break;
-                }
-                let Some(rest) = container.insert(slot, &native_stack(want, remaining)?, true)
-                else {
-                    continue;
-                };
-                let left = if rest.is_empty() {
-                    0
-                } else {
-                    Stack::parse(&rest).filter(|s| s.same_item(want))?.count
-                };
-                (want.clone(), remaining.checked_sub(left)?)
-            } else {
-                let Some(sample) = Stack::parse(&expected) else {
-                    continue;
-                };
-                if !transfer::matches_filter(want, &sample, next.fuzzy) || !policy.allows(&sample) {
-                    continue;
-                }
-                let Some(item) = container
-                    .extract(slot, remaining, true)
-                    .and_then(|raw| Stack::parse(&raw))
-                else {
-                    continue;
-                };
-                if !item.same_item(&sample) {
-                    return None;
-                }
-                let count = item.count;
-                (item, count)
+            let Some((item, moved, change)) =
+                slots.plan(slot, policy, want, remaining, next.insert, next.fuzzy)
+            else {
+                continue;
             };
-            if moved == 0 {
-                continue;
-            }
-            let raw = native_stack(&item, moved)?;
-            // A modded inventory owns its slot layout and can only be journaled
-            // through its pure plans. Never run a live transfer as a fallback.
-            if let Some(before) = provider {
-                let plans = containers::require_item_plans().ok()?;
-                let replacement = if next.insert {
-                    let Some(bytes) = plans.insert(&container, &before, &raw) else {
-                        continue;
-                    };
-                    bytes
-                } else {
-                    let Some(change) =
-                        plans.extract(&container, &before, slot, u8::try_from(moved).ok()?)
-                    else {
-                        continue;
-                    };
-                    let taken = Stack::parse(&change.stack)?;
-                    if !taken.same_item(&item) || taken.count != moved {
-                        return None;
-                    }
-                    change.entity
-                };
-                self.publish(&next, &Entry::Item(item), u64::from(moved), |participant| {
-                    api.multi_entity_cas.compare(
-                        world,
-                        &[
-                            participant,
-                            Participant {
-                                position: endpoint.pos,
-                                expected: &before,
-                                replacement: &replacement,
-                            },
-                        ],
-                    )
-                })?;
-                committed = true;
-                continue;
-            }
             self.publish(&next, &Entry::Item(item), u64::from(moved), |participant| {
-                api.mixed_item.compare(
-                    &container,
-                    slot,
-                    state[0],
-                    &expected,
-                    &raw,
-                    next.insert,
-                    &[participant],
-                )
+                change.commit(api, world, participant)
             })?;
             committed = true;
         }
