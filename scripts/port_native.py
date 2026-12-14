@@ -390,11 +390,14 @@ def main(argv=None):
     ai.add_argument("--spawns", type=Path, help="generate biome spawns using reviewed habitat rules")
     ai.add_argument("--goals", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="survey Java mob goals or generate a reviewed selection (JDK 25+)")
+    ai.add_argument("--mob-sounds", type=Path, nargs="?", const=True, metavar="POLICY",
+                    help="survey or generate reviewed mob sound events (JDK 25+)")
     parser.add_argument("--blocks", action="store_true", help="generate blocks with matching items and drops")
     parser.add_argument("--select", action="append", default=[], help="namespaced ID glob (repeatable)")
     parser.add_argument("--partial", action="store_true", help="generate only supported declarations")
     parser.add_argument("--json", action="store_true", help="include supplier identities and skipped declarations")
-    parser.add_argument("--scenario", type=Path, help="write a Survival scenario to a new text file")
+    parser.add_argument("--scenario", type=Path, help="write a server scenario to a new text file")
+    parser.add_argument("--client-scenario", type=Path, help="generate real client playback checks with --mob-sounds")
     parser.add_argument("--eat", action="store_true", help="also consume the generated foods and check hunger")
     parser.add_argument("--init", action="store_true", help="create a new port with this module wired in")
     parser.add_argument("--description", help="crate description including the release version")
@@ -402,7 +405,9 @@ def main(argv=None):
     mode.add_argument("--write", action="store_true", help="write the generated module and any block resources")
     mode.add_argument("--check", action="store_true", help="compare with the existing generated module")
     args = parser.parse_args(argv)
-    if (args.write or args.scenario or args.check) and not args.port:
+    if args.client_scenario and (not args.mob_sounds or args.scenario or args.check):
+        parser.error("--client-scenario requires --mob-sounds without --scenario or --check")
+    if (args.write or args.scenario or args.client_scenario or args.check) and not args.port:
         parser.error("provide --port to generate or compare a port")
     if args.init and (not args.write or not args.description or args.against):
         parser.error("--init requires --write and --description without --against")
@@ -412,9 +417,14 @@ def main(argv=None):
         parser.error("--check is read-only")
     if args.eat and (not args.scenario or args.blocks):
         parser.error("--eat requires an item scenario")
-    if (args.spawns or args.goals) and (args.blocks or args.select or args.partial or args.scenario or args.init):
-        parser.error("spawn and goal policies select their own species and need an existing port for writes")
+    if (args.spawns or args.goals or args.mob_sounds) and (args.blocks or args.select or args.partial or args.init):
+        parser.error("mob policies select their own species and need an existing port for writes")
+    if (args.goals or args.spawns) and args.scenario:
+        parser.error("spawn and goal policies do not generate scenarios")
     try:
+        if args.mob_sounds:
+            import port_mob_sounds
+            return port_mob_sounds.run(args)
         if args.goals:
             import port_goals
             return port_goals.run(args)

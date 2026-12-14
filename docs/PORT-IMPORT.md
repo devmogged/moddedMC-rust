@@ -30,7 +30,7 @@ Use JDK 25+ and either a local JAR with an existing or prospective port path, or
 
 Follow the highest-impact gap that affects a real player action. The ranking counts distinct port paths and classes or methods, so a mob with many copies of a goal counts once for that constructor. SDK matches need a check of event timing and return values. Use `--json` for exact data paths, skipped declarations, suggested species and unresolved goals. Narrow a hook with [the hook survey](#find-shared-gameplay-hooks).
 
-For existing ports the plan checks `goal-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
+For existing ports the plan checks `goal-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
 
 ## Generate and test a batch of native projects
 
@@ -363,6 +363,28 @@ For a custom goal with a `binding` in the report, implement `mob_ai::StatefulGoa
 The class digest binds the reviewed Rust behavior to the exact Java class. A changed class prevents generation until you check the changes and update its digest. Recheck the parent entity, called helpers and mixins separately. With `--against`, the old class reconstructs the expected existing Rust file. A changed type path or list of selected constructors needs a manual migration.
 
 Call `release_goals::require()?` at startup and `release_goals::register(registry, kind)?` for each selected species after adding it to the registry. The generated module adds goals to the existing selectors. The handwritten port owns any replacement of carrier AI, missing goals, priority ties with custom code and navigation settings. Check both spawning and reloading in live gameplay. For updates, add `--against cache/old.jar` to `--write`. The importer verifies the existing generated file against the previous release before changing it.
+
+## Generate mob sounds and playback checks
+
+```sh
+python scripts/port_native.py cache/release.jar --mob-sounds --json
+python scripts/port_native.py cache/release.jar --port mods/demo --mob-sounds mods/demo/sound-rules.json --write --scenario cache/voices.txt
+python scripts/port_native.py cache/release.jar --port mods/demo --mob-sounds mods/demo/sound-rules.json --client-scenario cache/playback.txt
+```
+
+The planner and JDK 25+ reader follow straight-line overrides through a Forge or NeoForge registry helper and its sound supplier. They check the namespace, path, sound event and presence of local OGG entries. Conditional events, inherited behavior, external files, alternate pitch or timing and custom volume logic need review. A label match suggests a class. Check each ID, carrier and any existing sound registrations before accepting it.
+
+```json
+{
+  "demo:owl": {"class":"example/OwlEntity", "events":["hurt","death"], "carrier":"minecraft:parrot"}
+}
+```
+
+Include `volume` when the getter supplies a literal. Unselected events retain carrier behavior. A selected null getter mutes that event. At startup call `moddedmc_api::effects::require()?.require_mob_sound_profile()?`. Call `release_sounds::register(registry)?` after registering the mobs. A species can have one profile. Use `--check` for drift and `--against cache/old.jar --write` for safe regeneration.
+
+The importer adds selected sound keys to each namespace's `moddedmc/local_sounds.json` and keeps existing entries. It never copies recordings. Set `"catalog_only":true` for a species whose Rust code already sets up its sounds. The planner also reports missing catalog entries.
+
+The optional carrier is required for generated scenarios. Supply the local release through `MODDEDMC_ASSET_JARS` and run the server or client harness with the built package. The bot checks which hurt and death keys reach a nearby player. The real client checks playback. Verify ambient timing, silent cases, volume, special immunities and variants separately.
 
 ## Generate native biome spawns
 

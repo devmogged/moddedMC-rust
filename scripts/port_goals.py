@@ -307,22 +307,23 @@ def extract(jar):
     return release, classes, visitor.names, controllers
 
 
-def suggestions(classes, names, controllers=None):
-    """Propose only unambiguous label matches. A name is never enough to enable a goal."""
+def species_classes(classes, names):
+    """Propose only unambiguous label matches. Names alone do not enable any behavior."""
     owners = {}
     ids = {}
     for key in sorted(names):
         ids.setdefault(key.split(":")[1], []).append(key)
     for owner in classes:
         base = owner.rsplit("/", 1)[-1].removeprefix("Entity").removesuffix("Entity")
-        stem = re.sub(r"(?<!^)(?=[A-Z])", "_", base).lower()
+        stem = re.sub(r"(?<!^)(?<!_)(?=[A-Z])", "_", base).lower()
         if "$" not in owner and len(ids.get(stem, ())) == 1:
             owners.setdefault(ids[stem][0], []).append(owner)
+    return {key: matches[0] for key, matches in sorted(owners.items()) if len(matches) == 1}
+
+
+def suggestions(classes, names, controllers=None):
     draft = {}
-    for key, matches in sorted(owners.items()):
-        if len(matches) != 1:
-            continue
-        owner, = matches
+    for key, owner in species_classes(classes, names).items():
         goals = [row["constructor"][len(AI):] for row in classes[owner] if "sdk" in row]
         if goals:
             rule = {"class": owner, "goals": goals}
@@ -395,17 +396,27 @@ def select(classes, policy, controllers=None, *, baseline=False):
     return result
 
 
-def batch(entries):
+def batch(entries, *, with_sounds=False):
     from port_native import registration_batches
+
+    factory, mode = GoalMethods, "--goals"
+    if with_sounds:
+        from functools import partial
+        import port_mob_sounds
+        factory, mode = partial(port_mob_sounds.VoiceMethods, goals=True), "--behavior"
 
     def scan():
         paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
-        for releases in registration_batches(paths, False, GoalMethods):
-            groups = method_groups([visitor for _, visitor in releases], "--goals")
+        for releases in registration_batches(paths, False, factory):
+            groups = method_groups([visitor for _, visitor in releases], mode)
             for (release, visitor), methods in zip(releases, groups, strict=True):
                 classes, controllers = goal_classes(visitor, methods, release.hashes)
-                yield dict(sha256=release.sha256, classes=classes, controllers=controllers,
+                row = dict(sha256=release.sha256, classes=classes, controllers=controllers,
                            suggestions=suggestions(classes, visitor.names, controllers))
+                if with_sounds:
+                    profiles = port_mob_sounds.analyze(visitor, release, methods)
+                    row["sounds"] = dict(classes=profiles, suggestions=port_mob_sounds.suggestions(profiles, visitor.names))
+                yield row
 
     results = scan()
     rows = []

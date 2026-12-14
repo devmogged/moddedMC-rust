@@ -31,6 +31,10 @@ class ReadRegistrations {
     }
 
     static String describe(Instruction op) {
+        return describe(op, false);
+    }
+
+    static String describe(Instruction op, boolean sounds) {
         var name = op.opcode().name();
         return switch (op) {
             case FieldInstruction f -> name + " " + symbol(f.owner().asInternalName())
@@ -40,6 +44,8 @@ class ReadRegistrations {
             case InvokeDynamicInstruction d -> {
                 // Keep a captured block holder distinct from an ordinary item supplier.
                 boolean supplier = d.name().equalsString("get") && d.type().equalsString("()Ljava/util/function/Supplier;");
+                boolean pathSupplier = sounds && d.name().equalsString("get")
+                        && d.type().equalsString("(Ljava/lang/String;)Ljava/util/function/Supplier;");
                 boolean captured = d.name().equalsString("get")
                         && (d.type().equalsString("(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;")
                             || d.type().equalsString("(" + DEFERRED_BLOCK + ")Ljava/util/function/Supplier;"));
@@ -47,7 +53,7 @@ class ReadRegistrations {
                         && (d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullFunction;")
                             || d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullUnaryOperator;")
                             || d.type().equalsString("()Ljava/util/function/Function;"));
-                if ((!supplier && !factory && !captured)
+                if ((!supplier && !factory && !captured && !pathSupplier)
                         || !d.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                         || !d.bootstrapMethod().methodName().equals("metafactory")
                         || d.bootstrapArgs().size() != 3
@@ -55,7 +61,8 @@ class ReadRegistrations {
                 if (handle.kind() != DirectMethodHandleDesc.Kind.STATIC
                         && !(factory && handle.kind() == DirectMethodHandleDesc.Kind.CONSTRUCTOR)) yield "?";
                 var owner = handle.owner().descriptorString();
-                yield (supplier ? "SUPPLIER " : captured ? "CAPTURE " : "FACTORY ") + symbol(owner.substring(1, owner.length() - 1))
+                String kind = pathSupplier ? "PATH_SUPPLIER " : supplier ? "SUPPLIER " : captured ? "CAPTURE " : "FACTORY ";
+                yield kind + symbol(owner.substring(1, owner.length() - 1))
                         + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
             }
             case ConstantInstruction c -> name.equals("ACONST_NULL") ? name : switch (c.constantValue()) {
@@ -64,6 +71,8 @@ class ReadRegistrations {
                 case Float f when Float.isFinite(f) -> "FLOAT " + f;
                 default -> "?";
             };
+            case java.lang.classfile.instruction.TypeCheckInstruction t when sounds && t.opcode() == java.lang.classfile.Opcode.CHECKCAST ->
+                    "CHECKCAST " + symbol(t.type().asInternalName());
             case NewObjectInstruction n -> "NEW " + symbol(n.className().asInternalName());
             default -> name;
         };
@@ -123,50 +132,88 @@ class ReadRegistrations {
                             .append(descriptor).append("\tCONTROL_FLOW"));
                 continue;
             }
-            var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(descriptor);
-            if (method.code().isEmpty()) {
-                emitGoal(row.append("\tCONTROL_FLOW"));
-                continue;
-            }
-            var code = method.code().orElseThrow();
-            int header = row.length();
-            boolean straight = code.exceptionHandlers().isEmpty();
-            boolean returned = false;
-            for (var element : code) {
-                if (!(element instanceof Instruction op)) continue;
-                if (returned || !straight) {
-                    straight = false;
-                    break;
-                }
-                switch (op.opcode().kind()) {
-                    case BRANCH, LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
-                    case RETURN -> returned = op.opcode() == java.lang.classfile.Opcode.RETURN
-                            || detail && op.opcode() == java.lang.classfile.Opcode.IRETURN
-                            || navigation && op.opcode() == java.lang.classfile.Opcode.ARETURN;
-                    default -> {}
-                }
-                if (!straight) break;
-                row.append('\t').append(switch (op) {
-                    case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
-                    case ConstantInstruction c when c.constantValue() instanceof ClassDesc type -> "CLASS " + symbol(type.descriptorString());
-                    case NewReferenceArrayInstruction array -> "ANEWARRAY " + symbol(array.componentType().asInternalName());
-                    default -> describe(op);
-                });
-                if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized method");
-            }
-            if (!straight || !returned) {
-                row.setLength(header);
-                row.append("\tCONTROL_FLOW");
-            }
-            emitGoal(row);
+            straightMethod(owner, method, detail, navigation, false);
         }
     }
 
-    static void read(byte[] bytes, boolean onlyGoals) throws IOException {
+    static void straightMethod(String owner, java.lang.classfile.MethodModel method,
+                               boolean scalar, boolean reference, boolean sounds) throws IOException {
+        String name = symbol(method.methodName().stringValue());
+        String descriptor = symbol(method.methodType().stringValue());
+        var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(descriptor);
+        if (method.code().isEmpty()) {
+            emitGoal(row.append("\tCONTROL_FLOW"));
+            return;
+        }
+        var code = method.code().orElseThrow();
+        int header = row.length();
+        boolean straight = code.exceptionHandlers().isEmpty();
+        boolean returned = false;
+        for (var element : code) {
+            if (!(element instanceof Instruction op)) continue;
+            if (returned || !straight) {
+                straight = false;
+                break;
+            }
+            switch (op.opcode().kind()) {
+                case BRANCH, LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
+                case RETURN -> returned = op.opcode() == java.lang.classfile.Opcode.RETURN
+                        || scalar && (op.opcode() == java.lang.classfile.Opcode.IRETURN
+                            || sounds && op.opcode() == java.lang.classfile.Opcode.FRETURN)
+                        || reference && op.opcode() == java.lang.classfile.Opcode.ARETURN;
+                default -> {}
+            }
+            if (!straight) break;
+            row.append('\t').append(switch (op) {
+                case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
+                case ConstantInstruction c when c.constantValue() instanceof ClassDesc type -> "CLASS " + symbol(type.descriptorString());
+                case NewReferenceArrayInstruction array -> "ANEWARRAY " + symbol(array.componentType().asInternalName());
+                default -> describe(op, sounds);
+            });
+            if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized method");
+        }
+        if (!straight || !returned) {
+            row.setLength(header);
+            row.append("\tCONTROL_FLOW");
+        }
+        emitGoal(row);
+    }
+
+    static void sounds(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        for (var field : model.fields()) {
+            if (field.flags().has(java.lang.reflect.AccessFlag.STATIC) && field.flags().has(java.lang.reflect.AccessFlag.FINAL)
+                    && (field.fieldType().equalsString("Lnet/minecraftforge/registries/RegistryObject;")
+                        || field.fieldType().equalsString("Lnet/neoforged/neoforge/registries/DeferredHolder;")))
+                emitGoal(new StringBuilder(owner).append("\t<holder>\t").append(symbol(field.fieldName().stringValue())));
+        }
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String descriptor = symbol(method.methodType().stringValue());
+            if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
+                if (name.equals("<clinit>")
+                        || descriptor.equals("(Ljava/lang/String;)Lnet/minecraftforge/registries/RegistryObject;")
+                        || descriptor.equals("(Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;")
+                        || descriptor.equals("(Ljava/lang/String;)Lnet/minecraft/sounds/SoundEvent;"))
+                    straightMethod(owner, method, false, true, true);
+            } else if (switch (name) {
+                case "getAmbientSound", "getHurtSound", "getDeathSound", "getSoundVolume",
+                     "m_7515_", "m_7975_", "m_5592_", "m_6121_" -> true;
+                default -> false;
+            }) {
+                straightMethod(owner, method, true, true, true);
+            }
+        }
+    }
+
+    static void read(byte[] bytes, String mode) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) return;
-        if (onlyGoals) {
+        if (mode.equals("--mob-sounds") || mode.equals("--behavior")) {
+            sounds(model, owner);
+            if (mode.equals("--mob-sounds")) return;
+        }
+        if (mode.equals("--goals") || mode.equals("--behavior")) {
             goals(model, owner);
             return;
         }
@@ -255,7 +302,7 @@ class ReadRegistrations {
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
-            read(bytes, args.length == 1 && args[0].equals("--goals"));
+            read(bytes, args.length == 1 ? args[0] : "");
         }
     }
 }
