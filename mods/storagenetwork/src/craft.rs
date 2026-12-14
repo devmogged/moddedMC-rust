@@ -1,5 +1,5 @@
-//! ContainerNetworkCraftingTable and ContainerNetworkCraftingRemote. The network list sits
-//! above a 3x3 matrix of real items. Each player owns a saved grid until their menu
+//! The crafting table, remote and their expanded forms share a 3x3 matrix
+//! of real items. Each player owns a saved grid until their menu
 //! returns its contents. SlotCraftingNetwork refills empty cells after a paid craft.
 
 use crate::{
@@ -31,6 +31,13 @@ mod transfer;
 
 const SLOTS: usize = 54;
 const LIST: usize = 27;
+// The six-row vanilla fallback pages the expanded list through every free
+// slot, including the standard table's mode toggle. The matrix stays put.
+const EXTRA: [usize; 11] = [31, 32, 33, 34, 35, 40, 42, 43, 44, 51, 52];
+
+fn catalogue_slots(expanded: bool) -> impl Iterator<Item = usize> {
+    (0..LIST).chain(EXTRA.into_iter().filter(move |_| expanded))
+}
 const MATRIX: [usize; 9] = [28, 29, 30, 37, 38, 39, 46, 47, 48];
 const CLEAR_SLOT: usize = 27;
 const RESULT_SLOT: usize = 41;
@@ -76,6 +83,7 @@ struct Grid {
     dimension: String,
     site: Pos,
     remote: Option<remote::Remote>,
+    expanded: bool,
     identity: (u64, u32),
     page: search::Page,
     visible: Vec<Request>,
@@ -310,7 +318,10 @@ fn set_table_full_stack(world: World<'_>, site: Pos, value: bool) -> bool {
 }
 
 fn full_stack(world: World<'_>, grid: &Grid, archive: &Archive) -> bool {
-    if let Some(item) = &grid.remote {
+    if grid.expanded {
+        // Both expanded containers inherit ContainerNetwork.isFullStackCraft.
+        true
+    } else if let Some(item) = &grid.remote {
         // Keep the previous player setting for old saves until this item acquires its own mode.
         item.full_stack
             .or_else(|| archive.remote_full_stack.get(&uuid_key(grid.uuid)).copied())
@@ -392,10 +403,11 @@ fn image(
         .remote
         .as_ref()
         .map_or_else(|| listing(&grid.owner), |item| item.listing);
-    let (visible, pages) = grid.page.load(api, world, &net, sorting, LIST)?;
+    let capacity = catalogue_slots(grid.expanded).count();
+    let (visible, pages) = grid.page.load(api, world, &net, sorting, capacity)?;
     grid.visible = visible;
     let mut slots = vec![None; SLOTS];
-    for (slot, request) in grid.visible.iter().enumerate() {
+    for (slot, request) in catalogue_slots(grid.expanded).zip(&grid.visible) {
         let count = request
             .total
             .min(u64::from(max_stack(api, &request.sample)))
@@ -420,11 +432,13 @@ fn image(
             "Ascending"
         },
     );
-    slots[FULL_STACK_SLOT] = if full_stack {
-        control("minecraft:chest", "Shift-craft a full stack")
-    } else {
-        control("minecraft:crafting_table", "Shift-craft one result")
-    };
+    if !grid.expanded {
+        slots[FULL_STACK_SLOT] = if full_stack {
+            control("minecraft:chest", "Shift-craft a full stack")
+        } else {
+            control("minecraft:crafting_table", "Shift-craft one result")
+        };
+    }
     slots[CLEAR_SLOT] = control("minecraft:barrier", "Clear grid into network");
     for (slot, cell) in MATRIX.iter().zip(cells) {
         slots[*slot] = cell.clone();
@@ -445,8 +459,8 @@ fn image(
 
 /// Every list slot is a control: the view's image changes after it opens, but its
 /// controls do not, so an entry that appears later must still be clickable.
-fn controls() -> Vec<Control> {
-    let mut controls: Vec<Control> = (0..LIST)
+fn controls(expanded: bool) -> Vec<Control> {
+    let mut controls: Vec<Control> = catalogue_slots(expanded)
         .map(|slot| Control {
             slot: slot as u8,
             tag: slot as u64,
@@ -459,7 +473,6 @@ fn controls() -> Vec<Control> {
             (SORT_SLOT, TAG_SORT),
             (DIRECTION_SLOT, TAG_DIRECTION),
             (RESULT_SLOT, TAG_RESULT),
-            (FULL_STACK_SLOT, TAG_FULL_STACK),
             (CLEAR_SLOT, TAG_CLEAR),
         ]
         .map(|(slot, tag)| Control {
@@ -467,15 +480,22 @@ fn controls() -> Vec<Control> {
             tag,
         }),
     );
+    if !expanded {
+        controls.push(Control {
+            slot: FULL_STACK_SLOT as u8,
+            tag: TAG_FULL_STACK,
+        });
+    }
     controls
 }
 
-/// BlockRequest.use and ItemRemote (crafting remote): open the crafting view.
+/// Both standard and expanded tables and remotes open the crafting view.
 pub fn open(
     player: &Player<'_>,
     world: World<'_>,
     site: Pos,
     remote: Option<remote::Remote>,
+    expanded: bool,
 ) -> bool {
     let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
         return false;
@@ -503,6 +523,7 @@ pub fn open(
         dimension: dimension.into(),
         site,
         remote,
+        expanded,
         identity,
         page: search::Page::default(),
         visible: Vec::new(),
@@ -522,7 +543,7 @@ pub fn open(
     let Some(image) = image else {
         return false;
     };
-    let controls = controls();
+    let controls = controls(expanded);
     if let Ok(mut grids) = GRIDS.lock() {
         let now = moddedmc_api::tick_count();
         grids.retain(|_, other| now.saturating_sub(other.created) < SESSION_TTL);
@@ -532,10 +553,11 @@ pub fn open(
         player,
         grid_api.kind,
         id,
-        if from_remote {
-            "Crafting Remote"
-        } else {
-            "Network Crafting Table"
+        match (from_remote, expanded) {
+            (true, true) => "Expanded Remote",
+            (true, false) => "Crafting Remote",
+            (false, true) => "Expanded Request Table",
+            (false, false) => "Network Crafting Table",
         },
         ManagedSlots {
             world,
@@ -555,7 +577,7 @@ pub fn open(
                 player,
                 grid_api.kind,
                 id,
-                (1 << LIST) - 1,
+                catalogue_slots(expanded).fold(0, |mask, slot| mask | (1 << slot)),
                 return_mask(),
                 true,
             );
@@ -914,7 +936,7 @@ fn action(ctx: Action<'_>) {
                 saved.page.index = 0;
             }
         }
-        TAG_FULL_STACK => {
+        TAG_FULL_STACK if !grid.expanded => {
             toggle_full_stack(grid_api, &ctx, &grid);
         }
         TAG_CLEAR => {
@@ -1006,10 +1028,12 @@ pub fn catalogue_click(ctx: GhostClick<'_>) {
         }
         let Some(clicked) = ctx.stack else { return };
         clear(api, grid_api, ctx.world, &grid, Some((index, clicked)));
-    } else if (slot < LIST || ctx.player_slot.is_some())
-        && let Some(net) = grid.network(api, ctx.world)
-    {
-        crate::transfer_catalogue(api, &net, grid_api.kind, &ctx, grid.visible.get(slot));
+    } else if let Some(net) = grid.network(api, ctx.world) {
+        let index = catalogue_slots(grid.expanded).position(|candidate| candidate == slot);
+        if index.is_some() || ctx.player_slot.is_some() {
+            let request = index.and_then(|index| grid.visible.get(index));
+            crate::transfer_catalogue(api, &net, grid_api.kind, &ctx, request);
+        }
     }
     refresh(ctx.world, id);
 }

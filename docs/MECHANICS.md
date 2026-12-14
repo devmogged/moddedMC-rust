@@ -249,7 +249,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Simple Storage Network
 - [x] Content and linked storage
-- [x] [JEI crafting transfers](../tests/client/storagenetwork-jei.txt) from player inventory and network storage into the table and remote
+- [x] [JEI crafting transfers](../tests/client/storagenetwork-jei.txt) from player inventory and network storage into standard and expanded crafting tables and remotes
 - [x] [Search from terminals and remotes](../tests/client/storagenetwork-search.txt) across all pages while keeping the cursor and crafting matrix
 - [x] Automation
 - [x] [Void Upgrade for imports](../tests/scenarios/storagenetwork-void-import.txt) with filter and stock limits, guarded disposal and [restart recovery](../tests/scenarios/storagenetwork-void-import-crash.txt)
