@@ -13,7 +13,7 @@ use moddedmc_api::{
     effects::SOUND_NEUTRAL,
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     equipment::SpawnRandom,
-    mob_ai::{self, NativeGoal, native_goal_kind},
+    mob_ai::{self, NativeGoal},
     mobs::{self, MobsExtension, SpawnCategory},
     player_damage::{self, DamageSource},
 };
@@ -120,14 +120,13 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
         MobsExtension::PetsSeats,
         MobsExtension::AgeAndBreeding,
         MobsExtension::LogicalBreeding,
-        MobsExtension::CarrierBreeding,
         MobsExtension::OffspringInitialization,
     ] {
         mobs.require_extension(ext)?;
     }
     mobs.require_native_pet_state()?;
     mobs::require_health()?.require_attributes()?;
-    mob_ai::require_goals()?;
+    crate::release_goals::require()?;
     for ext in [
         EntitiesExtension::WorldRandom,
         EntitiesExtension::Player,
@@ -171,18 +170,7 @@ pub(super) fn register(
     shared::register(reg, kind)?;
     host.mobs.on_spawn_context(reg, kind, spawned)?;
     host.mobs.on_bred(reg, kind, offspring)?;
-    let goals = mob_ai::require_goals().map_err(|_| invalid)?;
-    let follow = NativeGoal::FollowOwner {
-        speed: 1.,
-        start: 10.,
-        stop: 2.,
-    };
-    let look = NativeGoal::LookAt {
-        target: "minecraft:player",
-        range: 8.,
-    };
-    goals.add(reg, kind, 1, NativeGoal::Swim)?;
-    goals.add(reg, kind, 2, NativeGoal::SitWhenOrderedTo)?;
+    crate::release_goals::register(reg, kind)?;
     behavior::register(reg, host, kind)?;
     if fox {
         FOXHOUNDS
@@ -198,27 +186,8 @@ pub(super) fn register(
         player_damage::require()
             .map_err(|_| invalid)?
             .on_pre_damage_with_source(reg, veto_bite)?;
+        let goals = mob_ai::require_goals().map_err(|_| invalid)?;
         for (priority, goal) in [
-            (3, NativeGoal::LeapAtTarget { motion: 0.4 }),
-            (
-                4,
-                NativeGoal::MeleeAttack {
-                    speed: 1.,
-                    long_memory: true,
-                },
-            ),
-            (9, follow),
-            (13, look),
-            (14, NativeGoal::LookAround),
-            (1, NativeGoal::OwnerHurtByTarget),
-            (
-                2,
-                NativeGoal::Revenge {
-                    alert_others: false,
-                },
-            ),
-            (3, NativeGoal::OwnerHurtTarget),
-            (4, NativeGoal::Revenge { alert_others: true }),
             (
                 5,
                 NativeGoal::UntamedTarget {
@@ -248,11 +217,8 @@ pub(super) fn register(
         IGNORE_SKYLIGHT
             .set(config["ignoreAreasWithSkylight"].as_bool().unwrap_or(false))
             .map_err(|_| RegistrationError::DuplicateId)?;
-        goals.add(reg, kind, 6, follow)?;
         host.ai
             .add_vanilla_tempt(reg, kind, "minecraft:bone", 7, 1., false)?;
-        goals.add(reg, kind, 10, look)?;
-        goals.add(reg, kind, 10, NativeGoal::LookAround)?;
         host.effects.mob_sounds(
             reg,
             kind,
@@ -273,15 +239,7 @@ pub(super) fn register(
             )?;
         }
     }
-    host.mobs
-        .add_carrier_breeding_goal(reg, kind, if fox { 5 } else { 8 }, 1.)?;
-    host.ai.add_navigation_goal(
-        reg,
-        kind,
-        native_goal_kind::WATER_AVOIDING_WANDER,
-        if fox { 11 } else { 9 },
-        1.,
-    )
+    Ok(())
 }
 
 fn spawned(world: World<'_>, mob: Entity<'_>, _: u32, _: SpawnRandom<'_>) {

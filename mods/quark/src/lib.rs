@@ -66,6 +66,7 @@ mod poison_potato;
 mod potted_plants;
 mod rainbow_lamps;
 mod redstone_randomizer;
+mod release_goals;
 mod renewable_spore_blossoms;
 mod rope;
 mod safer_creatures;
