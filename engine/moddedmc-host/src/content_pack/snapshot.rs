@@ -10,6 +10,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use axum::body::Bytes;
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
@@ -21,8 +22,8 @@ use tracing::{
 };
 
 use super::{
-    ASSET_ROOTS, BlockAssets, CatalogFiles, FluidAssets, ItemAssets, OverlayModel, OverlaySelector,
-    PoisonError, archive::Archive, hex,
+    ASSET_ROOTS, BlobIndex, BlockAssets, CatalogFiles, FluidAssets, ItemAssets, OverlayModel,
+    OverlaySelector, PoisonError, archive::Archive, hex, parse_sha256_hex,
 };
 use crate::content_walls::WallSelector;
 
@@ -585,12 +586,12 @@ fn encode(
     put_bytes(&mut out, &serde_json::to_vec(archive)?)?;
     put_bytes(&mut out, &serde_json::to_vec(visibility_tags)?)?;
     match catalog {
-        Some((manifest, blob_paths)) => {
+        Some((manifest, blob_index)) => {
             out.push(1);
             put_bytes(&mut out, manifest)?;
-            put_len(&mut out, blob_paths.len())?;
-            for (hash, path) in blob_paths {
-                put_bytes(&mut out, hash.as_bytes())?;
+            put_len(&mut out, blob_index.len())?;
+            for (digest, path) in blob_index.iter() {
+                put_bytes(&mut out, hex(&digest).as_bytes())?;
                 put_bytes(&mut out, path.as_bytes())?;
             }
         }
@@ -643,15 +644,21 @@ fn decode(mut input: Input<'_>) -> Option<Decoded> {
     let catalog = match input.take(1)?[0] {
         0 => None,
         1 => {
-            let manifest = input.bytes()?.to_vec();
+            let manifest = Bytes::from(input.bytes()?.to_vec());
             let blob_count = input.len(8)?;
-            let mut blob_paths = HashMap::with_capacity(blob_count);
+            let mut paths = String::with_capacity(blob_count.saturating_mul(48).min(input.0.len()));
+            let mut entries = Vec::with_capacity(blob_count);
             for _ in 0..blob_count {
-                let hash: Box<str> = std::str::from_utf8(input.bytes()?).ok()?.into();
-                let path: Box<str> = std::str::from_utf8(input.bytes()?).ok()?.into();
-                blob_paths.insert(hash, path);
+                let hash = std::str::from_utf8(input.bytes()?).ok()?;
+                let path = std::str::from_utf8(input.bytes()?).ok()?;
+                if let Some(digest) = parse_sha256_hex(hash) {
+                    let start = u32::try_from(paths.len()).ok()?;
+                    let len = u32::try_from(path.len()).ok()?;
+                    paths.push_str(path);
+                    entries.push((digest, start, len));
+                }
             }
-            Some((manifest, blob_paths))
+            Some((manifest, Arc::new(BlobIndex::from_parts(entries, paths))))
         }
         _ => return None,
     };
