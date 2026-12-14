@@ -103,7 +103,7 @@ impl Kind {
             self.inventory_id(snap.incarnation),
             &match self {
                 Self::Cradle => "Network Storage Cradle".to_owned(),
-                Self::Receiver => receiver::title(&snap.nbt),
+                Self::Receiver => receiver::title(player, &snap.nbt),
             },
             ManagedSlots {
                 world,

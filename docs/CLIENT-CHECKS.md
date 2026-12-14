@@ -2,6 +2,10 @@
 
 Run these checks with the isolated real Minecraft 26.3 client and the server resource pack.
 
+### Simple Storage Network Receiver (#47)
+
+- **[review]** Bind a Receiver to a master and place it in the Nether. Compare the binding tooltip, dimension and coordinates, upgrade slot and active or dormant indication with 26.1.2-1.13.2 at small GUI scales. The [client check](../tests/client/storagenetwork-receiver.txt) verifies the model, both states, upgrade return and a withdrawal after reconnect.
+
 ### Simple Storage Network Cradle (#47)
 
 - **[review]** Fill the corners and center with different colored shulker boxes and Refined Storage disks. Compare their spacing, rotation and height with 26.1.2-1.13.2 from above and at eye level. Check the readability of the centered slots at small GUI scales. The [client check](../tests/client/storagenetwork-cradle.txt) measures the first display's pose and tracks a marked stack through a restart.

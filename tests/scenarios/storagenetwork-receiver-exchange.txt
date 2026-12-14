@@ -1,0 +1,61 @@
+# Only the Nether barrel is linked. A second live master on that cable must
+# prevent both networks from accessing it, even via the reverse index.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1025 150 1027 storagenetwork:exchange
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1027 150 1027 minecraft:polished_andesite
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd item replace block 1028 150 1027 container.0 with minecraft:polished_andesite 43
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1026 150 1027 run time query gametime
+cmd execute in minecraft:the_nether run fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 1026 150 1027 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027}}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 1028 150 1027 container.0 with minecraft:polished_andesite[minecraft:custom_data={Marker:47}] 6
+cmd setblock 1031 150 1027 storagenetwork:master
+cmd execute in minecraft:the_nether run setblock 1026 150 1028 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 1026 150 1028 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:1031,Y:150,Z:1027}}
+await-cmd 10 following block data: 1031$ && execute in minecraft:the_nether run data get block 1026 150 1028 boundMaster.X
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1025.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd item replace entity tester hotbar.0 with storagenetwork:picker_remote
+await-cmd 10 Found 1 matching item && clear tester storagenetwork:picker_remote 0
+bot hotbar 0
+bot use 1026 150 1027 north
+await 6 Storage remote bound to network root
+wait 1.2
+bot use 1027 150 1027 north
+await 8 Storage network not found
+await-cmd 8 following block data: 6$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[0].count
+cmd setblock 1031 150 1027 minecraft:air
+await-cmd 8 The game time is && execute if block 1031 150 1027 minecraft:air run time query gametime
+bot input sneak
+wait 0.5
+bot use 1027 150 1027 north
+await 8 Found item in Storage Network
+bot input none
+await-cmd 8 following entity data: 47$ && data get entity tester Inventory[{id:"minecraft:polished_andesite",count:1}].components."minecraft:custom_data".Marker
+cmd setblock 1025 149 1027 minecraft:hopper[facing=south,enabled=true]
+await-cmd 15 following block data: 47$ && data get block 1025 149 1027 Items[{id:"minecraft:polished_andesite",count:5}].components."minecraft:custom_data".Marker
+await-cmd 8 following block data: \[\]$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items
+cmd setblock 1025 149 1027 minecraft:stone
+cmd setblock 1025 151 1027 minecraft:hopper[facing=down,enabled=true]
+cmd item replace block 1025 151 1027 container.0 with minecraft:emerald[minecraft:custom_data={Marker:48}] 3
+await-cmd 15 following block data: 48$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[{id:"minecraft:emerald",count:3}].components."minecraft:custom_data".Marker
+await-cmd 8 following block data: \[\]$ && data get block 1025 151 1027 Items
+await-cmd 8 following block data: 43$ && data get block 1028 150 1027 Items[0].count
+reject (?i)panicked|exchange extracted an unexpected|invalid exchange|failed.*recovery|\[bot\] error:
+bot quit
+stop

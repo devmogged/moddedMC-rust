@@ -424,7 +424,7 @@ pub fn comparator_signal(store: &Live<'_>, net: &Network) -> Option<u8> {
 /// Insert through linked chests in a stable order. The returned remainder is what remains
 /// owned by the caller. Never infer acceptance from a successful call alone.
 pub fn insert_links(
-    store: &mut impl Store,
+    store: &Live<'_>,
     net: &Network,
     original: &[u8],
     simulate: bool,
@@ -435,7 +435,7 @@ pub fn insert_links(
 /// Exclude the external inventory currently offering the item. This avoids recursive
 /// hopper-to-network-to-same-hopper transfers while the host owns the source inventory.
 pub fn insert_links_except(
-    store: &mut impl Store,
+    store: &Live<'_>,
     net: &Network,
     original: &[u8],
     simulate: bool,
@@ -443,25 +443,22 @@ pub fn insert_links_except(
 ) -> Option<Vec<u8>> {
     let source = Stack::parse(original)?;
     let mut remainder = original.to_vec();
-    for endpoint in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for link in net.links() {
         if remainder.is_empty() {
             break;
         }
-        if Some(endpoint.target) == exclude {
-            continue;
-        }
-        if net
-            .local
-            .filters
-            .get(&endpoint.cable)
-            .is_some_and(|filter| !filter.allows(&source))
+        if (link.dimension.is_none() && Some(link.endpoint.target) == exclude)
+            || link.filter.is_some_and(|filter| !filter.allows(&source))
         {
             continue;
         }
-        // A disappearing later handler must not erase knowledge of what an earlier handler
-        // already accepted. `None` from the ABI means the handler was gone or the input was
-        // unreadable, so preserve the last confirmed remainder for the caller to shrink.
-        let Some(next) = store.insert(*endpoint, &remainder, simulate) else {
+        // A disappearing later handler cannot undo a deposit at an earlier link.
+        let Some(next) = with_storage(store.world, link.dimension, |world| {
+            store
+                .in_world(world)
+                .insert(link.endpoint, &remainder, simulate)
+        })
+        .flatten() else {
             return Some(remainder);
         };
         if !next.is_empty() {
@@ -770,14 +767,14 @@ fn count_matching(
 
 /// OP upgrade evaluates the entire linked network rather than only one container
 /// slot. Filtering and deduplicated link views match what the request terminal sees.
-pub fn operation_allows(store: &mut impl Store, net: &Network, policy: &Filter) -> bool {
+pub fn operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> bool {
     if !policy.has_upgrade(Upgrade::Operation) || policy.operation.is_none() {
         return true;
     }
     let Some(operation) = policy.operation.as_ref() else {
         return true;
     };
-    let Some(entries) = list(store, net) else {
+    let Some(entries) = linked_list(store, net) else {
         return false;
     };
     let mut count = 0u64;

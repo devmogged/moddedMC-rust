@@ -39,7 +39,7 @@ fn slots(api: Runtime, world: World<'_>, site: Pos) -> Option<(Network, Vec<Requ
         return None;
     }
     let net = graph(api, world, site).ok()?;
-    let entries = inventory::list(&mut live(api, world), &net)?;
+    let entries = inventory::linked_list(&live(api, world), &net)?;
     let mut all = stack::aggregate(
         entries
             .into_iter()
@@ -60,8 +60,7 @@ fn shown(api: Runtime, request: &Request) -> Option<Vec<u8>> {
 /// `TileMain.request` for an exact item: drain linked slots in network order. Each
 /// slot is re-read and only extracted while it still holds the listed stack.
 fn request(api: Runtime, world: World<'_>, net: &Network, item: &Stack, amount: u32) -> u32 {
-    let mut store = live(api, world);
-    let Some(entries) = inventory::list(&mut store, net) else {
+    let Some(entries) = inventory::linked_list(&live(api, world), net) else {
         return 0;
     };
     let mut taken = 0;
@@ -72,36 +71,28 @@ fn request(api: Runtime, world: World<'_>, net: &Network, item: &Stack, amount: 
         if !entry.item.same_item(item) {
             continue;
         }
-        if entry.endpoint.is_cradle() {
-            if let Some(edit) =
-                crate::cradle::plan(world, entry.endpoint.target, item, amount - taken, false)
-                && edit.commit(world)
-            {
-                taken += edit.moved;
+        let remaining = amount - taken;
+        let moved = crate::topology::with_storage(world, entry.dimension, |source| {
+            if entry.endpoint.is_cradle() {
+                let edit =
+                    crate::cradle::plan(source, entry.endpoint.target, item, remaining, false)?;
+                return edit.commit(source).then_some(edit.moved);
             }
-            continue;
-        }
-        let Some(container) = api
-            .containers
-            .at(world, entry.endpoint.target, entry.endpoint.face)
-        else {
-            continue;
-        };
-        if container.stack(entry.slot).as_deref() != Some(entry.item.raw.as_slice()) {
-            continue;
-        }
-        let want = (amount - taken).min(entry.item.count);
-        let Some(got) = container
-            .extract(entry.slot, want, false)
-            .and_then(|bytes| Stack::parse(&bytes))
-        else {
-            continue;
-        };
-        if !got.same_item(item) || got.count > want {
-            moddedmc_api::error("storagenetwork: exchange extracted an unexpected stack");
-            break;
-        }
-        taken += got.count;
+            let container =
+                api.containers
+                    .at(source, entry.endpoint.target, entry.endpoint.face)?;
+            if container.stack(entry.slot).as_deref() != Some(entry.item.raw.as_slice()) {
+                return None;
+            }
+            let want = remaining.min(entry.item.count);
+            let got = Stack::parse(&container.extract(entry.slot, want, false)?)?;
+            if !got.same_item(item) || got.count > want {
+                moddedmc_api::error("storagenetwork: exchange extracted an unexpected stack");
+                return None;
+            }
+            Some(got.count)
+        });
+        taken += moved.flatten().unwrap_or_default();
     }
     if taken > 0 {
         comparator::mark_root(&net.root);
@@ -196,8 +187,7 @@ fn insert(query: OutputQuery<'_>, _slot: Option<u32>, bytes: &[u8], simulate: bo
     let Ok(net) = graph(api, query.world, query.position) else {
         return 0;
     };
-    let Some(left) = inventory::insert_links(&mut live(api, query.world), &net, bytes, simulate)
-    else {
+    let Some(left) = inventory::insert_links(&live(api, query.world), &net, bytes, simulate) else {
         return 0;
     };
     let remaining = if left.is_empty() {

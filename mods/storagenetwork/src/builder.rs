@@ -192,7 +192,7 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
             }
         };
         if applied {
-            comparator::mark(ctx.world, root);
+            comparator::mark_root(&net.root);
             return Some(());
         }
     }

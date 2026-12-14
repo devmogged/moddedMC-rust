@@ -47,24 +47,13 @@ pub fn query(world: World<'_>, pos: Pos, state: u32) -> u8 {
     signal(api, world, pos)
 }
 
-pub fn mark(world: World<'_>, pos: Pos) {
-    if let Some(dimension) = world.dimension_id() {
-        mark_in(dimension, pos);
-    }
-}
-
 pub fn mark_root(root: &crate::receiver::Address) {
-    mark_in(&root.dimension, root.pos);
-}
-
-fn mark_in(dimension: &str, pos: Pos) {
-    if let Ok(mut roots) = ROOTS.lock() {
-        let current = if let Some(existing) = roots.get_mut(dimension) {
-            existing
-        } else {
-            roots.entry(dimension.into()).or_default()
-        };
-        current.entry(pos).or_default().dirty = true;
+    // A receiver can outlive its master. Only load events create tracked roots.
+    if let Ok(mut roots) = ROOTS.lock()
+        && let Some(dimension) = roots.get_mut(&root.dimension)
+        && let Some(tracked) = dimension.get_mut(&root.pos)
+    {
+        tracked.dirty = true;
     }
 }
 

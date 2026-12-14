@@ -131,10 +131,12 @@ pub fn placed(event: &mut BlockItemPlaced<'_>) {
         return;
     };
     fields.insert("boundMaster".into(), master);
-    if let Ok(bytes) = fastnbt::to_bytes(&fields) {
+    if !fastnbt::to_bytes(&fields).is_ok_and(|bytes| {
         event
             .world
-            .compare_entity(event.position, &snapshot, &bytes);
+            .compare_entity(event.position, &snapshot, &bytes)
+    }) {
+        moddedmc_api::error("storagenetwork: could not save the Network Receiver binding");
     }
 }
 
@@ -150,11 +152,17 @@ pub fn at(api: Runtime, world: World<'_>, pos: Pos) -> Option<Address> {
     (blocks::kind(api.content, snapshot.state)?.0.id == ID).then(|| master(&snapshot.nbt))?
 }
 
-pub fn title(nbt: &[u8]) -> String {
+pub fn title(player: &moddedmc_api::Player<'_>, nbt: &[u8]) -> String {
     let status = match master(nbt) {
         None => "Unbound",
-        Some(master) if RUNTIME.get().is_some_and(|api| master.active(*api)) => "Active",
-        _ => "Dormant",
+        Some(master) => {
+            player.action_bar(&master.label());
+            if RUNTIME.get().is_some_and(|api| master.active(*api)) {
+                "Active"
+            } else {
+                "Dormant"
+            }
+        }
     };
     format!("Network Receiver ({status})")
 }
@@ -244,7 +252,7 @@ impl Receivers {
 
 static INDEX: LazyLock<Mutex<Receivers>> = LazyLock::new(|| Mutex::new(Receivers::default()));
 
-pub fn seeds(root: &Address) -> Vec<Address> {
+fn seeds(root: &Address) -> Vec<Address> {
     let mut sites = INDEX
         .lock()
         .ok()
@@ -403,8 +411,12 @@ pub fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, Err
                 walk(api, target, segment, pos, &mut budget)?;
             }
             // Never expose a second network via an adjacent bound cable.
-            if segment.nodes.iter().any(|(pos, node)| {
-                node.role == Role::Root && (*pos != root.pos || name != root.dimension)
+            if segment.nodes.iter().any(|(pos, node)| match node.role {
+                Role::Root => *pos != root.pos || name != root.dimension,
+                Role::Receiver => {
+                    at(api, target, *pos).is_some_and(|bound| bound != root && bound.active(api))
+                }
+                _ => false,
             }) {
                 return Err(Error::MultipleRoots);
             }

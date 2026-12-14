@@ -1294,13 +1294,8 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 ctx.action_bar("Connect drawer to a unique root and storage link");
                 return BlockUseResult::Success;
             };
-            let mut store = Live {
-                api: api.containers,
-                transfers: api.transfers,
-                mixed: api.mixed,
-                world: ctx.world,
-            };
-            let Some(left) = inventory::insert_links(&mut store, &net, &original, false) else {
+            let Some(left) = inventory::insert_links(&live(api, ctx.world), &net, &original, false)
+            else {
                 return BlockUseResult::Fail;
             };
             let remaining = if left.is_empty() {
@@ -1549,13 +1544,8 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                 ctx.action_bar("Storage network has no unique connected root");
                 return BlockUseResult::Success;
             };
-            let mut store = Live {
-                api: api.containers,
-                transfers: api.transfers,
-                mixed: api.mixed,
-                world: ctx.world,
-            };
-            let Some(left) = inventory::insert_links(&mut store, &net, &original, false) else {
+            let Some(left) = inventory::insert_links(&live(api, ctx.world), &net, &original, false)
+            else {
                 return BlockUseResult::Fail;
             };
             let remaining = if left.is_empty() {
@@ -2468,15 +2458,13 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
         return 0;
     };
     let exclude = topology::neighbor(offer.position, offer.face);
-    let mut store = Live {
-        api: api.containers,
-        transfers: api.transfers,
-        mixed: api.mixed,
-        world: offer.world,
-    };
-    let Some(remainder) =
-        inventory::insert_links_except(&mut store, &net, offer.stack, offer.simulate, exclude)
-    else {
+    let Some(remainder) = inventory::insert_links_except(
+        &live(api, offer.world),
+        &net,
+        offer.stack,
+        offer.simulate,
+        exclude,
+    ) else {
         return 0;
     };
     if remainder.is_empty() {
@@ -2756,8 +2744,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         };
         // A source debit can itself cross the operation threshold. Finish the
         // journaled delivery before testing whether to start another transfer.
-        if policy.process.escrow.is_none() && !inventory::operation_allows(&mut store, net, &policy)
-        {
+        if policy.process.escrow.is_none() && !inventory::operation_allows(&store, net, &policy) {
             continue;
         }
         if port.role == Role::Process {
