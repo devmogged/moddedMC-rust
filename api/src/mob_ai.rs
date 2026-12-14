@@ -8,6 +8,9 @@ use crate::{
     entities::Entity, guard, s,
 };
 
+mod stateful;
+pub use stateful::{StatefulGoal, StatefulGoals, require_stateful_goals};
+
 pub use abi::target_reason;
 pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
 

@@ -245,7 +245,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing` |
 | [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release` |
 | [moddedmc:mob_death_rules](#mob-death-rules-moddedmcmob_death_rules-v1) | v1 | `vexes_die_with_owner`, `guaranteed_villager_infection` |
-| [moddedmc:mob_goals](#native-goals-for-registered-mobs-moddedmcmob_goals-v1-and-v2) | v1, v2 | `add_target`, `add_stroll` |
+| [moddedmc:mob_goals](#native-goals-for-registered-mobs-moddedmcmob_goals-v1-and-v2) | v1, v2, v3 | `add` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -1622,6 +1622,32 @@ distance must be finite, nonnegative and less than the start distance.
 Unknown classes and invalid required parameters fail registration. Use a
 carrier with the matching native capabilities, such as a tamable animal for
 sitting. The registration does not give the mob an owner or tame it.
+
+### Per-instance goals for registered mobs (`moddedmc:mob_goals` v3)
+
+Use `mob_ai::require_stateful_goals()?.add::<G>(reg, &goal)` during registration,
+handling lookup and registration errors separately. Implement
+`mob_ai::StatefulGoal` for a `Default + Send + Sync + 'static` type. The SDK
+requires the world and entity tables. Each selector entry gets a fresh
+instance on spawn or load. Stop and restart preserve its fields. Put counters,
+destinations and other temporary values here. Keep persistent facts such as
+taming and inventory in entity data.
+
+The independent table has size at 0 and `add(reg, kind, key: u64, priority: u8,
+controls: u32, factory)` at 8 (16 bytes total on 64-bit hosts). Registration
+borrows the species ID and copies the factory. Already registered logical
+species and the existing `goal_control` flags are required. Stateful and shared
+callbacks run in registration order at the same priority in the same selector.
+The debug key never identifies an allocation.
+
+`GoalFactory` is 24 bytes on 64-bit hosts. Its three C function pointers are
+`create()` at 0, `call(state, phase, world, mob)` at 8 and `destroy(state)` at
+16. The mod allocates and frees its own opaque state. A null creation result
+skips that entry. The selector owns each successful allocation exclusively.
+It can move between tick workers and borrows the state, world and entity
+synchronously for each phase. Only the can-start and continuation results
+are used. Dropping the selector entry returns its allocation once, even if
+it never started. Creation and destruction must work without world access.
 
 ### Global mob target veto
 

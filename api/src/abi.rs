@@ -297,6 +297,35 @@ pub struct MobGoalsV2 {
     pub add_stroll: unsafe extern "C" fn(Reg, Str, u8, f64, i32) -> i32,
 }
 
+/// Per-goal state stays in its defining mod. A non-null instance is exclusively
+/// owned by one selector, may move between threads and must be destroyed once.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct GoalFactory {
+    pub create: unsafe extern "C" fn() -> *mut c_void,
+    pub call: unsafe extern "C" fn(*mut c_void, u32, WorldRef, EntityRef) -> bool,
+    pub destroy: unsafe extern "C" fn(*mut c_void),
+}
+
+/// Register factories for custom selector entries on logical mobs.
+#[repr(C)]
+pub struct MobGoalsV3 {
+    pub size: usize,
+    pub add: unsafe extern "C" fn(Reg, Str, u64, u8, u32, *const GoalFactory) -> i32,
+}
+
+#[test]
+fn mob_goals_v3_layout() {
+    use std::mem::offset_of;
+    assert_eq!(offset_of!(MobGoalsV3, size), 0);
+    assert_eq!(offset_of!(MobGoalsV3, add), 8);
+    assert_eq!(size_of::<MobGoalsV3>(), 16);
+    assert_eq!(offset_of!(GoalFactory, create), 0);
+    assert_eq!(offset_of!(GoalFactory, call), 8);
+    assert_eq!(offset_of!(GoalFactory, destroy), 16);
+    assert_eq!(size_of::<GoalFactory>(), 24);
+}
+
 #[test]
 fn mob_goals_v2_layout() {
     use std::mem::offset_of;

@@ -1,0 +1,27 @@
+# Each grazer needs its own state through can-start, tick, stop and a second start.
+mods target/fixtures/host_vanilla_spawn_fixture.dll
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 35 ^Test passed && execute if loaded 1024 180 1024
+cmd fill 1024 179 1024 1039 179 1039 minecraft:stone
+cmd fill 1024 180 1024 1039 184 1039 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1031.5 180 1027.5
+cmd summon minecraft:pig 1027.5 180 1032.5 {PersistenceRequired:1b,Tags:["paired"],data:{moddedmc:{mob:"host-vanilla-spawn-fixture:grazer"}}}
+cmd summon minecraft:pig 1035.5 180 1032.5 {PersistenceRequired:1b,Tags:["paired"],data:{moddedmc:{mob:"host-vanilla-spawn-fixture:grazer"}}}
+await 12 abi completed goal cycles=2
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1031.5 180 1027.5
+await 12 abi completed goal cycles=2
+cmd kill @e[tag=paired]
+await 12 abi released goal instances=2
+reject (?i)panic|trapped|failed to register|goal owner changed|\[bot\] error
+bot quit
+stop

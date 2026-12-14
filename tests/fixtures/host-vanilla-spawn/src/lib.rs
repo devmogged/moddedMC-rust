@@ -24,6 +24,54 @@ const GOAL: Goal<'static> = Goal {
     controls: goal_control::LOOK,
 };
 
+static CYCLES: AtomicUsize = AtomicUsize::new(0);
+static RELEASES: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Default)]
+struct Watch {
+    owner: Option<i32>,
+    ticks: u8,
+    stopped: bool,
+    done: bool,
+}
+
+impl mob_ai::StatefulGoal for Watch {
+    fn can_start(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
+        if *self.owner.get_or_insert(mob.id()) != mob.id() {
+            moddedmc_api::error("goal owner changed");
+            return false;
+        }
+        !self.done
+    }
+
+    fn start(&mut self, _: World<'_>, _: Entity<'_>) {
+        if self.stopped && self.ticks == 2 {
+            self.done = true;
+            let count = CYCLES.fetch_add(1, Relaxed) + 1;
+            moddedmc_api::info(&format!("abi completed goal cycles={count}"));
+        }
+    }
+
+    fn should_continue(&mut self, _: World<'_>, _: Entity<'_>) -> bool {
+        self.ticks < 2
+    }
+
+    fn tick(&mut self, _: World<'_>, _: Entity<'_>) {
+        self.ticks += 1;
+    }
+
+    fn stop(&mut self, _: World<'_>, _: Entity<'_>) {
+        self.stopped = true;
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        let count = RELEASES.fetch_add(1, Relaxed) + 1;
+        moddedmc_api::info(&format!("abi released goal instances={count}"));
+    }
+}
+
 struct Fixture;
 
 impl Mod for Fixture {
@@ -37,6 +85,7 @@ impl Mod for Fixture {
         mob_ai::require_goal_control()?;
         mob_ai::require_goals()?;
         mob_ai::require_timed_goals()?;
+        mob_ai::require_stateful_goals()?;
         mob_ai::require_target_veto()?.require_active_filter()?;
         for ext in [
             MobsExtension::SpawnContext,
@@ -143,6 +192,17 @@ impl Mod for Fixture {
             },
         )?;
         timed.add_stroll(reg, GRAZER, 2, 1.0, 1)?;
+        mob_ai::require_stateful_goals()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .add::<Watch>(
+                reg,
+                &Goal {
+                    kind: GRAZER,
+                    key: 2,
+                    priority: 2,
+                    controls: goal_control::LOOK | goal_control::REDUCED_TICK,
+                },
+            )?;
         mobs.add_spawn(
             reg,
             &Spawn {

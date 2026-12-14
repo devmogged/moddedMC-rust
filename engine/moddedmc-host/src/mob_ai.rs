@@ -2,7 +2,9 @@
 //! world (spawned or loaded), and the navigation, look and target calls they use.
 
 mod registered;
+mod stateful;
 pub use registered::{TABLE as REGISTERED_GOALS, TIMED_GOALS};
+pub use stateful::STATEFUL_GOALS;
 
 use std::{
     cell::Cell,
@@ -1119,11 +1121,31 @@ unsafe extern "C" fn damage_source(causing: *mut i32, direct: *mut i32) -> bool 
 }
 
 #[derive(Clone, Copy)]
-pub struct StagedGoal {
+enum Handler<T> {
+    Shared(abi::GoalCallback),
+    Stateful(T),
+}
+
+#[derive(Clone, Copy)]
+struct StagedGoal {
     key: u64,
     priority: u8,
     controls: u32,
-    callback: abi::GoalCallback,
+    handler: Handler<abi::GoalFactory>,
+}
+
+impl StagedGoal {
+    fn instantiate(self) -> Option<Box<ModGoal>> {
+        let handler = match self.handler {
+            Handler::Shared(callback) => Handler::Shared(callback),
+            Handler::Stateful(factory) => Handler::Stateful(stateful::Instance::new(factory)?),
+        };
+        Some(Box::new(ModGoal {
+            key: self.key,
+            controls: self.controls,
+            handler,
+        }))
+    }
 }
 
 /// The AI a mod stages for one mob type.
@@ -1376,7 +1398,7 @@ unsafe extern "C" fn add_vanilla_goal(reg: Reg, def: *const abi::GoalDefinition)
         key: def.key,
         priority: u8::try_from(def.priority).unwrap_or(u8::MAX),
         controls: def.controls,
-        callback: def.callback,
+        handler: Handler::Shared(def.callback),
     });
     code::OK
 }
@@ -1400,14 +1422,17 @@ unsafe extern "C" fn add_spawn_goal(raw: EntityRef, def: *const abi::GoalDefinit
         key: def.key,
         priority: u8::try_from(def.priority).unwrap_or(u8::MAX),
         controls: def.controls,
-        callback: def.callback,
+        handler: Handler::Shared(def.callback),
     };
     let selector = if goal.controls & goal_control::TARGET == 0 {
         &me.goals_selector
     } else {
         &me.target_selector
     };
-    selector.add_managed_goal_before_native(goal.priority, Box::new(ModGoal(goal)));
+    let Some(instance) = goal.instantiate() else {
+        return false;
+    };
+    selector.add_managed_goal_before_native(goal.priority, instance);
     true
 }
 
@@ -1526,7 +1551,7 @@ unsafe extern "C" fn add_goal(reg: Reg, def: *const abi::GoalDefinition) -> i32 
         key: def.key,
         priority: u8::try_from(def.priority).unwrap_or(u8::MAX),
         controls: def.controls,
-        callback: def.callback,
+        handler: Handler::Shared(def.callback),
     });
     code::OK
 }
@@ -2683,7 +2708,9 @@ pub fn attach(entity: &Arc<dyn EntityBase>) {
             } else {
                 &me.target_selector
             };
-            selector.add_managed_goal_before_native(goal.priority, Box::new(ModGoal(goal)));
+            if let Some(instance) = goal.instantiate() {
+                selector.add_managed_goal_before_native(goal.priority, instance);
+            }
         }
         return;
     };
@@ -2736,31 +2763,37 @@ fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
         } else {
             &me.target_selector
         };
-        selector.add_managed_goal(goal.priority, Box::new(ModGoal(goal)));
+        if let Some(instance) = goal.instantiate() {
+            selector.add_managed_goal(goal.priority, instance);
+        }
     }
 }
 
-struct ModGoal(StagedGoal);
+struct ModGoal {
+    key: u64,
+    controls: u32,
+    handler: Handler<stateful::Instance>,
+}
 
 impl ModGoal {
-    fn ask(&self, phase: u32, mob: &dyn Mob) -> bool {
+    fn ask(&mut self, phase: u32, mob: &dyn Mob) -> bool {
         let world = mob.get_entity().world.load_full();
         let base: &dyn EntityBase = mob;
-        // SAFETY: the world and the mob outlive this synchronous callback.
-        unsafe {
-            (self.0.callback)(
-                phase,
-                self.0.key,
-                ptr::from_ref(world.as_ref()).cast(),
-                ptr::from_ref(&base).cast(),
-            )
+        let world_ref = ptr::from_ref(world.as_ref()).cast();
+        let entity_ref = ptr::from_ref(&base).cast();
+        match &mut self.handler {
+            // SAFETY: the world and the mob outlive this synchronous callback.
+            Handler::Shared(callback) => unsafe {
+                callback(phase, self.key, world_ref, entity_ref)
+            },
+            Handler::Stateful(instance) => instance.ask(phase, world_ref, entity_ref),
         }
     }
 }
 
 impl Goal for ModGoal {
     fn debug_key(&self) -> Option<u64> {
-        Some(self.0.key)
+        Some(self.key)
     }
 
     fn can_start(&mut self, mob: &dyn Mob) -> bool {
@@ -2784,7 +2817,7 @@ impl Goal for ModGoal {
     }
 
     fn should_run_every_tick(&self) -> bool {
-        self.0.controls & goal_control::REDUCED_TICK == 0
+        self.controls & goal_control::REDUCED_TICK == 0
     }
 
     fn controls(&self) -> Controls {
@@ -2795,7 +2828,7 @@ impl Goal for ModGoal {
             (goal_control::TARGET, Controls::TARGET),
         ]
         .into_iter()
-        .filter(|(bit, _)| self.0.controls & bit != 0)
+        .filter(|(bit, _)| self.controls & bit != 0)
         .fold(Controls::empty(), |all, (_, control)| all | control)
     }
 }
