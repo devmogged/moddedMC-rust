@@ -11,6 +11,7 @@ class ProtocolTest {
         int advertised = hello.getInt();
         assertNotEquals(0, advertised & Protocol.EXTENDED_ENTITY_LEASES);
         assertNotEquals(0, advertised & Protocol.LOGICAL_BLOCK_MODELS);
+        assertEquals(0, advertised & 0x0400, "The companion has no compact chunk decoder");
 
         var supported = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
                 .putShort(Protocol.VERSION)

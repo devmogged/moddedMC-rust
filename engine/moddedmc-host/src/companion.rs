@@ -14,7 +14,8 @@ const LOGICAL_SHAPES: u32 = 32;
 const CUSTOM_EFFECTS: u32 = 64;
 const DISPLAY_VISIBILITY_TAGS: u32 = 256;
 const EXTENDED_ENTITY_LEASES: u32 = 512;
-const LOGICAL_BLOCK_MODELS: u32 = 1024;
+// The engine interprets 0x0400, 0x0800 and 0x1000 as transport extensions.
+const LOGICAL_BLOCK_MODELS: u32 = 0x2000;
 const LEGACY_ENTITY_REFRESH_TICKS: u64 = 45;
 const EXTENDED_ENTITY_REFRESH_TICKS: u64 = 450;
 
@@ -181,6 +182,8 @@ mod tests {
 
     #[test]
     fn logical_block_models_requires_capability_only_when_used() -> Result<(), &'static str> {
+        // The engine reads this bit directly from the configuration answer.
+        const COMPACT_CHUNKS: u32 = 0x0400;
         let without_overflow = Catalog {
             manifest: Some([1u8; 32]),
             zip_sha1: [2u8; 20],
@@ -201,9 +204,10 @@ mod tests {
             ..without_overflow
         };
         assert!(answer(&hello(ASSETS | PLAYER_ACTIONS), Some(&with_overflow)).is_none());
+        assert!(answer(&hello(ASSETS | COMPACT_CHUNKS), Some(&with_overflow)).is_none());
 
         let updated_ok = answer(
-            &hello(ASSETS | PLAYER_ACTIONS | LOGICAL_BLOCK_MODELS),
+            &hello(ASSETS | PLAYER_ACTIONS | LOGICAL_BLOCK_MODELS | COMPACT_CHUNKS),
             Some(&with_overflow),
         )
         .ok_or("updated companion hello rejected")?;
@@ -213,6 +217,7 @@ mod tests {
                 .map_err(|_| "missing flag bytes")?,
         );
         assert_ne!(updated_flags & LOGICAL_BLOCK_MODELS, 0);
+        assert_eq!(updated_flags & COMPACT_CHUNKS, 0);
         Ok(())
     }
 }
