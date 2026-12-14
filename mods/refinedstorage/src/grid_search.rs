@@ -2,9 +2,10 @@
 mod query;
 
 use super::{
-    Control, NEXT, OPERATIONS, PREVIOUS, Player, REQUEST, RUNTIME, Request, Runtime, SESSION_TTL,
-    SESSIONS, Stack, World, blocks, current_block, decorated, graph, indicator, matrix,
-    matrix_menu, monitor, same_view, security_manager,
+    Control, NEXT, Network, OPERATIONS, PREVIOUS, Player, REQUEST, RUNTIME, Request, Runtime,
+    SESSIONS, Stack, World, blocks, craftable, current_block, decorated, disk, graph,
+    grid_preferences::Preferences, indicator, matrix, matrix_menu, monitor, same_view,
+    security_manager, stack, storage_policy, visible_stacks,
 };
 use moddedmc_api::native_screen;
 use query::{Field, Query};
@@ -12,8 +13,8 @@ use std::{collections::HashMap, sync::Arc};
 
 #[derive(Clone)]
 pub(super) struct Grid {
-    stock: Arc<[Request]>,
-    visible: Vec<usize>,
+    preferences: Preferences,
+    visible: Arc<[Request]>,
     start: usize,
     capacity: usize,
     pub query: String,
@@ -21,7 +22,7 @@ pub(super) struct Grid {
 
 impl Grid {
     pub fn new(
-        stock: Vec<Request>,
+        preferences: Preferences,
         start: usize,
         capacity: usize,
         controls: &mut Vec<Control>,
@@ -40,8 +41,8 @@ impl Grid {
             tag: NEXT,
         });
         Self {
-            stock: stock.into(),
-            visible: Vec::new(),
+            preferences,
+            visible: Arc::from([]),
             start,
             capacity,
             query: String::new(),
@@ -49,38 +50,24 @@ impl Grid {
     }
 
     pub fn get(&self, index: usize) -> Option<&Request> {
-        self.stock.get(*self.visible.get(index)?)
+        self.visible.get(index)
     }
 
     pub fn draw(
         &mut self,
-        api: Runtime,
+        requests: Vec<Request>,
         input: &str,
         page: &mut usize,
         slots: &mut [Option<Vec<u8>>],
     ) -> (usize, usize) {
         self.query = input.into();
-        let query = Query::parse(input);
-        let mut tags = HashMap::new();
-        let matches = self
-            .stock
-            .iter()
-            .enumerate()
-            .filter_map(|(index, request)| {
-                let found = input.is_empty()
-                    || query.as_ref().is_some_and(|q| {
-                        matches_item(api, q, &request.sample, request.total, &mut tags)
-                    });
-                found.then_some(index)
-            })
-            .collect::<Vec<_>>();
-        let pages = matches.len().max(1).div_ceil(self.capacity);
+        let count = requests.len();
+        let pages = count.max(1).div_ceil(self.capacity);
         *page = (*page).min(pages - 1);
-        self.visible = matches
-            .iter()
+        self.visible = requests
+            .into_iter()
             .skip(*page * self.capacity)
             .take(self.capacity)
-            .copied()
             .collect();
         for (index, out) in slots[self.start..self.start + self.capacity]
             .iter_mut()
@@ -100,8 +87,82 @@ impl Grid {
         slots[53] = (*page + 1 < pages)
             .then(|| indicator("minecraft:arrow"))
             .flatten();
-        (matches.len(), pages)
+        (count, pages)
     }
+}
+
+/// Read fresh stock for every edit and retain only the displayed page in a session.
+pub(super) fn resources(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    preferences: Preferences,
+    input: &str,
+) -> Option<Vec<Request>> {
+    let stacks = visible_stacks(api, world, net)?;
+    let mut requests = stack::aggregate_counts(stacks);
+    // The Grid also lists what the network's patterns make, stored or not.
+    let craftable = craftable(api, world, net);
+    for output in &craftable {
+        if !requests
+            .iter()
+            .any(|record| record.sample.same_item(output))
+        {
+            requests.push(Request {
+                sample: output.clone(),
+                total: 0,
+                last_modified: 0,
+                registry_id: None,
+            });
+        }
+    }
+    let view = preferences.view;
+    requests.retain(|record| {
+        view.accepts(
+            craftable
+                .iter()
+                .any(|output| output.same_item(&record.sample)),
+        )
+    });
+    if !input.is_empty() {
+        let Some(query) = Query::parse(input) else {
+            return Some(Vec::new());
+        };
+        let mut tags = HashMap::new();
+        requests
+            .retain(|record| matches_item(api, &query, &record.sample, record.total, &mut tags));
+    }
+    let (sort, direction) = (preferences.sort, preferences.direction);
+    if sort == stack::Sort::Id {
+        for request in &mut requests {
+            request.registry_id = api.stacks.registry_id(&request.sample.id);
+        }
+    }
+    if sort == stack::Sort::LastModified {
+        let targets = storage_policy::targets(api, world, net, true)?;
+        let mut tracked: HashMap<String, Vec<disk::Tracked>> = HashMap::new();
+        for target in targets {
+            let history = target.tracked(world)?;
+            for entry in history {
+                tracked
+                    .entry(entry.sample.id.clone())
+                    .or_default()
+                    .push(entry);
+            }
+        }
+        for request in &mut requests {
+            request.last_modified = tracked
+                .get(&request.sample.id)
+                .into_iter()
+                .flatten()
+                .filter(|entry| entry.sample.same_item(&request.sample))
+                .map(|entry| entry.time)
+                .max()
+                .unwrap_or(0);
+        }
+    }
+    stack::sort_requests(&mut requests, sort, direction, api.text);
+    Some(requests)
 }
 
 fn matches_item(
@@ -178,27 +239,31 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, text: &str) {
     let Some(mut session) = SESSIONS.lock().ok().and_then(|all| all.get(&id).cloned()) else {
         return;
     };
+    if !session.can_interact(api, world, player) {
+        return;
+    }
     let Some(grid) = session.grid.as_mut() else {
         return;
     };
     let Some(snapshot) = world.entity_snapshot(session.site) else {
         return;
     };
-    if session.owner != player.name()
-        || security_manager::player_uuid(player) != session.owner_uuid
-        || world.dimension_id() != Some(session.dimension.as_str())
-        || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
-        || snapshot.incarnation != session.incarnation
+    if snapshot.incarnation != session.incarnation
         || !blocks::same_view_state(api.content, session.state, snapshot.state)
         || !same_view(session.block, &session.snapshot, &snapshot.nbt)
         || !current_block(api, world, session.site, session.block)
-        || graph(api, world, session.site).is_err()
         || !security_manager::can_open(api, world, session.site, session.block, player)
     {
         return;
     }
+    let Ok(net) = graph(api, world, session.site) else {
+        return;
+    };
+    let Some(requests) = resources(api, world, &net, grid.preferences, text) else {
+        return;
+    };
     session.page = 0;
-    grid.draw(api, text, &mut session.page, &mut session.shown);
+    grid.draw(requests, text, &mut session.page, &mut session.shown);
     let access = if session.matrix.is_some() {
         matrix_menu::access()
     } else {

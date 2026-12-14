@@ -76,7 +76,7 @@ use moddedmc_api::{
 use network::{Network, Role};
 use stack::{Request, Stack};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{
         LazyLock, Mutex, OnceLock,
         atomic::{AtomicU64, Ordering},
@@ -265,6 +265,21 @@ struct Session {
     manager_search: String,
     manager_player: Option<i32>,
     shown: Vec<Option<Vec<u8>>>,
+}
+
+impl Session {
+    fn can_interact(&self, api: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
+        self.owner == player.name()
+            && self.owner_uuid == security_manager::player_uuid(player)
+            && world.dimension_id() == Some(self.dimension.as_str())
+            && moddedmc_api::tick_count().saturating_sub(self.created) <= SESSION_TTL
+            && if self.opened.wireless() {
+                wireless_access(api, world, player, self.site)
+                    && self.opened.valid(player, &self.dimension, self.site)
+            } else {
+                within_reach(player, &self.dimension, self.site)
+            }
+    }
 }
 
 /// How a menu was opened: at its block, or from a bound wireless item.
@@ -1221,9 +1236,8 @@ fn stored(
             }
         }
     }
-    let mut seen = HashSet::new();
     for (external, policy) in transfer::external_connections(world, net) {
-        if !policy.can_extract || !seen.insert(external.pos) {
+        if !policy.can_extract {
             continue;
         }
         let Some(container) = api.containers.at(world, external.pos, external.face) else {
@@ -2174,25 +2188,6 @@ fn show_view(
             let Ok(net) = graph(api, world, site) else {
                 return false;
             };
-            let Some(stacks) = visible_stacks(api, world, &net) else {
-                return false;
-            };
-            let mut requests = stack::aggregate_counts(stacks);
-            // The Grid also lists what the network's patterns make, stored or not.
-            let craftable = craftable(api, world, &net);
-            for output in &craftable {
-                if !requests
-                    .iter()
-                    .any(|record| record.sample.same_item(output))
-                {
-                    requests.push(Request {
-                        sample: output.clone(),
-                        total: 0,
-                        last_modified: 0,
-                        registry_id: None,
-                    });
-                }
-            }
             let preferences = grid_preferences::get(world, player);
             if matches!(role, Role::Grid | Role::CraftingGrid)
                 || (role == Role::Controller && opened.wireless())
@@ -2207,48 +2202,12 @@ fn show_view(
                     tag: fluid_storage::OPEN,
                 });
             }
+            let Some(requests) = grid_search::resources(api, world, &net, preferences, query)
+            else {
+                return false;
+            };
             let view = preferences.view;
-            requests.retain(|record| {
-                view.accepts(
-                    craftable
-                        .iter()
-                        .any(|output| output.same_item(&record.sample)),
-                )
-            });
             let (sort, direction) = (preferences.sort, preferences.direction);
-            if sort == stack::Sort::Id {
-                for request in &mut requests {
-                    request.registry_id = api.stacks.registry_id(&request.sample.id);
-                }
-            }
-            if sort == stack::Sort::LastModified {
-                let Some(targets) = storage_policy::targets(api, world, &net, true) else {
-                    return false;
-                };
-                let mut tracked: HashMap<String, Vec<disk::Tracked>> = HashMap::new();
-                for target in targets {
-                    let Some(history) = target.tracked(world) else {
-                        return false;
-                    };
-                    for entry in history {
-                        tracked
-                            .entry(entry.sample.id.clone())
-                            .or_default()
-                            .push(entry);
-                    }
-                }
-                for request in &mut requests {
-                    request.last_modified = tracked
-                        .get(&request.sample.id)
-                        .into_iter()
-                        .flatten()
-                        .filter(|entry| entry.sample.same_item(&request.sample))
-                        .map(|entry| entry.time)
-                        .max()
-                        .unwrap_or(0);
-                }
-            }
-            stack::sort_requests(&mut requests, sort, direction, api.text);
             slots[50] = Stack::of(view.icon())
                 .and_then(|icon| decorated(&icon, Some(view.name()), &[], false));
             controls.push(Control {
@@ -2303,12 +2262,12 @@ fn show_view(
                 (requests.len(), 1)
             } else {
                 let mut panel = grid_search::Grid::new(
-                    requests,
+                    preferences,
                     if editor_mode { 18 } else { 0 },
                     per_page,
                     &mut controls,
                 );
-                let counts = panel.draw(api, query, &mut page, &mut slots);
+                let counts = panel.draw(requests, query, &mut page, &mut slots);
                 grid = Some(panel);
                 counts
             };
@@ -3818,17 +3777,7 @@ fn action(ctx: Action<'_>) {
     else {
         return;
     };
-    if session.owner != ctx.player.name()
-        || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
-        || !(if session.opened.wireless() {
-            wireless_access(api, ctx.world, &ctx.player, session.site)
-                && session
-                    .opened
-                    .valid(&ctx.player, &session.dimension, session.site)
-        } else {
-            within_reach(&ctx.player, &session.dimension, session.site)
-        })
-    {
+    if !session.can_interact(api, ctx.world, &ctx.player) {
         return;
     }
     let Ok(_guard) = OPERATIONS.lock() else {

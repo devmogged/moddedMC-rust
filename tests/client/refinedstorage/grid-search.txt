@@ -56,6 +56,18 @@ client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/1/count","equals":0}
 client screen_click {"dx":-50,"dy":-102,"button":1}
+# Change a physical slot while the Grid stays open. A fresh edit sees the new stock.
+cmd item replace block 3 150 0 container.4 with minecraft:emerald 17
+client wait_ticks {"ticks":5}
+client type_text {"text":"=17"}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":17}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd item replace block 3 150 0 container.4 with minecraft:air
+client wait_ticks {"ticks":5}
+client screen_click {"dx":-50,"dy":-102,"button":1}
 client type_text {"text":"#logs && !(birch || <6)"}
 client wait_ticks {"ticks":10}
 client read_screen
@@ -110,8 +122,8 @@ client wait_ticks {"ticks":8}
 freeze
 cmd clear TestClient minecraft:diamond 0
 expect Found 4 matching item
-cmd data get block 3 150 0 Items
-expect Slot: 3b
+cmd data get block 3 150 0 Items[{Slot:3b}].count
+expect following block data: 3$
 client assert_no_render_errors
 client disconnect
 stop
