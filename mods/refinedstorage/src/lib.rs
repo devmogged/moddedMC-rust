@@ -173,6 +173,8 @@ struct Runtime {
     block_overflow_give: DurableBlockOverflowGive,
     crafting: Crafting,
     recipe_transfers: moddedmc_api::managed_recipe_transfer::Transfers,
+    result_actions: inventory_menu::ResultActions,
+    result_transfer: containers::MenuResultTransfer,
     menus: Actions,
     cursor: Cursor,
     stacks: ItemStacks,
@@ -185,7 +187,6 @@ struct Runtime {
     /// Missing on a host without tag memberships; ingredients then take only their input.
     tags: Option<Tags>,
     kind: MenuKind,
-    interaction: Interaction,
     managed: Managed,
     entities: Entities,
     mobs: Mobs,
@@ -221,6 +222,8 @@ struct Early {
     block_overflow_give: DurableBlockOverflowGive,
     crafting: Crafting,
     recipe_transfers: moddedmc_api::managed_recipe_transfer::Transfers,
+    result_actions: inventory_menu::ResultActions,
+    result_transfer: containers::MenuResultTransfer,
     interaction: Interaction,
     menus: Actions,
     cursor: Cursor,
@@ -468,6 +471,8 @@ impl Mod for RefinedStorage {
             block_overflow_give: player_transactions::require_durable_block_overflow_give()?,
             crafting,
             recipe_transfers: moddedmc_api::managed_recipe_transfer::require()?,
+            result_actions: inventory_menu::require_result_actions()?,
+            result_transfer: containers::require_menu_result_transfer()?,
             interaction,
             menus: inventory_menu::require_actions()?,
             cursor: inventory_menu::require_cursor()?,
@@ -808,6 +813,8 @@ impl Mod for RefinedStorage {
                 block_overflow_give: early.block_overflow_give,
                 crafting: early.crafting,
                 recipe_transfers: early.recipe_transfers,
+                result_actions: early.result_actions,
+                result_transfer: early.result_transfer,
                 menus: early.menus,
                 cursor: early.cursor,
                 stacks: early.stacks,
@@ -819,7 +826,6 @@ impl Mod for RefinedStorage {
                 mixed_fluid: early.mixed_fluid,
                 tags: tags::require().ok(),
                 kind,
-                interaction: early.interaction,
                 managed: early.managed,
                 entities: early.entities,
                 mobs: early.mobs,
@@ -2608,7 +2614,12 @@ fn show_view(
             || Some(slots),
         )
     };
-    if !opened {
+    if !opened
+        || (is_matrix
+            && !api
+                .result_actions
+                .allow(player, api.matrix_kind, id, matrix_menu::RESULT_ACTIONS))
+    {
         if let Ok(mut sessions) = SESSIONS.lock() {
             sessions.remove(&id);
             HAS_MONITOR_SESSIONS.store(
@@ -4289,18 +4300,16 @@ fn action(ctx: Action<'_>) {
                             )
                         })
                     }
-                    tag => {
-                        matrix_menu::craft(
-                            api,
-                            ctx.world,
-                            session.site,
-                            &ctx.player,
-                            tag == CRAFT_STACK,
-                        ) > 0
-                    }
+                    _ => grid_transfer::craft(api, &ctx, &session, snapshot),
                 };
                 if changed {
-                    matrix_menu::refresh(api, ctx.world, &session.dimension, session.site);
+                    matrix_menu::refresh(
+                        api,
+                        ctx.world,
+                        &session.dimension,
+                        session.site,
+                        matches!(ctx.tag, CRAFT_RECIPE | CRAFT_STACK | CLEAR_PATTERN),
+                    );
                 }
                 return;
             }

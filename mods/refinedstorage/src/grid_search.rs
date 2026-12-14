@@ -54,6 +54,20 @@ impl Grid {
         self.visible.get(index)
     }
 
+    pub(super) fn restock(
+        &mut self,
+        api: Runtime,
+        world: World<'_>,
+        net: &Network,
+        page: &mut usize,
+        slots: &mut [Option<Vec<u8>>],
+    ) {
+        if let Some(requests) = resources(api, world, net, self.preferences, &self.query) {
+            let query = std::mem::take(&mut self.query);
+            self.draw(requests, &query, page, slots);
+        }
+    }
+
     pub fn draw(
         &mut self,
         requests: Vec<Request>,

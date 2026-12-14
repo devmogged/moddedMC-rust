@@ -5,9 +5,9 @@
 //! Grid is refreshed on the next tick.
 
 use super::{
-    CRAFT_RECIPE, CRAFT_STACK, CYCLE_RECIPE, Digital, MENU_SLOTS, OPERATIONS, RUNTIME, Role,
-    Runtime, SESSION_TTL, SESSIONS, Stack, current_block, decorated, graph, indicator,
-    matching_recipes, matrix, network_insert, wireless_access, within_reach,
+    CRAFT_RECIPE, CRAFT_STACK, CYCLE_RECIPE, MENU_SLOTS, OPERATIONS, RUNTIME, Role, Runtime,
+    SESSION_TTL, SESSIONS, Stack, current_block, decorated, graph, indicator, matching_recipes,
+    matrix, wireless_access, within_reach,
 };
 use moddedmc_api::{
     Player, Pos,
@@ -23,6 +23,7 @@ pub const FIRST: usize = 36;
 const RESULT_SLOT: usize = 49;
 const CYCLE_SLOT: usize = 47;
 const STACK_SLOT: usize = 48;
+pub const RESULT_ACTIONS: u64 = (1 << RESULT_SLOT) | (1 << STACK_SLOT);
 
 /// Grids whose views need the saved matrix and result, by dimension.
 static REFRESH: Mutex<Vec<(String, Pos)>> = Mutex::new(Vec::new());
@@ -310,17 +311,17 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str) {
         if current_block(api, world, site, Role::Interface) {
             crate::interface::menu::refresh(api, world, dimension, site);
         } else {
-            refresh(api, world, dimension, site);
+            refresh(api, world, dimension, site, false);
         }
     }
 }
 
 /// Shows the saved matrix and its result in every open view of the Grid.
-pub fn refresh(api: Runtime, world: World<'_>, dimension: &str, site: Pos) {
+pub fn refresh(api: Runtime, world: World<'_>, dimension: &str, site: Pos, restock: bool) {
     let Some((saved, pattern)) = matrix::load(world, site) else {
         return;
     };
-    let views: Vec<(u64, Vec<Option<Vec<u8>>>)> = {
+    let views: Vec<_> = {
         let Ok(sessions) = SESSIONS.lock() else {
             return;
         };
@@ -329,11 +330,22 @@ pub fn refresh(api: Runtime, world: World<'_>, dimension: &str, site: Pos) {
             .filter(|(_, session)| {
                 session.matrix.is_some() && session.site == site && session.dimension == dimension
             })
-            .map(|(id, session)| (*id, session.shown.clone()))
+            .map(|(id, session)| {
+                (
+                    *id,
+                    session.shown.clone(),
+                    session.grid.clone(),
+                    session.page,
+                )
+            })
             .collect()
     };
     let access = access();
-    for (id, mut shown) in views {
+    let net = restock.then(|| graph(api, world, site).ok()).flatten();
+    for (id, mut shown, mut grid, mut page) in views {
+        if let (Some(net), Some(panel)) = (&net, &mut grid) {
+            panel.restock(api, world, net, &mut page, &mut shown);
+        }
         for (index, item) in saved.items.iter().enumerate() {
             shown[FIRST + index] = item.as_ref().map(|item| item.raw.clone());
         }
@@ -349,112 +361,10 @@ pub fn refresh(api: Runtime, world: World<'_>, dimension: &str, site: Pos) {
         {
             session.matrix = Some(saved.clone());
             session.shown = shown;
+            session.page = page;
+            session.grid = grid;
         }
     }
-}
-
-fn give(api: Runtime, player: &Player<'_>, stack: &[u8]) {
-    let given = player
-        .with_entity_context(|_, entity| api.interaction.give(entity, stack))
-        .unwrap_or(false);
-    if !given {
-        moddedmc_api::error("refinedstorage: Crafting Grid result could not be given");
-    }
-}
-
-/// `CraftingGridResultSlot.onTake`, or `onQuickCraft` with `stack`: crafts
-/// from the matrix, refilling a cell's last item from the network.
-pub fn craft(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, stack: bool) -> u32 {
-    let net = graph(api, world, site).ok().filter(|_| {
-        super::security_manager::allowed(
-            api,
-            world,
-            site,
-            player,
-            super::security_manager::Permission::Extract,
-        )
-    });
-    let mut crafted = 0u32;
-    let mut first: Option<Stack> = None;
-    while let Some(before) = world.entity_snapshot(site) {
-        let Some((current, pattern)) = matrix::decode(&before.nbt) else {
-            break;
-        };
-        let Some(choices) = matching_recipes(api.crafting, world, &pattern) else {
-            break;
-        };
-        let Some(selected) = pattern.selected_recipe(&choices) else {
-            break;
-        };
-        let Some(result) = Stack::parse(&selected.result) else {
-            break;
-        };
-        // `onQuickCraft` stops at one stack of the result or when it changes.
-        match &first {
-            None => first = Some(result.clone()),
-            Some(first) if first.same_item(&result) => {}
-            Some(_) => break,
-        }
-        let limit = if stack {
-            api.stacks
-                .info(&result.raw)
-                .map_or(64, |info| info.max_count)
-                .max(1)
-        } else {
-            result.count
-        };
-        if crafted >= limit {
-            break;
-        }
-        let Some(placement) = pattern.placement(api.crafting, world, selected) else {
-            break;
-        };
-        let Some(remainders) = super::craft::Pattern::placement_remainders(&placement) else {
-            break;
-        };
-        let mut refilled = Vec::new();
-        let mut leftover = Vec::new();
-        let mut next = current.clone();
-        let taken = next.take(
-            &remainders,
-            |item| {
-                let Some(net) = &net else {
-                    return false;
-                };
-                let Some(one) = item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
-                    return false;
-                };
-                let digital = Digital { api, world, net };
-                let got = digital.change(&one, 1, false) == 1;
-                if got {
-                    refilled.push(one);
-                }
-                got
-            },
-            &mut leftover,
-        );
-        let committed = taken.is_some()
-            && matrix::replacement(&before, &next)
-                .is_some_and(|bytes| world.compare_entity(site, &before, &bytes));
-        if !committed {
-            if let Some(net) = &net {
-                for item in &refilled {
-                    if network_insert(api, world, net, item) != item.count {
-                        moddedmc_api::error(
-                            "refinedstorage: Crafting Grid refill could not be returned",
-                        );
-                    }
-                }
-            }
-            break;
-        }
-        give(api, player, &result.raw);
-        for item in &leftover {
-            give(api, player, &item.raw);
-        }
-        crafted += result.count;
-    }
-    crafted
 }
 
 /// RecipeMatrixContainer.clearToPlayerInventory. Move each cell into the

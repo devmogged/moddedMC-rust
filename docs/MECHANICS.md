@@ -226,6 +226,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Refined Storage
 - [x] Controller, disks and grids
+- [x] [Crafting Grid results](../tests/scenarios/refinedstorage-crafting-grid-payout-crash.txt) on the cursor, shift-crafting to inventory, exact disk and external refills, and recovery after a crash
 - [x] [JEI crafting transfers](../tests/client/refinedstorage/jei-transfer.txt) into Crafting and Pattern Grids with tag choices, partial stock and full storage
 - [x] [Grid search](../tests/client/refinedstorage/grid-search.txt) by original or custom name, stock count, namespace, tag and tooltip, with grouped expressions
 - [x] [Grid and Storage Monitor transfers](../tests/scenarios/refinedstorage-grid-external.txt) across barrels and disks with one wireless charge and [crash recovery](../tests/scenarios/refinedstorage-grid-external-crash.txt)

@@ -1,0 +1,105 @@
+# Cutting power either side of result settlement cannot split the player's
+# planks from the log debit. Refills use exact external stacks after payout.
+mods target/mods/refinedstorage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 3
+cmd fill 0 149 0 7 149 7 minecraft:stone
+cmd fill 0 150 0 7 156 7 minecraft:air
+cmd setblock 0 150 3 refinedstorage:crafting_grid
+cmd setblock 1 150 3 refinedstorage:creative_controller
+cmd setblock 2 150 3 refinedstorage:external_storage[facing=east]
+cmd setblock 3 150 3 minecraft:barrel
+cmd item replace block 3 150 3 container.0 with minecraft:oak_log[minecraft:custom_data={Marker:47}] 2
+cmd item replace block 3 150 3 container.1 with minecraft:oak_log 5
+cmd data merge block 0 150 3 {refinedstorage_matrix:[{id:"minecraft:oak_log",count:1},{},{},{},{},{},{},{},{}]}
+await-cmd 10 following block data: 1$ && data get block 0 150 3 refinedstorage_matrix[0].count
+cmd save-all flush
+await 20 Saved the game
+stop
+
+start-crash host_before_transfer_commit
+cmd forceload add 0 0
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 1.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 0 150 3
+bot expect inventory-within 8 slot 49 minecraft:oak_planks 4
+await 10 expect inventory ok slot 49 oak_planks 4
+bot inventory-click 49 shift-left
+await-crash
+expect injected process termination at host_before_transfer_commit
+
+start-crash host_after_transfer_commit
+cmd forceload add 0 0
+await-cmd 20 following block data: 5$ && data get block 3 150 3 Items[{Slot:1b}].count
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 No items were found && clear tester minecraft:oak_planks 0
+cmd tp tester 0.5 150 1.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 0 150 3
+bot expect inventory-within 8 slot 49 minecraft:oak_planks 4
+bot expect slot 36 minecraft:oak_log 1
+await 10 expect inventory ok slot 36 oak_log 1
+bot inventory-click 49 shift-left
+await-crash
+expect injected process termination at host_after_transfer_commit
+
+start
+cmd forceload add 0 0
+await-cmd 20 following block data: 5$ && data get block 3 150 3 Items[{Slot:1b}].count
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 Found 4 matching item && clear tester minecraft:oak_planks 0
+cmd tp tester 0.5 150 1.5
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.2 with minecraft:oak_log
+cmd item replace entity tester hotbar.3 with minecraft:stick
+await-cmd 8 Found 1 matching item && clear tester minecraft:stick 0
+bot hotbar 8
+bot use 0 150 3
+bot expect inventory-within 8 slot 84 minecraft:stick 1
+bot expect slot 36 minecraft:air 0
+bot expect slot 49 minecraft:air 0
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:oak_log 1
+bot inventory-click 36 left
+bot expect inventory-within 8 slot 49 minecraft:oak_planks 4
+bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:stick 1
+bot inventory-click 49 left
+bot inventory-click 84 left
+bot expect inventory-within 8 slot 84 minecraft:stick 1
+bot expect slot 36 minecraft:oak_log 1
+await 10 expect inventory ok slot 36 oak_log 1
+await-cmd 10 following block data: 5$ && data get block 3 150 3 Items[{Slot:1b}].count
+bot inventory-click 49 left
+bot expect inventory-within 8 cursor minecraft:oak_planks 4
+bot inventory-click 49 left
+bot expect inventory-within 8 cursor minecraft:oak_planks 8
+await 10 expect inventory ok cursor oak_planks 8
+await-cmd 10 following block data: 3$ && data get block 3 150 3 Items[{Slot:1b}].count
+# A quick craft preserves the held stack, exhausts only the unmarked logs,
+# and delivers the four remaining crafts to inventory.
+bot inventory-click 49 shift-left
+bot expect inventory-within 10 slot 36 minecraft:air 0
+bot expect slot 0 minecraft:oak_log 2
+bot expect slot 1 minecraft:air 0
+bot expect slot 49 minecraft:air 0
+bot expect cursor minecraft:oak_planks 8
+bot inventory-click 85 left
+bot expect inventory-within 8 slot 85 minecraft:oak_planks 8
+await 10 expect inventory ok slot 85 oak_planks 8
+bot inventory-close
+await-cmd 10 Found 28 matching item && clear tester minecraft:oak_planks 0
+await-cmd 10 following block data: 2$ && data get block 3 150 3 Items[{Slot:0b}].count
+await-cmd 10 following block data: 47$ && data get block 3 150 3 Items[{Slot:0b}].components."minecraft:custom_data".Marker
+reject (?i)panicked|failed.*recovery|trapped|\[bot\] error:
+bot quit
+stop
