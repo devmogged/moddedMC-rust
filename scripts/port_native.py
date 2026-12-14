@@ -13,8 +13,10 @@ from collections import Counter
 from pathlib import Path
 
 import port_blocks
-from port_items import Registrations, analyze
-from port_jar import Release, local_data, safe_path, scaffold, write_files
+from port_items import MAX_REGISTRATION_BYTES, Registrations, analyze, method_groups
+from port_jar import MAX_ENTRIES, Release, local_data, safe_path, scaffold, write_files
+
+MAX_BATCH = 32
 
 
 def number(value):
@@ -140,6 +142,72 @@ def extract(path, selection, blocks=False):
         supported = {key: value for key, value in supported.items() if key in chosen}
         skipped = {key: value for key, value in skipped.items() if key in chosen}
     return release, supported, skipped
+
+
+def registration_batches(paths, blocks):
+    pending = []
+    size = entries = 0
+    for path in paths:
+        reg = port_blocks.BlockRegistrations() if blocks else Registrations()
+        release = Release(path, reg)
+        # Bound retained data as well as the bytecode passed to the JDK.
+        weight = len(reg.classes) + reg.lang_bytes + sum(len(raw) for _, raw in release.data.values())
+        if blocks:
+            weight += sum(map(len, reg.states.values()))
+        if pending and (size + weight + 4 > MAX_REGISTRATION_BYTES or entries + len(release.hashes) > MAX_ENTRIES
+                        or len(pending) == MAX_BATCH):
+            yield pending
+            pending = []
+            size = entries = 0
+        pending.append((release, reg))
+        size += weight + 4
+        entries += len(release.hashes)
+    if pending:
+        yield pending
+
+
+def analyze_many(paths, kinds):
+    """Read each JAR once, sharing its class index across item and block checks."""
+    for batch in registration_batches(paths, "blocks" in kinds):
+        groups = method_groups([reg for _, reg in batch])
+        for (release, reg), methods in zip(batch, groups, strict=True):
+            result = {}
+            if "items" in kinds:
+                result["items"] = analyze(reg, methods)
+            if "blocks" in kinds:
+                result["blocks"] = port_blocks.analyze(reg, methods, release)
+            yield release, result
+
+
+def declaration_delta(supported, old):
+    # Synthetic supplier names shift when unrelated registrations change.
+    def properties(spec):
+        return {k: v for k, v in spec.items() if k not in {"factory", "modifiers"}}
+
+    return {
+        "added": sorted(supported.keys() - old.keys()),
+        "removed_or_unsupported": sorted(old.keys() - supported.keys()),
+        "changed": sorted(key for key in supported.keys() & old.keys()
+                          if properties(supported[key]) != properties(old[key])),
+    }
+
+
+def release_pairs(entries, kinds):
+    paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
+    results = analyze_many(paths, kinds)
+    for entry in entries:
+        release, current = next(results)
+        metadata, updates = {}, {}
+        if "against" in entry:
+            previous, prior = next(results)
+            metadata["against_sha256"] = previous.sha256
+            metadata["changed_classes"] = [e["path"] for e in release.changes(previous) if e["kind"] == "class"]
+            for kind in kinds:
+                updates[kind] = declaration_delta(current[kind][0], prior[kind][0])
+        yield dict(entry, **metadata), release, current, updates
+    # Exhaust zip(strict=True) and reject an unexpected extra reader group.
+    if next(results, None) is not None:
+        raise ValueError("unexpected release in registration batch")
 
 
 def evidence(release, items, skipped, blocks=False):

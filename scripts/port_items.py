@@ -15,6 +15,7 @@ PROPS = ITEM + "$Properties"
 RARITY = "net/minecraft/world/item/Rarity"
 FOOD = "net/minecraft/world/food/FoodProperties"
 BUILDER = FOOD + "$Builder"
+MAX_REGISTRATION_BYTES = 64 << 20
 
 
 class Registrations:
@@ -23,6 +24,7 @@ class Registrations:
     def __init__(self):
         self.classes = bytearray()
         self.labels = {}
+        self.lang_bytes = 0
         self.models = set()
 
     def __call__(self, kind, name, raw):
@@ -30,26 +32,49 @@ class Registrations:
             if not name.startswith("META-INF/") and (b"/registries/DeferredRegister" in raw
                                                      or b"/world/food/FoodProperties$Builder" in raw
                                                      or b"/CreateRegistrate" in raw):
-                if len(self.classes) + len(raw) > 64 << 20:
+                if len(self.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
                     raise ValueError("registration classes exceed 64 MiB")
                 self.classes.extend(struct.pack(">I", len(raw)))
                 self.classes.extend(raw)
         elif match := re.fullmatch(r"assets/([a-z0-9_.-]+)/lang/en_us\.json", name):
             self.labels[match[1]] = lang(raw, name)
+            self.lang_bytes += len(raw)
         elif match := re.fullmatch(r"assets/([a-z0-9_.-]+)/models/item/(.+)\.json", name):
             self.models.add(f"{match[1]}:{match[2]}")
 
     def methods(self):
-        if not self.classes:
-            return {}
-        methods = {}
-        for line in read_classes("ReadRegistrations", self.classes):
-            owner, name, descriptor, *body = line.split("\t")
-            key = (owner, name, descriptor)
-            if key in methods:
-                raise ValueError(f"duplicate method {key}")
-            methods[key] = [tuple(op.split()) for op in body]
-        return methods
+        return next(method_groups([self]))
+
+
+def method_groups(registries):
+    """One bounded reader per batch. Names are only unique inside a release."""
+    if not any(reg.classes for reg in registries):
+        for _ in registries:
+            yield {}
+        return
+    frames = bytearray(struct.pack(">i", -1)).join(reg.classes for reg in registries)
+    try:
+        lines = read_classes("ReadRegistrations", frames)
+    except ValueError as error:
+        # A group can exceed the output limit even when every release fits alone.
+        if len(registries) == 1 or "Oversized registration index" not in str(error):
+            raise
+        middle = len(registries) // 2
+        yield from method_groups(registries[:middle])
+        yield from method_groups(registries[middle:])
+        return
+    methods = {}
+    for line in lines:
+        if line == "=":
+            yield methods
+            methods = {}
+            continue
+        owner, name, descriptor, *body = line.split("\t")
+        key = (owner, name, descriptor)
+        if key in methods:
+            raise ValueError(f"duplicate method {key}")
+        methods[key] = [tuple(op.split()) for op in body]
+    yield methods
 
 
 def initializers(methods):

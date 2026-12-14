@@ -14,7 +14,9 @@ from unittest.mock import patch
 
 import port_batch
 import port_native
-from port_items import ITEM, NEO, PROPS, Registrations, analyze
+import port_trial
+from port_classfile import read_classes
+from port_items import ITEM, NEO, PROPS, Registrations, analyze, method_groups
 from port_jar import Release
 
 # Stand-ins only need to produce the registry and item descriptors. They are never executed.
@@ -208,6 +210,51 @@ class NativeTest(unittest.TestCase):
         self.assertIn("with demo:cup 16", script)
         self.assertEqual(script.count("bot use-item main"), 1)
         self.assertIn("foodSaturationLevel", script)
+
+    def test_shared_registration_reader_keeps_versions_and_empty_releases_separate(self):
+        self.compile_fixture(SOURCES)
+        old, new, empty = (self.root / name for name in ("old.jar", "new.jar", "empty.jar"))
+        for jar, keys in [(old, ("cup", "apple")), (new, ("cup", "ingot"))]:
+            with zipfile.ZipFile(jar, "w") as release:
+                for path in self.root.rglob("*.class"):
+                    release.write(path, path.relative_to(self.root).as_posix())
+                for key in keys:
+                    release.writestr(f"assets/demo/models/item/{key}.json", "{}")
+                labels = {f"item.demo.{key}": jar.stem + " " + key for key in keys}
+                release.writestr("assets/demo/lang/en_us.json", json.dumps(labels))
+        with zipfile.ZipFile(empty, "w") as release:
+            release.writestr("assets/demo/lang/en_us.json", '{"item.demo.ingot":"Wrong release"}')
+        entries = [dict(port="mods/data", jar=str(empty)),
+                   dict(port="mods/demo", jar=str(new), against=str(old))]
+        with patch("port_items.read_classes", wraps=read_classes) as reader:
+            report = port_batch.native_report(entries)
+            self.assertEqual(reader.call_count, 1)
+        data, demo = report["releases"]
+        self.assertEqual(data["items"]["supported"], [])
+        self.assertEqual(demo["items"]["supported"], ["demo:cup", "demo:ingot"])
+        self.assertEqual(demo["items"]["added"], ["demo:ingot"])
+        self.assertEqual(demo["items"]["changed"], ["demo:cup"])
+        self.assertEqual(demo["items"]["removed_or_unsupported"], ["demo:apple"])
+        self.assertEqual(demo["changed_classes"], [])
+        self.assertEqual(demo["items"]["skipped"]["demo:apple"], "missing or invalid item label")
+        self.assertTrue(all(set(gap["ports"]) == {"mods/demo"} for gap in report["gaps"]))
+        # Split a release pair across two reader batches.
+        with patch("port_native.MAX_BATCH", 2):
+            packages, items, rows = port_trial.generate(entries, self.root / "trial")
+        self.assertEqual(packages, ["trial-demo"])
+        self.assertEqual(items["demo:cup"]["label"], "new cup")
+        self.assertEqual(rows[1]["removed_or_unsupported"], ["demo:apple"])
+        self.assertEqual(rows[1]["skipped"], demo["items"]["skipped"])
+
+    def test_registration_output_limit_splits_batches_but_rejects_a_single_oversized_jar(self):
+        one, two = Registrations(), Registrations()
+        one.classes.extend(b"x")
+        two.classes.extend(b"y")
+        limit = ValueError("Oversized registration index")
+        with patch("port_items.read_classes", side_effect=[limit, ["A\tfoo\t()V"], ["B\tfoo\t()V"], limit]):
+            self.assertEqual(list(method_groups([one, two])), [{("A", "foo", "()V"): []}, {("B", "foo", "()V"): []}])
+            with self.assertRaisesRegex(ValueError, "Oversized registration index"):
+                one.methods()
 
     def test_paired_block_helper_uses_constructor_even_with_one_model(self):
         self.compile_fixture({
@@ -500,6 +547,8 @@ class NativeTest(unittest.TestCase):
                 jar.writestr("Demo.class", b"unchanged")
             pair = dict(port=str(self.root), jar=str(path), against=str(path))
             self.assertEqual(port_batch.scan([pair], set(), methods=True)["releases"][0]["methods"], {})
+            rows = port_batch.native_report([pair])["releases"]
+            self.assertEqual(rows[0]["blocks"]["added"], [])
             launch.assert_not_called()
 
 

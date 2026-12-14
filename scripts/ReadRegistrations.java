@@ -147,6 +147,11 @@ class ReadRegistrations {
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
         for (int size; (size = input.readInt()) != 0; ) {
+            // A frame boundary separates releases, including ones with no methods.
+            if (size == -1) {
+                System.out.println("=");
+                continue;
+            }
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
