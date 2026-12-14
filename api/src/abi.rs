@@ -9873,6 +9873,21 @@ const _: () = {
     assert!(std::mem::size_of::<InventoryMenuReturnV1>() == 2 * word);
 };
 
+/// Exclusive managed inputs may instead become durable ground items on close.
+#[repr(C)]
+pub struct InventoryMenuReturnV2 {
+    pub base: InventoryMenuReturnV1,
+    pub open_dropping:
+        unsafe extern "C" fn(*const InventoryMenuManagedOpen, *const u8, u64) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(InventoryMenuReturnV2, base) == 0);
+    assert!(std::mem::offset_of!(InventoryMenuReturnV2, open_dropping) == 2 * word);
+    assert!(std::mem::size_of::<InventoryMenuReturnV2>() == 3 * word);
+};
+
 pub const INVENTORY_MENU_RETURN_SLOT: &str = "moddedmc:inventory_menu_return_slot";
 
 /// Identify a close-time return inside a live managed change callback.

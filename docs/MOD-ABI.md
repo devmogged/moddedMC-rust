@@ -207,7 +207,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:inventory_menu_experience](#managed-inventory-experience-moddedmcinventory_menu_experience-v1) | v1 | `commit` |
 | [moddedmc:inventory_menu_managed_catalogue](#managed-catalogue-controls-moddedmcinventory_menu_managed_catalogue-v1) | v1 | `allow` |
 | [moddedmc:inventory_menu_recovery](#managed-wide-capacity-recovery-moddedmcinventory_menu_recovery-v1) | v1 | `open`, `mutate` |
-| [moddedmc:inventory_menu_return](#managed-workstation-returns-moddedmcinventory_menu_return-v1) | v1 | `open` |
+| [moddedmc:inventory_menu_return](#managed-workstation-returns-moddedmcinventory_menu_return-v1-v2) | v1, v2 | `open_dropping` |
 | [moddedmc:inventory_menu_return_slot](#workstation-return-slot-moddedmcinventory_menu_return_slot-v1) | v1 | `slot` |
 | [moddedmc:item_custody_audit](#save-wide-item-custody-moddedmcitem_custody_audit-v1) | v1, v2 | `clear_external` |
 | [moddedmc:item_defaults](#item-defaults-moddedmcitem_defaults-v1) | v1 | `add_item` |
@@ -9143,7 +9143,7 @@ for that call. It may use native container withdrawal and deposit on this
 registered view. The callback must still compare current stock and any
 relevant backing inventory before moving items.
 
-### Managed workstation returns (`moddedmc:inventory_menu_return` v1)
+### Managed workstation returns (`moddedmc:inventory_menu_return` v1, v2)
 
 `Managed::open_returning` opens an exclusive managed menu with ordinary
 per-slot limits. Each set bit in the nonzero return mask selects a real,
@@ -9159,6 +9159,16 @@ journal. Without a durable player save, overflow stays in the backing record.
 A rejected change stops the returns. Reload any remaining inputs on the
 player's next open, including after a crash. The callback must accept a
 valid return even when the workstation has gone away.
+
+Version 2 keeps the v1 prefix and adds `open_dropping` at offset two
+machine words. Call `Managed::require_ground_returns` at startup. Pass
+`CloseInputs::Ground(mask)` to `Managed::open_with_close` to release
+each selected stack at the player's block position with no pickup delay.
+This leaves the player inventory unchanged and does not record a player
+throw. Every drop uses the same durable transaction as its source slot.
+Closing the menu without a durable player save or with an unsupported
+spawn listener leaves the unpaid items in the backing record.
+`CloseInputs::Inventory(mask)` retains v1 behavior.
 
 ### Workstation return slot (`moddedmc:inventory_menu_return_slot` v1)
 

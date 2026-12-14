@@ -76,6 +76,7 @@ pub(super) struct State {
     pub policies: Vec<u8>,
     pub controls: u64,
     pub return_slots: u64,
+    pub drop_inputs: bool,
     pub wide: Option<WideState>,
 }
 pub(super) type View = Arc<Mutex<Option<State>>>;
@@ -410,7 +411,7 @@ pub(super) type ConversionRule =
 #[derive(Clone, Copy)]
 pub(super) enum Operation {
     Edit { converted: Option<usize> },
-    Return(usize),
+    Return { slot: usize, ground: bool },
 }
 
 pub(super) type PersistManaged = dyn Fn(
@@ -596,7 +597,10 @@ impl ManagedScreen {
             let mut stack = std::mem::replace(&mut proposed[index], ItemStack::EMPTY.clone());
             let before = PlayerSnapshot::capture(&self.player_inventory);
             before.project(&self.trial_player);
-            self.trial_player.insert_stack_anywhere(&mut stack);
+            let ground = state.drop_inputs;
+            if !ground {
+                self.trial_player.insert_stack_anywhere(&mut stack);
+            }
             let after = PlayerSnapshot::capture(&self.trial_player);
             let mut effects = Vec::new();
             after.record_equipment_changes(&before, &self.player_inventory, &mut effects);
@@ -622,7 +626,10 @@ impl ManagedScreen {
                         player_save: save.as_ref(),
                     },
                     None,
-                    Operation::Return(index),
+                    Operation::Return {
+                        slot: index,
+                        ground,
+                    },
                 )
             }) {
                 // The backing record still owns this and all later inputs.
@@ -633,8 +640,11 @@ impl ManagedScreen {
             for effect in effects {
                 effect.apply(player);
             }
-            for dropped in drops {
-                player.record_durable_menu_drop(dropped);
+            // A workstation releasing its contents is not a player throw.
+            if !ground {
+                for dropped in drops {
+                    player.record_durable_menu_drop(dropped);
+                }
             }
         }
     }

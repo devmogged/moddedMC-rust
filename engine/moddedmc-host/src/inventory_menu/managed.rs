@@ -178,8 +178,23 @@ fn move_route(context: Arc<[u8]>, route: abi::InventoryMenuRoute) -> Arc<Route> 
     })
 }
 
+#[derive(Clone, Copy)]
+enum Close {
+    Keep,
+    Inventory(u64),
+    Ground(u64),
+}
+
 pub(super) unsafe extern "C" fn open(raw: *const abi::InventoryMenuManagedOpen) -> bool {
-    open_impl(raw, ptr::null(), ptr::null(), None, None, false, 0)
+    open_impl(
+        raw,
+        ptr::null(),
+        ptr::null(),
+        None,
+        None,
+        false,
+        Close::Keep,
+    )
 }
 
 pub(super) unsafe extern "C" fn open_limited(
@@ -189,7 +204,7 @@ pub(super) unsafe extern "C" fn open_limited(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, limits, ptr::null(), None, None, false, 0)
+    open_impl(raw, limits, ptr::null(), None, None, false, Close::Keep)
 }
 
 pub(super) unsafe extern "C" fn open_returning(
@@ -200,7 +215,34 @@ pub(super) unsafe extern "C" fn open_returning(
     if limits.is_null() || return_slots == 0 {
         return false;
     }
-    open_impl(raw, limits, ptr::null(), None, None, false, return_slots)
+    open_impl(
+        raw,
+        limits,
+        ptr::null(),
+        None,
+        None,
+        false,
+        Close::Inventory(return_slots),
+    )
+}
+
+pub(super) unsafe extern "C" fn open_dropping(
+    raw: *const abi::InventoryMenuManagedOpen,
+    limits: *const u8,
+    drop_slots: u64,
+) -> bool {
+    if limits.is_null() || drop_slots == 0 {
+        return false;
+    }
+    open_impl(
+        raw,
+        limits,
+        ptr::null(),
+        None,
+        None,
+        false,
+        Close::Ground(drop_slots),
+    )
 }
 
 pub(super) unsafe extern "C" fn open_wide(
@@ -210,7 +252,7 @@ pub(super) unsafe extern "C" fn open_wide(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, None, None, false, 0)
+    open_impl(raw, ptr::null(), limits, None, None, false, Close::Keep)
 }
 
 pub(super) unsafe extern "C" fn open_capacity(
@@ -221,7 +263,15 @@ pub(super) unsafe extern "C" fn open_capacity(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, Some(capacity), None, false, 0)
+    open_impl(
+        raw,
+        ptr::null(),
+        limits,
+        Some(capacity),
+        None,
+        false,
+        Close::Keep,
+    )
 }
 
 pub(super) unsafe extern "C" fn open_conversion(
@@ -240,7 +290,7 @@ pub(super) unsafe extern "C" fn open_conversion(
         Some(capacity),
         Some(conversion),
         false,
-        0,
+        Close::Keep,
     )
 }
 
@@ -253,7 +303,15 @@ pub(super) unsafe extern "C" fn open_recovery(
     if limits.is_null() {
         return false;
     }
-    open_impl(raw, ptr::null(), limits, capacity, conversion, true, 0)
+    open_impl(
+        raw,
+        ptr::null(),
+        limits,
+        capacity,
+        conversion,
+        true,
+        Close::Keep,
+    )
 }
 
 #[expect(clippy::too_many_lines, reason = "one checked open transaction")]
@@ -264,8 +322,12 @@ fn open_impl(
     capacity: Option<abi::InventoryMenuCapacity>,
     conversion: Option<abi::InventoryMenuConversion>,
     recover_saved: bool,
-    return_slots: u64,
+    close: Close,
 ) -> bool {
+    let return_slots = match close {
+        Close::Keep => 0,
+        Close::Inventory(mask) | Close::Ground(mask) => mask,
+    };
     if IN_CALLBACK.get() {
         return false;
     }
@@ -405,6 +467,7 @@ fn open_impl(
                 policies,
                 controls: control_mask,
                 return_slots,
+                drop_inputs: matches!(close, Close::Ground(_)),
                 wide,
             });
         }
@@ -873,9 +936,9 @@ fn persist_managed(
     wide: Option<(&[WideStack], &[WideStack])>,
     operation: screen::Operation,
 ) -> bool {
-    let (converted, return_slot) = match operation {
-        screen::Operation::Edit { converted } => (converted, None),
-        screen::Operation::Return(slot) => (None, Some(slot)),
+    let (converted, return_slot, ground) = match operation {
+        screen::Operation::Edit { converted } => (converted, None, false),
+        screen::Operation::Return { slot, ground } => (None, Some(slot), ground),
     };
     let Some(player) = player.as_any().downcast_ref::<Player>() else {
         return false;
@@ -890,7 +953,7 @@ fn persist_managed(
     }
     let checkpoint = match transfer.player_save {
         Some(_) => match crate::menu_checkpoint::Pending::prepare_with_conversion(
-            player, transfer, wide, converted,
+            player, transfer, wide, converted, ground,
         ) {
             Some(checkpoint) => Some(checkpoint),
             None => return false,

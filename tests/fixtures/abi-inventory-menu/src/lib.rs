@@ -370,6 +370,7 @@ impl Mod for Fixture {
         let _ = WIDE_KEY.set(save.register(registry, "wide_preimage")?);
         let _ = WORK_KEY.set(save.register(registry, "workstation")?);
         registry.add_command("abi_workstation", "Open a temporary workstation", 12)?;
+        registry.add_command("abi_ground_inputs", "Drop workstation inputs on close", 14)?;
         registry.add_command(
             "abi_workstation_alias",
             "Probe a shared view of the workstation",
@@ -424,7 +425,7 @@ impl Mod for Fixture {
         if tag == 3 {
             return i32::from(restore(menus, kind, &player));
         }
-        if matches!(tag, 12 | 13) {
+        if matches!(tag, 12..=14) {
             let managed = *MANAGED.get().unwrap();
             let kind = *MANAGED_KIND.get().unwrap();
             let access = [Access {
@@ -445,14 +446,19 @@ impl Mod for Fixture {
                         moddedmc_api::info(&format!("abi_workstation alias={opened}"));
                         return !opened;
                     }
-                    managed.open_returning(
+                    let close = if tag == 14 {
+                        inventory_menu::CloseInputs::Ground(0b101)
+                    } else {
+                        inventory_menu::CloseInputs::Inventory(0b101)
+                    };
+                    managed.open_with_close(
                         &player,
                         kind,
                         12,
                         "Workstation",
                         slots,
                         &[0; 9],
-                        0b101,
+                        close,
                         || {
                             let mut stacks = vec![None; 9];
                             if let Some(bytes) =
