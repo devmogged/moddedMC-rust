@@ -262,7 +262,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Processing grids](../tests/client/storagenetwork-processing-menu.txt) with scroll counts, [saved sample positions and cycle reset](../tests/scenarios/storagenetwork-processing-slots.txt)
 - [x] [Inventory and Expanded Remotes](../tests/scenarios/storagenetwork-remote-menus.txt) with per-item sorting, shift-click deposits and cross-dimension access
 - [x] [Crafting Remote](../tests/scenarios/storagenetwork-remote-crafting.txt) with per-item shift-craft mode, cross-dimension refill and clear
-- [ ] Match the release's menu layout. Closing a remote currently returns ingredients to the player.
+- [x] [Closing a crafting or expanded remote](../tests/scenarios/storagenetwork-remote-drops-crash.txt) drops ingredients at the user, even across dimensions. Placed tables return them to inventory.
+- [ ] Match the release's menu layout.
 - [x] [Storage Cradle](../tests/scenarios/storagenetwork-cradle.txt) with nine removable shulker boxes or [Refined Storage item disks](../tests/scenarios/storagenetwork-cradle-disk.txt)
 - [x] Cradle [shared crafting](../tests/scenarios/storagenetwork-cradle-shared.txt), [machine transfers](../tests/scenarios/storagenetwork-cradle-machines.txt), [remote use](../tests/scenarios/storagenetwork-cradle-remotes.txt) and [crash recovery](../tests/scenarios/storagenetwork-cradle-crash.txt)
 - [x] [Network Receiver](../tests/scenarios/storagenetwork-receiver.txt) binding, paired chunk loading, Silk Touch recovery and [cross-dimension crafting](../tests/scenarios/storagenetwork-receiver-dimensions.txt)
