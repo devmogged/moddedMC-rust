@@ -1978,23 +1978,74 @@ fn inventory_stack(
     (!stack.is_empty()).then_some(stack)
 }
 
+pub unsafe fn emit_namespaced_key(key: &str, out: &abi::Sink) {
+    const PREFIX: &[u8] = b"minecraft:";
+    if key.contains(':') {
+        // SAFETY: `key` lives for the duration of the synchronous sink call.
+        unsafe { (out.put)(out.ctx, 0, Str::new(key.as_bytes())) };
+        return;
+    }
+    let key_bytes = key.as_bytes();
+    let total = PREFIX.len() + key_bytes.len();
+    let mut stack_buf = [0u8; 128];
+    if total <= stack_buf.len() {
+        stack_buf[..PREFIX.len()].copy_from_slice(PREFIX);
+        stack_buf[PREFIX.len()..total].copy_from_slice(key_bytes);
+        // SAFETY: `stack_buf` lives until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&stack_buf[..total])) };
+    } else {
+        let mut id = String::with_capacity(total);
+        id.push_str("minecraft:");
+        id.push_str(key);
+        // SAFETY: `id` lives until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
+    }
+}
+
 pub unsafe extern "C" fn player_inventory_item(
     raw: abi::EntityRef,
     slot: u32,
     out: abi::Sink,
 ) -> bool {
+    if slot > 40 {
+        return false;
+    }
     // SAFETY: the entity is borrowed for the active callback.
-    let Some(stack) = (unsafe { entity(raw) }).and_then(|base| inventory_stack(base, slot)) else {
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
         return false;
     };
-    let key = stack.item.registry_key;
-    let id = if key.contains(':') {
-        key.to_owned()
-    } else {
-        format!("minecraft:{key}")
-    };
-    // SAFETY: the ID lives until the synchronous sink returns.
-    unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
+    let inv = player.inventory();
+    let idx = slot as usize;
+    let key: &'static str =
+        if idx < pumpkin_inventory::player::player_inventory::PlayerInventory::MAIN_SIZE {
+            let guard = inv
+                .main_inventory
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let stack = &guard[idx];
+            if stack.is_empty() {
+                return false;
+            }
+            stack.item.registry_key
+        } else {
+            let Some(equip_slot) = inv.equipment_slots.get(&idx) else {
+                return false;
+            };
+            let equipment = inv
+                .entity_equipment
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(stack) = equipment
+                .equipment
+                .get(equip_slot)
+                .filter(|s| !s.is_empty())
+            else {
+                return false;
+            };
+            stack.item.registry_key
+        };
+    // SAFETY: `out` is a valid synchronous sink.
+    unsafe { emit_namespaced_key(key, &out) };
     true
 }
 
