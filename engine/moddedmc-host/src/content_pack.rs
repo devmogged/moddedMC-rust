@@ -151,7 +151,7 @@ pub struct Catalog {
     pub zip_url: String,
 }
 
-type CatalogFiles = (Vec<u8>, HashMap<Box<str>, Box<str>>);
+type CatalogFiles = (Bytes, Arc<BlobIndex>);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct ModelTint {
@@ -872,15 +872,14 @@ pub fn configure(
     );
     let zip_url = std::env::var("MODDEDMC_PACK_URL")
         .unwrap_or_else(|_| format!("http://{{host}}:{port}{path}"));
-    let offered_manifest = if let Some((manifest, blob_paths)) = catalog {
+    let offered_manifest = if let Some((manifest, blob_index)) = catalog {
         let manifest_hash: [u8; 32] = Sha256::digest(&manifest).into();
-        let manifest = Bytes::from(manifest);
         app = app
             .route(
                 &format!("/manifest-{}.json", hex(&manifest_hash)),
                 get(move || async move { ([("content-type", "application/json")], manifest) }),
             )
-            .route("/assets/{hash}", asset_route(&asset_zip, blob_paths)?);
+            .route("/assets/{hash}", asset_route(&asset_zip, blob_index)?);
         Some(manifest_hash)
     } else {
         None
@@ -920,7 +919,7 @@ pub fn configure(
     Ok(display_models)
 }
 
-struct BlobIndex {
+pub(super) struct BlobIndex {
     /// Sorted by 32-byte SHA-256 digest: `(digest, path_offset, path_len)`.
     entries: Box<[([u8; 32], u32, u32)]>,
     /// Contiguous UTF-8 arena of all zip entry paths (1 allocation instead of N).
@@ -928,28 +927,25 @@ struct BlobIndex {
 }
 
 impl BlobIndex {
-    fn from_map(blob_paths: HashMap<Box<str>, Box<str>>) -> Self {
-        let total_path_bytes: usize = blob_paths.values().map(|p| p.len()).sum();
-        let mut paths = String::with_capacity(total_path_bytes);
-        let mut entries = Vec::with_capacity(blob_paths.len());
-        for (hash, path) in blob_paths {
-            let Some(digest) = parse_sha256_hex(&hash) else {
-                continue;
-            };
-            let Ok(start) = u32::try_from(paths.len()) else {
-                continue;
-            };
-            let Ok(len) = u32::try_from(path.len()) else {
-                continue;
-            };
-            paths.push_str(&path);
-            entries.push((digest, start, len));
-        }
-        entries.sort_unstable_by_key(|(digest, _, _)| *digest);
+    pub(super) fn from_parts(mut entries: Vec<([u8; 32], u32, u32)>, paths: String) -> Self {
+        entries.sort_unstable_by_key(|(digest, start, _)| (*digest, *start));
+        entries.dedup_by_key(|(digest, _, _)| *digest);
         Self {
             entries: entries.into_boxed_slice(),
             paths: paths.into_boxed_str(),
         }
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub(super) fn iter(&self) -> impl Iterator<Item = ([u8; 32], &str)> + '_ {
+        self.entries.iter().map(|&(digest, start, len)| {
+            let start = start as usize;
+            let end = start + len as usize;
+            (digest, &self.paths[start..end])
+        })
     }
 
     fn get(&self, hash: &str) -> Option<&str> {
@@ -965,7 +961,7 @@ impl BlobIndex {
     }
 }
 
-fn parse_sha256_hex(hex: &str) -> Option<[u8; 32]> {
+pub(super) fn parse_sha256_hex(hex: &str) -> Option<[u8; 32]> {
     let bytes = hex.as_bytes();
     if bytes.len() != 64 {
         return None;
@@ -991,7 +987,7 @@ const fn hex_nibble(byte: u8) -> Option<u8> {
 
 fn asset_route(
     zip_path: &FilePath,
-    blob_paths: HashMap<Box<str>, Box<str>>,
+    blob_index: Arc<BlobIndex>,
 ) -> io::Result<axum::routing::MethodRouter> {
     // The generated archive is immutable for the lifetime of the listener.
     // Verify it is readable now, but defer parsing its central directory until
@@ -1001,7 +997,6 @@ fn asset_route(
     let zip_path = Arc::<FilePath>::from(zip_path);
     let archive: Arc<tokio::sync::Mutex<Option<AssetArchive>>> =
         Arc::new(tokio::sync::Mutex::new(None));
-    let blob_index = Arc::new(BlobIndex::from_map(blob_paths));
     Ok(get(move |Path(hash): Path<String>| {
         let blob_index = Arc::clone(&blob_index);
         let archive = Arc::clone(&archive);
@@ -4926,16 +4921,22 @@ impl Pack {
             return Ok(None);
         }
         let mut entries = Vec::with_capacity(self.files.len());
-        let mut blob_paths: HashMap<Box<str>, Box<str>> = HashMap::with_capacity(self.files.len());
+        let mut seen_digests = HashSet::with_capacity(self.files.len());
+        let mut blob_paths = String::new();
+        let mut blob_entries = Vec::with_capacity(self.files.len());
         for (path, bytes) in self.files {
-            let sha256 = hex(&Sha256::digest(&bytes));
+            let digest: [u8; 32] = Sha256::digest(&bytes).into();
+            let sha256 = hex(&digest);
             let size = bytes.len();
-            blob_paths
-                .entry(sha256.clone().into_boxed_str())
-                .or_insert_with(|| path.clone().into_boxed_str());
+            if seen_digests.insert(digest)
+                && let (Ok(start), Ok(len)) =
+                    (u32::try_from(blob_paths.len()), u32::try_from(path.len()))
+            {
+                blob_paths.push_str(&path);
+                blob_entries.push((digest, start, len));
+            }
             entries.push((path, sha256, size));
         }
-        blob_paths.shrink_to_fit();
         let assets: Vec<AssetEntry<'_>> = entries
             .iter()
             .map(|(path, sha256, size)| AssetEntry {
@@ -4952,7 +4953,8 @@ impl Pack {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }
-        Ok(Some((manifest, blob_paths)))
+        let blob_index = Arc::new(BlobIndex::from_parts(blob_entries, blob_paths));
+        Ok(Some((Bytes::from(manifest), blob_index)))
     }
 }
 
