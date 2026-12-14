@@ -447,6 +447,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
 
         (abi::MOB_PRESENTATION, 1) => ptr::from_ref(&crate::mob_presentation::TABLE).cast(),
         (abi::CLIENT_PRESENTATION, 1) => ptr::from_ref(&crate::client_presentation::TABLE).cast(),
+        (abi::NATIVE_SCREEN_SEARCH, 1) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::SEARCH_TABLE).cast()
+        }
         (abi::NATIVE_SCREEN_TEXT, 1) => {
             ptr::from_ref(&crate::inventory_menu::NATIVE_SCREEN_TEXT).cast()
         }
@@ -463,6 +466,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::block_tooltips::TABLE).cast()
         }
+        (abi::STACK_TEXT, 1) => ptr::from_ref(&crate::text_localization::STACK_TABLE).cast(),
         (abi::TEXT_LOCALIZATION, 1) => ptr::from_ref(&crate::text_localization::TABLE).cast(),
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
         (abi::MOB_GOALS, 1) => ptr::from_ref(&crate::mob_ai::REGISTERED_GOALS).cast(),

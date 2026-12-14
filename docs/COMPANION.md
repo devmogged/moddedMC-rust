@@ -378,6 +378,19 @@ control and cursor policies. Item moves use ordinary container packets.
 Clients without this channel receive the original native chest window and
 can invoke existing controls through ordinary clicks.
 
+Opcode 5 adds a search field to the current native chest. Its JSON object
+contains `menu`, `token`, initial `input` and `limit` in UTF-16 units (1 to 256).
+The client retains the exact menu and forwards ordinary mouse and slot
+actions. It submits changes after three quiet client ticks or immediately
+on Enter. Right-clicking the field clears it. Inventory and hotbar bindings
+are suppressed while editing. Escape closes the screen.
+
+Both search edits and the managed presentation's Apply button send opcode 4
+with a big-endian u64 token, u32 increasing sequence and up to 768 bytes of
+UTF-8 for search or 150 bytes for Apply. The server rejects control characters,
+stale views, invalid UTF-8 and text over the view's limit. A newer edit
+during event dispatch replaces the older one.
+
 ## Pack inventory screens (version 1)
 
 A mod opens an existing managed inventory menu with the title

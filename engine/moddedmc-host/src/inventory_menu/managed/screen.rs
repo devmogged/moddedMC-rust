@@ -33,7 +33,7 @@ use pumpkin_inventory::{
 };
 use pumpkin_protocol::java::server::play::SlotActionType;
 
-use crate::inventory_menu::presentation::{Layout, Presentation, Status};
+use crate::inventory_menu::presentation::{Layout, Presentation, Search, Status};
 use crate::lock;
 
 mod recipe_book;
@@ -391,6 +391,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     pending_action: Option<MenuAction>,
     results: Arc<AtomicU64>,
     pub(in crate::inventory_menu) presentation: Option<Presentation>,
+    pub(in crate::inventory_menu) search: Option<Search>,
     pub(in crate::inventory_menu) recipe_book: Option<crate::inventory_menu::recipe_book::Book>,
     pub(in crate::inventory_menu) context: Arc<[u8]>,
     persist: Arc<PersistManaged>,
@@ -425,7 +426,7 @@ impl ManagedScreen {
         layout: &Layout,
         status: Status,
     ) -> Option<&Presentation> {
-        if self.presentation.is_some() || self.catalogue.is_some() {
+        if self.presentation.is_some() || self.catalogue.is_some() || self.search.is_some() {
             return None;
         }
         let state = lock(&self.view);
@@ -558,6 +559,7 @@ impl ManagedScreen {
             pending_action: None,
             results,
             presentation: None,
+            search: None,
             recipe_book: None,
             context: Arc::from([]),
             persist,

@@ -7,8 +7,18 @@ use std::{
 };
 
 use moddedmc_api::abi::{self, Sink, Str};
-use pumpkin_util::translation::{Locale, TRANSLATIONS};
-use serde_json::Value;
+use pumpkin_data::{
+    data_component::DataComponent,
+    data_component_impl::{
+        EnchantmentsImpl, ItemNameImpl, LoreImpl, StoredEnchantmentsImpl, TooltipDisplayImpl,
+    },
+    item_stack::ItemStack,
+};
+use pumpkin_util::{
+    translation::{Locale, TRANSLATIONS},
+    version::JavaMinecraftVersion,
+};
+use serde_json::{Value, json};
 
 const MAX_DEPTH: usize = 32;
 const MAX_NODES: usize = 1024;
@@ -21,6 +31,11 @@ static MOD_LANGUAGES: LazyLock<RwLock<Languages>> = LazyLock::new(|| RwLock::new
 pub static TABLE: abi::TextLocalizationV1 = abi::TextLocalizationV1 {
     size: size_of::<abi::TextLocalizationV1>(),
     resolve,
+};
+
+pub static STACK_TABLE: abi::StackTextV1 = abi::StackTextV1 {
+    size: size_of::<abi::StackTextV1>(),
+    resolve: resolve_stack,
 };
 
 /// Read each accepted mod's shipped English files once, in stable namespace
@@ -75,17 +90,90 @@ unsafe extern "C" fn resolve(json: Str, out: Sink) -> bool {
     true
 }
 
+unsafe extern "C" fn resolve_stack(raw: Str, details: bool, out: Sink) -> bool {
+    let Some(stack) = crate::stacks::read_stack(raw) else {
+        return false;
+    };
+    let Some(text) = stack_text(&stack, details) else {
+        return false;
+    };
+    // SAFETY: the caller lends this sink for the call. No registry lock is held.
+    unsafe { (out.put)(out.ctx, 0, Str::from(text.as_str())) };
+    true
+}
+
+fn stack_text(stack: &ItemStack, details: bool) -> Option<String> {
+    let display = stack.get_data_component::<TooltipDisplayImpl>();
+    if details && display.is_some_and(|d| d.hide_tooltip) {
+        return Some(String::new());
+    }
+    let name = if let Some(custom) = stack.get_custom_name() {
+        custom.to_json_value_for_version(&JavaMinecraftVersion::V_26_3)
+    } else if let Some(entry) = pumpkin_data::content::item(stack.item.id)
+        && !stack
+            .patch
+            .iter()
+            .any(|(id, _)| *id == DataComponent::ItemName)
+    {
+        // The carrier's vanilla name is not the registered item's hover name.
+        Value::from(entry.display_name)
+    } else {
+        let item = stack.get_data_component::<ItemNameImpl>()?;
+        json!({"translate": item.name})
+    };
+    let mut lines = vec![name];
+    if details {
+        let visible = |id| display.is_none_or(|d| !d.hidden_components.contains(&id));
+        let stored = stack
+            .get_data_component::<StoredEnchantmentsImpl>()
+            .map(|e| &e.enchantment);
+        let applied = stack
+            .get_data_component::<EnchantmentsImpl>()
+            .map(|e| &e.enchantment);
+        for (component, enchantments) in [
+            (DataComponent::StoredEnchantments, stored),
+            (DataComponent::Enchantments, applied),
+        ] {
+            if let Some(enchantments) = enchantments.filter(|_| visible(component)) {
+                for &(enchantment, level) in enchantments.iter() {
+                    let mut line = json!({"translate": enchantment.description});
+                    if level != 1 || enchantment.max_level != 1 {
+                        line["extra"] =
+                            json!([" ", {"translate": format!("enchantment.level.{level}")}]);
+                    }
+                    lines.push(line);
+                }
+            }
+        }
+        if visible(DataComponent::Lore)
+            && let Some(lore) = stack.get_data_component::<LoreImpl>()
+        {
+            lines.extend(
+                lore.lines
+                    .iter()
+                    .map(|line| line.to_json_value_for_version(&JavaMinecraftVersion::V_26_3)),
+            );
+        }
+    }
+    let mods = MOD_LANGUAGES.read().unwrap_or_else(PoisonError::into_inner);
+    let vanilla = TRANSLATIONS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut resolver = Resolver::new(&mods, &vanilla[Locale::EnUs as usize]);
+    let mut out = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        if index != 0 {
+            resolver.append(&mut out, "\n")?;
+        }
+        resolver.component(line, 0, &mut out)?;
+    }
+    Some(out)
+}
+
 fn resolve_json(input: &[u8], mods: &Languages, vanilla: &VanillaLanguages) -> Option<String> {
     if input.len() > abi::MAX_COMPONENT_JSON {
         return None;
     }
     let value: Value = serde_json::from_slice(input).ok()?;
-    let mut resolver = Resolver {
-        mods,
-        vanilla,
-        nodes: MAX_NODES,
-        work: MAX_WORK_BYTES,
-    };
+    let mut resolver = Resolver::new(mods, vanilla);
     let mut out = String::new();
     resolver.component(&value, 0, &mut out)?;
     Some(out)
@@ -98,7 +186,16 @@ struct Resolver<'a> {
     work: usize,
 }
 
-impl Resolver<'_> {
+impl<'a> Resolver<'a> {
+    const fn new(mods: &'a Languages, vanilla: &'a VanillaLanguages) -> Self {
+        Self {
+            mods,
+            vanilla,
+            nodes: MAX_NODES,
+            work: MAX_WORK_BYTES,
+        }
+    }
+
     fn append(&mut self, out: &mut String, text: &str) -> Option<()> {
         if text.len() > abi::MAX_LOCALIZED_TEXT.saturating_sub(out.len()) {
             return None;
@@ -242,4 +339,38 @@ fn parse_placeholder(rest: &str) -> Option<(Placeholder, &str)> {
     let index = rest[..digits].parse::<usize>().ok()?.checked_sub(1)?;
     let tail = rest[digits..].strip_prefix("$s")?;
     Some((Placeholder::Index(index), tail))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pumpkin_data::{Enchantment, item::Item};
+    use pumpkin_util::text::TextComponent;
+
+    #[test]
+    fn stack_search_resolves_names_and_excludes_hidden_details() {
+        let mut stack = ItemStack::new(1, &Item::DIAMOND_PICKAXE);
+        assert_eq!(
+            stack_text(&stack, false).as_deref(),
+            Some("Diamond Pickaxe")
+        );
+        stack.set_custom_name("Mine".into());
+        stack.add_enchantment(&Enchantment::EFFICIENCY, 3);
+        stack.set_data_component(LoreImpl {
+            lines: vec![TextComponent::text("Basement")],
+        });
+        assert_eq!(stack_text(&stack, false).as_deref(), Some("Mine"));
+        assert_eq!(
+            stack_text(&stack, true).as_deref(),
+            Some("Mine\nEfficiency III\nBasement")
+        );
+        stack.set_data_component(TooltipDisplayImpl {
+            hide_tooltip: false,
+            hidden_components: vec![DataComponent::Lore].into(),
+        });
+        assert_eq!(
+            stack_text(&stack, true).as_deref(),
+            Some("Mine\nEfficiency III")
+        );
+    }
 }
