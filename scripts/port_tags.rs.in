@@ -60,11 +60,28 @@ impl Mod for Probe {
                     match tags.values(registry, child) {
                         None => 'U',
                         Some(ids) if ids.is_empty() => 'E',
-                        Some(ids) => ids
-                            .iter()
-                            .map(|id| check(id))
-                            .find(|&status| status != 'Y')
-                            .map_or('Y', |status| if status == 'U' { 'R' } else { status }),
+                        Some(ids) => {
+                            // The host exposes optional names even when their mod isn't loaded.
+                            // A missing name must never hide a later registered membership failure.
+                            let mut unknown = 0;
+                            let mut result = 'Y';
+                            for id in &ids {
+                                match check(id) {
+                                    'U' => unknown += 1,
+                                    'Y' => {}
+                                    failure => {
+                                        result = failure;
+                                        break;
+                                    }
+                                }
+                            }
+                            match (result, unknown) {
+                                ('Y', 0) => 'Y',
+                                ('Y', n) if n == ids.len() => 'R',
+                                ('Y', _) => 'P',
+                                _ => result,
+                            }
+                        }
                     }
                 } else {
                     check(entry)

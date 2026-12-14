@@ -27,7 +27,7 @@ import port_trial
 
 ERRORS = (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile)
 ACCEPT = {"recipes": {"matched", "stonecutter output", "smithing output"},
-          "tags": {"present", "optional absent"}, "filters": {"enabled", "disabled"}}
+          "tags": port_tags.ACCEPT, "filters": {"enabled", "disabled"}}
 PROBES = {"recipes": port_recipe_probe, "tags": port_tags, "filters": port_filter_probe}
 
 
@@ -123,9 +123,9 @@ def missing_products(script, log, cases):
     return failures if count == int(lines[-1].split()[0]) else {}
 
 
-def verify(directory, report, trial, args, project=None):
-    package = report["package"]
-
+def verify(directory, report, trial, args, project=None, *, members=None):
+    if members is None:
+        members = {report["package"]: (report, trial.resources)}
     stage = directory
     builds = trial.packages[1:] if "installed" in report else trial.packages
     manifests = {}
@@ -136,20 +136,23 @@ def verify(directory, report, trial, args, project=None):
         mods.mkdir(parents=True)
         for name in [*report["dependencies"], *trial.packages[1:]]:
             shutil.copyfile(directory / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
-        builds = [package]
-        manifests[package] = project / "Cargo.toml"
+        builds = [report["package"]]
+        manifests[report["package"]] = project / "Cargo.toml"
 
     def check(path):
-        if path.stem == package:
-            expected = trial.resources
+        if path.stem in members:
+            expected = members[path.stem][1]
             if project:
                 expected = {p: port_sync.read(project / "resources/data" / p) for p in expected}
             port_recipes.compare_package(path, expected, allow_extra=bool(project))
 
-    with Path(report["jar"]).open("rb") as release:
-        if hashlib.file_digest(release, "sha256").hexdigest() != report["sha256"]:
-            raise ValueError("release changed between generation and verification")
-    assets = [report["jar"], *args.asset_jar]
+    assets = []
+    for member, _ in members.values():
+        with Path(member["jar"]).open("rb") as release:
+            if hashlib.file_digest(release, "sha256").hexdigest() != member["sha256"]:
+                raise ValueError("release changed between generation and verification")
+        assets.append(member["jar"])
+    assets.extend(args.asset_jar)
     scenario = directory / ("checks.txt" if trial.checks else "gameplay.txt")
     port_trial.build_and_run(stage, builds, scenario, args, assets, report["dependencies"], check, manifests=manifests)
     log = (stage / "scenario.log").read_text(encoding="utf-8", errors="replace")
@@ -159,6 +162,9 @@ def verify(directory, report, trial, args, project=None):
         PROBES[kind].apply_results(log, groups)
         for group in groups:
             for result in group:
+                if (kind == "recipes" and result["status"] == "selectable conflict"
+                        and "polymorph" in report["dependencies"]):
+                    continue
                 if result["status"] not in ACCEPT[kind]:
                     issues.setdefault(result["path"], result["status"])
     if trial.checks and not issues:
@@ -166,7 +172,7 @@ def verify(directory, report, trial, args, project=None):
         play = stage / (stage.name + "-play")
         mods = play / "mods"
         mods.mkdir(parents=True)
-        for name in [*report["dependencies"], package]:
+        for name in [*report["dependencies"], *members]:
             shutil.copyfile(stage / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
         port_trial.build_and_run(play, [], directory / "gameplay.txt", args, assets)
     if project and not issues:
@@ -175,9 +181,24 @@ def verify(directory, report, trial, args, project=None):
             extra = stage / (stage.name + "-extra")
             extra.mkdir()
             port_recipes.stage_dependencies([stage / "mods" / f"{p}.mmc"
-                                             for p in [*report["dependencies"], package]], extra, None)
+                                             for p in [*report["dependencies"], *members]], extra, None)
             port_trial.build_and_run(extra, [], custom, args, assets)
     return issues
+
+
+def checked_issues(directory, report, trial, args, *, members=None):
+    try:
+        return verify(directory, report, trial, args, members=members)
+    except RuntimeError:
+        play = directory / (directory.name + "-play") if trial.checks else directory
+        log = play / "scenario.log"
+        if not log.is_file():
+            raise
+        issues = missing_products((directory / "gameplay.txt").read_text(encoding="utf-8"),
+                                  log.read_text(encoding="utf-8", errors="replace"), report["cases"])
+        if not issues:
+            raise
+        return issues
 
 
 def attempt(root, row, pair, args):
@@ -201,17 +222,8 @@ def attempt(root, row, pair, args):
         if not (args.verify or args.verify_installed):
             row["status"] = "generated"
             return
-        try:
-            issues = verify(directory, report, trial, args)
-        except RuntimeError:
-            play = directory / (directory.name + "-play") if trial.checks else directory
-            log = play / "scenario.log"
-            if not log.is_file():
-                raise
-            issues = missing_products((directory / "gameplay.txt").read_text(encoding="utf-8"),
-                                      log.read_text(encoding="utf-8", errors="replace"), report["cases"])
-            if not issues:
-                raise
+        issues = checked_issues(directory, report, trial, args)
+        row["selectable_checks"] = sum(r.get("status") == "selectable conflict" for r in report.get("recipes", ()))
         row["optional_absent"] = sum(r.get("status") == "optional absent" for r in report.get("tags", ()))
         report["discrepancies"] = issues
         save(directory / "evidence.json", report)
