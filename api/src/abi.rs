@@ -11334,6 +11334,39 @@ pub struct TextLocalizationV1 {
     pub resolve: unsafe extern "C" fn(Str, Sink) -> bool,
 }
 
+pub const STACK_TEXT: &str = "moddedmc:stack_text";
+
+/// Server-localized stack names, optionally including visible enchantments and lore.
+#[repr(C)]
+pub struct StackTextV1 {
+    pub size: usize,
+    pub resolve: unsafe extern "C" fn(Str, bool, Sink) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(StackTextV1, size) == 0);
+    assert!(std::mem::offset_of!(StackTextV1, resolve) == word);
+    assert!(std::mem::size_of::<StackTextV1>() == 2 * word);
+};
+
+pub const NATIVE_SCREEN_SEARCH: &str = "moddedmc:native_screen_search";
+pub type NativeScreenSearchFn = unsafe extern "C" fn(WorldRef, PlayerRef, u64, Str);
+
+/// Live search on an open managed inventory, preserving its native slot handlers.
+#[repr(C)]
+pub struct NativeScreenSearchV1 {
+    pub size: usize,
+    pub attach: unsafe extern "C" fn(PlayerRef, u64, u64, u16, Str, NativeScreenSearchFn) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(NativeScreenSearchV1, size) == 0);
+    assert!(std::mem::offset_of!(NativeScreenSearchV1, attach) == word);
+    assert!(std::mem::size_of::<NativeScreenSearchV1>() == 2 * word);
+};
+
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
 pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);
 

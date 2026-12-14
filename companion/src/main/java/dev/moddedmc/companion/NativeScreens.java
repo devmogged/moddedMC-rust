@@ -17,6 +17,7 @@ import net.minecraft.resources.Identifier;
 final class NativeScreens {
     private static final int VERSION = 1;
     private static final int MAX = 8192;
+    private static final int MAX_SEARCH_UNITS = 256;
     private static final Gson GSON = new Gson();
     static final int RESULT = 2, CONTROL = 3, CURSOR_CONTROL = 4, HEAD = 5, FEET = 8, DISPLAY = 9;
 
@@ -82,17 +83,22 @@ final class NativeScreens {
         }
     }
 
-    record Message(int menu, long token, Layout layout, State state, String input) {}
+    record Message(int menu, long token, Layout layout, State state, String input, int limit) {}
 
     static Message decode(byte[] bytes) {
         if (bytes.length < 3 || bytes.length > MAX || bytes[0] != VERSION
-                || (bytes[1] != 1 && bytes[1] != 3)) return null;
+                || (bytes[1] != 1 && bytes[1] != 3 && bytes[1] != 5)) return null;
         try {
             var message = GSON.fromJson(new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_8), Message.class);
-            return message == null || message.menu <= 0 || message.menu > 255 || message.token <= 0
-                    || (message.input != null && (message.input.length() > 50 || message.input.chars().anyMatch(Character::isISOControl)))
-                    || message.state == null || ((bytes[1] == 1) != (message.layout != null))
-                    ? null : message;
+            if (message == null || message.menu <= 0 || message.menu > 255 || message.token <= 0
+                    || (message.input != null && (message.input.length() > (bytes[1] == 5 ? MAX_SEARCH_UNITS : 50)
+                    || message.input.chars().anyMatch(Character::isISOControl)))) return null;
+            if (bytes[1] == 5) {
+                return message.layout == null && message.state == null && message.input != null
+                        && message.limit >= 1 && message.limit <= MAX_SEARCH_UNITS && message.input.length() <= message.limit
+                        ? message : null;
+            }
+            return message.state == null || ((bytes[1] == 1) != (message.layout != null)) ? null : message;
         } catch (RuntimeException invalid) {
             return null;
         }
@@ -111,6 +117,14 @@ final class NativeScreens {
         if (!Companion.negotiated() || client.player == null) return;
         var message = decode(bytes);
         if (message == null || message.menu != client.player.containerMenu.containerId) return;
+        if (bytes[1] == 5) {
+            if (client.gui.screen() instanceof ContainerScreen screen && !(screen instanceof SearchScreen)
+                    && screen.getMenu() == client.player.containerMenu) {
+                client.gui.setScreen(new SearchScreen(screen.getMenu(), client.player.getInventory(),
+                        screen.getTitle(), message));
+            }
+            return;
+        }
         if (message.layout == null) {
             if (client.gui.screen() instanceof NativeInventoryScreen screen
                     && screen.getMenu() == client.player.containerMenu) screen.update(message);
@@ -141,7 +155,7 @@ final class NativeScreens {
         var connection = Minecraft.getInstance().getConnection();
         if (connection == null || !Companion.negotiated()) return;
         byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
-        if (utf8.length > 150) return;
+        if (text.length() > MAX_SEARCH_UNITS || utf8.length > 3 * MAX_SEARCH_UNITS) return;
         byte[] bytes = ByteBuffer.allocate(14 + utf8.length).put((byte) VERSION).put((byte) 4)
                 .putLong(token).putInt(sequence).put(utf8).array();
         connection.send(new ServerboundCustomPayloadPacket(new Packet(bytes)));

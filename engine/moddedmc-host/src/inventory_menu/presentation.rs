@@ -42,6 +42,11 @@ pub static TABLE: abi::NativeScreenV1 = abi::NativeScreenV1 {
     context,
 };
 
+pub static SEARCH_TABLE: abi::NativeScreenSearchV1 = abi::NativeScreenSearchV1 {
+    size: size_of::<abi::NativeScreenSearchV1>(),
+    attach: attach_search,
+};
+
 pub static TEXT_TABLE: abi::NativeScreenTextV1 = abi::NativeScreenTextV1 {
     size: size_of::<abi::NativeScreenTextV1>(),
     attach: attach_text,
@@ -420,12 +425,88 @@ unsafe extern "C" fn update(
     })
 }
 
-fn checked_text(bytes: &[u8]) -> Option<&str> {
-    if bytes.len() > 150 {
+const MAX_SEARCH_UNITS: u16 = 256;
+const TEXT_UNITS: u16 = 50;
+
+fn checked_text(bytes: &[u8], limit: u16) -> Option<&str> {
+    if bytes.len() > 3 * usize::from(limit) {
         return None;
     }
     let text = std::str::from_utf8(bytes).ok()?;
-    (text.encode_utf16().count() <= 50 && !text.chars().any(char::is_control)).then_some(text)
+    (text.encode_utf16().count() <= usize::from(limit) && !text.chars().any(char::is_control))
+        .then_some(text)
+}
+
+pub(super) struct Search {
+    token: u64,
+    last_input: u32,
+    inventory: u64,
+    limit: u16,
+    submit: abi::NativeScreenSearchFn,
+}
+
+unsafe extern "C" fn attach_search(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    limit: u16,
+    initial: abi::Str,
+    submit: abi::NativeScreenSearchFn,
+) -> bool {
+    #[derive(Serialize)]
+    struct OpenSearch<'a> {
+        menu: u8,
+        token: u64,
+        input: &'a str,
+        limit: u16,
+    }
+    let Some(player) = open_player(player) else {
+        return false;
+    };
+    if !lock(&CLIENTS).contains(&player.entity_id()) {
+        return false;
+    }
+    // SAFETY: the mod borrows the initial text for this call.
+    let Some(input) = (unsafe { initial_text(initial, limit) }) else {
+        return false;
+    };
+    with_view(player, kind, inventory, |menu| {
+        if menu.search.is_some() || menu.presentation.is_some() {
+            return false;
+        }
+        let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
+        let message = OpenSearch {
+            menu: menu.sync_id(),
+            token,
+            input,
+            limit,
+        };
+        let mut bytes = vec![VERSION, 5];
+        if serde_json::to_writer(&mut bytes, &message).is_err() {
+            return false;
+        }
+        menu.search = Some(Search {
+            token,
+            last_input: 0,
+            inventory,
+            limit,
+            submit,
+        });
+        player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
+        true
+    })
+}
+
+// SAFETY: the caller must keep the ABI string alive for the returned borrow.
+unsafe fn initial_text<'a>(initial: abi::Str, limit: u16) -> Option<&'a str> {
+    if !(1..=MAX_SEARCH_UNITS).contains(&limit)
+        || initial.len > 3 * usize::from(limit)
+        || (initial.len != 0 && initial.ptr.is_null())
+    {
+        return None;
+    }
+    // SAFETY: the mod lends this bounded string for the duration of the call.
+    checked_text(unsafe { initial.bytes() }, limit)
 }
 
 unsafe extern "C" fn attach_text(
@@ -439,11 +520,8 @@ unsafe extern "C" fn attach_text(
     let Some(player) = open_player(player) else {
         return false;
     };
-    if initial.len > 150 || (initial.len != 0 && initial.ptr.is_null()) {
-        return false;
-    }
-    // SAFETY: the mod borrows the bounded initial string for this call.
-    let Some(initial) = checked_text(unsafe { initial.bytes() }) else {
+    // SAFETY: the mod borrows the initial text for this call.
+    let Some(initial) = (unsafe { initial_text(initial, TEXT_UNITS) }) else {
         return false;
     };
     with_view(player, kind, inventory, |menu| {
@@ -469,7 +547,7 @@ fn text_input(bytes: &[u8]) -> Option<(u64, u32, &str)> {
     Some((
         u64::from_be_bytes(token.try_into().ok()?),
         u32::from_be_bytes(sequence.try_into().ok()?),
-        checked_text(text)?,
+        checked_text(text, MAX_SEARCH_UNITS)?,
     ))
 }
 
@@ -497,20 +575,36 @@ pub fn attach(server: &Server) {
         .register_blocking::<PlayerLeaveEvent, _>(Arc::new(Leave), EventPriority::Normal, None);
 }
 
+enum TextAction {
+    Submit(abi::NativeScreenTextFn, Arc<[u8]>),
+    Search(abi::NativeScreenSearchFn, u64),
+}
+
+fn text_sequence(menu: &mut ManagedScreen, token: u64) -> Option<&mut u32> {
+    if let Some(search) = &mut menu.search {
+        return (search.token == token).then_some(&mut search.last_input);
+    }
+    let presentation = menu.presentation.as_mut()?;
+    (presentation.text.is_some() && presentation.token == token)
+        .then_some(&mut presentation.last_input)
+}
+
 async fn dispatch_text(
     server: &Arc<Server>,
     player: &Arc<Player>,
     (token, sequence, text): (u64, u32, &str),
 ) {
-    if !player.living_entity.is_alive()
-        || player.is_spectator()
-        || !lock(&CLIENTS).contains(&player.entity_id())
-    {
+    let eligible = || {
+        player.living_entity.is_alive()
+            && !player.is_spectator()
+            && lock(&CLIENTS).contains(&player.entity_id())
+    };
+    if !eligible() {
         return;
     }
     let handler = lock(&player.current_screen_handler).clone();
     let is_current = || Arc::ptr_eq(&handler, &lock(&player.current_screen_handler));
-    let (submit, context) = {
+    {
         let mut screen = lock(&handler);
         let Some(menu) = screen.as_any_mut().downcast_mut::<ManagedScreen>() else {
             return;
@@ -518,36 +612,71 @@ async fn dispatch_text(
         if !menu.can_use(player.as_ref()) {
             return;
         }
-        let Some(presentation) = &mut menu.presentation else {
-            return;
-        };
-        let Some((_, submit)) = presentation.text else {
-            return;
-        };
-        if token != presentation.token || sequence <= presentation.last_input {
+        let limit = menu
+            .search
+            .as_ref()
+            .map_or(TEXT_UNITS, |search| search.limit);
+        if text.encode_utf16().count() > usize::from(limit) {
             return;
         }
-        presentation.last_input = sequence;
-        (submit, Arc::clone(&menu.context))
+        let Some(last) = text_sequence(menu, token) else {
+            return;
+        };
+        if sequence <= *last {
+            return;
+        }
+        *last = sequence;
     };
-    if is_current()
-        && !server
+    if !is_current()
+        || server
             .plugin_manager
             .fire(server, InventoryInteractEvent::new(player.clone()))
             .await
             .cancelled
-        && is_current()
+        || !eligible()
+        || !is_current()
     {
-        player.update_last_action_time();
-        let world = player.world();
-        // SAFETY: the callback borrows the current world, context and validated input.
-        unsafe {
-            submit(
-                Arc::as_ptr(&world).cast(),
-                abi::Str::new(&context),
-                abi::Str::new(text.as_bytes()),
-            );
+        return;
+    }
+    // A newer edit or a changed menu during plugin dispatch supersedes this request.
+    let action = {
+        let mut screen = lock(&handler);
+        let Some(menu) = screen.as_any_mut().downcast_mut::<ManagedScreen>() else {
+            return;
         };
+        if !menu.can_use(player.as_ref())
+            || text_sequence(menu, token).as_deref() != Some(&sequence)
+        {
+            return;
+        }
+        if let Some(search) = &menu.search {
+            TextAction::Search(search.submit, search.inventory)
+        } else if let Some((_, submit)) = menu.presentation.as_ref().and_then(|p| p.text.as_ref()) {
+            TextAction::Submit(*submit, Arc::clone(&menu.context))
+        } else {
+            return;
+        }
+    };
+    if !is_current() {
+        return;
+    }
+    player.update_last_action_time();
+    let world = player.world();
+    let world_ref = Arc::as_ptr(&world).cast();
+    let input = abi::Str::new(text.as_bytes());
+    // SAFETY: the callbacks borrow the current world, player, context and validated input.
+    unsafe {
+        match action {
+            TextAction::Submit(submit, context) => {
+                submit(world_ref, abi::Str::new(&context), input);
+            }
+            TextAction::Search(submit, inventory) => submit(
+                world_ref,
+                abi::PlayerRef(Arc::as_ptr(player).cast()),
+                inventory,
+                input,
+            ),
+        }
     }
 }
 
@@ -648,5 +777,29 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
         Box::pin(async move {
             lock(&CLIENTS).remove(&event.player.entity_id());
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::text_input;
+
+    #[test]
+    fn native_text_frames_use_big_endian_ids_and_count_utf16_units() {
+        let mut packet = vec![1, 4, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 1, 3];
+        assert_eq!(text_input(&packet), Some((258, 259, "")));
+        assert_eq!(text_input(&packet[..13]), None);
+        packet.extend_from_slice("\u{1fab5}".repeat(128).as_bytes());
+        assert_eq!(
+            text_input(&packet).map(|(_, _, s)| s.chars().count()),
+            Some(128)
+        );
+        packet.push(b'x');
+        assert_eq!(text_input(&packet), None);
+        packet.truncate(14);
+        packet.push(b'\n');
+        assert_eq!(text_input(&packet), None);
+        packet[14] = 0xff;
+        assert_eq!(text_input(&packet), None);
     }
 }

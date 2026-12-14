@@ -248,6 +248,60 @@ impl Screens {
     }
 }
 
+pub type SearchSubmit = fn(crate::content::World<'_>, &Player<'_>, u64, &str);
+
+/// Add live search to a managed chest menu without replacing its click handlers.
+/// The mod supplies one callback for all such views and receives the open inventory ID.
+/// The length limit is in UTF-16 code units, from 1 to 256.
+pub fn search_input(
+    player: &Player<'_>,
+    kind: MenuKind,
+    inventory: u64,
+    limit: u16,
+    initial: &str,
+    submit: SearchSubmit,
+) -> bool {
+    static SUBMIT: std::sync::OnceLock<SearchSubmit> = std::sync::OnceLock::new();
+    unsafe extern "C" fn dispatch(
+        world: abi::WorldRef,
+        player: abi::PlayerRef,
+        inventory: u64,
+        input: abi::Str,
+    ) {
+        crate::guard("native screen search", (), || {
+            let (Some(world), Some(player), Some(submit)) = (
+                crate::content::World::borrowed(world),
+                Player::new(player),
+                SUBMIT.get(),
+            ) else {
+                return;
+            };
+            // SAFETY: the host lends validated UTF-8 for this synchronous callback.
+            submit(world, &player, inventory, unsafe { input.str() });
+        });
+    }
+    // SAFETY: this is the published, complete search table.
+    let Ok(api) = (unsafe {
+        crate::require_interface::<abi::NativeScreenSearchV1>(abi::NATIVE_SCREEN_SEARCH, 1)
+    }) else {
+        return false;
+    };
+    if !std::ptr::fn_addr_eq(*SUBMIT.get_or_init(|| submit), submit) {
+        return false;
+    }
+    // SAFETY: the player and initial value are borrowed, and the trampoline is static.
+    unsafe {
+        (api.attach)(
+            player.raw,
+            kind.0,
+            inventory,
+            limit,
+            abi::Str::new(initial.as_bytes()),
+            dispatch,
+        )
+    }
+}
+
 pub type TextSubmit = fn(crate::content::World<'_>, &[u8], &str);
 
 /// Attach a text field to a current presentation. The submit callback receives
