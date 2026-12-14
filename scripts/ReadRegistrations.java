@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
 class ReadRegistrations {
     static long emitted;
     static final String DEFERRED_BLOCK = "Lnet/neoforged/neoforge/registries/DeferredBlock;";
+    static final String ENTITY = "Lnet/minecraft/world/entity/EntityType";
+    static final String ATTRIBUTE_BUILDER = "Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;";
     // One tab-delimited row per method. Unusual names and constants are opaque.
     static final Pattern SYMBOL = Pattern.compile("[A-Za-z0-9_.<>$/();\\[\\]-]{1,512}");
 
@@ -46,6 +48,8 @@ class ReadRegistrations {
                 boolean supplier = d.name().equalsString("get") && d.type().equalsString("()Ljava/util/function/Supplier;");
                 boolean pathSupplier = typed && d.name().equalsString("get")
                         && d.type().equalsString("(Ljava/lang/String;)Ljava/util/function/Supplier;");
+                boolean entityFactory = typed && (d.name().equalsString("create") || d.name().equalsString("m_20721_"))
+                        && d.type().equalsString("()" + ENTITY + "$EntityFactory;");
                 boolean captured = d.name().equalsString("get")
                         && (d.type().equalsString("(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;")
                             || d.type().equalsString("(" + DEFERRED_BLOCK + ")Ljava/util/function/Supplier;"));
@@ -53,15 +57,18 @@ class ReadRegistrations {
                         && (d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullFunction;")
                             || d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullUnaryOperator;")
                             || d.type().equalsString("()Ljava/util/function/Function;"));
-                if ((!supplier && !factory && !captured && !pathSupplier)
+                if ((!supplier && !factory && !captured && !pathSupplier && !entityFactory)
                         || !d.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                         || !d.bootstrapMethod().methodName().equals("metafactory")
                         || d.bootstrapArgs().size() != 3
                         || !(d.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc handle)) yield "?";
-                if (handle.kind() != DirectMethodHandleDesc.Kind.STATIC
+                if (entityFactory) {
+                    if (handle.kind() != DirectMethodHandleDesc.Kind.CONSTRUCTOR) yield "?";
+                } else if (handle.kind() != DirectMethodHandleDesc.Kind.STATIC
                         && !(factory && handle.kind() == DirectMethodHandleDesc.Kind.CONSTRUCTOR)) yield "?";
                 var owner = handle.owner().descriptorString();
-                String kind = pathSupplier ? "PATH_SUPPLIER " : supplier ? "SUPPLIER " : captured ? "CAPTURE " : "FACTORY ";
+                String kind = entityFactory ? "ENTITY_FACTORY " : pathSupplier ? "PATH_SUPPLIER "
+                        : supplier ? "SUPPLIER " : captured ? "CAPTURE " : "FACTORY ";
                 yield kind + symbol(owner.substring(1, owner.length() - 1))
                         + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
             }
@@ -179,13 +186,15 @@ class ReadRegistrations {
         emitGoal(row);
     }
 
-    static void declarations(java.lang.classfile.ClassModel model, String owner, boolean voices, boolean ai) throws IOException {
+    static void declarations(java.lang.classfile.ClassModel model, String owner, boolean voices, boolean ai,
+                             boolean entities) throws IOException {
         for (var field : model.fields()) {
             if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC) || !field.flags().has(java.lang.reflect.AccessFlag.FINAL))
                 continue;
             String type = field.fieldType().stringValue();
             String fieldName = symbol(field.fieldName().stringValue());
-            if (type.equals("Lnet/minecraftforge/registries/RegistryObject;")
+            if (entities && type.equals("Ljava/util/function/Supplier;")
+                    || type.equals("Lnet/minecraftforge/registries/RegistryObject;")
                     || type.equals("Lnet/neoforged/neoforge/registries/DeferredHolder;"))
                 emitGoal(new StringBuilder(owner).append("\t<holder>\t").append(fieldName));
             if (ai && (type.equals("Lnet/minecraftforge/registries/DeferredRegister;")
@@ -197,6 +206,10 @@ class ReadRegistrations {
             String descriptor = symbol(method.methodType().stringValue());
             if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
                 if (name.equals("<clinit>")
+                        || (entities && (descriptor.equals("()" + ENTITY + ";")
+                            || descriptor.equals("(" + ENTITY + "$Builder;Ljava/lang/String;)" + ENTITY + ";")
+                            || descriptor.equals("()" + ATTRIBUTE_BUILDER)
+                            || descriptor.endsWith("/event/entity/EntityAttributeCreationEvent;)V")))
                         || (ai && descriptor.startsWith("(Ljava/lang/String;Ljava/util/function/Supplier;")
                             && (descriptor.endsWith(")Lnet/minecraftforge/registries/RegistryObject;")
                                 || descriptor.endsWith(")Lnet/neoforged/neoforge/registries/DeferredHolder;")))
@@ -220,8 +233,9 @@ class ReadRegistrations {
         if (owner.equals("?")) return;
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
         boolean ai = mode.equals("--goals") || mode.equals("--behavior");
-        if (voices || ai) {
-            declarations(model, owner, voices, ai);
+        boolean entities = mode.equals("--entities");
+        if (voices || ai || entities) {
+            declarations(model, owner, voices, ai || entities, entities);
             if (ai) goals(model, owner);
             return;
         }
