@@ -76,9 +76,54 @@ impl Hooks {
     }
 }
 
-enum Held {
+#[derive(Clone, Copy)]
+pub(crate) enum Held {
     Slot(usize),
     Worn(u32),
+}
+
+impl Held {
+    pub fn read(self, world: World<'_>, player: Entity<'_>) -> Option<Stack> {
+        let raw = match self {
+            Self::Slot(slot) => player.player_inventory_stack(u32::try_from(slot).ok()?)?,
+            Self::Worn(index) => {
+                worn(&crate::EARLY.get()?.collector, world, player)
+                    .into_iter()
+                    .find(|(i, _)| *i == index)?
+                    .1
+            }
+        };
+        Stack::parse(&raw)
+    }
+
+    pub fn replace(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        expected: &[u8],
+        replacement: &[u8],
+    ) -> Option<bool> {
+        Some(match self {
+            Self::Slot(slot) => player_transactions::require().ok()?.compare(
+                world,
+                player,
+                &[SlotEdit {
+                    slot: u32::try_from(slot).ok()?,
+                    expected,
+                    replacement,
+                }],
+                None,
+            ),
+            Self::Worn(index) => curios::lookup()?.replace(
+                world,
+                &crate::EARLY.get()?.collector.mobs.uuid(player)?,
+                CHARM,
+                index,
+                expected,
+                replacement,
+            ),
+        })
+    }
 }
 
 struct Found {
@@ -215,26 +260,7 @@ fn toggle(world: World<'_>, player: Entity<'_>) {
         };
         custom.insert("moddedmc:data".into(), Value::ByteArray(data));
         let replacement = item.with_count(item.count)?;
-        let ok = match held {
-            Held::Slot(slot) => player_transactions::require().ok()?.compare(
-                world,
-                player,
-                &[SlotEdit {
-                    slot: u32::try_from(slot).ok()?,
-                    expected: &raw,
-                    replacement: &replacement,
-                }],
-                None,
-            ),
-            Held::Worn(index) => curios::lookup()?.replace(
-                world,
-                &hooks.mobs.uuid(player)?,
-                CHARM,
-                index,
-                &raw,
-                &replacement,
-            ),
-        };
+        let ok = held.replace(world, player, &raw, &replacement)?;
         if ok {
             player.as_player()?.action_bar(if enabled {
                 "Collector Remote enabled"
@@ -340,10 +366,10 @@ fn open(world: World<'_>, player: Entity<'_>) {
         return;
     };
     let worn = worn(hooks, world, player);
-    if let Some((id, found)) = KEYBIND_REMOTES
+    if let Some(found) = KEYBIND_REMOTES
         .iter()
-        .find_map(|id| find(&snapshot, &worn, id).map(|found| (*id, found)))
+        .find_map(|id| find(&snapshot, &worn, id))
     {
-        crate::open_remote(&user, world, id, Some(&found.data));
+        crate::open_remote(&user, world, found.held, &found.item);
     }
 }

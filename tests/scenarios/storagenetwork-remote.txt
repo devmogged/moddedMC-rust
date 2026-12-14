@@ -1,5 +1,5 @@
 # Bind an inventory remote to a root, leave block reach, and request items from loaded storage.
-# A remote is dimension-bound and is refused when the root disappears.
+# The remote remembers the master's dimension and refuses a missing root.
 mods target\mods\storagenetwork.mmc
 start
 botstart tester

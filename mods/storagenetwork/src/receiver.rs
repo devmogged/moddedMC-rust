@@ -455,6 +455,7 @@ pub fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, Err
     }
     crate::connect(api, world, &mut local);
     Ok(Network {
+        origin: dimension.into(),
         root,
         local,
         remote,

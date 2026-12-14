@@ -17,6 +17,7 @@ mod inventory;
 mod picker;
 mod process;
 mod receiver;
+mod remote;
 mod stack;
 mod topology;
 
@@ -152,7 +153,7 @@ struct Session {
     page: usize,
     visible: Vec<stack::Request>,
     created: u64,
-    remote: bool,
+    remote: Option<remote::Remote>,
     incarnation: u64,
     block_state: u32,
     filter_id: Option<&'static str>,
@@ -514,14 +515,10 @@ fn within_reach(player: &Player<'_>, dimension: &str, site: Pos) -> bool {
     sq.is_finite() && sq <= 64.0
 }
 
-/// A bound remote may access loaded network chunks from elsewhere in its dimension. The
-/// source item is serialized with the root's exact dimension and position; never cross worlds.
+/// The menu stays in the world where the player opened it. A physical
+/// terminal also requires reach. Remote actions check the bound master separately.
 fn accessible(player: &Player<'_>, dimension: &str, site: Pos, remote: bool) -> bool {
     player.dimension() == dimension && (remote || within_reach(player, dimension, site))
-}
-
-fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, remote: bool) -> bool {
-    show_catalogue(player, world, site, page, remote, None)
 }
 
 fn live(api: Runtime, world: World<'_>) -> Live<'_> {
@@ -561,8 +558,9 @@ fn show_catalogue(
     world: World<'_>,
     site: Pos,
     page: usize,
-    remote: bool,
+    remote: Option<remote::Remote>,
     expected: Option<(u64, u32)>,
+    refresh: Option<u64>,
 ) -> bool {
     let Some(api) = RUNTIME.get().copied() else {
         return false;
@@ -570,19 +568,17 @@ fn show_catalogue(
     let Some(dimension) = world.dimension_id() else {
         return false;
     };
-    if !accessible(player, dimension, site, remote) || !is_entry_point(api, world, site, remote) {
+    if !accessible(player, dimension, site, remote.is_some()) {
         return false;
     }
-    let Some(snapshot) = world.entity_snapshot(site) else {
+    let Some((net, (incarnation, block_state))) =
+        remote::network(api, world, site, remote.as_ref(), expected)
+    else {
         return false;
     };
-    if expected.is_some_and(|identity| identity != (snapshot.incarnation, snapshot.state)) {
-        return false;
-    }
-    let Ok(net) = graph(api, world, site) else {
-        return false;
-    };
-    let sorting = listing(player.name());
+    let sorting = remote
+        .as_ref()
+        .map_or_else(|| listing(player.name()), |item| item.listing);
     let Some(all) = network_list(api, world, &net, sorting) else {
         return false;
     };
@@ -590,41 +586,29 @@ fn show_catalogue(
     let page = page.min(pages - 1);
     let visible: Vec<_> = all.into_iter().skip(page * VISIBLE).take(VISIBLE).collect();
     let mut slots = vec![None; MENU_SLOTS];
-    let mut controls = Vec::new();
+    let Some((managed, kind)) = craft::managed() else {
+        return false;
+    };
+    let controls: Vec<_> = (0..VISIBLE)
+        .chain([45, 49, 50, 53])
+        .map(|slot| Control {
+            slot: slot as u8,
+            tag: slot as u64,
+        })
+        .collect();
     for (i, request) in visible.iter().enumerate() {
         let max = max_stack(api, &request.sample);
         let count = request.total.min(u64::from(max)).min(64) as u32;
         slots[i] = request.sample.with_count(count);
-        controls.push(Control {
-            slot: i as u8,
-            tag: i as u64,
-        });
     }
     if page > 0 {
         slots[45] = indicator("minecraft:arrow");
-        controls.push(Control {
-            slot: 45,
-            tag: PREVIOUS,
-        });
     }
     if page + 1 < pages {
         slots[53] = indicator("minecraft:arrow");
-        controls.push(Control {
-            slot: 53,
-            tag: NEXT,
-        });
     }
     slots[49] = indicator("minecraft:clock");
-    controls.push(Control {
-        slot: 49,
-        tag: SORT_NEXT,
-    });
     slots[50] = indicator("minecraft:comparator");
-    controls.push(Control {
-        slot: 50,
-        tag: SORT_DOWN,
-    });
-    let session_id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let session = Session {
         site,
         dimension: dimension.into(),
@@ -633,11 +617,28 @@ fn show_catalogue(
         visible,
         created: moddedmc_api::tick_count(),
         remote,
-        incarnation: snapshot.incarnation,
-        block_state: snapshot.state,
+        incarnation,
+        block_state,
         filter_id: None,
         filter_snapshot: None,
     };
+    let access = [Access {
+        take: false,
+        insert: false,
+    }; MENU_SLOTS];
+    if let Some(id) = refresh {
+        // Reopening a managed screen returns the cursor stack to the player.
+        // Keep the current view after withdrawals and partial deposits.
+        if managed.mutate(world, kind, id, &access, &slots, || true)
+            && let Ok(mut sessions) = SESSIONS.lock()
+            && let Some(current) = sessions.get_mut(&id)
+        {
+            *current = session;
+            return true;
+        }
+        return false;
+    }
+    let session_id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let Ok(mut sessions) = SESSIONS.lock() else {
         return false;
     };
@@ -649,9 +650,9 @@ fn show_catalogue(
     }
     sessions.insert(session_id, session);
     drop(sessions);
-    let opened = api.catalogue.open(
+    let opened = managed.open(
         player,
-        api.kind,
+        kind,
         session_id,
         &format!(
             "Storage Network {}{} {}/{}",
@@ -660,16 +661,19 @@ fn show_catalogue(
             page + 1,
             pages
         ),
-        GhostSlots {
+        inventory_menu::ManagedSlots {
             world,
-            rows: 6,
-            samples: controls.iter().fold((1 << VISIBLE) - 1, |mask, control| {
-                mask | (1 << control.slot)
-            }),
+            access: &access,
+            controls: &controls,
             context: &[],
         },
         || Some(slots),
-    );
+    ) && inventory_menu::require_managed_catalogue().is_ok_and(|catalogue| {
+        let samples = controls
+            .iter()
+            .fold(0, |mask, control| mask | (1 << control.slot));
+        catalogue.allow(player, kind, session_id, samples, 0, true)
+    });
     if !opened && let Ok(mut sessions) = SESSIONS.lock() {
         sessions.remove(&session_id);
     }
@@ -908,7 +912,7 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
         page: 0,
         visible: Vec::new(),
         created: moddedmc_api::tick_count(),
-        remote: false,
+        remote: None,
         incarnation: snapshot.incarnation,
         block_state: snapshot.state,
         filter_id: Some(block),
@@ -1061,7 +1065,7 @@ fn show_drawer(player: &Player<'_>, world: World<'_>, site: Pos) -> bool {
         page: 0,
         visible: Vec::new(),
         created: moddedmc_api::tick_count(),
-        remote: false,
+        remote: None,
         incarnation: snapshot.incarnation,
         block_state: snapshot.state,
         filter_id: Some(BLOCK),
@@ -1200,10 +1204,17 @@ fn use_remote(ctx: &mut UseItem<'_>) -> UseResult {
     if !opens_remote_menu(ctx.item) {
         return UseResult::Pass;
     }
-    let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
+    let Some(entity) = ctx.player else {
         return UseResult::Fail;
     };
-    if open_remote(&player, ctx.world, ctx.item, ctx.stack.data().as_deref()) {
+    let (Some(player), Some(item)) = (
+        entity.as_player(),
+        ctx.stack.read().and_then(|raw| stack::Stack::parse(&raw)),
+    ) else {
+        return UseResult::Fail;
+    };
+    if remote::hand(entity, &item).is_some_and(|slot| open_remote(&player, ctx.world, slot, &item))
+    {
         UseResult::Consume
     } else {
         UseResult::Success
@@ -1211,23 +1222,27 @@ fn use_remote(ctx: &mut UseItem<'_>) -> UseResult {
 }
 
 /// RemoteHelpers.openRemote, shared by right-click and the remote keybind.
-fn open_remote(player: &Player<'_>, world: World<'_>, item: &str, data: Option<&[u8]>) -> bool {
-    let Some((dimension, root)) = data.and_then(decode_binding) else {
+fn open_remote(
+    player: &Player<'_>,
+    world: World<'_>,
+    slot: collector::Held,
+    item: &stack::Stack,
+) -> bool {
+    let Some(remote) = remote::Remote::bound(slot, item) else {
+        player.action_bar("Storage remote is not connected");
         moddedmc_api::info("storagenetwork: right-click a network root to bind this remote");
         return false;
     };
-    if player.dimension() != dimension || world.dimension_id() != Some(dimension.as_str()) {
-        moddedmc_api::info("storagenetwork: remote target is in another dimension");
-        return false;
-    }
-    let opened = if item == "storagenetwork:crafting_remote" {
-        craft::open(player, world, root, true)
+    let root = remote.target.pos;
+    let opened = if item.id == "storagenetwork:crafting_remote" {
+        craft::open(player, world, root, Some(remote))
     } else {
-        show(player, world, root, 0, true)
+        show_catalogue(player, world, root, 0, Some(remote), None, None)
     };
     if opened {
         true
     } else {
+        player.action_bar("Storage network not found");
         moddedmc_api::info("storagenetwork: remote target missing, unloaded or disconnected");
         false
     }
@@ -1598,9 +1613,9 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         }
         // BlockRequest is the Network Crafting Table; Inventory and Expanded list only.
         let opened = if def.id == "storagenetwork:request" {
-            craft::open(&player, ctx.world, ctx.position, false)
+            craft::open(&player, ctx.world, ctx.position, None)
         } else {
-            show(&player, ctx.world, ctx.position, 0, false)
+            show_catalogue(&player, ctx.world, ctx.position, 0, None, None, None)
         };
         return if opened {
             BlockUseResult::Success
@@ -1667,7 +1682,7 @@ fn catalogue_valid(ctx: Validity<'_>) -> bool {
                     &ctx.player,
                     &session.dimension,
                     session.site,
-                    session.remote,
+                    session.remote.is_some(),
                 )
         })
     })
@@ -1707,7 +1722,11 @@ fn catalogue_click(ctx: GhostClick<'_>) {
         49 => SORT_NEXT,
         50 => SORT_DOWN,
         53 => NEXT,
-        n if n < VISIBLE => n as u64,
+        n if n < VISIBLE
+            || (ctx.player_slot.is_some() && ctx.kind == GhostClickKind::QuickMove) =>
+        {
+            n as u64
+        }
         _ => return,
     };
     if ctx.kind == GhostClickKind::Drag || (tag >= PREVIOUS && ctx.kind != GhostClickKind::Pickup) {
@@ -1733,7 +1752,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
-    let session = match SESSIONS
+    let mut session = match SESSIONS
         .lock()
         .ok()
         .and_then(|sessions| sessions.get(&ctx.inventory).cloned())
@@ -1747,7 +1766,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             &ctx.player,
             &session.dimension,
             session.site,
-            session.remote,
+            session.remote.is_some(),
         )
     {
         return;
@@ -2254,11 +2273,11 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
     // Paging and sorting are also actions on the original network entry point.
     // A stale menu must not acquire authority over a replacement block by reopening it.
     if ctx.world.dimension_id() != Some(session.dimension.as_str())
-        || !is_entry_point(api, ctx.world, session.site, session.remote)
-        || !ctx
-            .world
-            .entity_snapshot(session.site)
-            .is_some_and(|snapshot| (snapshot.incarnation, snapshot.state) == identity)
+        || session
+            .remote
+            .as_ref()
+            .is_some_and(|item| !item.present(&ctx.player))
+        || remote::identity(api, ctx.world, session.site, session.remote.as_ref()) != Some(identity)
     {
         return;
     }
@@ -2275,11 +2294,22 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             page,
             session.remote,
             Some(identity),
+            click.as_ref().and_then(|c| c.cursor).map(|_| ctx.inventory),
         );
         return;
     }
     if ctx.tag == SORT_NEXT || ctx.tag == SORT_DOWN {
-        if let Ok(mut settings) = SORT_SETTINGS.lock() {
+        if let Some(item) = &session.remote {
+            let setting = if ctx.tag == SORT_NEXT {
+                remote::Setting::Sort
+            } else {
+                remote::Setting::Direction
+            };
+            let Some(updated) = item.change(&ctx.player, setting) else {
+                return;
+            };
+            session.remote = Some(updated);
+        } else if let Ok(mut settings) = SORT_SETTINGS.lock() {
             if settings.len() > 512 {
                 settings.clear();
             }
@@ -2298,17 +2328,27 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             0,
             session.remote,
             Some(identity),
+            click.as_ref().and_then(|c| c.cursor).map(|_| ctx.inventory),
         );
         return;
     }
     let Some(click) = click else { return };
-    let Ok(net) = graph(api, ctx.world, session.site) else {
+    let Some((net, _)) = remote::network(
+        api,
+        ctx.world,
+        session.site,
+        session.remote.as_ref(),
+        Some(identity),
+    ) else {
+        return;
+    };
+    let Some((_, kind)) = craft::managed() else {
         return;
     };
     transfer_catalogue(
         api,
         &net,
-        api.kind,
+        kind,
         &click,
         session.visible.get(ctx.tag as usize),
     );
@@ -2319,6 +2359,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
         session.page,
         session.remote,
         Some(identity),
+        Some(ctx.inventory),
     );
 }
 
