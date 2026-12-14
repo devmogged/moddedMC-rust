@@ -8484,7 +8484,7 @@ fn item_input(block: &Block) -> Option<abi::ItemInputFn> {
     RUNTIME
         .get()?
         .blocks
-        .get(&block.id.as_u16())?
+        .get(block.id.as_u16())?
         .callbacks()?
         .item_input
 }
@@ -9304,7 +9304,7 @@ impl BlockBehaviour for Behaviour {
         let Some(runtime) = RUNTIME.get() else { return };
         let Some(callback) = runtime
             .blocks
-            .get(&args.block.id.as_u16())
+            .get(args.block.id.as_u16())
             .and_then(|block| runtime.player_placed.get(&block.owner()))
         else {
             return;
@@ -9343,7 +9343,7 @@ impl BlockBehaviour for Behaviour {
         let Some(runtime) = RUNTIME.get() else { return };
         let Some(callback) = runtime
             .blocks
-            .get(&args.block.id.as_u16())
+            .get(args.block.id.as_u16())
             .and_then(|block| runtime.entity_inside.get(&block.owner()))
         else {
             return;
