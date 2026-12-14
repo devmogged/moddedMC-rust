@@ -7,7 +7,7 @@
     "mmm"
   ],
   "key": {
-    "m": "minecraft:diamond",
+    "m": "#c:gems/diamond",
     "b": "sophisticatedstorage:gold_chest"
   },
   "result": {

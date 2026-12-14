@@ -7,9 +7,9 @@
                 ],
     "key":  {
                 "A":  "sophisticatedbackpacks:alchemy_upgrade",
-                "D":  "minecraft:diamond",
-                "G":  "minecraft:gold_ingot",
-                "R":  "minecraft:redstone"
+                "D":  "#c:gems/diamond",
+                "G":  "#c:ingots/gold",
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:advanced_alchemy_upgrade",

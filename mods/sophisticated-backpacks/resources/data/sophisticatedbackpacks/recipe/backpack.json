@@ -2,9 +2,9 @@
   "type": "minecraft:crafting_shaped",
   "pattern": ["SLS", "SCS", "LLL"],
   "key": {
-    "S": "minecraft:string",
-    "L": "minecraft:leather",
-    "C": "minecraft:chest"
+    "S": "#c:strings",
+    "L": "#c:leathers",
+    "C": "#c:chests/wooden"
   },
   "result": {"id": "sophisticatedbackpacks:backpack", "count": 1}
 }

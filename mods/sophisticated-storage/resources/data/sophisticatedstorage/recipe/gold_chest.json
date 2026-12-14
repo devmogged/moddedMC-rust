@@ -7,7 +7,7 @@
     "mmm"
   ],
   "key": {
-    "m": "minecraft:gold_ingot",
+    "m": "#c:ingots/gold",
     "b": "sophisticatedstorage:iron_chest"
   },
   "result": {

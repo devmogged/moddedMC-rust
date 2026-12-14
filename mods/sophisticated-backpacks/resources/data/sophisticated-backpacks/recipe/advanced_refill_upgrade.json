@@ -6,10 +6,10 @@
                     "RRR"
                 ],
     "key":  {
-                "D":  "minecraft:diamond",
+                "D":  "#c:gems/diamond",
                 "F":  "sophisticatedbackpacks:refill_upgrade",
-                "G":  "minecraft:gold_ingot",
-                "R":  "minecraft:redstone"
+                "G":  "#c:ingots/gold",
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:advanced_refill_upgrade",

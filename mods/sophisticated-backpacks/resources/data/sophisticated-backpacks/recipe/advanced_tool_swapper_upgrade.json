@@ -6,9 +6,9 @@
                     "RRR"
                 ],
     "key":  {
-                "D":  "minecraft:diamond",
-                "G":  "minecraft:gold_ingot",
-                "R":  "minecraft:redstone",
+                "D":  "#c:gems/diamond",
+                "G":  "#c:ingots/gold",
+                "R":  "#c:dusts/redstone",
                 "V":  "sophisticatedbackpacks:tool_swapper_upgrade"
             },
     "result":  {

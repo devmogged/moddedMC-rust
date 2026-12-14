@@ -6,11 +6,11 @@
                     "R L"
                 ],
     "key":  {
-                "E":  "minecraft:ender_pearl",
-                "I":  "minecraft:iron_ingot",
-                "L":  "minecraft:lapis_lazuli",
+                "E":  "#c:ender_pearls",
+                "I":  "#c:ingots/iron",
+                "L":  "#c:gems/lapis",
                 "P":  "sophisticatedbackpacks:advanced_pickup_upgrade",
-                "R":  "minecraft:redstone"
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:advanced_magnet_upgrade",

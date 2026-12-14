@@ -5,9 +5,9 @@
                     "RRR"
                 ],
     "key":  {
-                "G":  "minecraft:gold_ingot",
+                "G":  "#c:ingots/gold",
                 "P":  "sophisticatedbackpacks:filter_upgrade",
-                "R":  "minecraft:redstone"
+                "R":  "#c:dusts/redstone"
             },
     "result":  {
                    "id":  "sophisticatedbackpacks:advanced_filter_upgrade",
