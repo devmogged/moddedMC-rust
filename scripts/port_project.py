@@ -140,6 +140,26 @@ def runtime_checks(port, dependencies, release, resources, groups, review):
     return steps, cases
 
 
+def samples(queries):
+    """Exercise every small batch at the workstation. Sample each serializer for larger sets."""
+    counts = defaultdict(int)
+    groups = defaultdict(list)
+    limit = 16 if len(queries) <= 16 else 2
+    for path, fields in queries.items():
+        kind = fields[0]
+        if counts[kind] >= limit:
+            continue
+        family = next((f for f, kinds in port_recipes.FAMILIES.items() if kind in kinds), None)
+        if not family:
+            continue  # The matcher also handles smithing, for which we have no station driver.
+        # The client sees vanilla carriers, so only use the stonecutter bot for vanilla stacks.
+        if family == "stonecut" and any(not item.startswith("minecraft:") for item in (fields[2], *fields[6:])):
+            continue
+        groups[family].append(path)
+        counts[kind] += 1
+    return groups
+
+
 def probes(directory, resources, queries, report):
     checks, packages = {}, []
     if queries:
@@ -178,7 +198,8 @@ def scenario(packages, items, blocks, checks, steps):
     if steps:
         commands.extend(port_crafting.opening(packages)[2:])
         commands.extend("".join(steps).splitlines())
-        commands.append("bot quit")
+        # Remove campfire drops before the next player can pick them up.
+        commands.extend(["cmd kill @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=4,dz=15]", "bot quit"])
     if items or blocks:
         native = port_native.scenario(packages, items, eat=True, extra_blocks=blocks).decode().splitlines()[2:]
         if native[0].startswith("expect-all "):
@@ -221,6 +242,12 @@ def generate(directory, pair, dependency_paths, excluded=None):
                            for p, raw in files.items()}
     packages, checks = probes(directory, resources, queries, report)
     packages.insert(0, package)
-    recipe = directory / "gameplay.txt"
-    port_jar.write_files({recipe: scenario([*dependencies, *packages], items, blocks, checks, steps)})
-    return report, (packages, recipe, resources, checks)
+    sample_review = []
+    station_steps, examples = runtime_checks(port, dependencies, release, resources, samples(queries), sample_review)
+    report.update(examples=examples, sample_review=sample_review)
+    gameplay = directory / "gameplay.txt"
+    tests = {gameplay: scenario([*dependencies, package], items, blocks, {}, [*station_steps, *steps])}
+    if checks:
+        tests[directory / "checks.txt"] = scenario([*dependencies, *packages], {}, {}, checks, [])
+    port_jar.write_files(tests)
+    return report, (packages, resources, checks)

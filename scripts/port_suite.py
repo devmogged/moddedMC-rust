@@ -71,22 +71,24 @@ def summarize(row, report):
     row.update(package=report["package"], sha256=report["sha256"], items=len(report["items"]),
                foods=sum("minecraft:food" in i["components"] for i in report["items"].values()),
                blocks=len(report["blocks"]), recipes=len(report.get("recipes", ())) + len(report["cases"]),
-               player_recipes=len(report["cases"]), tag_members=len(report.get("tags", ())),
+               player_recipes=len(report["cases"]) + len(report.get("examples", ())),
+               tag_members=len(report.get("tags", ())),
                java_files=len(report["java"]), other_data=len(report["other_data"]),
                review=len(report["review"]),
                common_gaps=[dict(kind=k, reason=r, count=n) for (k, r), n in reasons.most_common(5)])
 
 
 def verify(directory, report, trial, args):
-    packages, recipe, resources, checks = trial
+    packages, resources, checks = trial
     package = report["package"]
 
     def check(path):
         if path.stem == package:
             port_recipes.compare_package(path, resources)
 
-    port_trial.build_and_run(directory, packages, recipe, args, [report["jar"], *args.asset_jar],
-                             report["dependencies"], check)
+    assets = [report["jar"], *args.asset_jar]
+    scenario = directory / ("checks.txt" if checks else "gameplay.txt")
+    port_trial.build_and_run(directory, packages, scenario, args, assets, report["dependencies"], check)
     log = (directory / "scenario.log").read_text(encoding="utf-8", errors="replace")
     issues = {}
     for kind, groups in checks.items():
@@ -96,6 +98,14 @@ def verify(directory, report, trial, args):
             for result in group:
                 if result["status"] not in ACCEPT[kind]:
                     issues[result["path"]] = result["status"]
+    if checks and not issues:
+        # The final gameplay check must pass without the disposable query mods.
+        play = directory / (directory.name + "-play")
+        mods = play / "mods"
+        mods.mkdir(parents=True)
+        for name in [*report["dependencies"], package]:
+            shutil.copyfile(directory / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
+        port_trial.build_and_run(play, [], directory / "gameplay.txt", args, assets)
     return issues
 
 
