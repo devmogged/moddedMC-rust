@@ -78,9 +78,37 @@ class ReadRegistrations {
     static void goals(java.lang.classfile.ClassModel model, String owner) throws IOException {
         boolean directGoal = model.superclass().map(c -> c.asInternalName().equals("net/minecraft/world/entity/ai/goal/Goal"))
                 .orElse(false);
+        boolean navigationFactory = model.methods().stream().anyMatch(m ->
+                m.methodName().equalsString("createNavigation") || m.methodName().equalsString("m_6037_"));
+        boolean swimmer = false;
+        for (var entry : model.constantPool()) {
+            if (entry instanceof java.lang.classfile.constantpool.ClassEntry type
+                    && type.asInternalName().equals("net/minecraft/world/entity/ai/control/SmoothSwimmingMoveControl")) {
+                swimmer = true;
+                break;
+            }
+        }
+        if (swimmer && model.fields().stream().anyMatch(f ->
+                f.fieldName().equalsString("moveControl") || f.fieldName().equalsString("f_21342_")))
+            emitGoal(new StringBuilder(owner).append("\t<dynamicController>\t<shadow>\tCONTROL_FLOW"));
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String descriptor = symbol(method.methodType().stringValue());
+            boolean constructor = swimmer && name.equals("<init>");
+            boolean navigation = (name.equals("createNavigation") || name.equals("m_6037_"))
+                    && descriptor.equals("(Lnet/minecraft/world/level/Level;)Lnet/minecraft/world/entity/ai/navigation/PathNavigation;");
+            if (navigationFactory && method.code().isPresent()
+                    && method.code().get().elementStream().anyMatch(e -> e instanceof FieldInstruction f
+                    && f.opcode() == java.lang.classfile.Opcode.PUTFIELD
+                    && f.type().equalsString("Lnet/minecraft/world/entity/ai/navigation/PathNavigation;")))
+                emitGoal(new StringBuilder(owner).append("\t<dynamicNavigation>\t").append(name)
+                        .append(descriptor).append("\tCONTROL_FLOW"));
+            if (swimmer && !constructor && method.code().isPresent()
+                    && method.code().get().elementStream().anyMatch(e -> e instanceof FieldInstruction f
+                    && f.opcode() == java.lang.classfile.Opcode.PUTFIELD
+                    && f.type().equalsString("Lnet/minecraft/world/entity/ai/control/MoveControl;")))
+                emitGoal(new StringBuilder(owner).append("\t<dynamicController>\t").append(name)
+                        .append(descriptor).append("\tCONTROL_FLOW"));
             boolean registration = (name.equals("registerGoals") || name.equals("m_8099_")) && descriptor.equals("()V");
             boolean detail = directGoal && switch (name) {
                 case "<init>", "requiresUpdateEveryTick", "m_183429_", "isInterruptable", "m_6767_",
@@ -88,7 +116,7 @@ class ReadRegistrations {
                 default -> false;
             };
             if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
-            if (!detail && !registration) {
+            if (!detail && !registration && !constructor && !navigation) {
                 if (directGoal && method.code().isPresent() && method.code().get().elementStream().anyMatch(
                         e -> e instanceof InvokeInstruction i && (i.name().equalsString("setFlags") || i.name().equalsString("m_7021_"))))
                     emitGoal(new StringBuilder(owner).append("\t<dynamicFlags>\t").append(name)
@@ -113,7 +141,8 @@ class ReadRegistrations {
                 switch (op.opcode().kind()) {
                     case BRANCH, LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
                     case RETURN -> returned = op.opcode() == java.lang.classfile.Opcode.RETURN
-                            || detail && op.opcode() == java.lang.classfile.Opcode.IRETURN;
+                            || detail && op.opcode() == java.lang.classfile.Opcode.IRETURN
+                            || navigation && op.opcode() == java.lang.classfile.Opcode.ARETURN;
                     default -> {}
                 }
                 if (!straight) break;

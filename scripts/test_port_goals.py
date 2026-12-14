@@ -74,7 +74,7 @@ class GoalTest(JavaFixture):
             for path in self.root.joinpath("demo").glob("*.class"):
                 archive.write(path, "demo/" + path.name)
             archive.writestr("assets/demo/lang/en_us.json", '{"entity.demo.river_fish":"Fish"}')
-        _, classes, names = goals.extract(jar)
+        _, classes, names, _ = goals.extract(jar)
         self.assertFalse(any("sdk" in row for row in classes["demo/Other"]))
         self.assertIn("conditional", classes["demo/Guarded"][0]["review"])
         rows = classes["demo/RiverFishEntity"]
@@ -108,6 +108,83 @@ class GoalTest(JavaFixture):
         rule["goals"].reverse()
         with self.assertRaisesRegex(ValueError, "reordered"):
             goals.select(classes, draft)
+
+    def test_controllers_are_selected_separately_and_refuse_replacements(self):
+        control = goals.CONTROL
+        navigation = goals.NAVIGATOR
+        level = "net/minecraft/world/level/Level"
+        self.compile_fixture({
+            **SOURCES,
+            level: "public class Level {}",
+            ENTITY + "Mob": SOURCES[ENTITY + "Mob"].replace("public class Mob {", """
+                public class Mob {
+                    protected net.minecraft.world.entity.ai.control.MoveControl moveControl;
+                    protected net.minecraft.world.entity.ai.navigation.PathNavigation navigation;
+            """),
+            control + "MoveControl": "public class MoveControl {}",
+            goals.SMOOTH: """public class SmoothSwimmingMoveControl extends MoveControl {
+                public SmoothSwimmingMoveControl(net.minecraft.world.entity.Mob m, int x, int y,
+                                                float w, float l, boolean g) {}
+            }""",
+            navigation + "PathNavigation": "public class PathNavigation {}",
+            navigation + "WaterBoundPathNavigation": """public class WaterBoundPathNavigation extends PathNavigation {
+                public WaterBoundPathNavigation(net.minecraft.world.entity.Mob m, net.minecraft.world.level.Level l) {}
+            }""",
+            "demo/Swimmer": """
+                import net.minecraft.world.entity.Mob;
+                import net.minecraft.world.entity.ai.goal.FloatGoal;
+                import net.minecraft.world.entity.ai.control.*;
+                import net.minecraft.world.entity.ai.navigation.*;
+                import net.minecraft.world.level.Level;
+                class Swimmer extends Mob {
+                    Swimmer() { moveControl = new SmoothSwimmingMoveControl(this, 85, 10, 0.75F, 0.5F, false); }
+                    protected void registerGoals() { goalSelector.addGoal(1, new FloatGoal(this)); }
+                    PathNavigation createNavigation(Level l) { return new WaterBoundPathNavigation(this, l); }
+                }
+                class Replaced extends Mob {
+                    Replaced() { moveControl = new SmoothSwimmingMoveControl(this, 85, 10, 1F, 0.65F, true); }
+                    protected void registerGoals() { goalSelector.addGoal(1, new FloatGoal(this)); }
+                    PathNavigation createNavigation(Level l) { return new WaterBoundPathNavigation(this, l); }
+                    void walk() { moveControl = null; navigation = null; }
+                }
+                class Conditional extends Mob {
+                    Conditional(boolean wet) {
+                        if (wet) moveControl = new SmoothSwimmingMoveControl(this, 85, 10, 1F, 0.65F, true);
+                    }
+                    protected void registerGoals() { goalSelector.addGoal(1, new FloatGoal(this)); }
+                    PathNavigation createNavigation(Level l) { return new WaterBoundPathNavigation(this, l) {}; }
+                }
+                class Shadow extends Mob {
+                    MoveControl moveControl;
+                    Shadow() { moveControl = new SmoothSwimmingMoveControl(this, 85, 10, 1F, 0.65F, true); }
+                    protected void registerGoals() { goalSelector.addGoal(1, new FloatGoal(this)); }
+                }
+                class Overloaded extends Mob {
+                    Overloaded() { moveControl = new SmoothSwimmingMoveControl(this, 85, 10, 1F, 0.65F, true); }
+                    Overloaded(int n) { moveControl = new SmoothSwimmingMoveControl(this, 80, 10, 1F, 0.65F, true); }
+                    protected void registerGoals() { goalSelector.addGoal(1, new FloatGoal(this)); }
+                }""",
+        })
+        jar = self.root / "swimmer.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in (self.root / "demo").glob("*.class"):
+                archive.write(path, "demo/" + path.name)
+        _, classes, _, controls = goals.extract(jar)
+        policy = goals.suggestions(classes, {"demo:swimmer"}, controls)
+        self.assertEqual(policy["demo:swimmer"]["navigator"], "WaterBoundPathNavigation")
+        self.assertEqual(policy["demo:swimmer"]["move_control"], "SmoothSwimmingMoveControl")
+        rust = goals.module(goals.select(classes, policy, controls)).decode()
+        self.assertIn("MobNavigator::Swimming", rust)
+        self.assertIn("max_turn_x: 85, max_turn_y: 10, water_speed: 0.75, land_speed: 0.5, apply_gravity: false", rust)
+        for name in ("Replaced", "Conditional", "Overloaded", "Shadow"):
+            rule = dict(policy["demo:swimmer"], **{"class": "demo/" + name})
+            with self.assertRaisesRegex(ValueError, "navigator"):
+                goals.select(classes, {"demo:swimmer": rule}, controls)
+            del rule["navigator"]
+            with self.assertRaisesRegex(ValueError, "controller"):
+                goals.select(classes, {"demo:swimmer": rule}, controls)
+        bare = goals.suggestions(classes, {"demo:swimmer"})
+        self.assertNotIn("steering", goals.module(goals.select(classes, bare, controls)).decode())
 
     def test_timed_targets_preserve_flags_and_reject_predicates(self):
         self.compile_fixture({
@@ -155,7 +232,7 @@ class GoalTest(JavaFixture):
         with zipfile.ZipFile(jar, "w") as archive:
             for name in ("Hunter", "Uncertain"):
                 archive.write(self.root / f"demo/{name}.class", f"demo/{name}.class")
-        _, classes, _ = goals.extract(jar)
+        _, classes, _, _ = goals.extract(jar)
         rows = classes["demo/Hunter"]
         self.assertEqual(rows[1]["sdk"], dict(nearest="minecraft:player", check_interval=10,
                                               check_visibility=True, check_can_navigate=False))
@@ -222,7 +299,7 @@ class GoalTest(JavaFixture):
         with zipfile.ZipFile(jar, "w") as archive:
             for path in (self.root / "demo").glob("Squid*.class"):
                 archive.write(path, "demo/" + path.name)
-        release, classes, _ = goals.extract(jar)
+        release, classes, _, _ = goals.extract(jar)
         rows = classes["demo/Squid"]
         self.assertEqual([i for i, r in enumerate(rows) if "binding" in r], [0, 1])
         self.assertEqual(rows[0]["binding"]["controls"], ["MOVE", "LOOK", "REDUCED_TICK"])
