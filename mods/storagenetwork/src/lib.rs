@@ -23,7 +23,7 @@ mod topology;
 use inventory::{Live, RequestAmount};
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Player, Pos, RegistrationError, Registry,
-    containers::{self, Containers, MixedItemTransfer, NativeContainerWithdraw, Transfers},
+    containers::{self, Containers, MixedItemTransfer, Transfers},
     content::{self, Content, ContentEvent, World, WorldExtension},
     crafting::{self, Crafting},
     entities::{self, EntitiesExtension},
@@ -100,8 +100,7 @@ pub(crate) struct Runtime {
     menus: Actions,
     catalogue: Catalogue,
     cursor: Cursor,
-    withdraw: NativeContainerWithdraw,
-    deposit: containers::NativeContainerDeposit,
+    linked: containers::LinkedInventoryTransfer,
     kind: MenuKind,
     chunkload: chunkload::Registered,
 }
@@ -195,8 +194,7 @@ impl Mod for StorageNetwork {
             menus: inventory_menu::require_actions()?,
             catalogue: inventory_menu::require_catalogue()?,
             cursor: inventory_menu::require_cursor()?,
-            withdraw: containers::require_native_container_withdraw()?,
-            deposit: containers::require_native_container_deposit()?,
+            linked: containers::require_linked_inventory_transfer()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             input: item_input::require()?,
@@ -351,8 +349,7 @@ impl Mod for StorageNetwork {
                 menus: early.menus,
                 catalogue: early.catalogue,
                 cursor: early.cursor,
-                withdraw: early.withdraw,
-                deposit: early.deposit,
+                linked: early.linked,
                 kind,
                 chunkload,
             })
@@ -379,8 +376,7 @@ struct Early {
     menus: Actions,
     catalogue: Catalogue,
     cursor: Cursor,
-    withdraw: NativeContainerWithdraw,
-    deposit: containers::NativeContainerDeposit,
+    linked: containers::LinkedInventoryTransfer,
     items: Items,
     item_defaults: ItemDefaults,
     input: ItemInput,
@@ -519,7 +515,7 @@ fn network_list(
     net: &Network,
     sorting: Listing,
 ) -> Option<Vec<stack::Request>> {
-    let entries = inventory::list(&mut live(api, world), net)?;
+    let entries = inventory::linked_list(&live(api, world), net)?;
     let mut all = stack::aggregate(
         entries
             .into_iter()
@@ -1000,16 +996,16 @@ fn show_drawer(player: &Player<'_>, world: World<'_>, site: Pos) -> bool {
     let mut count = 0u32;
     if let Some(locked) = policy.patterns.first() {
         slots[22] = locked.with_count(1);
-        let mut store = Live {
+        let store = Live {
             api: api.containers,
             transfers: api.transfers,
             mixed: api.mixed,
             world,
         };
-        if let Some(stacks) = inventory::list(&mut store, &net) {
+        if let Some(stacks) = inventory::linked_list(&store, &net) {
             for stack in stacks {
                 if stack.item.same_item(locked) {
-                    count = count.saturating_add(stack.item.count);
+                    count = count.saturating_add(stack.available.min(u64::from(u32::MAX)) as u32);
                 }
             }
         }
@@ -1795,7 +1791,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 amount,
                 max,
                 inventory::Delivery {
-                    transfer: api.withdraw,
+                    transfer: api.linked,
                     player: ctx.player,
                     menu: (api.kind, ctx.inventory),
                     cursor: &cursor,
@@ -2345,7 +2341,7 @@ fn transfer_catalogue(
         } else {
             item.count
         };
-        inventory::deposit(&store, net, &item, limit, |credit, _, before| {
+        inventory::deposit(&store, net, &item, limit, |world, credit, _, before| {
             let Some(source) = item.with_count(before) else {
                 return false;
             };
@@ -2359,8 +2355,8 @@ fn transfer_catalogue(
                 None => (source.as_slice(), None),
             };
             match credit {
-                inventory::Credit::Native(credit) => api.deposit.deposit(
-                    click.world,
+                inventory::Credit::Native(credit) => api.linked.deposit.deposit(
+                    world,
                     &click.player,
                     menu,
                     credit,
@@ -2376,9 +2372,9 @@ fn transfer_catalogue(
                         menu,
                         cursor,
                     };
-                    containers::require_content_inventory_transfer().is_ok_and(|transfer| {
-                        transfer.deposit(click.world, view, edit.participant(), count, player_slot)
-                    })
+                    api.linked
+                        .content
+                        .deposit(world, view, edit.participant(), count, player_slot)
                 }
             }
         })
@@ -2404,7 +2400,7 @@ fn transfer_catalogue(
             requested,
             max,
             inventory::Delivery {
-                transfer: api.withdraw,
+                transfer: api.linked,
                 player: click.player,
                 menu,
                 cursor,

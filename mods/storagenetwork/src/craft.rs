@@ -9,7 +9,7 @@ use crate::{
 };
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
-    InterfaceUnavailable, Player, Pos, RegistrationError, Registry, block_output, containers,
+    InterfaceUnavailable, Player, Pos, RegistrationError, Registry, block_output,
     content::World,
     entities::{self, Entities, EntitiesExtension},
     inventory_menu::{
@@ -58,7 +58,6 @@ struct Api {
     archive: ArchiveTransfers,
     checked: saved_data::CheckedSavedData,
     catalogue: ManagedCatalogue,
-    transfer: containers::ArchiveSlotTransfer,
     key: Key,
     mobs: Mobs,
     returning: ReturnSlot,
@@ -102,7 +101,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     saved_data::require_checked()?;
     inventory_menu::require_managed_catalogue()?;
     moddedmc_api::crafting::require()?.require_match_placement()?;
-    containers::require_ticking_archive_slot_transfer()?;
     Ok(())
 }
 
@@ -127,7 +125,6 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         archive: player_transactions::require_archive_transfers().map_err(unavailable)?,
         checked: saved_data::require_checked().map_err(unavailable)?,
         catalogue: inventory_menu::require_managed_catalogue().map_err(unavailable)?,
-        transfer: containers::require_ticking_archive_slot_transfer().map_err(unavailable)?,
         key,
         mobs: mobs::require().map_err(unavailable)?,
         returning: inventory_menu::require_return_slot().map_err(unavailable)?,
@@ -987,47 +984,58 @@ fn clear(
         let Some(item) = cells[index].as_deref().and_then(Stack::parse) else {
             continue;
         };
-        moved += inventory::deposit(&store, &net, &item, item.count, |credit, part, before| {
-            let remaining = before - credit.count();
-            let mut next = cells.clone();
-            next[index] = if remaining == 0 {
-                None
-            } else {
-                let Some(rest) = item.with_count(remaining) else {
+        moved += inventory::deposit(
+            &store,
+            &net,
+            &item,
+            item.count,
+            |world, credit, part, before| {
+                let remaining = before - credit.count();
+                let mut next = cells.clone();
+                next[index] = if remaining == 0 {
+                    None
+                } else {
+                    let Some(rest) = item.with_count(remaining) else {
+                        return false;
+                    };
+                    Some(rest)
+                };
+                archive.grids.insert(owner.clone(), next.clone());
+                let Some(replacement) = archive.encode() else {
                     return false;
                 };
-                Some(rest)
-            };
-            archive.grids.insert(owner.clone(), next.clone());
-            let Some(replacement) = archive.encode() else {
-                return false;
-            };
-            let edit = block_output::ArchiveEdit {
-                key: grid_api.key,
-                expected: bytes.as_deref(),
-                replacement: &replacement,
-            };
-            let committed = match credit {
-                inventory::Credit::Native(credit) => api
-                    .containers
-                    .at(world, credit.position, credit.face)
-                    .is_some_and(|target| {
-                        grid_api
-                            .transfer
-                            .insert(&target, credit.slot, credit.expected, part, edit)
-                    }),
-                inventory::Credit::Cradle(cell) => {
-                    moddedmc_api::multi_entity_cas::require_archive()
-                        .is_ok_and(|cas| cas.compare_archive(world, &[cell.participant()], edit))
+                let edit = block_output::ArchiveEdit {
+                    key: grid_api.key,
+                    expected: bytes.as_deref(),
+                    replacement: &replacement,
+                };
+                let committed = match credit {
+                    inventory::Credit::Native(credit) => api
+                        .containers
+                        .at(world, credit.position, credit.face)
+                        .is_some_and(|target| {
+                            api.linked.archive.insert(
+                                &target,
+                                credit.slot,
+                                credit.expected,
+                                part,
+                                edit,
+                            )
+                        }),
+                    inventory::Credit::Cradle(cell) => {
+                        moddedmc_api::multi_entity_cas::require_archive().is_ok_and(|cas| {
+                            cas.compare_archive(world, &[cell.participant()], edit)
+                        })
+                    }
+                };
+                if !committed {
+                    return false;
                 }
-            };
-            if !committed {
-                return false;
-            }
-            cells = next;
-            bytes = Some(replacement);
-            true
-        });
+                cells = next;
+                bytes = Some(replacement);
+                true
+            },
+        );
     }
     if moved != 0 {
         comparator::mark_root(&net.root);
@@ -1110,7 +1118,7 @@ impl CraftState {
         grid_api: Api,
         world: World<'_>,
         before: &[Option<Stack>; 9],
-        entries: &mut [inventory::Entry],
+        entries: &mut [inventory::Entry<'_>],
     ) -> bool {
         let mut changed = false;
         for (index, previous) in before.iter().enumerate() {
@@ -1135,22 +1143,25 @@ impl CraftState {
                     expected: self.bytes.as_deref(),
                     replacement: &replacement,
                 };
-                let committed = if entry.endpoint.is_cradle() {
-                    crate::cradle::plan(world, entry.endpoint.target, &entry.item, 1, false)
-                        .is_some_and(|cell| cell.with_archive(world, edit))
-                } else {
-                    api.containers
-                        .at(world, entry.endpoint.target, entry.endpoint.face)
-                        .is_some_and(|container| {
-                            grid_api.transfer.extract(
-                                &container,
-                                entry.slot,
-                                &entry.item.raw,
-                                1,
-                                edit,
-                            )
-                        })
-                };
+                let committed = crate::topology::with_storage(world, entry.dimension, |world| {
+                    if entry.endpoint.is_cradle() {
+                        crate::cradle::plan(world, entry.endpoint.target, &entry.item, 1, false)
+                            .is_some_and(|cell| cell.with_archive(world, edit))
+                    } else {
+                        api.containers
+                            .at(world, entry.endpoint.target, entry.endpoint.face)
+                            .is_some_and(|container| {
+                                api.linked.archive.extract(
+                                    &container,
+                                    entry.slot,
+                                    &entry.item.raw,
+                                    1,
+                                    edit,
+                                )
+                            })
+                    }
+                })
+                .unwrap_or(false);
                 if committed {
                     self.bytes = Some(replacement);
                     entry.available -= 1;
@@ -1211,7 +1222,7 @@ fn craft(api: Runtime, grid_api: Api, ctx: &Action<'_>, grid: &Grid, shift: bool
         bytes,
         owner: uuid_key(grid.uuid),
     };
-    let mut entries = inventory::list(&mut live(api, world), &net).unwrap_or_default();
+    let mut entries = inventory::linked_list(&live(api, world), &net).unwrap_or_default();
     let mut crafted = 0;
     let mut refilled = false;
     while crafted + first.count <= limit {

@@ -3,7 +3,10 @@
 //! bypass the link-cable contract and double-count inventories.
 
 use crate::receiver::Address;
-use moddedmc_api::{Pos, content::Content};
+use moddedmc_api::{
+    Pos,
+    content::{Content, World, loaded_worlds},
+};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 
@@ -92,6 +95,40 @@ pub struct Network {
     pub remote: BTreeMap<String, Segment>,
 }
 
+/// A borrowed link keeps its storage dimension with the endpoint. Equal
+/// coordinates in two worlds must never alias one another.
+#[derive(Clone, Copy)]
+pub struct Link<'a> {
+    pub dimension: Option<&'a str>,
+    pub endpoint: Endpoint,
+    pub filter: Option<&'a crate::filter::Filter>,
+}
+
+pub fn with_storage<R>(
+    world: World<'_>,
+    dimension: Option<&str>,
+    visit: impl FnOnce(World<'_>) -> R,
+) -> Option<R> {
+    match dimension {
+        None => Some(visit(world)),
+        Some(id) => loaded_worlds::require().ok()?.with_world(id, visit),
+    }
+}
+
+impl Network {
+    pub fn links(&self) -> Vec<Link<'_>> {
+        let mut links: Vec<_> = self.local.links(None).collect();
+        if !self.remote.is_empty() {
+            for (dimension, segment) in &self.remote {
+                links.extend(segment.links(Some(dimension)));
+            }
+            // Stable ties keep local storage first, then dimensions by ID.
+            links.sort_by_key(|link| std::cmp::Reverse(link.filter.map_or(0, |f| f.priority)));
+        }
+        links
+    }
+}
+
 #[derive(Default)]
 pub struct Segment {
     pub nodes: HashMap<Pos, Node>,
@@ -100,6 +137,17 @@ pub struct Segment {
 }
 
 impl Segment {
+    pub fn links<'a>(&'a self, dimension: Option<&'a str>) -> impl Iterator<Item = Link<'a>> {
+        self.endpoints
+            .iter()
+            .filter(|e| e.role == Role::Link)
+            .map(move |endpoint| Link {
+                dimension,
+                endpoint: *endpoint,
+                filter: self.filters.get(&endpoint.cable),
+            })
+    }
+
     /// Higher-priority linked inventories are offered requests and deposits
     /// first. Stable coordinates break ties across process restarts.
     pub fn order_endpoints(&mut self) {
