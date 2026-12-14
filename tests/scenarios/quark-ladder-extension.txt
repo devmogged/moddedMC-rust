@@ -1,0 +1,75 @@
+# EnhancedLaddersModule.onInteract follows the same block down to the bottom.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 152 132
+cmd fill 128 149 128 137 149 135 minecraft:stone
+cmd fill 128 150 128 137 155 135 minecraft:air
+cmd setblock 132 152 133 minecraft:stone
+cmd setblock 132 152 132 quark:spruce_ladder[facing=north,waterlogged=false]
+cmd setblock 133 151 132 minecraft:stone
+cmd setblock 132 151 132 quark:spruce_ladder[facing=west,waterlogged=false]
+cmd fill 131 150 131 133 150 133 minecraft:stone
+cmd setblock 132 150 132 minecraft:water
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 -15
+cmd clear tester
+cmd item replace entity tester hotbar.0 with quark:spruce_ladder 3
+bot hotbar 0
+bot expect inventory-within 10 slot 36 quark:spruce_ladder 3
+await 12 \[bot\] expect inventory ok
+# Use the last rung's facing, even if it differs from the clicked one.
+bot use 132 152 132 north main 0.5 0.5 0.875
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:spruce_ladder[facing=west,waterlogged=true]
+await-cmd 8 Found 2 matching && clear tester quark:spruce_ladder 0
+# The column ends at stone. Do not spend a rung or fall back to normal placement.
+bot use 132 152 132 north main 0.5 0.5 0.875
+wait 0.4
+await-cmd 5 ^Test passed$ && execute if block 132 149 132 minecraft:stone if block 132 152 131 minecraft:air
+await-cmd 5 Found 2 matching && clear tester quark:spruce_ladder 0
+# A different ladder material stops the scan, even with space below it.
+cmd setblock 132 151 132 quark:iron_ladder[facing=west,waterlogged=false]
+cmd setblock 132 150 132 minecraft:air
+bot use 132 152 132 north main 0.5 0.5 0.875
+wait 0.4
+await-cmd 5 ^Test passed$ && execute if block 132 150 132 minecraft:air
+await-cmd 5 Found 2 matching && clear tester quark:spruce_ladder 0
+# An unsupported column can hang from its top rung. Only debit the event hand.
+cmd setblock 132 151 132 minecraft:air
+cmd item replace entity tester weapon.offhand with quark:spruce_ladder 1
+await-cmd 5 Found 3 matching && clear tester quark:spruce_ladder 0
+bot use 132 152 132 north off 0.5 0.5 0.875
+await-cmd 8 ^Test passed$ && execute if block 132 151 132 quark:spruce_ladder[facing=north,waterlogged=false]
+await-cmd 5 Found no elements matching && data get entity tester Inventory[{Slot:-106b}]
+await-cmd 5 following entity data: 2$ && data get entity tester Inventory[{Slot:0b}].count
+cmd gamemode creative tester
+cmd setblock 132 150 132 minecraft:water
+bot use 132 152 132 north main 0.5 0.5 0.875
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:spruce_ladder[facing=north,waterlogged=true]
+await-cmd 5 Found 2 matching && clear tester quark:spruce_ladder 0
+# Ordinary ladders are also in the release item tag.
+cmd gamemode survival tester
+cmd fill 134 150 133 134 151 133 minecraft:stone
+cmd setblock 134 151 132 minecraft:ladder[facing=north,waterlogged=false]
+cmd tp tester 134.5 150 129.5 0 0
+cmd item replace entity tester hotbar.0 with minecraft:ladder 1
+bot expect inventory-within 10 slot 36 minecraft:ladder 1
+await 12 \[bot\] expect inventory ok
+bot use 134 151 132 north main 0.5 0.5 0.875
+await-cmd 8 ^Test passed$ && execute if block 134 150 132 minecraft:ladder[facing=north,waterlogged=false]
+await-cmd 5 ^No items were found && clear tester minecraft:ladder 0
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 132 150 132 quark:spruce_ladder[facing=north,waterlogged=true] if block 132 151 132 quark:spruce_ladder[facing=north,waterlogged=false]
+# Remove the water basin wall first. The lower rungs should still hang from the top.
+cmd setblock 132 150 133 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 132 150 132 quark:spruce_ladder[facing=north,waterlogged=true] if block 132 150 133 minecraft:air
+cmd setblock 132 152 133 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 132 152 132 minecraft:air if block 132 151 132 minecraft:air if block 132 150 132 minecraft:water
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
