@@ -14,6 +14,7 @@
     "carrier": "minecraft:horse",
     "goals": [
       "FloatGoal",
+      "FollowParentGoal",
       "WaterAvoidingRandomStrollGoal",
       "TemptGoal",
       "LookAtPlayerGoal",
@@ -38,6 +39,7 @@
     "carrier": "minecraft:polar_bear",
     "goals": [
       "FloatGoal",
+      "FollowParentGoal",
       "WaterAvoidingRandomStrollGoal",
       "TemptGoal"
     ],

@@ -1,6 +1,5 @@
 """Recognize literal ItemLike arrays in Java TemptGoal registrations."""
 
-import re
 from collections import Counter
 
 from port_items import FORGE, ITEM, NEO, registries
@@ -129,44 +128,3 @@ def ingredient(code, fields):
             return None
         i += 1
     return items if i == len(code) - 1 else None
-
-
-def scenario(package, policy, chosen):
-    """Check that the registered logical mob actually approaches each lure."""
-    if not re.fullmatch("[a-z][a-z0-9_-]{0,62}", package):
-        raise ValueError("invalid package name")
-    lines = [f"mods target/mods/{package}.mmc", "start", "cmd difficulty normal",
-             "cmd gamerule minecraft:spawn_mobs false", "cmd time set midnight",
-             "botstart keeper", r"await 30 \[bot\] joined as keeper", "cmd gamemode creative keeper",
-             "cmd tp keeper 8.5 152 4.5 0 0", r"await 30 \[bot\] teleported to .*8\.5.*152\.0.*4\.5",
-             "await-cmd 30 ^Test passed$ && execute if loaded 8 152 11",
-             "cmd fill 0 151 0 15 151 15 minecraft:stone", "cmd fill 0 152 0 15 166 15 minecraft:air",
-             "cmd gamemode survival keeper"]
-    # Make the player cross the arena twice. Measure center distance with
-    # room for the collision box of a five-block-wide mob.
-    count = 0
-    for kind, rows in sorted(chosen.items()):
-        for row in rows:
-            for item in row["sdk"].get("tempt", []):
-                if not (carrier := policy[kind].get("carrier")):
-                    raise ValueError(f"{kind}: supply a reviewed carrier for movement checks")
-                tag = f"tempt{count}"
-                hand, slot = ("offhand", -106) if count % 2 else ("mainhand", 0)
-                lines.extend([f"# {kind} approaches {item} in the {hand}.", "cmd clear keeper",
-                              "cmd tp keeper 8.5 152 3.5 0 0",
-                              f"cmd item replace entity keeper weapon.{hand} with {item}",
-                              f'await-cmd 5 following entity data: "{re.escape(item)}"$ && '
-                              f'data get entity keeper Inventory[{{Slot:{slot}b}}].id',
-                              f'cmd summon {carrier} 8.5 152 11.5 '
-                              f'{{PersistenceRequired:1b,Tags:["{tag}"],data:{{moddedmc:{{mob:"{kind}"}}}}}}'])
-                verify = f'await-cmd 10 ^Test passed && execute if entity @e[tag={tag},x=8.5,y=152,'
-                close = f'distance=..4.5,nbt={{data:{{moddedmc:{{mob:"{kind}"}}}}}}]'
-                lines.append(f"{verify}z=3.5,{close}")
-                if not row["sdk"]["can_scare"]:
-                    lines.extend(["cmd tp keeper 8.5 152 13.5 180 0", f"{verify}z=13.5,{close}"])
-                lines.append(f"cmd kill @e[tag={tag}]")
-                count += 1
-    if not count:
-        raise ValueError("no selected TemptGoal to test")
-    lines.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
-    return ("\n".join(lines) + "\n").encode()

@@ -2312,6 +2312,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     // Pouch and chest death callbacks require their mob types to be staged.
     super::pack3_pouch::register(reg)?;
+    super::release_goals::register(reg, ELEPHANT)?;
     let interaction = interaction::require().map_err(missing)?;
     let ai = mob_ai::require().map_err(missing)?;
     super::pack3_emu::register(reg)?;
