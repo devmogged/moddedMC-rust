@@ -166,6 +166,7 @@ public final class Companion implements ClientModInitializer {
         RecipeKeys.clear();
         DisplayVisibility.clear();
         MeasurementTools.clear();
+        LogicalBlockModels.clear();
     }
 
     public static boolean negotiated() {

@@ -1054,6 +1054,16 @@ logical positions; vanilla walls, collision and waterlogging are unchanged.
 The companion invalidates the affected terrain section when that mapping
 changes, including a native-to-vanilla replacement on the same wire state.
 
+When static custom block states overflow the stock carrier pool, the pack also
+includes `assets/moddedmc/moddedmc/logical_block_models.json` with a
+deduplicated `models` array of `[model_id, x, y, uvlock]` entries and a `states`
+object mapping logical state IDs to `[wire_carrier_id, model_index]`. The
+companion registers and bakes those models during `ModelManager` reload, swaps
+the baked `BlockStateModel` during chunk section meshing whenever the position's
+logical state matches its carrier, and invalidates affected sections when
+`moddedmc:logical_shapes` updates arrive. No display entities are spawned for
+these blocks.
+
 Play channel `moddedmc:logical_shapes` uses big-endian version 1:
 u8 version, u8 mode (0 section replacement, 1 section delta), i32 section
 X/Y/Z, u16 count (0..4096), then count pairs of u16 local index and u32

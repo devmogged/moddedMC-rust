@@ -131,7 +131,6 @@ pub(crate) fn register(
             None,
         )?;
         configure_block(content, physics, registry, &id, spec)?;
-        content.set_block_entityless(registry, &id)?;
         for (props, _, _, y, open, in_wall) in variants {
             let outline = [gate_box(y, if in_wall { 13.0 / 16.0 } else { 1.0 })];
             let closed = [gate_box(y, 1.5)];

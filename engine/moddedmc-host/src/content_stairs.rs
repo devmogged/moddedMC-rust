@@ -68,6 +68,7 @@ pub fn allocate(
     state: &mut RegisteredState,
     corners: Option<&Block>,
     straights: Option<(&Block, &Block)>,
+    allow_logical_model: bool,
 ) -> (BlockStateId, BlockStateId) {
     let props = StairsProperties::from_state_id(state.physical.id);
     let visual = &mut state.visual;
@@ -82,6 +83,11 @@ pub fn allocate(
             }
         }
         _ => {}
+    }
+
+    if allow_logical_model && !visual.model.is_empty() && visual.rotating_model.is_empty() {
+        visual.logical_model = true;
+        return (props.to_state_id(DISPLAY.0), props.to_state_id(DISPLAY.1));
     }
 
     visual.rotating_model = std::mem::take(&mut visual.model);

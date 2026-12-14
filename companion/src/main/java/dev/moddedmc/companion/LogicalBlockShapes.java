@@ -74,8 +74,11 @@ public final class LogicalBlockShapes {
             if (after == null) SECTIONS.remove(update.section);
             else SECTIONS.put(update.section, after);
             var hidden = Companion.hiddenCarriers();
-            if (update.replace ? hiddenChanged(before, after, hidden)
-                    : hiddenDeltaChanged(before, update.states, hidden)) {
+            boolean dirty = update.replace
+                    ? hiddenChanged(before, after, hidden) || LogicalBlockModels.sectionChanged(before, after)
+                    : hiddenDeltaChanged(before, update.states, hidden)
+                        || LogicalBlockModels.deltaChanged(before, update.states);
+            if (dirty) {
                 world.setSectionDirtyWithNeighbors(update.section.x, update.section.y, update.section.z);
             }
         });
@@ -165,12 +168,16 @@ public final class LogicalBlockShapes {
     /** Only terrain geometry is hidden; the carrier still owns physics and fluid rendering. */
     public static boolean hideBaked(BlockAndTintGetter world, BlockPos pos, BlockState carrier) {
         if (!(carrier.getBlock() instanceof WallBlock)) return false;
+        var id = stateId(world, pos);
+        return id != null && Companion.hiddenCarriers().get(id) == carrier;
+    }
+
+    static Integer stateId(BlockAndTintGetter world, BlockPos pos) {
         var current = level;
         if (current == null || !Companion.canUseLogicalShapes()
                 || (world != current && !(world instanceof RenderSectionRegion region
-                    && region.getLightEngine() == current.getLightEngine()))) return false;
-        var id = stateId(current, pos);
-        return id != null && Companion.hiddenCarriers().get(id) == carrier;
+                    && region.getLightEngine() == current.getLightEngine()))) return null;
+        return stateId(current, pos);
     }
 
     public static VoxelShape lookup(BlockState carrier, BlockGetter world, BlockPos pos, boolean collision) {

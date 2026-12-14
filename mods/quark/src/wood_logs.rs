@@ -148,7 +148,6 @@ pub(crate) fn register(
                     pillar: true,
                 },
             )?;
-            content.set_block_entityless(registry, block.id)?;
             // OldMaterials.wood() enables lava ignition. ZetaPillarBlock supplies no fire odds.
             fire.set(registry, block.id, 0, 0, true, false)?;
             vertical_planks::wood_fuel(registry, block.id, 300)?;

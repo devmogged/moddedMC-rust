@@ -303,6 +303,9 @@ pub struct StateAssets {
     pub orientation: [f32; 4],
     /// The carrier allocator moved a complete static model into `rotating_model`.
     pub bounded: bool,
+    /// The companion resolves this static state's baked block model by logical state ID instead
+    /// of spawning a display entity on a shared overflow carrier.
+    pub logical_model: bool,
     pub uvlock: bool,
     pub straight_stair_display: bool,
     pub block_display_carrier: Option<BlockStateId>,
@@ -325,6 +328,7 @@ impl std::hash::Hash for StateAssets {
             y,
             orientation,
             bounded,
+            logical_model,
             uvlock,
             straight_stair_display,
             block_display_carrier,
@@ -343,6 +347,7 @@ impl std::hash::Hash for StateAssets {
         y.hash(state);
         orientation.map(f32::to_bits).hash(state);
         bounded.hash(state);
+        logical_model.hash(state);
         uvlock.hash(state);
         straight_stair_display.hash(state);
         block_display_carrier.hash(state);
@@ -1214,6 +1219,9 @@ fn build_pack(
     let mut carrier_variants = BTreeMap::new();
     let mut variant_keys = HashMap::new();
     let mut display_models = HashMap::new();
+    let mut logical_models = Vec::new();
+    let mut logical_model_indices = HashMap::new();
+    let mut logical_model_states = BTreeMap::new();
     let mut item_tints = BTreeMap::new();
     let mut display_visibility = BTreeMap::new();
     let mut display_visibility_tags = BTreeMap::new();
@@ -1363,7 +1371,12 @@ fn build_pack(
                 pack.model(&assets.model)
             };
             let oversized = pack.half_size_models.contains(model);
-            let carrier_model = if oversized || gated {
+            let use_logical_model = assets.logical_model
+                && !assets.model.is_empty()
+                && assets.rotating_model.is_empty()
+                && !oversized
+                && !gated;
+            let carrier_model = if oversized || gated || use_logical_model {
                 EMPTY_MODEL
             } else {
                 model
@@ -1373,8 +1386,27 @@ fn build_pack(
                 carrier_block,
                 key,
                 carrier_model,
-                assets,
+                if carrier_model == EMPTY_MODEL {
+                    (0, 0, false)
+                } else {
+                    (assets.x, assets.y, assets.uvlock)
+                },
             );
+            if use_logical_model {
+                let x = assets.x.rem_euclid(360);
+                let y = assets.y.rem_euclid(360);
+                let model_key = (model.to_owned(), x, y, assets.uvlock);
+                let model_index = *logical_model_indices.entry(model_key).or_insert_with(|| {
+                    let next = logical_models.len();
+                    logical_models.push(json!([model, x, y, assets.uvlock]));
+                    next
+                });
+                logical_model_states.insert(
+                    state.id.as_u32(),
+                    [usize::from(carrier.as_u16()), model_index],
+                );
+                continue;
+            }
             let static_display = (oversized || gated) && assets.rotating_model.is_empty();
             let display_model = if static_display {
                 model
@@ -1401,7 +1433,11 @@ fn build_pack(
                         carrier.to_block(),
                         key,
                         carrier_display_model,
-                        assets,
+                        if carrier_display_model == EMPTY_MODEL {
+                            (0, 0, false)
+                        } else {
+                            (assets.x, assets.y, assets.uvlock)
+                        },
                     );
                 }
                 let item = format!("moddedmc/display/{path}/{index}");
@@ -1474,6 +1510,15 @@ fn build_pack(
                 );
             }
         }
+    }
+    if !logical_model_states.is_empty() {
+        pack.json(
+            "assets/moddedmc/moddedmc/logical_block_models.json",
+            &json!({
+                "models": logical_models,
+                "states": logical_model_states,
+            }),
+        )?;
     }
     pack.model_tint_catalog(blocks, item_tints)?;
     pack.chest_material_catalog(blocks)?;
@@ -1591,6 +1636,7 @@ fn block_sound_profiles(
     }
     let mut direct = BTreeMap::new();
     let mut displays = BTreeMap::new();
+    let mut logical = BTreeMap::new();
     for (carrier, group) in groups {
         let Some((id, Some(first))) = group.iter().find(|(_, profile)| profile.is_some()) else {
             continue;
@@ -1607,20 +1653,33 @@ fn block_sound_profiles(
         let mut models = BTreeMap::new();
         for (id, profile) in group {
             let Some(profile) = profile else { continue };
-            let model = overlays.get(&id.as_u32()).ok_or_else(|| {
-                io::Error::other("ambiguous native block sound profile without an overlay")
-            })?;
-            if let Some(previous) = models.insert(model.id.clone(), profile.clone())
-                && previous != profile
+            if let Some(model) = overlays.get(&id.as_u32()) {
+                if let Some(previous) = models.insert(model.id.clone(), profile.clone())
+                    && previous != profile
+                {
+                    return Err(io::Error::other(
+                        "conflicting native block sound profiles for an overlay",
+                    ));
+                }
+            } else if pumpkin_data::content::state(id.as_u32())
+                .is_some_and(|entry| entry.logical_model)
             {
+                logical.insert(id.as_u32().to_string(), profile);
+            } else {
                 return Err(io::Error::other(
-                    "conflicting native block sound profiles for an overlay",
+                    "ambiguous native block sound profile without an overlay",
                 ));
             }
         }
-        displays.insert(carrier.to_string(), models);
+        if !models.is_empty() {
+            displays.insert(carrier.to_string(), models);
+        }
     }
-    Ok(json!({"states": direct, "displays": displays}))
+    if logical.is_empty() {
+        Ok(json!({"states": direct, "displays": displays}))
+    } else {
+        Ok(json!({"states": direct, "displays": displays, "logical": logical}))
+    }
 }
 
 fn has_overlay_descriptors(namespace: &str) -> bool {
@@ -1863,6 +1922,26 @@ fn stock_trapdoor_model(block: &Block, state: pumpkin_data::BlockStateId) -> Opt
     None
 }
 
+fn stock_calibrated_sculk_model(variant: &str) -> Value {
+    let mut inactive = false;
+    let mut rotation = 0;
+    for prop in variant.split(',') {
+        match prop {
+            "sculk_sensor_phase=inactive" => inactive = true,
+            "facing=east" => rotation = 90,
+            "facing=south" => rotation = 180,
+            "facing=west" => rotation = 270,
+            _ => {}
+        }
+    }
+    let model = if inactive {
+        "minecraft:block/calibrated_sculk_sensor_inactive"
+    } else {
+        "minecraft:block/calibrated_sculk_sensor_active"
+    };
+    json!({"model": model, "y": rotation})
+}
+
 fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant: &str) -> Value {
     if let Some((model, y)) = crate::content_doors::stock_model(block, state) {
         return json!({"model": model, "y": y});
@@ -1925,6 +2004,25 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
         };
         return json!({"model": model});
     }
+    if block == &Block::CALIBRATED_SCULK_SENSOR {
+        return stock_calibrated_sculk_model(variant);
+    }
+    if block == &Block::CAVE_VINES {
+        let model = if variant.split(',').any(|prop| prop == "berries=true") {
+            "minecraft:block/cave_vines_lit"
+        } else {
+            "minecraft:block/cave_vines"
+        };
+        return json!({"model": model});
+    }
+    if block == &Block::FARMLAND {
+        let model = if variant.split(',').any(|prop| prop == "moisture=7") {
+            "minecraft:block/farmland_moist"
+        } else {
+            "minecraft:block/farmland"
+        };
+        return json!({"model": model});
+    }
     if block == &Block::BEEHIVE || block == &Block::BEE_NEST {
         let mut honey = false;
         let mut rotation = 0;
@@ -1970,7 +2068,7 @@ struct Pack {
     prefetched: HashMap<String, Vec<u8>>,
 }
 
-type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, &'a StateAssets)>;
+type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, i16, i16, bool)>;
 
 fn cached_variant(
     keys: &mut HashMap<BlockStateId, Option<Arc<str>>>,
@@ -2177,12 +2275,13 @@ fn record_carrier_model<'a>(
     block: &Block,
     key: Arc<str>,
     model: &'a str,
-    assets: &'a StateAssets,
+    transform: (i16, i16, bool),
 ) {
+    let (x, y, uvlock) = transform;
     variants
         .entry(block.name)
         .or_default()
-        .insert(key, (model, assets));
+        .insert(key, (model, x, y, uvlock));
 }
 
 // Older cuboid models sometimes place a face UV rectangle partly outside its
@@ -2696,14 +2795,14 @@ impl Pack {
     fn carrier_variants(&mut self, block: &Block, models: CarrierModels<'_>) -> io::Result<()> {
         let mut variants: BTreeMap<_, _> = models
             .into_iter()
-            .map(|(key, (model, assets))| {
+            .map(|(key, (model, x, y, uvlock))| {
                 (
                     key.to_string(),
                     json!({
                         "model": model,
-                        "x": assets.x.rem_euclid(360),
-                        "y": assets.y.rem_euclid(360),
-                        "uvlock": assets.uvlock,
+                        "x": x.rem_euclid(360),
+                        "y": y.rem_euclid(360),
+                        "uvlock": uvlock,
                     }),
                 )
             })
@@ -4425,13 +4524,15 @@ impl Pack {
                     hidden_carriers.insert(state.id.as_u32(), entry.carrier.as_u16());
                 }
                 let full_cube = pool.contains(&entry.carrier);
+                let non_cube =
+                    crate::content::is_non_cube_ordinary_carrier(entry.carrier.to_block());
                 let door = crate::content_doors::CARRIERS
                     .iter()
                     .any(|(door, _)| *door == entry.carrier.to_block());
                 // Comparator output uses daylight detectors as wire carriers. Their stock
                 // six-sixteenths height is not the native block's selection or collision shape.
                 let comparator_carrier = entry.carrier.to_block() == &Block::DAYLIGHT_DETECTOR;
-                if !full_cube && !door && !assets.multipart && !comparator_carrier {
+                if !full_cube && !non_cube && !door && !assets.multipart && !comparator_carrier {
                     continue;
                 }
                 if !assets.multipart && pumpkin_data::content::fluid_at_state(state.id).is_some() {
@@ -4441,7 +4542,9 @@ impl Pack {
                 if full_cube {
                     shapes.record_full_cube(entry);
                 }
-                if !shape_key.read(state) || (!comparator_carrier && shape_key.is_full_cube()) {
+                if !shape_key.read(state)
+                    || (!comparator_carrier && !non_cube && shape_key.is_full_cube())
+                {
                     continue;
                 }
                 let index = if let Some(&index) = logical_shape_indices.get(&shape_key) {
