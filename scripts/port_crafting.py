@@ -278,7 +278,8 @@ def crafting_steps(name, grid, output, count, recipe_id, polymorph):
 def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     mods = [*args.mod, args.port.name]
     depot = getattr(args, "depot", False)
-    if (args.basin or args.grind or args.fan or depot) and "create" not in mods:
+    mechanical = getattr(args, "mechanical", False)
+    if (args.basin or args.grind or args.fan or depot or mechanical) and "create" not in mods:
         mods.insert(0, "create")
     if args.polymorph and "polymorph" not in mods:
         mods.append("polymorph")
@@ -292,6 +293,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
     tags = tag_examples(args.port, alternatives=bool(args.fan or depot), dependencies=dependencies)
     if depot:
         import port_depot
+    if mechanical:
+        import port_mechanical
     if args.grind or args.fan:
         from port_processing import case_for as processing_case
     if args.basin:
@@ -318,7 +321,7 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         "cmd fill 3 151 1 5 151 4 minecraft:stone",
         "cmd fill 3 152 1 5 154 4 minecraft:air",
     ])
-    if not (args.cook or args.basin or args.grind or args.fan or depot):
+    if not (args.cook or args.basin or args.grind or args.fan or depot or mechanical):
         lines.append("cmd setblock 4 152 3 minecraft:" + ("stonecutter" if args.stonecut else "crafting_table"))
     lines.append("cmd gamemode survival crafter")
     prior = previous_run(args.retry_failed) if args.retry_failed else None
@@ -337,11 +340,13 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                     raise ValueError("absent from filtered pack")
             elif isinstance(value, dict) and value.keys() & conditions:
                 raise ValueError("loader conditions")
-            if args.basin or depot or args.grind or args.fan:
+            if args.basin or depot or mechanical or args.grind or args.fan:
                 if args.basin:
                     case = case_for(value, tags, fluid_tags, block_tags)
                 elif depot:
                     case = port_depot.case_for(value, tags)
+                elif mechanical:
+                    case = port_mechanical.case_for(value, tags)
                 else:
                     case = processing_case(value, tags, fan=bool(args.fan))
                 if check := getattr(args, "check_item", None):
@@ -414,6 +419,8 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         lines.extend(basin_steps(cases))
     if depot:
         lines.extend(port_depot.depot_steps(cases))
+    if mechanical:
+        lines.extend(port_mechanical.mechanical_steps(cases))
     if args.grind:
         from port_grinding import grinding_steps
         lines.extend(grinding_steps(cases))

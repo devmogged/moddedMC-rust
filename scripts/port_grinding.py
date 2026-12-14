@@ -3,6 +3,7 @@
 import math
 
 from port_cooking import sprint
+from port_processing import roll_counts
 
 POSITIONS = [(x, z) for z in (4, 7, 10, 13) for x in (2, 7, 12)]
 
@@ -11,6 +12,20 @@ def result_steps(pos, inventory, products, count, index):
     for slot, product in enumerate(products):
         key = product["id"]
         low, high = product["min"] * count, product["max"] * count
+        if "bonuses" in product:
+            outcomes = roll_counts(product["bonuses"], count)
+            if outcomes is None:
+                raise ValueError("ambiguous grinding sample")
+            if low:
+                counts = "|".join(str(low + n) for n in sorted(outcomes))
+                yield f'cmd data get block {pos} {inventory}[{{id:"{key}"}}].count'
+                yield f"await 3 block data: ({counts})$"
+            for extra, flags in sorted(outcomes.items()):
+                for branch in range(len(product["bonuses"])):
+                    if flags & (1 << branch):
+                        yield (f'cmd execute if data block {pos} {inventory}[{{id:"{key}",count:{low + extra}}}] '
+                               f"run scoreboard players add #hit{index}_{slot}_{branch} port_hits 1")
+            continue
         if low == high:
             yield f'cmd execute if data block {pos} {inventory}[{{id:"{key}",count:{low}}}]'
             yield "await 3 ^Test passed$"
@@ -96,8 +111,11 @@ def grinding_steps(cases):
         yield from checks
     for index, case in enumerate(cases):
         for slot, product in enumerate(case["products"]):
-            if product["min"] != product["max"]:
+            if product["min"] == product["max"]:
+                continue
+            branches = [f"_{i}" for i in range(len(product.get("bonuses", ())))] or [""]
+            for branch in branches:
                 yield f'# {case["path"]} {product["id"]}'
-                yield f"cmd execute if score #hit{index}_{slot} port_hits matches 1.."
+                yield f"cmd execute if score #hit{index}_{slot}{branch} port_hits matches 1.."
                 yield "await 3 ^Test passed$"
     yield "cmd tick unfreeze"

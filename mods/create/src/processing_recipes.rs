@@ -473,6 +473,9 @@ impl RecipeBook {
         tags: &mut impl FnMut(&str) -> Vec<String>,
         tag_api: Tags,
     ) {
+        // BasinRecipe counts ingredients, not slots. Repeated inputs can share a stack.
+        const MAX_ITEMS: usize = 64;
+        const MAX_FLUIDS: usize = 2;
         let minimum_heat = match raw.heat_requirement.as_deref() {
             None | Some("none") => Heat::None,
             Some("heated") => Heat::Heated,
@@ -481,7 +484,10 @@ impl RecipeBook {
             Some("frozen") => Heat::Frozen,
             _ => return,
         };
-        if !(1..=11).contains(&raw.ingredients.len()) || raw.results.is_empty() {
+        if raw.ingredients.is_empty()
+            || raw.ingredients.len() > MAX_ITEMS + MAX_FLUIDS
+            || raw.results.is_empty()
+        {
             return;
         }
         let mut items = Vec::new();
@@ -519,7 +525,7 @@ impl RecipeBook {
             }
             items.push(accepted);
         }
-        if items.len() > 9 || fluids.len() > 2 {
+        if items.len() > MAX_ITEMS || fluids.len() > MAX_FLUIDS {
             return;
         }
         let mut outputs = Vec::new();

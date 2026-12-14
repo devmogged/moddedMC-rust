@@ -8,12 +8,13 @@ from port_crafting import ingredient, item
 from port_processing import stack_limits
 
 HELD = {"create:deploying", "create:item_application"}
-TYPES = HELD | {"create:pressing", "create:cutting"}
+POLISH = "create:sandpaper_polishing"
+TYPES = HELD | {"create:pressing", "create:cutting", POLISH}
 
 
 def normalize(value):
     if not isinstance(value, dict) or not isinstance(value.get("type"), str) or value["type"] not in TYPES:
-        raise ValueError("expected a pressing, cutting, deploying or item application recipe")
+        raise ValueError("expected a pressing, cutting, deploying, polishing or item application recipe")
     machine = value["type"]
     fields = value.copy()
     if "category" in fields and fields.pop("category") != "misc":
@@ -67,6 +68,8 @@ def case_for(value, tags):
     if source == key:
         raise ValueError("indistinguishable depot input and output")
     case = dict(machine=recipe["type"], input=source, output=key, count=output.get("count", 1))
+    if recipe["type"] == POLISH:
+        case.update(tool="create:sand_paper", keep=True)
     if len(inputs) == 2:
         case.update(tool=ingredient(inputs[1], tags), keep=recipe.get("keep_held_item", False))
     if recipe["type"] == "create:cutting":
@@ -140,6 +143,9 @@ def depot_steps(cases):
                 held = (f'if data block {x} 154 {z} {{Deployer:{{HeldItem:{stack(case["tool"])}}}}}'
                         if case["keep"] else f"unless data block {x} 154 {z} Deployer.HeldItem")
                 checks.extend([f"cmd execute {held} unless data block {x} 156 {z} Items[0]", "await 3 ^Test passed$"])
+                if case["machine"] == POLISH:
+                    checks.extend([f'cmd data get block {x} 154 {z} Deployer.HeldItem.components."minecraft:damage"',
+                                   "await 3 block data: 1$"])
             result = stack(case["output"], case["count"])
             checks.extend([f"cmd execute if data block {output} {{HeldItem:{{Item:{result}}}}} "
                            f"unless data block {output} OutputBuffer.Items[0]", "await 3 ^Test passed$"])

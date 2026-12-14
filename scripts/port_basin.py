@@ -13,7 +13,9 @@ BASIN_TYPES = {"create:mixing", "create:compacting"}
 
 def sample_size(chance):
     """Bound the chance of missing a particular product under independent rolls."""
-    if chance < 0.005:
+    # Even a full stack at each of 256 grinding stations cannot witness rarer
+    # rolls with this confidence. Bound the division for subnormal inputs too.
+    if chance < -math.expm1(math.log(1e-10) / (64 * 256)):
         raise ValueError("very rare processing result")
     return math.ceil(math.log(1e-10) / math.log1p(-chance)) if chance < 1 else 1
 
@@ -139,7 +141,7 @@ def normalize(value, basin_bucket=None):
     if fluids and basin_bucket is None:
         raise ValueError("unknown units for separate fluid ingredients")
     target.extend(convert_fluid(f, bucket=basin_bucket) for f in fluids)
-    if not target or items > 9 or len(target) - items > 2:
+    if not target or items > 64 or len(target) - items > 2:
         raise ValueError("unsupported basin input size")
     return dict(fields, ingredients=target, results=[convert_result(stack) for stack in results])
 
@@ -151,13 +153,14 @@ def case_for(value, tags, fluid_tags, block_tags):
         raise ValueError("custom cooling source")
     if recipe.get("processing_time", 0) > 500:
         raise ValueError("long processing time")
-    products, liquids = [], []
+    products, liquids, random_items = [], [], []
     rolls = 1
     for output in recipe["results"]:
         if output.get("chance", 1) != 1:
-            if len(recipe["results"]) != 1:
-                raise ValueError("mixed random basin results")
-            rolls = sample_size(output["chance"])
+            if "amount" in output:
+                raise ValueError("random basin fluid")
+            random_items.append(output["id"])
+            rolls = max(2, rolls, sample_size(output["chance"]))
             if rolls > 256:
                 raise ValueError("basin sample exceeds the machine budget")
         if "amount" in output:
@@ -189,10 +192,12 @@ def case_for(value, tags, fluid_tags, block_tags):
         if "components" in entry:
             stack["components"] = paint(entry["components"], fluid)
         fluids.append(stack)
+    if len(items) > 9:
+        raise ValueError("example needs more than nine basin item slots")
     if any(stack["amount"] > 1000 for stack in fluids + liquids):
         raise ValueError("fluid stack exceeds one basin tank")
     return dict(machine=recipe["type"], heat=heat, items=dict(items), fluids=fluids,
-                products=products, liquids=liquids, rolls=rolls)
+                products=products, liquids=liquids, rolls=rolls, random_items=random_items)
 
 
 def basin_steps(cases):
@@ -231,8 +236,12 @@ def basin_steps(cases):
                     "InputTanks": [{"TankContent": {"Fluid": f}} for f in case["fluids"]]}
             setup += [f"cmd kinetics {motor} 128", f"cmd data merge block {pos} {json.dumps(data, separators=(',', ':'))}"]
             match = {}
-            if case["products"]:
-                match["OutputItems"] = {"Items": case["products"]}
+            required = [p for p in case["products"] if p["id"] not in case["random_items"]]
+            if required:
+                # A missed drop shifts every later slot in the output inventory.
+                if case["random_items"]:
+                    required = [{"id": p["id"], "count": p["count"]} for p in required]
+                match["OutputItems"] = {"Items": required}
             if case["liquids"]:
                 match["OutputTanks"] = [{"TankContent": {"Fluid": f}} for f in case["liquids"]]
             result = f"if data block {pos} {json.dumps(match, separators=(',', ':'))}"
@@ -243,8 +252,13 @@ def basin_steps(cases):
                 # first, then consumption on every run and a hit across runs.
                 setup += [f"cmd execute if data block {pos} {json.dumps(data, separators=(',', ':'))}",
                           "await 3 ^Test passed$"]
-                checks += [f"cmd execute {empty}", "await 3 ^Test passed$",
-                           f"cmd execute {result} run scoreboard players add #hit{index} port_basin 1"]
+                verify = f"{result} {empty}" if match else empty
+                checks += [f"cmd execute {verify}", "await 3 ^Test passed$"]
+                for slot, product in enumerate(case["products"]):
+                    if product["id"] in case["random_items"]:
+                        entry = f'{{id:"{product["id"]}",count:{product["count"]}}}'
+                        checks.append(f"cmd execute if data block {pos} OutputItems.Items[{entry}] "
+                                      f"run scoreboard players add #hit{index}_{slot} port_basin 1")
             else:
                 checks += [f"cmd execute {result} {empty}", "await 3 ^Test passed$"]
         yield from sprint(5)
@@ -252,8 +266,9 @@ def basin_steps(cases):
         yield from sprint(210)
         yield from checks
     for index, case in enumerate(cases):
-        if case["rolls"] > 1:
-            yield f'# {case["path"]}'
-            yield f"cmd execute if score #hit{index} port_basin matches 1.."
-            yield "await 3 ^Test passed$"
+        for slot, product in enumerate(case["products"]):
+            if product["id"] in case["random_items"]:
+                yield f'# {case["path"]} {product["id"]}'
+                yield f"cmd execute if score #hit{index}_{slot} port_basin matches 1.."
+                yield "await 3 ^Test passed$"
     yield "cmd tick unfreeze"
