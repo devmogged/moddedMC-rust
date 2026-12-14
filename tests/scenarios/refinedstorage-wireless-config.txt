@@ -1,8 +1,6 @@
-# Before running, copy mods/refinedstorage/test-range.toml to
-# <RunDir>/config/refinedstorage/refinedstorage.toml in a new run directory.
-# Do not use -Fresh, which would remove the configuration.
 # Base range 6, range upgrade +3: test outside 6, inside 9, outside 9, restart.
 mods target\mods\refinedstorage.mmc
+config-file ../fixtures/refinedstorage/range.toml refinedstorage/refinedstorage.toml
 start
 expect moddedmc: loaded refinedstorage
 botstart tester

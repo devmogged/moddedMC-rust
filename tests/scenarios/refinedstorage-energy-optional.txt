@@ -1,7 +1,6 @@
-# Before running, copy mods/refinedstorage/test-energy-optional.toml to
-# <RunDir>/config/refinedstorage/refinedstorage.toml (do not use -Fresh).
 # The source's requireEnergy=false keeps devices usable at zero charge.
 mods target\mods\refinedstorage.mmc
+config-file ../fixtures/refinedstorage/energy-optional.toml refinedstorage/refinedstorage.toml
 start
 expect moddedmc: loaded refinedstorage
 botstart tester
