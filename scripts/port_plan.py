@@ -6,6 +6,7 @@ from pathlib import Path
 import port_filters
 import port_goals
 import port_hooks
+import port_mob_sounds
 import port_spawns
 from port_jar import Release, changed_files, decode, safe_path
 
@@ -26,7 +27,7 @@ def generated(entry, goals):
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
-    for name in ("goal", "spawn"):
+    for name in ("goal", "spawn", "sound"):
         rules = port / f"{name}-rules.json"
         output = port / f"src/release_{name}s.rs"
         if not rules.exists():
@@ -34,12 +35,26 @@ def generated(entry, goals):
                 yield dict(path=str(output), status="missing rules", rules=str(rules))
             continue
         row = dict(path=str(output), rules=str(rules))
+        extra = {}
         try:
             safe_path(rules)
             if name == "goal":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_goals.select(goals["classes"], policy, goals.get("controllers"))
                 expected = port_goals.module(chosen)
+                row.update(species=sorted(chosen), registrations=sum(map(len, chosen.values())))
+            elif name == "sound":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_mob_sounds.select(goals["sounds"]["classes"], policy)
+                expected = port_mob_sounds.module(chosen, policy)
+                extra = port_mob_sounds.catalogs(port, chosen)
+                row["missing_catalog_entries"] = sorted(map(str, extra))
+                if expected is None:
+                    if output.exists():
+                        raise ValueError(f"{output}: review obsolete Rust module")
+                    row.update(path=str(rules), status="differs" if extra else "matches", species=sorted(chosen))
+                    yield row
+                    continue
                 row.update(species=sorted(chosen), registrations=sum(map(len, chosen.values())))
             else:
                 policy = port_spawns.rules(rules)
@@ -49,7 +64,7 @@ def generated(entry, goals):
                 pools, _ = port_spawns.extract(release, policy)
                 expected = port_spawns.module(pools, policy)
                 row.update(species=sorted(policy), registrations=len(pools))
-            changes = changed_files({output: expected}, {}, False)
+            changes = changed_files({output: expected}, {}, False) | extra
             row["status"] = "matches" if not changes else "differs" if output.exists() else "missing"
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
@@ -78,7 +93,7 @@ def goal_report(row, port, gaps, outputs):
 
 
 def build(data, native, entries):
-    goals = port_goals.batch(entries)
+    goals = port_goals.batch(entries, with_sounds=True)
     hooks = port_hooks.report(entries)
     gaps = defaultdict(lambda: defaultdict(set))
     releases, drift = [], []
@@ -96,7 +111,11 @@ def build(data, native, entries):
         event_counts["unresolved"] = sum(not hook["targets"] and not hook["client_only"] for hook in events["hooks"])
         if "changes" in events:
             event_counts["changes"] = events["changes"]
-        releases.append(dict(entry, port=port, existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
+        selected = {kind for output in outputs if output["path"].endswith("release_sounds.rs")
+                    for kind in output.get("species", [])}
+        sounds = ai["sounds"]
+        sounds["suggestions"] = {key: value for key, value in sounds["suggestions"].items() if key not in selected}
+        releases.append(dict(entry, port=port, sounds=sounds, existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
                              items=declarations["items"], blocks=declarations["blocks"], generated=outputs,
                              goals=goal_report(ai, port, gaps, outputs), hooks=event_counts,
                              nested=events["nested"], warnings=events["review"]))
@@ -122,6 +141,8 @@ def summary(report, limit):
               f"{row['goals']['supported']:5} {ready:5} {data.total()-ready:6}  {source} -> {port}")
         if draft := row["goals"]["suggestions"]:
             print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")
+        if sounds := row["sounds"]["suggestions"]:
+            print(f"    {len(sounds)} species to review with --mob-sounds. Examples: {', '.join(list(sounds)[:3])}")
         if "methods" in row:
             changed = sum(method["status"] != "normalized" for method in row["methods"].values())
             print(f"    {changed} changed or unverified classes. See --json for method changes.")

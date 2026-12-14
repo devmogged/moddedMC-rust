@@ -50,6 +50,7 @@ mod primordial_materials;
 mod primordial_plants;
 mod radiation;
 mod release_goals;
+mod release_sounds;
 mod release_spawns;
 mod sea_pig;
 mod spire;
@@ -112,6 +113,7 @@ impl Mod for AlexsCaves {
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
         mob_catalog::require()?;
+        moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
         aquatic_life::require(content)?;
@@ -227,6 +229,7 @@ impl Mod for AlexsCaves {
         cave_wood_controls::register(content, physics, registry)?;
         cave_artifacts::register(registry)?;
         mob_catalog::register(registry)?;
+        release_sounds::register(registry)?;
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
         aquatic_life::register(registry)?;
