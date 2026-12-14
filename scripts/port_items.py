@@ -24,6 +24,8 @@ MARKERS = (b"/registries/DeferredRegister", b"/world/food/FoodProperties", b"/Cr
 class Registrations:
     """A bounded visitor for Release. Only pass selected class bytes to the JDK."""
 
+    markers = MARKERS
+
     def __init__(self):
         self.classes = bytearray()
         self.labels = {}
@@ -32,7 +34,7 @@ class Registrations:
 
     def __call__(self, kind, name, raw):
         if kind == "class":
-            if not name.startswith("META-INF/") and any(marker in raw for marker in MARKERS):
+            if not name.startswith("META-INF/") and any(marker in raw for marker in self.markers):
                 if len(self.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
                     raise ValueError("registration classes exceed 64 MiB")
                 self.classes.extend(struct.pack(">I", len(raw)))

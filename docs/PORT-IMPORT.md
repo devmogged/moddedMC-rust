@@ -592,16 +592,21 @@ Use a checkout with `engine/pumpkin` populated. Block defaults, map colors and s
 
 For NeoForge helpers that register a block and its item together, the reader follows comparisons between known, distinct final block fields. It requires a plain block item on the matching branch. A slab or wall can copy a known cube's material even when that cube needs a custom item. Check separate hooks such as fire spread and stripping, which constructors alone cannot establish.
 
+Forge registries sometimes choose a block item by an integer switch. The reader follows the selected arm, including its captured holder, and accepts plain block items and Citadel's ordinary supplier form. It also reads supported Forge 1.20.1 property names, shared builders, single-assignment strength defaults and constant light functions. A state-dependent light function, a builder with unaccounted reads or a custom item on the selected branch stays under review. Check whether other mods or configuration change those defaults.
+
 ```sh
 python scripts/port_native.py cache/demo.jar --blocks --json
 python scripts/port_batch.py cache/releases.json --trial --blocks --port-number 25586
+python scripts/port_batch.py cache/releases.json --verify-blocks target/mods --select "demo:slate*"
 python scripts/port_native.py cache/demo.jar --blocks --select "demo:slate*" --port mods/demo --init --description "Demo 1.2.3" --write --scenario cache/demo-blocks.txt
 python scripts/port_native.py cache/demo.jar --blocks --select "demo:slate*" --port mods/demo --check
 ```
 
 The trial builds disposable packages. It checks each registered state count and places each block in Survival. It tests all three pillar axes and merges slabs. It also checks item consumption, evaluates the live loot table with a netherite pickaxe and verifies the placed states after restart. Run generated scenarios only in a disposable world. These checks do not exercise every state combination, break time, wrong tools or client rendering.
 
-Review the selected IDs and their release code before writing. Output includes `src/release_blocks.rs`, supported self-drop loot tables and direct entries from mining and tool-tier tags. Import additional tags and recipes separately. Keep the original assets available to the host. A write refuses conflicting files, including mining tags shared with existing blocks. Use `--against` with the previous JAR and the same selection to update clean outputs. A changed template, a removed resource or a local edit needs review.
+The project and pack suites also run a material probe before gameplay. Use `--verify-blocks` to run it on trusted existing packages. It places up to 1,024 default states in a fresh world above the terrain, 16 blocks apart. It measures hardness, blast resistance and light with the sky channel masked. It compares pickaxe, shovel, axe and hoe membership and the stone, iron and diamond tool tiers with the release, including unintended tags inherited from a vanilla template. An unresolved nested tag prevents a negative assertion for that tag. Inspect `expected`, `observed` and `differences` in the report. The probe covers supported declarations only. Skipped constructors appear separately under `review`.
+
+Review the selected IDs and their release code before writing. Output includes `src/release_blocks.rs`, supported self-drop loot tables and selected mining and tool-tier members, including those reached through local nested tags. Import additional tags and recipes separately. Keep the original assets available to the host. A write refuses conflicting files, including mining tags shared with existing blocks. Use `--against` with the previous JAR and the same selection to update clean outputs. A changed template, a removed resource or a local edit needs review.
 
 For existing crates, call `release_blocks::start()?` at startup and `release_blocks::register(registry, release_blocks::place)?` during registration. The SDK shares one placement callback per mod. If a port already has one, pass that callback and dispatch the generated pillars to `release_blocks::place` from it. Keep special mechanics outside the generated module.
 

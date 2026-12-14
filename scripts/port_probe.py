@@ -118,12 +118,12 @@ def build_probe(directory, probe, name, rows, dependencies=b""):
     write_files(files)
 
 
-def scenario(name, reports, count, support=()):
+def scenario(name, reports, count, support=(), *, steps=None):
     packages = dict.fromkeys(r["package"] for r in reports)
     loaded = " && ".join(rf"moddedmc: loaded {p}\s" for p in (*packages, *support))
     # The console can accept commands before all of the mods have registered theirs.
     ready = rf"moddedmc: registered command /port_check_{name}\s"
-    lines = ["start", f"await-all 30 {loaded} && {ready}", *commands(name, count), "stop"]
+    lines = ["start", f"await-all 30 {loaded} && {ready}", *(steps or commands(name, count)), "stop"]
     return "\n".join(lines) + "\n"
 
 
@@ -148,14 +148,15 @@ def responses(name, log, queries, results):
             yield group, results[status]
 
 
-def run(name, probe, entries, args, prepare, apply_results, success, *, changes=None):
+def run(name, probe, entries, args, prepare, apply_results, success, *, changes=None, steps=None):
     start = time.monotonic()
     directory = new_workspace(name + "-")
     packages = getattr(args, "verify_" + name)
     reports, queries = prepare(entries, directory, packages, args.select)
     support = {p: stage_package(p, directory, packages, probe) for p in args.with_package}
     recipe = directory / f"{name}.txt"
-    recipe.write_text(scenario(name, reports, len(queries), support), encoding="utf-8")
+    script = scenario(name, reports, len(queries), support, steps=steps(queries) if steps else None)
+    recipe.write_text(script, encoding="utf-8")
     built = build_and_run(directory, [probe], recipe, args, [r["jar"] for r in reports])
     apply_results((directory / "scenario.log").read_text(encoding="utf-8"), queries)
     totals = Counter()

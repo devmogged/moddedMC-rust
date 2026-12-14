@@ -155,13 +155,14 @@ def machines(cases):
 
 def combine(directory, dependencies, reports, selected):
     grouped = port_project.Selection({}, {}, [], {})
-    shared = dict(items={}, blocks={}, creatures={}, unlocks=[], cases=[], filters=[],
+    shared = dict(items={}, blocks={}, creatures={}, unlocks=[], cases=[], filters=[], materials=[],
                   dependencies={k: v.sha256 for k, v in dependencies.items()})
     for package, selection in selected.items():
         report = reports[package]
         grouped.files.update(selection.files)
         shared["items"].update(report["items"])
         shared["blocks"].update(report["blocks"])
+        shared["materials"].extend(report.get("materials", ()))
         shared["creatures"].update(report.get("creatures", {}))
         shared["unlocks"].extend(report["unlocks"])
         shared["cases"].extend(report["cases"])
@@ -320,7 +321,8 @@ def run(args):
               f"mobs={row['mobs']} java_files={row['java_files']} review={row['review']}")
     port_suite.follow_up(root, rows)
     summary = dict(releases=rows, selected=len(members), verified=len(members) if args.verify else 0,
-                   checks={k: len(shared.get(k, [])) for k in ("recipes", "tags", "filters", "unlocks", "creatures")},
+                   checks={k: len(shared.get(k, [])) for k in
+                           ("recipes", "tags", "filters", "unlocks", "creatures", "materials")},
                    seconds=round(time.monotonic() - start, 2))
     if args.verify and trial:
         summary["recipe_status"] = dict(Counter(check["status"] for check in shared.get("recipes", [])))

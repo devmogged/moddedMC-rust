@@ -18,6 +18,7 @@ import port_batch
 import port_creatures
 import port_filter_probe
 import port_jar
+import port_materials
 import port_native
 import port_project
 import port_recipe_probe
@@ -28,8 +29,8 @@ import port_trial
 
 ERRORS = (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile)
 ACCEPT = {"recipes": {"matched", "stonecutter output", "smithing output"},
-          "tags": port_tags.ACCEPT, "filters": {"enabled", "disabled"}}
-PROBES = {"recipes": port_recipe_probe, "tags": port_tags, "filters": port_filter_probe}
+          "tags": port_tags.ACCEPT, "filters": {"enabled", "disabled"}, "materials": {"matches"}}
+PROBES = {"recipes": port_recipe_probe, "tags": port_tags, "filters": port_filter_probe, "materials": port_materials}
 NO_OPTIONAL_INPUT = "no registered members of an optional ingredient tag"
 
 
@@ -284,6 +285,8 @@ def attempt(root, row, pair, args):
         report["discrepancies"] = issues
         save(directory / "evidence.json", report)
         if issues:
+            if changed := issues.keys() & report["blocks"].keys():
+                raise ValueError(f"review material for {min(changed)} in {directory.name}/evidence.json")
             if args.verify_installed or attempt_no == 2 or issues.keys() & excluded.keys():
                 raise ValueError(f"{len(issues)} discrepancies remain in {directory.name}/evidence.json")
             excluded.update({path: "live check: " + reason for path, reason in issues.items()})

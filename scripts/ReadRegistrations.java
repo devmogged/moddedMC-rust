@@ -12,8 +12,11 @@ import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LabelTarget;
+import java.lang.classfile.instruction.LookupSwitchInstruction;
 import java.lang.classfile.instruction.NewObjectInstruction;
 import java.lang.classfile.instruction.NewReferenceArrayInstruction;
+import java.lang.classfile.instruction.SwitchCase;
+import java.lang.classfile.instruction.TableSwitchInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.DirectMethodHandleDesc;
 import java.util.HashMap;
@@ -23,6 +26,10 @@ import java.util.regex.Pattern;
 class ReadRegistrations {
     static long emitted;
     static final String DEFERRED_BLOCK = "Lnet/neoforged/neoforge/registries/DeferredBlock;";
+    static final String FORGE_HOLDER = "Lnet/minecraftforge/registries/RegistryObject;";
+    static final String DISPATCH = "(I" + FORGE_HOLDER + ")Ljava/util/function/Supplier;";
+    static final String MATERIAL = "Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;";
+    static final String LIGHT = "(Lnet/minecraft/world/level/block/state/BlockState;)I";
     static final String LOCATION = "Lnet/minecraft/resources/ResourceLocation;";
     static final String PUZZLES = "Lfuzs/puzzleslib/api/init/v3/registry/RegistryManager;";
     static final String ENTITY = "Lnet/minecraft/world/entity/EntityType";
@@ -57,18 +64,21 @@ class ReadRegistrations {
                         && d.type().equalsString("(Lnet/minecraftforge/registries/RegistryObject;II)Ljava/util/function/Supplier;");
                 // Keep a captured block holder distinct from an ordinary item supplier.
                 boolean supplier = d.name().equalsString("get") && d.type().equalsString("()Ljava/util/function/Supplier;");
+                boolean light = d.name().equalsString("applyAsInt")
+                        && d.type().equalsString("()Ljava/util/function/ToIntFunction;");
                 boolean pathSupplier = typed && d.name().equalsString("get")
                         && d.type().equalsString("(Ljava/lang/String;)Ljava/util/function/Supplier;");
                 boolean entityFactory = typed && (d.name().equalsString("create") || d.name().equalsString("m_20721_"))
                         && d.type().equalsString("()" + ENTITY + "$EntityFactory;");
                 boolean captured = d.name().equalsString("get")
                         && (d.type().equalsString("(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;")
+                            || d.type().equalsString("(" + FORGE_HOLDER + ")Ljava/util/function/Supplier;")
                             || d.type().equalsString("(" + DEFERRED_BLOCK + ")Ljava/util/function/Supplier;"));
                 boolean factory = d.name().equalsString("apply")
                         && (d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullFunction;")
                             || d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullUnaryOperator;")
                             || d.type().equalsString("()Ljava/util/function/Function;"));
-                if ((!supplier && !factory && !captured && !pathSupplier && !entityFactory && !egg)
+                if ((!supplier && !factory && !captured && !pathSupplier && !entityFactory && !egg && !light)
                         || !d.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                         || !d.bootstrapMethod().methodName().equals("metafactory")
                         || d.bootstrapArgs().size() != 3
@@ -79,7 +89,7 @@ class ReadRegistrations {
                         && !(factory && handle.kind() == DirectMethodHandleDesc.Kind.CONSTRUCTOR)) yield "?";
                 var owner = handle.owner().descriptorString();
                 String kind = entityFactory ? "ENTITY_FACTORY " : egg ? "EGG_SUPPLIER " : pathSupplier ? "PATH_SUPPLIER "
-                        : supplier ? "SUPPLIER " : captured ? "CAPTURE " : "FACTORY ";
+                        : supplier ? "SUPPLIER " : captured ? "CAPTURE " : light ? "LIGHT " : "FACTORY ";
                 yield kind + symbol(owner.substring(1, owner.length() - 1))
                         + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
             }
@@ -288,23 +298,63 @@ class ReadRegistrations {
             return;
         }
         var finalBlocks = new HashSet<String>();
+        var strengths = new java.util.TreeSet<String>();
+        var builders = new java.util.TreeMap<String, Integer>();
         for (var field : model.fields()) {
+            if (field.flags().has(java.lang.reflect.AccessFlag.STATIC) && field.fieldType().equalsString("F")
+                    && !field.flags().has(java.lang.reflect.AccessFlag.VOLATILE)) {
+                strengths.add(field.fieldName().stringValue());
+            }
             if (!field.flags().has(java.lang.reflect.AccessFlag.FINAL)
                     || !field.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
             if (field.fieldType().equalsString(DEFERRED_BLOCK)) {
                 finalBlocks.add(field.fieldName().stringValue());
+            } else if (field.fieldType().equalsString(MATERIAL) && !symbol(field.fieldName().stringValue()).equals("?")) {
+                builders.put(field.fieldName().stringValue(), 0);
             } else if ((field.fieldType().equalsString(LOCATION) || field.fieldType().equalsString(PUZZLES)
                     || field.fieldType().equalsString("Ljava/util/function/Supplier;")
+                    || field.fieldType().equalsString("Lnet/minecraftforge/registries/DeferredRegister;")
                     || field.fieldType().stringValue().startsWith("Lnet/neoforged/neoforge/registries/DeferredRegister"))
                     && !symbol(field.fieldName().stringValue()).equals("?")) {
                 emitGoal(new StringBuilder(owner).append("\t<constant>\t").append(field.fieldName().stringValue()));
             }
         }
+        if (!strengths.isEmpty() || !builders.isEmpty()) {
+            // Some registries set a default strength once without declaring it final.
+            // Check all writer methods in the owner, including unindexed ones.
+            var assigned = new HashSet<String>();
+            for (var method : model.methods()) {
+                if (method.code().isEmpty()) continue;
+                for (var element : method.code().get()) {
+                    if (!(element instanceof FieldInstruction f) || !f.owner().asInternalName().equals(owner)) continue;
+                    if (f.opcode() == java.lang.classfile.Opcode.GETSTATIC && f.type().equalsString(MATERIAL)) {
+                        builders.computeIfPresent(f.name().stringValue(), (name, reads) -> reads + 1);
+                    }
+                    if (f.opcode() == java.lang.classfile.Opcode.PUTSTATIC && f.type().equalsString("F")
+                            && (!method.methodName().equalsString("<clinit>") || !assigned.add(f.name().stringValue()))) {
+                        strengths.remove(f.name().stringValue());
+                    }
+                }
+            }
+            strengths.retainAll(assigned);
+            for (var field : builders.entrySet()) {
+                emitGoal(new StringBuilder(owner).append("\t<builder>\t").append(field.getKey())
+                        .append("\tREADS ").append(field.getValue()));
+            }
+            for (var field : strengths) {
+                if (!symbol(field).equals("?"))
+                    emitGoal(new StringBuilder(owner).append("\t<strength>\t").append(field));
+            }
+        }
         for (var method : model.methods()) {
-            if (!method.flags().has(java.lang.reflect.AccessFlag.STATIC) || method.code().isEmpty()) continue;
+            if (method.code().isEmpty()) continue;
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
             if (name.equals("?") || type.equals("?")) continue;
+            if (name.equals("<init>") && type.contains(MATERIAL)) {
+                straightMethod(owner, method, false, false, false);
+            }
+            if (!method.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
             boolean blockItem = type.startsWith("(" + DEFERRED_BLOCK + ")")
                     && (type.endsWith("/BlockItem;") || type.endsWith("/Item;"));
             if (!name.equals("<clinit>") && !type.endsWith("/Item;") && !type.endsWith("/Item$Properties;")
@@ -313,6 +363,7 @@ class ReadRegistrations {
                     && !type.endsWith("/RotatedPillarBlock;") && !type.endsWith("/WallBlock;")
                     && !type.endsWith("/StairBlock;") && !type.endsWith("/SlabBlock;")
                     && !type.endsWith("/CreateRegistrate;") && !type.endsWith("/ItemEntry;")
+                    && !type.equals(DISPATCH) && !type.equals(LIGHT) && !type.startsWith("(" + FORGE_HOLDER + ")")
                     && !type.equals("(Ljava/lang/String;)" + LOCATION)
                     && !type.startsWith("(" + LOCATION + "Ljava/util/function/Supplier;")
                     && !type.startsWith("(Ljava/lang/String;Ljava/util/function/Supplier;")
@@ -326,15 +377,16 @@ class ReadRegistrations {
     static void registrationCode(String owner, String name, String type, CodeModel code, boolean blockItem,
                                  java.util.Set<String> finalBlocks, boolean eggGroup) throws IOException {
         boolean allowPrefix = eggGroup || name.equals("<clinit>");
+        boolean dispatch = type.equals(DISPATCH);
         if (!code.exceptionHandlers().isEmpty()) return;
         // Some registries end in a loop. Only keep the unconditional prefix,
         // stopping before both the first jump and any target of a back edge.
         var targets = new HashSet<Label>();
         var indices = new HashMap<Label, Integer>();
-        if (allowPrefix || blockItem) {
+        if (allowPrefix || blockItem || dispatch) {
             int index = 0;
             for (var element : code) {
-                if (blockItem) {
+                if (blockItem || dispatch) {
                     if (element instanceof LabelTarget label) indices.put(label.label(), index);
                     if (element instanceof Instruction) ++index;
                 } else if (element instanceof BranchInstruction b) targets.add(b.target());
@@ -353,7 +405,10 @@ class ReadRegistrations {
                         if (!allowPrefix) straight = false;
                     }
                 }
-                case LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
+                case LOOKUP_SWITCH, TABLE_SWITCH -> {
+                    if (!dispatch) straight = false;
+                }
+                case DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
                 default -> {}
             }
             if (!prefix || !straight) continue;
@@ -363,14 +418,32 @@ class ReadRegistrations {
                 line.append("\t?");
                 continue;
             }
-            line.append('\t').append(describe(op, eggGroup));
+            if (op instanceof TableSwitchInstruction table) {
+                emitSwitch(line, indices, table.defaultTarget(), table.cases());
+            } else if (op instanceof LookupSwitchInstruction lookup) {
+                emitSwitch(line, indices, lookup.defaultTarget(), lookup.cases());
+            } else {
+                line.append('\t').append(describe(op, eggGroup));
+            }
             if (blockItem && op instanceof BranchInstruction branch) {
                 line.append(' ').append(indices.getOrDefault(branch.target(), -1));
             }
-            if (!blockItem && op.opcode().kind() == java.lang.classfile.Opcode.Kind.RETURN) prefix = false;
+            if (!blockItem && !dispatch && op.opcode().kind() == java.lang.classfile.Opcode.Kind.RETURN) prefix = false;
             if (line.length() > 4 * 1024 * 1024) throw new IOException("Oversized method");
         }
         if (straight) emitGoal(line);
+    }
+
+    static void emitSwitch(StringBuilder line, HashMap<Label, Integer> indices, Label fallback,
+                           java.util.List<SwitchCase> cases) {
+        if (cases.size() > 256) {
+            line.append("\t?");
+            return;
+        }
+        line.append("\tSWITCH ").append(indices.getOrDefault(fallback, -1));
+        for (var row : cases) {
+            line.append(' ').append(row.caseValue()).append(' ').append(indices.getOrDefault(row.target(), -1));
+        }
     }
 
     public static void main(String[] args) throws IOException {

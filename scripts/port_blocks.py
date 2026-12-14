@@ -1,20 +1,23 @@
 """Read ordinary block and block item registrations together, without loading a mod."""
 
+import hashlib
 import json
 import re
+import zipfile
 from collections import Counter, defaultdict
 from functools import cache
 from itertools import product
 from pathlib import Path
 
+import port_forge_blocks as forge
 import port_wrappers
 from port_classfile import builder_call, initializers
 from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, properties, registries
-from port_jar import AMBIGUOUS, decode, identifier
+from port_jar import AMBIGUOUS, MAX_MEMBER, decode, identifier, reason, tag_member
 
 BASE = "net/minecraft/world/level/block/"
-BLOCK = BASE + "Block"
-BLOCK_ITEM = "net/minecraft/world/item/BlockItem"
+BLOCK = forge.BLOCK
+BLOCK_ITEM = forge.BLOCK_ITEM
 BEHAVIOUR = BASE + "state/BlockBehaviour"
 SETTINGS = BEHAVIOUR + "$Properties"
 SOUND = BASE + "SoundType"
@@ -22,8 +25,10 @@ STATE = BASE + "state/BlockState"
 GET = ("INVOKEINTERFACE", "java/util/function/Supplier", "get", "()Ljava/lang/Object;")
 DEFERRED = port_wrappers.DEFERRED_BLOCK
 DEFERRED_GET = ("INVOKEVIRTUAL", DEFERRED, "get", "()Ljava/lang/Object;")
+FORGE_GET = ("INVOKEVIRTUAL", forge.HOLDER[1:-1], "get", "()Ljava/lang/Object;")
 COLOR = "net/minecraft/world/level/material/MapColor"
 INSTRUMENT = BASE + "state/properties/NoteBlockInstrument"
+ALIASES = {SETTINGS: forge.MATERIAL, COLOR: forge.COLORS, SOUND: forge.SOUNDS}
 SHAPES = {BASE + name: kind for name, kind in (
     ("Block", "cube"), ("RotatedPillarBlock", "pillar"), ("SlabBlock", "slab"),
     ("StairBlock", "stairs"), ("WallBlock", "wall"),
@@ -31,6 +36,8 @@ SHAPES = {BASE + name: kind for name, kind in (
 
 
 class BlockRegistrations(Registrations):
+    markers = (*Registrations.markers, f"L{SETTINGS};".encode())
+
     def __init__(self):
         super().__init__()
         self.states = {}
@@ -125,6 +132,8 @@ def block_declarations(methods):
     by_id = defaultdict(list)
     for ns, path, factory, modifiers in declarations(methods):
         by_id[ns, path].append(methods.get(factory, []) if modifiers == [] else [])
+    for ns, path, factory, paired in forge.declarations(methods, blocks, items):
+        yield ns, path, factory, paired and not by_id[ns, path], None
     for ns, path, factory, field in port_wrappers.locations(methods, blocks):
         item = by_id[ns, path]
         paired = (len(item) == 1 and field is not None and field[2] == port_wrappers.SUPPLIER
@@ -198,6 +207,8 @@ def templates():
             # TOOL_REQUIRED in pumpkin-data/src/block_state.rs.
             "tool": bool(state["state_flags"] & (1 << 2)), "sound": name,
         }
+        if state["luminance"]:
+            blocks[block["name"].upper()]["emission"] = state["luminance"]
         if pillar:
             blocks[block["name"].upper()]["axis"] = True
     return blocks, sounds
@@ -209,8 +220,107 @@ def colors():
     return {entry["name"].upper(): entry["name"] for entry in json.loads(path.read_bytes())}
 
 
+def unchanged_builder(call, methods):
+    """A sibling subclass may customize its own state, but must forward the shared builder intact."""
+    if call[0] != "INVOKESPECIAL" or call[2] != "<init>":
+        return False
+    if call[1] in SHAPES or call[1] == BASE + "FenceBlock":
+        return True
+    code = methods.get(call[1:], [])
+    if call[3] in {f"(L{SETTINGS};)V", f"(L{SETTINGS};Z)V"}:
+        index, args = 2, f"(L{SETTINGS};)V"
+    elif call[3] == f"(L{STATE};L{SETTINGS};)V":
+        index, args = 3, call[3]
+    else:
+        return False
+    if len(code) <= index or code[:index] != [(f"ALOAD_{n}",) for n in range(index)]:
+        return False
+    parent = code[index]
+    return (parent[0] == "INVOKESPECIAL" and parent[1] in SHAPES.keys() | {BASE + "DirectionalBlock"}
+            and parent[2:] == ("<init>", args)
+            and not any(op[0] in {f"ALOAD_{index - 1}", "ALOAD", "ALOAD_W"} for op in code[index+1:]))
+
+
+def shared_properties(methods, release):
+    """Resolve shared builders, fixed light functions and single-assignment strength fields."""
+    found = {}
+    strengths = {}
+    lights = {}
+    for key, code in methods.items():
+        if (key[2] == f"(L{STATE};)I" and len(code) == 2 and code[0][0] == "INT"
+                and code[1] == ("IRETURN",) and 0 <= int(code[0][1]) <= 15):
+            lights[key] = ("EMISSION", code[0][1])
+    for code in initializers(methods):
+        start = None
+        for i, op in enumerate(code):
+            if (op[:2] == ("INVOKESTATIC", SETTINGS) and op[2] in {"of", "m_284310_"}
+                    and op[3] == f"()L{SETTINGS};"):
+                start = i
+            if op[0] == "PUTSTATIC":
+                if (op[3] == f"L{SETTINGS};" and (op[1], "<builder>", op[2]) in methods
+                        and start is not None and i - start <= 64):
+                    field = op[1:]
+                    found[field] = code[start:i] if field not in found else None
+                elif (op[3] == "F" and i and code[i-1][0] == "FLOAT" and (op[1], "<strength>", op[2]) in methods):
+                    strengths[op[1:]] = code[i-1]
+                start = None
+    reads = Counter()
+    for code in methods.values():
+        for i, op in enumerate(code):
+            if op[0] == "GETSTATIC" and op[1:] in found:
+                # A final reference can still point to a mutable builder.
+                reads[op[1:]] += 1
+                if not any(unchanged_builder(step, methods) and all(v[0] == "INT" for v in code[i+1:j])
+                           for j, step in enumerate(code[i+1:i+4], i+1)):
+                    found.pop(op[1:])
+    for owner, field, desc in list(found):
+        key = owner, field, desc
+        if methods[owner, "<builder>", field] != [("READS", str(reads[key]))]:
+            found.pop(key)
+    # Decline mutable defaults referenced by a different class, including
+    # code outside the JDK reader's registry-method selection.
+    used = {op[1:] for code in methods.values() for op in code if op[0] == "GETSTATIC"}
+    fields = (found.keys() | strengths.keys()) & used
+    if len(fields) > 256 or len({f[0] for f in fields}) > 16:
+        return {}, {}, lights
+    if fields:
+        references = defaultdict(dict)
+        for field in fields:
+            references[field[0].encode()][field[1].encode()] = field
+        with zipfile.ZipFile(release.source_path) as archive:
+            for (kind, path), digest in release.hashes.items():
+                if kind != "class":
+                    continue
+                try:
+                    info = archive.getinfo(path)
+                except KeyError as error:
+                    raise ValueError("class missing during block analysis") from error
+                if info.file_size > MAX_MEMBER:
+                    raise ValueError("oversized class while resolving shared properties")
+                raw = archive.read(info)
+                if hashlib.sha256(raw).hexdigest() != digest:
+                    raise ValueError("class changed during block analysis")
+                for owner, names in references.items():
+                    if owner in raw and path != owner.decode() + ".class":
+                        for name, field in names.items():
+                            if name in raw:
+                                strengths.pop(field, None)
+                                found.pop(field, None)
+    return found, strengths, lights
+
+
+def named(op):
+    if len(op) == 4:
+        opcode, owner, name, descriptor = op
+        aliases = ALIASES.get(owner)
+        if aliases and name in aliases:
+            return opcode, owner, aliases[name], descriptor
+    return op
+
+
 def material(chain, known, kind):
     blocks, sounds = templates()
+    chain = [named(op) for op in chain]
     copy = ("INVOKESTATIC", SETTINGS, "ofFullCopy", f"(L{BEHAVIOUR};)L{SETTINGS};")
     if (len(chain) >= 2 and chain[0][:2] == ("GETSTATIC", BASE + "Blocks")
             and chain[0][3] == f"L{BLOCK};" and chain[1] == copy):
@@ -224,9 +334,10 @@ def material(chain, known, kind):
             raise ValueError("unresolved block material " + chain[0][2])
         spec, i = dict(known[chain[0][1:]]), 4
     elif chain and chain[0] == ("INVOKESTATIC", SETTINGS, "of", f"()L{SETTINGS};"):
-        # Plain BlockBehaviour.Properties starts with stone sounds and a harp.
-        # Choose a full cube for its instrument, then supply the actual material.
-        spec = {"template": "minecraft:diamond_block", "tool": False, "sound": "minecraft:stone"}
+        # Cake supplies a harp without inheriting the diamond block's tool
+        # tier. Its collision shape must never replace the physical cube.
+        spec = {"template": "minecraft:diamond_block", "material": "minecraft:cake",
+                "tool": False, "sound": "minecraft:stone"}
         i = 1
     else:
         raise ValueError("custom block properties")
@@ -237,16 +348,21 @@ def material(chain, known, kind):
         elif kind == "wall" and builder_call(op, SETTINGS, {"forceSolidOn"}):
             # The cobblestone wall template is solid in all 324 states.
             pass
+        elif (i + 1 < len(chain) and op[0] == "EMISSION"
+              and builder_call(chain[i + 1], SETTINGS, {"lightLevel"}, "Ljava/util/function/ToIntFunction;")):
+            spec["emission"] = int(op[1])
+            i += 1
         elif (i + 1 < len(chain) and op[:2] == ("GETSTATIC", COLOR) and op[2] in colors()
               and builder_call(chain[i + 1], SETTINGS, {"mapColor"}, f"L{COLOR};")):
             spec["map_color"] = colors()[op[2]]
             i += 1
         elif (i + 1 < len(chain) and op[:2] == ("GETSTATIC", INSTRUMENT)
               and builder_call(chain[i + 1], SETTINGS, {"instrument"}, f"L{INSTRUMENT};")):
-            template = {"BASEDRUM": "stone", "BIT": "emerald_block", "HARP": "diamond_block"}.get(op[2])
+            template = {"BASEDRUM": "stone", "BIT": "emerald_block", "HARP": "cake",
+                        "BASS": "oak_planks", "SNARE": "sand"}.get(op[2])
             if not template or "map_color" not in spec or spec.get("axis"):
                 raise ValueError("unsupported instrument or implicit map color")
-            spec["template"] = "minecraft:" + template
+            spec["material"] = "minecraft:" + template
             i += 1
         elif (i + 1 < len(chain) and op[:2] == ("GETSTATIC", SOUND) and op[2] in sounds
               and builder_call(chain[i + 1], SETTINGS, {"sound"}, f"L{SOUND};")):
@@ -271,7 +387,7 @@ def material(chain, known, kind):
     return spec
 
 
-def constructor(code, known):
+def constructor(code, known, shared=None):
     if len(code) < 5 or code[0][0] != "NEW" or code[1] != ("DUP",):
         raise ValueError("unresolved block factory")
     owner = code[0][1]
@@ -281,13 +397,22 @@ def constructor(code, known):
     args = f"L{SETTINGS};"
     start = 2
     if kind == "stairs":
-        if (code[2][0] != "GETSTATIC" or code[3] not in (GET, DEFERRED_GET) or code[4:6] != [
-                ("CHECKCAST",), ("INVOKEVIRTUAL", BLOCK, "defaultBlockState", f"()L{STATE};")]):
+        if (len(code) < 9 or code[2][0] != "GETSTATIC" or code[3] not in (GET, DEFERRED_GET, FORGE_GET)
+                or code[4] != ("CHECKCAST",) or code[5][:2] != ("INVOKEVIRTUAL", BLOCK)
+                or code[5][2] not in {"defaultBlockState", "m_49966_"} or code[5][3] != f"()L{STATE};"):
             raise ValueError("custom stair base")
         start, args = 6, f"L{STATE};" + args
     if code[-2:] != [("INVOKESPECIAL", owner, "<init>", f"({args})V"), ("ARETURN",)]:
         raise ValueError("custom block constructor")
-    return kind, material(code[start:-2], known, kind)
+    builders, strengths, lights = shared or ({}, {}, {})
+    chain = code[start:-2]
+    if len(chain) == 1 and chain[0][0] == "GETSTATIC" and chain[0][3] == f"L{SETTINGS};":
+        chain = builders.get(chain[0][1:])
+        if not chain:
+            raise ValueError("unresolved shared block properties")
+    chain = [strengths.get(op[1:], op) if op[0] == "GETSTATIC"
+             else lights.get(op[1:], op) if op[0] == "LIGHT" else op for op in chain]
+    return kind, material(chain, known, kind)
 
 
 def variant_keys(kind):
@@ -387,6 +512,7 @@ def self_drop(release, key, kind):
 
 def analyze(reg, methods, release):
     generated, skipped, known = {}, {}, {}
+    shared = shared_properties(methods, release)
     for ns, path, factory, paired, field in block_declarations(methods):
         key = f"{ns}:{path}"
         try:
@@ -395,7 +521,7 @@ def analyze(reg, methods, release):
                 raise ValueError("ambiguous registration")
             if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
                 raise ValueError("invalid block ID")
-            kind, spec = constructor(methods.get(factory, []), known)
+            kind, spec = constructor(methods.get(factory, []), known, shared)
             if field and kind == "cube":
                 known[field] = spec
             if not paired:
@@ -414,17 +540,40 @@ def analyze(reg, methods, release):
     return generated, skipped
 
 
+def mining_members(release, name, blocks):
+    """Resolve additive mining tags over this release, including nested block families."""
+    pending = [name] if name in release.data else []
+    seen, known = set(), set()
+    complete = True
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        if path not in release.data:
+            complete = False
+            continue
+        value = release.data[path][0]
+        if path in release.issues or reason(path, value, set()):
+            raise ValueError(f"{path}: check mining tag conditions")
+        for entry in value["values"]:
+            key, _ = tag_member(entry)
+            if key.startswith("#"):
+                ns, tag = key[1:].split(":")
+                pending.append(f"{ns}/tags/block/{tag}.json")
+            elif key in blocks:
+                known.add(key)
+    return known, complete
+
+
 def resources(release, blocks):
     result = {loot_path(key): release.data[loot_path(key)][1] for key in blocks}
-    for name, (value, _) in release.data.items():
+    for name in release.data:
         if not re.fullmatch(r"minecraft/tags/block/(mineable/[a-z_]+|needs_[a-z_]+_tool)\.json", name):
             continue
-        if (name in release.issues or not isinstance(value, dict) or value.keys() - {"replace", "values"}
-                or value.get("replace", False) is not False or not isinstance(value.get("values"), list)):
-            raise ValueError(f"{name}: check mining tag conditions")
-        ids = [key for key in value["values"] if isinstance(key, str) and key in blocks]
+        ids, _ = mining_members(release, name, blocks)
         if ids:
-            result[name] = (json.dumps({"values": ids}, indent=2) + "\n").encode()
+            result[name] = (json.dumps({"values": sorted(ids)}, indent=2) + "\n").encode()
     return result
 
 
@@ -435,8 +584,10 @@ def module(blocks):
     for key, spec in sorted(blocks.items()):
         ns, path = key.split(":")
         values = dict(id=key, label=spec["label"], item=f"{ns}:item/{path}", shape=spec["kind"],
-                      template=spec["template"], hardness=float(spec["hardness"]),
-                      resistance=float(spec["resistance"]), tool=spec["tool"], sound=spec["sound"])
+                      template=spec["template"], material=spec.get("material", spec["template"]),
+                      hardness=float(spec["hardness"]),
+                      resistance=float(spec["resistance"]), tool=spec["tool"], sound=spec["sound"],
+                      emission=spec.get("emission", 0))
         fields = ", ".join(f"{k}: {json.dumps(v, ensure_ascii=False, allow_nan=False)}" for k, v in values.items())
         color = f'Some("{spec["map_color"]}")' if "map_color" in spec else "None"
         fields += f", color: {color}, axis: {json.dumps(spec.get('axis', False))}"

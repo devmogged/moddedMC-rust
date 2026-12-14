@@ -198,6 +198,7 @@ def category(name):
 
 class Release:
     def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True):
+        self.source_path = Path(path)
         self.data = {}
         self.issues = {}
         self.converted = {}

@@ -16,6 +16,7 @@ import port_entity_bindings
 import port_filter_probe
 import port_filters
 import port_jar
+import port_materials
 import port_native
 import port_probe
 import port_recipe_probe as matcher
@@ -256,6 +257,9 @@ def probes(directory, resources, queries, report):
         groups = {c["path"]: [c] for c in report["filters"]}
         checks["filters"] = port_filter_probe.build(directory, groups)
         packages.append(port_filter_probe.PROBE)
+    if report.get("materials"):
+        checks["materials"] = port_materials.build(directory, report["materials"])
+        packages.append(port_materials.PROBE)
     return packages, checks
 
 
@@ -266,7 +270,7 @@ def scenario(packages, items, blocks, checks, steps, creatures=None):
     commands = []
     for kind, queries in checks.items():
         loaded.append(rf"moddedmc: registered command /port_check_{kind}\s")
-        commands.extend(port_probe.commands(kind, len(queries)))
+        commands.extend(port_materials.commands(queries) if kind == "materials" else port_probe.commands(kind, len(queries)))
     if steps:
         commands.extend(port_crafting.opening(packages)[2:])
         commands.extend("".join(steps).splitlines())
@@ -321,7 +325,7 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     items, blocks = declarations["items"][0], declarations["blocks"][0]
     review = []
     files = modules(port, release, declarations, review)
-    if {matcher.PROBE, port_tags.PROBE, port_filter_probe.PROBE} & dependencies.keys():
+    if {matcher.PROBE, port_tags.PROBE, port_filter_probe.PROBE, port_materials.PROBE} & dependencies.keys():
         raise ValueError("dependency conflicts with a verifier")
     original = release
     release, aliases, decisions = for_pack(original, source, package, dependencies, siblings)
@@ -360,6 +364,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
                   cases=cases, unlocks=unlocks, review=review, java=sorted(java),
                   other_data=sorted(other_data), resources=sorted(resources),
                   active_data=len(release.data), unselected=sorted(release.data.keys() - resources.keys()))
+    if blocks:
+        report["materials"] = port_materials.collect(original, blocks)
     if native:
         report["installed"] = dict(package=package, sha256=native.sha256)
     if mobs and mobs.species:
