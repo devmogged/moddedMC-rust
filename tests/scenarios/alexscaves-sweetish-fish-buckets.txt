@@ -43,11 +43,19 @@ await 20 \[bot\] joined as diver
 cmd gamemode survival diver
 cmd tp diver 1031.5 201 1025.5
 await 15 \[bot\] teleported to .*1031\.5.*1025\.5
+# All five saved colors arrive in separate tracking packets. Wait for the
+# whole group before asking the bot to pick the nearest one.
+await 15 \[bot\] entity dimensions cod
+await 15 \[bot\] entity dimensions cod
+await 15 \[bot\] entity dimensions cod
+await 15 \[bot\] entity dimensions cod
+await 15 \[bot\] entity dimensions cod
 cmd item replace entity diver hotbar.0 with alexscaves:purple_soda_bucket
 bot hotbar 0
 await-cmd 10 following entity data: 400s$ && data get entity @e[type=minecraft:cod,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] Air
 bot use-entity cod 1031.5 200 1027.5 main
 await-cmd 10 following entity data: "alexscaves:sweetish_fish_blue_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
 await-cmd 5 Test passed && execute unless entity @e[type=minecraft:cod,nbt={data:{"alexscaves:gummy_color":{Variant:3}}}]
+reject \[bot\] error
 bot quit
 stop

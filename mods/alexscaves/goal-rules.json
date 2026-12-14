@@ -1,0 +1,61 @@
+{
+  "alexscaves:radgill": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/RadgillEntity",
+    "goals": [
+      {
+        "bind": "com/github/alexmodguy/alexscaves/server/entity/living/RadgillEntity$WanderGoal",
+        "sha256": "69168bde2866c757c87efbd3f75e03bb3045a4d9b9bbc96070f25b52cd04cac8",
+        "rust": "crate::aquatic_goals::Radgill"
+      },
+      "RandomLookAroundGoal",
+      "LookAtPlayerGoal",
+      "target/HurtByTargetGoal"
+    ]
+  },
+  "alexscaves:sea_pig": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/SeaPigEntity",
+    "goals": [
+      {
+        "bind": "com/github/alexmodguy/alexscaves/server/entity/living/SeaPigEntity$WanderGoal",
+        "sha256": "f24a4c5442df04e7c94faa52f7d1ceb97cf689c4a21ae8ce94c0f5287521aedd",
+        "rust": "crate::aquatic_goals::SeaPig"
+      },
+      "RandomLookAroundGoal",
+      "LookAtPlayerGoal"
+    ],
+    "move_control": "SmoothSwimmingMoveControl",
+    "navigator": "WaterBoundPathNavigation"
+  },
+  "alexscaves:sweetish_fish": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/SweetishFishEntity",
+    "goals": [
+      {
+        "bind": "com/github/alexmodguy/alexscaves/server/entity/living/SweetishFishEntity$WanderGoal",
+        "sha256": "886fd15bc18059d7a484ea37189a5ffd9aa08bc6649b5ff4d1240ed8b6d8fd88",
+        "rust": "crate::aquatic_goals::SweetishFish"
+      },
+      "RandomLookAroundGoal",
+      "LookAtPlayerGoal",
+      "target/HurtByTargetGoal"
+    ]
+  },
+  "alexscaves:trilocaris": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TrilocarisEntity",
+    "goals": [
+      {
+        "bind": "com/github/alexmodguy/alexscaves/server/entity/living/TrilocarisEntity$MeleeGoal",
+        "sha256": "3660c027310846ea66825199d558ad5432355edbea2d754386e74c35ab8bd674",
+        "rust": "crate::aquatic_goals::TrilocarisMelee"
+      },
+      {
+        "bind": "com/github/alexmodguy/alexscaves/server/entity/living/TrilocarisEntity$WanderGoal",
+        "sha256": "4d0c361895820618d5230c11f88a17126ed1e27e79ca3fb164212f4c5152633e",
+        "rust": "crate::aquatic_goals::TrilocarisWander"
+      },
+      "RandomLookAroundGoal",
+      "LookAtPlayerGoal",
+      "target/HurtByTargetGoal"
+    ],
+    "move_control": "SmoothSwimmingMoveControl"
+  }
+}

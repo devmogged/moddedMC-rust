@@ -1,6 +1,7 @@
 mod abyssmarine;
 mod actor_catalog;
 mod ambersol;
+mod aquatic_goals;
 mod aquatic_life;
 mod attached_plants;
 mod bone;
@@ -48,6 +49,7 @@ mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
 mod radiation;
+mod release_goals;
 mod release_spawns;
 mod sea_pig;
 mod spire;

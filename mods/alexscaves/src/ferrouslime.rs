@@ -164,7 +164,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         Some(crate::mob_catalog::tick),
         None,
     )?;
-    behavior.configure_move_control(registry, ID, move_control)?;
+    behavior.configure_move_control(registry, ID, crate::mob_catalog::move_control)?;
     behavior.set_experience_reward(registry, ID, 1)?;
     ai.replace_goals(registry, ID)?;
     ai.configure_navigator(registry, ID, abi::MobNavigator::Flying)?;
@@ -690,7 +690,11 @@ fn stroll(phase: u32, ai: MobAi, world: World<'_>, mob: Entity<'_>, state: &mut 
     }
 }
 
-fn move_control(world: World<'_>, mob: Entity<'_>, wanted: Option<MobMoveTarget>) -> bool {
+pub(crate) fn move_control(
+    world: World<'_>,
+    mob: Entity<'_>,
+    wanted: Option<MobMoveTarget>,
+) -> bool {
     let (Ok(mobs), Ok(ai), Some(wanted), Some(view), Some(body)) = (
         mobs::require(),
         mob_ai::require(),

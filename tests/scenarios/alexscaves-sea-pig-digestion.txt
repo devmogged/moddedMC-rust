@@ -34,6 +34,11 @@ cmd tick step 19
 wait 2
 await-cmd 8 following entity data: "alexscaves:muck"$ && data get entity @e[tag=digesting,limit=1] equipment.mainhand.id
 await-cmd 8 Test passed && execute unless entity @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..4]
+# Clear the two unused offerings before rejoining can pick up the reward.
+cmd clear diver
+await 5 Removed 2 item
+cmd tp diver 1030.5 201 1025.5
+await 8 \[bot\] teleported to .*1030\.5.*1025\.5
 bot quit
 stop
 
@@ -43,7 +48,6 @@ await-cmd 8 Found no elements matching equipment && data get entity @e[tag=diges
 await-cmd 8 Test passed.*Count: 1 && execute if entity @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..4]
 botstart diver
 await 20 \[bot\] joined as diver
-cmd clear diver
 cmd tp diver 1025.5 200 1025.5
 await 15 \[bot\] teleported to .*1025\.5.*1025\.5
 cmd execute at diver run tp @e[type=minecraft:item,x=1025,y=200,z=1027,distance=..4,limit=1] ~ ~ ~
