@@ -1,0 +1,19 @@
+{
+  "alexscaves:lanternfish": {
+    "location": "in_water", "carrier_rules": false,
+    "fluid_tag": "minecraft:water", "below_sea_level": 30
+  },
+  "alexscaves:trilocaris": {
+    "location": "in_water", "carrier_rules": false,
+    "fluid_tag": "minecraft:water", "full_water": true,
+    "below_sea_level": 0, "no_sky": true
+  },
+  "alexscaves:radgill": {
+    "location": "unrestricted", "carrier_rules": false,
+    "fluids": ["alexscaves:acid", "alexscaves:acid_flowing"]
+  },
+  "alexscaves:sweetish_fish": {
+    "location": "unrestricted", "carrier_rules": false,
+    "fluids": ["alexscaves:purple_soda", "alexscaves:purple_soda_flowing"]
+  }
+}

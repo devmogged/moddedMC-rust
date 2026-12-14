@@ -1,38 +1,78 @@
-//! Natural Lanternfish schools in the Abyssal Chasm.
+//! Species behavior accompanying the release biome tables.
 
 use moddedmc_api::{
-    RegistrationError, Registry,
-    content::World,
-    mobs::{self, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
-    tags,
+    InterfaceUnavailable, RegistrationError, Registry, abi,
+    content::{Content, World},
+    effects,
+    entities::{self, EntitiesExtension, Entity},
+    equipment::SpawnRandom,
+    mobs::{self, MobsExtension},
 };
 
-const LANTERNFISH: &str = "alexscaves:lanternfish";
+pub(crate) const RADGILL: &str = "alexscaves:radgill";
+pub(crate) const SWEETISH: &str = "alexscaves:sweetish_fish";
+pub(crate) const SWEETISH_COLOR: &str = "alexscaves:gummy_color";
 
-pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    let mobs = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    mobs.add_spawn(
-        registry,
-        &Spawn {
-            kind: LANTERNFISH,
-            biomes: "alexscaves:abyssal_chasm",
-            category: SpawnCategory::WaterAmbient,
-            weight: 100,
-            min_count: 15,
-            max_count: 20,
-            location: SpawnLocation::InWater,
-            carrier_rules: false,
-        },
-        crate::mob_catalog::spawn_rule,
-    )
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    crate::release_spawns::require(content)?;
+    mobs::require()?.require_extension(MobsExtension::SpawnContext)?;
+    entities::require()?.require_extension(EntitiesExtension::Data)?;
+    effects::require()?.require_mob_sounds()
 }
 
-pub(crate) fn spawn_rule(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
-    spawn.kind == LANTERNFISH
-        && world
-            .sea_level()
-            .is_some_and(|level| spawn.position.y < level - 30)
-        && world.fluid_id(spawn.position).is_some_and(|fluid| {
-            tags::require().is_ok_and(|tags| tags.contains("fluid", "minecraft:water", &fluid))
-        })
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let missing = |_| RegistrationError::InvalidDefinition;
+    let native = mobs::require_native_fish_buckets().map_err(missing)?;
+    for (mob, wet, released) in [
+        (RADGILL, 500, 2000),
+        (SWEETISH, 400, 400),
+        ("alexscaves:lanternfish", 200, 2000),
+        ("alexscaves:sea_pig", 40, 2000),
+        ("alexscaves:gossamer_worm", 300, 2000),
+        ("alexscaves:tripodfish", 300, 2000),
+    ] {
+        native.air_supply(registry, mob, wet, released)?;
+    }
+    let fx = effects::require().map_err(missing)?;
+    for mob in [
+        RADGILL,
+        SWEETISH,
+        "alexscaves:lanternfish",
+        "alexscaves:tripodfish",
+    ] {
+        let hurt = format!("{mob}_hurt");
+        fx.mob_sounds(registry, mob, "", &hurt, &hurt, "")?;
+    }
+    fx.mob_sounds(
+        registry,
+        "alexscaves:gossamer_worm",
+        "alexscaves:gossamer_worm_idle",
+        "alexscaves:gossamer_worm_hurt",
+        "alexscaves:gossamer_worm_death",
+        "",
+    )?;
+    fx.mob_sounds(
+        registry,
+        "alexscaves:trilocaris",
+        "",
+        "alexscaves:trilocaris_hurt",
+        "alexscaves:trilocaris_death",
+        "",
+    )?;
+    mobs::require()
+        .map_err(missing)?
+        .on_spawn_context(registry, SWEETISH, sweetish_spawn)?;
+    crate::release_spawns::register(registry, crate::mob_catalog::spawn_rule)
+}
+
+fn sweetish_spawn(_: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
+    // A bucket's item id fixes the color after the release's random spawn roll.
+    let Some(variant) = random.below(5) else {
+        return;
+    };
+    if reason != abi::vanilla_spawn_reason::BUCKET
+        && let Ok(nbt) = fastnbt::to_bytes(&fastnbt::nbt!({"Variant": variant as i32}))
+    {
+        mob.set_data(SWEETISH_COLOR, &nbt);
+    }
 }

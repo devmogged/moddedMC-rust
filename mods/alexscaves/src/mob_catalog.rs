@@ -11,6 +11,13 @@ use moddedmc_api::{
 };
 use serde::Deserialize;
 
+pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
+    mobs::require()
+        .ok()
+        .and_then(|mobs| mobs.kind(entity))
+        .unwrap_or_else(|| entity.registry_id())
+}
+
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     match mobs::require().ok().and_then(|mobs| mobs.kind(mob)) {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
@@ -23,7 +30,7 @@ pub(crate) fn spawn_rule(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
     if spawn.kind == crate::ferrouslime::ID {
         world.monster_spawn_dark(spawn.position) == Some(true)
     } else {
-        crate::aquatic_life::spawn_rule(world, spawn)
+        crate::release_spawns::allows(world, spawn)
     }
 }
 

@@ -220,7 +220,7 @@ fn acid_contact(world: World<'_>, pos: Pos, _: u32, entity: Entity<'_>) {
     ) else {
         return;
     };
-    let id = entity.registry_id();
+    let id = crate::mob_catalog::logical_entity_id(entity);
     if tags.contains("entity_type", "alexscaves:resists_acid", id)
         || geometry
             .heights(world, pos)

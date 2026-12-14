@@ -1,0 +1,39 @@
+# Compare release models and empty a Radgill bucket in Survival.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -8 150 -8 8 157 8 minecraft:air
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":28}
+client-step 20 wait_ticks {"ticks":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:radgill_bucket
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client assert_item_context {"slot":"hand","item":"alexscaves:radgill_bucket","context":"gui","expected":"alexscaves:radgill_bucket","different":"alexscaves:acid_bucket"}
+client camera {"pos":[4.5,150,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[4.5,149.99,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,0],"face":"up"}}
+client-step 10 use {"ticks":1}
+cmd execute if block 4 150 0 alexscaves:acid if entity @e[type=minecraft:salmon,nbt={FromBucket:1b,data:{moddedmc:{mob:"alexscaves:radgill"}}}]
+expect Test passed
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+client screenshot {"name":"radgill-released-in-acid","hide_hud":false}
+cmd item replace entity TestClient hotbar.0 with alexscaves:sweetish_fish_blue_bucket
+cmd item replace entity TestClient hotbar.1 with alexscaves:sweetish_fish_yellow_bucket
+client-step 10 wait_ticks {"ticks":10}
+# Both models have the same silhouette. Check each release sprite in its own hotbar slot.
+client screenshot {"name":"sweetish-blue-and-yellow","hide_hud":false}
+client assert_screenshot_pixels {"names":["sweetish-blue-and-yellow"],"x":464,"y":682,"width":32,"height":32,"rgb":"1b74d8","min":16,"max":64}
+client assert_screenshot_pixels {"names":["sweetish-blue-and-yellow"],"x":504,"y":682,"width":32,"height":32,"rgb":"ee9618","min":16,"max":64}
+client assert_no_render_errors
+stop

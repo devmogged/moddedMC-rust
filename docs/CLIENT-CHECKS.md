@@ -88,7 +88,14 @@ Load Alex's Mobs, Alex's Caves and Farmer's Delight together.
 
 - **[manual]** Drop a dinosaur nugget and rotten flesh by a tiger. The tiger should eat the nugget and leave the rotten flesh. Check the eating sound and the blessing effect when awarded. A snow leopard should wait until a dropped trilocaris tail is over 30 ticks old before eating it.
 - **[manual]** Give an untamed kangaroo a carrot beside a sculk sensor. The bot verifies the horse eating sound and the kangaroo's eat event. The sensor stayed inactive during the first run. Check vibration delivery separately.
-- **[review]** In [the farmland scenario](../tests/client/farmersdelight-rich-soil-farmland.txt), compare the Rich Soil block with dry and fully hydrated farmland. Check the distinct top textures and reduced farmland height.
+- **[review]** [The farmland scenario](../tests/client/farmersdelight-rich-soil-farmland.txt) verified the distinct displays for Rich Soil, dry farmland and fully hydrated farmland on Java 26.3. Compare the top textures and reduced farmland height in the screenshot.
+
+## Alex's Caves fish buckets
+
+Build the local release pack with `scripts/stage-alexscaves-release-assets.py` and pass the resulting ZIP to `scripts/pack-mod.ps1 -AssetPack`. The art checks require the original models and textures.
+
+- **[auto]** [The fish bucket scenario](../tests/client/alexscaves-cave-fish-buckets.txt) passed 33/33 steps on Java 26.3. It distinguishes a Radgill bucket from an acid bucket, releases the fish into acid, verifies the empty bucket and checks the blue and yellow Sweetish Fish colors in separate hotbar slots. Both sprites contributed 40 pixels in the expected color.
+- **[manual]** Compare live swimming, jumping, flopping and species appearance with Alex's Caves 2.0.2. Bucket artwork and survival checks do not verify those behaviors.
 
 ## Farmer's Delight Nether Salad (issue #18)
 
