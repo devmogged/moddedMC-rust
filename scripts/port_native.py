@@ -13,8 +13,9 @@ from collections import Counter
 from pathlib import Path
 
 import port_blocks
+import port_spawns
 from port_items import MAX_REGISTRATION_BYTES, Registrations, analyze, method_groups
-from port_jar import MAX_ENTRIES, Release, local_data, safe_path, scaffold, write_files
+from port_jar import MAX_ENTRIES, Release, changed_files, local_data, scaffold, write_files
 
 MAX_BATCH = 32
 
@@ -319,7 +320,6 @@ def outputs(port, release, items, blocks):
 
 def pending(args, release, items):
     previous = {}
-    changed = {}
     files = outputs(args.port, release, items, args.blocks)
     if args.against:
         before, old, _ = extract(args.against, args.select, args.blocks)
@@ -329,17 +329,7 @@ def pending(args, release, items):
             previous = outputs(args.port, before, old, args.blocks)
         if removed := previous.keys() - files.keys():
             raise ValueError(f"refusing to retire {min(removed)}")
-    for path, updated in files.items():
-        current = safe_path(path).read_bytes().replace(b"\r\n", b"\n") if path.exists() else None
-        if updated.replace(b"\r\n", b"\n") == current:
-            continue
-        if args.write and path in previous and current is None:
-            raise ValueError(f"{path}: previous file is missing locally")
-        if args.write and current is not None:
-            if path not in previous or current != previous[path].replace(b"\r\n", b"\n"):
-                raise ValueError(f"{path}: edited or lacks a matching --against release")
-        changed[path] = updated
-    return changed
+    return changed_files(files, previous, args.write)
 
 
 def run(args):
@@ -378,6 +368,7 @@ def main(argv=None):
     parser.add_argument("jar", type=Path)
     parser.add_argument("--port", type=Path)
     parser.add_argument("--against", type=Path, help="previous release to prove a clean generated module")
+    parser.add_argument("--spawns", type=Path, help="generate biome spawns using reviewed habitat rules")
     parser.add_argument("--blocks", action="store_true", help="generate blocks with matching items and drops")
     parser.add_argument("--select", action="append", default=[], help="namespaced ID glob (repeatable)")
     parser.add_argument("--partial", action="store_true", help="generate only supported declarations")
@@ -400,7 +391,11 @@ def main(argv=None):
         parser.error("--check is read-only")
     if args.eat and (not args.scenario or args.blocks):
         parser.error("--eat requires an item scenario")
+    if args.spawns and (args.blocks or args.select or args.partial or args.scenario or args.init):
+        parser.error("--spawns selects its own species and needs an existing port for writes")
     try:
+        if args.spawns:
+            return port_spawns.run(args)
         return run(args)
     except (ValueError, OSError, zipfile.BadZipFile, RuntimeError, subprocess.SubprocessError) as error:
         parser.error(str(error))
