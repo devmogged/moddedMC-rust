@@ -287,27 +287,41 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, text: &str) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
         return;
     };
-    let Some(mut session) = SESSIONS.lock().ok().and_then(|all| all.get(&id).cloned()) else {
-        catalogue::submit(api, world, player, id, text);
-        return;
-    };
+    refresh(api, world, player, id, text);
+}
+
+pub(super) fn current(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    session: &super::Session,
+) -> Option<moddedmc_api::content::EntitySnapshot> {
     if !session.can_interact(api, world, player) {
-        return;
+        return None;
     }
-    let Some(grid) = session.grid.as_mut() else {
-        return;
-    };
-    let Some(snapshot) = world.entity_snapshot(session.site) else {
-        return;
-    };
+    let snapshot = world.entity_snapshot(session.site)?;
     if snapshot.incarnation != session.incarnation
         || !blocks::same_view_state(api.content, session.state, snapshot.state)
         || !same_view(session.block, &session.snapshot, &snapshot.nbt)
         || !current_block(api, world, session.site, session.block)
         || !security_manager::can_open(api, world, session.site, session.block, player)
     {
+        return None;
+    }
+    Some(snapshot)
+}
+
+pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u64, text: &str) {
+    let Some(mut session) = SESSIONS.lock().ok().and_then(|all| all.get(&id).cloned()) else {
+        catalogue::submit(api, world, player, id, text);
+        return;
+    };
+    if current(api, world, player, &session).is_none() {
         return;
     }
+    let Some(grid) = session.grid.as_mut() else {
+        return;
+    };
     let Ok(net) = graph(api, world, session.site) else {
         return;
     };

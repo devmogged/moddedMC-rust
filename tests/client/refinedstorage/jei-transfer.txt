@@ -1,0 +1,135 @@
+# Requires JEI 31.25, MezzConfig, Fabric API and the native companion.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../../scenarios/polymorph-fixtures/conflicts/pack.mcmeta datapacks/conflicts/pack.mcmeta
+world-file ../../scenarios/polymorph-fixtures/conflicts/data/polymorph_test/recipe/01_diamond.json datapacks/conflicts/data/polymorph_test/recipe/01_diamond.json
+world-file ../fixtures/polymorph/echo_shard.json datapacks/conflicts/data/polymorph_test/recipe/02_echo_shard.json
+world-file ../fixtures/jei/storage.json datapacks/conflicts/data/polymorph_test/recipe/storage.json
+start
+cmd datapack enable "file/conflicts" last
+restart
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setblock 0 150 0 refinedstorage:crafting_grid
+cmd setblock 1 150 0 refinedstorage:creative_controller
+cmd setblock 2 150 0 refinedstorage:external_storage[facing=east]
+cmd setblock 3 150 0 minecraft:barrel
+cmd setblock 1 150 1 refinedstorage:1k_storage_block
+cmd setblock 1 150 -1 refinedstorage:pattern_grid
+cmd data merge block 1 150 1 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:spruce_planks",count:1},amount:8L}]}}
+cmd item replace block 3 150 0 container.0 with minecraft:stone 2
+cmd item replace block 3 150 0 container.1 with minecraft:oak_planks 3
+cmd item replace block 3 150 0 container.2 with minecraft:iron_ingot 5
+cmd item replace block 3 150 0 container.3 with minecraft:gold_ingot[minecraft:custom_name="Reserved"]
+tick 10
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:echo_shard
+cmd item replace entity TestClient hotbar.1 with minecraft:heart_of_the_sea
+cmd item replace entity TestClient hotbar.2 with minecraft:stone
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_ingot
+cmd item replace entity TestClient hotbar.4 with minecraft:crafting_table
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+# A non-default recipe uses storage first. Its explicit selection survives reopen.
+client-step 12 screen_key {"key":"key.keyboard.r","slot":81}
+client read_screen {"jei_recipe":"polymorph_test:02_echo_shard"}
+client-step 16 screen_click {"jei_transfer":"polymorph_test:02_echo_shard"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:echo_shard"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+cmd execute if data block 3 150 0 Items[{Slot:0b,id:"minecraft:stone",count:1}]
+expect Test passed
+client close_screen
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:echo_shard"}
+# Choose the most numerous planks on a disk, debit the barrel, keep the hole and named gold.
+client-step 12 screen_key {"key":"key.keyboard.r","slot":82}
+client read_screen {"jei_recipe":"polymorph_test:storage"}
+client-step 16 screen_click {"jei_transfer":"polymorph_test:storage"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:spruce_planks"}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/39/count","equals":0}
+client assert_result {"pointer":"/slots/40/count","equals":0}
+client assert_result {"pointer":"/slots/49/count","equals":0}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+cmd execute if data block 3 150 0 Items[{Slot:2b,id:"minecraft:iron_ingot",count:4}] if data block 3 150 0 Items[{Slot:3b,id:"minecraft:gold_ingot"}]
+expect Test passed
+cmd execute if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:spruce_planks"},amount:7L}]
+expect Test passed
+client close_screen
+# Switch the Pattern Grid out of processing. Unavailable gold is a ghost, with no real debit.
+client look_at {"pos":[1.5,150.5,-0.5]}
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0}
+client-step 12 screen_key {"key":"key.keyboard.r","slot":82}
+client read_screen {"jei_recipe":"polymorph_test:storage"}
+client-step 16 screen_click {"jei_transfer":"polymorph_test:storage"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:spruce_planks"}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:heart_of_the_sea"}
+client close_screen
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:heart_of_the_sea"}
+cmd execute if data block 3 150 0 Items[{Slot:2b,id:"minecraft:iron_ingot",count:4}] if data block 3 150 0 Items[{Slot:3b,id:"minecraft:gold_ingot"}]
+expect Test passed
+cmd execute if data block 1 150 1 refinedstorage_storage_block.items[{item:{id:"minecraft:spruce_planks"},amount:7L}]
+expect Test passed
+client close_screen
+client look_at {"pos":[0.5,150.5,0.5]}
+cmd item replace entity TestClient hotbar.5 with minecraft:gold_ingot
+client-step 16 use {"ticks":1}
+client-step 12 screen_key {"key":"key.keyboard.r","slot":82}
+client read_screen {"jei_recipe":"polymorph_test:storage"}
+client-step 16 screen_click {"jei_transfer":"polymorph_test:storage"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:heart_of_the_sea"}
+# Native JEI recipes also work. Repeated ingredients share the same stock.
+client-step 12 screen_key {"key":"key.keyboard.r","slot":85}
+client read_screen {"jei_recipe":"minecraft:crafting_table"}
+client-step 16 screen_click {"jei_transfer":"minecraft:crafting_table"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:spruce_planks"}
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:spruce_planks"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:spruce_planks"}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:spruce_planks"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:crafting_table"}
+# No storage space. Both the clear button and a new recipe must preserve the old matrix.
+cmd setblock 1 150 1 minecraft:air
+cmd setblock 2 150 0 minecraft:air
+client-step 12 slot_click {"slot":46,"button":0}
+client-step 12 screen_key {"key":"key.keyboard.r","slot":81}
+client read_screen {"jei_recipe":"polymorph_test:02_echo_shard"}
+client-step 16 screen_click {"jei_transfer":"polymorph_test:02_echo_shard"}
+client assert_result {"pointer":"/handled","equals":true}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:spruce_planks"}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:spruce_planks"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client close_screen
+client assert_no_render_errors
+stop

@@ -226,6 +226,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Refined Storage
 - [x] Controller, disks and grids
+- [x] [JEI crafting transfers](../tests/client/refinedstorage/jei-transfer.txt) into Crafting and Pattern Grids with tag choices, partial stock and full storage
 - [x] [Grid search](../tests/client/refinedstorage/grid-search.txt) by original or custom name, stock count, namespace, tag and tooltip, with grouped expressions
 - [x] [Grid and Storage Monitor transfers](../tests/scenarios/refinedstorage-grid-external.txt) across barrels and disks with one wireless charge and [crash recovery](../tests/scenarios/refinedstorage-grid-external-crash.txt)
 - [x] Autocrafting
@@ -248,6 +249,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Simple Storage Network
 - [x] Content and linked storage
+- [x] [JEI crafting transfers](../tests/client/storagenetwork-jei.txt) from player inventory and network storage into the table and remote
 - [x] [Search from terminals and remotes](../tests/client/storagenetwork-search.txt) across all pages while keeping the cursor and crafting matrix
 - [x] Automation
 - [x] [Void Upgrade for imports](../tests/scenarios/storagenetwork-void-import.txt) with filter and stock limits, guarded disposal and [restart recovery](../tests/scenarios/storagenetwork-void-import-crash.txt)

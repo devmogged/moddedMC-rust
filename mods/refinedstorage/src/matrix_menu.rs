@@ -457,46 +457,6 @@ pub fn craft(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>, sta
     crafted
 }
 
-/// The clear button: the matrix goes into the network, and what it cannot take
-/// goes to the player.
-pub fn clear(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -> bool {
-    let Some(before) = world.entity_snapshot(site) else {
-        return false;
-    };
-    let Some((current, _)) = matrix::decode(&before.nbt) else {
-        return false;
-    };
-    if current.is_empty() {
-        return false;
-    }
-    let Some(bytes) = matrix::replacement(&before, &matrix::Matrix::default()) else {
-        return false;
-    };
-    if !world.compare_entity(site, &before, &bytes) {
-        return false;
-    }
-    let net = graph(api, world, site).ok().filter(|_| {
-        super::security_manager::allowed(
-            api,
-            world,
-            site,
-            player,
-            super::security_manager::Permission::Insert,
-        )
-    });
-    for item in current.items.iter().flatten() {
-        let stored = net
-            .as_ref()
-            .map_or(0, |net| network_insert(api, world, net, item));
-        if stored < item.count
-            && let Some(rest) = item.with_count(item.count - stored)
-        {
-            give(api, player, &rest);
-        }
-    }
-    true
-}
-
 /// RecipeMatrixContainer.clearToPlayerInventory. Move each cell into the
 /// available player slots, leaving any remainder in that cell. No detached
 /// inventory write or dropping a stack on refusal.

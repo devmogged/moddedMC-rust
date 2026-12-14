@@ -459,7 +459,7 @@ fn submit_search(world: World<'_>, context: &[u8], query: &str) {
     });
 }
 
-fn read_pattern(bytes: &[u8]) -> Option<Installed> {
+pub(crate) fn read_pattern(bytes: &[u8]) -> Option<Installed> {
     let stack = Stack::parse(bytes)?;
     if stack.id != "refinedstorage:pattern" || stack.count != 1 {
         return None;
