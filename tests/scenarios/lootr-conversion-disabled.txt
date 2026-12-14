@@ -1,6 +1,6 @@
-# Preseed config/lootr/lifecycle.txt with disable=true (no -Fresh).
 # Automatic conversion is disabled, but explicit Lootr containers still work.
 mods target/mods/lootr.mmc
+config-file ../fixtures/lootr-lifecycle/conversion-disabled.txt lootr/lifecycle.txt
 start
 await 10 moddedmc: loaded lootr
 botstart alice

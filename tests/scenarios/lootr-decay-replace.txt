@@ -1,11 +1,7 @@
-# Preseed run config/lootr/lifecycle.txt (no -Fresh):
-# decay_all=true
-# decay_value=600
-# replace_when_decayed=true
-# decay_perform_while_ticking=true
 # Verify guarded no-drop replacement, exact properties, no metadata transfer,
 # held cursor closure and an untouched unclaimed container.
 mods target\mods\lootr.mmc
+config-file ../fixtures/lootr-lifecycle/decay-replace.txt lootr/lifecycle.txt
 start
 expect moddedmc: loaded lootr
 botstart alice
@@ -56,12 +52,8 @@ expect Found 1 matching item
 bot expect slot 37 minecraft:flint 1
 wait 0.5
 expect expect inventory ok slot 37 flint 1
-cmd execute unless data block 1025 100 1025 LootrId
-wait 0.5
-expect Found no elements matching LootrId
-cmd execute unless data block 1025 100 1025 LootTable
-wait 0.5
-expect Found no elements matching LootTable
+await-cmd 5 ^Test passed$ && execute unless data block 1025 100 1025 LootrId
+await-cmd 5 ^Test passed$ && execute unless data block 1025 100 1025 LootTable
 cmd execute unless entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..8]
 wait 0.5
 expect Test passed

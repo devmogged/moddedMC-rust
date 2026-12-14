@@ -1,0 +1,100 @@
+# Three owners edit a single private chest concurrently. The physical cart
+# also keeps private slots when a second owner opens it after a restart.
+seed 20261214
+area -8 145 -8 8 158 8
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -8 149 -8 8 156 8 minecraft:air
+cmd fill -8 148 -8 8 148 8 minecraft:smooth_stone
+cmd setblock 0 149 0 lootr:chest[facing=north]
+cmd data merge block 0 149 0 {CustomName:{text:"Shared Ruins",color:"gold"},LootrIsCustomInventory:1b,LootrCustomInventory:[{Slot:0b,id:"minecraft:diamond",count:7},{Slot:1b,id:"minecraft:emerald",count:5}]}
+cmd execute positioned 4 149 0 run lootr cart lootr:tests/full_chest
+expect Created Lootr minecart with loot table
+client join
+client wait_resource_pack
+bot join Alice
+cmd tp Alice -1.5 149 0.5
+bot Alice await-teleport
+bot join Bob
+cmd tp Bob 2.5 149 0.5
+bot Bob await-teleport
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+bot Alice use 0 149 0
+bot Alice expect slot 0 minecraft:diamond 7
+bot Bob use 0 149 0
+bot Bob expect slot 1 minecraft:emerald 5
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Shared Ruins"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+bot Alice inventory-click 0 shift-left
+bot Bob inventory-click 1 shift-left
+bot Alice expect slot 0 minecraft:air 0
+bot Alice expect slot 1 minecraft:emerald 5
+bot Bob expect slot 0 minecraft:diamond 7
+bot Bob expect slot 1 minecraft:air 0
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client screenshot {"name":"three-private-views"}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client close_screen
+bot Alice inventory-close
+bot Bob inventory-close
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":23}
+client-step 12 wait_ticks {"ticks":12}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Minecart with Loot Chest"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"private-cart"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+bot join Alice
+bot join Bob
+bot Alice use 0 149 0
+bot Alice expect slot 0 minecraft:air 0
+bot Alice expect slot 1 minecraft:emerald 5
+bot Alice expect slot 2 minecraft:air 0
+bot Bob use 0 149 0
+bot Bob expect slot 0 minecraft:diamond 7
+bot Bob expect slot 1 minecraft:air 0
+bot Bob expect slot 2 minecraft:air 0
+bot Bob inventory-close
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Shared Ruins"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/2/count","equals":4}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+bot Bob interact chest_minecart 4.5 149 0.5 main
+bot Bob expect slot 0 minecraft:wooden_sword 1
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":23}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Minecart with Loot Chest"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client close_screen
+client assert_no_render_errors
+stop

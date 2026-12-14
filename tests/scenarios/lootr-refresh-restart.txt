@@ -1,9 +1,5 @@
-# Preseed run dir config/lootr/lifecycle.txt:
-# refresh_all=true
-# refresh_value=600
-# refresh_perform_while_ticking=true
-# Run with -Keep, without -Fresh (which removes config).
 mods target\mods\lootr.mmc
+config-file ../fixtures/lootr-lifecycle/refresh-live.txt lootr/lifecycle.txt
 start
 expect moddedmc: loaded lootr
 botstart alice

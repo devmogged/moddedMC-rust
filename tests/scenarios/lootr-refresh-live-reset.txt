@@ -1,7 +1,6 @@
-# Preseed config/lootr/lifecycle.txt with refresh_all=true,
-# refresh_value=600 and refresh_perform_while_ticking=true.
 # A second operator resets the timer while the first owner's menu is open.
 mods target\mods\lootr.mmc
+config-file ../fixtures/lootr-lifecycle/refresh-live.txt lootr/lifecycle.txt
 start
 expect moddedmc: loaded lootr
 botstart alice

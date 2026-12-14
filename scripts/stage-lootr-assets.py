@@ -35,8 +35,8 @@ def stage(jar, output):
     files = {}
     with ZipFile(jar) as source:
         metadata = json.loads(read(source, "fabric.mod.json"))
-        if (metadata.get("id"), metadata.get("version")) != ("lootr", "1.26.43.125"):
-            raise ValueError("Expected Lootr Fabric 1.26.43.125")
+        if (metadata.get("id"), metadata.get("version")) != ("lootr", "1.26.43.126"):
+            raise ValueError("Expected Lootr Fabric 1.26.43.126")
         textures = sorted({f"textures/{sprite}.png" for values in SPRITES.values() for sprite in values})
         for texture in textures:
             data = read(source, PREFIX + texture)
@@ -49,7 +49,7 @@ def stage(jar, output):
             "textures": textures,
             "atlas_sprites": {atlas: values for atlas, values in SPRITES.items()
                               if atlas not in ("gui", "blocks")},
-            "translations": ["stat.lootr.looted_stat"] + [
+            "translations": ["stat.lootr.looted_stat", "entity.lootr.chest_minecart"] + [
                 f"lootr.toast.{kind}.{part}" for kind in ("decay", "refresh")
                 for part in ("start", "ongoing", "complete", "message")
             ] + ["lootr.toast.refresh.complete_message"],

@@ -1,6 +1,6 @@
-# Preseed config/lootr/lifecycle.txt with report_unresolved_tables=false.
 # Unknown explicit loot tables must not open an empty claimed inventory.
 mods target\mods\lootr.mmc
+config-file ../fixtures/lootr-lifecycle/unknown-table-silent.txt lootr/lifecycle.txt
 start
 expect moddedmc: loaded lootr
 botstart alice

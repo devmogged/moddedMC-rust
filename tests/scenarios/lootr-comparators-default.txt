@@ -1,4 +1,4 @@
-# Comparator output 1 for all registered Lootr variants; preseed power_comparators=false for disabled.
+# Comparator output is one with the default power_comparators setting.
 mods target/mods/lootr.mmc
 start
 await 10 moddedmc: loaded lootr

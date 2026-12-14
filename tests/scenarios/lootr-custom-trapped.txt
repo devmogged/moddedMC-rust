@@ -1,6 +1,6 @@
-# Preseed config/lootr/lifecycle.txt with custom_trapped=true.
 # Reference inventories power neighbors while the same ordinary block does not.
 mods target/mods/lootr.mmc
+config-file ../fixtures/lootr-lifecycle/custom-trapped.txt lootr/lifecycle.txt
 start
 await 10 moddedmc: loaded lootr
 cmd difficulty peaceful

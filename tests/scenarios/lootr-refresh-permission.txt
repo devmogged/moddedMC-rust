@@ -1,8 +1,6 @@
-# Preseed config/lootr/lifecycle.txt with:
-# refresh_value=300
-# refresh_perform_while_ticking=false
 # No global filter. Only the permission-gated command can start a timer.
 mods target\mods\lootr.mmc
+config-file ../fixtures/lootr-lifecycle/refresh-permission.txt lootr/lifecycle.txt
 start
 expect moddedmc: loaded lootr
 botstart alice

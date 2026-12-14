@@ -1,0 +1,2 @@
+break_to_drop_loot=true
+should_drop_player_loot=true

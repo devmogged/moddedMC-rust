@@ -1,5 +1,5 @@
-# Seed config/lootr/lifecycle.txt with break_mode=always; run without -Fresh.
 mods target\mods\lootr.mmc
+config-file ../fixtures/lootr-lifecycle/break-always.txt lootr/lifecycle.txt
 start
 expect moddedmc: loaded lootr
 botstart alice

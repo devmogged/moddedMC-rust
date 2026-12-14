@@ -49,7 +49,7 @@ PORTS = [
     ("Farmer's Delight", "farmers-delight", "1.21.1-1.3.4", "farmersdelight", "farmersdelight"),
     ("L_Ender's Cataclysm", "l_enders-cataclysm", "3.33", "cataclysm", None),
     ("Legendary Monsters", "legendary-monsters", "2.2.4", "legendary_monsters", "legendary-monsters"),
-    ("Lootr", "lootr", "1.26.43.125", "lootr", "lootr"),
+    ("Lootr", "lootr", "rl0d9B7P", "lootr", "lootr"),
     ("Musket Mod", "musket-mod", "1.5.4", "musketmod", "musketmod"),
     ("Nature's Compass", "natures-compass", "26.3-3.3.1-neoforge", "naturescompass", "compasses"),
     ("Polymorph", "polymorph", "1.1.0+1.21.1", "polymorph", "polymorph"),

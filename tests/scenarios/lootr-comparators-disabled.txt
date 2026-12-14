@@ -1,5 +1,5 @@
-# Comparator output 0 for all registered Lootr variants; preseed power_comparators=false for disabled.
 mods target/mods/lootr.mmc
+config-file ../fixtures/lootr-lifecycle/comparators-disabled.txt lootr/lifecycle.txt
 start
 await 10 moddedmc: loaded lootr
 botstart alice
