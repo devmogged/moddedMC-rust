@@ -13,7 +13,7 @@ from pathlib import Path
 
 from port_basin import BASIN_TYPES
 from port_cooking import STATIONS
-from port_conditions import enabled, mod_list
+from port_conditions import bind, evaluate, mod_list, predicate
 from port_crafting import TYPES, opening, scenario
 from port_processing import FAN_TYPES, GRIND_TYPES
 from port_jar import CONDITIONS, Release, decode, plan, scaffold, target_recipe, write_files
@@ -59,9 +59,9 @@ def compare_package(path, expected, *, allow_extra=False):
                 raise ValueError(f"{path}: packaged data changed for {name}")
 
 
-def resolve_conditions(release, selected, mods, basin_bucket):
-    # Only the disposable trial is specialized for this mod list. Never strip
-    # conditions in a reusable port or an update against a prior release.
+def resolve_conditions(release, selected, mods, basin_bucket, *, aliases=None):
+    # Use a disposable release here. Native projects also emit a startup
+    # predicate for every selected resource to honor a later pack change.
     decisions = {}
     if mods is None:
         return decisions
@@ -71,8 +71,9 @@ def resolve_conditions(release, selected, mods, basin_bucket):
                 or not isinstance(value, dict) or not value.keys() & CONDITIONS):
             continue
         try:
-            active = enabled(value, mods)
-            decisions[name] = {"active": active, "conditions": {k: value[k] for k in value.keys() & CONDITIONS}}
+            node = predicate(value)
+            active = evaluate(bind(node, aliases) if aliases is not None else node, mods)
+            decisions[name] = {"active": active, "conditions": {k: value[k] for k in sorted(value.keys() & CONDITIONS)}}
             if active:
                 target = target_recipe({k: v for k, v in value.items() if k not in CONDITIONS}, basin_bucket)
                 raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()

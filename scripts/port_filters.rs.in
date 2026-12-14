@@ -1,0 +1,39 @@
+//! Read the final resource list after every package filter has been applied.
+use moddedmc_api::{Command, InterfaceUnavailable, Mod, RegistrationError, Registry, resources};
+
+struct Probe;
+
+impl Mod for Probe {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        resources::require().map(|_| ())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        registry.add_command("port_check_filters", "Check active recipes", 0)
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        if command.player.is_some() {
+            return 0;
+        }
+        let Some(active) = resources::require().ok().and_then(|r| r.list("recipe")) else {
+            return 0;
+        };
+        let answers: String = include_str!("filters.tsv")
+            .lines()
+            .map(|id| {
+                if active.binary_search_by(|s| s.as_str().cmp(id)).is_ok() {
+                    'Y'
+                } else {
+                    'N'
+                }
+            })
+            .collect();
+        for (index, chunk) in answers.as_bytes().chunks(256).enumerate() {
+            command.reply(&format!("port_filters {index} {}", String::from_utf8_lossy(chunk)));
+        }
+        1
+    }
+}
+
+moddedmc_api::export_mod!(Probe);

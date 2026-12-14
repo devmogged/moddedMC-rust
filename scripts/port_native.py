@@ -104,9 +104,20 @@ def crate(port, description, blocks=False, *, with_items=False):
     files = scaffold(port)
     manifest = port / "Cargo.toml"
     text = files[manifest].decode().replace("publish = false", f"description = {literal(description)}\npublish = false")
-    starts, modules, calls = [], [], []
     if with_items or not blocks:
         text += 'fastnbt = "2.6.3"\n'
+    files[manifest] = text.encode()
+    files[port / "src/lib.rs"] = library(with_items or not blocks, blocks)
+    return files
+
+
+def library(items, blocks, *, filters=False):
+    starts, modules, calls = [], [], []
+    if filters:
+        modules.append("mod release_conditions;")
+        starts.append("release_conditions::start()")
+        calls.append("release_conditions::register(registry)")
+    if items:
         modules.append("mod release_items;")
         starts.append("release_items::start()")
         calls.append("release_items::register(registry)")
@@ -114,9 +125,8 @@ def crate(port, description, blocks=False, *, with_items=False):
         modules.append("mod release_blocks;")
         starts.append("release_blocks::start()")
         calls.append("release_blocks::register(registry, release_blocks::place)")
-    files[manifest] = text.encode()
     separator = "?;\n        "
-    files[port / "src/lib.rs"] = ("""use moddedmc_api::{InterfaceUnavailable, Mod, RegistrationError, Registry};
+    return ("""use moddedmc_api::{InterfaceUnavailable, Mod, RegistrationError, Registry};
 
 %s
 
@@ -134,7 +144,6 @@ impl Mod for Port {
 
 moddedmc_api::export_mod!(Port);
 """ % ("\n".join(sorted(modules)), separator.join(starts), separator.join(calls))).encode()
-    return files
 
 
 def extract(path, selection, blocks=False):
@@ -154,12 +163,12 @@ def extract(path, selection, blocks=False):
     return release, supported, skipped
 
 
-def registration_batches(paths, blocks, factory=Registrations):
+def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=None):
     pending = []
     size = entries = 0
     for path in paths:
         reg = port_blocks.BlockRegistrations() if blocks else factory()
-        release = Release(path, reg)
+        release = Release(path, reg, basin_bucket=basin_bucket)
         # Bound retained data as well as the bytecode passed to the JDK.
         weight = len(reg.classes) + reg.lang_bytes + sum(len(raw) for _, raw in release.data.values())
         if blocks:
@@ -176,9 +185,9 @@ def registration_batches(paths, blocks, factory=Registrations):
         yield pending
 
 
-def analyze_many(paths, kinds):
+def analyze_many(paths, kinds, *, basin_bucket=None):
     """Read each JAR once, sharing its class index across item and block checks."""
-    for batch in registration_batches(paths, "blocks" in kinds):
+    for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket):
         groups = method_groups([reg for _, reg in batch])
         for (release, reg), methods in zip(batch, groups, strict=True):
             result = {}
@@ -202,9 +211,9 @@ def declaration_delta(supported, old):
     }
 
 
-def release_pairs(entries, kinds):
+def release_pairs(entries, kinds, *, basin_bucket=None):
     paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
-    results = analyze_many(paths, kinds)
+    results = analyze_many(paths, kinds, basin_bucket=basin_bucket)
     for entry in entries:
         release, current = next(results)
         metadata, updates = {}, {}

@@ -191,10 +191,11 @@ def category(name):
 
 
 class Release:
-    def __init__(self, path, visit=None, *, basin_bucket=None):
+    def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True):
         self.data = {}
         self.issues = {}
         self.converted = {}
+        self.basin_bucket = basin_bucket
         self.hashes = {}
         with open(path, "rb") as source:
             self.sha256 = hashlib.file_digest(source, "sha256").hexdigest()
@@ -230,7 +231,7 @@ class Release:
                         self.issues[name] = "conflicting plural and singular resources"
                         digest = hashlib.sha256((previous + digest).encode()).hexdigest()
                     kind_path = name.split("/")[1:3]
-                    if kind_path[0] == "recipe" or kind_path in (["tags", "item"], ["tags", "block"]):
+                    if normalize and (kind_path[0] == "recipe" or kind_path in (["tags", "item"], ["tags", "block"])):
                         try:
                             target = target_recipe(value, basin_bucket) if kind_path[0] == "recipe" else target_tag(value)
                         except ValueError as error:

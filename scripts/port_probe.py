@@ -91,9 +91,9 @@ def stage_releases(entries, directory, packages, probe, indexed):
         yield report, release, data
 
 
-def stage(entries, directory, packages, patterns, probe, accepts):
+def stage(entries, directory, packages, patterns, probe, accepts, *, normalize=True):
     matched = set()
-    indexed = ((Release(record["jar"]), None) for record in entries)
+    indexed = ((Release(record["jar"], normalize=normalize), None) for record in entries)
     for report, release, _ in stage_releases(entries, directory, packages, probe, indexed):
         paths = [p for p in release.data if accepts(p)]
         selected = set()

@@ -1,0 +1,137 @@
+"""Prove the same release gates drive isolated selection and generated native filters."""
+
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import port_conditions as conditions
+import port_filter_probe
+import port_filters
+import port_jar
+import port_project
+import port_suite
+
+ADDON = {"type": "neoforge:mod_loaded", "modid": "addon"}
+DEMO = dict(ADDON, modid="demo")
+PAPER = {"type": "minecraft:crafting_shapeless", "ingredients": ["stick"], "result": {"id": "paper"}}
+
+
+def recipe(rule):
+    return dict(PAPER, **{"neoforge:conditions": [rule]})
+
+
+class FilterTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+
+    def archive(self, path, data):
+        with zipfile.ZipFile(path, "w") as out:
+            for p, value in data.items():
+                out.writestr(p, json.dumps(value))
+        return path
+
+    def test_cross_loader_agreement_and_strict_nested_rules(self):
+        both = recipe({"type": "neoforge:and", "values": [ADDON, DEMO]})
+        both["fabric:load_conditions"] = [{"condition": "fabric:all_mods_loaded", "values": ["demo", "addon"]}]
+        self.assertTrue(conditions.enabled(both, {"demo", "addon"}))
+        self.assertFalse(conditions.enabled(both, {"demo"}))
+        both["fabric:load_conditions"][0]["values"].pop()
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            conditions.enabled(both, {"demo", "addon"})
+        either = recipe({"type": "neoforge:or", "values": [DEMO, {"type": "neoforge:not", "value": ADDON}]})
+        self.assertTrue(conditions.enabled(either, set()))
+        self.assertFalse(conditions.enabled(either, {"addon"}))
+        either["neoforge:conditions"][0]["values"].append({"type": "other:flag"})
+        with self.assertRaisesRegex(ValueError, "other:flag"):
+            conditions.enabled(either, {"demo"})
+        with self.assertRaisesRegex(ValueError, "invalid loader condition list"):
+            conditions.enabled(recipe({"type": "neoforge:and", "values": [DEMO] * 129}), set())
+
+    def test_native_switches_and_retry_share_the_same_untouched_release(self):
+        jar = self.archive(self.root / "demo.jar", {
+            "fabric.mod.json": {"id": "demo"},
+            "data/demo/recipe/default.json": recipe({"type": "neoforge:not", "value": ADDON}),
+            "data/demo/recipe/alt.json": recipe({"type": "neoforge:and", "values": [DEMO, ADDON]}),
+            "data/demo/recipe/unknown.json": recipe({"type": "demo:flag"}),
+            "data/demo/recipe/loader.json": recipe(dict(ADDON, modid="forge")),
+        })
+        (_, pair), = port_suite.analyze([{"jar": str(jar)}])
+        addon = self.archive(self.root / "addon.mmc", {"mod.json": {"id": "addon"}})
+        for directory, deps, active, expr in [
+            ("without", [], "default", 'if present("addon")?'),
+            ("with", [addon], "alt", 'if !(present("addon")? && present("generated-demo")?)'),
+        ]:
+            case = self.root / directory
+            case.mkdir()
+            report, trial = port_project.generate(case, pair, deps)
+            path = f"demo/recipe/{active}.json"
+            self.assertEqual(list(trial.resources), [path])
+            self.assertNotIn("neoforge:conditions", json.loads(trial.resources[path]))
+            self.assertIn("neoforge:conditions", pair[1].data[path][0])
+            self.assertEqual(len(report["conditions"]), 2)
+            self.assertEqual({r["path"] for r in report["review"]},
+                             {"demo/recipe/unknown.json", "demo/recipe/loader.json"})
+            row = {}
+            port_suite.summarize(row, report)
+            self.assertEqual((row["guarded"], row["inactive"]), (1, 1))
+            crate = case / "crates/generated-demo"
+            rust = (crate / port_filters.OUTPUT).read_text()
+            self.assertIn(expr, rust)
+            self.assertIn(f'demo:recipe/{active}.json', rust)
+            self.assertIn("release_conditions::register(registry)", (crate / "src/lib.rs").read_text())
+
+    def test_inactive_recipe_does_not_turn_an_addon_into_a_tag_only_success(self):
+        jar = self.archive(self.root / "demo.jar", {
+            "data/demo/recipe/optional.json": recipe(ADDON),
+            "data/demo/tags/item/test.json": {"values": ["minecraft:stick"]},
+        })
+        (_, pair), = port_suite.analyze([{"jar": str(jar)}])
+        report, trial = port_project.generate(self.root, pair, [])
+        self.assertIsNone(trial)
+        self.assertFalse(report["conditions"]["demo/recipe/optional.json"]["active"])
+
+    def test_live_probe_distinguishes_disabled_from_never_packaged(self):
+        entries = {"data/demo/recipe/on.json": recipe(DEMO), "data/demo/recipe/off.json": recipe(ADDON)}
+        self.archive(self.root / "demo.mmc", entries)
+        jar = self.archive(self.root / "demo.jar", {**entries, "data/demo/recipe/missing.json": recipe(ADDON)})
+        case = self.root / "case"
+        case.mkdir()
+        reports, queries = port_filter_probe.prepare([dict(jar=str(jar), port="demo")], case, self.root, [],
+                                                     mods={"demo"})
+        self.assertEqual(reports[0]["review"], [{"path": "demo/recipe/missing.json",
+                                                 "reason": "no packaged recipe to switch"}])
+        port_filter_probe.apply_results("  ok: port_filters 0 NY\n", queries)
+        self.assertEqual([c["status"] for c in reports[0]["checks"]], ["disabled", "enabled"])
+        port_filter_probe.apply_results("  ok: port_filters 0 YN\n", queries)
+        self.assertEqual([c["status"] for c in reports[0]["checks"]], ["unexpected recipe", "missing recipe"])
+
+    def test_staged_gates_require_matching_source_and_protect_edits(self):
+        path = "data/demo/recipe/paper.json"
+        other = "data/demo/recipe/absent.json"
+        jar = self.archive(self.root / "demo.jar", {path: recipe(ADDON), other: recipe(DEMO)})
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        local.write_text(json.dumps(dict(recipe(ADDON), ingredients=["minecraft:stick"])))
+        release = port_jar.Release(jar, normalize=False)
+        selected, absent = port_filters.staged(release, self.root)
+        self.assertEqual(absent, [other[5:]])
+        self.assertEqual(list(selected), [path[5:]])
+        args = [str(jar), "--port", str(self.root)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(port_filters.main([*args, "--write"]), 0)
+            self.assertEqual(port_filters.main([*args, "--check"]), 0)
+        output = self.root / port_filters.OUTPUT
+        output.write_text("// edited\n")
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(port_filters.main([*args, "--write", "--against", str(jar)]), 2)
+        self.assertIn("edited", errors.getvalue())
+        self.assertEqual(output.read_text(), "// edited\n")
+        local.write_text(json.dumps(PAPER))
+        with self.assertRaisesRegex(ValueError, "staged conditions differ"):
+            port_filters.staged(release, self.root)

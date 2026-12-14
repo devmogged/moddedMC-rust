@@ -165,6 +165,8 @@ def main(argv=None):
     mode.add_argument("--verify-items", type=Path, metavar="MODS",
                       help="compare item IDs and supported components with trusted .mmc packages")
     mode.add_argument("--verify-tags", type=Path, metavar="MODS", help="check release tags against trusted .mmc packages")
+    mode.add_argument("--verify-filters", type=Path, metavar="MODS",
+                      help="check active recipe files against an explicit Java mod list")
     mode.add_argument("--verify-recipes", type=Path, metavar="MODS",
                       help="run release recipe inputs against trusted .mmc packages")
     parser.add_argument("--select", action="append", default=[], help="glob for a canonical path, item ID or Java hook")
@@ -182,15 +184,17 @@ def main(argv=None):
         parser.error("--limit must be positive")
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
-    verifying = args.verify_items or args.verify_tags or args.verify_recipes
+    verifying = args.verify_items or args.verify_tags or args.verify_recipes or args.verify_filters
     if args.select and not (verifying or args.hooks):
         parser.error("--select requires --hooks or a verification mode")
     if args.with_package and not verifying:
         parser.error("--with-package requires a verification mode")
     if args.ingredient_tags and not args.verify_recipes:
         parser.error("--ingredient-tags requires --verify-recipes")
-    if args.loaded_mods is not None and not args.verify_recipes:
-        parser.error("--loaded-mods requires --verify-recipes")
+    if args.loaded_mods is not None and not (args.verify_recipes or args.verify_filters):
+        parser.error("--loaded-mods requires --verify-recipes or --verify-filters")
+    if args.verify_filters and not args.loaded_mods:
+        parser.error("--verify-filters requires --loaded-mods")
     if args.bin_dir and not (args.trial or verifying):
         parser.error("--bin-dir requires a trial or verification mode")
     if args.blocks and args.eat:
@@ -257,6 +261,9 @@ def main(argv=None):
                 return verify(entries, args)
             if args.verify_tags:
                 from port_tags import verify
+                return verify(entries, args)
+            if args.verify_filters:
+                from port_filter_probe import verify
                 return verify(entries, args)
             if args.verify_recipes:
                 from port_recipe_probe import verify

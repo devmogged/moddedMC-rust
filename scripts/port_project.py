@@ -3,18 +3,21 @@
 import hashlib
 import json
 from collections import defaultdict
+from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
 import port_batch
 import port_crafting
+import port_filters
 import port_jar
 import port_native
 import port_probe
 import port_recipe_probe as matcher
 import port_recipes
 import port_tags
+from port_conditions import bind, predicate
 from port_processing import stack_limits
 
 
@@ -250,6 +253,21 @@ def scenario(packages, items, blocks, checks, steps):
     return ("\n".join([*prefix, "await-all 30 " + " && ".join(loaded), *commands]) + "\n").encode()
 
 
+def for_pack(release, source, package, dependencies):
+    # Each isolation retry needs the original conditions and normalized inputs.
+    view = copy(release)
+    view.issues = release.issues.copy()
+    view.data = release.data.copy()
+    view.converted = release.converted.copy()
+    aliases = {key: package for key in source.get("mods", [])}
+    decisions = port_recipes.resolve_conditions(view, view.data, {"minecraft", package, *dependencies},
+                                               release.basin_bucket, aliases=aliases)
+    for name, decision in decisions.items():
+        if not decision["active"]:
+            del view.data[name]
+    return view, aliases, decisions
+
+
 def generate(directory, pair, dependency_paths, excluded=None):
     entry, release, declarations, updates = pair
     source = identity(entry, release)
@@ -261,6 +279,8 @@ def generate(directory, pair, dependency_paths, excluded=None):
     dependencies = port_recipes.stage_dependencies(dependency_paths, directory, package)
     if {matcher.PROBE, port_tags.PROBE} & dependencies.keys():
         raise ValueError("dependency conflicts with a verifier")
+    original = release
+    release, aliases, decisions = for_pack(original, source, package, dependencies)
     data = port / "resources/data"
     resources = {p.relative_to(data).as_posix(): raw for p, raw in files.items() if p.is_relative_to(data)}
     groups, queries = select(release, items.keys() | blocks.keys(), dependencies, resources, review, excluded or {})
@@ -271,14 +291,19 @@ def generate(directory, pair, dependency_paths, excluded=None):
     other_data = [p for kind, p in release.hashes if kind == "other" and p.startswith("data/")]
     report = dict(entry, package=package, source=source, sha256=release.sha256, changes=updates,
                   dependencies={k: dep.sha256 for k, dep in dependencies.items()},
-                  items=items, blocks=blocks, cases=cases, review=review, java=sorted(java),
+                  conditions=decisions, basin_bucket=release.basin_bucket, items=items, blocks=blocks,
+                  cases=cases, review=review, java=sorted(java),
                   other_data=sorted(other_data), resources=sorted(resources))
     if not (items or blocks or queries or steps):
         # Passing an add-on's auxiliary tags says nothing about its missing recipes.
-        if not resources or any(p.split("/")[1] == "recipe" for p in release.data):
+        if not resources or any(p.split("/")[1] == "recipe" for p in original.data):
             return report, None
     tested = [p for p in resources if p.split("/")[1] == "recipe"]
     report["identical_in_dependencies"] = port_recipes.identical_recipes(release, tested, dependencies)
+    guarded = {p: bind(predicate(decisions[p]["conditions"]), aliases) for p in tested if p in decisions}
+    if guarded:
+        files[port / port_filters.OUTPUT] = port_filters.module(guarded)
+        files[port / "src/lib.rs"] = port_native.library(items, blocks, filters=True)
     files.update({data / p: raw for p, raw in resources.items()})
     port_jar.write_files(files)
     report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
