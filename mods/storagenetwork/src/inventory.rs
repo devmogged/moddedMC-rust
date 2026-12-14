@@ -119,16 +119,6 @@ pub struct Entry<'a> {
     pub available: u64,
 }
 
-/// Builder placement currently requires the source to be in the placing world.
-pub fn list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
-    let mut entries = Vec::new();
-    let mut visited = 0usize;
-    for link in net.local.links(None) {
-        list_link(store, link, &mut visited, &mut entries)?;
-    }
-    Some(entries)
-}
-
 pub fn linked_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;

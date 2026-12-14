@@ -1,0 +1,69 @@
+# Pick up a marked stack into a Nether Cradle. Select the axis of an
+# existing log with a real attack and place it back from that same box.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd execute in minecraft:the_nether run forceload add 0 0
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setblock 0 150 0 storagenetwork:master
+cmd setblock -1 150 0 minecraft:oak_log[axis=x]
+cmd setblock 1 150 0 minecraft:stone
+client join
+client wait_resource_pack
+client wait_chunks
+tick 25
+cmd execute in minecraft:the_nether run setblock 0 150 0 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 0 150 0 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:0,Y:150,Z:0}}
+cmd execute in minecraft:the_nether run setblock 1 150 0 storagenetwork:cradle
+cmd execute in minecraft:the_nether run data merge block 1 150 0 {holder:[{slot:8,item:{id:"minecraft:red_shulker_box",count:1,components:{}}}]}
+cmd clear TestClient
+cmd item replace entity TestClient hotbar.0 with storagenetwork:collector_remote
+cmd item replace entity TestClient hotbar.1 with storagenetwork:builder_remote
+tick 25
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"
+expect moddedmc:data
+cmd execute at TestClient run summon minecraft:item ~ ~0.1 ~ {Item:{id:"minecraft:oak_log",count:4,components:{"minecraft:custom_data":{Marker:47}}},PickupDelay:0s}
+live 15000
+client wait_ticks {"ticks":40}
+freeze
+cmd execute in minecraft:the_nether run data get block 1 150 0 holder[0].item.components."minecraft:container"[0].item.count
+expect following block data: 4$
+cmd clear TestClient minecraft:oak_log 0
+expect No items were found
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0}
+client hotbar_select {"slot":1}
+client-step 8 wait_ticks {"ticks":6}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 10 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"
+expect moddedmc:data
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 8 attack {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".blockstate.Properties.axis
+expect following entity data: "x"$
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+cmd execute if block 1 150 -1 minecraft:oak_log[axis=x] if block -1 150 0 minecraft:oak_log[axis=x]
+expect ^Test passed
+cmd execute in minecraft:the_nether run data get block 1 150 0 holder[0].item.components."minecraft:container"[0].item.count
+expect following block data: 3$
+cmd execute in minecraft:the_nether run data get block 1 150 0 holder[0].item.components."minecraft:container"[0].item.components."minecraft:custom_data".Marker
+expect following block data: 47$
+client screenshot {"name":"receiver-builder-log","hide_hud":false}
+client assert_no_render_errors
+client disconnect
+stop
