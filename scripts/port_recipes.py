@@ -101,6 +101,7 @@ def identical_recipes(release, tested, dependencies):
 def family_cases(port, dependencies, release, family, paths, ingredient=(), fluid=()):
     options = argparse.Namespace(
         port=port, mod=list(dependencies), ingredient=ingredient, fluid=fluid,
+        tag_sources=dependencies.values(),
         item_alias=[], polymorph=False, filtered_pack=None, retry_failed=None, partial=True,
         **{kind: kind == family for kind in FAMILIES},
     )

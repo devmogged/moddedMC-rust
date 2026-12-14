@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import port_batch
 import port_crafting
+import port_filter_probe
 import port_filters
 import port_jar
 import port_native
@@ -227,6 +228,10 @@ def probes(directory, resources, queries, report):
         report["tags"] = tag_checks
         checks["tags"] = port_tags.build(directory, tag_checks)
         packages.append(port_tags.PROBE)
+    if report.get("filters"):
+        groups = {c["path"]: [c] for c in report["filters"]}
+        checks["filters"] = port_filter_probe.build(directory, groups)
+        packages.append(port_filter_probe.PROBE)
     return packages, checks
 
 
@@ -268,17 +273,31 @@ def for_pack(release, source, package, dependencies):
     return view, aliases, decisions
 
 
-def generate(directory, pair, dependency_paths, excluded=None):
+def installed_name(entry):
+    # An archive's own metadata must never choose native code to execute.
+    if "port" not in entry:
+        raise ValueError("--verify-installed requires an explicit port for each release in a trusted manifest")
+    name = Path(entry["port"].replace("\\", "/")).name
+    if not port_jar.identifier(name) or not name[0].isalpha() or len(name) > 63 or "." in name:
+        raise ValueError(f"invalid installed package name {name!r}")
+    return name
+
+
+def generate(directory, pair, dependency_paths, excluded=None, *, installed=None):
     entry, release, declarations, updates = pair
     source = identity(entry, release)
-    package = package_id(entry, source)
-    port = directory / "crates" / package
+    package = installed_name(entry) if installed else package_id(entry, source)
+    port = directory / ("references" if installed else "crates") / package
     items, blocks = declarations["items"][0], declarations["blocks"][0]
     review = []
     files = modules(port, release, declarations, review)
-    dependencies = port_recipes.stage_dependencies(dependency_paths, directory, package)
-    if {matcher.PROBE, port_tags.PROBE} & dependencies.keys():
+    paths = list(dependency_paths)
+    if installed:
+        paths.append(port_jar.safe_path(installed / (package + ".mmc")))
+    dependencies = port_recipes.stage_dependencies(paths, directory, None if installed else package)
+    if {matcher.PROBE, port_tags.PROBE, port_filter_probe.PROBE} & dependencies.keys():
         raise ValueError("dependency conflicts with a verifier")
+    native = dependencies.pop(package) if installed else None
     original = release
     release, aliases, decisions = for_pack(original, source, package, dependencies)
     data = port / "resources/data"
@@ -294,20 +313,30 @@ def generate(directory, pair, dependency_paths, excluded=None):
                   conditions=decisions, basin_bucket=release.basin_bucket, items=items, blocks=blocks,
                   cases=cases, review=review, java=sorted(java),
                   other_data=sorted(other_data), resources=sorted(resources))
+    if native:
+        report["installed"] = dict(package=package, sha256=native.sha256)
     if not (items or blocks or queries or steps):
         # Passing an add-on's auxiliary tags says nothing about its missing recipes.
         if not resources or any(p.split("/")[1] == "recipe" for p in original.data):
             return report, None
     tested = [p for p in resources if p.split("/")[1] == "recipe"]
     report["identical_in_dependencies"] = port_recipes.identical_recipes(release, tested, dependencies)
-    guarded = {p: bind(predicate(decisions[p]["conditions"]), aliases) for p in tested if p in decisions}
-    if guarded:
-        files[port / port_filters.OUTPUT] = port_filters.module(guarded)
-        files[port / "src/lib.rs"] = port_native.library(items, blocks, filters=True)
-    files.update({data / p: raw for p, raw in resources.items()})
-    port_jar.write_files(files)
-    report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
-                           for p, raw in files.items()}
+    if native:
+        # A duplicate from a dependency could otherwise satisfy every station test
+        # even if this port stopped shipping its own recipe.
+        report["unpackaged"] = sorted(set(tested) - native.data.keys())
+        report["filters"] = [dict(path=p, expected=True) for p in tested]
+        report["filters"].extend(dict(path=p, expected=False) for p, decision in decisions.items()
+                                 if not decision["active"] and p in native.data)
+    else:
+        guarded = {p: bind(predicate(decisions[p]["conditions"]), aliases) for p in tested if p in decisions}
+        if guarded:
+            files[port / port_filters.OUTPUT] = port_filters.module(guarded)
+            files[port / "src/lib.rs"] = port_native.library(items, blocks, filters=True)
+        files.update({data / p: raw for p, raw in resources.items()})
+        port_jar.write_files(files)
+        report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
+                               for p, raw in files.items()}
     packages, checks = probes(directory, resources, queries, report)
     packages.insert(0, package)
     sample_review = []

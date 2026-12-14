@@ -132,6 +132,57 @@ class SuiteTest(unittest.TestCase):
         jobs = json.loads((self.root / "work.json").read_bytes())
         self.assertEqual([j["reason"] for j in jobs], ["requires mod", "custom"])
 
+    def test_installed_replays_generated_tests_without_replacing_or_building_the_port(self):
+        condition = {"type": "neoforge:mod_loaded", "modid": "other"}
+        resources = {
+            "data/demo/recipe/default.json": CRAFT,
+            "data/demo/recipe/missing.json": CRAFT,
+            "data/demo/recipe/compat.json": dict(CRAFT, **{"neoforge:conditions": [condition]}),
+        }
+        jar = self.archive("add-on.jar", resources)
+        package = self.archive("own.mmc", {"mod.json": {"id": "own"},
+                                          **{p: r for p, r in resources.items() if "missing" not in p}})
+        original = package.read_bytes()
+        (_, pair), = port_suite.analyze([dict(port="mods/own", jar=str(jar))])
+        report, trial = port_project.generate(self.directory, pair, [], installed=self.root)
+        self.assertEqual(report["unpackaged"], ["demo/recipe/missing.json"])
+        self.assertEqual([c["expected"] for c in report["filters"]], [True, True, False])
+        self.assertNotIn("generated", report)
+        self.assertFalse((self.directory / "crates/own").exists())
+        self.assertEqual(package.read_bytes(), original)
+        self.assertEqual((self.directory / "mods/own.mmc").read_bytes(), original)
+        self.assertEqual(trial.packages[0], "own")
+        self.assertIn("cmd port_check_filters", (self.directory / "checks.txt").read_text())
+        game = (self.directory / "gameplay.txt").read_text()
+        self.assertIn("mods target/mods/own.mmc\n", game)
+        self.assertNotIn("probe", game)
+
+    def test_release_never_selects_a_native_library(self):
+        for entry in ({}, {"port": "mods/.."}, {"port": "mods/aux"}, {"port": "bad name"}):
+            with self.assertRaises(ValueError):
+                port_project.installed_name(entry)
+        jar = self.archive("demo.jar", {"data/demo/recipe/paper.json": CRAFT})
+        self.archive("own.mmc", {"mod.json": {"id": "someone"}})
+        (_, pair), = port_suite.analyze([dict(port="mods/own", jar=str(jar))])
+        with self.assertRaisesRegex(ValueError, "package ID"):
+            port_project.generate(self.directory, pair, [], installed=self.root)
+
+    def test_machine_inputs_use_required_nested_tags_from_actual_dependencies(self):
+        dependency = self.archive("machine.mmc", {
+            "mod.json": {"id": "machine"},
+            "data/machine/tags/items/bricks.json": {
+                "values": [{"id": "missing:brick", "required": False}, "#machine:common"]},
+            "data/machine/tags/items/common.json": {"values": ["minecraft:brick"]},
+        })
+        jar = self.archive("addon.jar", {
+            "data/addon/recipe/bricks.json": dict(CRAFT, ingredients=["#machine:bricks"]),
+        })
+        (_, pair), = port_suite.analyze([dict(jar=str(jar))])
+        report, trial = port_project.generate(self.directory, pair, [dependency])
+        self.assertFalse(report["sample_review"])
+        self.assertIn("minecraft:brick", (self.directory / "gameplay.txt").read_text())
+        self.assertEqual(list(trial.resources), ["addon/recipe/bricks.json"])
+
     def test_manifest_is_a_name_hint_and_generated_archive_cannot_escape(self):
         jar = self.archive("mix.zip", {"data/first/recipe/a.json": CRAFT, "data/second/recipe/b.json": CRAFT})
         with self.assertRaisesRegex(ValueError, "explicit port"):
