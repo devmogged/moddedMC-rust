@@ -55,7 +55,7 @@ def select(path, release, entities, policy, released_eggs=None):
         row = entities[key]
         if "eyes" in rule and "eyes" in row:
             raise ValueError(f"{key}: the release already specifies eye height")
-        eyes = row.get("eyes", rule.get("eyes"))
+        eyes = row.get("eyes", rule.get("eyes", row.get("default_eyes")))
         width, height = row["size"]
         if type(eyes) not in (int, float) or not 0 < eyes <= height:
             raise ValueError(f"{key}: review eye height for this carrier")
@@ -101,7 +101,7 @@ def module(chosen):
         uses.append("items::{self, Item}")
         declarations.extend(["    let items = items::require().map_err(missing)?;",
                              "    let eggs = mobs::require_spawn_eggs().map_err(missing)?;"])
-    fields = ["    mob: Mob<'static>,", "    dimensions: [f32; 3],"]
+    fields = ["    pub(crate) mob: Mob<'static>,", "    pub(crate) dimensions: [f32; 3],"]
     register = ["        mobs.add_mob(registry, &row.mob)?;",
                 '        entities.mob_geometry(registry, row.mob.id, row.dimensions, false, "")?;']
     if with_fire:
@@ -125,7 +125,8 @@ def module(chosen):
              "pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {",
              "    let missing = |_| RegistrationError::InvalidDefinition;", *declarations,
              "    for row in SPECIES {", *register, "    }", "    Ok(())", "}", "",
-             "struct Species {", *fields, "}", "", "#[rustfmt::skip]", "const SPECIES: &[Species] = &["]
+             "pub(crate) struct Species {", *fields, "}", "", "#[rustfmt::skip]",
+             "pub(crate) const SPECIES: &[Species] = &["]
     for key, row in chosen.items():
         sizes = ", ".join(literal(float(v)) for v in row["dimensions"])
         lines.extend(["    Species {", f'        mob: Mob {{ id: "{key}", carrier: "{row["carrier"]}", attributes: &['])

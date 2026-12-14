@@ -17,7 +17,6 @@ use moddedmc_api::{
         ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityBody, EntityChange, SET_MOTION,
     },
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::Mob,
 };
 
 use crate::{EFFECTS, ENTITIES, MOB_AI, MOBS};
@@ -1060,28 +1059,11 @@ fn death(world: World<'_>, mob: Entity<'_>) {
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
     let mobs = MOBS.get().ok_or(missing)?;
-    mobs.add_mob(
-        registry,
-        &Mob {
-            id: ID,
-            carrier: "minecraft:wither_skeleton",
-            attributes: &[
-                ("minecraft:max_health", 50.0),
-                ("minecraft:knockback_resistance", 0.7),
-                ("minecraft:follow_range", FOLLOW),
-                ("minecraft:armor", 10.0),
-                ("minecraft:movement_speed", 0.1),
-                ("minecraft:attack_knockback", 1.3),
-                ("minecraft:attack_damage", 11.0),
-            ],
-        },
-    )?;
     mobs.on_death(registry, ID, death)?;
     if let Ok(structures) = moddedmc_api::mobs::require_structure_mobs() {
         structures.on_load(registry, ID, crate::encounters::structure_init)?;
     }
     let ai = MOB_AI.get().ok_or(missing)?;
-    ai.replace_goals(registry, ID)?;
     for (key, priority, controls) in [
         (TARGET, 1, goal_control::TARGET),
         (WAKE, 0, goal_control::MOVE | goal_control::LOOK),

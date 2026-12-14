@@ -18,10 +18,12 @@ await 3 Bomber spawned: id=[0-9]+, kind=legendary_monsters:bomber
 cmd execute positioned 1065.5 100 1065.5 run data get entity @e[type=minecraft:creeper,distance=..3,sort=nearest,limit=1] powered
 await 3 Creeper has the following entity data: (?:0b|false)
 # Strike the native Creeper carrier; it keeps the original powered marker.
+cmd effect give @e[type=minecraft:creeper,limit=1] minecraft:fire_resistance 60 0 true
 cmd summon minecraft:lightning_bolt 1065.5 100 1065.5
-wait 0.5
-cmd execute positioned 1065.5 100 1065.5 run data get entity @e[type=minecraft:creeper,distance=..3,sort=nearest,limit=1] powered
-await 3 Creeper has the following entity data: (?:1b|true)
+await-cmd 5 Creeper has the following entity data: (?:1b|true) && data get entity @e[type=minecraft:creeper,nbt={data:{moddedmc:{mob:"legendary_monsters:bomber"}}},limit=1] powered
+# A bolt still loaded on restart can strike repeatedly and kill the test subject.
+cmd kill @e[type=minecraft:lightning_bolt]
+cmd fill 1060 100 1060 1080 106 1080 minecraft:air replace minecraft:fire
 cmd legendary bomber find 1065 100 1065
 await 3 Bomber found 1: id=[0-9]+
 bot quit
@@ -34,15 +36,16 @@ cmd tp tester 1065.5 102 1062.5
 wait 2
 cmd legendary bomber find 1065 100 1065
 await 3 Bomber found 1: id=[0-9]+
-cmd execute positioned 1065.5 100 1065.5 run data get entity @e[type=minecraft:creeper,distance=..3,sort=nearest,limit=1] powered
+cmd data get entity @e[type=minecraft:creeper,nbt={data:{moddedmc:{mob:"legendary_monsters:bomber"}}},limit=1] powered
 await 3 Creeper has the following entity data: (?:1b|true)
 # The native entity's full vanilla Creeper life cycle is used, including
 # the double-radius blast for powered carriers.
-cmd summon minecraft:iron_golem 1066.5 100 1067.5 {NoAI:1b,Health:100.0f}
+cmd tp @e[type=minecraft:creeper,nbt={data:{moddedmc:{mob:"legendary_monsters:bomber"}}},limit=1] 1065.5 100 1065.5
+cmd summon minecraft:iron_golem 1066.5 100 1067.5 {NoAI:1b,Health:100.0f,Tags:["blast_target"]}
 wait 4
 cmd legendary bomber find 1065 100 1065
 await 3 Bomber found 0:
-cmd execute positioned 1066.5 100 1067.5 run data get entity @e[type=minecraft:iron_golem,distance=..4,sort=nearest,limit=1] Health
+cmd data get entity @e[type=minecraft:iron_golem,tag=blast_target,limit=1] Health
 await 3 Iron Golem has the following entity data: (?:[1-9]?[0-9])(?:\.[0-9]+)?f
 reject (?i)panic|panicked|\[bot\] error:
 bot quit

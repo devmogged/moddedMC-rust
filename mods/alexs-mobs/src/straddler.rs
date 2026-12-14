@@ -367,9 +367,13 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ],
         },
     )?;
-    entities::require()
-        .map_err(missing)?
-        .mob_geometry(reg, KIND, [1.65, 3., 1.], false, "")?;
+    entities::require().map_err(missing)?.mob_geometry(
+        reg,
+        KIND,
+        [1.65, 3., 3. * 0.85],
+        false,
+        "",
+    )?;
     m.add_spawn(
         reg,
         &Spawn {

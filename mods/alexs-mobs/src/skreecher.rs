@@ -16,6 +16,8 @@ pub const AVOID: u64 = 0x534b_5203;
 pub const TARGET: u64 = 0x534b_5204;
 const WARDEN: &str = "minecraft:warden";
 const MAX_GAP: f64 = 4.;
+const GROUND_SIZE: [f32; 3] = [0.99, 1.35, 1.35 * 0.85];
+const CLINGING_SIZE: [f32; 3] = [0.99, 0.95, 0.95 * 0.85];
 const WARDEN_BIOMES: &str = "#alexsmobs:skreechers_can_spawn_wardens";
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -291,6 +293,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         motion[1] -= 0.25;
     }
     m.set_no_gravity(mob, s.clinging);
+    // Only the clinging box is wider than tall, even after age or scale
+    // modifiers. Its saved pose can differ from the initial box on reload.
+    let clinging_box = body.max[0] - body.min[0] > body.max[1] - body.min[1];
+    if clinging_box != s.clinging {
+        mob.set_mob_dimensions(if s.clinging {
+            CLINGING_SIZE
+        } else {
+            GROUND_SIZE
+        });
+    }
     if motion != v.motion {
         mob.change(&EntityChange {
             mask: abi::SET_MOTION,
@@ -573,13 +585,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             ],
         },
     )?;
-    entities::require().map_err(missing)?.mob_geometry(
-        reg,
-        KIND,
-        [0.99, 1.35, 1.1475],
-        false,
-        "",
-    )?;
+    entities::require()
+        .map_err(missing)?
+        .mob_geometry(reg, KIND, GROUND_SIZE, false, "")?;
     m.add_spawn(
         reg,
         &Spawn {

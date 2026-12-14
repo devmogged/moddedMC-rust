@@ -25,13 +25,14 @@ class MeasurementTest(unittest.TestCase):
         self.assertIsNone(rows[2]["observed"]["minecraft:max_health"])
         drafts = probe.proposals([dict(package="birds", checks=rows)])
         self.assertEqual(drafts["birds"]["entity"], {"demo:one": {
-            "class": "demo/Bird", "carrier": "minecraft:parrot", "eyes": 0.85, "egg": "demo:one_egg"}})
+            "class": "demo/Bird", "carrier": "minecraft:parrot", "egg": "demo:one_egg"}})
 
     def test_drafts_do_not_copy_invalid_eyes_or_pick_an_ambiguous_egg(self):
         rows = [species(x) for x in ("noegg", "two", "rare", "wrong", "named", "known")]
         rows[0]["eggs"].clear()
         rows[1]["eggs"].append(["demo:other", "common"])
         rows[2]["eggs"][0][1] = "epic"
+        rows[2]["expected"]["eyes"] = 0.8
         rows[4]["expected"]["eyes"] = 0.7
         rows[5]["default_eyes"] = rows[5]["expected"]["eyes"] = 0.85
         rows[5]["goal"] = {"class": "demo/Bird", "goals": ["FloatGoal"]}
@@ -40,7 +41,9 @@ class MeasurementTest(unittest.TestCase):
         draft = probe.proposals([dict(package="birds", checks=rows)])["birds"]
         self.assertEqual(set(draft["entity"]), {"demo:named", "demo:known"})
         self.assertNotIn("eyes", draft["entity"]["demo:named"])
-        self.assertEqual(draft["entity"]["demo:known"]["eyes"], 0.85)
+        self.assertNotIn("eyes", draft["entity"]["demo:known"])
+        self.assertEqual(set(draft["registration"]), {"demo:named", "demo:known", "demo:rare"})
+        self.assertNotIn("egg", draft["registration"]["demo:rare"])
         self.assertEqual(draft["goal"]["demo:known"]["carrier"], "minecraft:chicken")
 
     def test_reject_incomplete_misaligned_and_invalid_replies(self):

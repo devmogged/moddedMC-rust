@@ -127,19 +127,19 @@ def proposals(reports):
     for report in reports:
         for record in report["checks"]:
             kind = record["id"]
-            if ("observed" not in record or record.get("geometry_methods")
-                    or len(record["eggs"]) != 1 or record["eggs"][0][1] != "common"):
+            if "observed" not in record or record.get("geometry_methods"):
                 continue
-            rule = {"class": record["factory"], "carrier": record["carrier"], "egg": record["eggs"][0][0]}
-            if "default_eyes" in record:
-                rule["eyes"] = record["default_eyes"]
-            elif "eyes" not in record["expected"]:
+            rule = {"class": record["factory"], "carrier": record["carrier"]}
+            if "eyes" not in record["expected"]:
                 eyes = record["observed"]["eyes"]
                 if eyes is None or not 0 < eyes <= record["expected"]["height"]:
                     continue
                 rule["eyes"] = eyes
             draft = groups[report["package"]]
-            draft["entity"][kind] = rule
+            draft["registration"][kind] = rule
+            if len(record["eggs"]) != 1 or record["eggs"][0][1] != "common":
+                continue
+            draft["entity"][kind] = dict(rule, egg=record["eggs"][0][0])
             for name in ("goal", "sound"):
                 if name in record:
                     draft[name][kind] = dict(record[name], carrier=record["carrier"])
@@ -160,12 +160,14 @@ def verify(entries, args):
              for package, groups in drafts.items() for name, data in groups.items()}
     counts = Counter(row["status"] for row in records)
     result = dict(output=str(directory), packages=reports, support_packages=support, counts=counts,
-                  drafts=sum(len(r["entity"]) for r in drafts.values()), seconds=round(time.monotonic() - start, 2))
+                  drafts=sum(len(r["entity"]) for r in drafts.values()),
+                  registrations=sum(len(r["registration"]) for r in drafts.values()),
+                  seconds=round(time.monotonic() - start, 2))
     output = json.dumps(result, indent=2)
     port_jar.write_files({**files, directory / "results.json": output.encode()})
     if args.json:
         print(output)
     else:
         print(f"Checked {len(records)} native spawns in {result['seconds']} s. {dict(counts)}")
-        print(f"Review {result['drafts']} draft bindings and the measurements in {directory}.")
+        print(f"Review {result['registrations']} registrations, {result['drafts']} with eggs, in {directory}.")
     return int(counts["matches"] != len(records))
