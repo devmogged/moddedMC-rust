@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Generate a set of native ports and test their interactions in one server pack."""
+
+import argparse
+import hashlib
+import json
+import shutil
+import sys
+import tempfile
+import time
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+import port_basin
+import port_cooking
+import port_fan
+import port_grinding
+import port_jar
+import port_native
+import port_project
+import port_recipes
+import port_suite
+import port_sync
+import port_trial
+
+
+@dataclass
+class Providers:
+    packages: frozenset
+    aliases: dict
+    registered: set
+
+
+def catalog(entries, basin_bucket):
+    if not 1 <= len(entries) <= port_native.MAX_BATCH:
+        raise ValueError(f"choose 1 to {port_native.MAX_BATCH} releases for a joint trial")
+    releases = {}
+    count = size = 0
+    libraries = set()
+    for pair in port_native.release_pairs(entries, ("items", "blocks"), basin_bucket=basin_bucket):
+        entry, release, _, _ = pair
+        count += len(release.hashes)
+        size += sum(len(raw) for _, raw in release.data.values())
+        if count > port_jar.MAX_ENTRIES or size > port_jar.MAX_TOTAL:
+            raise ValueError("split a large pack into smaller trials")
+        source = port_project.identity(entry, release)
+        package = port_project.package_id(entry, source)
+        if not port_jar.identifier(package) or len(package) > 63:
+            raise ValueError(f"invalid native package name {package!r}")
+        library = package.replace("-", "_")
+        if library in libraries:
+            raise ValueError(f"duplicate native library {library}")
+        libraries.add(library)
+        releases[package] = (source, pair)
+    return dict(sorted(releases.items()))
+
+
+def providers(releases, active, dependencies):
+    # Java IDs govern loader predicates. Only actual declarations supply items.
+    aliases, registered = {}, set()
+    if conflict := releases.keys() & dependencies.keys():
+        raise ValueError(f"supplied dependency conflicts with {min(conflict)}")
+    for package, (source, (_, _, declarations, _)) in releases.items():
+        for key in source.get("mods", ()):
+            if key in aliases or key in dependencies or key in releases or key == "minecraft":
+                raise ValueError(f"ambiguous provider of {key}")
+            aliases[key] = package
+        if package in active:
+            keys = declarations["items"][0].keys() | declarations["blocks"][0].keys()
+            if conflict := registered & keys:
+                raise ValueError(f"duplicate native item {min(conflict)}")
+            registered.update(keys)
+    return Providers(active, aliases, registered)
+
+
+def overlaps(releases, group, dependencies):
+    # Pack ordering must not decide which mod changes a vanilla recipe.
+    owners = defaultdict(list)
+    for name, dependency in dependencies.items():
+        for path in dependency.data:
+            if path.split("/")[1] in {"recipe", "advancement"}:
+                owners[path].append(name)
+    conflicts = {}
+    for package, (source, (_, release, _, _)) in releases.items():
+        view, _, _ = port_project.for_pack(release, source, package, dependencies, group)
+        for path in view.data:
+            if path.split("/")[1] in {"recipe", "advancement"} and path not in view.issues:
+                names = owners[path]
+                names.append(package)
+                if len(names) > 1:
+                    conflicts[path] = "review resource shared by " + ", ".join(names)
+    return conflicts
+
+
+def combined_tag(path, first, second):
+    # Each .mmc keeps its declarations. The combined probe must enforce a
+    # required membership even when another mod calls the same member optional.
+    required = {}
+    for raw in (first, second):
+        for entry in port_jar.decode(raw, path)[0]["values"]:
+            key, mandatory = port_jar.tag_member(entry)
+            required[key] = mandatory or required.get(key, False)
+    entries = [k if v else {"id": k, "required": False} for k, v in required.items()]
+    return json.dumps({"values": entries}).encode()
+
+
+def machine_conflicts(reports):
+    inputs = defaultdict(list)
+    for report in reports.values():
+        for case in report["cases"]:
+            if "input" in case:
+                key = (case.get("machine", case.get("station")), case["input"])
+            else:
+                key = (case["machine"], case["heat"], tuple(sorted(case["items"].items())),
+                       json.dumps(case["fluids"], sort_keys=True))
+            inputs[key].append(case["path"])
+    conflicts = {}
+    for key, paths in inputs.items():
+        if len(paths) > 1:
+            reason = f"review shared {key[0]} inputs: " + ", ".join(paths)
+            conflicts.update((p, reason[:512]) for p in paths)
+    return conflicts
+
+
+def machines(cases):
+    # One batch per family keeps all scoreboard counters distinct.
+    groups = defaultdict(list)
+    for case in cases:
+        machine = case.get("machine", "minecraft:campfire_cooking")
+        family = next(f for f, types in port_recipes.FAMILIES.items() if machine in types)
+        groups[family].append(case)
+    for family, steps in (("cook", port_cooking.cooking_steps), ("basin", port_basin.basin_steps),
+                          ("grind", port_grinding.grinding_steps), ("fan", port_fan.fan_steps)):
+        if groups[family]:
+            yield "\n".join(steps(groups[family])) + "\n"
+
+
+def combine(directory, dependencies, reports, selected):
+    grouped = port_project.Selection({}, {}, [], {})
+    shared = dict(items={}, blocks={}, unlocks=[], cases=[], filters=[],
+                  dependencies={k: v.sha256 for k, v in dependencies.items()})
+    for package, selection in selected.items():
+        report = reports[package]
+        grouped.files.update(selection.files)
+        shared["items"].update(report["items"])
+        shared["blocks"].update(report["blocks"])
+        shared["unlocks"].extend(report["unlocks"])
+        shared["cases"].extend(report["cases"])
+        if len(shared["unlocks"]) > 4096:
+            raise ValueError("split the pack at 4096 recipe advancement checks")
+        grouped.queries.update(selection.queries)
+        if grouped.steps and selection.steps and "polymorph" in dependencies:
+            grouped.steps.append("wait 2\n")
+        grouped.steps.extend(selection.steps)
+        for path, raw in selection.resources.items():
+            kind = path.split("/")[1]
+            if path in grouped.resources:
+                if kind != "tags":
+                    raise ValueError(f"duplicate packaged resource {path}")
+                raw = combined_tag(path, grouped.resources[path], raw)
+            elif kind == "recipe":
+                shared["filters"].append(dict(path=path, expected=True))
+            grouped.resources[path] = raw
+    grouped.steps.extend(machines(shared["cases"]))
+    port_jar.write_files(grouped.files)
+    trial = port_project.finish(directory, selected, dependencies, shared, grouped)
+    port_trial.workspace(directory, members=trial.packages)
+    return shared, trial
+
+
+def generate(root, releases, paths, excluded):
+    """Resolve presence again if a release has no usable native output in this set."""
+    active = frozenset(releases)
+    seen, conflicts = set(), {}
+    while (active, len(conflicts)) not in seen:
+        seen.add((active, len(conflicts)))
+        if len(seen) > 2 * len(releases) + 1:
+            break
+        directory = Path(tempfile.mkdtemp(prefix="pack-", dir=root))
+        dependencies = port_recipes.stage_dependencies(paths, directory, None)
+        group = providers(releases, active, dependencies)
+        blocked = overlaps(releases, group, dependencies) | conflicts | excluded
+        reports, selected = {}, {}
+        for package, (source, pair) in releases.items():
+            report, selection = port_project.prepare(directory, pair, source, package, dependencies,
+                                                     blocked, siblings=group)
+            reports[package] = report
+            if selection:
+                selected[package] = selection
+        if selected.keys() != active:
+            active = frozenset(selected)
+            continue
+        if competing := machine_conflicts(reports):
+            conflicts.update(competing)
+            continue
+        if not selected:
+            return directory, reports, {}, {}, None
+        shared, trial = combine(directory, dependencies, reports, selected)
+        members = {p: (reports[p], s.resources) for p, s in selected.items()}
+        return directory, reports, members, shared, trial
+    raise ValueError("unstable mod-presence conditions, review affected releases individually")
+
+
+def save_attempt(directory, reports, shared):
+    for name, report in reports.items():
+        port_suite.save(directory / name / "evidence.json", report)
+    port_suite.save(directory / "checks.json", shared)
+
+
+def assemble(root, releases, args):
+    excluded = {}
+    for _ in range(3):
+        case = generate(root, releases, args.dependency, excluded)
+        directory, reports, members, shared, trial = case
+        save_attempt(directory, reports, shared)
+        if not trial or not args.verify:
+            return case
+        print(f"Verifying {len(members)} packages together in {directory.name}", flush=True)
+        issues = port_suite.checked_issues(directory, shared, trial, args, members=members)
+        shared["discrepancies"] = issues
+        save_attempt(directory, reports, shared)
+        if not issues:
+            return case
+        # Do not drop a tag supplied by multiple ports on one ambiguous failure.
+        for path, reason in issues.items():
+            owners = [p for p, (_, resources) in members.items() if path in resources]
+            if len(owners) != 1 or path in excluded:
+                raise ValueError(f"review {path} in {directory.name}/checks.json before retrying")
+            excluded[path] = "live check: " + reason
+    raise ValueError(f"{len(issues)} discrepancies remain in {directory.name}/checks.json")
+
+
+def artifacts(root, directory, members, shared):
+    # Copy only generated libraries. Dependencies and release assets remain local inputs.
+    records = {}
+    for name, (report, _) in members.items():
+        path = directory / "mods" / (name + ".mmc")
+        dest = root / "verified" / "mods" / path.name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, dest)
+        with dest.open("rb") as file:
+            records[name] = dict(release=report["sha256"], sha256=hashlib.file_digest(file, "sha256").hexdigest())
+    port_suite.save(root / "verified" / "pack.json",
+                    dict(packages=records, dependencies=shared["dependencies"], gameplay=shared["gameplay_sha256"]))
+
+
+def run(args):
+    start = time.monotonic()
+    releases = catalog(port_suite.inputs(args.sources), args.basin_bucket)
+    parent = port_trial.ROOT / "cache/port-trials"
+    parent.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="joint-", dir=parent))
+    print(f"Output {root}", flush=True)
+    directory, reports, members, shared, trial = assemble(root, releases, args)
+    rows = []
+    status = "verified subset" if args.verify else "generated"
+    for name, report in reports.items():
+        row = {k: report[k] for k in ("jar", "port", "against") if k in report}
+        row.update(attempts=[f"{directory.name}/{name}"], status=status if name in members else "review")
+        port_suite.summarize(row, report)
+        if name in members:
+            owned = members[name][1]
+            for field, key in (("matcher_checks", "recipes"), ("tag_members", "tags"),
+                               ("ingredient_review", "ingredient_review"), ("active_path_checks", "filters")):
+                row[field] = sum(r["path"] in owned for r in shared.get(key, []))
+        rows.append(row)
+        print(f"{row['status']}: {name} items={row['items']} blocks={row['blocks']} recipes={row['recipes']} "
+              f"java_files={row['java_files']} review={row['review']}")
+    port_suite.follow_up(root, rows)
+    summary = dict(releases=rows, selected=len(members), verified=len(members) if args.verify else 0,
+                   checks={k: len(shared.get(k, [])) for k in ("recipes", "tags", "filters", "unlocks")},
+                   seconds=round(time.monotonic() - start, 2))
+    if args.verify and trial:
+        summary["recipe_status"] = dict(Counter(check["status"] for check in shared.get("recipes", [])))
+        summary["tag_status"] = dict(Counter(check["status"] for check in shared.get("tags", [])))
+        if args.projects:
+            projects = []
+            for report, _ in members.values():
+                report["gameplay_sha256"] = shared["gameplay_sha256"]
+                projects.append(port_sync.sync(args.projects, directory, report, False))
+            if args.write:
+                projects = [port_sync.sync(args.projects, directory, report, True) for report, _ in members.values()]
+            summary["projects"] = projects
+        artifacts(root, directory, members, shared)
+    port_suite.save(root / "summary.json", summary)
+    print(f"{len(members)} of {len(rows)} releases contributed native content. See summary.json and work.json.")
+    changed = any(p["changes"] for p in summary.get("projects", ()))
+    return int(not trial or (not args.write and changed))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("sources", nargs="+", type=Path, help="JAR, ZIP, directory or batch manifest")
+    parser.add_argument("--verify", action="store_true", help="build and test on a fresh native server")
+    parser.add_argument("--projects", type=Path, help="compare generated sources and the joint scenario")
+    parser.add_argument("--write", action="store_true", help="sync generated sources after the joint trial passes")
+    parser.add_argument("--dependency", type=Path, action="append", default=[], help="trusted native .mmc")
+    parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of a dependency")
+    parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000))
+    parser.add_argument("--bin-dir", type=Path)
+    parser.add_argument("--port-number", type=int, default=25565)
+    args = parser.parse_args(argv)
+    if args.write and not args.projects:
+        parser.error("--write requires --projects")
+    if (args.projects or args.asset_jar or args.bin_dir) and not args.verify:
+        parser.error("--projects, --asset-jar and --bin-dir require --verify")
+    try:
+        return run(args)
+    except port_suite.ERRORS as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

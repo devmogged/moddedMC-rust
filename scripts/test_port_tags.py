@@ -40,6 +40,13 @@ class TagProbeTest(unittest.TestCase):
             port_tags.apply_results("  ok: port_tags 0 YN\n", queries)
             self.assertEqual(second["checks"][1]["status"], "missing membership")
 
+    def test_optional_children_are_checked_for_every_registered_member(self):
+        groups = [[{"required": True}, {"required": False}] for _ in range(5)]
+        port_tags.apply_results("  ok: port_tags 0 PRENT\n", groups)
+        self.assertEqual([group[1]["status"] for group in groups],
+                         ["registered subset", "optional absent", "optional absent", "missing membership", "unknown tag"])
+        self.assertFalse(any(group[0]["status"] in port_tags.ACCEPT for group in groups))
+
     def test_probe_requires_complete_numbered_responses(self):
         queries = [[{"required": True}] for _ in range(257)]
         first = "  ok: port_tags 0 " + "Y" * 256 + "\n"

@@ -102,7 +102,8 @@ def family_cases(port, dependencies, release, family, paths, ingredient=(), flui
     options = argparse.Namespace(
         port=port, mod=list(dependencies), ingredient=ingredient, fluid=fluid,
         tag_sources=dependencies.values(),
-        item_alias=[], polymorph=False, filtered_pack=None, retry_failed=None, partial=True,
+        item_alias=[], polymorph=family == "craft" and "polymorph" in dependencies,
+        filtered_pack=None, retry_failed=None, partial=True,
         **{kind: kind == family for kind in FAMILIES},
     )
     return scenario(options, release, paths, CONDITIONS, body_only=True)

@@ -14,12 +14,13 @@ from port_native import crate, evidence, outputs, release_pairs, scenario
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def workspace(directory):
+def workspace(directory, *, members=None):
     """Use the same SDK and lockfile without editing the checkout's workspace or ports."""
     api = json.dumps((ROOT / "api").as_posix(), ensure_ascii=False)
+    crates = ["crates/*"] if members is None else [f"crates/{name}" for name in members]
     (directory / "Cargo.toml").write_text(f'''[workspace]
 resolver = "3"
-members = ["crates/*"]
+members = {json.dumps(crates)}
 
 [workspace.package]
 edition = "2024"

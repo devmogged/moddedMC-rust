@@ -36,6 +36,27 @@ The suite compares normalized data bytes with the packaged resources. Disposable
 
 A separate gameplay run loads the generated package and its dependencies without probes. It checks supported inventory stacks and foods, places blocks, checks drops and reloads, runs supported machine and campfire cases and samples other workstation recipes. The tool can exclude a specific rejected recipe, disputed tag or missing randomized machine output and try a fresh project up to twice. Earlier attempts retain the failure. A failed setup or player check blocks the artifact. Review all exclusions, custom behavior, asset rights and client presentation before adopting generated code.
 
+## Verify several generated ports together
+
+```sh
+python scripts/port_pack.py cache/releases.json
+python scripts/port_pack.py cache/releases.json --verify --bin-dir target/pack --port-number 25580
+python scripts/port_pack.py cache/addons/ --dependency target/mods/create.mmc --asset-jar cache/create.jar --verify
+```
+
+Use a joint trial for up to 32 releases that belong in the same pack. Give unrelated releases or alternate versions their own [isolated trials](#generate-and-test-a-batch-of-native-projects). The same input formats and native dependency trust rules apply. Supply the same trusted dependencies on later runs. Only the selected generated item and block IDs can satisfy another generated port's direct ingredient references. When a release produces no native package, the tool recomputes loader conditions without it. Duplicate Java IDs and conflicting registry IDs stop the trial.
+
+Each package keeps its own data. For additive tags the probe checks the union, preserving the strongest required membership. If two releases supply the same recipe or advancement path, both versions go to review. The importer also sets aside recipes with competing inputs for the same campfire or Create machine. A missing ingredient, wrong output or disputed default can exclude a recipe and trigger a new trial. The earlier attempt keeps the failing checks. An ambiguous shared-tag failure or a failed player scenario stops publication.
+
+Read the printed `cache/port-trials/joint-*` directory.
+
+- `summary.json` counts contributions and joint checks. `work.json` and `plan.json` identify the remaining work. Each release has an `evidence.json` in the final attempt.
+- `checks.json` records the pack-wide query results and unresolved alternatives. One server loads the disposable probes. The player run uses just the generated mods and supplied dependencies. The combined scenario checks selected inventory, placement, persistence, advancements and sampled workstations.
+- A successful verification writes the generated packages to `verified/mods/`. Keep these together with the dependencies identified by digest in `verified/pack.json`. Supply the original local assets separately. The checks cover a subset. Review exclusions, custom Java behavior, dependencies, client presentation and redistribution rights before sharing anything.
+- Use `--projects cache/my-ports` to compare the generated source with a persistent workspace. Add `--write` to update it after verification. Each project gets the joint scenario. This tests generated source only. Run trusted extensions separately. Review removed ports before using the workspace with saved worlds.
+
+If the pack includes Polymorph, pass its trusted `polymorph.mmc` as another `--dependency` to either suite. A crafting result offered under its own ID alongside another default now counts as a selectable match. The generated player samples request recipes by ID through the actual menu and take the result. A sampled transfer failure still blocks verification. This does not resolve duplicate IDs or other machine conflicts.
+
 ## Switch recipes when optional mods change
 
 The suite reads Fabric `all_mods_loaded`, Forge and NeoForge `mod_loaded`, their negations and nested Forge and NeoForge `and` and `or` groups. A release may carry two equivalent Fabric and Forge-family forms. Unknown flags, contradictory definitions, malformed trees and loader dependencies need review. Every clause must be understood even when one clause already decides the result.
@@ -257,7 +278,7 @@ python scripts/port_jar.py cache/demo.jar --port mods/demo --select "c/tags/item
 
 Build the trusted native packages first. Include each dependency in the manifest or pass it via `--with-package`. The check copies only the named `.mmc` files into a disposable workspace, adds a console probe and starts one server using the trial prerequisites above. Each JAR provides reference data and local assets. The probe queries the current release even if the manifest names an older JAR in `against`. It never edits ports or installs the probe in your pack.
 
-Inspect `cache/port-trials/tags-*/results.json` for input hashes and individual checks. The probe checks registrations separately from membership. A nested tag must resolve and its current members must belong to the parent. Missing optional dependencies do not fail the check. Unknown required members, absent memberships, empty tags and unsupported declarations return exit code 1. Check version renames and loader conditions before treating a difference as a bug. A pass establishes membership in this combination of packages. Another mod can provide the same membership. Test the actual mechanic separately.
+Inspect `cache/port-trials/tags-*/results.json` for input hashes and individual checks. The probe checks registrations separately from membership. A required nested tag must resolve to registered members and each must belong to the parent. For an optional nested tag, `registered subset` means every registered member was checked and some names were unavailable. Empty or missing optional dependencies count as `optional absent`. Unknown required members, absent memberships, empty required tags and unsupported declarations return exit code 1. Check version renames and loader conditions before treating a difference as a bug. A pass establishes membership in this combination of packages. Another mod can provide the same membership. Test the actual mechanic separately.
 
 For a reviewed selection, `--extend-tags` preserves extra local entries. Inspect `additions` in the JSON report, then add `--write` and repack. Use `--check` to require a superset. With `--against`, removals, changed requirements and missing old members need review. Replacement tags, invalid members and loader extensions require manual review before writing. Keep using the normal import for exact file matches.
 

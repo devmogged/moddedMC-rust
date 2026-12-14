@@ -1,0 +1,110 @@
+"""Joint native trials with independent release archives."""
+
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import port_pack
+
+
+def recipe(item="minecraft:stick", count=1, *, requires=None):
+    data = dict(type="minecraft:crafting_shapeless", ingredients=[item], result=dict(id="minecraft:paper", count=count))
+    if requires:
+        data["neoforge:conditions"] = [dict(type="neoforge:mod_loaded", modid=requires)]
+    return data
+
+
+class PackTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.entries = []
+
+    def add(self, name, resources, *, mod=None):
+        archive = self.root / (name + ".jar")
+        with zipfile.ZipFile(archive, "w") as jar:
+            jar.writestr("fabric.mod.json", json.dumps({"id": mod or name}))
+            for path, value in resources.items():
+                jar.writestr("data/" + path + ".json", json.dumps(value))
+        self.entries.append(dict(port="mods/" + name, jar=str(archive)))
+
+    def test_cross_mod_predicates_and_exact_native_declarations(self):
+        self.add("addon", {"addon/recipe/one": recipe("materials:sheet", requires="materials"),
+                           "addon/recipe/two": recipe("materials:missing")})
+        self.add("provider", {}, mod="materials")
+        releases = port_pack.catalog(self.entries, None)
+        declarations = releases["generated-provider"][1][2]
+        declarations["items"][0]["materials:sheet"] = dict(label="Sheet", model="materials:item/sheet", components={})
+        directory, reports, members, shared, trial = port_pack.generate(self.root, releases, [], {})
+        self.assertEqual(len(members), 2)
+        self.assertEqual(shared["recipes"][0]["inputs"][0], "materials:sheet")
+        self.assertEqual(reports["generated-addon"]["review"][0]["path"], "addon/recipe/two.json")
+        source = directory / "crates/generated-addon/src/release_conditions.rs"
+        self.assertIn('present("generated-provider")?', source.read_text())
+        gameplay = (directory / "gameplay.txt").read_text()
+        self.assertIn("materials:sheet", gameplay)
+        self.assertIn("generated-provider.mmc", gameplay)
+        self.assertNotIn("probe", gameplay)
+        self.assertIn("recipes", trial.checks)
+
+    def test_review_only_jar_cannot_enable_a_recipe(self):
+        self.add("unported", {})
+        self.add("addon", {"addon/recipe/plain": recipe(), "addon/recipe/optional": recipe(requires="unported")})
+        directory, reports, members, _, _ = port_pack.generate(
+            self.root, port_pack.catalog(self.entries, None), [], {})
+        self.assertEqual(list(members), ["generated-addon"])
+        self.assertFalse(reports["generated-addon"]["conditions"]["addon/recipe/optional.json"]["active"])
+        self.assertNotIn("generated-unported", (directory / "Cargo.toml").read_text())
+
+    def test_no_winner_on_overlap_but_unrelated_data_still_runs(self):
+        path = "minecraft/recipe/bone_meal"
+        tag = "c/tags/item/parts"
+        self.add("one", {path: recipe(count=2), "one/recipe/plain": recipe(),
+                         tag: {"values": ["minecraft:stick"]}})
+        self.add("two", {path: recipe(count=3), tag: {"values": [
+            {"id": "minecraft:stick", "required": False}, "minecraft:stone"]},
+                         "two/recipe/plain": recipe("minecraft:stone")})
+        _, reports, members, shared, _ = port_pack.generate(self.root, port_pack.catalog(self.entries, None), [], {})
+        self.assertEqual(len(members), 2)
+        for report in reports.values():
+            self.assertIn("review resource shared by", report["review"][0]["reason"])
+            self.assertNotIn(path + ".json", report["resources"])
+        self.assertEqual({r["member"]: r["required"] for r in shared["tags"]},
+                         {"minecraft:stick": True, "minecraft:stone": True})
+        second = json.loads(members["generated-two"][1][tag + ".json"])
+        self.assertFalse(second["values"][0]["required"])
+
+    def test_competing_campfire_inputs_are_reported_without_dropping_other_cases(self):
+        def campfire(result, ticks):
+            return dict(type="minecraft:campfire_cooking", ingredient="minecraft:rotten_flesh",
+                        cookingtime=ticks, result={"id": result})
+
+        self.add("early", {"early/recipe/campfire": campfire("minecraft:leather", 100),
+                           "early/recipe/plain": recipe()})
+        self.add("late", {"late/recipe/campfire": campfire("minecraft:rabbit_hide", 600),
+                          "late/recipe/plain": recipe("minecraft:coal")})
+        _, reports, members, shared, _ = port_pack.generate(self.root, port_pack.catalog(self.entries, None), [], {})
+        self.assertEqual(len(members), 2)
+        self.assertEqual(shared["cases"], [])
+        for report in reports.values():
+            self.assertIn("review shared campfire inputs", report["review"][0]["reason"])
+            self.assertEqual(len(report["resources"]), 1)
+
+    def test_separate_fan_addons_use_distinct_result_counters(self):
+        sample = dict(machine="create:haunting", products=[dict(id="minecraft:ink_sac", min=1, max=1)], stacks=[1])
+        scripts = list(port_pack.machines([dict(sample, input=f"minecraft:{dye}_dye", path=f"demo/recipe/{dye}.json")
+                                           for dye in ("black", "gray")]))
+        self.assertEqual(len(scripts), 1)
+        self.assertIn("#fixed0_0_0 port_fan matches 1", scripts[0])
+        self.assertIn("#fixed1_1_0 port_fan matches 1", scripts[0])
+
+    def test_duplicate_crate_output_and_ambiguous_ids_are_rejected(self):
+        self.add("acme-test", {})
+        self.add("acme_test", {})
+        with self.assertRaisesRegex(ValueError, "duplicate native library"):
+            port_pack.catalog(self.entries, None)
+        self.entries.pop()
+        self.add("different", {}, mod="acme-test")
+        with self.assertRaisesRegex(ValueError, "ambiguous provider"):
+            port_pack.generate(self.root, port_pack.catalog(self.entries, None), [], {})

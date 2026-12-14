@@ -7,7 +7,8 @@ from port_jar import reason, tag_member
 
 PROBE = "port-tag-probe"
 RESULTS = {"Y": "present", "N": "missing membership", "T": "unknown tag", "U": "unknown member",
-           "R": "unregistered nested member", "E": "empty nested tag"}
+           "R": "unregistered nested member", "E": "empty nested tag", "P": "partly registered nested tag"}
+ACCEPT = {"present", "optional absent", "registered subset"}
 
 
 def collect(release, paths, budget):
@@ -59,9 +60,13 @@ def build(directory, checks):
 def apply_results(log, queries):
     for group, status in port_probe.responses("tags", log, queries, RESULTS):
         for check in group:
-            optional = status == "unknown member" and not check["required"]
-            check["status"] = "optional absent" if optional else status
+            check["status"] = status
+            if not check["required"]:
+                if status in {"unknown member", "unregistered nested member", "empty nested tag"}:
+                    check["status"] = "optional absent"
+                elif status == "partly registered nested tag":
+                    check["status"] = "registered subset"
 
 
 def verify(entries, args):
-    return port_probe.run("tags", PROBE, entries, args, prepare, apply_results, {"present", "optional absent"})
+    return port_probe.run("tags", PROBE, entries, args, prepare, apply_results, ACCEPT)

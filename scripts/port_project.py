@@ -30,6 +30,14 @@ class Trial:
     checks: dict
 
 
+@dataclass
+class Selection:
+    resources: dict
+    queries: dict
+    steps: list
+    files: dict
+
+
 def identity(entry, release):
     metadata = {"fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml"}
     if any(path in metadata for _, path in release.hashes):
@@ -261,15 +269,18 @@ def scenario(packages, items, blocks, checks, steps):
     return ("\n".join([*prefix, "await-all 30 " + " && ".join(loaded), *commands]) + "\n").encode()
 
 
-def for_pack(release, source, package, dependencies):
+def for_pack(release, source, package, dependencies, siblings=None):
     # Each isolation retry needs the original conditions and normalized inputs.
     view = copy(release)
     view.issues = release.issues.copy()
     view.data = release.data.copy()
     view.converted = release.converted.copy()
     aliases = {key: package for key in source.get("mods", [])}
-    decisions = port_recipes.resolve_conditions(view, view.data, {"minecraft", package, *dependencies},
-                                               release.basin_bucket, aliases=aliases)
+    active = {"minecraft", package, *dependencies}
+    if siblings:
+        aliases.update(siblings.aliases)
+        active.update(siblings.packages)
+    decisions = port_recipes.resolve_conditions(view, view.data, active, release.basin_bucket, aliases=aliases)
     for name, decision in decisions.items():
         if not decision["active"]:
             del view.data[name]
@@ -286,28 +297,25 @@ def installed_name(entry):
     return name
 
 
-def generate(directory, pair, dependency_paths, excluded=None, *, installed=None):
+def prepare(directory, pair, source, package, dependencies, excluded, *, native=None, siblings=None):
     entry, release, declarations, updates = pair
-    source = identity(entry, release)
-    package = installed_name(entry) if installed else package_id(entry, source)
-    port = directory / ("references" if installed else "crates") / package
+    port = directory / ("references" if native else "crates") / package
     items, blocks = declarations["items"][0], declarations["blocks"][0]
     review = []
     files = modules(port, release, declarations, review)
-    paths = list(dependency_paths)
-    if installed:
-        paths.append(port_jar.safe_path(installed / (package + ".mmc")))
-    dependencies = port_recipes.stage_dependencies(paths, directory, None if installed else package)
     if {matcher.PROBE, port_tags.PROBE, port_filter_probe.PROBE} & dependencies.keys():
         raise ValueError("dependency conflicts with a verifier")
-    native = dependencies.pop(package) if installed else None
     original = release
-    release, aliases, decisions = for_pack(original, source, package, dependencies)
+    release, aliases, decisions = for_pack(original, source, package, dependencies, siblings)
+    if excluded:
+        release.issues.update(excluded)
     data = port / "resources/data"
     resources = {p.relative_to(data).as_posix(): raw for p, raw in files.items() if p.is_relative_to(data)}
     # An installed port can provide items through custom constructors that cannot
     # be emitted for standalone trials. The real inventory and recipe checks decide.
     registered = items.keys() | blocks.keys()
+    if siblings:
+        registered.update(siblings.registered)
     providers = set(dependencies)
     if native:
         providers.update(source.get("mods", ()))
@@ -350,20 +358,43 @@ def generate(directory, pair, dependency_paths, excluded=None, *, installed=None
             files[port / port_filters.OUTPUT] = port_filters.module(guarded)
             files[port / "src/lib.rs"] = port_native.library(items, blocks, filters=True)
         files.update({data / p: raw for p, raw in resources.items()})
-        port_jar.write_files(files)
         report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
                                for p, raw in files.items()}
-    packages, checks = probes(directory, resources, queries, report)
-    packages.insert(0, package)
     sample_review = []
     station_steps, examples = runtime_checks(port, dependencies, release, resources, samples(queries), sample_review)
     report.update(examples=examples, sample_review=sample_review)
-    if unlocks:
-        station_steps.insert(0, port_unlocks.steps(unlocks))
+    # A joint trial batches the machines once across all selected releases.
+    if not siblings:
+        station_steps.extend(steps)
+    return report, Selection(resources, queries, station_steps, {} if native else files)
+
+
+def finish(directory, packages, dependencies, report, selection):
+    probes_to_build, checks = probes(directory, selection.resources, selection.queries, report)
+    steps = list(selection.steps)
+    if report["unlocks"]:
+        steps.insert(0, port_unlocks.steps(report["unlocks"]))
     gameplay = directory / "gameplay.txt"
-    tests = {gameplay: scenario([*dependencies, package], items, blocks, {}, [*station_steps, *steps])}
+    active = [*dependencies, *packages]
+    tests = {gameplay: scenario(active, report["items"], report["blocks"], {}, steps)}
     if checks:
-        tests[directory / "checks.txt"] = scenario([*dependencies, *packages], {}, {}, checks, [])
+        tests[directory / "checks.txt"] = scenario([*active, *probes_to_build], {}, {}, checks, [])
     report["gameplay_sha256"] = hashlib.sha256(tests[gameplay]).hexdigest()
     port_jar.write_files(tests)
-    return report, Trial(packages, resources, checks)
+    return Trial([*packages, *probes_to_build], selection.resources, checks)
+
+
+def generate(directory, pair, dependency_paths, excluded=None, *, installed=None):
+    entry, release, _, _ = pair
+    source = identity(entry, release)
+    package = installed_name(entry) if installed else package_id(entry, source)
+    paths = list(dependency_paths)
+    if installed:
+        paths.append(port_jar.safe_path(installed / (package + ".mmc")))
+    dependencies = port_recipes.stage_dependencies(paths, directory, None if installed else package)
+    native = dependencies.pop(package) if installed else None
+    report, selection = prepare(directory, pair, source, package, dependencies, excluded, native=native)
+    if not selection:
+        return report, None
+    port_jar.write_files(selection.files)
+    return report, finish(directory, [package], dependencies, report, selection)
