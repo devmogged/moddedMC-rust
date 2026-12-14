@@ -1,0 +1,36 @@
+# The three tanks isolate sinking, swimming in soda and jumping in acid.
+# Use several Radgills because only some random destinations trigger jumps.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 35 ^Test passed && execute if loaded 1025 200 1025
+cmd fill 1024 198 1024 1039 210 1039 minecraft:stone
+cmd fill 1025 199 1032 1030 202 1038 minecraft:water
+cmd fill 1025 201 1025 1030 202 1030 alexscaves:acid
+cmd fill 1025 203 1025 1030 208 1030 minecraft:air
+cmd fill 1033 199 1025 1038 202 1038 alexscaves:purple_soda
+cmd setblock 1024 201 1033 minecraft:dispenser[facing=east]
+cmd setblock 1039 200 1031 minecraft:dispenser[facing=west]
+cmd setblock 1024 202 1028 minecraft:dispenser[facing=east]
+cmd setblock 1031 202 1026 minecraft:dispenser[facing=west]
+cmd setblock 1031 202 1030 minecraft:dispenser[facing=west]
+cmd item replace block 1024 201 1033 container.0 with alexscaves:spawn_egg_sea_pig
+cmd item replace block 1039 200 1031 container.0 with alexscaves:spawn_egg_sweetish_fish
+cmd item replace block 1024 202 1028 container.0 with alexscaves:spawn_egg_radgill
+cmd item replace block 1031 202 1026 container.0 with alexscaves:spawn_egg_radgill
+cmd item replace block 1031 202 1030 container.0 with alexscaves:spawn_egg_radgill
+cmd setblock 1024 202 1033 minecraft:redstone_block
+cmd setblock 1039 201 1031 minecraft:redstone_block
+cmd setblock 1024 203 1028 minecraft:redstone_block
+cmd setblock 1031 203 1026 minecraft:redstone_block
+cmd setblock 1031 203 1030 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:sea_pig"}}}]
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:sweetish_fish"}}}]
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:salmon,nbt={data:{moddedmc:{mob:"alexscaves:radgill"}}}]
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:sea_pig"}}},x=1025,y=199,z=1032,dx=5,dy=0,dz=6]
+await-cmd 16 ^Test passed && execute if entity @e[type=minecraft:cod,nbt={data:{moddedmc:{mob:"alexscaves:sweetish_fish"}}}] unless entity @e[type=minecraft:cod,x=1038,y=199,z=1031,dx=0,dy=4,dz=0]
+await-cmd 30 ^Test passed && execute if entity @e[type=minecraft:salmon,nbt={data:{moddedmc:{mob:"alexscaves:radgill"}}},x=1025,y=203,z=1025,dx=5,dy=5,dz=5]
+reject (?i)panic|trapped|failed to register
+stop

@@ -1,0 +1,33 @@
+# A Trilocaris only retaliates against the attacker. A new hit works after restart.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1027 200 1027
+cmd fill 1024 198 1024 1031 202 1031 minecraft:stone
+cmd fill 1026 200 1026 1027 200 1026 minecraft:water
+cmd setblock 1025 200 1026 minecraft:dispenser[facing=east]
+cmd item replace block 1025 200 1026 container.0 with alexscaves:spawn_egg_trilocaris
+cmd setblock 1025 201 1026 minecraft:redstone_block
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:tropical_fish,nbt={data:{moddedmc:{mob:"alexscaves:trilocaris"}}}]
+cmd data merge entity @e[type=minecraft:tropical_fish,limit=1] {Tags:["trilocaris"],PersistenceRequired:1b}
+cmd tp @e[tag=trilocaris] 1026.5 200 1026.5
+cmd summon minecraft:salmon 1027.4 200 1026.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["attacker"]}
+await-cmd 8 ^Test passed && execute if entity @e[tag=trilocaris,nbt={data:{moddedmc:{mob:"alexscaves:trilocaris"}}}]
+wait 1
+await-cmd 4 ^Test passed && execute if entity @e[tag=attacker,nbt={Health:3f}]
+cmd damage @e[tag=trilocaris,limit=1] 1 minecraft:mob_attack by @e[tag=attacker,limit=1]
+await-cmd 6 ^Test passed && execute if entity @e[tag=attacker,nbt={Health:2f}]
+cmd kill @e[tag=attacker]
+stop
+start
+await-cmd 30 ^Test passed && execute if entity @e[tag=trilocaris]
+cmd tp @e[tag=trilocaris] 1026.5 200 1026.5
+cmd summon minecraft:salmon 1027.4 200 1026.5 {NoAI:1b,NoGravity:1b,Tags:["next"]}
+wait 1
+await-cmd 4 ^Test passed && execute if entity @e[tag=next,nbt={Health:3f}]
+cmd damage @e[tag=trilocaris,limit=1] 1 minecraft:mob_attack by @e[tag=next,limit=1]
+await-cmd 6 ^Test passed && execute if entity @e[tag=next,nbt={Health:2f}]
+reject (?i)panic|trapped|failed to register
+stop
