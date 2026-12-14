@@ -941,6 +941,9 @@ pub(super) fn exchange_cursor(
 }
 
 pub(super) fn tick(world: World<'_>, now: u64) {
+    if !ACTIVE.has_entries() {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let Some(&kind) = KIND.get() else { return };
     let contexts: Vec<_> = ACTIVE

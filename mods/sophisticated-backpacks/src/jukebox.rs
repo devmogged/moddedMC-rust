@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, VecDeque},
     hash::{BuildHasher, RandomState},
-    sync::{LazyLock, Mutex, OnceLock},
+    sync::OnceLock,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -620,8 +620,7 @@ struct Session {
 }
 
 type SessionKey = (usize, u64, usize);
-static SESSIONS: LazyLock<Mutex<HashMap<SessionKey, Session>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static SESSIONS: crate::TrackedMap<SessionKey, Session> = crate::TrackedMap::new();
 
 fn retired_sessions(
     sessions: &HashMap<SessionKey, Session>,
@@ -945,6 +944,9 @@ fn transition(
 
 /// Advance completed tracks and stop removed or inaccessible playback.
 pub(super) fn tick(world: World<'_>, now: u64) {
+    if !SESSIONS.has_entries() {
+        return;
+    }
     // The source sends its keep-alive after more than five elapsed ticks; still process a track
     // finishing between those checks on its exact deadline.
     if !SESSIONS.lock().is_ok_and(|sessions| {

@@ -10,8 +10,7 @@ const ADVANCED: &str = "sophisticatedbackpacks:advanced_mob_catcher_upgrade";
 static STORAGE: OnceLock<mobs::DurableMobStorage> = OnceLock::new();
 static CLONE: OnceLock<mobs::MobClone> = OnceLock::new();
 static CONFIG: OnceLock<Config> = OnceLock::new();
-static CAPTURES: LazyLock<Mutex<HashMap<(usize, i32), CaptureRequest>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static CAPTURES: TrackedMap<(usize, i32), CaptureRequest> = TrackedMap::new();
 
 struct CaptureRequest {
     owner: Owner,
@@ -623,6 +622,9 @@ fn aimed_target(world: World<'_>, player: Entity<'_>) -> Option<i32> {
 }
 
 pub(super) fn tick_capture(world: World<'_>) {
+    if !CAPTURES.has_entries() {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let requests = {
         let Ok(mut pending) = CAPTURES.lock() else {

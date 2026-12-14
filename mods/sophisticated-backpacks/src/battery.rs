@@ -278,6 +278,9 @@ pub(super) fn screen(state: &Battery, capacity: u32) -> Vec<Stack> {
 }
 
 pub(super) fn tick(world: World<'_>) {
+    if !ACTIVE.has_entries() {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let Some(&kind) = KIND.get() else { return };
     let contexts: Vec<_> = ACTIVE
