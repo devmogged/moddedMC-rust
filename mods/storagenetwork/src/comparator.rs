@@ -28,12 +28,7 @@ fn signal(api: Runtime, world: World<'_>, pos: Pos) -> u8 {
     if net.root.pos != pos || world.dimension_id() != Some(net.root.dimension.as_str()) {
         return 0;
     }
-    let store = inventory::Live {
-        api: api.containers,
-        transfers: api.transfers,
-        mixed: api.mixed,
-        world,
-    };
+    let store = crate::live(api, world);
     inventory::comparator_signal(&store, &net).unwrap_or(0)
 }
 

@@ -256,7 +256,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Cradle [shared crafting](../tests/scenarios/storagenetwork-cradle-shared.txt), [machine transfers](../tests/scenarios/storagenetwork-cradle-machines.txt), [remote use](../tests/scenarios/storagenetwork-cradle-remotes.txt) and [crash recovery](../tests/scenarios/storagenetwork-cradle-crash.txt)
 - [x] [Network Receiver](../tests/scenarios/storagenetwork-receiver.txt) binding, paired chunk loading, Silk Touch recovery and [cross-dimension crafting](../tests/scenarios/storagenetwork-receiver-dimensions.txt)
 - [x] [Receiver Exchange and Picker Remote](../tests/scenarios/storagenetwork-receiver-exchange.txt) with conflicting master detection and [remote Cradle crash recovery](../tests/scenarios/storagenetwork-receiver-crash.txt)
-- [ ] Reach storage in other dimensions from import, export and processing cables and the Builder Remote.
+- [x] [Receiver import and export](../tests/scenarios/storagenetwork-receiver-cables.txt) for native slots and [mounted boxes](../tests/scenarios/storagenetwork-receiver-cradle.txt), with restart-safe [furnace processing](../tests/scenarios/storagenetwork-receiver-processing-crash.txt) and [shaped Crafter feeding](../tests/scenarios/storagenetwork-receiver-crafter.txt)
+- [ ] Reach storage in another dimension from the Builder Remote.
 - [ ] Collector Remote contact pickup into a Cradle or through a Receiver in another dimension.
 
 ## Small Ships

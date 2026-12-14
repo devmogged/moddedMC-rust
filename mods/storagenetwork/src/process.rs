@@ -3,10 +3,10 @@
 //! shaped-grid slots; vanilla recipe matching and redstone still perform craft.
 
 use crate::{
-    filter::{Filter, ProcessPhase},
-    inventory::{self, SlotCheckpoint, Store},
+    filter::{EscrowSource, Filter, ProcessPhase},
+    inventory::{self, Live, SlotCheckpoint},
     stack::Stack,
-    topology::{Endpoint, Network, Role},
+    topology::{Endpoint, Link, Network, Role, with_storage},
 };
 use moddedmc_api::{content::World, crafting::Crafting};
 
@@ -38,7 +38,7 @@ pub fn recipe_grid(pattern: &[Option<Stack>]) -> Option<Vec<Vec<u8>>> {
 /// Validate all nine positions before taking a single item. A later unexpected stack
 /// or disabled ingredient slot must block the earlier empty cells too.
 fn missing_cells(
-    store: &mut impl Store,
+    store: &Live<'_>,
     machine: Endpoint,
     pattern: &[Option<Stack>],
 ) -> Option<Vec<usize>> {
@@ -64,14 +64,10 @@ fn missing_cells(
 
 /// One journal decision moves the exact ingredient into the cable. A second
 /// publishes it into the saved empty cell and clears the cable in the same write.
-fn deliver_crafter_item(
-    store: &mut impl Store,
-    machine: Endpoint,
-    staged: &Filter,
-) -> Option<Filter> {
+fn deliver_crafter_item(store: &Live<'_>, machine: Endpoint, staged: &Filter) -> Option<Filter> {
     let process = &staged.process;
     let item = process.escrow.as_ref()?;
-    if process.escrow_source?.0 == machine.target {
+    if process.escrow_source.as_ref()?.is_at(machine.target, None) {
         return None;
     }
     let mut delivered = staged.clone();
@@ -79,63 +75,92 @@ fn deliver_crafter_item(
     delivered.process.escrow = None;
     delivered.process.escrow_source = None;
     store
-        .checkpoint_slot(SlotCheckpoint {
-            cable: machine.cable,
-            expected_filter: staged,
-            replacement_filter: &delivered,
-            endpoint: machine,
-            slot: process.index as u32,
-            expected: &[],
-            moved: &item.raw,
-            insert: true,
-        })
+        .checkpoint_slot(
+            store.world,
+            SlotCheckpoint {
+                cable: machine.cable,
+                expected_filter: staged,
+                replacement_filter: &delivered,
+                endpoint: machine,
+                slot: process.index as u32,
+                expected: &[],
+                moved: &item.raw,
+                insert: true,
+            },
+        )
         .then_some(delivered)
 }
 
 fn stage_crafter_item(
-    store: &mut impl Store,
+    store: &Live<'_>,
     entries: &[inventory::Entry],
     machine: Endpoint,
     policy: &Filter,
     slot: usize,
+    ingredient: &[u8],
 ) -> Option<Filter> {
-    let requested = policy.process.crafting_grid[slot].as_ref()?;
+    // Use the same canonical image that passed the recipe and insertion checks.
+    let requested = Stack::parse(ingredient)?;
     for entry in entries {
-        if entry.endpoint.target == machine.target || !entry.item.same_item(requested) {
+        if !entry.item.same_item(&requested) {
             continue;
         }
-        // Multiple grid cells can draw from the same stack in this pass.
-        let Some(current) = store
-            .stack(entry.endpoint, entry.slot)
-            .and_then(|raw| Stack::parse(&raw))
-            .filter(|item| item.same_item(requested))
-        else {
-            continue;
-        };
         let mut staged = policy.clone();
         staged.process.crafting_loaded = true;
         staged.process.index = slot;
         staged.process.escrow = Some(requested.clone());
-        staged.process.escrow_source = Some((entry.endpoint.target, entry.endpoint.face));
-        if store.checkpoint_slot(SlotCheckpoint {
-            cable: machine.cable,
-            expected_filter: policy,
-            replacement_filter: &staged,
-            endpoint: entry.endpoint,
-            slot: entry.slot,
-            expected: &current.raw,
-            moved: &requested.raw,
-            insert: false,
-        }) {
+        if stage_link(store, machine, entry, policy, &mut staged) {
             return Some(staged);
         }
     }
     None
 }
 
+fn stage_link(
+    store: &Live<'_>,
+    machine: Endpoint,
+    entry: &inventory::Entry<'_>,
+    policy: &Filter,
+    staged: &mut Filter,
+) -> bool {
+    let Some(item) = &staged.process.escrow else {
+        return false;
+    };
+    let source = EscrowSource::new(entry.endpoint, entry.dimension);
+    if source.is_at(machine.target, None) {
+        return false;
+    }
+    staged.process.escrow_source = Some(source);
+    with_storage(store.world, entry.dimension, |world| {
+        let from = store.in_world(world);
+        // Repeated grid ingredients can share a slot. Re-read its exact image after each debit.
+        let Some(current) = from
+            .stack(entry.endpoint, entry.slot)
+            .and_then(|raw| Stack::parse(&raw))
+            .filter(|stack| stack.same_item(item) && stack.count >= item.count)
+        else {
+            return false;
+        };
+        from.checkpoint_slot(
+            store.world,
+            SlotCheckpoint {
+                cable: machine.cable,
+                expected_filter: policy,
+                replacement_filter: staged,
+                endpoint: entry.endpoint,
+                slot: entry.slot,
+                expected: &current.raw,
+                moved: &item.raw,
+                insert: false,
+            },
+        )
+    })
+    .unwrap_or(false)
+}
+
 /// Supply one shaped 3?3 pattern. Vanilla still matches the recipe and handles redstone.
 pub fn feed_crafter(
-    store: &mut impl Store,
+    store: &Live<'_>,
     net: &Network,
     cable: Endpoint,
     policy: &Filter,
@@ -189,12 +214,14 @@ pub fn feed_crafter(
     {
         return step;
     }
-    let Some(entries) = inventory::list(store, net) else {
+    let Some(entries) = inventory::linked_list(store, net) else {
         return step;
     };
     let mut current = policy.clone();
     for slot in missing {
-        let Some(staged) = stage_crafter_item(store, &entries, machine, &current, slot) else {
+        let Some(staged) =
+            stage_crafter_item(store, &entries, machine, &current, slot, &grid[slot])
+        else {
             continue;
         };
         step.moved += 1;
@@ -210,7 +237,7 @@ pub fn feed_crafter(
 /// Move one processing stack through the persisted cable escrow. The source
 /// debit and escrow write share one journal transaction; destination insertion,
 /// escrow clearing and stage progress share the next one.
-pub fn step(store: &mut impl Store, net: &Network, cable: Endpoint, policy: &Filter) -> u32 {
+pub fn step(store: &Live<'_>, net: &Network, cable: Endpoint, policy: &Filter) -> u32 {
     if cable.role != Role::Process
         || policy.patterns.is_empty()
         || policy.process.outputs.is_empty()
@@ -240,13 +267,13 @@ pub fn step(store: &mut impl Store, net: &Network, cable: Endpoint, policy: &Fil
 }
 
 fn escrow_input(
-    store: &mut impl Store,
+    store: &Live<'_>,
     net: &Network,
     cable: Endpoint,
     policy: &Filter,
     requested: &Stack,
 ) -> u32 {
-    let Some(entries) = inventory::list(store, net) else {
+    let Some(entries) = inventory::linked_list(store, net) else {
         return 0;
     };
     for entry in entries {
@@ -263,24 +290,14 @@ fn escrow_input(
         };
         let mut replacement = policy.clone();
         replacement.process.escrow = Some(escrow);
-        replacement.process.escrow_source = Some((entry.endpoint.target, entry.endpoint.face));
-        if store.checkpoint_slot(SlotCheckpoint {
-            cable: cable.cable,
-            expected_filter: policy,
-            replacement_filter: &replacement,
-            endpoint: entry.endpoint,
-            slot: entry.slot,
-            expected: &entry.item.raw,
-            moved: &moved,
-            insert: false,
-        }) {
+        if stage_link(store, cable, &entry, policy, &mut replacement) {
             return amount;
         }
     }
     0
 }
 
-fn escrow_output(store: &mut impl Store, cable: Endpoint, policy: &Filter, output: &Stack) -> u32 {
+fn escrow_output(store: &Live<'_>, cable: Endpoint, policy: &Filter, output: &Stack) -> u32 {
     let machine = Endpoint {
         face: policy.process.output_face,
         ..cable
@@ -308,17 +325,20 @@ fn escrow_output(store: &mut impl Store, cable: Endpoint, policy: &Filter, outpu
         };
         let mut replacement = policy.clone();
         replacement.process.escrow = Some(escrow);
-        replacement.process.escrow_source = Some((machine.target, machine.face));
-        if store.checkpoint_slot(SlotCheckpoint {
-            cable: cable.cable,
-            expected_filter: policy,
-            replacement_filter: &replacement,
-            endpoint: machine,
-            slot,
-            expected: &stack.raw,
-            moved: &moved,
-            insert: false,
-        }) {
+        replacement.process.escrow_source = Some(EscrowSource::new(machine, None));
+        if store.checkpoint_slot(
+            store.world,
+            SlotCheckpoint {
+                cable: cable.cable,
+                expected_filter: policy,
+                replacement_filter: &replacement,
+                endpoint: machine,
+                slot,
+                expected: &stack.raw,
+                moved: &moved,
+                insert: false,
+            },
+        ) {
             return amount;
         }
     }
@@ -326,40 +346,25 @@ fn escrow_output(store: &mut impl Store, cable: Endpoint, policy: &Filter, outpu
 }
 
 fn deliver_escrow(
-    store: &mut impl Store,
+    store: &Live<'_>,
     net: &Network,
     cable: Endpoint,
     policy: &Filter,
     escrow: &Stack,
 ) -> u32 {
-    let Some((source, _)) = policy.process.escrow_source else {
+    let Some(source) = &policy.process.escrow_source else {
         return 0;
     };
-    let targets: Vec<Endpoint> = match policy.process.phase {
-        ProcessPhase::Exporting => {
-            let target = Endpoint {
+    let targets = match policy.process.phase {
+        ProcessPhase::Exporting => vec![Link {
+            dimension: None,
+            endpoint: Endpoint {
                 face: policy.process.input_face,
                 ..cable
-            };
-            if target.target == source {
-                Vec::new()
-            } else {
-                vec![target]
-            }
-        }
-        ProcessPhase::Importing => net
-            .local
-            .endpoints
-            .iter()
-            .copied()
-            .filter(|endpoint| endpoint.role == Role::Link && endpoint.target != source)
-            .filter(|endpoint| {
-                net.local
-                    .filters
-                    .get(&endpoint.cable)
-                    .is_none_or(|filter| filter.allows(escrow))
-            })
-            .collect(),
+            },
+            filter: None,
+        }],
+        ProcessPhase::Importing => net.links(),
     };
     let Some(required) = (match policy.process.phase {
         ProcessPhase::Exporting => policy.patterns.get(policy.process.index),
@@ -367,50 +372,85 @@ fn deliver_escrow(
     }) else {
         return 0;
     };
-    for target in targets {
-        let Some(slots) = store.slots(target) else {
+    for link in targets {
+        if source.is_at(link.endpoint.target, link.dimension)
+            || link.filter.is_some_and(|filter| !filter.allows(escrow))
+        {
+            continue;
+        }
+        let moved = with_storage(store.world, link.dimension, |world| {
+            deliver_to(
+                &store.in_world(world),
+                store.world,
+                cable,
+                link.endpoint,
+                policy,
+                escrow,
+                required.count,
+            )
+        })
+        .unwrap_or(0);
+        if moved > 0 {
+            return moved;
+        }
+    }
+    0
+}
+
+fn deliver_to(
+    store: &Live<'_>,
+    cable_world: World<'_>,
+    cable: Endpoint,
+    target: Endpoint,
+    policy: &Filter,
+    escrow: &Stack,
+    required: u32,
+) -> u32 {
+    let Some(slots) = store.slots(target) else {
+        return 0;
+    };
+    let slots = if target.is_cradle() {
+        1
+    } else {
+        slots.min(inventory::MAX_SLOTS as u32)
+    };
+    for slot in 0..slots {
+        let expected = store.stack(target, slot).unwrap_or_default();
+        let Some(remainder) = store.insert_slot(target, slot, &escrow.raw, true) else {
             continue;
         };
-        let slots = if target.is_cradle() {
-            1
+        let accepted = if remainder.is_empty() {
+            escrow.count
         } else {
-            slots.min(inventory::MAX_SLOTS as u32)
+            let Some(rest) = Stack::parse(&remainder) else {
+                continue;
+            };
+            if !rest.same_item(escrow) || rest.count >= escrow.count {
+                continue;
+            }
+            escrow.count - rest.count
         };
-        for slot in 0..slots {
-            let expected = store.stack(target, slot).unwrap_or_default();
-            let Some(remainder) = store.insert_slot(target, slot, &escrow.raw, true) else {
-                continue;
-            };
-            let accepted = if remainder.is_empty() {
-                escrow.count
-            } else {
-                let Some(rest) = Stack::parse(&remainder) else {
-                    continue;
-                };
-                if !rest.same_item(escrow) || rest.count >= escrow.count {
-                    continue;
-                }
-                escrow.count - rest.count
-            };
-            if accepted == 0 || accepted > required.count.saturating_sub(policy.process.progress) {
-                continue;
-            }
-            let Some(moved) = escrow.with_count(accepted) else {
-                continue;
-            };
-            let leftover = (accepted < escrow.count)
-                .then(|| escrow.with_count(escrow.count - accepted))
-                .flatten()
-                .and_then(|raw| Stack::parse(&raw));
-            let mut replacement = policy.clone();
-            replacement.process.escrow = leftover;
-            if replacement.process.escrow.is_none() {
-                replacement.process.escrow_source = None;
-            }
-            replacement
-                .process
-                .advanced(policy.patterns.len(), required.count, accepted);
-            if store.checkpoint_slot(SlotCheckpoint {
+        if accepted == 0 || accepted > required.saturating_sub(policy.process.progress) {
+            continue;
+        }
+        let Some(moved) = escrow.with_count(accepted) else {
+            continue;
+        };
+        let leftover = (accepted < escrow.count)
+            .then(|| escrow.with_count(escrow.count - accepted))
+            .flatten()
+            .and_then(|raw| Stack::parse(&raw));
+        let mut replacement = policy.clone();
+        replacement.process.escrow = leftover;
+        if replacement.process.escrow.is_none() {
+            replacement.process.escrow_source = None;
+        }
+        replacement
+            .process
+            .advanced(policy.patterns.len(), required, accepted);
+        if store.checkpoint_slot(
+            cable_world,
+            SlotCheckpoint {
                 cable: cable.cable,
                 expected_filter: policy,
                 replacement_filter: &replacement,
@@ -419,9 +459,9 @@ fn deliver_escrow(
                 expected: &expected,
                 moved: &moved,
                 insert: true,
-            }) {
-                return accepted;
-            }
+            },
+        ) {
+            return accepted;
         }
     }
     0

@@ -1,0 +1,36 @@
+# Four cells consume the same slot in another dimension. The first debit
+# survives a crash before the first plank reaches the matching coordinates.
+mods target/mods/storagenetwork.mmc
+start-crash host_after_transfer_commit
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 minecraft:crafter[orientation=up_north]{disabled_slots:[I;2,5,6,7,8]}
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1026 150 1027 run time query gametime
+cmd execute in minecraft:the_nether run fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 1026 150 1027 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027}}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 1028 150 1027 container.0 with minecraft:oak_planks 6
+cmd setblock 1027 150 1027 storagenetwork:process_kabel[east=inventory]
+cmd save-all flush
+await 30 Saved the game
+cmd data merge block 1027 150 1027 {storagenetwork_filter:{allowlist:0b,nbt:0b,patterns:[],process:{outputs:[],phase:"exporting",index:0,pending:1,always:0b,inputFace:1b,outputFace:0b,craftingGrid:[{id:"minecraft:oak_planks",count:1},{id:"minecraft:oak_planks",count:1},{empty:1b},{id:"minecraft:oak_planks",count:1},{id:"minecraft:oak_planks",count:1},{empty:1b},{empty:1b},{empty:1b},{empty:1b}]}}}
+await-crash 20
+expect injected process termination at host_after_transfer_commit
+start
+await-cmd 25 following block data: "minecraft:oak_planks"$ && data get block 1028 150 1027 Items[{Slot:4b,count:1}].id
+await-cmd 8 following block data: 2$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[{id:"minecraft:oak_planks"}].count
+cmd setblock 1028 151 1027 minecraft:barrel
+cmd setblock 1029 150 1027 minecraft:redstone_block
+await-cmd 12 following block data: "minecraft:crafting_table"$ && data get block 1028 151 1027 Items[{Slot:0b,count:1}].id
+await-cmd 10 following block data: 0$ && data get block 1027 150 1027 storagenetwork_filter.process.pending
+await-cmd 8 Found no elements matching Items$ && data get block 1028 150 1027 Items
+await-cmd 8 following block data: 2$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[0].count
+reject (?i)panicked|failed.*recovery|could not be restored|in-flight marker did not commit
+stop

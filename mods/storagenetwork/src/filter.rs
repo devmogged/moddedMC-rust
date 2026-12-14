@@ -87,6 +87,28 @@ pub enum ProcessPhase {
     Importing,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EscrowSource {
+    pub position: Pos,
+    pub face: u8,
+    /// Absent in old saves and for sources in the cable's own dimension.
+    pub dimension: Option<String>,
+}
+
+impl EscrowSource {
+    pub fn new(endpoint: crate::topology::Endpoint, dimension: Option<&str>) -> Self {
+        Self {
+            position: endpoint.target,
+            face: endpoint.face,
+            dimension: dimension.map(str::to_owned),
+        }
+    }
+
+    pub fn is_at(&self, position: Pos, dimension: Option<&str>) -> bool {
+        self.position == position && self.dimension.as_deref() == dimension
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ProcessPlan {
     pub outputs: Vec<Stack>,
@@ -114,7 +136,7 @@ pub struct ProcessPlan {
     pub escrow: Option<Stack>,
     /// Physical inventory identity used to avoid delivering the escrow back
     /// into its original container after a restart.
-    pub escrow_source: Option<(Pos, u8)>,
+    pub escrow_source: Option<EscrowSource>,
 }
 
 impl Default for ProcessPlan {
@@ -168,11 +190,11 @@ impl ProcessPlan {
         {
             return false;
         } else {
-            return match (&self.escrow, self.escrow_source) {
+            return match (&self.escrow, &self.escrow_source) {
                 (None, None) => self.index == 0,
-                (Some(item), Some((_, face))) => {
+                (Some(item), Some(source)) => {
                     self.crafting_loaded
-                        && face < 6
+                        && source.face < 6
                         && item.count == 1
                         && self
                             .crafting_grid
@@ -184,14 +206,14 @@ impl ProcessPlan {
             };
         }
         if let Some(escrow) = &self.escrow {
-            let Some((_, face)) = self.escrow_source else {
+            let Some(source) = &self.escrow_source else {
                 return false;
             };
             let required = match self.phase {
                 ProcessPhase::Exporting => inputs.get(self.index),
                 ProcessPhase::Importing => self.outputs.get(self.index),
             };
-            if face >= 6
+            if source.face >= 6
                 || !required.is_some_and(|item| {
                     item.same_item(escrow)
                         && escrow.count > 0
@@ -655,14 +677,22 @@ impl Filter {
                             return None;
                         };
                         let face = u8::try_from(*face).ok()?;
-                        (face < 6).then_some((
-                            Pos {
+                        let dimension = match raw.get("dimension") {
+                            None => None,
+                            Some(Value::String(id)) if !id.is_empty() && id.len() <= 256 => {
+                                Some(id.clone())
+                            }
+                            _ => return None,
+                        };
+                        (face < 6).then_some(EscrowSource {
+                            position: Pos {
                                 x: *x,
                                 y: *y,
                                 z: *z,
                             },
                             face,
-                        ))
+                            dimension,
+                        })
                     }
                     _ => return None,
                 };
@@ -870,22 +900,23 @@ impl Filter {
             ),
         ]);
         if let Some(escrow) = &self.process.escrow {
-            let (source, face) = self.process.escrow_source?;
+            let source = self.process.escrow_source.as_ref()?;
             let mut item = escrow.key.clone();
             item.insert(
                 "count".into(),
                 Value::Int(i32::try_from(escrow.count).ok()?),
             );
             process.insert("escrow".into(), Value::Compound(item));
-            process.insert(
-                "escrowSource".into(),
-                Value::Compound(Compound::from([
-                    ("x".into(), Value::Int(source.x)),
-                    ("y".into(), Value::Int(source.y)),
-                    ("z".into(), Value::Int(source.z)),
-                    ("face".into(), Value::Byte(i8::try_from(face).ok()?)),
-                ])),
-            );
+            let mut origin = Compound::from([
+                ("x".into(), Value::Int(source.position.x)),
+                ("y".into(), Value::Int(source.position.y)),
+                ("z".into(), Value::Int(source.position.z)),
+                ("face".into(), Value::Byte(i8::try_from(source.face).ok()?)),
+            ]);
+            if let Some(dimension) = &source.dimension {
+                origin.insert("dimension".into(), Value::String(dimension.clone()));
+            }
+            process.insert("escrowSource".into(), Value::Compound(origin));
         }
         saved.insert("process".into(), Value::Compound(process));
         root.insert(KEY.into(), Value::Compound(saved));

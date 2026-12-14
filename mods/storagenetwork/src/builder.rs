@@ -154,13 +154,8 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
         player.action_bar("Storage network not found");
         return Some(());
     };
-    let mut store = inventory::Live {
-        api: api.containers,
-        transfers: api.transfers,
-        mixed: api.mixed,
-        world: ctx.world,
-    };
-    let entries = inventory::list(&mut store, &net)?;
+    let store = crate::live(api, ctx.world);
+    let entries = inventory::list(&store, &net)?;
     let native = api.content.describe_state(after)?.starts_with("minecraft:");
     let place = containers::require_native_container_deliveries().ok()?;
     let withdraw = containers::require_native_container_cell_withdraw().ok()?;

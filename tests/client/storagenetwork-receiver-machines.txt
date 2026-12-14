@@ -1,0 +1,66 @@
+# Queue one furnace job from the processing screen, then collect its output
+# from a Network Crafting Table. Both inventories are at (2,150,1).
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd execute in minecraft:the_nether run forceload add 0 0
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setblock 0 150 0 storagenetwork:request
+cmd setblock 1 150 0 storagenetwork:master
+cmd setblock 2 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 2 150 1 minecraft:furnace[facing=east]
+cmd item replace block 2 150 1 container.1 with minecraft:coal 1
+cmd data merge block 2 150 0 {storagenetwork_filter:{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:iron_ore",count:1}],process:{outputs:[{id:"minecraft:iron_ingot",count:1}],phase:"exporting",index:0,pending:0,always:0b,inputFace:1b,outputFace:0b}}}
+client join
+client wait_resource_pack
+client wait_chunks
+tick 25
+cmd execute in minecraft:the_nether run setblock 0 150 1 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 0 150 1 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:1,Y:150,Z:0}}
+cmd execute in minecraft:the_nether run setblock 1 150 1 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 2 150 1 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 2 150 1 container.0 with minecraft:iron_ore
+tick 25
+client camera {"pos":[2.5,150,-2.5],"yaw":0,"pitch":10}
+client look_at {"pos":[2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ore"}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:clock"}
+client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Process export #0 pending 1"}
+client close_screen
+tick 90
+cmd data get block 2 150 1 Items[{Slot:0b}].id
+expect following block data: "minecraft:iron_ore"$
+tick 260
+cmd data get block 2 150 0 storagenetwork_filter.process.pending
+expect following block data: 0$
+cmd execute in minecraft:the_nether run data get block 2 150 1 Items[0].id
+expect following block data: "minecraft:iron_ingot"$
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":10}
+client look_at {"pos":[0.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"receiver-furnace-output"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+client-step 10 wait_ticks {"ticks":8}
+cmd clear TestClient minecraft:iron_ingot 0
+expect Found 1 matching item
+cmd execute in minecraft:the_nether run data get block 2 150 1 Items
+expect following block data: \[\]$
+client assert_no_render_errors
+client disconnect
+stop

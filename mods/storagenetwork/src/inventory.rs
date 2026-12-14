@@ -10,13 +10,14 @@ use crate::{
 use moddedmc_api::{
     Player,
     containers::{
-        Container, Containers, LinkedInventoryTransfer, MixedItemTransfer, NativeSlotCredit,
-        NativeSlotDebit, Transfers,
+        Container, Containers, LinkedInventoryTransfer, LinkedItemTransfer, MixedItemTransfer,
+        NativeSlotCredit, NativeSlotDebit, Transfers,
     },
     content::World,
     inventory_menu::MenuKind,
-    multi_entity_cas::Participant,
 };
+
+mod machines;
 
 pub const MAX_SLOTS: usize = 65_536;
 
@@ -31,53 +32,21 @@ pub struct SlotCheckpoint<'a> {
     pub insert: bool,
 }
 
-pub trait Store {
-    fn portable(&self, endpoint: Endpoint) -> Option<cradle::View>;
-    fn slots(&mut self, endpoint: Endpoint) -> Option<u32>;
-    fn stack(&mut self, endpoint: Endpoint, slot: u32) -> Option<Vec<u8>>;
-    fn insert(&mut self, endpoint: Endpoint, stack: &[u8], simulate: bool) -> Option<Vec<u8>>;
-    /// Exact complete source-slot preimage, verified inside the host's single
-    /// atomic transfer. A zero return never changes either slot.
-    fn transfer(
-        &mut self,
-        source: Endpoint,
-        slot: u32,
-        expected: &[u8],
-        target: Endpoint,
-        target_slot: u32,
-        count: u32,
-    ) -> u32;
-    /// Simulate insertion into one exact physical slot. The returned value is
-    /// the complete remainder, including an empty vector for full acceptance.
-    fn insert_slot(
-        &mut self,
-        _endpoint: Endpoint,
-        _slot: u32,
-        _stack: &[u8],
-        _simulate: bool,
-    ) -> Option<Vec<u8>> {
-        None
-    }
-    /// Apply one exact native-slot delta with the process cable's replacement
-    /// image in the same durable journal transaction.
-    fn checkpoint_slot(&mut self, _checkpoint: SlotCheckpoint<'_>) -> bool {
-        false
-    }
-}
-
 pub struct Live<'a> {
     pub api: Containers,
     pub transfers: Transfers,
     pub mixed: MixedItemTransfer,
+    pub machines: LinkedItemTransfer,
     pub world: World<'a>,
 }
 
 impl Live<'_> {
-    fn in_world<'a>(&self, world: World<'a>) -> Live<'a> {
+    pub fn in_world<'a>(&self, world: World<'a>) -> Live<'a> {
         Live {
             api: self.api,
             transfers: self.transfers,
             mixed: self.mixed,
+            machines: self.machines,
             world,
         }
     }
@@ -86,78 +55,17 @@ impl Live<'_> {
         self.api.at(self.world, endpoint.target, endpoint.face)
     }
 
-    /// A cable moves one exact native slot and a whole carrier image together.
-    fn transfer_portable(
-        &self,
-        (source, slot): (Endpoint, u32),
-        expected: &[u8],
-        (target, target_slot): (Endpoint, u32),
-        count: u32,
-    ) -> Option<u32> {
-        let item = Stack::parse(expected)?;
-        let count = count.min(item.count);
-        let to_native = source.is_cradle();
-        if to_native == target.is_cradle() || (!to_native && target_slot != 0) {
-            return None;
-        }
-        let (native, index, position) = if to_native {
-            (target, target_slot, source.target)
-        } else {
-            (source, slot, target.target)
-        };
-        let mut state = [crate::content::UNLOADED_STATE];
-        if !self.world.read(&[native.target], &mut state)
-            || state[0] == crate::content::UNLOADED_STATE
-        {
-            return None;
-        }
-        let (preimage, amount) = if to_native {
-            let container = self.container(native)?;
-            let before = container.stack(index).unwrap_or_default();
-            let left = container.insert(index, &item.with_count(count)?, true)?;
-            let remaining = if left.is_empty() {
-                0
-            } else {
-                Stack::parse(&left)
-                    .filter(|rest| rest.same_item(&item))?
-                    .count
-            };
-            (before, count.checked_sub(remaining)?)
-        } else {
-            (expected.to_vec(), count)
-        };
-        let edit = cradle::plan(self.world, position, &item, amount, !to_native)?;
-        let moved = item.with_count(edit.moved)?;
-        edit.settle(
-            self.world,
-            self.mixed.compare_at(
-                self.world,
-                native.target,
-                native.face,
-                index,
-                state[0],
-                &preimage,
-                &moved,
-                to_native,
-                &[edit.participant()],
-            ),
-        )
-        .then_some(edit.moved)
-    }
-}
-
-impl Store for Live<'_> {
     fn portable(&self, endpoint: Endpoint) -> Option<cradle::View> {
         cradle::view(self.world, endpoint.target)
     }
 
-    fn slots(&mut self, endpoint: Endpoint) -> Option<u32> {
+    pub fn slots(&self, endpoint: Endpoint) -> Option<u32> {
         if endpoint.is_cradle() {
             return u32::try_from(self.portable(endpoint)?.rows.len() + 1).ok();
         }
         self.container(endpoint)?.slots()
     }
-    fn stack(&mut self, endpoint: Endpoint, slot: u32) -> Option<Vec<u8>> {
+    pub fn stack(&self, endpoint: Endpoint, slot: u32) -> Option<Vec<u8>> {
         if endpoint.is_cradle() {
             // Slot zero is the combined insertion route. Other slots are read-only samples.
             let index = slot.checked_sub(1)? as usize;
@@ -165,7 +73,7 @@ impl Store for Live<'_> {
         }
         self.container(endpoint)?.stack(slot)
     }
-    fn insert(&mut self, endpoint: Endpoint, stack: &[u8], simulate: bool) -> Option<Vec<u8>> {
+    fn insert(&self, endpoint: Endpoint, stack: &[u8], simulate: bool) -> Option<Vec<u8>> {
         if endpoint.is_cradle() {
             let item = Stack::parse(stack)?;
             let Some(edit) = cradle::plan(self.world, endpoint.target, &item, item.count, true)
@@ -185,31 +93,8 @@ impl Store for Live<'_> {
         }
         self.container(endpoint)?.insert_stacked(stack, simulate)
     }
-    fn transfer(
-        &mut self,
-        source: Endpoint,
-        slot: u32,
-        expected: &[u8],
-        target: Endpoint,
-        target_slot: u32,
-        count: u32,
-    ) -> u32 {
-        if source.is_cradle() || target.is_cradle() {
-            return self
-                .transfer_portable((source, slot), expected, (target, target_slot), count)
-                .unwrap_or(0);
-        }
-        self.transfers.transfer(
-            self.world,
-            (source.target, source.face, slot),
-            expected,
-            (target.target, target.face, target_slot),
-            count,
-        )
-    }
-
-    fn insert_slot(
-        &mut self,
+    pub fn insert_slot(
+        &self,
         endpoint: Endpoint,
         slot: u32,
         stack: &[u8],
@@ -221,76 +106,6 @@ impl Store for Live<'_> {
                 .flatten();
         }
         self.container(endpoint)?.insert(slot, stack, simulate)
-    }
-
-    fn checkpoint_slot(&mut self, checkpoint: SlotCheckpoint<'_>) -> bool {
-        let SlotCheckpoint {
-            cable,
-            expected_filter,
-            replacement_filter,
-            endpoint,
-            slot,
-            expected,
-            moved,
-            insert,
-        } = checkpoint;
-        let snapshot = self.world.entity_snapshot(cable);
-        let Some(snapshot) = snapshot else {
-            return false;
-        };
-        let Some(replacement) = crate::filter::transaction_replacement(
-            &snapshot,
-            "storagenetwork:process_kabel",
-            expected_filter,
-            replacement_filter,
-        ) else {
-            return false;
-        };
-        let mut state = [crate::content::UNLOADED_STATE];
-        if !self.world.read(&[endpoint.target], &mut state)
-            || state[0] == crate::content::UNLOADED_STATE
-        {
-            return false;
-        }
-        let participant = Participant {
-            position: cable,
-            expected: &snapshot,
-            replacement: &replacement,
-        };
-        if endpoint.is_cradle() {
-            let Some(item) = Stack::parse(moved) else {
-                return false;
-            };
-            if insert && slot != 0
-                || !insert
-                    && !Stack::parse(expected)
-                        .is_some_and(|stack| stack.same_item(&item) && stack.count >= item.count)
-            {
-                return false;
-            }
-            let Some(edit) = cradle::plan(self.world, endpoint.target, &item, item.count, insert)
-            else {
-                return false;
-            };
-            return edit.moved == item.count
-                && edit.settle(
-                    self.world,
-                    moddedmc_api::multi_entity_cas::require().is_ok_and(|cas| {
-                        cas.compare(self.world, &[participant, edit.participant()])
-                    }),
-                );
-        }
-        self.mixed.compare_at(
-            self.world,
-            endpoint.target,
-            endpoint.face,
-            slot,
-            state[0],
-            expected,
-            moved,
-            insert,
-            &[participant],
-        )
     }
 }
 
@@ -304,8 +119,8 @@ pub struct Entry<'a> {
     pub available: u64,
 }
 
-/// Local machine operations can never borrow a slot from another world by position alone.
-pub fn list<'a>(store: &mut impl Store, net: &'a Network) -> Option<Vec<Entry<'a>>> {
+/// Builder placement currently requires the source to be in the placing world.
+pub fn list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;
     for link in net.local.links(None) {
@@ -319,14 +134,14 @@ pub fn linked_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'
     let mut visited = 0usize;
     for link in net.links() {
         with_storage(store.world, link.dimension, |world| {
-            list_link(&mut store.in_world(world), link, &mut visited, &mut entries)
+            list_link(&store.in_world(world), link, &mut visited, &mut entries)
         })??;
     }
     Some(entries)
 }
 
 fn list_link<'a>(
-    store: &mut impl Store,
+    store: &Live<'_>,
     Link {
         endpoint,
         dimension,
@@ -392,7 +207,7 @@ pub fn comparator_signal(store: &Live<'_>, net: &Network) -> Option<u8> {
     let mut visited = 0usize;
     for link in net.links() {
         with_storage(store.world, link.dimension, |world| {
-            let mut store = store.in_world(world);
+            let store = store.in_world(world);
             let endpoint = link.endpoint;
             if endpoint.is_cradle() {
                 if let Some(view) = store.portable(endpoint) {
@@ -609,7 +424,7 @@ pub struct Delivery<'a> {
 /// Collect the requested stack across linked slots. Each slot debit and the
 /// corresponding delivery have one durable decision.
 pub fn withdraw(
-    store: &mut Live<'_>,
+    store: &Live<'_>,
     net: &Network,
     expected: &Stack,
     request: RequestAmount,
@@ -744,7 +559,7 @@ pub fn native_debit<'a>(
 /// per-slot comparison would overfill a chest containing the same item in
 /// several slots, or drain it below the configured import reserve.
 fn count_matching(
-    store: &mut impl Store,
+    store: &Live<'_>,
     endpoint: Endpoint,
     policy: &Filter,
     item: &Stack,
@@ -795,18 +610,21 @@ pub fn operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> boo
 /// Partial progress is a valid transfer result; no extraction/rollback occurs.
 /// The caller's original item identity must remain stable even when a hopper
 /// replaces the source slot between separate destination inventories.
-pub fn move_slots(
-    store: &mut impl Store,
-    source: Endpoint,
-    source_slot: u32,
+fn move_slots(
+    store: &Live<'_>,
+    (source, source_slot): (Endpoint, u32),
     expected_item: &Stack,
+    destination: &Live<'_>,
     target: Endpoint,
     requested: u32,
 ) -> u32 {
-    if requested == 0 || source.target == target.target {
+    if requested == 0
+        || (source.target == target.target
+            && store.world.dimension_id() == destination.world.dimension_id())
+    {
         return 0;
     }
-    let Some(slots) = store.slots(target) else {
+    let Some(slots) = destination.slots(target) else {
         return 0;
     };
     if slots as usize > MAX_SLOTS {
@@ -840,7 +658,15 @@ pub fn move_slots(
         if amount == 0 {
             break;
         }
-        let count = store.transfer(source, source_slot, &preimage, target, target_slot, amount);
+        let count = store
+            .transfer(
+                (source, source_slot),
+                &original,
+                destination,
+                (target, target_slot),
+                amount,
+            )
+            .unwrap_or(0);
         if count > amount {
             moddedmc_api::error("storagenetwork: invalid host transfer count");
             break;
@@ -852,8 +678,8 @@ pub fn move_slots(
 
 /// Route items from a known source slot through linked inventory destinations.
 /// A target container is never the same physical inventory as the source.
-pub fn move_into_links(
-    store: &mut impl Store,
+fn move_into_links(
+    store: &Live<'_>,
     net: &Network,
     source: Endpoint,
     slot: u32,
@@ -861,20 +687,24 @@ pub fn move_into_links(
     amount: u32,
 ) -> u32 {
     let mut moved = 0u32;
-    for target in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for link in net.links() {
         if moved == amount {
             break;
         }
-        if source.target == target.target
-            || net
-                .local
-                .filters
-                .get(&target.cable)
-                .is_some_and(|filter| !filter.allows(item))
-        {
+        if link.filter.is_some_and(|filter| !filter.allows(item)) {
             continue;
         }
-        moved += move_slots(store, source, slot, item, *target, amount - moved);
+        moved += with_storage(store.world, link.dimension, |world| {
+            move_slots(
+                store,
+                (source, slot),
+                item,
+                &store.in_world(world),
+                link.endpoint,
+                amount - moved,
+            )
+        })
+        .unwrap_or(0);
     }
     moved
 }
@@ -883,12 +713,7 @@ pub fn move_into_links(
 /// quantity moves through the host's exact-preimage slot transaction. A VOID
 /// upgrade needs a host-owned atomic consume operation; until supplied, surplus
 /// remains in its source inventory to avoid irreversible loss.
-pub fn import_one(
-    store: &mut impl Store,
-    net: &Network,
-    source: Endpoint,
-    policy: &Filter,
-) -> bool {
+pub fn import_one(store: &Live<'_>, net: &Network, source: Endpoint, policy: &Filter) -> bool {
     if source.role != Role::Import {
         return false;
     }
@@ -924,17 +749,26 @@ pub fn import_one(
     false
 }
 
-/// Move one qualifying stack through the host transfer contract. Each attempt
-/// verifies the complete latest source NBT; partial acceptance is conserved.
-pub fn transfer_one(
-    store: &mut impl Store,
-    source: Endpoint,
+/// Check the stock reserve on the machine side, even when its supply
+/// comes from a different dimension.
+pub fn export_one(store: &Live<'_>, net: &Network, target: Endpoint, policy: &Filter) -> bool {
+    net.links().into_iter().any(|link| {
+        with_storage(store.world, link.dimension, |world| {
+            transfer_one(&store.in_world(world), link, store, target, policy)
+        })
+        .unwrap_or(false)
+    })
+}
+
+fn transfer_one(
+    store: &Live<'_>,
+    link: Link<'_>,
+    destination: &Live<'_>,
     target: Endpoint,
-    source_filter: Option<&Filter>,
-    target_filter: Option<&Filter>,
-    max_per_operation: u32,
+    policy: &Filter,
 ) -> bool {
-    if source.target == target.target || max_per_operation == 0 {
+    let source = link.endpoint;
+    if link.dimension.is_none() && source.target == target.target {
         return false;
     }
     let Some(count) = store.slots(source) else {
@@ -947,21 +781,14 @@ pub fn transfer_one(
         let Some(stack) = Stack::parse(&raw) else {
             continue;
         };
-        if source_filter.is_some_and(|filter| !filter.allows(&stack))
-            || target_filter.is_some_and(|filter| !filter.allows(&stack))
-        {
+        if link.filter.is_some_and(|filter| !filter.allows(&stack)) || !policy.allows(&stack) {
             continue;
         }
         // DEFAULT_ITEMS_PER=4, SINGLE=1, STACK=64; the port policy sets this limit.
-        let mut amount = stack.count.min(max_per_operation.min(64));
-        if target.role == Role::Export
-            && target_filter.is_some_and(|policy| policy.has_upgrade(Upgrade::Stock))
-        {
-            let Some(policy) = target_filter else {
-                return false;
-            };
+        let mut amount = stack.count.min(policy.transfer_rate().min(64));
+        if policy.has_upgrade(Upgrade::Stock) {
             let desired = policy.stock_target(&stack);
-            let Some(have) = count_matching(store, target, policy, &stack) else {
+            let Some(have) = count_matching(destination, target, policy, &stack) else {
                 return false;
             };
             amount = amount.min(desired.saturating_sub(have));
@@ -969,7 +796,7 @@ pub fn transfer_one(
         if amount == 0 {
             continue;
         }
-        if move_slots(store, source, slot, &stack, target, amount) > 0 {
+        if move_slots(store, (source, slot), &stack, destination, target, amount) > 0 {
             return true;
         }
     }

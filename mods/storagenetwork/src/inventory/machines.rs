@@ -1,0 +1,207 @@
+//! Cable transfers always plan against the inventory's own dimension.
+use super::{Endpoint, Live, SlotCheckpoint, Stack, cradle};
+use moddedmc_api::{
+    containers::LinkedItemEnd::{self, Content, Native},
+    content::{UNLOADED_STATE, World},
+    multi_entity_cas::{self, Participant},
+};
+
+impl Live<'_> {
+    fn native<'a>(
+        &self,
+        endpoint: Endpoint,
+        slot: u32,
+        expected: &'a [u8],
+    ) -> Option<LinkedItemEnd<'a>> {
+        let mut state = [UNLOADED_STATE];
+        if !self.world.read(&[endpoint.target], &mut state) || state[0] == UNLOADED_STATE {
+            return None;
+        }
+        Some(Native {
+            position: endpoint.target,
+            state: state[0],
+            slot,
+            face: endpoint.face,
+            expected,
+        })
+    }
+
+    /// A cable or Cradle owns its complete replacement. The native side is
+    /// checked by the host. Never split one move into extraction and refund.
+    fn commit(
+        &self,
+        debit: LinkedItemEnd<'_>,
+        destination: World<'_>,
+        credit: LinkedItemEnd<'_>,
+        moved: &[u8],
+    ) -> bool {
+        if self.world.dimension_id() != destination.dimension_id() {
+            return self
+                .machines
+                .compare(self.world, debit, destination, credit, moved);
+        }
+        let insert = matches!(debit, Content(_));
+        match (debit, credit) {
+            (Content(from), Content(to)) => {
+                multi_entity_cas::require().is_ok_and(|cas| cas.compare(self.world, &[from, to]))
+            }
+            (
+                Native {
+                    position,
+                    face,
+                    slot,
+                    state,
+                    expected,
+                },
+                Content(cell),
+            )
+            | (
+                Content(cell),
+                Native {
+                    position,
+                    face,
+                    slot,
+                    state,
+                    expected,
+                },
+            ) => self.mixed.compare_at(
+                self.world,
+                position,
+                face,
+                slot,
+                state,
+                expected,
+                moved,
+                insert,
+                &[cell],
+            ),
+            // Same-world native transfers use the host's ordinary move operation.
+            (Native { .. }, Native { .. }) => false,
+        }
+    }
+
+    fn accepted(&self, target: Endpoint, slot: u32, item: &Stack, count: u32) -> Option<u32> {
+        let left = self.insert_slot(target, slot, &item.with_count(count)?, true)?;
+        if left.is_empty() {
+            return Some(count);
+        }
+        let remaining = Stack::parse(&left)?;
+        (remaining.same_item(item) && remaining.count < count).then(|| count - remaining.count)
+    }
+
+    pub(super) fn transfer(
+        &self,
+        (source, slot): (Endpoint, u32),
+        item: &Stack,
+        destination: &Live<'_>,
+        (target, target_slot): (Endpoint, u32),
+        count: u32,
+    ) -> Option<u32> {
+        let count = count.min(item.count);
+        if !source.is_cradle()
+            && !target.is_cradle()
+            && self.world.dimension_id() == destination.world.dimension_id()
+        {
+            return Some(self.transfers.transfer(
+                self.world,
+                (source.target, source.face, slot),
+                &item.raw,
+                (target.target, target.face, target_slot),
+                count,
+            ));
+        }
+        if target.is_cradle() {
+            if source.is_cradle() || target_slot != 0 {
+                return None;
+            }
+            let edit = cradle::plan(destination.world, target.target, item, count, true)?;
+            let committed = self.commit(
+                self.native(source, slot, &item.raw)?,
+                destination.world,
+                Content(edit.participant()),
+                &item.with_count(edit.moved)?,
+            );
+            return edit
+                .settle(destination.world, committed)
+                .then_some(edit.moved);
+        }
+        let before = destination.stack(target, target_slot).unwrap_or_default();
+        let credit = destination.native(target, target_slot, &before)?;
+        let accepted = destination.accepted(target, target_slot, item, count)?;
+        if source.is_cradle() {
+            let edit = cradle::plan(self.world, source.target, item, accepted, false)?;
+            let committed = self.commit(
+                Content(edit.participant()),
+                destination.world,
+                credit,
+                &item.with_count(edit.moved)?,
+            );
+            return edit.settle(self.world, committed).then_some(edit.moved);
+        }
+        self.commit(
+            self.native(source, slot, &item.raw)?,
+            destination.world,
+            credit,
+            &item.with_count(accepted)?,
+        )
+        .then_some(accepted)
+    }
+
+    /// Settle an inventory edit with a processing cable in its own world.
+    /// The caller may be operating on storage reached through a Receiver.
+    pub fn checkpoint_slot(&self, cable_world: World<'_>, checkpoint: SlotCheckpoint<'_>) -> bool {
+        let SlotCheckpoint {
+            cable,
+            expected_filter,
+            replacement_filter,
+            endpoint,
+            slot,
+            expected,
+            moved,
+            insert,
+        } = checkpoint;
+        let Some(snapshot) = cable_world.entity_snapshot(cable) else {
+            return false;
+        };
+        let Some(replacement) = crate::filter::transaction_replacement(
+            &snapshot,
+            "storagenetwork:process_kabel",
+            expected_filter,
+            replacement_filter,
+        ) else {
+            return false;
+        };
+        let cable = Content(Participant {
+            position: cable,
+            expected: &snapshot,
+            replacement: &replacement,
+        });
+        let commit = |storage| {
+            if insert {
+                self.in_world(cable_world)
+                    .commit(cable, self.world, storage, moved)
+            } else {
+                self.commit(storage, cable_world, cable, moved)
+            }
+        };
+        if endpoint.is_cradle() {
+            let Some(item) = Stack::parse(moved) else {
+                return false;
+            };
+            if insert && slot != 0
+                || !insert
+                    && !Stack::parse(expected)
+                        .is_some_and(|stack| stack.same_item(&item) && stack.count >= item.count)
+            {
+                return false;
+            }
+            let Some(edit) = cradle::plan(self.world, endpoint.target, &item, item.count, insert)
+            else {
+                return false;
+            };
+            return edit.moved == item.count
+                && edit.settle(self.world, commit(Content(edit.participant())));
+        }
+        self.native(endpoint, slot, expected).is_some_and(commit)
+    }
+}

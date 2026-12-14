@@ -101,6 +101,7 @@ pub(crate) struct Runtime {
     catalogue: Catalogue,
     cursor: Cursor,
     linked: containers::LinkedInventoryTransfer,
+    machines: containers::LinkedItemTransfer,
     kind: MenuKind,
     chunkload: chunkload::Registered,
 }
@@ -195,6 +196,7 @@ impl Mod for StorageNetwork {
             catalogue: inventory_menu::require_catalogue()?,
             cursor: inventory_menu::require_cursor()?,
             linked: containers::require_linked_inventory_transfer()?,
+            machines: containers::require_linked_item_transfer()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             input: item_input::require()?,
@@ -350,6 +352,7 @@ impl Mod for StorageNetwork {
                 catalogue: early.catalogue,
                 cursor: early.cursor,
                 linked: early.linked,
+                machines: early.machines,
                 kind,
                 chunkload,
             })
@@ -377,6 +380,7 @@ struct Early {
     catalogue: Catalogue,
     cursor: Cursor,
     linked: containers::LinkedInventoryTransfer,
+    machines: containers::LinkedItemTransfer,
     items: Items,
     item_defaults: ItemDefaults,
     input: ItemInput,
@@ -499,6 +503,7 @@ fn live(api: Runtime, world: World<'_>) -> Live<'_> {
         api: api.containers,
         transfers: api.transfers,
         mixed: api.mixed,
+        machines: api.machines,
         world,
     }
 }
@@ -996,12 +1001,7 @@ fn show_drawer(player: &Player<'_>, world: World<'_>, site: Pos) -> bool {
     let mut count = 0u32;
     if let Some(locked) = policy.patterns.first() {
         slots[22] = locked.with_count(1);
-        let store = Live {
-            api: api.containers,
-            transfers: api.transfers,
-            mixed: api.mixed,
-            world,
-        };
+        let store = live(api, world);
         if let Some(stacks) = inventory::linked_list(&store, &net) {
             for stack in stacks {
                 if stack.item.same_item(locked) {
@@ -1756,12 +1756,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             let Ok(net) = graph(api, ctx.world, session.site) else {
                 return;
             };
-            let mut store = Live {
-                api: api.containers,
-                transfers: api.transfers,
-                mixed: api.mixed,
-                world: ctx.world,
-            };
+            let store = live(api, ctx.world);
             let amount = if ctx.tag == DRAWER_EXTRACT_ONE {
                 RequestAmount::One
             } else {
@@ -1775,7 +1770,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 return;
             };
             let delivered = inventory::withdraw(
-                &mut store,
+                &store,
                 &net,
                 &locked,
                 amount,
@@ -2309,7 +2304,7 @@ fn transfer_catalogue(
     click: &GhostClick<'_>,
     expected: Option<&stack::Request>,
 ) {
-    let mut store = live(api, click.world);
+    let store = live(api, click.world);
     let cursor = click.cursor.unwrap_or_default();
     let menu = (kind, click.inventory);
     let from_player = click.player_slot.is_some();
@@ -2384,7 +2379,7 @@ fn transfer_catalogue(
             _ => RequestAmount::Stack,
         };
         let delivered = inventory::withdraw(
-            &mut store,
+            &store,
             net,
             &expected.sample,
             requested,
@@ -2736,12 +2731,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         else {
             continue;
         };
-        let mut store = Live {
-            api: api.containers,
-            transfers: api.transfers,
-            mixed: api.mixed,
-            world,
-        };
+        let store = live(api, world);
         // A source debit can itself cross the operation threshold. Finish the
         // journaled delivery before testing whether to start another transfer.
         if policy.process.escrow.is_none() && !inventory::operation_allows(&store, net, &policy) {
@@ -2752,8 +2742,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 if is_vanilla_crafter(api, world, port.target) != Some(true) {
                     continue;
                 }
-                let step =
-                    process::feed_crafter(&mut store, net, port, &policy, api.crafting, world);
+                let step = process::feed_crafter(&store, net, port, &policy, api.crafting, world);
                 if step.moved > 0 {
                     comparator::mark_root(&net.root);
                 }
@@ -2790,36 +2779,20 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
                 continue;
             }
-            let moved = process::step(&mut store, net, port, &policy);
+            let moved = process::step(&store, net, port, &policy);
             if moved > 0 {
                 comparator::mark_root(&net.root);
             }
             continue;
         }
         if port.role == Role::Import {
-            if inventory::import_one(&mut store, net, port, &policy) {
+            if inventory::import_one(&store, net, port, &policy) {
                 comparator::mark_root(&net.root);
             }
             continue;
         }
-        for link in net
-            .local
-            .endpoints
-            .iter()
-            .copied()
-            .filter(|e| e.role == Role::Link)
-        {
-            if inventory::transfer_one(
-                &mut store,
-                link,
-                port,
-                net.local.filters.get(&link.cable),
-                Some(&policy),
-                policy.transfer_rate(),
-            ) {
-                comparator::mark_root(&net.root);
-                break;
-            }
+        if inventory::export_one(&store, net, port, &policy) {
+            comparator::mark_root(&net.root);
         }
     }
 }
