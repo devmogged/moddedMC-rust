@@ -1,0 +1,69 @@
+name: Issue Labels
+
+# Labels issues opened or reopened by authors without write access with `outside-contributor`,
+# matching the trust rule in merge-lane.yml. Supports workflow_dispatch to backfill open issues.
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-labels-${{ github.event.issue.number || 'backfill' }}
+  cancel-in-progress: false
+
+jobs:
+  label:
+    name: Label Issue
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Label outside contributor
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            const cache = new Map();
+            async function isOutside(login) {
+              if (!login) return false;
+              if (cache.has(login)) return cache.get(login);
+              // Write access, not org membership display, decides trust: private members can show
+              // up as CONTRIBUTOR in author_association.
+              const { data: access } = await github.rest.repos.getCollaboratorPermissionLevel({
+                ...repo,
+                username: login,
+              }).catch(() => ({ data: { permission: "none" } }));
+              const outside = !["admin", "maintain", "write"].includes(access.permission);
+              cache.set(login, outside);
+              return outside;
+            }
+            async function labelIfOutside(issue) {
+              if (issue.pull_request) return;
+              const labels = (issue.labels ?? []).map((l) => (typeof l === "string" ? l : l.name));
+              if (labels.includes("outside-contributor")) return;
+              if (await isOutside(issue.user?.login)) {
+                await github.rest.issues.addLabels({
+                  ...repo,
+                  issue_number: issue.number,
+                  labels: ["outside-contributor"],
+                });
+                core.info(`Labeled issue #${issue.number} (${issue.user?.login}) as outside-contributor`);
+              }
+            }
+            if (context.eventName === "workflow_dispatch") {
+              const issues = await github.paginate(github.rest.issues.listForRepo, {
+                ...repo,
+                state: "open",
+                per_page: 100,
+              });
+              for (const issue of issues) {
+                await labelIfOutside(issue);
+              }
+            } else {
+              await labelIfOutside(context.payload.issue);
+            }
