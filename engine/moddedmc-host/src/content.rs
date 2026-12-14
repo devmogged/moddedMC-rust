@@ -2344,7 +2344,7 @@ struct Runtime {
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
-    overlays: HashMap<u32, content_pack::OverlayModel>,
+    overlays: Arc<content_pack::OverlayTable>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     external_nbt_ticks: BTreeSet<usize>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
@@ -7363,7 +7363,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
-        overlays: HashMap::new(),
+        overlays: Arc::new(content_pack::OverlayTable::default()),
         ticks,
         external_nbt_ticks,
         replaced,
@@ -9604,7 +9604,7 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     if after.is_some() {
         let has_overlay = RUNTIME
             .get()
-            .is_some_and(|runtime| runtime.overlays.contains_key(&state.as_u32()));
+            .is_some_and(|runtime| runtime.overlays.contains_key(state.as_u32()));
         w.track_block(pos, state, has_overlay);
         if Block::from_state_id(old) != Block::from_state_id(state) {
             w.animations.remove(&pos);
@@ -10020,19 +10020,12 @@ pub fn moving_block_overlay(
     state: BlockStateId,
 ) -> Option<Arc<ItemDisplayEntity>> {
     let entry = content::state(state.as_u32())?;
-    let model = RUNTIME.get()?.overlays.get(&state.as_u32())?;
-    let (id, orientation, rescaled, fixed, selector, tint) = if let Some(body) = &model.body {
-        (
-            &body.id,
-            body.orientation,
-            body.rescaled,
-            false,
-            None,
-            false,
-        )
+    let model = RUNTIME.get()?.overlays.get(state.as_u32())?;
+    let (id, orientation, rescaled, fixed, selector, tint) = if let Some(body) = model.body {
+        (body.id, body.orientation, body.rescaled, false, None, false)
     } else if model.static_display {
         (
-            &model.id,
+            model.id,
             model.orientation,
             model.rescaled,
             model.fixed_context,
@@ -10073,25 +10066,25 @@ fn spawn_overlay(
     world: &Arc<World>,
     pos: BlockPos,
     state: BlockStateId,
-    model: &content_pack::OverlayModel,
+    model: content_pack::OverlayModelRef<'_>,
     clip: &str,
     offset: f32,
 ) -> Overlay {
     let display = overlay_display(
         world,
         pos,
-        &model.id,
+        model.id,
         model.orientation,
         model.bounded,
         OverlayItemTransform::from_model(model.rescaled, model.fixed_context),
         model.selector,
         model.position_tint,
     );
-    let body = model.body.as_ref().map(|body| {
+    let body = model.body.map(|body| {
         let display = overlay_display(
             world,
             pos,
-            &body.id,
+            body.id,
             body.orientation,
             true,
             OverlayItemTransform::from_model(body.rescaled, false),
@@ -10154,7 +10147,7 @@ fn render(world: &Arc<World>, runtime: &Runtime, tick: u64) {
         keep
     });
     for (pos, state) in blocks {
-        let Some(model) = runtime.overlays.get(&state.as_u32()) else {
+        let Some(model) = runtime.overlays.get(state.as_u32()) else {
             continue;
         };
         let offset = if model.static_display {
@@ -11369,7 +11362,7 @@ unsafe extern "C" fn rotate(raw: WorldRef, pos: Pos, axis: u8, rpm: f32) -> bool
     if !w.overlay_blocks.get(&pos).is_some_and(|state| {
         RUNTIME
             .get()
-            .and_then(|runtime| runtime.overlays.get(&state.as_u32()))
+            .and_then(|runtime| runtime.overlays.get(state.as_u32()))
             .is_some_and(|model| !model.bounded)
     }) {
         return false;
@@ -11417,7 +11410,7 @@ pub unsafe extern "C" fn set_static_display_offset(
     }
     if RUNTIME
         .get()
-        .and_then(|runtime| runtime.overlays.get(&expected))
+        .and_then(|runtime| runtime.overlays.get(expected))
         .is_none_or(|model| !model.static_display)
     {
         return false;

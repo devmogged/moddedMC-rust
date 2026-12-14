@@ -21,8 +21,8 @@ use tracing::{
 };
 
 use super::{
-    ASSET_ROOTS, BlockAssets, CatalogFiles, FluidAssets, ItemAssets, ModelId, OverlayModel,
-    OverlaySelector, PoisonError, StaticBody, archive::Archive, hex,
+    ASSET_ROOTS, BlockAssets, CatalogFiles, FluidAssets, ItemAssets, OverlayModel, OverlaySelector,
+    PoisonError, archive::Archive, hex,
 };
 use crate::content_walls::WallSelector;
 
@@ -30,10 +30,238 @@ const PREFIX: &str = "resource-pack-snapshot-";
 const MAGIC: &[u8; 8] = b"mmcpack4";
 const MAX_SNAPSHOT: u64 = 256 * 1024 * 1024;
 
+/// Borrowed view of a single block state overlay from [`OverlayTable`].
+#[derive(Clone, Copy)]
+pub struct OverlayModelRef<'a> {
+    pub id: &'a str,
+    pub orientation: [f32; 4],
+    pub bounded: bool,
+    pub rescaled: bool,
+    pub fixed_context: bool,
+    pub static_display: bool,
+    pub selector: Option<OverlaySelector>,
+    pub body: Option<StaticBodyRef<'a>>,
+    pub position_tint: bool,
+}
+
+/// Borrowed view of an overlay's optional static body from [`OverlayTable`].
+#[derive(Clone, Copy)]
+pub struct StaticBodyRef<'a> {
+    pub id: &'a str,
+    pub orientation: [f32; 4],
+    pub rescaled: bool,
+}
+
+#[derive(Clone, Copy)]
+struct CompactOverlay {
+    id: u32,
+    flags: u16,
+    orientation: u16,
+    extra: u32,
+}
+
+#[derive(Clone, Copy)]
+struct OverlayExtra {
+    selector: u64,
+    body_id: u32,
+    body_orientation: u16,
+}
+
+/// Compact read-only table of block state overlays backed by a contiguous string arena,
+/// deduplicated orientations, and sorted state IDs for binary search.
+#[derive(Default)]
+pub struct OverlayTable {
+    strings: Box<str>,
+    string_offsets: Box<[u32]>,
+    orientations: Box<[[f32; 4]]>,
+    states: Box<[u32]>,
+    records: Box<[CompactOverlay]>,
+    extras: Box<[OverlayExtra]>,
+}
+
+impl OverlayTable {
+    pub fn from_map(display_models: &HashMap<u32, OverlayModel>) -> io::Result<Self> {
+        let mut sorted: Vec<_> = display_models.iter().collect();
+        sorted.sort_unstable_by_key(|(state, _)| **state);
+
+        let mut strings = String::new();
+        let mut string_offsets = vec![0u32];
+        let mut string_index = HashMap::<&str, u32>::new();
+        let mut orientations = Vec::<[f32; 4]>::new();
+        let mut states = Vec::with_capacity(sorted.len());
+        let mut records = Vec::with_capacity(sorted.len());
+        let mut extras = Vec::<OverlayExtra>::new();
+
+        for (&state, model) in sorted {
+            let mut flags = 0u16;
+            for (set, flag) in [
+                (model.bounded, BOUNDED),
+                (model.rescaled, RESCALED),
+                (model.fixed_context, FIXED_CONTEXT),
+                (model.static_display, STATIC_DISPLAY),
+                (model.position_tint, POSITION_TINT),
+                (model.body.is_some(), BODY),
+                (
+                    model.body.as_ref().is_some_and(|body| body.rescaled),
+                    BODY_RESCALED,
+                ),
+            ] {
+                if set {
+                    flags |= flag;
+                }
+            }
+            let selector = match model.selector {
+                Some(OverlaySelector::Wall(wall)) => {
+                    flags |= WALL;
+                    u64::from(wall.to_bits())
+                }
+                Some(OverlaySelector::Multipart(bits)) => {
+                    flags |= MULTIPART;
+                    bits
+                }
+                None => 0,
+            };
+            let id = intern_arena(
+                &mut strings,
+                &mut string_offsets,
+                &mut string_index,
+                &model.id,
+            )?;
+            let orientation = intern_orientation(&mut orientations, model.orientation)
+                .ok_or_else(|| io::Error::other("too many distinct overlay orientations"))?;
+            let extra = if flags & (WALL | MULTIPART | BODY) != 0 {
+                let body = model.body.as_ref();
+                let body_id = match body {
+                    Some(body) => intern_arena(
+                        &mut strings,
+                        &mut string_offsets,
+                        &mut string_index,
+                        &body.id,
+                    )?,
+                    None => 0,
+                };
+                let body_orientation = intern_orientation(
+                    &mut orientations,
+                    body.map_or([0.0; 4], |body| body.orientation),
+                )
+                .ok_or_else(|| io::Error::other("too many distinct overlay orientations"))?;
+                let idx = u32::try_from(extras.len()).map_err(io::Error::other)?;
+                extras.push(OverlayExtra {
+                    selector,
+                    body_id,
+                    body_orientation,
+                });
+                idx
+            } else {
+                u32::MAX
+            };
+            states.push(state);
+            records.push(CompactOverlay {
+                id,
+                flags,
+                orientation,
+                extra,
+            });
+        }
+
+        Ok(Self {
+            strings: strings.into_boxed_str(),
+            string_offsets: string_offsets.into_boxed_slice(),
+            orientations: orientations.into_boxed_slice(),
+            states: states.into_boxed_slice(),
+            records: records.into_boxed_slice(),
+            extras: extras.into_boxed_slice(),
+        })
+    }
+
+    pub fn contains_key(&self, state: u32) -> bool {
+        self.states.binary_search(&state).is_ok()
+    }
+
+    pub fn get(&self, state: u32) -> Option<OverlayModelRef<'_>> {
+        let idx = self.states.binary_search(&state).ok()?;
+        let rec = self.records[idx];
+        let extra = (rec.extra != u32::MAX).then(|| self.extras[rec.extra as usize]);
+        let selector = if rec.flags & WALL != 0 {
+            extra
+                .and_then(|e| {
+                    u16::try_from(e.selector)
+                        .ok()
+                        .and_then(WallSelector::from_bits)
+                })
+                .map(OverlaySelector::Wall)
+        } else if rec.flags & MULTIPART != 0 {
+            extra.map(|e| OverlaySelector::Multipart(e.selector))
+        } else {
+            None
+        };
+        let body = if rec.flags & BODY != 0 {
+            extra.map(|e| StaticBodyRef {
+                id: self.string(e.body_id),
+                orientation: self.orientations[usize::from(e.body_orientation)],
+                rescaled: rec.flags & BODY_RESCALED != 0,
+            })
+        } else {
+            None
+        };
+        Some(OverlayModelRef {
+            id: self.string(rec.id),
+            orientation: self.orientations[usize::from(rec.orientation)],
+            bounded: rec.flags & BOUNDED != 0,
+            rescaled: rec.flags & RESCALED != 0,
+            fixed_context: rec.flags & FIXED_CONTEXT != 0,
+            static_display: rec.flags & STATIC_DISPLAY != 0,
+            selector,
+            body,
+            position_tint: rec.flags & POSITION_TINT != 0,
+        })
+    }
+
+    fn string_count(&self) -> usize {
+        self.string_offsets.len().saturating_sub(1)
+    }
+
+    fn string(&self, index: u32) -> &str {
+        let i = index as usize;
+        let start = self.string_offsets[i] as usize;
+        let end = self.string_offsets[i + 1] as usize;
+        &self.strings[start..end]
+    }
+}
+
+fn intern_arena<'a>(
+    strings: &mut String,
+    offsets: &mut Vec<u32>,
+    indexes: &mut HashMap<&'a str, u32>,
+    text: &'a str,
+) -> io::Result<u32> {
+    if let Some(&index) = indexes.get(text) {
+        return Ok(index);
+    }
+    let index = u32::try_from(offsets.len() - 1).map_err(io::Error::other)?;
+    strings.push_str(text);
+    offsets.push(u32::try_from(strings.len()).map_err(io::Error::other)?);
+    indexes.insert(text, index);
+    Ok(index)
+}
+
+fn intern_orientation(orientations: &mut Vec<[f32; 4]>, orientation: [f32; 4]) -> Option<u16> {
+    let bits = orientation.map(f32::to_bits);
+    if let Some(pos) = orientations
+        .iter()
+        .position(|existing| existing.map(f32::to_bits) == bits)
+    {
+        return u16::try_from(pos).ok();
+    }
+    let idx = u16::try_from(orientations.len()).ok()?;
+    orientations.push(orientation);
+    Some(idx)
+}
+
 /// What a pack build produced besides the archive bytes.
 pub(super) struct Restored {
     pub archive: Archive,
-    pub display_models: HashMap<u32, OverlayModel>,
+    pub display_models: Arc<OverlayTable>,
     pub visibility_tags: BTreeSet<String>,
     pub catalog: Option<CatalogFiles>,
     pub warnings: Vec<String>,
@@ -300,7 +528,7 @@ pub(super) fn save(
     cache: &Path,
     key: &str,
     archive: &Archive,
-    display_models: &HashMap<u32, OverlayModel>,
+    display_models: &OverlayTable,
     visibility_tags: &BTreeSet<String>,
     catalog: Option<&CatalogFiles>,
     warnings: &[String],
@@ -348,7 +576,7 @@ const FIXED_CONTEXT: u16 = 1 << 8;
 /// table instead of storing their text.
 fn encode(
     archive: &Archive,
-    display_models: &HashMap<u32, OverlayModel>,
+    display_models: &OverlayTable,
     visibility_tags: &BTreeSet<String>,
     catalog: Option<&CatalogFiles>,
     warnings: &[String],
@@ -372,85 +600,45 @@ fn encode(
     for warning in warnings {
         put_bytes(&mut out, warning.as_bytes())?;
     }
-    let mut strings = Vec::<&str>::new();
-    let mut indexes = HashMap::<&str, u32>::new();
-    let mut states: Vec<_> = display_models.iter().collect();
-    states.sort_unstable_by_key(|(state, _)| **state);
-    let mut records = Vec::with_capacity(states.len() * RECORD);
-    for (state, model) in &states {
-        let mut flags = 0;
-        for (set, flag) in [
-            (model.bounded, BOUNDED),
-            (model.rescaled, RESCALED),
-            (model.fixed_context, FIXED_CONTEXT),
-            (model.static_display, STATIC_DISPLAY),
-            (model.position_tint, POSITION_TINT),
-            (model.body.is_some(), BODY),
-            (
-                model.body.as_ref().is_some_and(|body| body.rescaled),
-                BODY_RESCALED,
-            ),
-        ] {
-            if set {
-                flags |= flag;
-            }
-        }
-        let selector = match model.selector {
-            Some(OverlaySelector::Wall(wall)) => {
-                flags |= WALL;
-                u64::from(wall.to_bits())
-            }
-            Some(OverlaySelector::Multipart(bits)) => {
-                flags |= MULTIPART;
-                bits
-            }
-            None => 0,
-        };
-        records.extend_from_slice(&state.to_le_bytes());
-        records.extend_from_slice(&flags.to_le_bytes());
-        records.extend_from_slice(&intern(&mut strings, &mut indexes, &model.id)?.to_le_bytes());
-        put_orientation(&mut records, model.orientation);
-        records.extend_from_slice(&selector.to_le_bytes());
-        let body = model.body.as_ref();
-        let body_id = match body {
-            Some(body) => intern(&mut strings, &mut indexes, &body.id)?,
-            None => 0,
-        };
-        records.extend_from_slice(&body_id.to_le_bytes());
-        put_orientation(&mut records, body.map_or([0.0; 4], |body| body.orientation));
+    put_len(&mut out, display_models.string_count())?;
+    for pair in display_models.string_offsets.windows(2) {
+        put_bytes(
+            &mut out,
+            display_models.strings[pair[0] as usize..pair[1] as usize].as_bytes(),
+        )?;
     }
-    put_len(&mut out, strings.len())?;
-    for text in &strings {
-        put_bytes(&mut out, text.as_bytes())?;
+    put_len(&mut out, display_models.states.len())?;
+    out.reserve(display_models.states.len() * RECORD);
+    for (&state, &rec) in display_models.states.iter().zip(&display_models.records) {
+        let extra = (rec.extra != u32::MAX).then(|| display_models.extras[rec.extra as usize]);
+        let selector = extra.map_or(0, |e| e.selector);
+        let body_id = extra.map_or(0, |e| e.body_id);
+        let body_orientation = extra.map_or([0.0; 4], |e| {
+            display_models.orientations[usize::from(e.body_orientation)]
+        });
+        out.extend_from_slice(&state.to_le_bytes());
+        out.extend_from_slice(&rec.flags.to_le_bytes());
+        out.extend_from_slice(&rec.id.to_le_bytes());
+        put_orientation(
+            &mut out,
+            display_models.orientations[usize::from(rec.orientation)],
+        );
+        out.extend_from_slice(&selector.to_le_bytes());
+        out.extend_from_slice(&body_id.to_le_bytes());
+        put_orientation(&mut out, body_orientation);
     }
-    put_len(&mut out, states.len())?;
-    out.extend_from_slice(&records);
     Ok(out)
-}
-
-fn intern<'a>(
-    strings: &mut Vec<&'a str>,
-    indexes: &mut HashMap<&'a str, u32>,
-    text: &'a str,
-) -> io::Result<u32> {
-    if let Some(&index) = indexes.get(text) {
-        return Ok(index);
-    }
-    let index = u32::try_from(strings.len()).map_err(io::Error::other)?;
-    strings.push(text);
-    indexes.insert(text, index);
-    Ok(index)
 }
 
 const RECORD: usize = 4 + 2 + 4 + 16 + 8 + 4 + 16;
 
 struct Decoded {
-    display_models: HashMap<u32, OverlayModel>,
+    display_models: Arc<OverlayTable>,
     catalog: Option<CatalogFiles>,
     warnings: Vec<String>,
 }
 
-/// Decodes what follows the archive index.
+/// Decodes what follows the archive index directly into a compact [`OverlayTable`].
 fn decode(mut input: Input<'_>) -> Option<Decoded> {
     let catalog = match input.take(1)?[0] {
         0 => None,
@@ -470,55 +658,69 @@ fn decode(mut input: Input<'_>) -> Option<Decoded> {
     let warnings = (0..input.len(4)?)
         .map(|_| String::from_utf8(input.bytes()?.to_vec()).ok())
         .collect::<Option<Vec<_>>>()?;
-    let strings = (0..input.len(4)?)
-        .map(|_| std::str::from_utf8(input.bytes()?).ok().map(ModelId::from))
-        .collect::<Option<Vec<_>>>()?;
-    let string = |index: u32| strings.get(usize::try_from(index).ok()?).cloned();
+    let string_count = input.len(4)?;
+    let mut strings = String::with_capacity(string_count.saturating_mul(32).min(input.0.len()));
+    let mut string_offsets = Vec::with_capacity(string_count + 1);
+    string_offsets.push(0u32);
+    for _ in 0..string_count {
+        let text = std::str::from_utf8(input.bytes()?).ok()?;
+        strings.push_str(text);
+        string_offsets.push(u32::try_from(strings.len()).ok()?);
+    }
     let count = input.len(RECORD)?;
-    let mut display_models = HashMap::with_capacity(count);
+    let mut states = Vec::with_capacity(count);
+    let mut records = Vec::with_capacity(count);
+    let mut orientations = Vec::<[f32; 4]>::new();
+    let mut extras = Vec::<OverlayExtra>::new();
     for _ in 0..count {
         let state = input.u32()?;
+        if states.last().is_some_and(|&prev| state <= prev) {
+            return None;
+        }
         let flags = u16::from_le_bytes(input.take(2)?.try_into().ok()?);
-        let id = string(input.u32()?)?;
-        let orientation = input.orientation()?;
+        let id = input.u32()?;
+        if (id as usize) >= string_count {
+            return None;
+        }
+        let orientation = intern_orientation(&mut orientations, input.orientation()?)?;
         let selector = input.u64()?;
         let body_id = input.u32()?;
-        let body_orientation = input.orientation()?;
-        let selector = if flags & WALL != 0 {
-            Some(OverlaySelector::Wall(WallSelector::from_bits(
-                u16::try_from(selector).ok()?,
-            )?))
-        } else if flags & MULTIPART != 0 {
-            Some(OverlaySelector::Multipart(selector))
-        } else {
-            None
-        };
-        let body = if flags & BODY != 0 {
-            Some(Box::new(StaticBody {
-                id: string(body_id)?,
-                orientation: body_orientation,
-                rescaled: flags & BODY_RESCALED != 0,
-            }))
-        } else {
-            None
-        };
-        display_models.insert(
-            state,
-            OverlayModel {
-                id,
-                orientation,
-                bounded: flags & BOUNDED != 0,
-                rescaled: flags & RESCALED != 0,
-                fixed_context: flags & FIXED_CONTEXT != 0,
-                static_display: flags & STATIC_DISPLAY != 0,
+        let body_orientation_raw = input.orientation()?;
+        if flags & WALL != 0 {
+            WallSelector::from_bits(u16::try_from(selector).ok()?)?;
+        }
+        let extra = if flags & (WALL | MULTIPART | BODY) != 0 {
+            if flags & BODY != 0 && (body_id as usize) >= string_count {
+                return None;
+            }
+            let body_orientation = intern_orientation(&mut orientations, body_orientation_raw)?;
+            let idx = u32::try_from(extras.len()).ok()?;
+            extras.push(OverlayExtra {
                 selector,
-                body,
-                position_tint: flags & POSITION_TINT != 0,
-            },
-        );
+                body_id,
+                body_orientation,
+            });
+            idx
+        } else {
+            u32::MAX
+        };
+        states.push(state);
+        records.push(CompactOverlay {
+            id,
+            flags,
+            orientation,
+            extra,
+        });
     }
     input.0.is_empty().then_some(Decoded {
-        display_models,
+        display_models: Arc::new(OverlayTable {
+            strings: strings.into_boxed_str(),
+            string_offsets: string_offsets.into_boxed_slice(),
+            orientations: orientations.into_boxed_slice(),
+            states: states.into_boxed_slice(),
+            records: records.into_boxed_slice(),
+            extras: extras.into_boxed_slice(),
+        }),
         catalog,
         warnings,
     })

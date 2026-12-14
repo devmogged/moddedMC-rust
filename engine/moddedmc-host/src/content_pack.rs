@@ -35,6 +35,8 @@ mod obj_mesh;
 mod ponder;
 mod snapshot;
 
+pub use snapshot::{OverlayModelRef, OverlayTable, StaticBodyRef};
+
 const EMPTY_MODEL: &str = "moddedmc:block/empty";
 const PLACEHOLDER: &str = "moddedmc:block/placeholder";
 const CREATIVE_CATALOG: &str = "assets/moddedmc/moddedmc/creative-v1.bin";
@@ -807,7 +809,7 @@ fn mesh_textures(bytes: &[u8]) -> Option<Vec<String>> {
 struct PackOutput {
     resource: archive::Archive,
     reused: bool,
-    display_models: HashMap<u32, OverlayModel>,
+    display_models: Arc<OverlayTable>,
     visibility_tags: BTreeSet<String>,
     catalog: Option<CatalogFiles>,
     preparation: Duration,
@@ -821,7 +823,7 @@ pub fn configure(
     blocks: &[BlockAssets],
     items: &[ItemAssets],
     fluids: &[FluidAssets<'_>],
-) -> io::Result<HashMap<u32, OverlayModel>> {
+) -> io::Result<Arc<OverlayTable>> {
     let started = Instant::now();
     let cache = FilePath::new("cache/moddedmc");
     let snapshot_key = snapshot::key(blocks, items, fluids);
@@ -831,7 +833,7 @@ pub fn configure(
         Some(restored) => restore(restored, started),
         None => match build_and_snapshot(cache, &snapshot_key, blocks, items, fluids, started)? {
             Some(output) => output,
-            None => return Ok(HashMap::new()),
+            None => return Ok(Arc::new(OverlayTable::default())),
         },
     };
     let PackOutput {
@@ -1129,9 +1131,11 @@ fn build_and_snapshot(
             started_build.elapsed(),
         )))
     });
-    let Some((pack, display_models, visibility_tags, preparation, build)) = built? else {
+    let Some((pack, display_models_map, visibility_tags, preparation, build)) = built? else {
         return Ok(None);
     };
+    let display_models = Arc::new(OverlayTable::from_map(&display_models_map)?);
+    drop(display_models_map);
     let started_archive = Instant::now();
     fs::create_dir_all(cache)?;
     let (resource, reused) = archive::Archive::prepare(&pack, cache)?;
@@ -1155,7 +1159,7 @@ fn build_and_snapshot(
         let cache = cache.to_path_buf();
         let snapshot_key = snapshot_key.to_string();
         let resource = resource.clone();
-        let display_models = display_models.clone();
+        let display_models = Arc::clone(&display_models);
         let visibility_tags = visibility_tags.clone();
         let catalog = catalog.clone();
         if let Err(err) = std::thread::Builder::new()
