@@ -75,6 +75,21 @@ Read the printed `cache/port-trials/joint-*` directory.
 - `summary.json` counts contributions and joint checks. `work.json` and `plan.json` identify the remaining work. Each release has an `evidence.json` in the final attempt.
 - `checks.json` records the pack-wide query results and unresolved alternatives. One server loads the disposable probes. The player run uses just the generated mods and supplied dependencies. The combined scenario checks selected inventory, placement, persistence, advancements and sampled workstations.
 - A successful verification writes the generated packages to `verified/mods/`. Keep these together with the dependencies identified by digest in `verified/pack.json`. Supply the original local assets separately. The checks cover a subset. Review exclusions, custom Java behavior, dependencies, client presentation and redistribution rights before sharing anything.
+
+### Try the verified set locally
+
+```sh
+python scripts/port_pack.py cache/releases.json --verify --local-server --bin-dir target/pack
+python scripts/port_server.py cache/port-trials/joint-EXAMPLE/server
+python scripts/port_server.py cache/port-trials/joint-EXAMPLE/server --replay --port-number 25580
+python scripts/port_server.py cache/port-trials/joint-EXAMPLE/server --run
+```
+
+Use the printed directory in place of `joint-EXAMPLE`. Add trusted dependencies and their local assets using the same flags as the joint trial. The tool checks the exact native package list against the final player log. It copies the tested server, bot, generated packages, dependencies and gameplay script. Original archives stay in a separate `assets/` directory in their original lookup order. They supply local resource data. No probe packages or test worlds go into the server.
+
+The default command checks file hashes. `--replay` repeats the player scenario in a fresh world without rebuilding, running the query probes or touching the local play world. `--run` starts the server in its own folder, initially on `127.0.0.1:25565`. It keeps the normal authentication defaults and saves there on subsequent runs. The checks cover the recorded inputs, excluding editable server settings and world data.
+
+Keep the folder private. It includes original archives and native code for the current platform. Only run or replay a trusted build you made yourself. Hashes detect changes relative to `verified.json` and do not establish who made it. Rebuild for other platforms. Use a new trial for updates and keep backups of worlds you want to retain.
 - Use `--projects cache/my-ports` to compare the generated source with a persistent workspace. Add `--write` to update it after verification. Each project gets the joint scenario. This tests generated source only. Run trusted extensions separately. Review removed ports before using the workspace with saved worlds.
 
 If the pack includes Polymorph, pass its trusted `polymorph.mmc` as another `--dependency` to either suite. A crafting result offered under its own ID alongside another default now counts as a selectable match. The generated player samples request recipes by ID through the actual menu and take the result. A sampled transfer failure still blocks verification. This does not resolve duplicate IDs or other machine conflicts.
