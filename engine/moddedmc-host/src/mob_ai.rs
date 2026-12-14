@@ -2,7 +2,7 @@
 //! world (spawned or loaded), and the navigation, look and target calls they use.
 
 mod registered;
-pub use registered::TABLE as REGISTERED_GOALS;
+pub use registered::{TABLE as REGISTERED_GOALS, TIMED_GOALS};
 
 use std::{
     cell::Cell,
@@ -1283,7 +1283,9 @@ impl NavigationGoal {
         self.speed.is_finite()
             && self.speed > 0.0
             && match (self.kind, self.interval) {
-                (native_goal::RANDOM_SWIMMING, Some(interval)) => interval > 0,
+                (native_goal::RANDOM_SWIMMING | native_goal::WANDER, Some(interval)) => {
+                    interval > 0
+                }
                 (
                     native_goal::ESCAPE_DANGER
                     | native_goal::WANDER
@@ -1308,7 +1310,11 @@ impl NavigationGoal {
                 selector.add_goal(self.priority, EscapeDangerGoal::new(self.speed));
             }
             native_goal::WANDER => {
-                selector.add_goal(self.priority, Box::new(WanderAroundGoal::new(self.speed)));
+                let goal = self.interval.map_or_else(
+                    || WanderAroundGoal::new(self.speed),
+                    |interval| WanderAroundGoal::with_interval(self.speed, interval),
+                );
+                selector.add_goal(self.priority, Box::new(goal));
             }
             native_goal::WATER_AVOIDING_WANDER => {
                 selector.add_goal(

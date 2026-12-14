@@ -289,6 +289,23 @@ pub struct MobGoalsV1 {
     pub add: unsafe extern "C" fn(Reg, Str, *const NativeGoalDefinition) -> i32,
 }
 
+/// Timed native goals for every fresh and restored logical mob.
+#[repr(C)]
+pub struct MobGoalsV2 {
+    pub size: usize,
+    pub add_target: unsafe extern "C" fn(Reg, Str, u8, Str, u16, bool, bool) -> i32,
+    pub add_stroll: unsafe extern "C" fn(Reg, Str, u8, f64, i32) -> i32,
+}
+
+#[test]
+fn mob_goals_v2_layout() {
+    use std::mem::offset_of;
+    assert_eq!(offset_of!(MobGoalsV2, size), 0);
+    assert_eq!(offset_of!(MobGoalsV2, add_target), 8);
+    assert_eq!(offset_of!(MobGoalsV2, add_stroll), 16);
+    assert_eq!(size_of::<MobGoalsV2>(), 24);
+}
+
 #[test]
 fn mob_goals_v1_layout() {
     use std::mem::offset_of;

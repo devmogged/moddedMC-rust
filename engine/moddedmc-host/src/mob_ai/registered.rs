@@ -30,6 +30,65 @@ pub static TABLE: abi::MobGoalsV1 = abi::MobGoalsV1 {
     add,
 };
 
+pub static TIMED_GOALS: abi::MobGoalsV2 = abi::MobGoalsV2 {
+    size: size_of::<abi::MobGoalsV2>(),
+    add_target,
+    add_stroll,
+};
+
+unsafe extern "C" fn add_stroll(
+    reg: Reg,
+    kind: Str,
+    priority: u8,
+    speed: f64,
+    interval: i32,
+) -> i32 {
+    let goal = super::NavigationGoal {
+        kind: id::WANDER,
+        priority,
+        speed,
+        interval: Some(interval),
+    };
+    // SAFETY: the species ID and registration are borrowed for this call.
+    unsafe { super::stage_navigation(reg, kind, goal) }
+}
+
+unsafe extern "C" fn add_target(
+    reg: Reg,
+    kind: Str,
+    priority: u8,
+    target: Str,
+    interval: u16,
+    visible: bool,
+    reachable: bool,
+) -> i32 {
+    if target.len > 256 || target.ptr.is_null() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the caller lends the checked target string during registration.
+    let Some(target) = (unsafe { target.str() })
+        .strip_prefix("minecraft:")
+        .and_then(EntityType::from_name)
+        .filter(|kind| kind.mob || **kind == EntityType::PLAYER)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    // SAFETY: the caller lends a live registration and species ID.
+    let Some(ai) = (unsafe { super::staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    ai.native.push((
+        priority,
+        Native::Nearest {
+            target,
+            interval,
+            visible,
+            reachable,
+        },
+    ));
+    code::OK
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum Native {
     Swim,
@@ -44,6 +103,12 @@ pub(super) enum Native {
     Assist,
     Revenge(bool),
     Untamed(TargetMatch, bool),
+    Nearest {
+        target: &'static EntityType,
+        interval: u16,
+        visible: bool,
+        reachable: bool,
+    },
 }
 
 unsafe extern "C" fn add(reg: Reg, kind: Str, def: *const abi::NativeGoalDefinition) -> i32 {
@@ -146,6 +211,30 @@ impl Native {
                         revenge
                     }),
                 );
+            }
+            Self::Nearest {
+                target,
+                interval,
+                visible,
+                reachable,
+            } => {
+                let goal = ActiveTargetGoal::new(
+                    me,
+                    TargetMatch::Type(target),
+                    i32::from(interval),
+                    visible,
+                    reachable,
+                    None::<fn(&super::LivingEntity, &super::World) -> bool>,
+                );
+                // The carrier's vanilla class is not a mod creature's logical class.
+                let goal = Box::new(goal).filtering(move |hunter, candidate, reason| {
+                    (target == &EntityType::PLAYER
+                        || crate::mobs::registered_kind(candidate).is_none())
+                        && filter.is_none_or(|callback| {
+                            super::filter_target([callback], hunter, candidate, reason)
+                        })
+                });
+                targets.add_goal(priority, goal);
             }
             Self::Untamed(target, visible) => {
                 let mut goal = ActiveTargetGoal::with_default(me, target, visible)
