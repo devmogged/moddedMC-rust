@@ -37,9 +37,16 @@ $env:PATH = "$cargoBin$([IO.Path]::PathSeparator)$env:PATH"
 Push-Location $root
 try {
     $profile = if ($Release) { 'release' } else { 'pack' }
-    $buildArgs = @('build', '--profile', $profile, '-p', $Crate)
+    $buildArgs = @('--profile', $profile, '-p', $Crate)
     if ($Features.Count) { $buildArgs += @('--features', ($Features -join ',')) }
-    cargo @buildArgs @manifestArgs
+    if ($ManifestPath) {
+        # Cargo fingerprints local crates relative to their workspace. With a shared target
+        # two different trials can look like the same crate, even with different src/lib.rs.
+        # Distinguish just this library and keep its SDK dependencies reusable.
+        cargo rustc @buildArgs @manifestArgs --lib -- "-Cmetadata=$manifestFile"
+    } else {
+        cargo build @buildArgs
+    }
     if ($LASTEXITCODE) { throw "cargo failed ($LASTEXITCODE)" }
     $version = ((cargo pkgid -p $Crate @manifestArgs) -split '[@#]')[-1]
     if ($LASTEXITCODE -or !$version) { throw "cargo pkgid did not resolve $Crate" }
