@@ -1,0 +1,88 @@
+# A ground-returning workstation must not silently put its inputs in the
+# player's empty inventory. Stop before and after committing the first slot.
+mods target/fixtures/abi_inventory_menu.dll
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 300 1026
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+await 15 Successfully filled 256 block
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 300 1026.5
+await 10 \[bot\] teleported to .*1026\.5.*1026\.5
+cmd clear tester
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start-crash host_before_durable_commit
+cmd forceload add 1024 1024
+botstart tester
+await 15 \[bot\] joined as tester
+cmd tp tester 1026.5 300 1026.5
+await-cmd 15 ^Test passed$ && execute if block 1026 299 1026 minecraft:stone
+bot cmd abi_ground_inputs
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+bot inventory-close
+await-crash
+expect injected process termination at host_before_durable_commit
+
+start-crash host_after_durable_commit
+cmd forceload add 1024 1024
+await-cmd 15 ^Test passed$ && execute if block 1026 299 1026 minecraft:stone unless entity @e[type=minecraft:item,x=1026,y=300,z=1026,distance=..8]
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 10 No items were found && clear tester minecraft:diamond 0
+bot cmd abi_ground_inputs
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+bot expect slot 2 minecraft:paper 2
+await 10 expect inventory ok slot 2 paper 2
+bot inventory-close
+await-crash
+expect injected process termination at host_after_durable_commit
+
+# Login acknowledges the player checkpoint. Interrupt publication after the
+# entity reaches disk, before it can be picked up or the intent retired.
+start-crash host_after_drop_entity_persist
+cmd forceload add 1024 1024
+await-cmd 15 ^Test passed$ && execute if block 1026 299 1026 minecraft:stone
+botstart tester
+await-crash
+expect injected process termination at host_after_drop_entity_persist
+
+# Check publication twice without a player nearby to pick up the drop.
+start
+cmd forceload add 1024 1024
+botstart witness
+await 15 \[bot\] joined as witness
+cmd gamemode spectator witness
+cmd tp witness 1034.5 301 1034.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026,y=300,z=1026,distance=..6,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{w7_marker:"exact"}}}}]
+cmd execute if entity @e[type=minecraft:item,x=1026,y=300,z=1026,distance=..8]
+expect ^Test passed\. Count: 1$
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+botstart witness
+await 15 \[bot\] joined as witness
+cmd gamemode spectator witness
+cmd tp witness 1034.5 301 1034.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1026,y=300,z=1026,distance=..6,nbt={Item:{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{w7_marker:"exact"}}}}]
+bot quit
+# The first debit is final. A subsequent inventory return can still collect slot two.
+botstart tester
+await 15 \[bot\] joined as tester
+bot cmd abi_workstation
+bot expect inventory-within 8 slot 2 minecraft:paper 2
+bot expect slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+await 10 abi_workstation remaining=1 returned=Some\(2\)
+await-cmd 10 Found 2 matching item && clear tester minecraft:paper 0
+reject (?i)panicked|failed.*recovery|malformed durable world-drop|\[bot\] error:
+bot quit
+stop

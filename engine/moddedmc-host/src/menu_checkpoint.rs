@@ -439,7 +439,13 @@ fn drop_id(player: Uuid, revision: i64, index: usize) -> Uuid {
 }
 
 impl DropPlan {
-    fn capture(player: &Player, revision: i64, index: usize, stack: &ItemStack) -> Option<Self> {
+    fn capture(
+        player: &Player,
+        revision: i64,
+        index: usize,
+        stack: &ItemStack,
+        ground: bool,
+    ) -> Option<Self> {
         let world = player.world();
         // A plugin cancellation cannot safely be replayed after the source
         // transaction commits, and plugin callbacks may re-enter inventories.
@@ -448,7 +454,28 @@ impl DropPlan {
             return None;
         }
         let id = drop_id(player.gameprofile.id, revision, index);
-        let entity = player.prepare_drop_entity(id, stack.clone());
+        let entity = if ground {
+            use pumpkin_core::entity::{Entity, item::ItemEntity};
+            use pumpkin_core::plugin::api::events::entity::item_spawn::ItemSpawnEvent;
+            use pumpkin_data::entity::EntityType;
+            if world
+                .server
+                .upgrade()?
+                .plugin_manager
+                .has_handlers::<ItemSpawnEvent>()
+            {
+                return None;
+            }
+            let at = player.living_entity.entity.block_pos.load().0.to_f64();
+            let item = ItemEntity::new(
+                Entity::from_uuid(id, world.clone(), at, &EntityType::ITEM),
+                stack.clone(),
+            );
+            item.set_pickup_delay(0);
+            item
+        } else {
+            player.prepare_drop_entity(id, stack.clone())
+        };
         let mut record = NbtCompound::new();
         entity.write_nbt(&mut record);
         record.put_bool(DURABLE_ENTITY_MARKER, true);
@@ -956,7 +983,7 @@ impl Pending {
     }
 
     pub fn prepare(player: &Player, transfer: &MenuTransfer<'_>) -> Option<Self> {
-        Self::prepare_with_conversion(player, transfer, None, None)
+        Self::prepare_with_conversion(player, transfer, None, None, false)
     }
 
     pub(crate) fn prepare_with_conversion(
@@ -964,6 +991,7 @@ impl Pending {
         transfer: &MenuTransfer<'_>,
         wide: Option<(&[WideStack], &[WideStack])>,
         converted: Option<usize>,
+        ground: bool,
     ) -> Option<Self> {
         let save = transfer.player_save?;
         let uuid = player.gameprofile.id;
@@ -999,7 +1027,7 @@ impl Pending {
             .drops
             .iter()
             .enumerate()
-            .map(|(index, stack)| DropPlan::capture(player, after.revision, index, stack))
+            .map(|(index, stack)| DropPlan::capture(player, after.revision, index, stack, ground))
             .collect::<Option<Vec<_>>>()?;
         Some(Self {
             player: uuid,

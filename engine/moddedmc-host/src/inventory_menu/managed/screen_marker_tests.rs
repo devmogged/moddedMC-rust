@@ -100,6 +100,7 @@ fn catalogue_clicks_preserve_the_cursor_and_reject_stale_samples() {
         policies: vec![0; 9],
         controls: 3,
         return_slots: 4,
+        drop_inputs: false,
         wide: None,
     })));
     let accepts: Arc<Rule> = Arc::new(|_, _| false);
@@ -230,6 +231,7 @@ fn assert_screen_state_click(
         policies: vec![0; 9],
         controls: 0,
         return_slots: 0,
+        drop_inputs: false,
         wide: None,
     })));
     let accepts: Arc<Rule> = Arc::new(|_, _| true);

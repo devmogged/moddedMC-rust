@@ -81,6 +81,18 @@ fn return_api() -> Result<&'static abi::InventoryMenuReturnV1, InterfaceUnavaila
     unsafe { require_interface(abi::INVENTORY_MENU_RETURN, 1) }
 }
 
+fn dropping_api() -> Result<&'static abi::InventoryMenuReturnV2, InterfaceUnavailable> {
+    // SAFETY: v2 retains the v1 table and appends the ground drop opener.
+    unsafe { require_interface(abi::INVENTORY_MENU_RETURN, 2) }
+}
+
+/// Destination for a nonempty mask of private, takeable input slots on close.
+#[derive(Clone, Copy)]
+pub enum CloseInputs {
+    Inventory(u64),
+    Ground(u64),
+}
+
 fn recovery_api() -> Result<&'static abi::InventoryMenuRecoveryV1, InterfaceUnavailable> {
     // SAFETY: the host publishes this separate, size-checked v1 table.
     unsafe { require_interface(abi::INVENTORY_MENU_RECOVERY, 1) }
@@ -1144,7 +1156,9 @@ impl Managed {
     where
         F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
     {
-        self.open_inner(player, kind, inventory, title, slots, None, None, 0, load)
+        self.open_inner(
+            player, kind, inventory, title, slots, None, None, None, load,
+        )
     }
 
     /// Limits contain one entry per container slot. Zero keeps the native limit.
@@ -1173,7 +1187,7 @@ impl Managed {
             slots,
             Some(limits),
             None,
-            0,
+            None,
             load,
         )
     }
@@ -1201,7 +1215,44 @@ impl Managed {
     where
         F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
     {
-        if return_slots == 0 || limits.len() != slots.access.len() {
+        self.open_with_close(
+            player,
+            kind,
+            inventory,
+            title,
+            slots,
+            limits,
+            CloseInputs::Inventory(return_slots),
+            load,
+        )
+    }
+
+    /// Require ground drops on close, in addition to inventory returns.
+    pub fn require_ground_returns(self) -> Result<(), InterfaceUnavailable> {
+        dropping_api().map(|_| ())
+    }
+
+    /// Open an exclusive workstation with an explicit destination for its inputs.
+    /// Ground items spawn at the player's block position. A rejected or interrupted
+    /// settlement leaves every unpaid slot in the backing record.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_with_close<F>(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        title: &str,
+        slots: ManagedSlots<'_>,
+        limits: &[u8],
+        close: CloseInputs,
+        load: F,
+    ) -> bool
+    where
+        F: FnOnce() -> Option<Vec<Option<Vec<u8>>>>,
+    {
+        if matches!(close, CloseInputs::Inventory(0) | CloseInputs::Ground(0))
+            || limits.len() != slots.access.len()
+        {
             return false;
         }
         self.open_inner(
@@ -1212,7 +1263,7 @@ impl Managed {
             slots,
             Some(limits),
             None,
-            return_slots,
+            Some(close),
             load,
         )
     }
@@ -1253,7 +1304,7 @@ impl Managed {
             slots,
             Some(limits),
             Some(&encoded),
-            0,
+            None,
             load,
         )
     }
@@ -1268,7 +1319,7 @@ impl Managed {
         slots: ManagedSlots<'_>,
         limits: Option<&[u8]>,
         encoded: Option<&[u8]>,
-        return_slots: u64,
+        close: Option<CloseInputs>,
         load: F,
     ) -> bool
     where
@@ -1308,12 +1359,16 @@ impl Managed {
                         accepts: dispatch_accept,
                         quick_move: dispatch_route,
                     };
-                    match limits {
-                        Some(limits) if return_slots != 0 => return_api().is_ok_and(|table| {
-                            (table.open)(&request, limits.as_ptr(), return_slots)
-                        }),
-                        Some(limits) => ((*api).open_limited)(&request, limits.as_ptr()),
-                        None => ((*api).open_managed)(&request),
+                    match (limits, close) {
+                        (Some(limits), Some(CloseInputs::Inventory(mask))) => return_api()
+                            .is_ok_and(|table| (table.open)(&request, limits.as_ptr(), mask)),
+                        (Some(limits), Some(CloseInputs::Ground(mask))) => dropping_api()
+                            .is_ok_and(|table| {
+                                (table.open_dropping)(&request, limits.as_ptr(), mask)
+                            }),
+                        (Some(limits), None) => ((*api).open_limited)(&request, limits.as_ptr()),
+                        (None, None) => ((*api).open_managed)(&request),
+                        (None, Some(_)) => false,
                     }
                 }
             },
