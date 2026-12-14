@@ -8627,6 +8627,43 @@ pub struct MobHealthV1 {
     pub set_death_animation_ticks: unsafe extern "C" fn(entity: EntityRef, ticks: u8) -> bool,
 }
 
+pub const MOB_STEERING: &str = "moddedmc:mob_steering";
+
+/// Parameters of the vanilla smooth swimming movement controller.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SmoothSwimming {
+    pub max_turn_x: i32,
+    pub max_turn_y: i32,
+    pub water_speed: f32,
+    pub land_speed: f32,
+    pub apply_gravity: bool,
+}
+
+/// Movement control for registered mobs.
+#[repr(C)]
+pub struct MobSteeringV1 {
+    pub size: usize,
+    pub set_speed: unsafe extern "C" fn(EntityRef, f32) -> bool,
+    pub smooth_swimming: unsafe extern "C" fn(Reg, Str, SmoothSwimming) -> i32,
+}
+
+#[test]
+fn mob_steering_v1_layout() {
+    use std::mem::offset_of;
+    assert_eq!(offset_of!(MobSteeringV1, size), 0);
+    assert_eq!(offset_of!(MobSteeringV1, set_speed), 8);
+    assert_eq!(offset_of!(MobSteeringV1, smooth_swimming), 16);
+    assert_eq!(size_of::<MobSteeringV1>(), 24);
+    assert_eq!(offset_of!(SmoothSwimming, max_turn_x), 0);
+    assert_eq!(offset_of!(SmoothSwimming, max_turn_y), 4);
+    assert_eq!(offset_of!(SmoothSwimming, water_speed), 8);
+    assert_eq!(offset_of!(SmoothSwimming, land_speed), 12);
+    assert_eq!(offset_of!(SmoothSwimming, apply_gravity), 16);
+    assert_eq!(size_of::<SmoothSwimming>(), 20);
+    assert_eq!(MobNavigator::RegisteredFluidSwimmer as u8, 7);
+}
+
 pub const MOB_LIFECYCLE: &str = "moddedmc:mob_lifecycle";
 
 /// Carrier features that a registered mob can suppress independently of its goals.
@@ -8931,6 +8968,8 @@ pub enum MobNavigator {
     BreachingSwimmer,
     LiquidBreachingSwimmer,
     LiquidGround,
+    /// Water and registered liquids with swimming enabled. Allows surfacing.
+    RegisteredFluidSwimmer,
 }
 
 /// Constraints for a native path preview or follow request.

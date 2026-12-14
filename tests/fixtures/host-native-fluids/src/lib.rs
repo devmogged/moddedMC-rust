@@ -1,15 +1,16 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use moddedmc_api::abi::{self, PlayerRef, Str};
 use moddedmc_api::{
-    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, content,
+    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry, content, entities,
     fluid_world::{
         self, NativeFluidDefinition, NativeFluidPlacementPlan, NativeFluidPlacementSource,
         NativeFluidProperties, NativeFluidPropertiesV2,
     },
     items::{self, Item},
-    mobs, services::fluid_handlers,
+    mob_ai, mobs,
+    services::fluid_handlers,
 };
-use moddedmc_api::abi::{self, PlayerRef, Str};
 
 const SOURCE: &str = "native_fluid_fixture:oil";
 const FLOWING: &str = "native_fluid_fixture:flowing_oil";
@@ -56,6 +57,13 @@ impl Mod for Fixture {
         items::require()?;
         mobs::require()?;
         mobs::require_native_fish_buckets()?;
+        mobs::require_physics()?;
+        mob_ai::require_steering()?;
+        let ai = mob_ai::require()?;
+        ai.require_extension(mob_ai::MobAiExtension::NavigatorSelection)?;
+        ai.require_extension(mob_ai::MobAiExtension::RuntimeNavigator)?;
+        ai.require_extension(mob_ai::MobAiExtension::NavigationQueries)?;
+        entities::require()?.require_extension(entities::EntitiesExtension::Movement)?;
         fluid_world::require_native()?;
         fluid_world::require_placement()?;
         fluid_world::require_registry()?;
@@ -158,7 +166,8 @@ impl Mod for Fixture {
             "native_fluid_api_place",
             "Place experience fluid through the direct API when vaporization is disabled",
             6,
-        )
+        )?;
+        reg.add_command("native_fluid_swim", "Check native swimming routes", 7)
     }
 
     fn command(&self, tag: u64, _command: Command<'_>) -> i32 {
@@ -190,6 +199,11 @@ impl Mod for Fixture {
             6 => content::loaded_worlds::require()
                 .ok()
                 .and_then(|worlds| worlds.with_world("minecraft:overworld", direct_api_place_probe))
+                .flatten()
+                .unwrap_or(false),
+            7 => content::loaded_worlds::require()
+                .ok()
+                .and_then(|worlds| worlds.with_world("minecraft:overworld", swim_probe))
                 .flatten()
                 .unwrap_or(false),
             _ => false,
@@ -225,6 +239,32 @@ fn register_fish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             attributes: &[],
         },
     )?;
+    mob_ai::require()
+        .map_err(|_| InvalidDefinition)?
+        .configure_navigator(reg, FISH, abi::MobNavigator::RegisteredFluidSwimmer)?;
+    let steering = mob_ai::require_steering().map_err(|_| InvalidDefinition)?;
+    let control = mob_ai::SmoothSwimming {
+        max_turn_x: 85,
+        max_turn_y: 10,
+        water_speed: 0.75,
+        land_speed: 0.5,
+        apply_gravity: false,
+    };
+    if steering.smooth_swimming(
+        reg,
+        FISH,
+        mob_ai::SmoothSwimming {
+            water_speed: f32::NAN,
+            ..control
+        },
+    ) != Err(InvalidDefinition)
+    {
+        return Err(InvalidDefinition);
+    }
+    steering.smooth_swimming(reg, FISH, control)?;
+    if steering.smooth_swimming(reg, FISH, control) != Err(DuplicateId) {
+        return Err(InvalidDefinition);
+    }
     let buckets = mobs::require_native_fish_buckets().map_err(|_| InvalidDefinition)?;
     let pair = &[FIRST, SECOND];
     // A failed family binding must leave even its valid first member available for retry.
@@ -243,6 +283,46 @@ fn register_fish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         return Err(InvalidDefinition);
     }
     Ok(())
+}
+
+fn swim_probe(world: content::World<'_>) -> Option<bool> {
+    let entities = entities::require().ok()?;
+    let ai = mob_ai::require().ok()?;
+    let steering = mob_ai::require_steering().ok()?;
+    let physics = mobs::require_physics().ok()?;
+    let mobs = mobs::require().ok()?;
+    for id in entities.entities_in(world, [1025., 199., 1025.], [1037., 201., 1026.], 0) {
+        if let Some(Some(passed)) = entities.with_entity(world, id, |mob| {
+            if mobs.kind(mob)? != "native_fluid_fixture:fish" {
+                return None;
+            }
+            let allowed = |x| {
+                ai.navigation_score(mob, Pos { x, y: 200, z: 1030 })
+                    .map(|score| score.malus >= 0.)
+            };
+            let destination = [1035.5, 200., 1025.5];
+            let registered = allowed(1026)?
+                && !allowed(1029)?
+                && !allowed(1032)?
+                && ai.navigation_reaches(mob, destination, 0.)?;
+            let ordinary = ai.set_navigator(mob, abi::MobNavigator::BreachingSwimmer)
+                && !ai.navigation_reaches(mob, destination, 0.)?;
+            let restored = ai.set_navigator(mob, abi::MobNavigator::RegisteredFluidSwimmer);
+            Some(
+                registered
+                    && ordinary
+                    && restored
+                    && steering.set_speed(mob, 0.25)
+                    && !steering.set_speed(mob, f32::NAN)
+                    && !steering.set_speed(mob, -1.)
+                    && physics.travel_state(mob)?.speed == 0.25
+                    && steering.set_speed(mob, 0.),
+            )
+        }) {
+            return Some(passed);
+        }
+    }
+    None
 }
 
 fn register_glass(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -369,7 +449,11 @@ fn placement_probe(world: content::World<'_>) -> Option<bool> {
     let placement = fluid_world::require_placement().ok()?;
     let fluid = fluid_world::require().ok()?;
     let pos = Pos { x: 6, y: 150, z: 0 };
-    let same_fluid_pos = Pos { x: 12, y: 150, z: 0 };
+    let same_fluid_pos = Pos {
+        x: 12,
+        y: 150,
+        z: 0,
+    };
     let before = fluid.inspect(world, pos)?;
     let simulated = placement.place(
         world,

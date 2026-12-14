@@ -1156,6 +1156,7 @@ pub struct TypeAi {
     navigation: Vec<NavigationGoal>,
     native: Vec<(u8, registered::Native)>,
     navigator: Option<abi::MobNavigator>,
+    swimming: Option<abi::SmoothSwimming>,
     vanilla_tempt: Vec<VanillaTempt>,
     vanilla_avoid: Vec<VanillaAvoid>,
     vanilla_targets: Vec<VanillaTarget>,
@@ -2325,6 +2326,7 @@ pub fn register(mut staged: BTreeMap<String, TypeAi>) {
         entry.navigation.extend(ai.navigation);
         entry.native.extend(ai.native);
         entry.navigator = entry.navigator.or(ai.navigator);
+        entry.swimming = entry.swimming.or(ai.swimming);
         entry.vanilla_tempt.extend(ai.vanilla_tempt);
         entry.vanilla_avoid.extend(ai.vanilla_avoid);
         entry.vanilla_targets.extend(ai.vanilla_targets);
@@ -2723,7 +2725,7 @@ fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
     mobs::restore_sounds(entity.get_entity(), kind);
     mobs::restore_lifecycle(entity.as_ref(), kind);
     mobs::default_loot(me, kind);
-    let (replace, goals, navigation, native, filter, breeding, navigator, temptations) =
+    let (replace, goals, navigation, native, filter, breeding, navigator, swimming, temptations) =
         match types_mut().get_mut(kind) {
             Some(ai) => (
                 ai.replace,
@@ -2733,6 +2735,7 @@ fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
                 ai.active_target_filter,
                 ai.breeding,
                 ai.navigator,
+                ai.swimming,
                 ai.temptations(),
             ),
             None => return,
@@ -2747,6 +2750,18 @@ fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
     }
     if let Some(navigator) = navigator {
         *me.navigator.lock().unwrap_or_else(PoisonError::into_inner) = native_navigator(navigator);
+    }
+    if let Some(control) = swimming {
+        use pumpkin_core::entity::ai::control::smooth_swimming_move_control::SmoothSwimmingMoveControl;
+        *me.move_control
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Box::new(SmoothSwimmingMoveControl::new(
+            control.max_turn_x,
+            control.max_turn_y,
+            control.water_speed,
+            control.land_speed,
+            control.apply_gravity,
+        ));
     }
     for (priority, goal) in temptations {
         me.goals_selector.add_managed_goal(priority, Box::new(goal));
@@ -2874,7 +2889,7 @@ fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
 fn native_navigator(profile: abi::MobNavigator) -> Navigator {
     use abi::MobNavigator::{
         Amphibious, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer, LiquidGround,
-        Swimming,
+        RegisteredFluidSwimmer, Swimming,
     };
     match profile {
         Ground => Navigator::ground(),
@@ -2884,13 +2899,14 @@ fn native_navigator(profile: abi::MobNavigator) -> Navigator {
         Amphibious => Navigator::amphibious(true),
         LiquidBreachingSwimmer => Navigator::liquid_breaching(),
         LiquidGround => Navigator::liquid_ground(),
+        RegisteredFluidSwimmer => Navigator::registered_fluid_swimmer(),
     }
 }
 
 const fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
     use abi::MobNavigator::{
         Amphibious, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer, LiquidGround,
-        Swimming,
+        RegisteredFluidSwimmer, Swimming,
     };
     Some(match profile {
         0 => Ground,
@@ -2900,6 +2916,7 @@ const fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
         4 => BreachingSwimmer,
         5 => LiquidBreachingSwimmer,
         6 => LiquidGround,
+        7 => RegisteredFluidSwimmer,
         _ => return None,
     })
 }
@@ -2959,6 +2976,46 @@ unsafe extern "C" fn navigation_waypoint(raw: EntityRef, out: *mut Vec3, speed: 
     };
     *out = Vec3([position.x, position.y, position.z]);
     *speed = nav.get_speed_modifier();
+    true
+}
+
+pub static STEERING: abi::MobSteeringV1 = abi::MobSteeringV1 {
+    size: size_of::<abi::MobSteeringV1>(),
+    set_speed,
+    smooth_swimming,
+};
+
+unsafe extern "C" fn smooth_swimming(reg: Reg, kind: Str, control: abi::SmoothSwimming) -> i32 {
+    if !(0..=180).contains(&control.max_turn_x)
+        || !(0..=180).contains(&control.max_turn_y)
+        || !(0.0..=8.0).contains(&control.water_speed)
+        || !(0.0..=8.0).contains(&control.land_speed)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and kind are borrowed for this call.
+    let Some(ai) = (unsafe { staged(reg, kind) }) else {
+        return code::INVALID_DEFINITION;
+    };
+    if ai.swimming.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    ai.swimming = Some(control);
+    code::OK
+}
+
+unsafe extern "C" fn set_speed(raw: EntityRef, speed: f32) -> bool {
+    if !(0.0..=64.0).contains(&speed) {
+        return false;
+    }
+    // SAFETY: the entity is live for the synchronous callback.
+    let Some(mob) = (unsafe { entity(raw) })
+        .filter(|base| crate::mobs::registered_kind(*base).is_some())
+        .and_then(|base| base.get_mob())
+    else {
+        return false;
+    };
+    mob.get_mob_entity().set_speed(speed);
     true
 }
 

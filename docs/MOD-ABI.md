@@ -252,6 +252,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items`, `on_kill`, `set_immediate_death_drop_flags`, `finish_barter` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set`, `set_parts`, `set_scatter` |
 | [moddedmc:mob_replacement](#journaled-mob-replacement-moddedmcmob_replacement-v1) | v1 | `replace`, `restore`, `purchase` |
+| [moddedmc:mob_steering](#mob-steering-moddedmcmob_steering-v1) | v1 | `set_speed`, `smooth_swimming` |
 | [moddedmc:mob_storage](#mob-storage-moddedmcmob_storage-v1) | v1, v2 | `storable_mob`, `restore_archive` |
 | `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `tame_status`, `on_spawn_context`, `spawn_with_reason`, `configure_raider_patrol`, `raid_wave_leader`, `close_to_village`, `villager_poi`, `set_villager_alarm`, `raid_environment_allows_start`, `configure_raider_patrol_state`, `step_controlled_projectile_with_margin`, `controlled_projectile_block_callback`, `controlled_projectile_may_interact`, `previous_projectile_hit`, `workstation_profession`, `cycle_current_villager_offers`, `spawn_pool_weight`, `native_angry`, `update_native_pet`, `remember_attacker`, `set_rider_offset`, `leash_holder`, `ordered_to_sit`, `controlling_passenger` |
@@ -1622,6 +1623,27 @@ distance must be finite, nonnegative and less than the start distance.
 Unknown classes and invalid required parameters fail registration. Use a
 carrier with the matching native capabilities, such as a tamable animal for
 sitting. The registration does not give the mob an owner or tame it.
+
+### Mob steering (`moddedmc:mob_steering` v1)
+
+`mob_ai::require_steering()` provides `set_speed(mob, speed)`. A custom
+movement controller can set the speed and forward travel input together
+before the native travel step. The host accepts finite speeds from 0 to
+64 for registered mobs. Invalid actors and inputs return false without
+changing either value.
+
+`smooth_swimming(reg, kind, control)` installs a native smooth swimming
+controller on each spawn and reload. The 20-byte `SmoothSwimming` struct
+contains two i32 turn limits in degrees (0 to 180), two finite f32 speed
+multipliers (water and land, 0 to 8), and a bool for gravity. The host
+rejects invalid parameters, unknown kinds and duplicate registrations.
+The table is 24 bytes on 64-bit hosts with size at 0, `set_speed` at 8
+and `smooth_swimming` at 16.
+
+The same host supports `MobNavigator::RegisteredFluidSwimmer` (7) in
+`configure_navigator` and `set_navigator`. This profile allows water,
+breaching and collision-free registered fluids with `can_swim` enabled.
+Lava is blocked. Existing profiles retain their original fluid rules.
 
 ### Per-instance goals for registered mobs (`moddedmc:mob_goals` v3)
 
