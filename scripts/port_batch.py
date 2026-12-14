@@ -157,10 +157,12 @@ def main(argv=None):
     mode.add_argument("--native", action="store_true",
                       help="rank shared item and block registration gaps, including release changes")
     mode.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
+    mode.add_argument("--verify-items", type=Path, metavar="MODS",
+                      help="compare item IDs and supported components with trusted .mmc packages")
     mode.add_argument("--verify-tags", type=Path, metavar="MODS", help="check release tags against trusted .mmc packages")
     mode.add_argument("--verify-recipes", type=Path, metavar="MODS",
                       help="run release recipe inputs against trusted .mmc packages")
-    parser.add_argument("--select", action="append", default=[], help="canonical path pattern for either verification mode")
+    parser.add_argument("--select", action="append", default=[], help="canonical path, or namespaced item ID for --verify-items")
     parser.add_argument("--loaded-mods", help="comma-separated Java mod IDs for recipe loader conditions")
     parser.add_argument("--ingredient-tags", type=Path, metavar="JAR",
                         help="also check direct alternatives and required members of this JAR's item tags")
@@ -175,11 +177,11 @@ def main(argv=None):
         parser.error("--limit must be positive")
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
-    verifying = args.verify_tags or args.verify_recipes
+    verifying = args.verify_items or args.verify_tags or args.verify_recipes
     if args.select and not verifying:
-        parser.error("--select requires --verify-tags or --verify-recipes")
+        parser.error("--select requires a verification mode")
     if args.with_package and not verifying:
-        parser.error("--with-package requires --verify-tags or --verify-recipes")
+        parser.error("--with-package requires a verification mode")
     if args.ingredient_tags and not args.verify_recipes:
         parser.error("--ingredient-tags requires --verify-recipes")
     if args.loaded_mods is not None and not args.verify_recipes:
@@ -204,6 +206,9 @@ def main(argv=None):
                 else:
                     review_native(report, args.limit)
                 return 0
+            if args.verify_items:
+                from port_item_probe import verify
+                return verify(entries, args)
             if args.verify_tags:
                 from port_tags import verify
                 return verify(entries, args)

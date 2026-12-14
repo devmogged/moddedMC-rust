@@ -6,7 +6,9 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
+import port_item_probe
 import port_probe
 import port_tags
 
@@ -51,6 +53,31 @@ class PackProbeTest(unittest.TestCase):
         for invalid in ("native-pair", "../unrelated", "bad.name", "con", port_tags.PROBE):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 port_probe.stage_package(invalid, self.trial, self.root, port_tags.PROBE)
+
+    def test_registry_only_is_distinct_from_checked_item_defaults(self):
+        entry = self.reference("foods")
+        known = {"demo:snack": {"meat": True, "components": {
+            "minecraft:food": {"nutrition": 4, "saturation": 2.4},
+            "minecraft:consumable": {"consume_seconds": 1.6},
+        }}}
+        skipped = {"demo:other": "custom factory", "demo:bad": "ambiguous registration"}
+        indexed = [(port_probe.Release(entry["jar"]), {"items": (known, skipped)})]
+        with patch("port_item_probe.analyze_many", return_value=indexed):
+            reports, queries = port_item_probe.prepare([entry], self.trial, self.root, ["demo:*"])
+        self.assertEqual(reports[0]["review"], [{"id": "demo:bad", "reason": "ambiguous registration"}])
+        data = self.trial / "crates" / port_item_probe.PROBE / "src/items.tsv"
+        other, snack = data.read_text().splitlines()
+        self.assertEqual(other, "demo:other\t[]")
+        fields = dict(json.loads(snack.split("\t")[1]))
+        self.assertEqual(fields["minecraft:max_stack_size"], 64)
+        self.assertEqual(fields["minecraft:consumable"]["on_consume_effects"], [])
+        self.assertTrue(fields["#minecraft:meat"])
+        port_item_probe.apply_results("  ok: port_items 0 RRVYYT\n", queries)
+        self.assertEqual([c["status"] for c in reports[0]["checks"]],
+                         ["registered only", "registered", "different value", "match", "match", "missing membership"])
+        self.assertEqual(queries[2]["field"], "minecraft:food")
+        with self.assertRaisesRegex(ValueError, "invalid item registration"):
+            port_item_probe.apply_results("  ok: port_items 0 YYVYYT\n", queries)
 
     def test_ambiguous_or_duplicate_references_fail_before_boot(self):
         first = self.reference("one", "example")

@@ -1,0 +1,124 @@
+//! Disposable server-side comparison of release properties with effective item defaults.
+use moddedmc_api::{Command, InterfaceUnavailable, Mod, RegistrationError, Registry, stacks, tags};
+use serde_json::Value;
+
+struct Probe;
+
+// Compare the declared fields. The server also writes implicit defaults such as
+// the eating sound. NBT encodes booleans as bytes and food values as Java floats.
+fn matches(actual: &Value, expected: &Value) -> bool {
+    match expected {
+        Value::Object(fields) => fields
+            .iter()
+            .all(|(name, value)| actual.get(name).is_some_and(|field| matches(field, value))),
+        Value::Array(entries) => actual.as_array().is_some_and(|values| {
+            values.len() == entries.len() && values.iter().zip(entries).all(|(a, b)| matches(a, b))
+        }),
+        Value::Bool(flag) => actual.as_u64() == Some(u64::from(*flag)),
+        Value::Number(number) if number.is_f64() => {
+            actual.as_f64().map(|n| n as f32) == number.as_f64().map(|n| n as f32)
+        }
+        _ => expected == actual,
+    }
+}
+
+fn check(items: stacks::ItemStacks, stack: &[u8], name: &str, expected: &Value) -> char {
+    if name == "minecraft:max_stack_size" {
+        let Some(info) = items.info(stack) else {
+            return 'E';
+        };
+        return if Some(u64::from(info.max_count)) == expected.as_u64() {
+            'Y'
+        } else {
+            'V'
+        };
+    }
+    let Some(bytes) = items.component(stack, name) else {
+        return if expected.is_null() { 'Y' } else { 'C' };
+    };
+    let Ok(mut root) = fastnbt::from_bytes::<Value>(&bytes) else {
+        return 'E';
+    };
+    let Some(value) = root.get_mut("value") else {
+        return 'E';
+    };
+    // ItemStack.write_item_stack_template omits the count for a single item.
+    if name == "minecraft:use_remainder"
+        && let Some(stack) = value.as_object_mut()
+    {
+        stack.entry("count").or_insert(Value::from(1));
+    }
+    if matches(value, expected) { 'Y' } else { 'V' }
+}
+
+impl Mod for Probe {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        tags::require()?;
+        let items = stacks::require()?;
+        items.require_extension(stacks::StacksExtension::Component)?;
+        items.require_extension(stacks::StacksExtension::RegistryId)?;
+        items.require_extension(stacks::StacksExtension::RegistryName)
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        registry.add_command(
+            "port_check_items",
+            "Compare release item defaults with the active pack",
+            0,
+        )
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        let (Ok(tags), Ok(items)) = (tags::require(), stacks::require()) else {
+            return 0;
+        };
+        if command.player.is_some() {
+            return 0;
+        }
+        let mut answers = String::new();
+        for line in include_str!("items.tsv").lines() {
+            let Some((id, row)) = line.split_once('\t') else {
+                return 0;
+            };
+            let Ok(fields) = serde_json::from_str::<Vec<(&str, Value)>>(row) else {
+                return 0;
+            };
+            let registered = items
+                .registry_id(id)
+                .and_then(|key| items.registry_name(key))
+                .is_some_and(|name| name == id);
+            if !registered {
+                answers.push('N');
+                answers.extend(std::iter::repeat_n('X', fields.len()));
+                continue;
+            }
+            answers.push('R');
+            if fields.is_empty() {
+                continue;
+            }
+            let Ok(stack) = fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1i32})) else {
+                return 0;
+            };
+            for (name, expected) in fields {
+                answers.push(if let Some(tag) = name.strip_prefix('#') {
+                    if tags.contains("item", tag, id) {
+                        'Y'
+                    } else {
+                        'T'
+                    }
+                } else {
+                    check(items, &stack, name, &expected)
+                });
+            }
+        }
+        for (index, chunk) in answers.as_bytes().chunks(256).enumerate() {
+            command.reply(&format!(
+                "port_items {index} {}",
+                String::from_utf8_lossy(chunk)
+            ));
+        }
+        1
+    }
+}
+
+moddedmc_api::export_mod!(Probe);
