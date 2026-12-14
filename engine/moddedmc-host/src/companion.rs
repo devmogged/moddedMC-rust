@@ -14,18 +14,30 @@ const LOGICAL_SHAPES: u32 = 32;
 const CUSTOM_EFFECTS: u32 = 64;
 const DISPLAY_VISIBILITY_TAGS: u32 = 256;
 const EXTENDED_ENTITY_LEASES: u32 = 512;
+const LOGICAL_BLOCK_MODELS: u32 = 1024;
 const LEGACY_ENTITY_REFRESH_TICKS: u64 = 45;
 const EXTENDED_ENTITY_REFRESH_TICKS: u64 = 450;
 
 const REQUIRED: &str = "This server requires the moddedMC companion mod for Fabric 26.3. Download: https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
+const REQUIRED_UPDATE: &str = "This server requires an updated moddedMC companion mod for Fabric 26.3. Download: https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
 
 pub fn attach(server: &Server, has_mods: bool) {
+    let required = has_mods.then_some(
+        if CATALOG
+            .get()
+            .is_some_and(|catalog| catalog.logical_block_models)
+        {
+            REQUIRED_UPDATE
+        } else {
+            REQUIRED
+        },
+    );
     let _ = server
         .java_configuration_extension
         .set(JavaConfigurationExtension {
             channel: CHANNEL,
             answer: |hello| answer(hello, CATALOG.get()),
-            required: has_mods.then_some(REQUIRED),
+            required,
             status: CATALOG.get().and_then(|catalog| {
                 let manifest = catalog.manifest?;
                 Some((
@@ -57,6 +69,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         supported |= requested & PRE_USE_RAY;
     }
     if let Some(catalog) = catalog {
+        if catalog.logical_block_models && requested & LOGICAL_BLOCK_MODELS == 0 {
+            return None;
+        }
         if requested & ASSETS != 0 && catalog.manifest.is_some() {
             supported |= ASSETS;
         } else if requested & ZIP_ASSETS != 0 {
@@ -65,6 +80,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         if catalog.manifest.is_some() || supported & ZIP_ASSETS != 0 {
             supported |= requested & BLOCK_DISPLAY_USE;
             supported |= requested & LOGICAL_SHAPES;
+            if catalog.logical_block_models {
+                supported |= requested & LOGICAL_BLOCK_MODELS;
+            }
         }
     }
     reply.extend_from_slice(&supported.to_be_bytes());
@@ -107,9 +125,11 @@ pub fn player_should_refresh_entity_lease(
 
 #[cfg(test)]
 mod tests {
+    use crate::content_pack::Catalog;
+
     use super::{
-        EXTENDED_ENTITY_LEASES, EXTENDED_ENTITY_REFRESH_TICKS, LEGACY_ENTITY_REFRESH_TICKS,
-        PLAYER_ACTIONS, VERSION, answer, should_refresh_entity_lease,
+        ASSETS, EXTENDED_ENTITY_LEASES, EXTENDED_ENTITY_REFRESH_TICKS, LEGACY_ENTITY_REFRESH_TICKS,
+        LOGICAL_BLOCK_MODELS, PLAYER_ACTIONS, VERSION, answer, should_refresh_entity_lease,
     };
 
     fn hello(flags: u32) -> [u8; 6] {
@@ -156,6 +176,43 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert_eq!(extended_ticks, vec![EXTENDED_ENTITY_REFRESH_TICKS]);
+        Ok(())
+    }
+
+    #[test]
+    fn logical_block_models_requires_capability_only_when_used() -> Result<(), &'static str> {
+        let without_overflow = Catalog {
+            manifest: Some([1u8; 32]),
+            zip_sha1: [2u8; 20],
+            zip_url: String::new(),
+            logical_block_models: false,
+        };
+        let legacy_ok = answer(&hello(ASSETS | PLAYER_ACTIONS), Some(&without_overflow))
+            .ok_or("legacy hello rejected when pack has no logical block models")?;
+        let legacy_flags = u32::from_be_bytes(
+            legacy_ok[2..6]
+                .try_into()
+                .map_err(|_| "missing flag bytes")?,
+        );
+        assert_eq!(legacy_flags & LOGICAL_BLOCK_MODELS, 0);
+
+        let with_overflow = Catalog {
+            logical_block_models: true,
+            ..without_overflow
+        };
+        assert!(answer(&hello(ASSETS | PLAYER_ACTIONS), Some(&with_overflow)).is_none());
+
+        let updated_ok = answer(
+            &hello(ASSETS | PLAYER_ACTIONS | LOGICAL_BLOCK_MODELS),
+            Some(&with_overflow),
+        )
+        .ok_or("updated companion hello rejected")?;
+        let updated_flags = u32::from_be_bytes(
+            updated_ok[2..6]
+                .try_into()
+                .map_err(|_| "missing flag bytes")?,
+        );
+        assert_ne!(updated_flags & LOGICAL_BLOCK_MODELS, 0);
         Ok(())
     }
 }

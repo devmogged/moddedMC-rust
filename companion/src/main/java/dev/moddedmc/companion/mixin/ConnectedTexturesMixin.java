@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import dev.moddedmc.companion.BlockEntityPresentation;
 import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.LogicalBlockModels;
 import dev.moddedmc.companion.LogicalBlockShapes;
 import dev.moddedmc.companion.NativeContainerPresentation;
 import dev.moddedmc.companion.OpaqueConnectedTextures;
@@ -42,6 +43,8 @@ abstract class ConnectedTexturesMixin {
     private BlockStateModel moddedmc$barrelModel(BlockStateModel model,
             BlockQuadOutput output, float x, float y, float z, BlockAndTintGetter level,
             BlockPos pos, BlockState state) {
+        var logical = LogicalBlockModels.model(level, pos, state);
+        if (logical != null) return logical;
         return NativeContainerPresentation.barrelModel(pos, state, model);
     }
 

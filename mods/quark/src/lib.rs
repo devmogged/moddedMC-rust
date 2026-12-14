@@ -528,6 +528,7 @@ impl Mod for Quark {
         let _ = CONTENT.set(content);
         let _ = PHYSICS.set(physics);
         let _ = ITEMS.set(items);
+        content.require_block_entityless()?;
         compressed_properties::require()?;
         celebratory_lamps::require()?;
         framed_glass::require(content)?;
@@ -1132,6 +1133,7 @@ fn configure_block(
     id: &str,
     spec: &BlockSpec,
 ) -> Result<(), RegistrationError> {
+    content.set_block_entityless(registry, id)?;
     content.set_block_material(
         registry,
         id,

@@ -166,6 +166,7 @@ public final class Companion implements ClientModInitializer {
         RecipeKeys.clear();
         DisplayVisibility.clear();
         MeasurementTools.clear();
+        LogicalBlockModels.clear();
     }
 
     public static boolean negotiated() {
@@ -186,6 +187,10 @@ public final class Companion implements ClientModInitializer {
 
     static boolean canUseLogicalShapes() {
         return negotiated && (capabilities & Protocol.LOGICAL_SHAPES) != 0;
+    }
+
+    static boolean canUseLogicalBlockModels() {
+        return negotiated && (capabilities & Protocol.LOGICAL_BLOCK_MODELS) != 0;
     }
 
     static boolean canUseBlockDisplays() {

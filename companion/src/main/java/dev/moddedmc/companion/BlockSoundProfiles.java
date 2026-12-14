@@ -21,8 +21,9 @@ import org.slf4j.LoggerFactory;
 
 /** Sound profiles belong to the negotiated pack, not the global vanilla registry. */
 record BlockSoundProfiles(Map<BlockState, SoundType> states,
-                          Map<BlockState, Map<Identifier, SoundType>> displays) {
-    static final BlockSoundProfiles EMPTY = new BlockSoundProfiles(Map.of(), Map.of());
+                          Map<BlockState, Map<Identifier, SoundType>> displays,
+                          Map<Integer, SoundType> logical) {
+    static final BlockSoundProfiles EMPTY = new BlockSoundProfiles(Map.of(), Map.of(), Map.of());
     private static final int MAX_BYTES = 8 * 1024 * 1024;
 
     static BlockSoundProfiles load(Path pack) {
@@ -35,6 +36,7 @@ record BlockSoundProfiles(Map<BlockState, SoundType> states,
                 var root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
                 var states = new HashMap<BlockState, SoundType>();
                 var displays = new HashMap<BlockState, Map<Identifier, SoundType>>();
+                var logical = new HashMap<Integer, SoundType>();
                 for (var row : root.getAsJsonObject("states").entrySet()) {
                     states.put(state(row.getKey()), profile(row.getValue().getAsJsonObject()));
                 }
@@ -45,7 +47,14 @@ record BlockSoundProfiles(Map<BlockState, SoundType> states,
                     }
                     displays.put(state(row.getKey()), Map.copyOf(models));
                 }
-                return new BlockSoundProfiles(Map.copyOf(states), Map.copyOf(displays));
+                if (root.has("logical")) {
+                    for (var row : root.getAsJsonObject("logical").entrySet()) {
+                        int id = Integer.parseInt(row.getKey());
+                        if (id <= 0) throw new IOException("Invalid logical sound state " + id);
+                        logical.put(id, profile(row.getValue().getAsJsonObject()));
+                    }
+                }
+                return new BlockSoundProfiles(Map.copyOf(states), Map.copyOf(displays), Map.copyOf(logical));
             }
         } catch (IOException | RuntimeException error) {
             LoggerFactory.getLogger("moddedmc-companion").warn("Could not read block sound profiles", error);
@@ -76,9 +85,17 @@ record BlockSoundProfiles(Map<BlockState, SoundType> states,
     SoundType at(BlockState state, BlockPos pos) {
         var direct = states.get(state);
         if (direct != null) return direct;
-        var candidates = displays.get(state);
         var level = Minecraft.getInstance().level;
-        if (candidates == null || level == null) return null;
+        if (level == null) return null;
+        if (!logical.isEmpty()) {
+            var logicalId = LogicalBlockShapes.stateId(level, pos);
+            if (logicalId != null) {
+                var byLogical = logical.get(logicalId);
+                if (byLogical != null) return byLogical;
+            }
+        }
+        var candidates = displays.get(state);
+        if (candidates == null) return null;
         for (var entity : level.entitiesForRendering()) {
             if (!(entity instanceof ItemDisplay display) || display.isRemoved()
                     || !display.blockPosition().equals(pos)) continue;
