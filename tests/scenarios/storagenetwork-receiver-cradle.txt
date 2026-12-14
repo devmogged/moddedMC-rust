@@ -1,0 +1,45 @@
+# Cable automation uses a removable box in a different dimension. Native
+# transfers hit the box directly. Processing has to update two content cells.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1026 150 1027 run time query gametime
+cmd execute in minecraft:the_nether run fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 1026 150 1027 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027}}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:cradle
+cmd execute in minecraft:the_nether run data merge block 1027 150 1027 {holder:[{slot:8,item:{id:"minecraft:red_shulker_box",count:1,components:{}}}]}
+await-cmd 8 following block data: "minecraft:red_shulker_box"$ && execute in minecraft:the_nether run data get block 1027 150 1027 holder[0].item.id
+cmd item replace block 1028 150 1027 container.0 with minecraft:iron_ore 7
+cmd setblock 1027 150 1027 storagenetwork:import_kabel[east=inventory]
+await-cmd 16 following block data: 7$ && execute in minecraft:the_nether run data get block 1027 150 1027 holder[0].item.components."minecraft:container"[0].item.count
+await-cmd 8 following block data: \[\]$ && data get block 1028 150 1027 Items
+cmd setblock 1027 150 1027 minecraft:air
+cmd setblock 1028 150 1027 minecraft:furnace
+cmd item replace block 1028 150 1027 container.1 with minecraft:coal 1
+cmd setblock 1027 150 1027 storagenetwork:process_kabel[east=inventory]
+cmd save-all flush
+await 30 Saved the game
+cmd data merge block 1027 150 1027 {storagenetwork_filter:{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:iron_ore",count:1}],process:{outputs:[{id:"minecraft:iron_ingot",count:1}],phase:"exporting",index:0,pending:1,always:0b,inputFace:1b,outputFace:0b}}}
+await-cmd 22 following block data: 1$ && execute in minecraft:the_nether run data get block 1027 150 1027 holder[0].item.components."minecraft:container"[1].item.count
+await-cmd 8 following block data: 6$ && execute in minecraft:the_nether run data get block 1027 150 1027 holder[0].item.components."minecraft:container"[0].item.count
+await-cmd 8 following block data: 0$ && data get block 1027 150 1027 storagenetwork_filter.process.pending
+cmd setblock 1027 150 1027 minecraft:air
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd setblock 1027 150 1027 storagenetwork:export_kabel[east=inventory]
+cmd data merge block 1027 150 1027 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+await-cmd 12 following block data: 1$ && data get block 1028 150 1027 Items[{id:"minecraft:iron_ingot"}].count
+stop
+start
+await-cmd 25 following block data: 6$ && execute in minecraft:the_nether run data get block 1027 150 1027 holder[0].item.components."minecraft:container"[0].item.count
+await-cmd 8 Found no elements matching holder && execute in minecraft:the_nether run data get block 1027 150 1027 holder[0].item.components."minecraft:container"[1]
+await-cmd 8 following block data: 1$ && data get block 1028 150 1027 Items[{id:"minecraft:iron_ingot"}].count
+reject (?i)panicked|failed.*recovery|could not be restored|invalid host transfer count
+stop

@@ -1,0 +1,48 @@
+# The source barrel and the furnace have the same coordinates. Crash after
+# each of the four decisions in one processing job, including both remote moves.
+mods target/mods/storagenetwork.mmc
+start-crash host_after_transfer_commit
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 minecraft:furnace
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1026 150 1027 run time query gametime
+cmd execute in minecraft:the_nether run fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 1026 150 1027 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027}}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 1028 150 1027 container.0 with minecraft:iron_ore 3
+cmd item replace block 1028 150 1027 container.1 with minecraft:coal 1
+cmd setblock 1027 150 1027 storagenetwork:process_kabel[east=inventory]
+cmd save-all flush
+await 30 Saved the game
+cmd data merge block 1027 150 1027 {storagenetwork_filter:{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:iron_ore",count:1}],process:{outputs:[{id:"minecraft:iron_ingot",count:1}],phase:"exporting",index:0,pending:1,always:0b,inputFace:1b,outputFace:0b}}}
+# Nether barrel to cable.
+await-crash 20
+expect injected process termination at host_after_transfer_commit
+# Cable to Overworld furnace, possibly on the first loaded tick.
+recover-crash host_after_transfer_commit
+await-crash 25
+expect injected process termination at host_after_transfer_commit
+# Furnace back to cable after smelting.
+recover-crash host_after_transfer_commit
+await-crash 45
+expect injected process termination at host_after_transfer_commit
+# Cable to Nether barrel.
+recover-crash host_after_transfer_commit
+await-crash 25
+expect injected process termination at host_after_transfer_commit
+start
+await-cmd 30 following block data: 0$ && data get block 1027 150 1027 storagenetwork_filter.process.pending
+await-cmd 10 Found no elements matching storagenetwork_filter.process.escrow && data get block 1027 150 1027 storagenetwork_filter.process.escrow
+await-cmd 10 following block data: \[\]$ && data get block 1028 150 1027 Items
+await-cmd 30 following block data: 2$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[{id:"minecraft:iron_ore"}].count
+await-cmd 10 following block data: 1$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[{id:"minecraft:iron_ingot"}].count
+await-cmd 10 Found no elements matching Items\[2\] && execute in minecraft:the_nether run data get block 1028 150 1027 Items[2]
+reject (?i)panicked|failed.*recovery|could not be restored
+stop

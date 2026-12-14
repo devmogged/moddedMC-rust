@@ -14,24 +14,22 @@ cmd setblock 1025 100 1025 storagenetwork:request
 cmd setblock 1026 100 1025 storagenetwork:master
 cmd setblock 1027 100 1025 storagenetwork:storage_kabel[east=inventory]
 cmd setblock 1028 100 1025 minecraft:barrel
-cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 16
 cmd setblock 1026 100 1026 storagenetwork:export_kabel[south=inventory]
 cmd setblock 1026 100 1027 minecraft:barrel
 cmd item replace block 1026 100 1027 container.0 with minecraft:diamond 12
 # The ghost stack's count is the desired full destination stock, not 1.
 cmd item replace entity tester hotbar.0 with minecraft:diamond 16
+await-cmd 10 Found 16 matching item && clear tester minecraft:diamond 0
 bot hotbar 0
 bot use 1026 100 1026
-wait 1
+await 6 Storage filter item added
 cmd item replace entity tester hotbar.0 with storagenetwork:stock_upgrade 1
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:stock_upgrade 0
 bot use 1026 100 1026
-wait 4
-cmd data get block 1026 100 1027 Items[0].count
-wait 0.5
-expect 16
-cmd data get block 1028 100 1025 Items[0].count
-wait 0.5
-expect 12
+await 8 Storage cable upgrade installed
+cmd item replace block 1028 100 1025 container.0 with minecraft:diamond 16
+await-cmd 12 following block data: 16$ && data get block 1026 100 1027 Items[0].count
+await-cmd 10 following block data: 12$ && data get block 1028 100 1025 Items[0].count
 bot quit
 stop
 start
@@ -39,12 +37,8 @@ botstart tester
 wait 3
 cmd tp tester 1025.5 101 1023.5
 wait 3
-cmd data get block 1026 100 1027 Items[0].count
-wait 0.5
-expect 16
-cmd data get block 1028 100 1025 Items[0].count
-wait 0.5
-expect 12
+await-cmd 12 following block data: 16$ && data get block 1026 100 1027 Items[0].count
+await-cmd 10 following block data: 12$ && data get block 1028 100 1025 Items[0].count
 reject (?i)panicked|could not restore|\[bot\] error:
 bot quit
 stop

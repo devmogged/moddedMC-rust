@@ -49,9 +49,9 @@ expect injected process termination at host_after_transfer_commit
 
 # Recovery publishes the exact escrowed ore into the furnace and checkpoints
 # stage progress in the same second mixed transaction. Crash that decision too.
-start-crash host_after_transfer_commit
-cmd forceload add 1024 1024
-await-crash
+# Restored force-load tickets can trigger the delivery on the first tick.
+recover-crash host_after_transfer_commit
+await-crash 30
 expect injected process termination at host_after_transfer_commit
 
 # A cold start must see the source debit, furnace insertion and process cursor

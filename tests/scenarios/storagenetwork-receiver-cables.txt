@@ -1,0 +1,33 @@
+# Two barrels at matching coordinates. Only the Nether one is network storage.
+# Fit two matching items in the first slot and carry the rest to the next slot.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1026 150 1027 run time query gametime
+cmd execute in minecraft:the_nether run fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 1026 150 1027 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027}}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 minecraft:barrel
+cmd item replace block 1028 150 1027 container.0 with minecraft:gold_ingot[minecraft:custom_data={Marker:47}] 13
+cmd setblock 1027 150 1027 storagenetwork:import_kabel[east=inventory]
+await-cmd 18 following block data: 47$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[{id:"minecraft:gold_ingot",count:13}].components."minecraft:custom_data".Marker
+await-cmd 8 following block data: \[\]$ && data get block 1028 150 1027 Items
+cmd setblock 1027 150 1027 minecraft:air
+cmd item replace block 1028 150 1027 container.0 with minecraft:gold_ingot[minecraft:custom_data={Marker:47}] 62
+cmd item replace block 1028 150 1027 container.1 with minecraft:gold_ingot[minecraft:custom_data={Marker:48}] 1
+cmd setblock 1027 150 1027 storagenetwork:export_kabel[east=inventory]
+cmd data merge block 1027 150 1027 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:gold_ingot",count:1}],upgrades:["storagenetwork:stack_upgrade"]}}
+await-cmd 15 following block data: 64$ && data get block 1028 150 1027 Items[{Slot:0b}].count
+await-cmd 12 following block data: 47$ && data get block 1028 150 1027 Items[{Slot:2b,count:11}].components."minecraft:custom_data".Marker
+await-cmd 8 following block data: 48$ && data get block 1028 150 1027 Items[{Slot:1b,count:1}].components."minecraft:custom_data".Marker
+await-cmd 8 following block data: \[\]$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items
+reject (?i)panicked|failed.*recovery|could not be restored|invalid host transfer count
+stop
