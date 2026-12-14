@@ -1,0 +1,73 @@
+# A remote over an Overworld network must drop the matrix at its Nether user.
+# Leave inventory space free, then cut power between entity save and acknowledgement.
+mods target/mods/storagenetwork.mmc
+start-crash host_after_drop_entity_persist
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1039 154 1039 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd item replace block 1028 150 1027 container.0 with minecraft:oak_log 8
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1026 150 1027 run time query gametime
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1039 149 1039 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1024 150 1024 1039 154 1039 minecraft:air
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1025.5
+await 10 \[bot\] teleported to .*1026\.5.*1025\.5
+cmd clear tester
+cmd item replace entity tester hotbar.0 with storagenetwork:crafting_remote
+await-cmd 8 following entity data: "storagenetwork:crafting_remote"$ && data get entity tester Inventory[{Slot:0b}].id
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Storage remote bound to network root
+cmd execute in minecraft:the_nether run tp tester 1030.5 150 1030.5
+await 15 \[bot\] teleported to .*1030\.5.*1030\.5
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={ssn_drop:"remote"}] 3
+await-cmd 8 Found 3 matching item && clear tester minecraft:diamond 0
+cmd save-all flush
+await 30 Saved the game
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:oak_log 8
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:diamond 3
+bot inventory-click 28 left
+bot expect inventory-within 8 slot 28 minecraft:diamond 3
+bot expect cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot inventory-close
+await-crash
+expect injected process termination at host_after_drop_entity_persist
+
+start
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 following block data: 8$ && data get block 1028 150 1027 Items[0].count
+botstart witness
+await 15 \[bot\] joined as witness
+cmd gamemode spectator witness
+cmd execute in minecraft:the_nether run tp witness 1035.5 151 1035.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute in minecraft:the_nether if entity @e[type=minecraft:item,x=1030,y=150,z=1030,distance=..5,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{ssn_drop:"remote"}}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=1026,y=150,z=1027,distance=..10]
+cmd gamemode survival witness
+cmd execute in minecraft:the_nether as @e[type=minecraft:item,x=1030,y=150,z=1030,distance=..5] at @s run tp witness ~ ~ ~
+await-cmd 10 Found 3 matching item && clear witness minecraft:diamond 0
+bot quit
+botstart tester
+await 15 \[bot\] joined as tester
+await-cmd 8 No items were found && clear tester minecraft:diamond 0
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:oak_log 8
+bot expect slot 28 minecraft:air 0
+await 8 expect inventory ok slot 28 air 0
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether unless entity @e[type=minecraft:item,x=1030,y=150,z=1030,distance=..8]
+reject (?i)panicked|failed.*recovery|trapped|\[bot\] error:
+bot quit
+stop

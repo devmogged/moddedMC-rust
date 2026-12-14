@@ -13,8 +13,9 @@ use moddedmc_api::{
     content::World,
     entities::{self, Entities, EntitiesExtension},
     inventory_menu::{
-        self, Access, Action, Control, GhostClick, GhostClickKind, Managed, ManagedCatalogue,
-        ManagedChange, ManagedSlots, MenuKind, ResultActions, ReturnSlot, Validity,
+        self, Access, Action, CloseInputs, Control, GhostClick, GhostClickKind, Managed,
+        ManagedCatalogue, ManagedChange, ManagedSlots, MenuKind, ResultActions, ReturnSlot,
+        Validity,
     },
     managed_recipe_transfer,
     mobs::{self, Mobs},
@@ -103,6 +104,7 @@ static HAS_REFRESH: AtomicBool = AtomicBool::new(false);
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let managed = inventory_menu::require_managed()?;
     managed.require_return()?;
+    managed.require_ground_returns()?;
     managed.require_open_view()?;
     entities::require()?.require_extension(EntitiesExtension::GlobalLookup)?;
     inventory_menu::require_return_slot()?;
@@ -549,7 +551,7 @@ pub fn open(
         grids.retain(|_, other| now.saturating_sub(other.created) < SESSION_TTL);
         grids.insert(id, grid);
     }
-    let opened = grid_api.managed.open_returning(
+    let opened = grid_api.managed.open_with_close(
         player,
         grid_api.kind,
         id,
@@ -566,7 +568,11 @@ pub fn open(
             context: &id.to_le_bytes(),
         },
         &[0; SLOTS],
-        return_mask(),
+        if from_remote {
+            CloseInputs::Ground(return_mask())
+        } else {
+            CloseInputs::Inventory(return_mask())
+        },
         || Some(image),
     );
     if opened {
