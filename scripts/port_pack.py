@@ -189,7 +189,7 @@ def combine(directory, dependencies, reports, selected):
     return shared, trial
 
 
-def generate(root, releases, paths, excluded, *, all_stations=False):
+def generate(root, releases, paths, excluded, *, all_stations=False, creative=False):
     """Resolve presence again if a release has no usable native output in this set."""
     active = frozenset(releases)
     seen, conflicts = set(), {}
@@ -205,7 +205,7 @@ def generate(root, releases, paths, excluded, *, all_stations=False):
         for package, (source, pair) in releases.items():
             report, selection = port_project.prepare(directory, pair, source, package, dependencies,
                                                      blocked | excluded.get(package, {}), siblings=group,
-                                                     all_stations=all_stations)
+                                                     all_stations=all_stations, catalog=creative)
             reports[package] = report
             if selection:
                 selected[package] = selection
@@ -264,14 +264,16 @@ def exclude_failed(directory, members, shared, issues, excluded):
 def assemble(root, releases, args):
     excluded = {}
     for _ in range(3):
-        case = generate(root, releases, args.dependency, excluded, all_stations=args.all_stations)
+        case = generate(root, releases, args.dependency, excluded, all_stations=args.all_stations,
+                        creative=args.catalog)
         directory, reports, members, shared, trial = case
         save_attempt(directory, reports, shared)
         if not trial or not args.verify:
             return case
         print(f"Verifying {len(members)} packages together in {directory.name}", flush=True)
+        port_suite.select_assets(args, shared, trial, members)
         if args.local_server:
-            shared["runtime"] = port_server.pin(args, members)
+            shared["runtime"] = port_server.pin(args, members, shared)
         issues = port_suite.checked_issues(directory, shared, trial, args, members=members)
         shared["discrepancies"] = issues
         save_attempt(directory, reports, shared)
@@ -352,18 +354,21 @@ def main(argv=None):
     parser.add_argument("sources", nargs="+", type=Path, help="JAR, ZIP, directory or batch manifest")
     parser.add_argument("--verify", action="store_true", help="build and test on a fresh native server")
     parser.add_argument("--all-stations", action="store_true", help="exercise every supported workstation recipe")
+    parser.add_argument("--catalog", action="store_true", help="list generated items in the companion Server Mods tab")
     parser.add_argument("--local-server", action="store_true",
                         help="also stage the tested binaries, mods and local asset archives for private use")
     parser.add_argument("--projects", type=Path, help="compare generated sources and the joint scenario")
     parser.add_argument("--write", action="store_true", help="sync generated sources after the joint trial passes")
     parser.add_argument("--dependency", type=Path, action="append", default=[], help="trusted native .mmc")
-    parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of a dependency")
+    port_suite.asset_options(parser)
     parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000))
     parser.add_argument("--bin-dir", type=Path)
     parser.add_argument("--port-number", type=int, default=25565)
     args = parser.parse_args(argv)
     if args.write and not args.projects:
         parser.error("--write requires --projects")
+    if args.asset_library and not (args.catalog and args.verify):
+        parser.error("--asset-library requires --catalog and --verify")
     if (args.projects or args.asset_jar or args.bin_dir or args.local_server) and not args.verify:
         parser.error("--projects, --asset-jar, --bin-dir and --local-server require --verify")
     try:

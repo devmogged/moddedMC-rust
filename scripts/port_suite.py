@@ -14,7 +14,9 @@ import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_art
 import port_batch
+import port_catalog
 import port_creatures
 import port_filter_probe
 import port_jar
@@ -189,9 +191,28 @@ def discrepancies(report, checks, log):
     return issues
 
 
+def asset_options(parser):
+    parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of a dependency")
+    parser.add_argument("--asset-library", type=Path, action="append", default=[],
+                        help="search a local directory or release manifest for referenced textures and models")
+
+
+def select_assets(args, report, trial, members):
+    if not trial.catalog:
+        return
+    sources = [member["jar"] for member, _ in members.values()] + args.asset_jar
+    library = [entry["jar"] for entry in inputs(args.asset_library)] if args.asset_library else []
+    selected = port_art.resolve(report, sources, args.dependency, library)
+    if selected:
+        report["asset_dependencies"] = [str(p) for p in selected]
+        for path in selected:
+            print(f"Using referenced assets from {path.name}", flush=True)
+
+
 def verify(directory, report, trial, args, project=None, *, members=None):
     if members is None:
         members = {report["package"]: (report, trial.resources)}
+        select_assets(args, report, trial, members)
     stage = directory
     builds = trial.packages[1:] if "installed" in report else trial.packages
     manifests = {}
@@ -207,10 +228,18 @@ def verify(directory, report, trial, args, project=None, *, members=None):
 
     def check(path):
         if path.stem in members:
-            expected = members[path.stem][1]
+            member, expected = members[path.stem]
             if project:
                 expected = {p: port_sync.read(project / "resources/data" / p) for p in expected}
             port_recipes.compare_package(path, expected, allow_extra=bool(project))
+            with zipfile.ZipFile(path) as archive:
+                counts = Counter(archive.namelist())
+                for name, digest in member["generated"].items():
+                    if not name.startswith("resources/assets/"):
+                        continue
+                    asset = name.removeprefix("resources/")
+                    if counts[asset] != 1 or hashlib.sha256(archive.read(asset)).hexdigest() != digest:
+                        raise ValueError(f"{path}: packaged asset differs for {asset}")
 
     assets = []
     for member, _ in members.values():
@@ -219,8 +248,15 @@ def verify(directory, report, trial, args, project=None, *, members=None):
                 raise ValueError("release changed between generation and verification")
         assets.append(member["jar"])
     assets.extend(args.asset_jar)
+    assets.extend(report.get("asset_dependencies", ()))
+
+    def inspect_pack(run):
+        port_catalog.capture(run, stage, trial.catalog, report)
+
+    capture = inspect_pack if trial.catalog else None
     scenario = directory / ("checks.txt" if trial.checks else "gameplay.txt")
-    port_trial.build_and_run(stage, builds, scenario, args, assets, report["dependencies"], check, manifests=manifests)
+    port_trial.build_and_run(stage, builds, scenario, args, assets, report["dependencies"], check, manifests=manifests,
+                             capture=None if trial.checks else capture)
     log = (stage / "scenario.log").read_text(encoding="utf-8", errors="replace")
     issues = discrepancies(report, trial.checks, log)
     if trial.checks and not issues:
@@ -230,7 +266,7 @@ def verify(directory, report, trial, args, project=None, *, members=None):
         mods.mkdir(parents=True)
         for name in [*report["dependencies"], *members]:
             shutil.copyfile(stage / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
-        port_trial.build_and_run(play, [], directory / "gameplay.txt", args, assets)
+        port_trial.build_and_run(play, [], directory / "gameplay.txt", args, assets, capture=capture)
     if project and not issues:
         custom = port_jar.safe_path(project / "tests/extension.txt")
         if custom.is_file():
@@ -267,7 +303,8 @@ def attempt(root, row, pair, args):
         row["attempts"].append(directory.name)
         port_trial.workspace(directory)
         report, trial = port_project.generate(directory, pair, args.dependency, excluded,
-                                              installed=args.verify_installed, all_stations=args.all_stations)
+                                              installed=args.verify_installed, all_stations=args.all_stations,
+                                              catalog=args.catalog)
         if "installed" in report:
             row["installed"] = report["installed"]
         save(directory / "evidence.json", report)
@@ -388,6 +425,7 @@ def main(argv=None):
     port_creatures.arguments(parser)
     parser.add_argument("sources", nargs="+", type=Path, help="release JAR, ZIP, flat directory or port_batch manifest")
     parser.add_argument("--all-stations", action="store_true", help="exercise every supported workstation recipe")
+    parser.add_argument("--catalog", action="store_true", help="list generated items in the companion Server Mods tab")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--verify", action="store_true", help="build and run generated checks on a fresh native server")
     mode.add_argument("--verify-installed", type=Path, metavar="MODS",
@@ -399,10 +437,14 @@ def main(argv=None):
     parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000),
                         help="confirmed units per bucket for separate fluid_ingredients in these releases")
     parser.add_argument("--dependency", type=Path, action="append", default=[], help="trusted local native .mmc")
-    parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of dependencies")
+    asset_options(parser)
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
     parser.add_argument("--port-number", type=int, default=25565)
     args = parser.parse_args(argv)
+    if args.catalog and args.verify_installed:
+        parser.error("--catalog generates assets and cannot change installed mods")
+    if args.asset_library and not (args.catalog and args.verify):
+        parser.error("--asset-library requires --catalog and --verify")
     if (args.write or args.trust_projects) and not args.projects:
         parser.error("--write and --trust-projects require --projects")
     if args.projects and not args.verify:

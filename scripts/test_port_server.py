@@ -34,7 +34,7 @@ class ServerTest(unittest.TestCase):
         self.log = self.play / "scenario.log"
         self.log.write_text("".join(f"[mods] SHA256 {port_server.digest(p).upper()} {p.name}\n"
                                     for p in (product, self.dependency)) * 2)
-        self.shared = dict(runtime=port_server.pin(self.args, self.members),
+        self.shared = dict(runtime=port_server.pin(self.args, self.members, {}),
                            dependencies={"dep": port_server.digest(self.dependency)},
                            gameplay_sha256=port_server.digest(scenario))
 
@@ -70,6 +70,20 @@ class ServerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "asset archives"):
             self.stage()
         self.assertFalse((self.root / "server").exists())
+
+    def test_client_fixture_must_match_the_generated_one(self):
+        scenario = self.root / "client-creative.txt"
+        scenario.write_bytes(b"start\nstop\n")
+        self.shared["client"] = {"sha256": port_server.digest(scenario)}
+        root = self.stage()
+        staged = root / scenario.name
+        self.assertEqual(staged.read_bytes(), scenario.read_bytes())
+        staged.write_bytes(b"other")
+        with self.assertRaisesRegex(ValueError, "client scenario changed"):
+            port_server.check(root)
+        staged.unlink()
+        with self.assertRaisesRegex(ValueError, "client scenario changed"):
+            port_server.check(root)
 
     def test_post_restart_package_change_or_probe_blocks_staging(self):
         log = self.log.read_text()

@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import port_batch
+import port_catalog
 import port_crafting
 import port_creatures
 import port_depot
@@ -32,6 +33,7 @@ class Trial:
     packages: list
     resources: dict
     checks: dict
+    catalog: list | None = None
 
 
 @dataclass
@@ -320,7 +322,7 @@ def installed_name(entry):
 
 
 def prepare(directory, pair, source, package, dependencies, excluded, *, native=None, siblings=None,
-            all_stations=False):
+            all_stations=False, catalog=False):
     entry, release, declarations, updates = pair
     port = directory / ("references" if native else "crates") / package
     items, blocks = declarations["items"][0], declarations["blocks"][0]
@@ -398,6 +400,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
                 items, blocks, filters=bool(guarded), entities=bool(report.get("creatures")),
                 eggs=bool(mobs and mobs.rules.get("egg")),
                 goals=mobs.rules["goal"] if mobs else None, sounds=bool(mobs and mobs.sounds))
+        if catalog:
+            files.update(port_catalog.files(port, report))
         files.update({data / p: raw for p, raw in resources.items()})
         report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
                                for p, raw in files.items()}
@@ -413,6 +417,7 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
 
 
 def finish(directory, packages, dependencies, report, selection):
+    creative = port_catalog.entries(selection.files, dependencies)
     probes_to_build, checks = probes(directory, selection.resources, selection.queries, report, dependencies.values())
     steps = list(selection.steps)
     # Saw filters can also select stonecutting recipes from sibling packages.
@@ -426,14 +431,16 @@ def finish(directory, packages, dependencies, report, selection):
     gameplay = directory / "gameplay.txt"
     active = [*dependencies, *packages]
     tests = {gameplay: scenario(active, report["items"], report["blocks"], {}, steps, report.get("creatures"))}
+    if creative:
+        tests[directory / port_catalog.SCENARIO] = port_catalog.scenario(creative)
     if checks:
         tests[directory / "checks.txt"] = scenario([*active, *probes_to_build], {}, {}, checks, [])
     report["gameplay_sha256"] = hashlib.sha256(tests[gameplay]).hexdigest()
     port_jar.write_files(tests)
-    return Trial([*packages, *probes_to_build], selection.resources, checks)
+    return Trial([*packages, *probes_to_build], selection.resources, checks, creative)
 
 
-def generate(directory, pair, dependency_paths, excluded=None, *, installed=None, all_stations=False):
+def generate(directory, pair, dependency_paths, excluded=None, *, installed=None, all_stations=False, catalog=False):
     entry, release, _, _ = pair
     source = identity(entry, release)
     package = installed_name(entry) if installed else package_id(entry, source)
@@ -443,7 +450,7 @@ def generate(directory, pair, dependency_paths, excluded=None, *, installed=None
     dependencies = port_recipes.stage_dependencies(paths, directory, None if installed else package)
     native = dependencies.pop(package) if installed else None
     report, selection = prepare(directory, pair, source, package, dependencies, excluded, native=native,
-                                all_stations=all_stations)
+                                all_stations=all_stations, catalog=catalog)
     if not selection:
         return report, None
     port_jar.write_files(selection.files)
