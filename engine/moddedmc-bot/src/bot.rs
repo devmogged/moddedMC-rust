@@ -51,7 +51,7 @@ pub const PACKET_TIMEOUT: Duration = Duration::from_secs(60);
 const COMPANION_CHANNEL: &str = "moddedmc:negotiate";
 const HASHED_ASSETS: u32 = 1;
 const ZIP_ASSETS: u32 = 8;
-const LOGICAL_BLOCK_MODELS: u32 = 1024;
+const LOGICAL_BLOCK_MODELS: u32 = 0x2000;
 type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
 pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
 
