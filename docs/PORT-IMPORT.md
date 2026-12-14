@@ -64,6 +64,18 @@ Use a trusted local manifest with an explicit `port` for every archive. The dire
 
 The suite stages a copy of the installed package, checks its ID and records its hash. It builds only disposable probes. It checks the package itself contains the expected recipe paths and checks which paths are visible on the running server before replaying the generated player and machine actions. The final gameplay run omits the probes. A discrepancy fails the package without trimming the selection and retrying. Unrecognized declarations, serializers, inactive branches and unsampled choices still need review. A passing subset does not prove parity for the whole mod.
 
+## Import recipe unlocks
+
+```sh
+python scripts/port_unlock_batch.py cache/releases.json --json
+python scripts/port_unlock_batch.py cache/releases.json --write --scenario cache/unlocks.txt
+python scripts/port_unlock_batch.py cache/releases.json --check
+```
+
+Use a manifest of local crates and trusted releases. The planner pairs inventory-triggered advancements with existing, unconditional recipes. It converts legacy item tags and groups checks by example stack. Include a dependency's tags and test package with `--with-package create`. Inspect local edits and skipped cases in the JSON. `--write` only applies supported additions and clean conversions. `--check` detects pending changes and local edits. For upstream updates use `port_jar.py --against` with the specific paths.
+
+Build the changed packages and run the emitted scenario through `scripts/scenario.ps1`. It checks a fresh player starts without the advancements, spawns real item drops and checks completion. The normal suite also runs these pickup checks for selected recipes and checks packaged reward IDs when replaying on installed ports. Each advancement uses one concrete pickup. Other branches and the client's display of the recipe book remain separate checks. The host ignores dynamic advancements in the Minecraft namespace, so overrides there stay in review along with conditional rewards, complex criteria and unverified parent trees.
+
 ## Keep a verified project across releases
 
 ```sh

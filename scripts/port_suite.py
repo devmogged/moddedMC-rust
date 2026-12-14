@@ -89,7 +89,7 @@ def summarize(row, report):
                ingredient_review=len(report.get("ingredient_review", ())),
                identical_in_dependencies=len(report.get("identical_in_dependencies", ())),
                player_recipes=len(report["cases"]) + len(report.get("examples", ())),
-               tag_members=len(report.get("tags", ())),
+               tag_members=len(report.get("tags", ())), unlocks=len(report.get("unlocks", ())),
                java_files=len(report["java"]), other_data=len(report["other_data"]),
                review=len(report["review"]),
                common_gaps=[dict(kind=k, reason=r, count=n) for (k, r), n in reasons.most_common(5)])
@@ -154,6 +154,7 @@ def verify(directory, report, trial, args, project=None):
     port_trial.build_and_run(stage, builds, scenario, args, assets, report["dependencies"], check, manifests=manifests)
     log = (stage / "scenario.log").read_text(encoding="utf-8", errors="replace")
     issues = {p: "missing packaged recipe" for p in report.get("unpackaged", ())}
+    issues.update((p, "missing or changed reward") for p in report.get("reward_errors", ()))
     for kind, groups in trial.checks.items():
         PROBES[kind].apply_results(log, groups)
         for group in groups:
@@ -288,7 +289,7 @@ def run(args):
                 attempt(root, row, pair, args)
             except ERRORS as error:
                 row.update(status="failed", error=str(error)[:1024])
-            fields = ("items", "foods", "blocks", "recipes", "guarded", "inactive", "player_recipes", "tag_members",
+            fields = ("items", "foods", "blocks", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",
                       "java_files", "review")
             detail = row["error"] if "error" in row else " ".join(f"{k}={row[k]}" for k in fields)
             print(f"{row['status']}: {row.get('package', row['jar'])} {detail}", flush=True)
