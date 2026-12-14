@@ -8,6 +8,7 @@ from pathlib import Path
 
 import port_project
 import port_suite
+import port_depot
 
 
 CRAFT = {"type": "minecraft:crafting_shapeless", "ingredients": ["stick", "stick"],
@@ -89,6 +90,77 @@ class SuiteTest(unittest.TestCase):
         self.assertEqual({c["variation"]["choice"] for c in report["recipes"] if c["variation"]},
                          {"minecraft:stick", "minecraft:coal", "minecraft:stone", "minecraft:cobblestone"})
         self.assertIn("custom_rule", report["review"][0]["reason"])
+
+    def test_optional_item_checks_need_independent_live_registration_evidence(self):
+        jar = self.archive("mixed.jar", {
+            "data/demo/recipe/parts.json": dict(CRAFT, ingredients=["#demo:parts"] * 2),
+            "data/demo/tags/item/parts.json": {"values": [
+                "minecraft:stone", {"id": "#demo:extra", "required": False}]},
+            "data/demo/tags/item/extra.json": {"values": [{"id": "other:part", "required": False}]},
+        })
+        report, trial = self.generate(jar)
+        self.assertEqual(len(report["recipes"]), 3)
+        self.assertFalse(report["ingredient_review"])
+        variant = report["recipes"][-1]
+        self.assertEqual(variant["inputs"][:2], ("other:part", "other:part"))
+        self.assertTrue(variant["variation"]["optional"])
+        # The child tag comes first, then the literal and the nested tag.
+        def run(recipe_codes, tags):
+            log = f"  ok: port_recipes 0 {recipe_codes}\n  ok: port_tags 0 {tags}\n"
+            return port_suite.discrepancies(report, trial.checks, log)
+
+        path = "demo/recipe/parts.json"
+        self.assertEqual(run("YYU", "UYR"), {})
+        self.assertEqual(variant["status"], "optional absent")
+        self.assertEqual(run("YYU", "YYY"), {path: "unknown input"})
+        self.assertEqual(run("YYW", "YYY"), {path: "wrong result"})
+        self.assertEqual(run("YYY", "YYY"), {})
+        self.assertIn("demo/tags/item/extra.json", run("YYY", "NYY"))
+        self.assertEqual(run("TYU", "UYR")[path], "unresolved ingredient tag")
+
+    def test_external_groups_use_the_live_tag_and_keep_local_examples(self):
+        jar = self.archive("external.jar", {
+            "data/demo/recipe/parts.json": dict(CRAFT, ingredients=["#demo:parts"]),
+            "data/demo/tags/item/parts.json": {"values": [
+                "minecraft:red_dye", {"id": "#c:dyes/red", "required": False}]},
+        })
+        report, trial = self.generate(jar)
+        self.assertEqual([r["inputs"][0] for r in report["recipes"]],
+                         ["#demo:parts", "#c:dyes/red", "minecraft:red_dye"])
+        absent = "  ok: port_recipes 0 YTY\n  ok: port_tags 0 YU\n"
+        self.assertEqual(port_suite.discrepancies(report, trial.checks, absent), {})
+        present = "  ok: port_recipes 0 YNY\n  ok: port_tags 0 YY\n"
+        self.assertEqual(port_suite.discrepancies(report, trial.checks, present),
+                         {"demo/recipe/parts.json": "no match"})
+
+    def test_no_provider_for_an_entire_ingredient_stays_out_of_the_artifact(self):
+        jar = self.archive("only.jar", {
+            "data/demo/recipe/parts.json": dict(CRAFT, ingredients=["#demo:parts"]),
+            "data/demo/tags/item/parts.json": {"values": [{"id": "other:part", "required": False}]},
+        })
+        report, trial = self.generate(jar)
+        log = "  ok: port_recipes 0 TU\n  ok: port_tags 0 U\n"
+        path = "demo/recipe/parts.json"
+        self.assertEqual(port_suite.discrepancies(report, trial.checks, log), {path: port_suite.NO_OPTIONAL_INPUT})
+        self.assertEqual(report["unavailable"], {path: ["#demo:parts"]})
+        report["unpackaged"] = [path]
+        self.assertEqual(port_suite.discrepancies(report, trial.checks, log), {path: "missing packaged recipe"})
+        report["recipes"][0]["inputs"] = ["#demo:parts,minecraft:stick"]
+        self.assertFalse(port_suite.optional_inputs(report))
+
+    def test_saw_visits_matching_stonecutting_outputs_before_the_create_recipe(self):
+        case = dict(machine="create:cutting", path="demo/recipe/cut.json", input="minecraft:dripstone_block",
+                    output="minecraft:pointed_dripstone", ticks=500, count=2)
+        row = dict(type="minecraft:stonecutting", inputs=[case["input"]], output=case["output"],
+                   path="other/recipe/recover.json", count=3)
+        port_depot.saw_cycles([case], [row, row, dict(row, inputs=["#other:materials"]),
+                                       dict(row, output="minecraft:flint", path="other/recipe/flint.json")])
+        script = "\n".join(port_depot.depot_steps([case]))
+        self.assertEqual(script.count("create:mechanical_saw["), 1)
+        self.assertEqual(script.count('Item:{id:"minecraft:dripstone_block",count:1}'), 2)
+        prior = script.index('Item:{id:"minecraft:pointed_dripstone",count:3}')
+        fresh = script.index("cmd setblock 2 152 4 create:depot", prior)
+        self.assertLess(fresh, script.index('Item:{id:"minecraft:pointed_dripstone",count:2}'))
 
     def test_only_isolated_absent_machine_products_can_be_set_aside(self):
         path = "demo/recipe/crushing.json"

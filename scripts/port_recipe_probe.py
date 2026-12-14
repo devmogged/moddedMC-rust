@@ -71,38 +71,46 @@ def query(path, value):
     return (serializer, key, output, str(count), str(ticks), str(xp), *cells)
 
 
-def ingredient_choices(cells, loader, path, review, *, recolor=None):
-    """Collect the distinct literal alternatives and required loader tag members."""
+def ingredient_choices(cells, loader, path, review, *, recolor=None, live_optional=None):
+    """Collect literal alternatives and tag members for each distinct input."""
     for spec in dict.fromkeys(cells):
         if not spec or ("," not in spec and not spec.startswith("#")):
             continue
         items = set()
+        optional = set() if live_optional is not None else None
         for choice in spec.split(","):
             if not choice.startswith("#"):
                 items.add(choice)
             elif tag_path(choice[1:]) in loader.data:
                 try:
-                    items.update(members(choice[1:], loader, {}, {}))
+                    items.update(members(choice[1:], loader, {}, {}, probe_optional=optional))
                 except ValueError as error:
                     review.append(dict(path=path, ingredient=choice, reason=str(error)[:512]))
             if len(items) > 50_000:
                 raise ValueError("more than 50000 alternatives, narrow the selection")
         if recolor and spec == cells[0]:
             items.discard(recolor)
+        if live_optional is not None:
+            # A literal alternative is still required if a tag also mentions it.
+            live_optional[spec] = optional.difference(spec.split(","))
         yield spec, sorted(items)
 
 
-def witnesses(fields, loader, path, review):
+def witnesses(fields, loader, path, review, *, live_tags=False):
     """Vary one ingredient at a time, including every occurrence of a repeated key."""
     yield fields, None
     if loader is None:
         return
     cells = fields[6:]
     recolor = fields[2] if fields[0] == shapes.RECOLOR else None
-    for spec, choices in ingredient_choices(cells, loader, path, review, recolor=recolor):
+    optional = {} if live_tags else None
+    for spec, choices in ingredient_choices(cells, loader, path, review, recolor=recolor, live_optional=optional):
         for choice in choices:
             inputs = tuple(choice if cell == spec else cell for cell in cells)
-            yield fields[:6] + inputs, dict(ingredient=spec, choice=choice)
+            variation = dict(ingredient=spec, choice=choice)
+            if live_tags and choice in optional[spec]:
+                variation["optional"] = True
+            yield fields[:6] + inputs, variation
 
 
 def prepare(entries, directory, packages, patterns, *, mods=None, loader=None):

@@ -28,8 +28,8 @@ def tag_path(tag):
     return canonical(f"{ns}/tags/item/{key}.json")
 
 
-def members(tag, loader, local, additions, *, original=False, chain=(), seen=None):
-    """Resolve required leaves only, staging missing definitions for this port."""
+def members(tag, loader, local, additions, *, original=False, chain=(), seen=None, probe_optional=None):
+    """Resolve required leaves. Only a live probe can check optional item registrations."""
     if tag in chain or len(chain) >= 32:
         raise ValueError(f"recursive or deep item tag {tag}")
     if seen is None:
@@ -54,14 +54,19 @@ def members(tag, loader, local, additions, *, original=False, chain=(), seen=Non
     leaves, children = set(), set()
     for entry in value["values"]:
         name, required = tag_member(entry)
-        if not required:
+        if not required and probe_optional is None:
             raise ValueError(f"optional member in #{tag}")
-        if name.startswith("#"):
+        if name.startswith("#") and (probe_optional is None or tag_path(name[1:]) in loader.data):
             children.add(name[1:])
-        else:
-            leaves.add(name)
+            continue
+        # For a group supplied by the engine or a dependency the live probe
+        # selects a registered example. Local groups expand recursively.
+        leaves.add(name)
+        if not required:
+            probe_optional.add(name)
     for child in sorted(children):
-        leaves.update(members(child, loader, local, additions, original=original, chain=(*chain, tag), seen=seen))
+        leaves.update(members(child, loader, local, additions, original=original, chain=(*chain, tag),
+                              seen=seen, probe_optional=probe_optional))
         if len(leaves) > 100_000:
             raise ValueError(f"too many members in #{tag}")
     if not leaves:

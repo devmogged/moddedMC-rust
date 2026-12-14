@@ -143,7 +143,7 @@ def machines(cases):
         groups[family].append(case)
     for family, steps in (("cook", port_cooking.cooking_steps), ("basin", port_basin.basin_steps),
                           ("grind", port_grinding.grinding_steps), ("fan", port_fan.fan_steps),
-                          ("depot", port_depot.depot_steps), ("mechanical", port_mechanical.mechanical_steps)):
+                          ("mechanical", port_mechanical.mechanical_steps)):
         if groups[family]:
             yield "\n".join(steps(groups[family])) + "\n"
 
@@ -273,6 +273,8 @@ def run(args):
         port_suite.summarize(row, report)
         if name in members:
             owned = members[name][1]
+            row["optional_variants_absent"] = sum(r["path"] in owned and r.get("status") == "optional absent"
+                                                  for r in shared.get("recipes", []))
             for field, key in (("matcher_checks", "recipes"), ("tag_members", "tags"),
                                ("ingredient_review", "ingredient_review"), ("active_path_checks", "filters")):
                 row[field] = sum(r["path"] in owned for r in shared.get(key, []))
