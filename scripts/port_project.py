@@ -174,13 +174,14 @@ def select(release, registered, dependencies, resources, review, excluded):
     return groups, queries
 
 
-def runtime_checks(port, dependencies, release, resources, groups, review):
+def runtime_checks(port, dependencies, release, resources, groups, review, check_item=None):
     """Generate real machine and campfire interactions where a read-only query can't verify behavior."""
     steps, cases = [], []
     for family in port_recipes.FAMILIES:
         if family not in groups:
             continue
-        body, checked, omitted, _ = port_recipes.family_cases(port, dependencies, release, family, groups[family])
+        body, checked, omitted, _ = port_recipes.family_cases(port, dependencies, release, family, groups[family],
+                                                              check_item=check_item)
         review.extend(dict(row, kind=family) for row in omitted)
         if checked:
             steps.append(body)
@@ -322,9 +323,12 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     groups, queries = select(release, registered, providers, resources, review, excluded or {})
     # Resolve examples from the actual selected tag files, never from an unrelated port.
     port_jar.write_files({data / p: raw for p, raw in resources.items() if p.split("/")[1] == "tags"})
-    steps, cases = runtime_checks(port, dependencies, release, resources, groups, review)
-    unlocks = port_unlocks.collect(port, release, dependencies, resources, review,
-                                   lambda key: require_item(key, registered, providers), decisions)
+
+    def check_item(key):
+        require_item(key, registered, providers)
+
+    steps, cases = runtime_checks(port, dependencies, release, resources, groups, review, check_item)
+    unlocks = port_unlocks.collect(port, release, dependencies, resources, review, check_item, decisions)
     java = [p for kind, p in release.hashes if kind in {"class", "mixin", "nested"} or p.endswith(".java")]
     other_data = [p for kind, p in release.hashes if kind == "other" and p.startswith("data/")]
     report = dict(entry, package=package, source=source, sha256=release.sha256, changes=updates,

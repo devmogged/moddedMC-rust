@@ -1,0 +1,56 @@
+"""Exercise release conversion, case selection and shared machine checks."""
+
+import unittest
+
+import port_depot
+import port_jar
+import port_pack
+
+
+TOOL = dict(type="create:deploying", ingredients=[{"item": "minecraft:copper_block"}, {"tag": "demo:tools"}],
+            keepHeldItem=True, results=[{"item": "minecraft:waxed_copper_block"}])
+SAW = dict(type="create:cutting", ingredients=["minecraft:oak_log"], processingTime=80,
+           results=[{"item": {"id": "minecraft:oak_planks", "count": 6}}])
+
+
+class DepotTest(unittest.TestCase):
+    def test_wrapped_saw_stack_and_filter(self):
+        value = port_jar.target_recipe(SAW)
+        self.assertEqual(value["processing_time"], 80)
+        self.assertNotIn("processingTime", value)
+        self.assertEqual(value["results"], [{"id": "minecraft:oak_planks", "count": 6}])
+        case = port_depot.case_for(value, {})
+        lines = list(port_depot.depot_steps([dict(path="demo/recipe/saw.json", **case)]))
+        self.assertLess(lines.index("bot use 2 152 5 up main 0.6875 0.75 0.5"),
+                        next(i for i, s in enumerate(lines) if "summon minecraft:item" in s))
+        self.assertIn('id:"minecraft:oak_planks",count:6', "\n".join(lines))
+
+    def test_retained_and_consumed_tools(self):
+        value = port_jar.target_recipe(TOOL)
+        self.assertTrue(value["keep_held_item"])
+        self.assertNotIn("keepHeldItem", value)
+        with self.assertRaisesRegex(ValueError, "supply --ingredient"):
+            port_depot.case_for(value, {})
+        keep = port_depot.case_for(value, {"demo:tools": "minecraft:wooden_axe"})
+        consume = port_depot.case_for(dict(value, keep_held_item=False), {"demo:tools": "minecraft:honeycomb"})
+        lines = "\n".join(port_depot.depot_steps([dict(path="one", **keep), dict(path="two", **consume)]))
+        self.assertIn('if data block 2 154 5 {Deployer:{HeldItem:{id:"minecraft:wooden_axe",count:1}}}', lines)
+        self.assertIn("unless data block 5 154 5 Deployer.HeldItem unless data block 5 156 5 Items[0]", lines)
+
+    def test_conflicts_follow_the_machine_selector(self):
+        one = dict(path="one", **port_depot.case_for(TOOL, {"demo:tools": "minecraft:honeycomb"}))
+        two = dict(one, machine="create:item_application", path="two")
+        saw = dict(path="saw", **port_depot.case_for(SAW, {}))
+        reports = {"alpha": {"cases": [one, saw]}, "beta": {"cases": [
+            two, dict(two, path="different", tool="minecraft:iron_axe"),
+            dict(saw, path="alternate", output="minecraft:stripped_oak_log")]}}
+        self.assertEqual(set(port_pack.machine_conflicts(reports)), {"one", "two"})
+
+    def test_uncertain_or_ambiguous_recipes_are_not_simplified(self):
+        for recipe in (dict(TOOL, keep_held_item=False), dict(TOOL, keepHeldItem=1), dict(TOOL, wear_held_item=True),
+                       dict(SAW, processing_time=30), dict(SAW, processingTime=-1), dict(SAW, ingredients=[]),
+                       dict(SAW, results=[{"item": "minecraft:stick", "chance": 0.8}]),
+                       dict(SAW, results=SAW["results"] * 2), dict(SAW, results=[{"id": "minecraft:oak_log"}]),
+                       dict(SAW, results=[{"item": "minecraft:apple", "components": {}}])):
+            with self.subTest(recipe=recipe), self.assertRaises(ValueError):
+                port_depot.case_for(recipe, {"demo:tools": "minecraft:honeycomb"})
