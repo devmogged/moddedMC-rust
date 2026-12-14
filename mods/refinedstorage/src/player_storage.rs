@@ -1,8 +1,16 @@
-//! Live, exact-preimage transfers between digital storage and a player.
-use crate::{Runtime, stack::Stack};
+//! Exact transfers between network storage and a player.
+use crate::{
+    Runtime,
+    network::Network,
+    stack::Stack,
+    storage_policy,
+    transfer::{self, Endpoint, Provider},
+    wireless_energy::Charge,
+};
 use moddedmc_api::{
     Player, Pos,
-    content::{EntitySnapshot, World},
+    containers::{NativeSlotCredit, NativeSlotDebit},
+    content::{EntitySnapshot, UNLOADED_STATE, World},
     entities::Entity,
     interaction::UseBlock,
     player_transactions::{BlockEntityEdit, SlotEdit},
@@ -42,7 +50,7 @@ pub(crate) struct HeldDebit<'a> {
     remaining: u32,
     creative: bool,
     require_selected: bool,
-    charge: Option<crate::wireless_energy::Charge>,
+    charge: Option<Charge>,
 }
 
 impl<'a> HeldDebit<'a> {
@@ -178,13 +186,237 @@ impl<'a> HeldDebit<'a> {
         }
         self.before = after;
         self.remaining = left;
-        // The operation pays once, even when it crosses several storage targets.
-        // Subsequent commits still guard the original remote's new preimage.
-        if let Some(charge) = &mut self.charge {
-            charge.before.clone_from(&charge.after);
+        paid(&mut self.charge);
+        true
+    }
+
+    /// Fill matching stacks first. Simulations are advisory, and every
+    /// accepted part is checked against both complete slot images at commit.
+    pub(crate) fn deposit_native(&mut self, api: Runtime, endpoint: Endpoint) -> bool {
+        if self.creative || self.slot >= 36 {
+            return true;
+        }
+        let Some(player) = self.player.as_player() else {
+            return false;
+        };
+        let Some(container) = api.containers.at(self.world, endpoint.pos, endpoint.face) else {
+            return true;
+        };
+        let Some(size) = container.slots().filter(|size| *size <= 256) else {
+            return true;
+        };
+        let mut state = [UNLOADED_STATE];
+        if !self.world.read(&[endpoint.pos], &mut state) || state[0] == UNLOADED_STATE {
+            return true;
+        }
+        for empty in [false, true] {
+            for slot in 0..size {
+                if self.remaining == 0 {
+                    return true;
+                }
+                let existing = container.stack(slot);
+                if existing.is_none() != empty
+                    || existing.as_deref().is_some_and(|raw| {
+                        Stack::parse(raw).is_none_or(|item| !item.same_item(&self.item))
+                    })
+                {
+                    continue;
+                }
+                let Some(offered) = crate::mixed_export::native_stack(&self.item, self.remaining)
+                else {
+                    return false;
+                };
+                let Some(rest) = container.insert(slot, &offered, true) else {
+                    continue;
+                };
+                let left = if rest.is_empty() {
+                    0
+                } else {
+                    let Some(rest) = Stack::parse(&rest)
+                        .filter(|r| r.same_item(&self.item) && r.count < self.remaining)
+                    else {
+                        continue;
+                    };
+                    rest.count
+                };
+                let Ok(count) = u8::try_from(self.remaining - left) else {
+                    return false;
+                };
+                if (self.require_selected && self.player.player_selected_slot() != Some(self.slot))
+                    || !api.native_inventory.deposit(
+                        self.world,
+                        &player,
+                        NativeSlotCredit {
+                            position: endpoint.pos,
+                            state: state[0],
+                            slot,
+                            face: endpoint.face,
+                            count,
+                            expected: existing.as_deref().unwrap_or_default(),
+                        },
+                        (self.slot, &offered),
+                        self.charge.as_ref().map(device),
+                    )
+                {
+                    return false;
+                }
+                self.before = rest;
+                self.remaining = left;
+                paid(&mut self.charge);
+            }
         }
         true
     }
+}
+
+fn device(charge: &Charge) -> SlotEdit<'_> {
+    SlotEdit {
+        slot: charge.slot,
+        expected: &charge.before,
+        replacement: &charge.after,
+    }
+}
+
+// Only the first successful transfer pays. Further parts still check the same remote.
+fn paid(charge: &mut Option<Charge>) {
+    if let Some(charge) = charge {
+        charge.before.clone_from(&charge.after);
+    }
+}
+
+pub(crate) enum Delivery {
+    Grid(Option<Charge>),
+    Monitor,
+}
+
+/// A stack may span slots, barrels and disks. Never retry an already delivered
+/// part, including when a later preimage or capacity check fails.
+pub(crate) fn withdraw(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    player: &Player<'_>,
+    item: &Stack,
+    wanted: u32,
+    mut delivery: Delivery,
+) -> Option<u32> {
+    let digital = storage_policy::targets(api, world, net, false)?;
+    let external = transfer::external_connections(world, net);
+    let mut left = wanted;
+    for provider in transfer::providers(&external, &digital, false) {
+        if left == 0 {
+            break;
+        }
+        match provider {
+            Provider::Physical(endpoint, policy) => {
+                if !policy.can_extract || !policy.allows(item) {
+                    continue;
+                }
+                let Some(container) = api.containers.at(world, endpoint.pos, endpoint.face) else {
+                    continue;
+                };
+                let Some(size) = container.slots().filter(|size| *size <= 256) else {
+                    continue;
+                };
+                let mut state = [UNLOADED_STATE];
+                if !world.read(&[endpoint.pos], &mut state) || state[0] == UNLOADED_STATE {
+                    continue;
+                }
+                for slot in 0..size {
+                    if left == 0 {
+                        break;
+                    }
+                    let Some(source) = container
+                        .stack(slot)
+                        .as_deref()
+                        .and_then(Stack::parse)
+                        .filter(|s| s.same_item(item))
+                    else {
+                        continue;
+                    };
+                    let count = left.min(source.count);
+                    let Some(taken) = container
+                        .extract(slot, count, true)
+                        .as_deref()
+                        .and_then(Stack::parse)
+                        .filter(|s| s.same_item(item) && s.count <= count)
+                    else {
+                        continue;
+                    };
+                    let Ok(count) = u8::try_from(taken.count) else {
+                        continue;
+                    };
+                    let guard = match &delivery {
+                        Delivery::Grid(charge) => charge.as_ref().map(device),
+                        Delivery::Monitor => None,
+                    };
+                    if !api.native_inventory.withdraw(
+                        world,
+                        player,
+                        NativeSlotDebit {
+                            position: endpoint.pos,
+                            state: state[0],
+                            slot,
+                            face: endpoint.face,
+                            count,
+                            expected: &source.raw,
+                        },
+                        guard,
+                    ) {
+                        return (left < wanted).then_some(wanted - left);
+                    }
+                    left -= taken.count;
+                    if let Delivery::Grid(charge) = &mut delivery {
+                        paid(charge);
+                    }
+                }
+            }
+            Provider::Digital(target) => {
+                let Some((snapshot, replacement, moved)) =
+                    target.prepare_move_as(world, item, left, false, Some(player.name()))
+                else {
+                    continue;
+                };
+                let Some(bytes) = item.with_count(moved.accepted) else {
+                    return (left < wanted).then_some(wanted - left);
+                };
+                let committed = match &delivery {
+                    Delivery::Grid(charge) => receive_charged(
+                        api,
+                        player,
+                        world,
+                        target.site,
+                        &snapshot,
+                        &replacement,
+                        &bytes,
+                        charge.as_ref(),
+                    ),
+                    Delivery::Monitor => player
+                        .with_entity_context(|_, entity| {
+                            api.block_overflow_give.give_block(
+                                world,
+                                entity,
+                                &bytes,
+                                BlockEntityEdit {
+                                    position: target.site,
+                                    expected: &snapshot,
+                                    replacement: &replacement,
+                                },
+                            )
+                        })
+                        .unwrap_or(false),
+                };
+                if !committed {
+                    return (left < wanted).then_some(wanted - left);
+                }
+                left -= moved.accepted;
+                if let Delivery::Grid(charge) = &mut delivery {
+                    paid(charge);
+                }
+            }
+        }
+    }
+    Some(wanted - left)
 }
 
 /// Plan delivery into matching stacks first, then empty main-inventory slots.

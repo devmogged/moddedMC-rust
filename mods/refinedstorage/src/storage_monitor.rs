@@ -6,7 +6,7 @@ use crate::{
     security_manager::{self, Permission},
     settings::{self, Compound, Settings},
     stack::Stack,
-    storage_policy::{self, Redstone},
+    storage_policy::Redstone,
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -14,7 +14,6 @@ use moddedmc_api::{
     content::World,
     effects::SOUND_PLAYERS,
     interaction::{BlockAttackStart, UseBlock},
-    player_transactions::BlockEntityEdit,
 };
 use std::{
     collections::HashMap,
@@ -528,9 +527,6 @@ pub fn extract(
     let Ok(net) = graph(api, world, site) else {
         return Withdrawal::Unchanged;
     };
-    let Some(targets) = storage_policy::targets(api, world, &net, false) else {
-        return Withdrawal::Unchanged;
-    };
     let Some(limit) = filter
         .with_count(1)
         .and_then(|raw| api.stacks.info(&raw))
@@ -539,54 +535,23 @@ pub fn extract(
         return Withdrawal::Unchanged;
     };
     let wanted = if full { limit } else { 1 };
-    let mut remaining = wanted;
-    let mut available = false;
-    for target in targets {
-        if remaining == 0 {
-            break;
-        }
-        let Some((snapshot, replacement, moved)) =
-            target.prepare_move_as(world, &filter, remaining, false, Some(player.name()))
-        else {
-            continue;
-        };
-        available = true;
-        let Some(item) = filter.with_count(moved.accepted) else {
-            break;
-        };
-        // The storage target owns the extracted items; debit its exact image
-        // together with inventory insertion and any overflow at the player.
-        if !player
-            .with_entity_context(|_, entity| {
-                api.block_overflow_give.give_block(
-                    world,
-                    entity,
-                    &item,
-                    BlockEntityEdit {
-                        position: target.site,
-                        expected: &snapshot,
-                        replacement: &replacement,
-                    },
-                )
-            })
-            .unwrap_or(false)
-        {
-            break;
-        }
-        remaining -= moved.accepted;
-    }
-    let moved = wanted - remaining;
+    let Some(moved) = player_storage::withdraw(
+        api,
+        world,
+        &net,
+        player,
+        &filter,
+        wanted,
+        player_storage::Delivery::Monitor,
+    ) else {
+        return Withdrawal::Unchanged;
+    };
     if moved > 0 {
         record_extraction(world, site);
         return Withdrawal::Moved(moved);
     }
-    // If a source was available, a failed player/storage transaction is not
-    // a missing resource. In particular, do not offer a craft on a rejected debit.
-    // The current monitor cannot extract from external providers. Do not
-    // substitute crafting for a resource that is visible there, or for an
-    // unavailable network snapshot.
-    if available
-        || crate::network_amount(api, world, &net, &filter, false) != Some(0)
+    // An unavailable or non-extractable resource is not a request to craft.
+    if crate::network_amount(api, world, &net, &filter, false) != Some(0)
         || !security_manager::allowed(api, world, site, player, Permission::Autocrafting)
     {
         return Withdrawal::Unchanged;

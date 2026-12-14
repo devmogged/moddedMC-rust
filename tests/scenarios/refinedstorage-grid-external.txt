@@ -1,0 +1,102 @@
+# A Grid and a Monitor share the same barrel. One click can cross several slots
+# and a digital cell, paying the remote's cost only once.
+mods target/mods/refinedstorage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 3
+cmd fill 0 149 0 7 149 7 minecraft:stone
+cmd fill 0 150 0 7 156 7 minecraft:air
+cmd setblock 0 150 3 refinedstorage:grid
+cmd setblock 1 150 3 refinedstorage:creative_controller
+cmd setblock 2 150 3 refinedstorage:external_storage[facing=east]
+cmd setblock 3 150 3 minecraft:barrel
+cmd setblock 1 150 4 refinedstorage:wireless_transmitter[facing=north]
+cmd setblock 1 150 2 refinedstorage:storage_monitor[facing=west]
+cmd item replace block 3 150 3 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 5
+cmd item replace block 3 150 3 container.1 with minecraft:diamond 60
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 1.5
+await 10 \[bot\] teleported to
+wait 1
+cmd item replace entity tester hotbar.0 with minecraft:diamond 9
+await Replaced a slot on tester
+bot hotbar 0
+bot use 0 150 3
+wait 0.5
+expect Stored 9 items
+bot expect slot 36 minecraft:air 0
+await-cmd 5 following block data: 64$ && data get block 3 150 3 Items[{Slot:1b}].count
+await-cmd 5 following block data: 5$ && data get block 3 150 3 Items[{Slot:2b}].count
+# The Monitor's single withdrawal must skip the tagged variant.
+cmd item replace entity tester hotbar.1 with minecraft:diamond
+await Replaced a slot on tester
+bot hotbar 8
+bot use 1 150 2
+wait 0.5
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 46 left
+wait 0.5
+expect Extracted 1 items
+bot inventory-close
+await-cmd 5 following block data: 63$ && data get block 3 150 3 Items[{Slot:1b}].count
+cmd clear tester minecraft:diamond
+await Removed 2 item
+# A 10-item deposit tops the partial stacks up, with exact slot preimages.
+cmd item replace entity tester hotbar.0 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":17L,Marker:9}] 1
+await Replaced a slot on tester
+bot hotbar 0
+bot use 1 150 3
+wait 0.5
+expect Wireless Grid bound to this Controller
+cmd item replace entity tester hotbar.1 with minecraft:diamond 10
+await Replaced a slot on tester
+bot use-item main
+wait 0.5
+bot inventory-click 49 left
+wait 0.5
+bot expect slot 1 minecraft:diamond 10
+bot inventory-click 1 left
+wait 0.5
+expect Deposited 10 items
+bot expect slot 1 minecraft:air 0
+await-cmd 5 following entity data: 7L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 following block data: 64$ && data get block 3 150 3 Items[{Slot:1b}].count
+await-cmd 5 following block data: 14$ && data get block 3 150 3 Items[{Slot:2b}].count
+# Leave 14 physical and 50 digital. Reopening the Grid via Back costs no FE.
+cmd item replace block 3 150 3 container.1 with minecraft:air
+cmd setblock 1 151 3 refinedstorage:1k_storage_block
+cmd data merge block 1 151 3 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1},amount:50L}]}}
+await-cmd 5 following block data: 50L$ && data get block 1 151 3 refinedstorage_storage_block.items[0].amount
+bot inventory-click 45 left
+wait 0.5
+bot expect slot 0 minecraft:diamond 5
+bot expect slot 1 minecraft:diamond 64
+bot inventory-click 1 left
+wait 0.5
+expect Requested 64 minecraft:diamond
+await-cmd 5 following entity data: 2L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+bot inventory-close
+bot quit
+stop
+start
+cmd forceload add 0 0
+await-cmd 20 following block data: \[\]$ && data get block 1 151 3 refinedstorage_storage_block.items
+await-cmd 5 following block data: 5$ && data get block 3 150 3 Items[0].count
+await-cmd 5 following block data: 47$ && data get block 3 150 3 Items[0].components."minecraft:custom_data".Marker
+await-cmd 5 ^Test passed$ && execute unless data block 3 150 3 Items[1]
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 5 Found 64 matching item && clear tester minecraft:diamond 0
+await-cmd 5 following entity data: 2L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
+await-cmd 5 following entity data: 9$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+reject (?i)panicked|\[bot\] error:
+bot quit
+stop

@@ -3,13 +3,12 @@
 use crate::{
     Runtime, Stack, mixed_fluid, regulator,
     storage_policy::{Access, Target},
-    transfer::{self, Endpoint, External, Live, Port, Slots, Upgrade},
+    transfer::{self, Endpoint, External, Live, Port, Provider, Slots, Upgrade},
 };
 use moddedmc_api::{
     content::{UNLOADED_STATE, World},
     multi_entity_cas::Participant,
 };
-use std::cmp::Reverse;
 
 /// The host's exact saved-stack codec always emits an explicit component
 /// compound. Digital identity deliberately treats an omitted empty patch as
@@ -26,20 +25,6 @@ pub(crate) fn native_stack(item: &Stack, count: u32) -> Option<Vec<u8>> {
 
 const ACTOR: &str =
     "com.refinedmods.refinedstorage.api.network.impl.node.exporter.ExporterNetworkNode";
-
-enum Source<'a> {
-    Physical(Endpoint, &'a External),
-    Digital(&'a Target),
-}
-
-impl Source<'_> {
-    fn priority(&self) -> i32 {
-        match self {
-            Self::Physical(_, policy) => policy.priority,
-            Self::Digital(target) => target.policy.extract_priority,
-        }
-    }
-}
 
 /// The container simulation determines the exact accepted amount; the host
 /// compares the complete slot image and the digital storage image at commit.
@@ -127,7 +112,7 @@ struct Outcome {
 struct Route<'a, 'w> {
     api: Runtime,
     target: Endpoint,
-    sources: Vec<Source<'a>>,
+    sources: Vec<Provider<'a>>,
     io: &'a mut Live<'w>,
 }
 
@@ -140,7 +125,7 @@ impl Route<'_, '_> {
         };
         for source in &self.sources {
             let candidates: Vec<(u32, Stack)> = match source {
-                Source::Physical(endpoint, policy) => {
+                Provider::Physical(endpoint, policy) => {
                     if !policy.can_extract || endpoint.pos == self.target.pos {
                         continue;
                     }
@@ -159,7 +144,7 @@ impl Route<'_, '_> {
                         })
                         .collect()
                 }
-                Source::Digital(target) => {
+                Provider::Digital(target) => {
                     if target.policy.access == Access::Insert || !target.active(self.io.world) {
                         continue;
                     }
@@ -205,7 +190,7 @@ impl Route<'_, '_> {
                     }
                 }
                 let moved = match source {
-                    Source::Physical(endpoint, _) => transfer::move_to(
+                    Provider::Physical(endpoint, _) => transfer::move_to(
                         self.io,
                         *endpoint,
                         slot,
@@ -213,7 +198,7 @@ impl Route<'_, '_> {
                         &item,
                         remaining.min(item.count),
                     ),
-                    Source::Digital(target) => digital_to_physical(
+                    Provider::Digital(target) => digital_to_physical(
                         self.api,
                         self.io.world,
                         target,
@@ -252,12 +237,7 @@ pub fn export(
     if !accepts_items && port.allowlist && port.fluid_filters.iter().all(Option::is_none) {
         return false;
     }
-    let mut sources: Vec<_> = external
-        .iter()
-        .map(|(endpoint, policy)| Source::Physical(*endpoint, policy))
-        .chain(digital.iter().map(Source::Digital))
-        .collect();
-    sources.sort_by_key(|source| Reverse(source.priority()));
+    let sources = transfer::providers(external, digital, false);
     let mut route = Route {
         api,
         target,

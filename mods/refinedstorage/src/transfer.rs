@@ -15,7 +15,7 @@ use moddedmc_api::{
     containers::{Containers, Transfers},
     content::{EntitySnapshot, World},
 };
-use std::collections::HashMap;
+use std::{cmp::Reverse, collections::HashMap};
 
 type Compound = HashMap<String, Value>;
 const POLICY: &str = "refinedstorage_port";
@@ -666,6 +666,37 @@ pub fn endpoint(site: Pos, direction: u8) -> Option<Endpoint> {
         pos: network::neighbor(site, direction)?,
         face: direction ^ 1,
     })
+}
+
+pub(crate) enum Provider<'a> {
+    Physical(Endpoint, &'a External),
+    Digital(&'a crate::storage_policy::Target),
+}
+
+/// Share the cable order with player transfers. Ties fill disks first on
+/// insertion and drain external slots first on extraction.
+pub(crate) fn providers<'a>(
+    external: &'a [(Endpoint, External)],
+    digital: &'a [crate::storage_policy::Target],
+    insert: bool,
+) -> Vec<Provider<'a>> {
+    let mut providers: Vec<_> = external
+        .iter()
+        .map(|(at, policy)| Provider::Physical(*at, policy))
+        .chain(digital.iter().map(Provider::Digital))
+        .collect();
+    providers.sort_by_key(|provider| match provider {
+        Provider::Physical(_, policy) => (Reverse(policy.priority), insert),
+        Provider::Digital(target) => (
+            Reverse(if insert {
+                target.policy.insert_priority
+            } else {
+                target.policy.extract_priority
+            }),
+            !insert,
+        ),
+    });
+    providers
 }
 
 pub trait Slots {

@@ -164,6 +164,7 @@ struct Runtime {
     containers: Containers,
     transfers: Transfers,
     mixed_item: MixedItemTransfer,
+    native_inventory: containers::NativeInventoryTransfer,
     multi_entity_cas: MultiEntityCas,
     multi_entity_player: MultiEntityPlayerCas,
     player_transactions: Transactions,
@@ -209,6 +210,7 @@ struct Early {
     containers: Containers,
     transfers: Transfers,
     mixed_item: MixedItemTransfer,
+    native_inventory: containers::NativeInventoryTransfer,
     multi_entity_cas: MultiEntityCas,
     multi_entity_player: MultiEntityPlayerCas,
     player_transactions: Transactions,
@@ -429,6 +431,7 @@ impl Mod for RefinedStorage {
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
             mixed_item: containers::require_mixed_item_transfer()?,
+            native_inventory: containers::require_native_inventory_transfer()?,
             player_transactions: player_transactions::require()?,
             multi_entity_cas: multi_entity_cas::require()?,
             multi_entity_player: multi_entity_cas::require_player()?,
@@ -766,6 +769,7 @@ impl Mod for RefinedStorage {
                 containers: early.containers,
                 transfers: early.transfers,
                 mixed_item: early.mixed_item,
+                native_inventory: early.native_inventory,
                 player_transactions: early.player_transactions,
                 multi_entity_cas: early.multi_entity_cas,
                 multi_entity_player: early.multi_entity_player,
@@ -4439,54 +4443,45 @@ fn action(ctx: Action<'_>) {
                 ctx.player.action_bar("No permission to extract resources");
                 return;
             }
-            let count = record.total.min(64) as u32;
-            let Some(targets) = storage_policy::targets(api, ctx.world, &net, false) else {
-                return;
-            };
-            for target in targets {
-                let Some((snapshot, replacement, moved)) = target.prepare_move_as(
-                    ctx.world,
-                    &record.sample,
-                    count,
-                    false,
-                    Some(ctx.player.name()),
-                ) else {
-                    continue;
-                };
-                let taken = moved.accepted;
-                let Some(bytes) = record.sample.with_count(taken) else {
-                    return;
-                };
-                let charge = session.opened.charge(
-                    &ctx.player,
-                    &session.dimension,
-                    session.site,
-                    wireless_energy::Cost::Extract,
-                );
-                if session.opened.wireless() && charge.is_none() {
-                    return;
-                }
-                if !player_storage::receive_charged(
-                    api,
-                    &ctx.player,
-                    ctx.world,
-                    target.site,
-                    &snapshot,
-                    &replacement,
-                    &bytes,
-                    charge.as_ref(),
-                ) {
-                    ctx.player
-                        .action_bar("Grid delivery unavailable; storage unchanged");
-                    return;
-                }
-                ctx.player
-                    .action_bar(&format!("Requested {taken} {}", record.sample.id));
-                reopen(session.page);
+            let charge = session.opened.charge(
+                &ctx.player,
+                &session.dimension,
+                session.site,
+                wireless_energy::Cost::Extract,
+            );
+            if session.opened.wireless() && charge.is_none() {
                 return;
             }
-            ctx.player
-                .action_bar("No extractable digital storage has this item");
+            let Some(limit) = record
+                .sample
+                .with_count(1)
+                .and_then(|raw| api.stacks.info(&raw))
+                .map(|info| info.max_count)
+            else {
+                return;
+            };
+            let count = record.total.min(u64::from(limit)) as u32;
+            match player_storage::withdraw(
+                api,
+                ctx.world,
+                &net,
+                &ctx.player,
+                &record.sample,
+                count,
+                player_storage::Delivery::Grid(charge),
+            ) {
+                Some(0) => ctx
+                    .player
+                    .action_bar("No extractable storage has this item"),
+                Some(taken) => {
+                    ctx.player
+                        .action_bar(&format!("Requested {taken} {}", record.sample.id));
+                    reopen(session.page);
+                }
+                None => ctx
+                    .player
+                    .action_bar("Grid delivery unavailable; storage unchanged"),
+            }
         }
         Role::Autocrafter => {
             if (AUTO_REMOVE_UPGRADE
@@ -5614,20 +5609,35 @@ fn network_insert_debit(
                 break 'transfer;
             }
         }
-        for target in targets {
+        let external = transfer::external_connections(world, net);
+        for provider in transfer::providers(&external, &targets, true) {
             if held.remaining() == 0 {
-                break 'transfer;
+                break;
             }
-            let Some((snapshot, replacement, moved)) =
-                target.prepare_move_as(world, item, held.remaining(), true, Some(actor))
-            else {
-                continue;
-            };
-            if !held.commit(api, target.site, &snapshot, &replacement, moved.accepted) {
-                break 'transfer;
+            match provider {
+                transfer::Provider::Physical(endpoint, policy) => {
+                    if policy.can_insert && policy.allows(item) {
+                        let before = held.remaining();
+                        let can_continue = held.deposit_native(api, endpoint);
+                        stored += before - held.remaining();
+                        if !can_continue {
+                            break;
+                        }
+                    }
+                }
+                transfer::Provider::Digital(target) => {
+                    let Some((snapshot, replacement, moved)) =
+                        target.prepare_move_as(world, item, held.remaining(), true, Some(actor))
+                    else {
+                        continue;
+                    };
+                    if !held.commit(api, target.site, &snapshot, &replacement, moved.accepted) {
+                        break;
+                    }
+                    stored += moved.stored;
+                    voided += moved.accepted - moved.stored;
+                }
             }
-            stored += moved.stored;
-            voided += moved.accepted - moved.stored;
         }
     }
     // Root output notifications acknowledge only items already in storage.
