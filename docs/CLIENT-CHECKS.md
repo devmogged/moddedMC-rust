@@ -1678,7 +1678,9 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** Grind an enchanted sword and enchanted book in hand, then process a book in the drain. Check the remaining curse/glint, unchanged damage and custom name, XP feedback, input/output animation and ejection direction. Bot verified the supported single-item transformation, exact one-XP examples, one mB output, retained custom data and restart; direct mending-aware XP, two-hand repair and visual effects remain pending.
 - **[review]** Feed three experience nuggets from a powered belt into a stopped grindstone drain. Expect one held in the drain and the other two on the belt; restart and power counter-rotating grindstones, then expect exactly 9 mB of experience and an empty drain. Bot verifies counts and restart. Check belt item rendering and visible intake; repeat with a funnel.
 
-## Chunky 1.5.66 (#160)
+## Chunky 1.5.120 (#160)
+
+- **[auto]** [Chunky across worlds](../tests/client/chunky-all-worlds.txt) checks operator access, error logging and the host radius limit through 26.3 chat. A wildcard start at the limit reports all three dimensions, keeps the Nether selected and allows pause and confirmed cancellation.
 
 - **[auto]** [Chunky client progress](../tests/client/chunky-progress.txt) drives the 26.3 command input and checks non-operator denial, chat progress, silence, pause, restart, continue, cancellation and completion. Ten screenshots capture the datapack and Overworld progress bars, removal and restoration on permission changes and silence, and removal on pause, cancellation and completion. Inspect the captured HUD for text, color and progress; the scenario does not have a structured boss-bar assertion.
 

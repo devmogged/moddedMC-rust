@@ -1,6 +1,5 @@
-# Stage mods/chunky/tests/auto-resume.json as config/port-chunky/chunky.json
-# in the new scenario RunDir before starting.
 mods target/mods/port-chunky.mmc
+config-file chunky-fixtures/auto-resume.json port-chunky/chunky.json
 start
 expect moddedmc: loaded port-chunky
 cmd chunky center 8000 8800

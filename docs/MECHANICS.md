@@ -37,6 +37,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Chunky
 - [x] Generate a radius of chunks with saved progress and restart
+- [x] Start across dimensions with `/chunky start *`, guard each checkpoint during confirmation and enforce `radius-limit` in `port-chunky/.chunky.properties`
+- [x] Toggle generation error logging with `/chunky debug errors`
 - [x] Release shapes and patterns
 - [x] Automatic resume and progress display
 - [x] Map export

@@ -5,8 +5,7 @@ datapack tests/scenarios/chunky-fixtures/worldgen chunky-worldgen
 start
 expect moddedmc: loaded port-chunky
 cmd datapack enable "file/chunky-worldgen" last
-wait 2
-expect Loaded datapack 'chunky-worldgen'
+await 15 Loaded datapack 'chunky-worldgen'
 stop
 start
 expect moddedmc: loaded port-chunky
@@ -14,59 +13,56 @@ expect moddedmc: loaded port-chunky
 # fixed-placement feature at (8, 300, 8). Chunky must invoke that generator.
 cmd execute in chunky_test:marker_world run chunky radius 32
 cmd execute in chunky_test:marker_world run chunky start
-wait 5
-expect Task finished for chunky_test:marker_world. Processed: 25 chunks
+await 45 Task finished for chunky_test:marker_world. Processed: 25 chunks
 cmd execute in chunky_test:marker_world run forceload add 8 8
 await-cmd 15 Test passed && execute in chunky_test:marker_world if block 8 300 8 minecraft:gold_block
 # A larger task is interrupted by server shutdown. Its checkpoint must load
 # and continue in the same datapack dimension after restart.
 cmd execute in chunky_test:marker_world run chunky radius 512
 cmd execute in chunky_test:marker_world run chunky start
-wait 0.1
+await 10 Task started for chunky_test:marker_world
 cmd execute in chunky_test:marker_world run chunky pause
-expect Task paused for chunky_test:marker_world
+await 10 Task paused for chunky_test:marker_world
 stop
 start
 expect moddedmc: loaded port-chunky
 cmd execute in chunky_test:marker_world run chunky progress
-expect Saved task for chunky_test:marker_world
+await 10 Saved task for chunky_test:marker_world
 cmd execute in chunky_test:marker_world run chunky continue
-expect Task continuing for chunky_test:marker_world
-wait 30
-expect Task finished for chunky_test:marker_world. Processed: 4225 chunks
+await 10 Task continuing for chunky_test:marker_world
+await 120 Task finished for chunky_test:marker_world. Processed: 4225 chunks
 # Cancelling a running task removes its checkpoint before accepted requests
 # drain, so a process restart cannot resurrect explicitly cancelled work.
 cmd execute in chunky_test:marker_world run chunky center 20000 20000
 cmd execute in chunky_test:marker_world run chunky radius 512
 cmd execute in chunky_test:marker_world run chunky start
-wait 0.1
+await 10 Task started for chunky_test:marker_world
 cmd execute in chunky_test:marker_world run chunky cancel
-expect Use /chunky confirm to cancel the selected tasks
+await 10 Use /chunky confirm to cancel the selected tasks
 cmd chunky confirm
-expect Cancelling the task for chunky_test:marker_world
-wait 0.5
+await 10 Cancelling the task for chunky_test:marker_world
 stop
 start
 expect moddedmc: loaded port-chunky
 cmd execute in chunky_test:marker_world run chunky progress
-expect No task is running for chunky_test:marker_world
+await 10 No task is running for chunky_test:marker_world
 cmd execute in chunky_test:marker_world run chunky continue
-expect No task is running for chunky_test:marker_world
+await 10 No task is running for chunky_test:marker_world
 # Persisted work can also be cancelled before it is resumed.
 cmd execute in chunky_test:marker_world run chunky center 24000 24000
 cmd execute in chunky_test:marker_world run chunky radius 512
 cmd execute in chunky_test:marker_world run chunky start
-wait 0.1
+await 10 Task started for chunky_test:marker_world
 cmd execute in chunky_test:marker_world run chunky pause
-expect Task paused for chunky_test:marker_world
+await 10 Task paused for chunky_test:marker_world
 stop
 start
 expect moddedmc: loaded port-chunky
 cmd execute in chunky_test:marker_world run chunky cancel
-expect Use /chunky confirm to cancel the selected tasks
+await 10 Use /chunky confirm to cancel the selected tasks
 cmd chunky confirm
-expect Saved task cancelled for chunky_test:marker_world
+await 10 Saved task cancelled for chunky_test:marker_world
 cmd execute in chunky_test:marker_world run chunky continue
-expect No task is running for chunky_test:marker_world
+await 10 No task is running for chunky_test:marker_world
 reject (?i)panicked|\[bot\] error:
 stop
