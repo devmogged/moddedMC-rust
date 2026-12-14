@@ -115,6 +115,7 @@ pub fn load_all(
         })
         .collect();
     files.sort();
+    let jar_stems = jar_stems(&files);
     let cache = dir.join(".cache");
     let cached_keys = if files
         .iter()
@@ -138,6 +139,7 @@ pub fn load_all(
     let mut completed = HashSet::new();
     let mut seen = HashSet::new();
     let mut prepared_packages = prepare_packages(&pending, &cache, &cached_keys);
+    prune_cache(&cache, &live_cache_names(&prepared_packages), &jar_stems);
     while !pending.is_empty() {
         let Some(index) = crate::load_order::next_ready(&pending, &completed) else {
             for candidate in pending {
@@ -201,6 +203,65 @@ pub fn load_all(
         }
     }
     completed
+}
+
+fn jar_stems(files: &[PathBuf]) -> HashSet<String> {
+    files
+        .iter()
+        .filter(|p| p.extension().is_some_and(|ext| ext == "jar"))
+        .map(|p| stem(p))
+        .collect()
+}
+
+/// Every package present now keeps its extraction, even one that fails to load this time.
+fn live_cache_names(
+    prepared: &HashMap<PathBuf, Result<(PathBuf, Option<PathBuf>), String>>,
+) -> HashSet<std::ffi::OsString> {
+    prepared
+        .values()
+        .flatten()
+        .flat_map(|(lib, pack)| [Some(lib), pack.as_ref()])
+        .flatten()
+        .filter_map(|path| path.file_name().map(ToOwned::to_owned))
+        .collect()
+}
+
+/// Removes extractions of package versions that are no longer in `mods/`, so updating or
+/// removing mods doesn't grow `.cache` forever. Converted jars are kept by name: they are slow to
+/// rebuild and a jar whose dependencies are missing was never converted this run.
+fn prune_cache(cache: &Path, live: &HashSet<std::ffi::OsString>, jar_stems: &HashSet<String>) {
+    let Ok(entries) = fs::read_dir(cache) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if live.contains(&name) {
+            continue;
+        }
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let key = name
+            .strip_suffix(EXT)
+            .and_then(|key| key.strip_suffix('.'))
+            .unwrap_or(name);
+        let Some((stem, hash)) = key.rsplit_once('-') else {
+            continue;
+        };
+        if hash.len() != 16
+            || !hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            || jar_stems.contains(stem)
+        {
+            continue;
+        }
+        let path = entry.path();
+        // A library still mapped by another server on the same folder can't be removed; skip it.
+        let _ = if path.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+    }
 }
 
 fn hash(bytes: &[u8]) -> String {
@@ -392,7 +453,15 @@ fn prepare_packages(
                 .insert(name, entry);
         }
     }
-    if let Some(keys) = updated_keys {
+    let current: HashSet<String> = pending
+        .iter()
+        .filter_map(|c| c.path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    let stale = cached_keys.keys().any(|name| !current.contains(name));
+    if updated_keys.is_some() || stale {
+        let mut keys = updated_keys.unwrap_or_else(|| cached_keys.clone());
+        keys.retain(|name, _| current.contains(name));
         save_package_keys(cache, &keys);
     }
     out
@@ -1143,4 +1212,43 @@ impl Native {
         // SAFETY: see above; the player is kept alive by the caller.
         unsafe { (self.api.menu_click)(self.api.instance, player_ref(player), Str::from(action)) };
     }
+}
+
+#[cfg(test)]
+#[test]
+fn prune_cache_keeps_live_jars_and_other_files() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let cache = dir.path();
+    let old = "create-ed4f1a1ddaf394ef";
+    let new = "create-1fc389f8b14246fa";
+    let removed = "farmersdelight-42ee861ea8945fea";
+    let jar = "fabricmod-0123456789abcdef";
+    for name in [old, new, removed] {
+        fs::create_dir(cache.join(name))?;
+        fs::write(cache.join(format!("{name}.{EXT}")), b"lib")?;
+    }
+    fs::write(cache.join(format!("{jar}.{EXT}")), b"lib")?;
+    fs::write(cache.join(PACKAGE_KEYS_FILE), b"{}")?;
+    fs::write(cache.join("notes-0123"), b"x")?;
+
+    let live = [new.to_owned(), format!("{new}.{EXT}")]
+        .into_iter()
+        .map(std::ffi::OsString::from)
+        .collect();
+    prune_cache(cache, &live, &HashSet::from(["fabricmod".to_owned()]));
+
+    let mut left = fs::read_dir(cache)?
+        .map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    left.sort();
+    let mut want = vec![
+        new.to_owned(),
+        format!("{new}.{EXT}"),
+        format!("{jar}.{EXT}"),
+        PACKAGE_KEYS_FILE.to_owned(),
+        "notes-0123".to_owned(),
+    ];
+    want.sort();
+    assert_eq!(left, want);
+    Ok(())
 }
