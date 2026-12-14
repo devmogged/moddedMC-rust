@@ -181,7 +181,7 @@ def combine(directory, dependencies, reports, selected):
     return shared, trial
 
 
-def generate(root, releases, paths, excluded):
+def generate(root, releases, paths, excluded, *, all_stations=False):
     """Resolve presence again if a release has no usable native output in this set."""
     active = frozenset(releases)
     seen, conflicts = set(), {}
@@ -196,7 +196,7 @@ def generate(root, releases, paths, excluded):
         reports, selected = {}, {}
         for package, (source, pair) in releases.items():
             report, selection = port_project.prepare(directory, pair, source, package, dependencies,
-                                                     blocked, siblings=group)
+                                                     blocked, siblings=group, all_stations=all_stations)
             reports[package] = report
             if selection:
                 selected[package] = selection
@@ -223,7 +223,7 @@ def save_attempt(directory, reports, shared):
 def assemble(root, releases, args):
     excluded = {}
     for _ in range(3):
-        case = generate(root, releases, args.dependency, excluded)
+        case = generate(root, releases, args.dependency, excluded, all_stations=args.all_stations)
         directory, reports, members, shared, trial = case
         save_attempt(directory, reports, shared)
         if not trial or not args.verify:
@@ -307,6 +307,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sources", nargs="+", type=Path, help="JAR, ZIP, directory or batch manifest")
     parser.add_argument("--verify", action="store_true", help="build and test on a fresh native server")
+    parser.add_argument("--all-stations", action="store_true", help="exercise every supported workstation recipe")
     parser.add_argument("--projects", type=Path, help="compare generated sources and the joint scenario")
     parser.add_argument("--write", action="store_true", help="sync generated sources after the joint trial passes")
     parser.add_argument("--dependency", type=Path, action="append", default=[], help="trusted native .mmc")

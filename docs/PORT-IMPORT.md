@@ -54,6 +54,10 @@ An optional choice counts as absent only when the independent tag probe confirms
 
 A separate gameplay run loads the generated package and its dependencies without probes. It checks supported inventory stacks and foods, places blocks, checks drops and reloads, runs supported machine and campfire cases and samples other workstation recipes. The tool can exclude a specific rejected recipe, disputed tag or missing randomized machine output and try a fresh project up to twice. Earlier attempts retain the failure. A failed setup or player check blocks the artifact. Review all exclusions, custom behavior, asset rights and client presentation before adopting generated code.
 
+By default, for each release with more than 16 matcher recipes the bot samples two per recipe type at the workstation. Pass `--all-stations` to either `port_suite.py` or `port_pack.py` to exercise every supported path. Large crafting batches with Polymorph can take several minutes. The matcher still tries alternative ingredients separately.
+
+Read each release's `active_data` and `unselected` for the number of active JSON resources and how many were left out. Check `station_recipes` against `matcher_only` to see which selected recipes have a player or machine case. Only a successful verification proves those cases ran. The release's `evidence.json` lists the omitted resources under `unselected` and the reasons for missing workstation checks under `sample_review`. The latter also appear in `work.json`. An inactive condition, unsupported Java behavior, non-JSON files, matching recipes from another provider and unverified client appearance need separate review.
+
 ## Verify several generated ports together
 
 ```sh
@@ -147,6 +151,7 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --craft cache/demo.txt
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --craft cache/variants.txt --ingredient-tags cache/neoforge.jar --json
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --stonecut cache/cuts.txt --partial --json
+python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --smith cache/smithing.txt --partial --json
 python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/*" --cook cache/cooking.txt --partial --json
 ```
 
@@ -179,7 +184,7 @@ python scripts/port_recipes.py cache/addon.jar --dependency target/mods/create.m
 
 The first command writes a disposable Rust crate, a combined scenario and a review list under `cache/port-trials/recipes-*`. Add `--trial` to build a native package, compare every packaged data file byte for byte with the normalized release and run all cases on a fresh server. Use the same build prerequisites as native trials below. Repeat `--dependency` for trusted local native packages only. These run in the server. `--asset-jar` supplies a local resource source, and the add-on JAR is already included as one.
 
-The trial groups shaped and shapeless crafting, cooking, stonecutting, Create basins, millstones, crushing wheels, fans, presses, saws and Deployers into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
+The trial groups shaped and shapeless crafting, cooking, stonecutting, smithing transforms, Create basins, millstones, crushing wheels, fans, presses, saws and Deployers into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
 
 Supply `--loaded-mods "minecraft,java,fabricloader,fabric-api,create,create_ultimate_factory"` for a trial using that exact set of Java mod IDs. The trial evaluates the same [loader predicates](#switch-recipes-when-optional-mods-change) against that list. It reports inactive recipes separately, with each original condition and decision in `recipes.json`. Omit the option to leave conditional recipes for review. Unknown conditions, including configuration flags, always need review. Only the disposable trial package is specialized for this installation. Keep loader checks in a distributable port.
 
@@ -472,6 +477,10 @@ The trial builds disposable packages. It checks each registered state count and 
 Review the selected IDs and their release code before writing. Output includes `src/release_blocks.rs`, supported self-drop loot tables and direct entries from mining and tool-tier tags. Import additional tags and recipes separately. Keep the original assets available to the host. A write refuses conflicting files, including mining tags shared with existing blocks. Use `--against` with the previous JAR and the same selection to update clean outputs. A changed template, a removed resource or a local edit needs review.
 
 For existing crates, call `release_blocks::start()?` at startup and `release_blocks::register(registry, release_blocks::place)?` during registration. The SDK shares one placement callback per mod. If a port already has one, pass that callback and dispatch the generated pillars to `release_blocks::place` from it. Keep special mechanics outside the generated module.
+
+## Check a smithing table
+
+`--smith` tests a smithing transform in Survival. It inserts a template, base and addition, takes the result and checks the ID and count in a fresh player slot. All three input slots must be empty. Use `--ingredient` for a tag example and inspect `smiths` and `skipped` in the JSON report. The generated test uses plain inputs. Check custom components and inheritance from the base item separately. Trims and component-bearing outputs remain outside this driver.
 
 ## Check a stonecutter
 

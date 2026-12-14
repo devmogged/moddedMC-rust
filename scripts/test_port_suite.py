@@ -188,6 +188,49 @@ class SuiteTest(unittest.TestCase):
         self.assertEqual(report["review"][0]["reason"], "requires registered items from absent")
         self.assertFalse((self.directory / "crates/generated-demo/Cargo.toml").exists())
 
+    def test_smithing_uses_template_base_addition_and_checks_consumption(self):
+        source = self.archive("smithing.zip", {
+            "data/sample/recipe/up.json": dict(type="minecraft:smithing_transform",
+                                               template="minecraft:netherite_upgrade_smithing_template",
+                                               base="minecraft:diamond_pickaxe", addition="minecraft:netherite_ingot",
+                                               result=dict(id="minecraft:netherite_pickaxe")),
+        })
+        report, trial = self.generate(source)
+        self.assertEqual(len(trial.checks["recipes"]), 1)
+        script = (self.directory / "gameplay.txt").read_text()
+        self.assertIn("minecraft:smithing_table", script)
+        for slot, item in enumerate(("netherite_upgrade_smithing_template", "diamond_pickaxe", "netherite_ingot")):
+            self.assertIn(f"inventory.{slot} with minecraft:{item}", script)
+            self.assertIn(f"slot {slot} minecraft:air 0", script)
+        self.assertIn('Slot:18b,id:"minecraft:netherite_pickaxe",count:1', script)
+        self.assertFalse(report["sample_review"])
+
+    def test_matcher_only_recipe_stays_in_the_work_list_even_when_selected(self):
+        source = self.archive("smelting.zip", {
+            "data/sample/recipe/up.json": dict(type="minecraft:smelting", ingredient="#outside:sand",
+                                               result=dict(id="minecraft:glass")),
+        })
+        report, trial = self.generate(source)
+        self.assertEqual(len(trial.checks["recipes"]), 1)
+        row = dict(jar=str(source), attempts=["case"], status="generated")
+        port_suite.summarize(row, report)
+        self.assertEqual((row["recipes"], row["station_recipes"], row["matcher_only"], row["unselected"]),
+                         (1, 0, 1, 0))
+        port_suite.save(self.directory / "evidence.json", report)
+        port_suite.follow_up(self.root, [row])
+        self.assertIn("outside:sand", json.loads((self.root / "work.json").read_bytes())[0]["reason"])
+        self.assertTrue((self.root / "plan.json").is_file())
+
+    def test_stonecutter_checks_the_resolved_stack_for_tag_inputs(self):
+        cut = dict(type="minecraft:stonecutting", ingredient="#sample:boards", result=dict(id="minecraft:chest"))
+        source = self.archive("cut.zip", {
+            "data/sample/tags/item/boards.json": {"values": ["minecraft:spruce_planks"]},
+            "data/sample/recipe/chest.json": cut,
+        })
+        report, _ = self.generate(source)
+        self.assertEqual(report["examples"][0]["input"], "minecraft:spruce_planks")
+        self.assertIn("bot stonecut minecraft:chest 1", (self.directory / "gameplay.txt").read_text())
+
     def test_handoff_keeps_failures_separate_from_review_and_ranks_shared_work(self):
         results = [dict(jar="broken.jar", status="failed")]
         for package in ("first", "second"):

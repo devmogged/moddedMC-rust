@@ -79,10 +79,13 @@ def save(path, content):
 
 def summarize(row, report):
     reasons = Counter((r["kind"], r["reason"]) for r in report["review"])
-    recipes = sum(p.split("/")[1] == "recipe" for p in report["resources"])
+    recipes = {p for p in report["resources"] if p.split("/")[1] == "recipe"}
+    stations = {r["path"] for r in (*report["cases"], *report.get("examples", ()))}
     row.update(package=report["package"], sha256=report["sha256"], items=len(report["items"]),
                foods=sum("minecraft:food" in i["components"] for i in report["items"].values()),
-               blocks=len(report["blocks"]), recipes=recipes if "generated" in report or "installed" in report else 0,
+               blocks=len(report["blocks"]), recipes=len(recipes) if "generated" in report or "installed" in report else 0,
+               active_data=report["active_data"], unselected=len(report["unselected"]),
+               station_recipes=len(recipes & stations), matcher_only=len(recipes - stations),
                inactive=sum(not d["active"] for d in report["conditions"].values()),
                guarded=len(report["conditions"].keys() & set(report["resources"])),
                active_path_checks=len(report.get("filters", ())),
@@ -259,7 +262,7 @@ def attempt(root, row, pair, args):
         row["attempts"].append(directory.name)
         port_trial.workspace(directory)
         report, trial = port_project.generate(directory, pair, args.dependency, excluded,
-                                              installed=args.verify_installed)
+                                              installed=args.verify_installed, all_stations=args.all_stations)
         if "installed" in report:
             row["installed"] = report["installed"]
         save(directory / "evidence.json", report)
@@ -318,12 +321,15 @@ def follow_up(root, results):
             retry.append(entry)
             continue
         port = entry.setdefault("port", "mods/" + row["package"].removeprefix("generated-"))
-        if any(row[k] for k in ("java_files", "other_data", "review", "ingredient_review", "inactive")) or row["status"] == "review":
+        if (row["status"] == "review" or any(row[k] for k in
+                ("java_files", "other_data", "review", "ingredient_review", "inactive", "unselected", "matcher_only"))):
             plan.append(entry)
         evidence = root / row["attempts"][-1] / "evidence.json"
         report = json.loads(evidence.read_bytes())
         for issue in report["review"]:
             gaps[issue["kind"], issue["reason"]][port].append(issue["path"])
+        for issue in report.get("sample_review", ()):
+            gaps["station/" + issue["kind"], issue["reason"]][port].append(issue["path"])
     work = [dict(kind=kind, reason=reason, entries=sum(map(len, ports.values())),
                  examples={p: paths[0] for p, paths in ports.items()}) for (kind, reason), ports in gaps.items()]
     work.sort(key=lambda job: (-len(job["examples"]), -job["entries"], job["kind"], job["reason"]))
@@ -370,6 +376,7 @@ def run(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sources", nargs="+", type=Path, help="release JAR, ZIP, flat directory or port_batch manifest")
+    parser.add_argument("--all-stations", action="store_true", help="exercise every supported workstation recipe")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--verify", action="store_true", help="build and run generated checks on a fresh native server")
     mode.add_argument("--verify-installed", type=Path, metavar="MODS",
