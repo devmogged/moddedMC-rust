@@ -2253,6 +2253,91 @@ fn flags_in(base: &dyn EntityBase, mask: u32) -> u32 {
     flags
 }
 
+/// Short-circuiting equivalent of `flags_in(base, mask) != 0` that evaluates
+/// cheap type and atomic checks before mutex-acquiring checks such as
+/// `ENTITY_NO_EQUIPMENT`.
+fn has_any_flag(base: &dyn EntityBase, mask: u32) -> bool {
+    if mask == 0 {
+        return false;
+    }
+    if mask & abi::ENTITY_NON_LIVING != 0 && base.get_living_entity().is_none() {
+        return true;
+    }
+    if mask & abi::ENTITY_IS_PLAYER != 0 && base.get_player().is_some() {
+        return true;
+    }
+    let entity = base.get_entity();
+    if mask & abi::ENTITY_HANGING != 0 && HANGING.contains(&entity.entity_type) {
+        return true;
+    }
+    if mask & abi::ENTITY_SNEAKING != 0 && entity.sneaking.load(Ordering::Relaxed) {
+        return true;
+    }
+    if mask & abi::ENTITY_NO_PHYSICS != 0 && entity.no_physics.load(Ordering::Relaxed) {
+        return true;
+    }
+    if mask & abi::ENTITY_PASSENGER != 0 && entity.get_vehicle().is_some() {
+        return true;
+    }
+    if mask & abi::ENTITY_FLYING != 0 && base.get_player().is_some_and(Player::is_flying) {
+        return true;
+    }
+    if mask & abi::ENTITY_ALIVE != 0
+        && base
+            .get_living_entity()
+            .map_or_else(|| entity.is_alive(), LivingEntity::is_alive)
+    {
+        return true;
+    }
+    if mask & abi::ENTITY_PUSH_IGNORED != 0 {
+        let marker = entity.entity_type == &EntityType::ARMOR_STAND
+            && base
+                .get_living_entity()
+                .map_or_else(|| entity.is_alive(), LivingEntity::is_alive)
+            && !base.can_hit();
+        if marker || PUSH_IGNORED.contains(&entity.entity_type) {
+            return true;
+        }
+    }
+    if mask & abi::ENTITY_IN_WATER != 0 && entity.is_in_water() {
+        return true;
+    }
+    if mask & abi::ENTITY_ON_CLIMBABLE != 0 && base.on_climbable() {
+        return true;
+    }
+    if mask & abi::ENTITY_BLOCKING != 0
+        && base.get_living_entity().is_some_and(|living| {
+            living.item_use_time.load(Ordering::Relaxed) > 0 && living.is_blocking()
+        })
+    {
+        return true;
+    }
+    if mask & abi::ENTITY_AGGRESSIVE != 0
+        && base
+            .get_mob()
+            .is_some_and(|mob| mob.get_mob_entity().is_attacking())
+    {
+        return true;
+    }
+    if mask & abi::ENTITY_PUSHABLE != 0 && base.is_pushable() {
+        return true;
+    }
+    if mask & abi::ENTITY_NO_EQUIPMENT != 0
+        && base.get_player().is_none()
+        && base.get_living_entity().is_some_and(|living| {
+            living
+                .entity_equipment
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .equipment
+                .is_empty()
+        })
+    {
+        return true;
+    }
+    false
+}
+
 pub unsafe extern "C" fn seat_occupant(raw: abi::EntityRef, index: usize) -> i32 {
     // SAFETY: the entity is live for the callback.
     let Some(vehicle) = (unsafe { entity(raw) }).map(EntityBase::get_entity) else {
@@ -2836,7 +2921,7 @@ pub unsafe extern "C" fn entities_matching(
     let mut count = 0;
     let mut visit = |found: &dyn EntityBase| {
         let id = found.get_entity().entity_id;
-        if id == except || (exclude != 0 && flags_in(found, exclude) != 0) {
+        if id == except || (exclude != 0 && has_any_flag(found, exclude)) {
             return;
         }
         seen += 1;
