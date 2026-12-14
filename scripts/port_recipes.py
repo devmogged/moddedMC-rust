@@ -47,11 +47,12 @@ def stage_dependencies(paths, directory, package):
     return dependencies
 
 
-def compare_package(path, expected):
+def compare_package(path, expected, *, allow_extra=False):
     # Compare the bytes from the normalized release, including all random weights.
     with zipfile.ZipFile(path) as archive:
         names = [n[5:] for n in archive.namelist() if n.startswith("data/")]
-        if sorted(names) != sorted(expected):
+        paths = set(names)
+        if len(paths) != len(names) or expected.keys() - paths or (not allow_extra and paths - expected.keys()):
             raise ValueError(f"{path}: packaged resource list differs from selection")
         for name, raw in expected.items():
             if archive.read("data/" + name) != raw:
