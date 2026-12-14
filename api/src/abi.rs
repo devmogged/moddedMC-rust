@@ -5792,6 +5792,37 @@ const _: () = {
     assert!(std::mem::size_of::<ContentInventoryTransferV1>() == 5 * word);
 };
 
+pub const NATIVE_INVENTORY_TRANSFER: &str = "moddedmc:native_inventory_transfer";
+
+/// Transfer between a native slot and player inventory, optionally updating
+/// a separate stack's components in the same decision.
+#[repr(C)]
+pub struct NativeInventoryTransferV1 {
+    pub size: usize,
+    pub deposit: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        *const NativeContainerCredit,
+        u32,
+        Str,
+        *const PlayerSlotEdit,
+    ) -> bool,
+    pub withdraw: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        *const NativeContainerDebit,
+        *const PlayerSlotEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(NativeInventoryTransferV1, size) == 0);
+    assert!(std::mem::offset_of!(NativeInventoryTransferV1, deposit) == word);
+    assert!(std::mem::offset_of!(NativeInventoryTransferV1, withdraw) == 2 * word);
+    assert!(size_of::<NativeInventoryTransferV1>() == 3 * word);
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
