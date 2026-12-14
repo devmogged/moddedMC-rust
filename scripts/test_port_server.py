@@ -71,6 +71,18 @@ class ServerTest(unittest.TestCase):
             self.stage()
         self.assertFalse((self.root / "server").exists())
 
+    def test_release_is_checked_even_when_no_local_server_is_requested(self):
+        (self.root / "release.jar").write_bytes(b"other version")
+        with self.assertRaisesRegex(ValueError, "release archives changed"):
+            port_server.pin(self.args, self.members, self.shared)
+
+    def test_disposable_probes_cannot_validate_a_different_generated_package(self):
+        checked = port_server.played(self.log)
+        checked["port-tag-probe"] = "a" * 64
+        checked["generated-one"] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "generated-one changed between probes and gameplay"):
+            port_server.gameplay_packages(self.play, self.members, self.shared, checked)
+
     def test_client_fixture_must_match_the_generated_one(self):
         scenario = self.root / "client-creative.txt"
         scenario.write_bytes(b"start\nstop\n")

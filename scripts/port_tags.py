@@ -1,6 +1,8 @@
 """Check release tag memberships against an isolated boot of trusted native packages."""
 
 from collections import defaultdict
+from functools import cache
+from pathlib import Path
 
 import port_probe
 from port_jar import reason, tag_member
@@ -9,6 +11,72 @@ PROBE = "port-tag-probe"
 RESULTS = {"Y": "present", "N": "missing membership", "T": "unknown tag", "U": "unknown member",
            "R": "unregistered nested member", "E": "empty nested tag", "P": "partly registered nested tag"}
 ACCEPT = {"present", "optional absent", "registered subset"}
+
+
+@cache
+def builtin_tags():
+    """Read the same namespaces as pumpkin-codegen. A source-only checkout may omit the engine."""
+    root = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/datapack/data"
+    return frozenset(p.relative_to(root).as_posix() for registry in ("item", "block")
+                     for p in root.glob(f"*/tags/{registry}/**/*.json"))
+
+
+def preflight(checks, reports, dependencies):
+    """Flag absent definitions only. The live probes decide actual membership and activation."""
+    builtins = builtin_tags()
+    available = {t["path"] for t in checks.get("tags", ())}
+    for dep in dependencies:
+        available.update(path for path in dep.data if "/tags/" in path)
+
+    def missing(registry, entry):
+        if not entry.startswith("#"):
+            return None
+        namespace, name = entry[1:].split(":", 1)
+        if not builtins and namespace in ("minecraft", "c"):
+            return None
+        path = f"{namespace}/tags/{registry}/{name}.json"
+        return path if path not in available and path not in builtins else None
+
+    consumers = defaultdict(set)
+    for t in checks.get("tags", ()):
+        if t["required"] and (path := missing(t["registry"], t["member"])):
+            consumers[path].add(t["path"])
+    for recipe in checks.get("recipes", ()):
+        if recipe.get("variation"):
+            continue
+        for cell in set(recipe["inputs"]) - {""}:
+            paths = {missing("item", key) for key in cell.split(",")}
+            if None not in paths:
+                for path in paths:
+                    consumers[path].add(recipe["path"])
+
+    skipped = defaultdict(list)
+    for package, report in sorted(reports.items()):
+        for entry in report["review"]:
+            if entry["path"] in consumers:
+                skipped[entry["path"]].append(dict(package=package, **entry))
+    rows = [dict(provider=p, consumers=sorted(paths), skipped=skipped[p]) for p, paths in consumers.items()]
+    rows.sort(key=lambda row: (-len(row["consumers"]), row["provider"]))
+    return dict(builtins=len(builtins), missing=rows)
+
+
+def compare_preflight(preflight, issues):
+    flagged = {p for row in preflight["missing"] for p in row["consumers"]}
+    return dict(matched=len(flagged & issues.keys()), extra=sorted(flagged - issues.keys()),
+                missed=sorted(issues.keys() - flagged))
+
+
+def show_preflight(report):
+    if preflight := report.get("tag_preflight"):
+        rows = preflight["missing"]
+        if rows:
+            print(f"Missing tag definitions ({len(rows)}), subject to live verification:")
+        for row in rows[:3]:
+            source = row["skipped"][0] if row["skipped"] else {}
+            detail = source.get("reason", "no staged declaration")
+            if "missing_item" in source:
+                detail += " (" + source["missing_item"] + ")"
+            print(f"  {row['provider']} used by {len(row['consumers'])} paths: {detail}")
 
 
 def collect(release, paths, budget):

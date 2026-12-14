@@ -5,12 +5,15 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import port_art
 import port_catalog
 import port_pack
 import port_project
 import port_suite
+import port_tags
 
 
 def recipe(item="minecraft:stick", count=1, *, requires=None):
@@ -217,6 +220,7 @@ class PackTest(unittest.TestCase):
                          "two/recipe/plain": recipe("minecraft:stone")})
         releases = port_pack.catalog(self.entries, None)
         directory, _, members, shared, _ = port_pack.generate(self.root, releases, [], {})
+        self.assertEqual(shared["tag_preflight"]["missing"][0]["provider"], "one/tags/block/branches.json")
         for check in shared["tags"]:
             check["status"] = "unknown member" if check["member"] == key else "present"
         exclusions = {}
@@ -224,12 +228,65 @@ class PackTest(unittest.TestCase):
         port_pack.exclude_failed(directory, members, shared, issues, exclusions)
         self.assertEqual(set(exclusions), {"generated-one"})
         _, reports, kept, retry, _ = port_pack.generate(self.root, releases, [], exclusions)
+        self.assertEqual(retry["tag_preflight"]["missing"], [])
         self.assertEqual(len(kept), 2)
         self.assertIn(key, reports["generated-one"]["review"][0]["reason"])
         self.assertEqual({r["member"]: r["required"] for r in retry["tags"]},
                          {key: False, "minecraft:oak_log": True})
         with self.assertRaisesRegex(ValueError, "review"):
             port_pack.exclude_failed(directory, members, {}, issues, {})
+
+    def test_tag_preflight_checks_only_unsatisfied_slots_and_cites_failed_providers(self):
+        self.add("wood", {"wood/tags/block/poles": {"values": ["minecraft:oak_log"]},
+                          "wood/tags/item/poles": {"values": ["wood:custom"]},
+                          "wood/tags/item/boards": {"values": ["minecraft:stick"]}})
+        self.add("addon", {"addon/recipe/wand": recipe("#wood:poles"),
+                           "addon/recipe/tool": recipe(["#wood:poles", "minecraft:stick"]),
+                           "addon/recipe/extra": recipe(["#wood:poles", "#wood:boards"]),
+                           "addon/recipe/plain": recipe("#c:planks"),
+                           "addon/recipe/handle": recipe("#support:handles"),
+                           "addon/tags/block/fences": {"values": ["#wood:poles"]},
+                           "addon/tags/item/fences": {"values": ["#wood:poles", "#minecraft:planks"]}})
+        dependency = self.root / "support.mmc"
+        with zipfile.ZipFile(dependency, "w") as archive:
+            archive.writestr("mod.json", '{"id":"support"}')
+            archive.writestr("data/support/tags/item/handles.json", '{"values":["minecraft:stick"]}')
+        with patch.object(port_tags, "builtin_tags", return_value={"c/tags/item/planks.json",
+                                                                   "minecraft/tags/item/planks.json"}):
+            _, reports, _, checks, _ = port_pack.generate(self.root, port_pack.catalog(self.entries, None),
+                                                         [dependency], {})
+        missing, = checks["tag_preflight"]["missing"]
+        self.assertEqual(missing["provider"], "wood/tags/item/poles.json")
+        self.assertEqual(missing["consumers"], ["addon/recipe/wand.json", "addon/tags/item/fences.json"])
+        self.assertEqual(missing["skipped"][0]["missing_item"], "wood:custom")
+        self.assertIn("addon/recipe/wand.json", reports["generated-addon"]["resources"])
+        self.assertEqual(port_tags.compare_preflight(checks["tag_preflight"], {
+            "addon/recipe/wand.json": "unresolved ingredient tag", "other": "changed material"}),
+            dict(matched=1, extra=["addon/tags/item/fences.json"], missed=["other"]))
+
+    def test_joint_retry_records_failed_inputs_even_after_a_smaller_pack_passes(self):
+        self.add("demo", {"demo/recipe/plain": recipe(), "demo/recipe/missing": recipe("#other:sticks")})
+        path = "demo/recipe/missing.json"
+        args = SimpleNamespace(dependency=[], all_stations=False, catalog=False, verify=True)
+
+        def check(directory, report, trial, args, *, members):
+            log = "[mods] SHA256 " + "a" * 64 + " generated-demo.mmc\n"
+            (directory / "scenario.log").write_text(log)
+            play = directory / (directory.name + "-play")
+            play.mkdir()
+            (play / "scenario.log").write_text(log)
+            return {path: "unresolved ingredient tag"} if path in trial.resources else {}
+
+        with patch.object(port_pack.port_server, "pin", return_value={}), patch.object(
+                port_suite, "checked_issues", side_effect=check):
+            port_pack.assemble(self.root, port_pack.catalog(self.entries, None), args)
+        first, second = json.loads((self.root / "attempts.json").read_bytes())
+        self.assertEqual(first["first"]["path"], path)
+        self.assertEqual(first["packages"]["generated-demo"], "a" * 64)
+        self.assertEqual(second["excluded"]["generated-demo"], [path])
+        self.assertEqual(second["status"], "verified subset")
+        self.assertEqual(first["resources"]["generated-demo"], 2)
+        self.assertEqual(second["resources"]["generated-demo"], 1)
 
     def test_single_release_machine_script_survives_switching_between_trial_modes(self):
         self.add("demo", {"demo/recipe/campfire": dict(
@@ -242,6 +299,23 @@ class PackTest(unittest.TestCase):
         report, _ = port_project.generate(single, releases["generated-demo"][1], [])
         self.assertIn("minecraft:campfire", (directory / "gameplay.txt").read_text())
         self.assertEqual(report["gameplay_sha256"], shared["gameplay_sha256"])
+
+    def test_verified_directory_is_published_only_after_all_gameplay_hashes_match(self):
+        mods = self.root / "mods"
+        mods.mkdir()
+        members = {name: (dict(sha256="a" * 64), {}) for name in ("one", "two")}
+        for name in members:
+            (mods / f"{name}.mmc").write_bytes(name.encode())
+        played = {n: port_pack.port_server.digest(mods / f"{n}.mmc") for n in members}
+        shared = dict(played=played, dependencies={}, gameplay_sha256="b" * 64)
+        (mods / "two.mmc").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "two differs"):
+            port_pack.artifacts(self.root, self.root, members, shared)
+        self.assertFalse((self.root / "verified").exists())
+        (mods / "two.mmc").write_bytes(b"two")
+        port_pack.artifacts(self.root, self.root, members, shared)
+        pack = json.loads((self.root / "verified/pack.json").read_bytes())
+        self.assertEqual({n: p["sha256"] for n, p in pack["packages"].items()}, played)
 
     def test_competing_campfire_inputs_are_reported_without_dropping_other_cases(self):
         def campfire(result, ticks):
