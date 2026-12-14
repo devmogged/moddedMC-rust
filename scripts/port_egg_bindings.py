@@ -47,17 +47,17 @@ def select(path, release, catalog, policy):
     return selected
 
 
-def module(selected, port=None):
+def module(selected, port=None, *, entity_rules=None):
     from port_native import literal
 
     # With separate entity and egg modules the entity registration owns immunity.
-    entities = {}
+    entities = entity_rules or {}
     if port is not None and (rules := port / "entity-rules.json").exists():
         entities = port_jar.decode(port_jar.safe_path(rules).read_bytes(), rules)[0]
         if not isinstance(entities, dict) or any(not isinstance(row, dict) for row in entities.values()):
             raise ValueError(f"{rules}: invalid entity rules")
-        if duplicate := {kind for kind in selected.keys() & entities.keys() if "egg" in entities[kind]}:
-            raise ValueError(f"{min(duplicate)}: egg already registered through entity rules")
+    if duplicate := {kind for kind in selected.keys() & entities.keys() if "egg" in entities[kind]}:
+        raise ValueError(f"{min(duplicate)}: egg already registered through entity rules")
     rows, immune = [], []
     rare = any(row["egg"]["rarity"] != "common" for row in selected.values())
     for kind, row in selected.items():

@@ -71,7 +71,11 @@ Use a joint trial for up to 32 releases that belong in the same pack. Give unrel
 
 Both batch tools accept repeated `--creatures` arguments. Pass a reviewed
 `entity-rules.json` file, or pass its directory to include the reviewed
-`goal-rules.json` and `sound-rules.json` there too. Rules bind to the registered
+`goal-rules.json`, `sound-rules.json` and `egg-rules.json` there too.
+A separate egg policy selects only the listed species, looks up each
+constructor by its holder and preserves the egg's carrier and rarity.
+An inline egg and a separate binding for the same mob conflict.
+Rules bind to the registered
 species and factory in the supplied releases. A directory named in a manifest
 does not authorize importing any code or policies. The live trial checks the
 egg constructor, species, carrier, attribute bases and declared fire immunity.
@@ -81,7 +85,9 @@ species without testable eggs, handwritten callbacks, unavailable temptation
 items and custom audio. A generated project pins the carrier, factory and egg
 identity in its release lock to catch incompatible updates.
 
-Each package keeps its own data. For additive tags the probe checks the union, preserving the strongest required membership. If two releases supply the same recipe or advancement path, both versions go to review. The importer also sets aside recipes with competing inputs for the same campfire or Create machine. A missing ingredient, wrong output or disputed default can exclude a recipe and trigger a new trial. The earlier attempt keeps the failing checks. An ambiguous shared-tag failure or a failed player scenario stops publication.
+Each package keeps its own data. For additive tags the probe checks the union, preserving the strongest required membership. If a member fails, the importer checks the original declarations, sets aside the affected tag files and runs the remaining pack again. A missing optional entry in a different package can stay. An unattributed failure stops the run.
+
+If two releases supply the same recipe or advancement path, both versions go to review. The importer also sets aside recipes with competing inputs for the same campfire or Create machine. A missing ingredient, wrong output or disputed default can exclude a recipe and trigger a new trial. The earlier attempt keeps the failing checks. A failed player scenario stops publication.
 
 Read the printed `cache/port-trials/joint-*` directory.
 

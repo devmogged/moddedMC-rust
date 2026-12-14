@@ -49,6 +49,22 @@ class PackTest(unittest.TestCase):
         self.assertNotIn("probe", gameplay)
         self.assertIn("recipes", trial.checks)
 
+    def test_mod_stonecutter_menu_checks_the_model_and_the_logical_result(self):
+        self.add("addon", {"addon/recipe/sheet": dict(
+            type="minecraft:stonecutting", ingredient="demo:plate", result={"id": "demo:sheet", "count": 2})})
+        self.add("demo", {})
+        releases = port_pack.catalog(self.entries, None)
+        declarations = releases["generated-demo"][1][2]
+        for item in ("plate", "sheet"):
+            declarations["items"][0]["demo:" + item] = dict(
+                label=item, model="demo:item/" + item, components={})
+        directory, reports, _, _, _ = port_pack.generate(self.root, releases, [], {})
+        self.assertFalse(reports["generated-addon"]["sample_review"])
+        gameplay = (directory / "gameplay.txt").read_text()
+        self.assertIn("slot 0 demo:plate 1", gameplay)
+        self.assertIn("bot stonecut demo:sheet 2", gameplay)
+        self.assertIn('Slot:9b,id:"demo:sheet",count:2', gameplay)
+
     def test_review_only_jar_cannot_enable_a_recipe(self):
         self.add("unported", {})
         self.add("addon", {"addon/recipe/plain": recipe(), "addon/recipe/optional": recipe(requires="unported")})
@@ -96,6 +112,28 @@ class PackTest(unittest.TestCase):
                          {"minecraft:stick": True, "minecraft:stone": True})
         second = json.loads(members["generated-two"][1][tag + ".json"])
         self.assertFalse(second["values"][0]["required"])
+
+    def test_shared_tag_retry_preserves_unaffected_port_and_optional_declarations(self):
+        tag = "minecraft/tags/block/logs_that_burn"
+        key = "#one:branches"
+        self.add("one", {tag: {"values": [key]}, "one/recipe/plain": recipe()})
+        self.add("two", {tag: {"values": ["minecraft:oak_log", {"id": key, "required": False}]},
+                         "two/recipe/plain": recipe("minecraft:stone")})
+        releases = port_pack.catalog(self.entries, None)
+        directory, _, members, shared, _ = port_pack.generate(self.root, releases, [], {})
+        for check in shared["tags"]:
+            check["status"] = "unknown member" if check["member"] == key else "present"
+        exclusions = {}
+        issues = {tag + ".json": "unknown member"}
+        port_pack.exclude_failed(directory, members, shared, issues, exclusions)
+        self.assertEqual(set(exclusions), {"generated-one"})
+        _, reports, kept, retry, _ = port_pack.generate(self.root, releases, [], exclusions)
+        self.assertEqual(len(kept), 2)
+        self.assertIn(key, reports["generated-one"]["review"][0]["reason"])
+        self.assertEqual({r["member"]: r["required"] for r in retry["tags"]},
+                         {key: False, "minecraft:oak_log": True})
+        with self.assertRaisesRegex(ValueError, "review"):
+            port_pack.exclude_failed(directory, members, {}, issues, {})
 
     def test_single_release_machine_script_survives_switching_between_trial_modes(self):
         self.add("demo", {"demo/recipe/campfire": dict(

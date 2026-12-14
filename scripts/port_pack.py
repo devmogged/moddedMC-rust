@@ -26,6 +26,7 @@ import port_recipes
 import port_server
 import port_suite
 import port_sync
+import port_tags
 import port_trial
 
 
@@ -198,11 +199,12 @@ def generate(root, releases, paths, excluded, *, all_stations=False):
         directory = Path(tempfile.mkdtemp(prefix="pack-", dir=root))
         dependencies = port_recipes.stage_dependencies(paths, directory, None)
         group = providers(releases, active, dependencies)
-        blocked = overlaps(releases, group, dependencies) | conflicts | excluded
+        blocked = overlaps(releases, group, dependencies) | conflicts
         reports, selected = {}, {}
         for package, (source, pair) in releases.items():
             report, selection = port_project.prepare(directory, pair, source, package, dependencies,
-                                                     blocked, siblings=group, all_stations=all_stations)
+                                                     blocked | excluded.get(package, {}), siblings=group,
+                                                     all_stations=all_stations)
             reports[package] = report
             if selection:
                 selected[package] = selection
@@ -226,6 +228,38 @@ def save_attempt(directory, reports, shared):
     port_suite.save(directory / "checks.json", shared)
 
 
+def exclude_failed(directory, members, shared, issues, excluded):
+    # The probe sees the merged tag, including the strongest required flag.
+    # Attribute each failed member to its original declarations before retrying.
+    failed = defaultdict(dict)
+    for check in shared.get("tags", ()):
+        if check.get("status") and check["status"] not in port_tags.ACCEPT:
+            failed[check["path"]][check["member"]] = check["status"]
+    for path, reason in issues.items():
+        owners = {p: resources[path] for p, (_, resources) in members.items() if path in resources}
+        if len(owners) > 1 and path in failed:
+            affected = {}
+            remaining = set(failed[path])
+            for package, raw in owners.items():
+                for entry in port_jar.decode(raw, path)[0]["values"]:
+                    key, required = port_jar.tag_member(entry)
+                    status = failed[path].get(key)
+                    if status and port_tags.member_status(status, required) not in port_tags.ACCEPT:
+                        remaining.discard(key)
+                        affected.setdefault(package, f"{status} {key}")
+            if remaining:
+                raise ValueError(f"unattributed tag failure in {directory.name}/checks.json: {path}")
+        elif len(owners) == 1:
+            affected = {next(iter(owners)): reason}
+        else:
+            raise ValueError(f"review {path} in {directory.name}/checks.json before retrying")
+        for package, detail in affected.items():
+            paths = excluded.setdefault(package, {})
+            if path in paths:
+                raise ValueError(f"review {path} in {directory.name}/checks.json before retrying")
+            paths[path] = "live check: " + detail
+
+
 def assemble(root, releases, args):
     excluded = {}
     for _ in range(3):
@@ -242,12 +276,7 @@ def assemble(root, releases, args):
         save_attempt(directory, reports, shared)
         if not issues:
             return case
-        # Do not drop a tag supplied by multiple ports on one ambiguous failure.
-        for path, reason in issues.items():
-            owners = [p for p, (_, resources) in members.items() if path in resources]
-            if len(owners) != 1 or path in excluded:
-                raise ValueError(f"review {path} in {directory.name}/checks.json before retrying")
-            excluded[path] = "live check: " + reason
+        exclude_failed(directory, members, shared, issues, excluded)
     raise ValueError(f"{len(issues)} discrepancies remain in {directory.name}/checks.json")
 
 

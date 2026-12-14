@@ -404,11 +404,6 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
                 if source in aliases:
                     used.add(source)
                     case.update(original_input=source, input=aliases[source])
-                # A tag such as #minecraft:planks can resolve to a regular stack. Check
-                # the example the bot will see before rejecting an automatic trial.
-                if args.stonecut and body_only and any(not key.startswith("minecraft:")
-                                                      for key in (case["input"], output)):
-                    raise ValueError("stonecutter needs vanilla input and output IDs")
                 cases.append(case)
                 continue
             grids, output, count, serializer = crafting_cases(name, value, tags, loader)
