@@ -1,0 +1,35 @@
+# Build tests/fixtures/host-entity-observer with --profile pack and copy the DLL to target/fixtures/.
+# Sleeping stacks and orbs must show their full tick count without waiting for the next wake.
+mods target\fixtures\host_entity_observer_fixture.dll
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode spectator tester
+cmd tp tester 1025.5 185 1025.5
+cmd forceload add 1025 1025
+await-cmd 30 ^Test passed && execute if loaded 1029 184 1029
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 190 1039 minecraft:air
+await-cmd 10 ^Test passed && execute if block 1029 184 1029 minecraft:stone if block 1029 185 1029 minecraft:air
+cmd tick freeze
+await 5 The game is frozen
+wait 0.25
+cmd summon minecraft:item 1029.5 185 1029.5 {Item:{id:"minecraft:carrot",count:1},Tags:["age_drop"]}
+cmd summon minecraft:experience_orb 1036.5 185 1036.5 {Value:1s,Tags:["age_orb"]}
+await-cmd 5 ^Test passed && execute if entity @e[tag=age_drop] if entity @e[tag=age_orb]
+await-cmd 3 abi age 0 perception 0$ && abi_age @e[tag=age_drop,limit=1]
+cmd tick step 60
+await-cmd 9 abi age 60 perception 60$ && abi_age @e[tag=age_drop,limit=1]
+await-cmd 5 abi age 60 perception 60$ && abi_age @e[tag=age_orb,limit=1]
+# Repeated reads must not double-apply the elapsed interval.
+cmd tick step 20
+await-cmd 6 abi age 80 perception 80$ && abi_age @e[tag=age_drop,limit=1]
+await-cmd 5 abi age 80 perception 80$ && abi_age @e[tag=age_orb,limit=1]
+# Reading item NBT catches up the counters. Both fields must still agree.
+await-cmd 5 following entity data: 80s$ && data get entity @e[tag=age_drop,limit=1] Age
+await-cmd 5 abi age 80 perception 80$ && abi_age @e[tag=age_drop,limit=1]
+cmd tick unfreeze
+reject (?i)panic|panicked|\[bot\] error
+bot quit
+stop
