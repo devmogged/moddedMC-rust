@@ -234,6 +234,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus
 - [x] Interface item and fluid requests, automation and restart recovery
+- [x] Storage Monitor item and fluid readouts, front-face transfers and autocrafting requests
 - [ ] Client parity
 
 ## Siege Weapons

@@ -140,6 +140,18 @@ impl Monitor {
         self.redstone.active(world.has_neighbor_signal(site))
     }
 
+    pub fn amount(&self, api: Runtime, world: World<'_>, site: Pos) -> Option<u64> {
+        if (self.filter.is_none() && self.fluid.is_none()) || !self.enabled(world, site) {
+            return None;
+        }
+        let net = graph(api, world, site).ok()?;
+        if let Some(fluid) = &self.fluid {
+            fluid_storage::network_amount(api, world, &net, fluid, self.fuzzy)
+        } else {
+            crate::network_amount(api, world, &net, self.filter.as_ref()?, self.fuzzy)
+        }
+    }
+
     pub fn set_filter(&mut self, item: Option<&Stack>) -> bool {
         if let Some(resource) = item
             .filter(|_| self.fluid_edit)

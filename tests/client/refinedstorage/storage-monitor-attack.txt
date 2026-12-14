@@ -59,7 +59,8 @@ cmd setblock 0 150 0 refinedstorage:storage_monitor[facing=east]
 cmd setblock -1 150 1 refinedstorage:64b_fluid_storage_block
 cmd data merge block -1 150 1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:2000L}]}}
 cmd data merge block 0 150 0 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}}
-client-step 10 wait_ticks {"ticks":10}
+client-step 20 wait_ticks {"ticks":20}
+client assert_fluid_boxes {"pos":[0,150,0],"count":1,"sprites":["minecraft:block/water_still"],"height":1,"widths":[1],"min_sky_light":15}
 client look_at {"pos":[0.5,150.5,0.5]}
 client-step 10 attack {"ticks":1}
 cmd data get block -1 150 1 refinedstorage_storage_block.fluids[0].amount
@@ -76,6 +77,19 @@ client assert_result {"pointer":"/slots/38/item","equals":"minecraft:water_bucke
 client assert_result {"pointer":"/slots/38/count","equals":1}
 client screenshot {"name":"storage-monitor-fluid-attack"}
 client close_screen
+client-step 20 wait_ticks {"ticks":20}
+cmd data get entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=0.5,distance=..0.05,limit=1] text
+expect following entity data: .*1B
+client screenshot {"name":"storage-monitor-water","hide_hud":true}
+cmd data merge block 0 150 0 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:lava",amount:1000L}}}
+client-step 20 wait_ticks {"ticks":20}
+client assert_fluid_boxes {"pos":[0,150,0],"count":1,"sprites":["minecraft:block/lava_still"],"height":1,"widths":[1],"min_sky_light":15}
+cmd data get entity @e[type=minecraft:text_display,x=0.5,y=150.5,z=0.5,distance=..0.05,limit=1] text
+expect following entity data: .*0B
+client screenshot {"name":"storage-monitor-lava","hide_hud":true}
+cmd setblock -1 150 0 minecraft:air
+client-step 20 wait_ticks {"ticks":20}
+client assert_fluid_boxes {"pos":[0,150,0],"count":0}
 client assert_no_render_errors
 client disconnect
 stop

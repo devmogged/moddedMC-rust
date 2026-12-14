@@ -1644,22 +1644,13 @@ fn show_view(
                 slot: 0,
                 tag: REMOVE_FILTER,
             });
-            let amount = config
-                .enabled(world, site)
-                .then(|| graph(api, world, site).ok())
-                .flatten()
-                .and_then(|net| {
-                    if let Some(resource) = &config.fluid {
-                        fluid_storage::amount(api, world, site, resource, config.fuzzy)
-                            .map(|amount| format!("{amount} mB"))
-                    } else {
-                        config
-                            .filter
-                            .as_ref()
-                            .and_then(|item| network_amount(api, world, &net, item, config.fuzzy))
-                            .map(|amount| amount.to_string())
-                    }
-                });
+            let amount = config.amount(api, world, site).map(|amount| {
+                if config.fluid.is_some() {
+                    format!("{amount} mB")
+                } else {
+                    amount.to_string()
+                }
+            });
             for (slot, tag, icon, label) in [
                 (
                     45,
