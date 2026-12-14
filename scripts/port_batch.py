@@ -164,6 +164,8 @@ def main(argv=None):
     mode.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
     mode.add_argument("--verify-items", type=Path, metavar="MODS",
                       help="compare item IDs and supported components with trusted .mmc packages")
+    mode.add_argument("--verify-mobs", type=Path, metavar="MODS",
+                      help="measure native mob dimensions and base attributes with trusted .mmc packages")
     mode.add_argument("--verify-tags", type=Path, metavar="MODS", help="check release tags against trusted .mmc packages")
     mode.add_argument("--verify-filters", type=Path, metavar="MODS",
                       help="check active recipe files against an explicit Java mod list")
@@ -184,7 +186,7 @@ def main(argv=None):
         parser.error("--limit must be positive")
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
-    verifying = args.verify_items or args.verify_tags or args.verify_recipes or args.verify_filters
+    verifying = args.verify_items or args.verify_mobs or args.verify_tags or args.verify_recipes or args.verify_filters
     if args.select and not (verifying or args.hooks):
         parser.error("--select requires --hooks or a verification mode")
     if args.with_package and not verifying:
@@ -258,6 +260,9 @@ def main(argv=None):
                 return 0
             if args.verify_items:
                 from port_item_probe import verify
+                return verify(entries, args)
+            if args.verify_mobs:
+                from port_mob_probe import verify
                 return verify(entries, args)
             if args.verify_tags:
                 from port_tags import verify

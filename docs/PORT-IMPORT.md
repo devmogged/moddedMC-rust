@@ -304,6 +304,31 @@ Use `--verify-items` to check existing ports, including handwritten code. A disp
 
 Inspect `cache/port-trials/items-*/results.json` for each ID, expected values, skip reasons and package hashes. Check conditional integrations, internal IDs and release pins before changing the port. Unknown registration schemes can leave a release with no entries. Use the generated Survival trial to exercise a new module and dedicated gameplay scenarios for interactions.
 
+### Check living creatures and reuse native carriers
+
+```sh
+python scripts/port_batch.py cache/releases.json --verify-mobs target/mods
+python scripts/port_batch.py cache/releases.json --verify-mobs target/mods --select "demo:bird*"
+```
+
+The checker freezes a disposable world and spawns up to 256 logical species
+before their first AI tick. It measures body width and height, eye height
+and each base attribute overridden by a supported release factory. It checks
+explicit eye heights and the standing default for known vanilla parent classes.
+An inherited pose override can explain a size difference. The report flags
+that case for review and still reports independent attribute errors.
+
+Inspect `cache/port-trials/mobs-*/results.json` for the release and package
+hashes, measured values, override methods and unrecognized factories. A missing
+spawn or difference returns a nonzero status. Multipart creatures can require
+their parent to spawn first. This test bypasses eggs, natural spawning and AI.
+
+The adjacent `drafts/<package>` directories contain proposed rules for
+`--creatures`. Each draft joins the observed carrier to a release factory and
+one common egg. Review the eye height when only an observed value is available,
+and check goals and sound handling before reusing them. Custom geometry needs
+its own policy. No installed package or port is edited.
+
 ### Check thousands of recipe inputs in one server boot
 
 ```sh
