@@ -132,16 +132,18 @@ wait 0.5
 bot expect slot 1 minecraft:stick 3
 bot expect slot 29 minecraft:air 0
 bot inventory-click 1 left
-wait 0.5
-bot expect cursor minecraft:stick 3
+bot expect inventory-within 5 cursor minecraft:stick 3
+await 8 expect inventory ok cursor stick 3
+await-cmd 8 following block data: \[\{Slot: \d+b, components: \{\}, count: 2, id: "minecraft:cobblestone"\}\]$ && data get block 1028 100 1025 Items
 bot inventory-click 4 right
-wait 0.5
-bot expect cursor minecraft:stick 2
-bot expect slot 1 minecraft:stick 1
+bot expect inventory-within 5 cursor minecraft:stick 2
+bot expect inventory-within 5 slot 1 minecraft:stick 1
+await 8 expect inventory ok slot 1 stick 1
+await-cmd 8 following block data: 1$ && data get block 1028 100 1025 Items[{id:"minecraft:stick"}].count
 bot inventory-click 4 left
-wait 0.5
-bot expect cursor minecraft:air 0
-bot expect slot 1 minecraft:stick 3
+bot expect inventory-within 5 cursor minecraft:air 0
+bot expect inventory-within 5 slot 1 minecraft:stick 3
+await 8 expect inventory ok slot 1 stick 3
 reject (?i)panicked|failed.*recovery|\[bot\] error:
 bot inventory-close
 bot quit

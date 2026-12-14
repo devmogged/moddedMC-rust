@@ -2,6 +2,7 @@
 //! All stack bytes remain vanilla named-root NBT, with components intact.
 
 use crate::{
+    cradle,
     filter::{Filter, Upgrade},
     stack::Stack,
     topology::{Endpoint, Network, Role},
@@ -31,6 +32,7 @@ pub struct SlotCheckpoint<'a> {
 }
 
 pub trait Store {
+    fn portable(&self, endpoint: Endpoint) -> Option<cradle::View>;
     fn slots(&mut self, endpoint: Endpoint) -> Option<u32>;
     fn stack(&mut self, endpoint: Endpoint, slot: u32) -> Option<Vec<u8>>;
     fn insert(&mut self, endpoint: Endpoint, stack: &[u8], simulate: bool) -> Option<Vec<u8>>;
@@ -74,16 +76,104 @@ impl Live<'_> {
     fn container(&self, endpoint: Endpoint) -> Option<Container<'_>> {
         self.api.at(self.world, endpoint.target, endpoint.face)
     }
+
+    /// A cable moves one exact native slot and a whole carrier image together.
+    fn transfer_portable(
+        &self,
+        (source, slot): (Endpoint, u32),
+        expected: &[u8],
+        (target, target_slot): (Endpoint, u32),
+        count: u32,
+    ) -> Option<u32> {
+        let item = Stack::parse(expected)?;
+        let count = count.min(item.count);
+        let to_native = source.is_cradle();
+        if to_native == target.is_cradle() || (!to_native && target_slot != 0) {
+            return None;
+        }
+        let (native, index, position) = if to_native {
+            (target, target_slot, source.target)
+        } else {
+            (source, slot, target.target)
+        };
+        let mut state = [crate::content::UNLOADED_STATE];
+        if !self.world.read(&[native.target], &mut state)
+            || state[0] == crate::content::UNLOADED_STATE
+        {
+            return None;
+        }
+        let (preimage, amount) = if to_native {
+            let container = self.container(native)?;
+            let before = container.stack(index).unwrap_or_default();
+            let left = container.insert(index, &item.with_count(count)?, true)?;
+            let remaining = if left.is_empty() {
+                0
+            } else {
+                Stack::parse(&left)
+                    .filter(|rest| rest.same_item(&item))?
+                    .count
+            };
+            (before, count.checked_sub(remaining)?)
+        } else {
+            (expected.to_vec(), count)
+        };
+        let edit = cradle::plan(self.world, position, &item, amount, !to_native)?;
+        let moved = item.with_count(edit.moved)?;
+        edit.settle(
+            self.world,
+            self.mixed.compare_at(
+                self.world,
+                native.target,
+                native.face,
+                index,
+                state[0],
+                &preimage,
+                &moved,
+                to_native,
+                &[edit.participant()],
+            ),
+        )
+        .then_some(edit.moved)
+    }
 }
 
 impl Store for Live<'_> {
+    fn portable(&self, endpoint: Endpoint) -> Option<cradle::View> {
+        cradle::view(self.world, endpoint.target)
+    }
+
     fn slots(&mut self, endpoint: Endpoint) -> Option<u32> {
+        if endpoint.is_cradle() {
+            return u32::try_from(self.portable(endpoint)?.rows.len() + 1).ok();
+        }
         self.container(endpoint)?.slots()
     }
     fn stack(&mut self, endpoint: Endpoint, slot: u32) -> Option<Vec<u8>> {
+        if endpoint.is_cradle() {
+            // Slot zero is the combined insertion route. Other slots are read-only samples.
+            let index = slot.checked_sub(1)? as usize;
+            return Some(self.portable(endpoint)?.rows.get(index)?.0.raw.clone());
+        }
         self.container(endpoint)?.stack(slot)
     }
     fn insert(&mut self, endpoint: Endpoint, stack: &[u8], simulate: bool) -> Option<Vec<u8>> {
+        if endpoint.is_cradle() {
+            let item = Stack::parse(stack)?;
+            let Some(edit) = cradle::plan(self.world, endpoint.target, &item, item.count, true)
+            else {
+                return Some(stack.to_vec());
+            };
+            let left = if edit.moved == item.count {
+                Vec::new()
+            } else {
+                item.with_count(item.count - edit.moved)?
+            };
+            return if simulate || edit.commit(self.world) {
+                Some(left)
+            } else {
+                Some(stack.to_vec())
+            };
+        }
         self.container(endpoint)?.insert_stacked(stack, simulate)
     }
     fn transfer(
@@ -95,6 +185,11 @@ impl Store for Live<'_> {
         target_slot: u32,
         count: u32,
     ) -> u32 {
+        if source.is_cradle() || target.is_cradle() {
+            return self
+                .transfer_portable((source, slot), expected, (target, target_slot), count)
+                .unwrap_or(0);
+        }
         self.transfers.transfer(
             self.world,
             (source.target, source.face, slot),
@@ -111,6 +206,11 @@ impl Store for Live<'_> {
         stack: &[u8],
         simulate: bool,
     ) -> Option<Vec<u8>> {
+        if endpoint.is_cradle() {
+            return (slot == 0)
+                .then(|| self.insert(endpoint, stack, simulate))
+                .flatten();
+        }
         self.container(endpoint)?.insert(slot, stack, simulate)
     }
 
@@ -148,6 +248,29 @@ impl Store for Live<'_> {
             expected: &snapshot,
             replacement: &replacement,
         };
+        if endpoint.is_cradle() {
+            let Some(item) = Stack::parse(moved) else {
+                return false;
+            };
+            if insert && slot != 0
+                || !insert
+                    && !Stack::parse(expected)
+                        .is_some_and(|stack| stack.same_item(&item) && stack.count >= item.count)
+            {
+                return false;
+            }
+            let Some(edit) = cradle::plan(self.world, endpoint.target, &item, item.count, insert)
+            else {
+                return false;
+            };
+            return edit.moved == item.count
+                && edit.settle(
+                    self.world,
+                    moddedmc_api::multi_entity_cas::require().is_ok_and(|cas| {
+                        cas.compare(self.world, &[participant, edit.participant()])
+                    }),
+                );
+        }
         self.mixed.compare_at(
             self.world,
             endpoint.target,
@@ -167,6 +290,8 @@ pub struct Entry {
     pub endpoint: Endpoint,
     pub slot: u32,
     pub item: Stack,
+    /// A disk can hold many stacks in a single row.
+    pub available: u64,
 }
 
 /// Exactly one view per linked inventory. There is no shared physical storage in the root,
@@ -175,6 +300,27 @@ pub fn list(store: &mut impl Store, net: &Network) -> Option<Vec<Entry>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;
     for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+        if endpoint.is_cradle() {
+            let Some(view) = store.portable(*endpoint) else {
+                continue;
+            };
+            visited = visited.checked_add(view.rows.len())?;
+            if visited > MAX_SLOTS {
+                return None;
+            }
+            entries.extend(
+                view.rows
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, (item, available))| Entry {
+                        endpoint: *endpoint,
+                        slot: index as u32 + 1,
+                        item,
+                        available,
+                    }),
+            );
+            continue;
+        }
         let Some(count) = store.slots(*endpoint) else {
             continue;
         };
@@ -197,6 +343,7 @@ pub fn list(store: &mut impl Store, net: &Network) -> Option<Vec<Entry>> {
                 entries.push(Entry {
                     endpoint: *endpoint,
                     slot,
+                    available: u64::from(item.count),
                     item,
                 });
             }
@@ -208,14 +355,24 @@ pub fn list(store: &mut impl Store, net: &Network) -> Option<Vec<Entry>> {
 /// The released root comparator counts occupied slots rather than item amounts.
 /// Ghost filters do not hide occupied slots from the fullness calculation.
 pub fn comparator_signal(store: &mut impl Store, net: &Network) -> Option<u8> {
-    let mut total = 0usize;
-    let mut filled = 0usize;
+    let mut total = 0u64;
+    let mut filled = 0u64;
+    let mut visited = 0usize;
     for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+        if endpoint.is_cradle() {
+            let Some(view) = store.portable(*endpoint) else {
+                continue;
+            };
+            total = total.checked_add(view.total)?;
+            filled = filled.checked_add(view.filled)?;
+            continue;
+        }
         let Some(count) = store.slots(*endpoint) else {
             continue;
         };
-        total = total.checked_add(count as usize)?;
-        if total > MAX_SLOTS {
+        total = total.checked_add(u64::from(count))?;
+        visited += count as usize;
+        if visited > MAX_SLOTS {
             return None;
         }
         for slot in 0..count {
@@ -285,6 +442,19 @@ pub fn insert_links_except(
     Some(remainder)
 }
 
+pub enum Credit<'a> {
+    Native(NativeSlotCredit<'a>),
+    Cradle(&'a cradle::Edit),
+}
+impl Credit<'_> {
+    pub fn count(&self) -> u32 {
+        match self {
+            Self::Native(slot) => u32::from(slot.count),
+            Self::Cradle(edit) => edit.moved,
+        }
+    }
+}
+
 /// Plan one exact slot at a time so a partial deposit never spends unaccepted items.
 /// Like insertItemStacked, merge compatible stacks before visiting empty slots.
 pub fn deposit(
@@ -292,7 +462,7 @@ pub fn deposit(
     net: &Network,
     item: &Stack,
     limit: u32,
-    mut commit: impl FnMut(NativeSlotCredit<'_>, &[u8], u32) -> bool,
+    mut commit: impl FnMut(Credit<'_>, &[u8], u32) -> bool,
 ) -> u32 {
     let mut moved = 0;
     let mut visited = 0;
@@ -303,6 +473,22 @@ pub fn deposit(
             .get(&endpoint.cable)
             .is_some_and(|filter| !filter.allows(item))
         {
+            continue;
+        }
+        if moved == limit {
+            break;
+        }
+        if endpoint.is_cradle() {
+            if let Some(edit) =
+                cradle::plan(store.world, endpoint.target, item, limit - moved, true)
+                && let Some(part) = item.with_count(edit.moved)
+                && edit.settle(
+                    store.world,
+                    commit(Credit::Cradle(&edit), &part, item.count - moved),
+                )
+            {
+                moved += edit.moved;
+            }
             continue;
         }
         let Some(target) = store.container(*endpoint) else {
@@ -364,7 +550,7 @@ pub fn deposit(
                 let Some(part) = item.with_count(accepted) else {
                     return moved;
                 };
-                if commit(credit, &part, item.count - moved) {
+                if commit(Credit::Native(credit), &part, item.count - moved) {
                     moved += accepted;
                 }
             }
@@ -403,8 +589,8 @@ pub fn withdraw(
     entries.retain(|entry| entry.item.same_item(expected));
     let stock: u64 = entries
         .iter()
-        .map(|entry| u64::from(entry.item.count))
-        .sum();
+        .map(|entry| entry.available)
+        .fold(0, u64::saturating_add);
     let amount = match request {
         RequestAmount::One => 1,
         RequestAmount::Half => (stock / 2).min(u64::from(stack_limit / 2)).max(1) as u32,
@@ -425,10 +611,10 @@ pub fn withdraw(
         if delivered == amount {
             break;
         }
-        let Some(debit) = native_debit(store.world, &entry, amount - delivered) else {
+        let count = u64::from(amount - delivered).min(entry.available) as u32;
+        let Some(count) = u8::try_from(count).ok().filter(|count| *count > 0) else {
             continue;
         };
-        let count = debit.count;
         let next = if delivery.into_inventory {
             None
         } else {
@@ -437,14 +623,53 @@ pub fn withdraw(
             };
             Some(next)
         };
-        if !delivery.transfer.withdraw(
-            store.world,
-            &delivery.player,
-            delivery.menu,
-            debit,
-            &cursor,
-            delivery.into_inventory,
-        ) {
+        let committed = if entry.endpoint.is_cradle() {
+            let Some(edit) = cradle::plan(
+                store.world,
+                entry.endpoint.target,
+                expected,
+                u32::from(count),
+                false,
+            )
+            .filter(|edit| edit.moved == u32::from(count)) else {
+                continue;
+            };
+            let Some(moved) = expected.with_count(edit.moved) else {
+                continue;
+            };
+            let view = moddedmc_api::containers::CatalogueView {
+                player: &delivery.player,
+                menu: delivery.menu,
+                cursor: &cursor,
+            };
+            edit.settle(
+                store.world,
+                moddedmc_api::containers::require_content_inventory_transfer().is_ok_and(
+                    |transfer| {
+                        transfer.withdraw(
+                            store.world,
+                            view,
+                            edit.participant(),
+                            &moved,
+                            delivery.into_inventory,
+                        )
+                    },
+                ),
+            )
+        } else {
+            let Some(debit) = native_debit(store.world, &entry, u32::from(count)) else {
+                continue;
+            };
+            delivery.transfer.withdraw(
+                store.world,
+                &delivery.player,
+                delivery.menu,
+                debit,
+                &cursor,
+                delivery.into_inventory,
+            )
+        };
+        if !committed {
             continue;
         }
         if let Some(next) = next {
@@ -460,6 +685,9 @@ pub fn native_debit<'a>(
     entry: &'a Entry,
     remaining: u32,
 ) -> Option<NativeSlotDebit<'a>> {
+    if entry.endpoint.is_cradle() {
+        return None;
+    }
     let position = entry.endpoint.target;
     let mut state = [crate::content::UNLOADED_STATE];
     if !world.read(&[position], &mut state) {
@@ -516,7 +744,7 @@ pub fn operation_allows(store: &mut impl Store, net: &Network, policy: &Filter) 
     let mut count = 0u64;
     for entry in entries {
         if policy.matches(&entry.item, &operation.item) {
-            let Some(next) = count.checked_add(u64::from(entry.item.count)) else {
+            let Some(next) = count.checked_add(entry.available) else {
                 return false;
             };
             count = next;
@@ -558,7 +786,7 @@ pub fn move_slots(
         return 0;
     }
     let mut moved = 0u32;
-    for target_slot in 0..slots {
+    for target_slot in 0..if target.is_cradle() { 1 } else { slots } {
         let remaining = requested - moved;
         if remaining == 0 {
             break;

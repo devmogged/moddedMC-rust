@@ -197,6 +197,16 @@ pub fn register_breaks(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if !event.allowed {
             return BreakDecision::Pass;
         }
+        if crate::RUNTIME.get().is_some_and(|api| {
+            blocks::kind(api.content, event.state)
+                .is_some_and(|(def, _)| def.id == crate::cradle::ID)
+        }) && moddedmc_api::mobs::require()
+            .ok()
+            .and_then(|mobs| mobs.game_mode(event.player))
+            == Some(1)
+        {
+            return BreakDecision::Pass;
+        }
         break_loaded_cable(event.world, event.position, event.state, |id| {
             if event.drop_block {
                 Some(vec![crate::indicator(id)?])
@@ -226,13 +236,25 @@ fn break_loaded_cable(
     let Some(api) = crate::RUNTIME.get() else {
         return BreakDecision::Pass;
     };
-    let Some((def, cable)) = decode(api.content, state) else {
+    let Some((def, _)) = blocks::kind(api.content, state) else {
+        return BreakDecision::Pass;
+    };
+    let wet = if def.id == crate::cradle::ID {
+        false
+    } else if let Some((_, cable)) = decode(api.content, state) {
+        cable.wet
+    } else {
         return BreakDecision::Pass;
     };
     let Some(snapshot) = world.entity_snapshot(position).filter(|s| s.state == state) else {
         return BreakDecision::Denied;
     };
-    let Some(mut contents) = crate::filter::Filter::contents(def.id, &snapshot.nbt) else {
+    let contents = if def.id == crate::cradle::ID {
+        crate::cradle::contents(&snapshot.nbt)
+    } else {
+        crate::filter::Filter::contents(def.id, &snapshot.nbt)
+    };
+    let Some(mut contents) = contents else {
         return BreakDecision::Denied;
     };
     if contents.is_empty() {
@@ -242,7 +264,7 @@ fn break_loaded_cable(
         return BreakDecision::Denied;
     };
     contents.extend(block_drops);
-    let Some(replacement_state) = api.content.state(if cable.wet {
+    let Some(replacement_state) = api.content.state(if wet {
         "minecraft:water[level=0]"
     } else {
         "minecraft:air"

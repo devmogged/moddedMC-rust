@@ -102,9 +102,9 @@ pub const BLOCKS: &[Definition] = &[
         model: "storagenetwork:block/exchange",
     },
     Definition {
-        id: "storagenetwork:cradle",
+        id: crate::cradle::ID,
         label: "Network Storage Cradle",
-        role: Role::Cable,
+        role: Role::Cradle,
         model: "storagenetwork:block/cradle",
     },
     Definition {
@@ -177,12 +177,17 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             Some(placed),
         )?;
+        let cradle = block.role == Role::Cradle;
         content.set_block_material(
             registry,
             block.id,
             &BlockMaterial {
-                template: "minecraft:barrel",
-                hardness: Some(1.5),
+                template: if cradle {
+                    "minecraft:stone"
+                } else {
+                    "minecraft:barrel"
+                },
+                hardness: Some(if cradle { 0.5 } else { 1.5 }),
                 map_color: None,
             },
         )?;

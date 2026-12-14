@@ -26,7 +26,7 @@ fn integer(value: &Value) -> Option<i64> {
 
 impl Stack {
     pub fn parse(raw: &[u8]) -> Option<Self> {
-        if raw.is_empty() || raw.len() > 64 * 1024 {
+        if raw.is_empty() || raw.len() > moddedmc_api::abi::MAX_STACK_BYTES {
             return None;
         }
         let mut key: Compound = fastnbt::from_bytes(raw).ok()?;
@@ -39,6 +39,9 @@ impl Stack {
             return None;
         }
         key.remove("count");
+        // The native container codec writes an empty patch. Disk samples may omit it.
+        key.entry("components".into())
+            .or_insert_with(|| Value::Compound(Compound::new()));
         Some(Self {
             raw: raw.to_vec(),
             id,
@@ -117,17 +120,17 @@ fn namespace(id: &str) -> &str {
 
 /// Item identity groups preserve component distinctions. Sorted output is stable independent of
 /// the order in which link cables and chests were discovered.
-pub fn aggregate(stacks: impl IntoIterator<Item = Stack>) -> Vec<Request> {
+pub fn aggregate(stacks: impl IntoIterator<Item = (Stack, u64)>) -> Vec<Request> {
     // Different item IDs can never match, so avoid a global quadratic scan for a catalogue
     // spanning many modded item types. Compare component NBT only inside the matching ID bucket.
     let mut by_id: HashMap<String, Vec<Request>> = HashMap::new();
-    for stack in stacks {
+    for (stack, available) in stacks {
         let bucket = by_id.entry(stack.id.clone()).or_default();
         if let Some(entry) = bucket.iter_mut().find(|e| e.sample.same_item(&stack)) {
-            entry.total = entry.total.saturating_add(u64::from(stack.count));
+            entry.total = entry.total.saturating_add(available);
         } else {
             bucket.push(Request {
-                total: u64::from(stack.count),
+                total: available,
                 sample: stack,
             });
         }

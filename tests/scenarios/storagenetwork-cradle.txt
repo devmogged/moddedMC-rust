@@ -1,0 +1,84 @@
+# A Cradle holds carriers, never loose items. The table must edit real shulker contents,
+# preserve the exact stack across a save, and stop listing it when the box goes away.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 3
+cmd fill 0 149 0 7 149 7 minecraft:stone
+cmd fill 0 150 0 7 156 7 minecraft:air
+cmd setblock 1 150 3 storagenetwork:request
+cmd setblock 2 150 3 storagenetwork:master
+cmd setblock 3 150 3 storagenetwork:cradle
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 150 1.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd item replace entity tester hotbar.1 with minecraft:diamond[minecraft:custom_data={Marker:47}] 7
+cmd item replace entity tester hotbar.0 with minecraft:blue_shulker_box
+await-cmd 10 Found 1 matching item && clear tester minecraft:blue_shulker_box 0
+bot hotbar 8
+bot use 3 150 3
+bot expect inventory-within 5 slot 54 minecraft:blue_shulker_box 1
+bot inventory-click 54 shift-left
+bot expect inventory-within 5 slot 3 minecraft:blue_shulker_box 1
+bot expect slot 54 minecraft:air 0
+bot inventory-click 55 shift-left
+wait 0.5
+bot expect slot 55 minecraft:diamond 7
+bot expect slot 4 minecraft:air 0
+bot inventory-close
+bot use 1 150 3
+bot expect inventory-within 5 slot 82 minecraft:diamond 7
+bot inventory-click 82 shift-left
+bot expect inventory-within 5 slot 0 minecraft:diamond 7
+bot expect slot 82 minecraft:air 0
+bot inventory-click 0 right
+bot expect inventory-within 5 cursor minecraft:diamond 3
+bot expect slot 0 minecraft:diamond 4
+bot inventory-click 2 right
+bot expect inventory-within 5 cursor minecraft:diamond 2
+bot expect slot 0 minecraft:diamond 5
+bot inventory-click 82 left
+bot expect inventory-within 5 slot 82 minecraft:diamond 2
+await 8 expect inventory ok slot 82 diamond 2
+bot inventory-close
+cmd data get block 3 150 3 holder
+await 8 Marker: 47
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:blue_shulker_box"}}]
+bot quit
+stop
+start
+cmd forceload add 0 0
+await-cmd 15 following block data: 5$ && data get block 3 150 3 holder[0].item.components."minecraft:container"[0].item.count
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:blue_shulker_box"}}]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2.5 150 1.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+bot use 1 150 3
+bot expect inventory-within 5 slot 0 minecraft:diamond 5
+bot inventory-close
+bot use 3 150 3
+bot expect inventory-within 5 slot 3 minecraft:blue_shulker_box 1
+bot inventory-click 3 left
+bot expect inventory-within 5 cursor minecraft:blue_shulker_box 1
+bot inventory-click 54 left
+bot expect inventory-within 5 slot 54 minecraft:blue_shulker_box 1
+await 8 expect inventory ok slot 54 blue_shulker_box 1
+bot inventory-close
+cmd data get entity tester Inventory[{Slot:0b}]
+await 8 Marker: 47
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={item:{id:"minecraft:blue_shulker_box"}}]
+bot use 1 150 3
+bot expect inventory-within 5 slot 81 minecraft:blue_shulker_box 1
+bot expect slot 0 minecraft:air 0
+bot expect slot 82 minecraft:diamond 2
+await 8 expect inventory ok slot 82 diamond 2
+bot inventory-close
+reject (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

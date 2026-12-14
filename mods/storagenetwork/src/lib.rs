@@ -8,6 +8,7 @@ mod cable;
 mod chunkload;
 mod collector;
 mod comparator;
+mod cradle;
 mod craft;
 mod exchange;
 mod filter;
@@ -177,6 +178,7 @@ impl Mod for StorageNetwork {
         entities::require()?.require_extension(EntitiesExtension::Player)?;
         exchange::require(item_input::require()?)?;
         craft::require()?;
+        cradle::require()?;
         moddedmc_api::block_output::require()?.require_multi_cell_break()?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
         let _ = EARLY.set(Early {
@@ -424,6 +426,15 @@ fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, topolog
     net.endpoints.clear();
     for cable in positions {
         let node = net.nodes[&cable];
+        if node.role == Role::Cradle {
+            net.endpoints.push(Endpoint {
+                cable,
+                target: cable,
+                face: node.face,
+                role: Role::Link,
+            });
+            continue;
+        }
         if !node.role.endpoint() {
             continue;
         }
@@ -518,7 +529,11 @@ fn network_list(
     sorting: Listing,
 ) -> Option<Vec<stack::Request>> {
     let entries = inventory::list(&mut live(api, world), net)?;
-    let mut all = stack::aggregate(entries.into_iter().map(|entry| entry.item));
+    let mut all = stack::aggregate(
+        entries
+            .into_iter()
+            .map(|entry| (entry.item, entry.available)),
+    );
     stack::sort_requests(&mut all, sorting.mode, sorting.descending);
     Some(all)
 }
@@ -1223,6 +1238,15 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
         return BlockUseResult::Fail;
     };
+    if def.role == Role::Cradle {
+        return if ctx.with_item {
+            BlockUseResult::TryEmptyHand
+        } else if cradle::open(&player, ctx.world, ctx.position) {
+            BlockUseResult::Success
+        } else {
+            BlockUseResult::Fail
+        };
+    }
     if def.id == "storagenetwork:drawer" {
         if ctx.with_item && ctx.stack.count() > 0 {
             let Some(original) = ctx.stack.read() else {
@@ -2330,14 +2354,29 @@ fn transfer_catalogue(
                 }
                 None => (source.as_slice(), None),
             };
-            api.deposit.deposit(
-                click.world,
-                &click.player,
-                menu,
-                credit,
-                cursor,
-                player_slot,
-            )
+            match credit {
+                inventory::Credit::Native(credit) => api.deposit.deposit(
+                    click.world,
+                    &click.player,
+                    menu,
+                    credit,
+                    cursor,
+                    player_slot,
+                ),
+                inventory::Credit::Cradle(edit) => {
+                    let Ok(count) = u8::try_from(edit.moved) else {
+                        return false;
+                    };
+                    let view = containers::CatalogueView {
+                        player: &click.player,
+                        menu,
+                        cursor,
+                    };
+                    containers::require_content_inventory_transfer().is_ok_and(|transfer| {
+                        transfer.deposit(click.world, view, edit.participant(), count, player_slot)
+                    })
+                }
+            }
         })
     } else {
         let Some(expected) = expected else { return };
@@ -2582,6 +2621,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         return;
     };
     cable::refresh(api, world, events);
+    cradle::tick(api, world, events);
     craft::tick(world);
     comparator::tick(api, world, tick, events);
     chunkload::tick(api, world, tick, events);

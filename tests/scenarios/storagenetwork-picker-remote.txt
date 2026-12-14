@@ -32,18 +32,19 @@ stop
 start
 await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
 cmd execute in minecraft:the_nether run forceload add 516 516
-await-cmd 30 ^Test passed$ && execute in minecraft:the_nether if loaded 516 111 516
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 516 111 516 run time query gametime
 cmd execute in minecraft:the_nether run fill 512 110 512 520 110 520 minecraft:stone
 cmd execute in minecraft:the_nether run fill 512 111 512 520 114 520 minecraft:air
 cmd execute in minecraft:the_nether run setblock 516 111 516 minecraft:polished_andesite
 botstart tester
 await 20 \[bot\] joined as tester
 cmd execute in minecraft:the_nether run tp tester 516.5 111 514.5
-await Teleported tester
+await 15 \[bot\] teleported to .*516\.5
 bot hotbar 0
 bot input sneak
 wait 0.5
 bot use 516 111 516 north
+await 8 Found item in Storage Network
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:polished_andesite",count:1,components:{"minecraft:custom_data":{picked:1b}}}] if data block 1028 100 1025 Items[{Slot:1b,count:3}] if data block 1028 100 1025 Items[{Slot:2b,count:12}]
 bot input none
 reject (?i)panicked|trapped|failed to register|\[bot\] error

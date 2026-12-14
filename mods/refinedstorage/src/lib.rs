@@ -16,6 +16,7 @@ mod energy;
 mod fluid_storage;
 mod grid_preferences;
 mod interface;
+mod item_storage;
 mod manager;
 mod matrix;
 mod matrix_menu;
@@ -370,6 +371,7 @@ impl Opened {
 struct RefinedStorage;
 impl Mod for RefinedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        moddedmc_api::services::require_host()?;
         grid_preferences::require()?;
         interface::automation::require()?;
         wireless::load_config();
@@ -448,6 +450,7 @@ impl Mod for RefinedStorage {
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         grid_preferences::register(reg)?;
+        item_storage::register(reg)?;
         let early = *EARLY.get().ok_or(RegistrationError::InvalidDefinition)?;
         blocks::register(early.content, early.block_item_defaults, reg)?;
         interface::automation::register(reg)?;

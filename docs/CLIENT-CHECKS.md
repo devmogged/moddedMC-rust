@@ -2,6 +2,10 @@
 
 Run these checks with the isolated real Minecraft 26.3 client and the server resource pack.
 
+### Simple Storage Network Cradle (#47)
+
+- **[review]** Fill the corners and center with different colored shulker boxes and Refined Storage disks. Compare their spacing, rotation and height with 26.1.2-1.13.2 from above and at eye level. Check the readability of the centered slots at small GUI scales. The [client check](../tests/client/storagenetwork-cradle.txt) measures the first display's pose and tracks a marked stack through a restart.
+
 ### Simple Storage Network processing (#47)
 
 - **[review]** Attach a processing cable to a Crafter. In Crafter mode, set three planks across the top and sticks in the center and bottom middle. Check the preview, skip control and empty cells at a small GUI scale. Queue one pattern, then power the Crafter. Expect one wooden pickaxe.

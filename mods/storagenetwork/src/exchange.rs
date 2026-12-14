@@ -40,7 +40,11 @@ fn slots(api: Runtime, world: World<'_>, site: Pos) -> Option<(Network, Vec<Requ
     }
     let net = graph(api, world, site).ok()?;
     let entries = inventory::list(&mut live(api, world), &net)?;
-    let mut all = stack::aggregate(entries.into_iter().map(|entry| entry.item));
+    let mut all = stack::aggregate(
+        entries
+            .into_iter()
+            .map(|entry| (entry.item, entry.available)),
+    );
     all.truncate(EXCHANGE_BUFFER as usize);
     Some((net, all))
 }
@@ -66,6 +70,15 @@ fn request(api: Runtime, world: World<'_>, net: &Network, item: &Stack, amount: 
             break;
         }
         if !entry.item.same_item(item) {
+            continue;
+        }
+        if entry.endpoint.is_cradle() {
+            if let Some(edit) =
+                crate::cradle::plan(world, entry.endpoint.target, item, amount - taken, false)
+                && edit.commit(world)
+            {
+                taken += edit.moved;
+            }
             continue;
         }
         let Some(container) = api

@@ -112,7 +112,14 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(unavailable)?
         .register(registry, "crafting_grids")?;
     let managed = inventory_menu::require_managed().map_err(unavailable)?;
-    let kind = managed.register(registry, changed, action, valid, accepts, |_, _| 0)?;
+    let kind = managed.register(
+        registry,
+        changed,
+        action,
+        valid,
+        accepts,
+        crate::cradle::route,
+    )?;
     API.set(Api {
         managed,
         kind,
@@ -127,6 +134,10 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         results: inventory_menu::require_result_actions().map_err(unavailable)?,
     })
     .map_err(|_| RegistrationError::DuplicateId)
+}
+
+pub(super) fn managed() -> Option<(Managed, MenuKind)> {
+    API.get().map(|api| (api.managed, api.kind))
 }
 
 fn inventory_id(uuid: [u8; 16]) -> u64 {
@@ -254,7 +265,7 @@ fn read(api: Api, world: World<'_>) -> Option<(Option<Vec<u8>>, Archive)> {
 }
 
 /// Saved stacks can come back from the host codec with another compound key order.
-fn same_stack(a: Option<&[u8]>, b: Option<&[u8]>) -> bool {
+pub(super) fn same_stack(a: Option<&[u8]>, b: Option<&[u8]>) -> bool {
     match (a, b) {
         (None, None) => true,
         (Some(a), Some(b)) => {
@@ -544,6 +555,9 @@ fn still_valid(api: Runtime, player: &Player<'_>, world: World<'_>, grid: &Grid)
 }
 
 fn valid(validity: Validity<'_>) -> bool {
+    if crate::cradle::is_view(validity.context) {
+        return crate::cradle::valid(validity);
+    }
     let Some(api) = RUNTIME.get().copied() else {
         return false;
     };
@@ -553,6 +567,9 @@ fn valid(validity: Validity<'_>) -> bool {
 }
 
 fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
+    if crate::cradle::is_view(context) {
+        return crate::cradle::accepts(slot, bytes);
+    }
     session(context).is_some()
         && MATRIX.contains(&usize::from(slot))
         && Stack::parse(bytes).is_some()
@@ -560,6 +577,9 @@ fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
 
 /// A matrix edit by the player, including the return of a cell when the menu closes.
 fn changed(mut event: ManagedChange<'_>) {
+    if crate::cradle::is_view(event.context) {
+        return crate::cradle::changed(event);
+    }
     let Some(grid_api) = API.get().copied() else {
         return;
     };
@@ -968,10 +988,7 @@ fn clear(
             continue;
         };
         moved += inventory::deposit(&store, &net, &item, item.count, |credit, part, before| {
-            let Some(target) = api.containers.at(world, credit.position, credit.face) else {
-                return false;
-            };
-            let remaining = before - u32::from(credit.count);
+            let remaining = before - credit.count();
             let mut next = cells.clone();
             next[index] = if remaining == 0 {
                 None
@@ -990,10 +1007,21 @@ fn clear(
                 expected: bytes.as_deref(),
                 replacement: &replacement,
             };
-            if !grid_api
-                .transfer
-                .insert(&target, credit.slot, credit.expected, part, edit)
-            {
+            let committed = match credit {
+                inventory::Credit::Native(credit) => api
+                    .containers
+                    .at(world, credit.position, credit.face)
+                    .is_some_and(|target| {
+                        grid_api
+                            .transfer
+                            .insert(&target, credit.slot, credit.expected, part, edit)
+                    }),
+                inventory::Credit::Cradle(cell) => {
+                    moddedmc_api::multi_entity_cas::require_archive()
+                        .is_ok_and(|cas| cas.compare_archive(world, &[cell.participant()], edit))
+                }
+            };
+            if !committed {
                 return false;
             }
             cells = next;
@@ -1092,14 +1120,8 @@ impl CraftState {
             }
             for entry in entries
                 .iter_mut()
-                .filter(|e| e.item.count != 0 && e.item.id == previous.id)
+                .filter(|e| e.available != 0 && e.item.id == previous.id)
             {
-                let Some(container) =
-                    api.containers
-                        .at(world, entry.endpoint.target, entry.endpoint.face)
-                else {
-                    continue;
-                };
                 let Some(one) = entry.item.with_count(1).and_then(|raw| Stack::parse(&raw)) else {
                     continue;
                 };
@@ -1113,11 +1135,29 @@ impl CraftState {
                     expected: self.bytes.as_deref(),
                     replacement: &replacement,
                 };
-                if grid_api
-                    .transfer
-                    .extract(&container, entry.slot, &entry.item.raw, 1, edit)
-                {
+                let committed = if entry.endpoint.is_cradle() {
+                    crate::cradle::plan(world, entry.endpoint.target, &entry.item, 1, false)
+                        .is_some_and(|cell| cell.with_archive(world, edit))
+                } else {
+                    api.containers
+                        .at(world, entry.endpoint.target, entry.endpoint.face)
+                        .is_some_and(|container| {
+                            grid_api.transfer.extract(
+                                &container,
+                                entry.slot,
+                                &entry.item.raw,
+                                1,
+                                edit,
+                            )
+                        })
+                };
+                if committed {
                     self.bytes = Some(replacement);
+                    entry.available -= 1;
+                    if entry.endpoint.is_cradle() {
+                        changed = true;
+                        break;
+                    }
                     entry.item.count -= 1;
                     if entry.item.count > 0 {
                         let Some(raw) = entry.item.with_count(entry.item.count) else {
