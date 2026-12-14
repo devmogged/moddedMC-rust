@@ -109,6 +109,70 @@ class GoalTest(JavaFixture):
         with self.assertRaisesRegex(ValueError, "reordered"):
             goals.select(classes, draft)
 
+    def test_timed_targets_preserve_flags_and_reject_predicates(self):
+        self.compile_fixture({
+            **SOURCES,
+            ENTITY + "animal/IronGolem": "public class IronGolem {}",
+            AI + "RandomStrollGoal": """public class RandomStrollGoal extends Goal {
+                public RandomStrollGoal(net.minecraft.world.entity.PathfinderMob m, double speed, int interval) {}
+            }""",
+            AI + goals.NEAREST: """
+                import net.minecraft.world.entity.Mob;
+                import java.util.function.Predicate;
+                public class NearestAttackableTargetGoal extends net.minecraft.world.entity.ai.goal.Goal {
+                    public NearestAttackableTargetGoal(Mob m, Class<?> c, boolean see) {}
+                    public NearestAttackableTargetGoal(Mob m, Class<?> c, boolean see, boolean reach) {}
+                    public NearestAttackableTargetGoal(Mob m, Class<?> c, boolean see, Predicate<?> p) {}
+                    public NearestAttackableTargetGoal(Mob m, Class<?> c, int n, boolean see, boolean reach, Predicate<?> p) {}
+                }""",
+            "demo/Hunter": """
+                import net.minecraft.world.entity.*;
+                import net.minecraft.world.entity.player.Player;
+                import net.minecraft.world.entity.animal.IronGolem;
+                import net.minecraft.world.entity.ai.goal.*;
+                import net.minecraft.world.entity.ai.goal.target.*;
+                class Hunter extends PathfinderMob {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(5, new RandomStrollGoal(this, 0.8, 75));
+                        targetSelector.addGoal(1, new NearestAttackableTargetGoal(this, Player.class, true));
+                        targetSelector.addGoal(2, new NearestAttackableTargetGoal(this, IronGolem.class, false, true));
+                        targetSelector.addGoal(2, new NearestAttackableTargetGoal(this, Player.class, 0, false, false, null));
+                        targetSelector.addGoal(2, new NearestAttackableTargetGoal(this, Player.class, true, null));
+                        targetSelector.addGoal(2, new HurtByTargetGoal(this));
+                    }
+                }
+                class Uncertain extends PathfinderMob {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(5, new RandomStrollGoal(this, 0.8, 0));
+                        targetSelector.addGoal(1, new NearestAttackableTargetGoal(this, Player.class, true, e -> true));
+                        targetSelector.addGoal(1, new NearestAttackableTargetGoal(this, Mob.class, true));
+                        targetSelector.addGoal(1, new NearestAttackableTargetGoal(this, Player.class, 65536, true, true, null));
+                        targetSelector.addGoal(1, new NearestAttackableTargetGoal(this, Player.class, true));
+                    }
+                }""",
+        })
+        jar = self.root / "hunters.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for name in ("Hunter", "Uncertain"):
+                archive.write(self.root / f"demo/{name}.class", f"demo/{name}.class")
+        _, classes, _ = goals.extract(jar)
+        rows = classes["demo/Hunter"]
+        self.assertEqual(rows[1]["sdk"], dict(nearest="minecraft:player", check_interval=10,
+                                              check_visibility=True, check_can_navigate=False))
+        self.assertEqual(rows[2]["sdk"], dict(nearest="minecraft:iron_golem", check_interval=10,
+                                              check_visibility=False, check_can_navigate=True))
+        self.assertEqual(rows[3]["sdk"]["check_interval"], 0)
+        self.assertEqual(rows[4]["sdk"], rows[1]["sdk"])
+        self.assertEqual(["sdk" in row for row in classes["demo/Uncertain"]], [False] * 4 + [True])
+        policy = goals.suggestions(classes, {"demo:hunter", "demo:uncertain"})
+        self.assertEqual(list(policy), ["demo:hunter"])
+        rust = goals.module(goals.select(classes, policy)).decode()
+        self.assertIn("timed.add_stroll(registry, kind, 5, 0.8, 75)?;", rust)
+        self.assertIn('NearestTarget { target: "minecraft:iron_golem", check_interval: 10, '
+                      'check_visibility: false, check_can_navigate: true }', rust)
+        self.assertEqual(rust.count("timed.add_target("), 4)
+        self.assertNotIn("NativeGoal::Swim", rust)
+
     def test_equal_priority_order_across_host_phases(self):
         rows = [{"constructor": AI + "PanicGoal", "priority": 5, "selector": "goals",
                  "sdk": {"navigation": "ESCAPE_DANGER", "speed": 1.0}},

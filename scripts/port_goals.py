@@ -47,6 +47,17 @@ ANIMAL = "L" + ENTITY + "animal/Animal;"
 PLAYER = "L" + ENTITY + "player/Player;"
 CLASS = "Ljava/lang/Class;"
 EMPTY_CLASSES = [("INT", "0"), ("ANEWARRAY", "java/lang/Class")]
+PREDICATE = "Ljava/util/function/Predicate;"
+NEAREST = "target/NearestAttackableTargetGoal"
+# The host matches exact vanilla types, not Java superclasses or logical mobs
+# that happen to use the same carrier.
+TARGETS = {
+    PLAYER: "minecraft:player",
+    "L" + ENTITY + "animal/IronGolem;": "minecraft:iron_golem",
+    "L" + ENTITY + "animal/SnowGolem;": "minecraft:snow_golem",
+    "L" + ENTITY + "monster/Husk;": "minecraft:husk",
+}
+BOOL = {("INT", "0"): False, ("INT", "1"): True}
 SIGNATURES = {
     "FloatGoal": MOB,
     "RandomLookAroundGoal": MOB,
@@ -60,7 +71,8 @@ SIGNATURES = {
     "target/HurtByTargetGoal": PATHFINDER + "[" + CLASS,
     "PanicGoal": PATHFINDER + "D",
     "WaterAvoidingRandomStrollGoal": PATHFINDER + "D",
-    "RandomStrollGoal": PATHFINDER + "D",
+    "RandomStrollGoal": (PATHFINDER + "D", PATHFINDER + "DI"),
+    NEAREST: tuple(MOB + CLASS + suffix for suffix in ("Z", "ZZ", "Z" + PREDICATE, "IZZ" + PREDICATE)),
     "RandomSwimmingGoal": PATHFINDER + "DI",
     "MoveTowardsRestrictionGoal": PATHFINDER + "D",
     "BreedGoal": ANIMAL + "D",
@@ -78,8 +90,34 @@ def positive(op, literal):
     return op[0] == literal and float(op[1]) > 0
 
 
-def arguments(name, args, alert):
+def nearest(args, signature):
+    if not args or args[0][0] != "CLASS" or not (target := TARGETS.get(args[0][1])):
+        return None
+    flags = args[1:]
+    # The shorter vanilla constructors pass 10, mustSee, false, null.
+    interval = 10
+    if signature.endswith(PREDICATE):
+        if not flags or flags[-1] != ("ACONST_NULL",):
+            return None
+        flags = flags[:-1]
+    if signature.endswith("IZZ" + PREDICATE):
+        if not flags or flags[0][0] != "INT":
+            return None
+        interval = int(flags[0][1])
+        if not 0 <= interval <= 65535:
+            return None
+        flags = flags[1:]
+    flag_count = 2 if signature.removesuffix(PREDICATE).endswith("ZZ") else 1
+    if len(flags) != flag_count or any(flag not in BOOL for flag in flags):
+        return None
+    return dict(nearest=target, check_interval=interval, check_visibility=BOOL[flags[0]],
+                check_can_navigate=len(flags) == 2 and BOOL[flags[1]])
+
+
+def arguments(name, args, alert, signature):
     """Return a typed SDK operation. Values come only from literal JVM instructions."""
+    if name == NEAREST:
+        return nearest(args, signature)
     if name in SIMPLE and not args:
         return dict(native=SIMPLE[name])
     if name == "LookAtPlayerGoal" and len(args) == 2 and args[0] == ("CLASS", PLAYER) and positive(args[1], "FLOAT"):
@@ -95,8 +133,12 @@ def arguments(name, args, alert):
         start, stop = float(args[1][1]), float(args[2][1])
         if 0 <= stop < start:
             return dict(native="FollowOwner", speed=speed, start=start, stop=stop)
-    if name == "MeleeAttackGoal" and len(args) == 2 and args[1] in (("INT", "0"), ("INT", "1")):
-        return dict(native="MeleeAttack", speed=speed, long_memory=args[1][1] == "1")
+    if name == "MeleeAttackGoal" and len(args) == 2 and args[1] in BOOL:
+        return dict(native="MeleeAttack", speed=speed, long_memory=BOOL[args[1]])
+    if name == "RandomStrollGoal" and signature == PATHFINDER + "DI":
+        if len(args) == 2 and positive(args[1], "INT"):
+            return dict(stroll=int(args[1][1]), speed=speed)
+        return None
     if name in NAVIGATION and len(args) == 1:
         return dict(navigation=NAVIGATION[name], speed=speed)
     if name == "RandomSwimmingGoal" and len(args) == 2 and positive(args[1], "INT"):
@@ -120,7 +162,9 @@ def registration(owner, code):
         return dict(row, review="custom or unsupported goal")
     if name.startswith("target/") != (selector == "targets"):
         return dict(row, review="nonstandard selector")
-    init = ("INVOKESPECIAL", new, "<init>", "(" + SIGNATURES[name] + ")V")
+    signatures = SIGNATURES[name]
+    if isinstance(signatures, str):
+        signatures = (signatures,)
     body = code[6:-1]
     alert = False
     if name == "target/HurtByTargetGoal" and len(body) >= 4:
@@ -130,9 +174,10 @@ def registration(owner, code):
         }:
             body = body[:-3]
             alert = True
-    if not body or body[-1] != init:
+    signature = next((s for s in signatures if body and body[-1] == ("INVOKESPECIAL", new, "<init>", f"({s})V")), None)
+    if signature is None:
         return dict(row, review="nonstandard constructor or chained calls")
-    sdk = arguments(name, body[:-1], alert)
+    sdk = arguments(name, body[:-1], alert, signature)
     if not sdk:
         return dict(row, review="nonliteral or unsupported goal arguments")
     return dict(row, sdk=sdk)
@@ -231,7 +276,7 @@ def select(classes, policy):
         for row in chosen:
             slot = row["selector"], row["priority"]
             sdk = row["sdk"]
-            phase = 0 if "breeding" in sdk else 1 if "native" in sdk else 2
+            phase = 0 if "breeding" in sdk else 1 if "native" in sdk or "nearest" in sdk else 2
             if phases.get(slot, 0) > phase:
                 raise ValueError(f"{kind}: selector order requires manual registration at {slot}")
             phases[slot] = phase
@@ -300,6 +345,12 @@ def call(row):
         if params:
             goal += " { " + ", ".join(params) + " }"
         return f"goals.add({args}, {goal})?;"
+    if "nearest" in sdk:
+        params = {"target": sdk["nearest"], **{k: v for k, v in sdk.items() if k != "nearest"}}
+        fields = ", ".join(f"{k}: {json.dumps(v)}" for k, v in params.items())
+        return f"timed.add_target({args}, moddedmc_api::mob_ai::NearestTarget {{ {fields} }})?;"
+    if "stroll" in sdk:
+        return f'timed.add_stroll({args}, {sdk["speed"]}, {sdk["stroll"]})?;'
     if "swimming" in sdk:
         return f'ai.add_random_swimming({args}, {sdk["speed"]}, {sdk["swimming"]})?;'
     if "navigation" in sdk:
@@ -319,6 +370,9 @@ def module(chosen):
         uses.append("use moddedmc_api::mob_ai::NativeGoal;")
         requires.append("    moddedmc_api::mob_ai::require_goals()?;")
         bindings.append("    let goals = moddedmc_api::mob_ai::require_goals().map_err(missing)?;")
+    if needs & {"nearest", "stroll"}:
+        requires.append("    moddedmc_api::mob_ai::require_timed_goals()?;")
+        bindings.append("    let timed = moddedmc_api::mob_ai::require_timed_goals().map_err(missing)?;")
     if "navigation" in needs:
         uses.append("use moddedmc_api::mob_ai::native_goal_kind;")
     if needs & {"navigation", "swimming"}:
