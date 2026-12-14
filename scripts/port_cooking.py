@@ -59,17 +59,20 @@ def cooking_steps(cases):
                     progress = (f"CookingTimes:[I;{ticks-1},0,0,0],CookingTotalTimes:[I;{ticks},0,0,0],"
                                 if campfire else f"cooking_time_spent:{ticks-1}s,cooking_total_time:{ticks}s,")
                 name = f'# {case["path"]}'
-                before.extend([name, f"cmd execute if data block {pos} {{{progress}Items:[{source}]}}"
-                               f" unless data block {pos} Items[{{Slot:2b}}]", "await 2 ^Test passed$"])
+                # The sprint report can arrive before the console observes the final tick.
+                # Repeat only the read while time is frozen at this exact boundary.
+                before.extend([name, f"await-cmd 3 ^Test passed$ && execute if data block {pos} {{{progress}Items:[{source}]}}"
+                               f" unless data block {pos} Items[{{Slot:2b}}]"])
                 stack = f'id:"{case["output"]}",count:{case["count"]}'
                 if campfire:
-                    after.extend([name, f"cmd execute unless data block {pos} Items[0] if entity "
+                    after.extend([name, r"await-cmd 3 ^Test passed\. Count: 1$ && "
+                                  f"execute unless data block {pos} Items[0] if entity "
                                   f"@e[type=minecraft:item,x={x}.5,y=153,z={z}.5,distance=..1,"
-                                  f"nbt={{Item:{{{stack}}}}}]", r"await 2 ^Test passed\. Count: 1$"])
+                                  f"nbt={{Item:{{{stack}}}}}]"])
                 else:
                     result = f'Items:[{{Slot:2b,{stack}}}],RecipesUsed:{{"{case["recipe"]}":1}}'
-                    after.extend([name, f"cmd execute if data block {pos} {{{result}}}"
-                                  f" unless data block {pos} Items[{{Slot:0b}}]", "await 2 ^Test passed$"])
+                    after.extend([name, f"await-cmd 3 ^Test passed$ && execute if data block {pos} {{{result}}}"
+                                  f" unless data block {pos} Items[{{Slot:0b}}]"])
             if ticks > 1:
                 yield from sprint(ticks - 1)
             yield from before

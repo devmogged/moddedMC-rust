@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import port_batch
@@ -39,7 +39,9 @@ def inputs(paths):
             if not isinstance(manifest, list):
                 raise ValueError("expected a list of port entries")
             for entry in manifest:
-                port_batch.validate(entry)
+                if not (isinstance(entry, dict) and entry.keys() == {"jar"}
+                        and isinstance(entry["jar"], str) and entry["jar"]):
+                    port_batch.validate(entry)
                 entries.append(entry)
         else:
             entries.append({"jar": str(path)})
@@ -50,17 +52,21 @@ def inputs(paths):
 
 def analyze(entries):
     """Keep the batch reader. Isolate a bad archive without dropping its neighbors."""
+    done = 0
     try:
-        pairs = list(port_native.release_pairs(entries, ("items", "blocks")))
+        for pair in port_native.release_pairs(entries, ("items", "blocks")):
+            yield entries[done], pair
+            done += 1
     except ERRORS as error:
-        if len(entries) == 1:
-            yield entries[0], error
+        left = entries[done:]
+        if not left:
+            raise
+        if len(left) == 1:
+            yield left[0], error
         else:
-            mid = len(entries) // 2
-            yield from analyze(entries[:mid])
-            yield from analyze(entries[mid:])
-    else:
-        yield from zip(entries, pairs, strict=True)
+            mid = len(left) // 2
+            yield from analyze(left[:mid])
+            yield from analyze(left[mid:])
 
 
 def save(path, content):
@@ -69,10 +75,13 @@ def save(path, content):
 
 def summarize(row, report):
     reasons = Counter((r["kind"], r["reason"]) for r in report["review"])
+    recipes = sum(p.split("/")[1] == "recipe" for p in report["resources"])
     row.update(package=report["package"], sha256=report["sha256"], items=len(report["items"]),
                foods=sum("minecraft:food" in i["components"] for i in report["items"].values()),
-               blocks=len(report["blocks"]), recipes=sum(p.split("/")[1] == "recipe" for p in report["resources"])
-               if "generated" in report else 0, matcher_checks=len(report.get("recipes", ())),
+               blocks=len(report["blocks"]), recipes=recipes if "generated" in report else 0,
+               matcher_checks=len(report.get("recipes", ())),
+               ingredient_review=len(report.get("ingredient_review", ())),
+               identical_in_dependencies=len(report.get("identical_in_dependencies", ())),
                player_recipes=len(report["cases"]) + len(report.get("examples", ())),
                tag_members=len(report.get("tags", ())),
                java_files=len(report["java"]), other_data=len(report["other_data"]),
@@ -115,6 +124,9 @@ def verify(directory, report, trial, args):
         if path.stem == package:
             port_recipes.compare_package(path, trial.resources)
 
+    with Path(report["jar"]).open("rb") as release:
+        if hashlib.file_digest(release, "sha256").hexdigest() != report["sha256"]:
+            raise ValueError("release changed between generation and verification")
     assets = [report["jar"], *args.asset_jar]
     scenario = directory / ("checks.txt" if trial.checks else "gameplay.txt")
     port_trial.build_and_run(directory, trial.packages, scenario, args, assets, report["dependencies"], check)
@@ -167,6 +179,7 @@ def attempt(root, row, pair, args):
                                       log.read_text(encoding="utf-8", errors="replace"), report["cases"])
             if not issues:
                 raise
+        row["optional_absent"] = sum(r.get("status") == "optional absent" for r in report.get("tags", ()))
         report["discrepancies"] = issues
         save(directory / "evidence.json", report)
         if issues:
@@ -185,6 +198,32 @@ def attempt(root, row, pair, args):
         return
 
 
+def follow_up(root, results):
+    """Give the planner just the remaining releases and rank shared gaps by distinct ports."""
+    gaps = defaultdict(lambda: defaultdict(list))
+    plan, retry = [], []
+    for row in results:
+        entry = {k: row[k] for k in ("port", "jar", "against") if k in row}
+        if row["status"] == "failed":
+            retry.append(entry)
+            continue
+        port = entry.setdefault("port", "mods/" + row["package"].removeprefix("generated-"))
+        if any(row[k] for k in ("java_files", "other_data", "review", "ingredient_review")) or row["status"] == "review":
+            plan.append(entry)
+        evidence = root / row["attempts"][-1] / "evidence.json"
+        report = json.loads(evidence.read_bytes())
+        for issue in report["review"]:
+            gaps[issue["kind"], issue["reason"]][port].append(issue["path"])
+    work = [dict(kind=kind, reason=reason, entries=sum(map(len, ports.values())),
+                 examples={p: paths[0] for p, paths in ports.items()}) for (kind, reason), ports in gaps.items()]
+    work.sort(key=lambda job: (-len(job["examples"]), -job["entries"], job["kind"], job["reason"]))
+    save(root / "work.json", work)
+    if plan:
+        save(root / "plan.json", plan)
+    if retry:
+        save(root / "retry.json", retry)
+
+
 def run(args):
     entries = inputs(args.sources)
     parent = port_trial.ROOT / "cache/port-trials"
@@ -193,23 +232,23 @@ def run(args):
     results = []
     start = time.monotonic()
     print(f"Output {root}", flush=True)
-    for first in range(0, len(entries), 8):
-        for entry, pair in analyze(entries[first:first + 8]):
+    for first in range(0, len(entries), port_native.MAX_BATCH):
+        for entry, pair in analyze(entries[first:first + port_native.MAX_BATCH]):
             row = dict(entry, attempts=[])
             results.append(row)
             try:
                 attempt(root, row, pair, args)
             except ERRORS as error:
                 row.update(status="failed", error=str(error)[:1024])
-            detail = row.get("error") or " ".join(f"{k}={row[k]}" for k in
-                                                    ("items", "foods", "blocks", "recipes", "tag_members",
-                                                     "java_files", "review"))
+            fields = ("items", "foods", "blocks", "recipes", "player_recipes", "tag_members", "java_files", "review")
+            detail = row["error"] if "error" in row else " ".join(f"{k}={row[k]}" for k in fields)
             print(f"{row['status']}: {row.get('package', row['jar'])} {detail}", flush=True)
             totals = Counter(r["status"] for r in results)
             save(root / "summary.json", dict(releases=results, totals=totals,
                                               seconds=round(time.monotonic() - start, 2)))
+    follow_up(root, results)
     print(f"{len(results)} releases, {dict(totals)}. See {root / 'summary.json'} for exceptions.")
-    return 1 if totals["failed"] else 0
+    return 1 if totals["failed"] or (args.verify and not totals["verified subset"]) else 0
 
 
 def main(argv=None):

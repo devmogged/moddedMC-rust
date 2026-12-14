@@ -74,6 +74,36 @@ class SuiteTest(unittest.TestCase):
         self.assertIn("minecraft:campfire", gameplay)
         self.assertIn("tick sprint 9t", gameplay)
 
+    def test_ingredient_alternatives_are_extra_checks_not_extra_recipes(self):
+        jar = self.archive("choices.jar", {
+            "data/demo/recipe/parts.json": dict(CRAFT, ingredients=[["stick", "coal"], "#demo:pieces"]),
+            "data/demo/recipe/special.json": dict(CRAFT, custom_rule=True),
+            "data/demo/tags/item/pieces.json": {"values": ["minecraft:stone", "minecraft:cobblestone"]},
+        })
+        report, trial = self.generate(jar)
+        row = {}
+        port_suite.summarize(row, report)
+        self.assertEqual((row["recipes"], row["matcher_checks"]), (1, 5))
+        self.assertEqual(len(trial.checks["recipes"]), 5)
+        self.assertEqual({c["variation"]["choice"] for c in report["recipes"] if c["variation"]},
+                         {"minecraft:stick", "minecraft:coal", "minecraft:stone", "minecraft:cobblestone"})
+        self.assertIn("custom_rule", report["review"][0]["reason"])
+
+    def test_only_isolated_absent_machine_products_can_be_set_aside(self):
+        path = "demo/recipe/crushing.json"
+        cases = [{"path": path}]
+        command = "cmd execute if score #hit1_0 port_hits matches 1.."
+        wait = "await 3 ^Test passed$"
+        failure = "  FAIL: no line matches /^Test passed$/"
+        script = f"# {path} minecraft:dirt\n{command}\n{wait}\n"
+        log = f"> {command}\n> {wait}\n{failure}\n> stop\n1 check(s) failed; log: here\n"
+        self.assertEqual(port_suite.missing_products(script, log, cases),
+                         {path: "no observed machine output for minecraft:dirt"})
+        for broken in (log.replace(command, "cmd tick sprint 20t"), log + "crash\n",
+                       log.replace("1 check", "2 check"), failure + "\n" + log):
+            self.assertFalse(port_suite.missing_products(script, broken, cases))
+        self.assertFalse(port_suite.missing_products(script, log, []))
+
     def test_unavailable_mod_cannot_pass_on_auxiliary_tags(self):
         source = self.archive("mod.jar", {
             "fabric.mod.json": {"id": "demo"},
@@ -84,6 +114,22 @@ class SuiteTest(unittest.TestCase):
         self.assertIsNone(trial)
         self.assertEqual(report["review"][0]["reason"], "requires registered items from absent")
         self.assertFalse((self.directory / "crates/generated-demo/Cargo.toml").exists())
+
+    def test_handoff_keeps_failures_separate_from_review_and_ranks_shared_work(self):
+        results = [dict(jar="broken.jar", status="failed")]
+        for package in ("first", "second"):
+            gaps = [dict(kind="recipe", reason="requires mod", path="x.json")]
+            if package == "first":
+                gaps += [dict(kind="item", reason="custom", path=str(i)) for i in range(4)]
+            results.append(dict(jar=package + ".jar", package="generated-" + package, attempts=[package],
+                                status="generated", java_files=0, review=len(gaps), other_data=0, ingredient_review=0))
+            port_suite.save(self.root / package / "evidence.json", dict(review=gaps))
+        port_suite.follow_up(self.root, results)
+        self.assertEqual(port_suite.inputs([self.root / "retry.json"]), [{"jar": "broken.jar"}])
+        self.assertEqual([r["port"] for r in port_suite.inputs([self.root / "plan.json"])],
+                         ["mods/first", "mods/second"])
+        jobs = json.loads((self.root / "work.json").read_bytes())
+        self.assertEqual([j["reason"] for j in jobs], ["requires mod", "custom"])
 
     def test_manifest_is_a_name_hint_and_generated_archive_cannot_escape(self):
         jar = self.archive("mix.zip", {"data/first/recipe/a.json": CRAFT, "data/second/recipe/b.json": CRAFT})

@@ -271,6 +271,8 @@ def generate(directory, pair, dependency_paths, excluded=None):
         # Passing an add-on's auxiliary tags says nothing about its missing recipes.
         if not resources or any(p.split("/")[1] == "recipe" for p in release.data):
             return report, None
+    tested = [p for p in resources if p.split("/")[1] == "recipe"]
+    report["identical_in_dependencies"] = port_recipes.identical_recipes(release, tested, dependencies)
     files.update({data / p: raw for p, raw in resources.items()})
     port_jar.write_files(files)
     report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
