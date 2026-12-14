@@ -36,7 +36,7 @@ SHAPES = {BASE + name: kind for name, kind in (
 
 
 class BlockRegistrations(Registrations):
-    markers = (*Registrations.markers, f"L{SETTINGS};".encode())
+    markers = (*Registrations.markers, f"L{SETTINGS};".encode(), f"(L{STATE};)I".encode())
 
     def __init__(self):
         super().__init__()
@@ -540,9 +540,10 @@ def analyze(reg, methods, release):
     return generated, skipped
 
 
-def mining_members(release, name, blocks):
+def mining_members(release, name, blocks, additional=()):
     """Resolve additive mining tags over this release, including nested block families."""
-    pending = [name] if name in release.data else []
+    sources = (release, *additional)
+    pending = [name] if any(name in source.data for source in sources) else []
     seen, known = set(), set()
     complete = True
     while pending:
@@ -550,19 +551,26 @@ def mining_members(release, name, blocks):
         if path in seen:
             continue
         seen.add(path)
-        if path not in release.data:
+        supplied = False
+        for source in sources:
+            if path not in source.data:
+                continue
+            supplied = True
+            value = source.data[path][0]
+            if path in source.issues or reason(path, value, set()):
+                if path == name and source is release:
+                    raise ValueError(f"{path}: check mining tag conditions")
+                complete = False
+                continue
+            for entry in value["values"]:
+                key, _ = tag_member(entry)
+                if key.startswith("#"):
+                    ns, tag = key[1:].split(":")
+                    pending.append(f"{ns}/tags/block/{tag}.json")
+                elif key in blocks:
+                    known.add(key)
+        if not supplied:
             complete = False
-            continue
-        value = release.data[path][0]
-        if path in release.issues or reason(path, value, set()):
-            raise ValueError(f"{path}: check mining tag conditions")
-        for entry in value["values"]:
-            key, _ = tag_member(entry)
-            if key.startswith("#"):
-                ns, tag = key[1:].split(":")
-                pending.append(f"{ns}/tags/block/{tag}.json")
-            elif key in blocks:
-                known.add(key)
     return known, complete
 
 
@@ -586,9 +594,10 @@ def module(blocks):
         values = dict(id=key, label=spec["label"], item=f"{ns}:item/{path}", shape=spec["kind"],
                       template=spec["template"], material=spec.get("material", spec["template"]),
                       hardness=float(spec["hardness"]),
-                      resistance=float(spec["resistance"]), tool=spec["tool"], sound=spec["sound"],
-                      emission=spec.get("emission", 0))
+                      resistance=float(spec["resistance"]), tool=spec["tool"], sound=spec["sound"])
         fields = ", ".join(f"{k}: {json.dumps(v, ensure_ascii=False, allow_nan=False)}" for k, v in values.items())
+        emission = f"Some({spec['emission']})" if "emission" in spec else "None"
+        fields += f", emission: {emission}"
         color = f'Some("{spec["map_color"]}")' if "map_color" in spec else "None"
         fields += f", color: {color}, axis: {json.dumps(spec.get('axis', False))}"
         variants = ",\n".join(f'        ("{props}", "{model}", {x}, {y})'

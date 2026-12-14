@@ -15,7 +15,7 @@ struct Spec {
     resistance: f32,
     tool: bool,
     sound: &'static str,
-    emission: u8,
+    emission: Option<u8>,
     color: Option<&'static str>,
     axis: bool,
     variants: &'static [(&'static str, &'static str, i16, i16)],
@@ -36,7 +36,7 @@ pub fn start() -> Result<(), InterfaceUnavailable> {
     if BLOCKS.iter().any(|b| b.shape == "wall") {
         content.require_multipart_model()?;
     }
-    if BLOCKS.iter().any(|b| b.emission != 0) {
+    if BLOCKS.iter().any(|b| b.emission.is_some()) {
         moddedmc_api::block_light::require()?;
     }
     block_physics::require().map(|_| ())
@@ -138,7 +138,7 @@ pub fn register(registry: &mut Registry<'_>, pillar: Place) -> Result<(), Regist
             (block.shape == "pillar").then_some(pillar),
         )?;
         content.set_block_entityless(registry, block.id)?;
-        if block.emission != 0 {
+        if let Some(level) = block.emission {
             let light = moddedmc_api::block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
             for state in &states {
                 let selector = if state.properties.is_empty() {
@@ -146,7 +146,7 @@ pub fn register(registry: &mut Registry<'_>, pillar: Place) -> Result<(), Regist
                 } else {
                     format!("{}[{}]", block.id, state.properties)
                 };
-                light.set_emission(registry, &selector, block.emission)?;
+                light.set_emission(registry, &selector, level)?;
             }
         }
         content.set_block_material(

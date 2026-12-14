@@ -155,7 +155,8 @@ def run(name, probe, entries, args, prepare, apply_results, success, *, changes=
     reports, queries = prepare(entries, directory, packages, args.select)
     support = {p: stage_package(p, directory, packages, probe) for p in args.with_package}
     recipe = directory / f"{name}.txt"
-    script = scenario(name, reports, len(queries), support, steps=steps(queries) if steps else None)
+    staged = [directory / "mods" / f"{p}.mmc" for p in support]
+    script = scenario(name, reports, len(queries), support, steps=steps(queries, staged) if steps else None)
     recipe.write_text(script, encoding="utf-8")
     built = build_and_run(directory, [probe], recipe, args, [r["jar"] for r in reports])
     apply_results((directory / "scenario.log").read_text(encoding="utf-8"), queries)
