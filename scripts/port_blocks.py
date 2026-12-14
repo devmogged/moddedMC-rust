@@ -7,6 +7,7 @@ from functools import cache
 from itertools import product
 from pathlib import Path
 
+import port_wrappers
 from port_classfile import builder_call, initializers
 from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, properties, registries
 from port_jar import AMBIGUOUS, decode, identifier
@@ -19,7 +20,7 @@ SETTINGS = BEHAVIOUR + "$Properties"
 SOUND = BASE + "SoundType"
 STATE = BASE + "state/BlockState"
 GET = ("INVOKEINTERFACE", "java/util/function/Supplier", "get", "()Ljava/lang/Object;")
-DEFERRED = "net/neoforged/neoforge/registries/DeferredBlock"
+DEFERRED = port_wrappers.DEFERRED_BLOCK
 DEFERRED_GET = ("INVOKEVIRTUAL", DEFERRED, "get", "()Ljava/lang/Object;")
 COLOR = "net/minecraft/world/level/material/MapColor"
 INSTRUMENT = BASE + "state/properties/NoteBlockInstrument"
@@ -124,10 +125,17 @@ def block_declarations(methods):
     by_id = defaultdict(list)
     for ns, path, factory, modifiers in declarations(methods):
         by_id[ns, path].append(methods.get(factory, []) if modifiers == [] else [])
+    for ns, path, factory, field in port_wrappers.locations(methods, blocks):
+        item = by_id[ns, path]
+        paired = (len(item) == 1 and field is not None and field[2] == port_wrappers.SUPPLIER
+                  and (field[0], "<constant>", field[1]) in methods
+                  and plain_item(item[0], ("GETSTATIC", *field), methods))
+        yield ns, path, factory, paired, None
     helpers = {key: ns for key, body in methods.items()
                if (ns := paired_helper(body, methods, blocks, items))}
     deferred = {key: result for key, body in methods.items()
                 if (result := deferred_helper(body, methods, blocks, items))}
+    tab_items = port_wrappers.tab_blocks(methods, items)
     for code in initializers(methods):
         fields = {}
         for i, op in enumerate(code):
@@ -156,8 +164,12 @@ def block_declarations(methods):
                   and (ns := blocks.get(code[i - 3][1:]))):
                 item = by_id[ns, path]
                 getter = DEFERRED_GET if field and field[2] == f"L{DEFERRED};" else GET
-                paired = (len(item) == 1 and field is not None
-                          and plain_item(item[0], ("GETSTATIC", *field), methods, getter))
+                if tab := tab_items.get(field):
+                    paired = (not item and len(tab) == 1 and tab[0][0] == ns
+                              and plain_item(tab[0][1], ("ALOAD_0",), methods, DEFERRED_GET))
+                else:
+                    paired = (len(item) == 1 and field is not None
+                              and plain_item(item[0], ("GETSTATIC", *field), methods, getter))
             else:
                 continue
             yield ns, path, factory, paired, field if field in unique else None

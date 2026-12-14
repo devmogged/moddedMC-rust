@@ -4,18 +4,21 @@ import re
 import struct
 
 import port_registrate
+import port_wrappers
 from port_classfile import builder_call, constructor, initializers, read_classes
 from port_food import BUILDER, FOOD, food, foods
-from port_jar import AMBIGUOUS, lang
+from port_jar import AMBIGUOUS, identifier, lang
 
 FORGE = "net/minecraftforge/registries/DeferredRegister"
-NEO = "net/neoforged/neoforge/registries/DeferredRegister"
+NEO = port_wrappers.NEO
 REGISTERS = {FORGE, NEO, NEO + "$Items"}
 ITEM = "net/minecraft/world/item/Item"
 BOWL = "net/minecraft/world/item/BowlFoodItem"
 PROPS = ITEM + "$Properties"
 RARITY = "net/minecraft/world/item/Rarity"
 MAX_REGISTRATION_BYTES = 64 << 20
+MARKERS = (b"/registries/DeferredRegister", b"/world/food/FoodProperties", b"/CreateRegistrate",
+           port_wrappers.PUZZLES.encode(), f"(Ljava/lang/String;)L{port_wrappers.LOCATION};".encode())
 
 
 class Registrations:
@@ -29,9 +32,7 @@ class Registrations:
 
     def __call__(self, kind, name, raw):
         if kind == "class":
-            if not name.startswith("META-INF/") and (b"/registries/DeferredRegister" in raw
-                                                     or b"/world/food/FoodProperties" in raw
-                                                     or b"/CreateRegistrate" in raw):
+            if not name.startswith("META-INF/") and any(marker in raw for marker in MARKERS):
                 if len(self.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
                     raise ValueError("registration classes exceed 64 MiB")
                 self.classes.extend(struct.pack(">I", len(raw)))
@@ -110,16 +111,17 @@ def registration_helper(code):
     if code[4:] == [("ARETURN",)]:
         return True
     # Farmer's Delight also puts the returned holder into its creative tab collection.
-    return (len(code) == 11 and code[4] == ("ASTORE_2",) and code[5][0] == "GETSTATIC"
-            and code[5][3] == "Ljava/util/LinkedHashSet;" and code[6] == ("ALOAD_2",)
-            and code[7] == ("INVOKEVIRTUAL", "java/util/LinkedHashSet", "add", "(Ljava/lang/Object;)Z")
-            and code[8:] == [("POP",), ("ALOAD_2",), ("ARETURN",)])
+    return port_wrappers.creative_set(code[4:])
 
 
 def declarations(methods):
     registers = registries(methods, "ITEM")
     static = list(initializers(methods))
     yield from port_registrate.declarations(methods, static)
+    yield from port_wrappers.puzzles_items(methods)
+    yield from port_wrappers.tab_items(methods, registers)
+    for ns, path, factory, _ in port_wrappers.locations(methods, registers):
+        yield ns, path, factory, []
     for code in static:
         for i, op in enumerate(code):
             if i < 2:
@@ -153,15 +155,16 @@ def declarations(methods):
 
 def properties(code, methods, values):
     # Inline a static helper only when it has exactly the same property builder body.
-    if code and code[-1][0] == "INVOKESTATIC":
+    if code and code[0][0] == "INVOKESTATIC" and code[0][3] == f"()L{PROPS};":
+        body = methods.get(code[0][1:], [])
+        if body[-1:] == [("ARETURN",)] and body[:3] == constructor(PROPS):
+            code = body[:-1] + code[1:]
+    elif code and code[-1][0] == "INVOKESTATIC":
         method = code[-1][1:]
         body = methods.get(method, [])
-        if body[-1:] == [("ARETURN",)] and body[:3] == constructor(PROPS):
-            if len(code) == 1 and method[2] == f"()L{PROPS};":
-                code = body[:-1]
-            elif (len(code) == 2 and method[2] == f"(L{FOOD};)L{PROPS};"
-                  and body[3] == ("ALOAD_0",)):
-                code = [*body[:3], code[0], *body[4:-1]]
+        if (body[-1:] == [("ARETURN",)] and body[:3] == constructor(PROPS)
+                and len(code) == 2 and method[2] == f"(L{FOOD};)L{PROPS};" and body[3] == ("ALOAD_0",)):
+            code = [*body[:3], code[0], *body[4:-1]]
     if code[:3] != constructor(PROPS):
         raise ValueError("custom item properties")
     components = {}
@@ -254,7 +257,7 @@ def analyze(reg, methods):
             if key in generated or key in skipped:
                 generated.pop(key, None)
                 raise ValueError("ambiguous registration")
-            if len(key) > 256 or any(not part or part.endswith(".") for part in (ns, *path.split("/"))):
+            if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
                 raise ValueError("invalid resource key")
             components, meat = item_components(factory, modifiers, methods, values)
             label = reg.labels.get(ns, {}).get(f"item.{ns}.{path.replace('/', '.')}")
