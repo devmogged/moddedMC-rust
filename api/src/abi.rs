@@ -5673,6 +5673,43 @@ const _: () = {
     assert!(size_of::<LinkedItemTransferV1>() == 2 * word);
 };
 
+pub const LINKED_ITEM_ACTIONS: &str = "moddedmc:linked_item_actions";
+
+/// Join one linked storage edit to a player placement or live pickup.
+#[repr(C)]
+pub struct LinkedItemActionsV1 {
+    pub size: usize,
+    /// Place a single stored block in the player's current dimension.
+    pub place: unsafe extern "C" fn(
+        source: WorldRef,
+        debit: *const LinkedItemSlot,
+        cell: *const ContentEntityEdit,
+        moved: Str,
+        player: PlayerRef,
+        position: Pos,
+        before: u32,
+        after: u32,
+    ) -> bool,
+    /// Only during the active pickup callback for this exact ground entity.
+    pub collect: unsafe extern "C" fn(
+        source: WorldRef,
+        entity: EntityRef,
+        expected: Str,
+        amount: u32,
+        destination: WorldRef,
+        credit: *const LinkedItemSlot,
+        cell: *const ContentEntityEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(LinkedItemActionsV1, size) == 0);
+    assert!(std::mem::offset_of!(LinkedItemActionsV1, place) == word);
+    assert!(std::mem::offset_of!(LinkedItemActionsV1, collect) == 2 * word);
+    assert!(size_of::<LinkedItemActionsV1>() == 3 * word);
+};
+
 pub const LINKED_INVENTORY_TRANSFER: &str = "moddedmc:linked_inventory_transfer";
 
 /// Explicit same-save menu and archive access across loaded dimensions.

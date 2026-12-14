@@ -30,7 +30,7 @@ use pumpkin_world::level::SyncChunk;
 use std::sync::Arc;
 
 mod linked;
-pub use linked::LINKED_ITEM_TRANSFER;
+pub use linked::{LINKED_ITEM_ACTIONS, LINKED_ITEM_TRANSFER};
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
     size: size_of::<abi::MixedItemTransferV1>(),

@@ -225,6 +225,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
 | [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
+| [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1 | `place`, `collect` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1) | v1 | `subscribe` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
@@ -3120,6 +3121,26 @@ the caller owns the contents of its custom format.
 The host pins both worlds and commits all changes in one journal decision.
 False leaves both ends unchanged. Re-read the inventories and retry on a
 later tick if a world is busy. Never issue a separate refund.
+
+## Linked item actions (`moddedmc:linked_item_actions` v1)
+
+Call `containers::require_linked_item_actions()` to join a `LinkedItemEnd`
+to a player action. The endpoint has the same exact preimage and sided
+slot semantics as linked item transfers. Both worlds must be live on the
+same server and save.
+
+- `place` debits exactly one item from another dimension and places its block
+  in the player's current world. Pass the full one-item stack, destination,
+  expected air or liquid state and selected replacement state. The host
+  checks the item, reach, permissions, world border and placement before
+  committing both changes. Use the existing local operations for same-world
+  placement.
+- `collect` accepts only the ground entity and world currently lent to the
+  mod's `on_pickup` callback. Supply the complete ground stack, positive
+  accepted count and a destination in this or another dimension. A content
+  destination must belong to the callback's mod. Its replacement must
+  account for the accepted count. Refresh the entity image after a partial
+  credit. A false result leaves the ground stack and destination unchanged.
 
 ## Linked inventory transfers (`moddedmc:linked_inventory_transfer` v1)
 

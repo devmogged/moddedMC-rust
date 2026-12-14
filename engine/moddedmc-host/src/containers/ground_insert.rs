@@ -70,7 +70,7 @@ pub fn debit(
     ))
 }
 
-fn with_ground<T>(
+pub(super) fn with_ground<T>(
     raw: WorldRef,
     source: EntityRef,
     expected: Str,

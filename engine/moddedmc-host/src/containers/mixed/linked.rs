@@ -20,6 +20,9 @@ use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::inventory::Inventory;
 use std::sync::Arc;
 
+mod actions;
+pub use actions::LINKED_ITEM_ACTIONS;
+
 pub static LINKED_ITEM_TRANSFER: abi::LinkedItemTransferV1 = abi::LinkedItemTransferV1 {
     size: size_of::<abi::LinkedItemTransferV1>(),
     compare,
@@ -83,6 +86,35 @@ impl End {
     }
 }
 
+fn shared_server(source: &World, destination: &World) -> Option<Arc<Server>> {
+    let (Some(server), Some(other), Some(from), Some(to)) = (
+        source.server.upgrade(),
+        destination.server.upgrade(),
+        dimension_key(source),
+        dimension_key(destination),
+    ) else {
+        return None;
+    };
+    if (from == to && !std::ptr::eq(source, destination))
+        || !Arc::ptr_eq(&server, &other)
+        || source.level.level_folder.root_folder != destination.level.level_folder.root_folder
+        || server.stop_token.is_cancelled()
+        || saved_data::external_checkpoint().is_some()
+    {
+        return None;
+    }
+    let loaded = server.worlds.load();
+    if ![source, destination].iter().all(|world| {
+        !world.level.cancel_token.is_cancelled()
+            && loaded
+                .iter()
+                .any(|live| std::ptr::eq(live.as_ref(), *world))
+    }) {
+        return None;
+    }
+    Some(server)
+}
+
 unsafe extern "C" fn compare(
     source: WorldRef,
     debit: *const abi::LinkedItemSlot,
@@ -105,29 +137,10 @@ unsafe extern "C" fn compare(
     }) else {
         return false;
     };
-    let (Some(server), Some(other), Some(from), Some(to)) = (
-        source.server.upgrade(),
-        destination.server.upgrade(),
-        dimension_key(source),
-        dimension_key(destination),
-    ) else {
+    let Some(server) = shared_server(source, destination) else {
         return false;
     };
-    if from == to
-        || !Arc::ptr_eq(&server, &other)
-        || source.level.level_folder.root_folder != destination.level.level_folder.root_folder
-        || server.stop_token.is_cancelled()
-        || saved_data::external_checkpoint().is_some()
-    {
-        return false;
-    }
-    let loaded = server.worlds.load();
-    if ![source, destination].iter().all(|world| {
-        !world.level.cancel_token.is_cancelled()
-            && loaded
-                .iter()
-                .any(|live| std::ptr::eq(live.as_ref(), *world))
-    }) {
+    if std::ptr::eq(source, destination) {
         return false;
     }
     let Some(moved) = read_exact_stack(moved).filter(|item| !item.is_empty()) else {
