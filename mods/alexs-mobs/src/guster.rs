@@ -706,7 +706,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     entities::require().map_err(missing)?.mob_geometry(
         reg,
         KIND,
-        [WIDTH as f32, 2.35, 1.],
+        [WIDTH as f32, 2.35, 2.35 * 0.85],
         false,
         "",
     )?;

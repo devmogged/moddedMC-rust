@@ -5,7 +5,7 @@ use moddedmc_api::{
     items::{Item, Items},
 };
 
-use crate::{ENTITIES, MOBS, encounters, release_eggs, wilds};
+use crate::{ENTITIES, MOBS, entity_catalog, release_eggs};
 
 // Leave these unbound until their encounter behavior is available.
 const PENDING: [(&str, &str); 9] = [
@@ -85,30 +85,10 @@ fn guard_egg(context: &mut UseOnBlock<'_>) -> UseResult {
     {
         return UseResult::Pass;
     }
-    let height = match egg.kind {
-        encounters::SPIKY_BUG | wilds::BOMBER => 1,
-        crate::lava_eater::ID
-        | crate::hovering_hurricane::ID
-        | crate::stratling::ID
-        | encounters::AMBUSHER
-        | crate::wandering_eye::ID
-        | crate::fractured::ID
-        | crate::fractured_apostle::ID
-        | crate::companions::MOSSY_GOLEM => 2,
-        wilds::CHORUSLING
-        | crate::frostbitten_golem::ID
-        | crate::shulker_mimic::ID
-        | crate::ancient_guardian::ID
-        | crate::warped_fungussus::ID
-        | crate::flameborn_warrior::ID
-        | crate::haunted_guard::ID
-        | crate::haunted_knight::ID
-        | crate::flameborn_guard::ID
-        | crate::companions::SKELORAPTOR => 3,
-        crate::skeletosaurus::ID | crate::dune_sentinel::ID => 4,
-        crate::endersent::ID => 6,
-        _ => return UseResult::Fail,
+    let Some([_, height]) = entity_catalog::dimensions(egg.kind) else {
+        return UseResult::Fail;
     };
+    let height = height.ceil() as i32;
     if open_column(context.world, context.position, height)
         || next_position(context.position, context.face)
             .is_some_and(|next| open_column(context.world, next, height))

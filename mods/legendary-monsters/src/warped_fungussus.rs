@@ -8,7 +8,6 @@ use moddedmc_api::{
     content::World,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::Mob,
 };
 
 pub const ID: &str = "legendary_monsters:warped_fungussus";
@@ -415,26 +414,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
-    MOBS.get().ok_or(missing)?.add_mob(
-        registry,
-        &Mob {
-            id: ID,
-            // Source 1x2.5 fire-immune mob; fire-immune Wither Skeleton is
-            // a close stock-client-compatible carrier (0.7x2.4).
-            carrier: "minecraft:wither_skeleton",
-            attributes: &[
-                ("minecraft:max_health", 100.0),
-                ("minecraft:knockback_resistance", 1.0),
-                ("minecraft:follow_range", FOLLOW),
-                ("minecraft:armor", 10.0),
-                ("minecraft:movement_speed", 0.1),
-                ("minecraft:attack_knockback", 1.0),
-                ("minecraft:attack_damage", 7.0),
-            ],
-        },
-    )?;
     let ai = MOB_AI.get().ok_or(missing)?;
-    ai.replace_goals(registry, ID)?;
     for (key, priority, controls) in [
         (PERSIST, 0, 0),
         (TARGET, 1, goal_control::TARGET),

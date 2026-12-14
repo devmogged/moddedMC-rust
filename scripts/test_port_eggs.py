@@ -85,6 +85,12 @@ class EggTest(JavaFixture):
         self.assertTrue(chosen["demo:songbird"]["fire_immune"])
         self.assertIn(b'rarity: "epic"', bindings.module(chosen))
         self.assertIn(b'Finch Egg', bindings.module(chosen))
+        rules = self.root / "entity-rules.json"
+        rules.write_text('{"demo:songbird":{"class":"demo/Finch","carrier":"minecraft:parrot"}}')
+        self.assertNotIn(b"set_fire_immune", bindings.module(chosen, self.root))
+        rules.write_text('{"demo:songbird":{"egg":"demo:bird_egg"}}')
+        with self.assertRaisesRegex(ValueError, "already registered"):
+            bindings.module(chosen, self.root)
         with self.assertRaisesRegex(ValueError, "exactly one"):
             bindings.select(jar, release, catalog, {"demo:decoy": "minecraft:parrot_spawn_egg"})
         with self.assertRaisesRegex(ValueError, "vanilla"):

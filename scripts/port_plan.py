@@ -58,7 +58,7 @@ def generated(entry, goals):
                     raise ValueError("release changed during entity analysis")
                 if name == "egg":
                     chosen = port_egg_bindings.select(entry["jar"], release, goals["entities"], policy)
-                    expected = port_egg_bindings.module(chosen)
+                    expected = port_egg_bindings.module(chosen, port)
                 else:
                     chosen = port_entity_bindings.select(entry["jar"], release, goals["entities"]["supported"], policy,
                                                          goals["entities"]["eggs"])

@@ -44,15 +44,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     Ok(())
 }
 
-struct Species {
-    mob: Mob<'static>,
-    dimensions: [f32; 3],
+pub(crate) struct Species {
+    pub(crate) mob: Mob<'static>,
+    pub(crate) dimensions: [f32; 3],
     fire_immune: bool,
     egg: Option<(&'static str, &'static str)>,
 }
 
 #[rustfmt::skip]
-const SPECIES: &[Species] = &[
+pub(crate) const SPECIES: &[Species] = &[
     Species {
         mob: Mob { id: "alexscaves:teletor", carrier: "minecraft:vex", attributes: &[
             ("minecraft:attack_damage", 2.0),

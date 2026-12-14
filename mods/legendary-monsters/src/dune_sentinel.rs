@@ -12,7 +12,6 @@ use moddedmc_api::{
     effects::SOUND_NEUTRAL,
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::Mob,
 };
 
 pub const ID: &str = "legendary_monsters:dune_sentinel";
@@ -580,29 +579,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
-    let mobs = MOBS.get().ok_or(missing)?;
-    mobs.add_mob(
-        registry,
-        &Mob {
-            id: ID,
-            // 26.3 stock clients lack the original 1.25x4.0 model. Iron
-            // Golem is an armored living vanilla carrier; source AI replaces
-            // all its built-in healing/retaliation/targeting goals.
-            carrier: "minecraft:iron_golem",
-            attributes: &[
-                ("minecraft:max_health", 170.0),
-                ("minecraft:knockback_resistance", 100.0),
-                ("minecraft:explosion_knockback_resistance", 100.0),
-                ("minecraft:follow_range", FOLLOW),
-                ("minecraft:armor", 16.0),
-                ("minecraft:movement_speed", 0.0),
-                ("minecraft:attack_knockback", 0.5),
-                ("minecraft:attack_damage", 16.0),
-            ],
-        },
-    )?;
     let ai = MOB_AI.get().ok_or(missing)?;
-    ai.replace_goals(registry, ID)?;
     for (key, priority, controls) in [
         (TARGET, 1, goal_control::TARGET),
         (MELEE, 1, goal_control::LOOK),

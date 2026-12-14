@@ -1,0 +1,142 @@
+{
+  "legendary_monsters:ambusher": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/AncientStronghold/AmbusherEntity",
+    "carrier": "minecraft:spider"
+  },
+  "legendary_monsters:ancient_guardian": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/AncientStronghold/Ancient_GuardianEntity",
+    "carrier": "minecraft:iron_golem"
+  },
+  "legendary_monsters:annihilation_pursuer": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/SpaceStation/Flameborn/AnnihilationPursuer/AnnihilationPursuerEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:beheaded_knight": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/CollapsedKingdom/BeheadedKnight/BeheadedKnightEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:bomber": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/RuinedPyramid/BomberEntity",
+    "carrier": "minecraft:creeper",
+    "extra_attributes": {
+      "minecraft:max_health": 20.0,
+      "minecraft:follow_range": 35.0
+    }
+  },
+  "legendary_monsters:chorusling": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Chorusling/ChoruslingEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:cloud_golem": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/IAnimatedBoss/CloudGolem/Cloud_GolemEntity",
+    "carrier": "minecraft:iron_golem"
+  },
+  "legendary_monsters:dune_sentinel": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/RuinedPyramid/DuneSentinelEntity",
+    "carrier": "minecraft:iron_golem"
+  },
+  "legendary_monsters:endersent": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Chorusling/EndersentEntity",
+    "carrier": "minecraft:enderman"
+  },
+  "legendary_monsters:flame_drifter": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/SpaceStation/FlameDrifter/FlameDrifterEntity",
+    "carrier": "minecraft:blaze"
+  },
+  "legendary_monsters:flameborn_guard": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/SpaceStation/Flameborn/FlamebornGuardEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:flameborn_warrior": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/SpaceStation/Flameborn/FlamebornWarriorEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:fractured": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/CollapsedKingdom/Fractured/FracturedEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:fractured_apostle": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/CollapsedKingdom/Fractured/FracturedApostleEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:frostbitten_golem": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Frostbitten_GolemEntity",
+    "carrier": "minecraft:iron_golem"
+  },
+  "legendary_monsters:guard": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Pets/knights/FHauntedGuardEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:haunted_guard": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/CollapsedKingdom/HauntedGuardEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:haunted_knight": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/CollapsedKingdom/HauntedKnightEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:hovering_hurricane": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/CloudyTemple/HoveringHurricaneEntity",
+    "carrier": "minecraft:breeze"
+  },
+  "legendary_monsters:knights_armor": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Pets/knights/FLivingArmorEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:lava_eater": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Lava_eaterEntity",
+    "carrier": "minecraft:iron_golem"
+  },
+  "legendary_monsters:mossy_golem": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Pets/MossyGolemEntity",
+    "carrier": "minecraft:iron_golem"
+  },
+  "legendary_monsters:overgrown_colossus": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Overgrown_colossusEntity",
+    "carrier": "minecraft:iron_golem"
+  },
+  "legendary_monsters:posessed_paladin": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/IAnimatedBoss/PossessedPaladin/PossessedPaladinEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:resurrected_knight": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/CollapsedKingdom/ResurrectedKnight/ResurrectedKnightEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:shulker_mimic": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/ShulkerTower/Shulker_MimicEntity",
+    "carrier": "minecraft:iron_golem"
+  },
+  "legendary_monsters:skeletosaurus": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/SkeletosaurusEntity",
+    "carrier": "minecraft:ravager"
+  },
+  "legendary_monsters:skeloraptor": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Pets/SkeloraptorEntity",
+    "carrier": "minecraft:wolf"
+  },
+  "legendary_monsters:spiky_bug": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/AncientStronghold/SpikebugEntity",
+    "carrier": "minecraft:silverfish"
+  },
+  "legendary_monsters:stratling": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/CloudyTemple/StratlingEntity",
+    "carrier": "minecraft:breeze"
+  },
+  "legendary_monsters:the_obliterator": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/IAnimatedBoss/TheObliterator/TheObliteratorEntity",
+    "carrier": "minecraft:iron_golem"
+  },
+  "legendary_monsters:wandering_eye": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/SpaceStation/WanderingEyeEntity",
+    "carrier": "minecraft:blaze"
+  },
+  "legendary_monsters:warped_fungussus": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Warped_FungussusEntity",
+    "carrier": "minecraft:wither_skeleton"
+  },
+  "legendary_monsters:withered_abomination": {
+    "class": "net/miauczel/legendary_monsters/entity/AnimatedMonster/Mobs/Withered_AbominationEntity",
+    "carrier": "minecraft:iron_golem"
+  }
+}
