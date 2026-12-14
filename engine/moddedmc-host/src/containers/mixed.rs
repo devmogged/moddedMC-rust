@@ -169,14 +169,14 @@ pub fn into_hopper_entity(
 pub static NATIVE_CONTAINER_WITHDRAW: abi::NativeContainerWithdrawV1 =
     abi::NativeContainerWithdrawV1 {
         size: size_of::<abi::NativeContainerWithdrawV1>(),
-        withdraw,
+        withdraw: withdraw::<false>,
     };
 
 pub static NATIVE_CONTAINER_WITHDRAW_V2: abi::NativeContainerWithdrawV2 =
     abi::NativeContainerWithdrawV2 {
         base: abi::NativeContainerWithdrawV1 {
             size: size_of::<abi::NativeContainerWithdrawV2>(),
-            withdraw,
+            withdraw: withdraw::<false>,
         },
         withdraw_to_inventory,
     };
@@ -194,7 +194,10 @@ pub static NATIVE_CONTAINER_WITHDRAW_V4: abi::NativeContainerWithdrawV4 =
 const fn native_withdraw_v3(size: usize) -> abi::NativeContainerWithdrawV3 {
     abi::NativeContainerWithdrawV3 {
         base: abi::NativeContainerWithdrawV2 {
-            base: abi::NativeContainerWithdrawV1 { size, withdraw },
+            base: abi::NativeContainerWithdrawV1 {
+                size,
+                withdraw: withdraw::<false>,
+            },
             withdraw_to_inventory,
         },
         withdraw_to_cell,
@@ -204,16 +207,37 @@ const fn native_withdraw_v3(size: usize) -> abi::NativeContainerWithdrawV3 {
 pub static NATIVE_CONTAINER_DEPOSIT: abi::NativeContainerDepositV1 =
     abi::NativeContainerDepositV1 {
         size: size_of::<abi::NativeContainerDepositV1>(),
-        deposit,
+        deposit: deposit::<false>,
     };
 
 pub static CONTENT_INVENTORY_TRANSFER: abi::ContentInventoryTransferV1 =
     abi::ContentInventoryTransferV1 {
         size: size_of::<abi::ContentInventoryTransferV1>(),
-        deposit: deposit_cell,
-        withdraw: withdraw_cell_items,
+        deposit: deposit_cell::<false>,
+        withdraw: withdraw_cell_items::<false>,
         to_inventory: deliver_cell_items,
         place: place_from_cell,
+    };
+
+pub static LINKED_INVENTORY_TRANSFER: abi::LinkedInventoryTransferV1 =
+    abi::LinkedInventoryTransferV1 {
+        size: size_of::<abi::LinkedInventoryTransferV1>(),
+        deposit: abi::NativeContainerDepositV1 {
+            size: size_of::<abi::NativeContainerDepositV1>(),
+            deposit: deposit::<true>,
+        },
+        withdraw: abi::NativeContainerWithdrawV1 {
+            size: size_of::<abi::NativeContainerWithdrawV1>(),
+            withdraw: withdraw::<true>,
+        },
+        content: abi::ContentInventoryTransferV1 {
+            size: size_of::<abi::ContentInventoryTransferV1>(),
+            deposit: deposit_cell::<true>,
+            withdraw: withdraw_cell_items::<true>,
+            to_inventory: deliver_cell_items,
+            place: place_from_cell,
+        },
+        archive: archive_insert::linked_table(),
     };
 
 pub enum MenuTarget<'a> {
@@ -288,7 +312,7 @@ fn deposit_source(
     Some((PlayerEnd::Deposit { slot, source }, moved))
 }
 
-unsafe extern "C" fn deposit_cell(
+unsafe extern "C" fn deposit_cell<const REMOTE: bool>(
     raw: WorldRef,
     player: abi::PlayerRef,
     kind: u64,
@@ -311,7 +335,7 @@ unsafe extern "C" fn deposit_cell(
     let Some((end, moved)) = deposit_source(&cursor, player_slot, expected_slot, count) else {
         return false;
     };
-    crate::player_transactions::transfer_menu::<false>(
+    crate::player_transactions::transfer_menu::<REMOTE>(
         world,
         player,
         Some(((kind, inventory), &cursor)),
@@ -321,7 +345,7 @@ unsafe extern "C" fn deposit_cell(
     )
 }
 
-unsafe extern "C" fn withdraw_cell_items(
+unsafe extern "C" fn withdraw_cell_items<const REMOTE: bool>(
     raw: WorldRef,
     player: abi::PlayerRef,
     kind: u64,
@@ -349,7 +373,7 @@ unsafe extern "C" fn withdraw_cell_items(
     } else {
         PlayerEnd::Cursor
     };
-    crate::player_transactions::transfer_menu::<false>(
+    crate::player_transactions::transfer_menu::<REMOTE>(
         world,
         player,
         Some(((kind, inventory), &cursor)),
@@ -429,7 +453,7 @@ unsafe extern "C" fn place_from_cell(
     true
 }
 
-unsafe extern "C" fn deposit(
+unsafe extern "C" fn deposit<const REMOTE: bool>(
     raw: WorldRef,
     player: abi::PlayerRef,
     kind: u64,
@@ -465,7 +489,7 @@ unsafe extern "C" fn deposit(
         moved,
         player_end,
     };
-    crate::player_transactions::transfer_native::<false>(
+    crate::player_transactions::transfer_native::<REMOTE>(
         world,
         player,
         Some(((kind, inventory), &cursor)),
@@ -473,7 +497,7 @@ unsafe extern "C" fn deposit(
     )
 }
 
-unsafe extern "C" fn withdraw(
+unsafe extern "C" fn withdraw<const REMOTE: bool>(
     raw: WorldRef,
     player: abi::PlayerRef,
     kind: u64,
@@ -496,7 +520,7 @@ unsafe extern "C" fn withdraw(
     ) else {
         return false;
     };
-    crate::player_transactions::transfer_native::<false>(
+    crate::player_transactions::transfer_native::<REMOTE>(
         world,
         player,
         Some(((kind, inventory), &cursor)),

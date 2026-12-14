@@ -117,6 +117,29 @@ unsafe extern "C" fn actor_hopper_action(raw: *const abi::ActorHopperEvent) -> u
     })
 }
 
+/// Journal a menu or crafting archive against an inventory in another loaded
+/// dimension of this save. Pass the storage world to each operation.
+#[derive(Clone, Copy)]
+pub struct LinkedInventoryTransfer {
+    pub deposit: NativeContainerDeposit,
+    pub withdraw: NativeContainerWithdraw,
+    pub content: ContentInventoryTransfer,
+    pub archive: ArchiveSlotTransfer,
+}
+
+pub fn require_linked_inventory_transfer() -> Result<LinkedInventoryTransfer, InterfaceUnavailable>
+{
+    // SAFETY: the full v1 table contains the four complete embedded tables.
+    let table: &abi::LinkedInventoryTransferV1 =
+        unsafe { crate::require_interface(abi::LINKED_INVENTORY_TRANSFER, 1)? };
+    Ok(LinkedInventoryTransfer {
+        deposit: NativeContainerDeposit(&table.deposit),
+        withdraw: NativeContainerWithdraw(&table.withdraw),
+        content: ContentInventoryTransfer(&table.content),
+        archive: ArchiveSlotTransfer(&table.archive),
+    })
+}
+
 #[derive(Clone, Copy)]
 pub struct ContentInventoryTransfer(&'static abi::ContentInventoryTransferV1);
 

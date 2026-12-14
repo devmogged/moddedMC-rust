@@ -5631,6 +5631,29 @@ pub struct ActorHopperV2 {
     pub accepts: unsafe extern "C" fn(*const c_void, u32, Str) -> bool,
 }
 
+pub const LINKED_INVENTORY_TRANSFER: &str = "moddedmc:linked_inventory_transfer";
+
+/// Explicit same-save menu and archive access across loaded dimensions.
+/// Each member is an embedded table with its own size word.
+#[repr(C)]
+pub struct LinkedInventoryTransferV1 {
+    pub size: usize,
+    pub deposit: NativeContainerDepositV1,
+    pub withdraw: NativeContainerWithdrawV1,
+    pub content: ContentInventoryTransferV1,
+    pub archive: ContainerArchiveInsertV2,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(LinkedInventoryTransferV1, size) == 0);
+    assert!(std::mem::offset_of!(LinkedInventoryTransferV1, deposit) == word);
+    assert!(std::mem::offset_of!(LinkedInventoryTransferV1, withdraw) == 3 * word);
+    assert!(std::mem::offset_of!(LinkedInventoryTransferV1, content) == 5 * word);
+    assert!(std::mem::offset_of!(LinkedInventoryTransferV1, archive) == 10 * word);
+    assert!(size_of::<LinkedInventoryTransferV1>() == 14 * word);
+};
+
 pub const CONTENT_INVENTORY_TRANSFER: &str = "moddedmc:content_inventory_transfer";
 
 /// Settle an exact content inventory image with a player or block placement.

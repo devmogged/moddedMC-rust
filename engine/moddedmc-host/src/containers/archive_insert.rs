@@ -40,7 +40,7 @@ pub static ARCHIVE_SLOT_TRANSFER: abi::ContainerArchiveInsertV2 = abi::Container
         insert: insert::<false>,
     },
     checkpointable: checkpointable::<false>,
-    extract: extract::<false>,
+    extract: extract::<false, false>,
 };
 
 pub static ARCHIVE_SLOT_TRANSFER_V3: abi::ContainerArchiveInsertV3 =
@@ -50,8 +50,19 @@ pub static ARCHIVE_SLOT_TRANSFER_V3: abi::ContainerArchiveInsertV3 =
             insert: insert::<true>,
         },
         checkpointable: checkpointable::<true>,
-        extract: extract::<true>,
+        extract: extract::<true, false>,
     };
+
+pub(super) const fn linked_table() -> abi::ContainerArchiveInsertV2 {
+    abi::ContainerArchiveInsertV2 {
+        base: abi::ContainerArchiveInsertV1 {
+            size: size_of::<abi::ContainerArchiveInsertV2>(),
+            insert: insert::<true>,
+        },
+        checkpointable: checkpointable::<true>,
+        extract: extract::<true, true>,
+    }
+}
 
 pub static ARCHIVE_STACKED_INSERT: abi::ContainerArchiveStackedInsertV1 =
     abi::ContainerArchiveStackedInsertV1 {
@@ -383,7 +394,7 @@ unsafe extern "C" fn checkpointable<const TICKING: bool>(
             .is_none_or(|data| data.is_empty())
 }
 
-unsafe extern "C" fn extract<const TICKING: bool>(
+unsafe extern "C" fn extract<const TICKING: bool, const LINKED: bool>(
     raw: WorldRef,
     pos: Pos,
     face: u8,
@@ -403,7 +414,9 @@ unsafe extern "C" fn extract<const TICKING: bool>(
     ) else {
         return false;
     };
-    if !crate::content::in_world_tick(raw) || stack.item_count < amount {
+    if stack.item_count < amount
+        || !(crate::content::in_world_tick(raw) || LINKED && crate::content::in_save_tick(world))
+    {
         return false;
     }
     let (Some(server), Some(gate)) = (world.server.upgrade(), world.try_entity_checkpoint()) else {
