@@ -142,13 +142,7 @@ pub fn load_all(
     prune_cache(&cache, &live_cache_names(&prepared_packages), &jar_stems);
     while !pending.is_empty() {
         let Some(index) = crate::load_order::next_ready(&pending, &completed) else {
-            for candidate in pending {
-                tracing::error!(
-                    "moddedmc: skipped {}: dependencies missing, failed or cyclic: {}",
-                    candidate.path.display(),
-                    candidate.dependencies.join(", ")
-                );
-            }
+            report_unloadable(&pending, &completed);
             break;
         };
         let candidate = pending.remove(index);
@@ -203,6 +197,23 @@ pub fn load_all(
         }
     }
     completed
+}
+
+/// Names only the dependencies that did not load, so the admin sees which mod to add or fix.
+fn report_unloadable(pending: &[crate::load_order::Candidate], completed: &HashSet<String>) {
+    for candidate in pending {
+        let blocking: Vec<&str> = candidate
+            .dependencies
+            .iter()
+            .filter(|dependency| !completed.contains(*dependency))
+            .map(String::as_str)
+            .collect();
+        tracing::error!(
+            "moddedmc: skipped {}: dependencies missing, failed or cyclic: {}",
+            candidate.path.display(),
+            blocking.join(", ")
+        );
+    }
 }
 
 fn jar_stems(files: &[PathBuf]) -> HashSet<String> {
