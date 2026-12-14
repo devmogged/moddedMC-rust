@@ -101,6 +101,7 @@ assert_is_empty = "allow"
 lto = true
 strip = true
 codegen-units = 1
+panic = "abort"
 
 # The big library crates are mostly LLVM work before LTO. Fat LTO re-optimizes everything at the
 # final link, so splitting their own codegen here only speeds up the build.
@@ -119,6 +120,7 @@ codegen-units = 16
 
 [profile.bench]
 debug = true
+panic = "unwind"
 
 [profile.profiling]
 inherits = "release"
