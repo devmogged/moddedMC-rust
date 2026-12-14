@@ -15,6 +15,7 @@ mod disk_interface;
 mod energy;
 mod fluid_storage;
 mod grid_preferences;
+mod grid_search;
 mod interface;
 mod item_storage;
 mod manager;
@@ -70,11 +71,12 @@ use moddedmc_api::{
     player_transactions::{self, DurableBlockOverflowGive, Transactions},
     stacks::{self, ItemStacks, StacksExtension},
     tags::{self, Tags},
+    text_localization::{self, StackText},
 };
 use network::{Network, Role};
 use stack::{Request, Stack};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     sync::{
         LazyLock, Mutex, OnceLock,
         atomic::{AtomicU64, Ordering},
@@ -162,6 +164,7 @@ struct Runtime {
     containers: Containers,
     transfers: Transfers,
     mixed_item: MixedItemTransfer,
+    native_inventory: containers::NativeInventoryTransfer,
     multi_entity_cas: MultiEntityCas,
     multi_entity_player: MultiEntityPlayerCas,
     player_transactions: Transactions,
@@ -170,6 +173,7 @@ struct Runtime {
     menus: Actions,
     cursor: Cursor,
     stacks: ItemStacks,
+    text: StackText,
     fluid_registry: FluidRegistry,
     fluid_registration: FluidRegistration,
     fluid_world: FluidWorld,
@@ -206,6 +210,7 @@ struct Early {
     containers: Containers,
     transfers: Transfers,
     mixed_item: MixedItemTransfer,
+    native_inventory: containers::NativeInventoryTransfer,
     multi_entity_cas: MultiEntityCas,
     multi_entity_player: MultiEntityPlayerCas,
     player_transactions: Transactions,
@@ -215,6 +220,7 @@ struct Early {
     menus: Actions,
     cursor: Cursor,
     stacks: ItemStacks,
+    text: StackText,
     fluid_registry: FluidRegistry,
     fluid_registration: FluidRegistration,
     fluid_world: FluidWorld,
@@ -243,7 +249,7 @@ struct Session {
     created: u64,
     page: usize,
     opened: Opened,
-    requests: Vec<Request>,
+    grid: Option<grid_search::Grid>,
     /// Mod block NBT at open time; see `same_view`.
     snapshot: Vec<u8>,
     /// The autocrafting request screen's resource and amount, over this site.
@@ -259,6 +265,21 @@ struct Session {
     manager_search: String,
     manager_player: Option<i32>,
     shown: Vec<Option<Vec<u8>>>,
+}
+
+impl Session {
+    fn can_interact(&self, api: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
+        self.owner == player.name()
+            && self.owner_uuid == security_manager::player_uuid(player)
+            && world.dimension_id() == Some(self.dimension.as_str())
+            && moddedmc_api::tick_count().saturating_sub(self.created) <= SESSION_TTL
+            && if self.opened.wireless() {
+                wireless_access(api, world, player, self.site)
+                    && self.opened.valid(player, &self.dimension, self.site)
+            } else {
+                within_reach(player, &self.dimension, self.site)
+            }
+    }
 }
 
 /// How a menu was opened: at its block, or from a bound wireless item.
@@ -425,6 +446,7 @@ impl Mod for RefinedStorage {
             containers: containers::require()?,
             transfers: containers::require_transfers()?,
             mixed_item: containers::require_mixed_item_transfer()?,
+            native_inventory: containers::require_native_inventory_transfer()?,
             player_transactions: player_transactions::require()?,
             multi_entity_cas: multi_entity_cas::require()?,
             multi_entity_player: multi_entity_cas::require_player()?,
@@ -434,6 +456,7 @@ impl Mod for RefinedStorage {
             menus: inventory_menu::require_actions()?,
             cursor: inventory_menu::require_cursor()?,
             stacks,
+            text: text_localization::require_stack_text()?,
             fluid_registry: fluid_world::require_registry()?,
             fluid_registration: fluid_world::require_registration()?,
             fluid_world: fluid_world::require()?,
@@ -761,6 +784,7 @@ impl Mod for RefinedStorage {
                 containers: early.containers,
                 transfers: early.transfers,
                 mixed_item: early.mixed_item,
+                native_inventory: early.native_inventory,
                 player_transactions: early.player_transactions,
                 multi_entity_cas: early.multi_entity_cas,
                 multi_entity_player: early.multi_entity_player,
@@ -769,6 +793,7 @@ impl Mod for RefinedStorage {
                 menus: early.menus,
                 cursor: early.cursor,
                 stacks: early.stacks,
+                text: early.text,
                 fluid_registry: early.fluid_registry,
                 fluid_registration: early.fluid_registration,
                 fluid_world: early.fluid_world,
@@ -1211,9 +1236,8 @@ fn stored(
             }
         }
     }
-    let mut seen = HashSet::new();
     for (external, policy) in transfer::external_connections(world, net) {
-        if !policy.can_extract || !seen.insert(external.pos) {
+        if !policy.can_extract {
             continue;
         }
         let Some(container) = api.containers.at(world, external.pos, external.face) else {
@@ -1282,6 +1306,7 @@ enum ViewMode<'a> {
     Request(Stack, u64),
     Deposit,
     ManagerSearch(&'a str),
+    GridSearch(&'a str),
 }
 
 fn show_view(
@@ -1292,8 +1317,12 @@ fn show_view(
     opened: Opened,
     view: ViewMode<'_>,
 ) -> bool {
+    let query = match &view {
+        ViewMode::GridSearch(query) => *query,
+        _ => "",
+    };
     let (request, deposit, manager_search) = match view {
-        ViewMode::Overview => (None, false, ""),
+        ViewMode::Overview | ViewMode::GridSearch(_) => (None, false, ""),
         ViewMode::Request(stack, amount) => (Some((stack, amount)), false, ""),
         ViewMode::Deposit => (None, true, ""),
         ViewMode::ManagerSearch(query) => (None, false, query),
@@ -1343,7 +1372,7 @@ fn show_view(
     }
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
-    let mut requests = Vec::<Request>::new();
+    let mut grid = None;
     let mut tasks = Vec::new();
     let mut monitor_selected = None;
     let mut shown_matrix = None;
@@ -2159,25 +2188,6 @@ fn show_view(
             let Ok(net) = graph(api, world, site) else {
                 return false;
             };
-            let Some(stacks) = visible_stacks(api, world, &net) else {
-                return false;
-            };
-            requests = stack::aggregate_counts(stacks);
-            // The Grid also lists what the network's patterns make, stored or not.
-            let craftable = craftable(api, world, &net);
-            for output in &craftable {
-                if !requests
-                    .iter()
-                    .any(|record| record.sample.same_item(output))
-                {
-                    requests.push(Request {
-                        sample: output.clone(),
-                        total: 0,
-                        last_modified: 0,
-                        registry_id: None,
-                    });
-                }
-            }
             let preferences = grid_preferences::get(world, player);
             if matches!(role, Role::Grid | Role::CraftingGrid)
                 || (role == Role::Controller && opened.wireless())
@@ -2192,48 +2202,12 @@ fn show_view(
                     tag: fluid_storage::OPEN,
                 });
             }
+            let Some(requests) = grid_search::resources(api, world, &net, preferences, query)
+            else {
+                return false;
+            };
             let view = preferences.view;
-            requests.retain(|record| {
-                view.accepts(
-                    craftable
-                        .iter()
-                        .any(|output| output.same_item(&record.sample)),
-                )
-            });
             let (sort, direction) = (preferences.sort, preferences.direction);
-            if sort == stack::Sort::Id {
-                for request in &mut requests {
-                    request.registry_id = api.stacks.registry_id(&request.sample.id);
-                }
-            }
-            if sort == stack::Sort::LastModified {
-                let Some(targets) = storage_policy::targets(api, world, &net, true) else {
-                    return false;
-                };
-                let mut tracked: HashMap<String, Vec<disk::Tracked>> = HashMap::new();
-                for target in targets {
-                    let Some(history) = target.tracked(world) else {
-                        return false;
-                    };
-                    for entry in history {
-                        tracked
-                            .entry(entry.sample.id.clone())
-                            .or_default()
-                            .push(entry);
-                    }
-                }
-                for request in &mut requests {
-                    request.last_modified = tracked
-                        .get(&request.sample.id)
-                        .into_iter()
-                        .flatten()
-                        .filter(|entry| entry.sample.same_item(&request.sample))
-                        .map(|entry| entry.time)
-                        .max()
-                        .unwrap_or(0);
-                }
-            }
-            stack::sort_requests(&mut requests, sort, direction);
             slots[50] = Stack::of(view.icon())
                 .and_then(|icon| decorated(&icon, Some(view.name()), &[], false));
             controls.push(Control {
@@ -2283,45 +2257,20 @@ fn show_view(
             let alternatives_open = processing_editor
                 .as_ref()
                 .is_some_and(|editor| editor.enabled && editor.selected.is_some());
-            let total_pages = if alternatives_open {
-                1
+            let (count, total_pages) = if alternatives_open {
+                page = 0;
+                (requests.len(), 1)
             } else {
-                requests.len().max(1).div_ceil(per_page)
+                let mut panel = grid_search::Grid::new(
+                    preferences,
+                    if editor_mode { 18 } else { 0 },
+                    per_page,
+                    &mut controls,
+                );
+                let counts = panel.draw(requests, query, &mut page, &mut slots);
+                grid = Some(panel);
+                counts
             };
-            page = page.min(total_pages - 1);
-            for (index, record) in requests
-                .iter()
-                .skip(page * per_page)
-                .take(if alternatives_open { 0 } else { per_page })
-                .enumerate()
-            {
-                let slot = if editor_mode { 18 + index } else { index };
-                slots[slot] = if record.total == 0 {
-                    let mut craftable = record.sample.clone();
-                    craftable.count = 1;
-                    decorated(&craftable, None, &[], true)
-                } else {
-                    record.sample.with_count(record.total.min(64) as u32)
-                };
-                controls.push(Control {
-                    slot: slot as u8,
-                    tag: REQUEST + index as u64,
-                });
-            }
-            if page > 0 {
-                slots[45] = indicator("minecraft:arrow");
-                controls.push(Control {
-                    slot: 45,
-                    tag: PREVIOUS,
-                });
-            }
-            if page + 1 < total_pages {
-                slots[53] = indicator("minecraft:arrow");
-                controls.push(Control {
-                    slot: 53,
-                    tag: NEXT,
-                });
-            }
             if processing_mode {
                 let Some(editor) = processing_editor.as_ref() else {
                     return false;
@@ -2468,9 +2417,7 @@ fn show_view(
                 shown_matrix = Some(saved);
                 format!(
                     "{} - {} items / {} pages",
-                    definition.label,
-                    requests.len(),
-                    total_pages
+                    definition.label, count, total_pages
                 )
             } else if role == Role::PatternGrid {
                 let Some(pattern) = craft::load(world, site) else {
@@ -2526,9 +2473,7 @@ fn show_view(
                 }
                 format!(
                     "{} - {} items / {} pages",
-                    definition.label,
-                    requests.len(),
-                    total_pages
+                    definition.label, count, total_pages
                 )
             } else {
                 format!(
@@ -2538,7 +2483,7 @@ fn show_view(
                     } else {
                         "Refined Storage"
                     },
-                    requests.len(),
+                    count,
                     total_pages
                 )
             }
@@ -2570,6 +2515,7 @@ fn show_view(
     };
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     let is_matrix = shown_matrix.is_some();
+    let searchable = grid.is_some();
     let is_monitor = role == Role::Monitor;
     let is_manager = role == Role::AutocrafterManager;
     let manager_access = is_manager.then(|| manager::access(shown_manager.as_ref()));
@@ -2590,13 +2536,13 @@ fn show_view(
         created: moddedmc_api::tick_count(),
         page,
         opened,
-        requests,
+        grid,
         snapshot: snapshot.nbt,
         request,
         deposit: shown_deposit,
         tasks,
         monitor_selected,
-        shown: if is_matrix || is_monitor {
+        shown: if searchable || is_monitor {
             slots.clone()
         } else {
             Vec::new()
@@ -2619,7 +2565,7 @@ fn show_view(
         Ordering::Release,
     );
     drop(sessions);
-    let opened = if is_matrix || is_monitor || is_manager || role == Role::Interface {
+    let opened = if searchable || is_monitor || is_manager || role == Role::Interface {
         let access = if is_matrix {
             matrix_menu::access()
         } else if let Some(access) = interface_access {
@@ -2669,6 +2615,9 @@ fn show_view(
         }
         return false;
     }
+    if searchable {
+        grid_search::attach(api, player, id, query);
+    }
     if let Some(access) = manager_access {
         manager::present(
             player,
@@ -2703,7 +2652,7 @@ fn show_view(
                     .contains(&control.tag))
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
-    let kind = if role == Role::Interface {
+    let kind = if role == Role::Interface || searchable {
         api.matrix_kind
     } else {
         api.kind
@@ -2716,7 +2665,10 @@ fn show_view(
 
 /// The held stack for a ghost-slot click: None without an open view, Some(None) when empty-handed.
 fn cursor_ghost(api: &Runtime, ctx: &Action<'_>) -> Option<Option<Stack>> {
-    let raw = api.cursor.get(&ctx.player, api.kind, ctx.inventory)?;
+    let raw = api
+        .cursor
+        .get(&ctx.player, api.kind, ctx.inventory)
+        .or_else(|| api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory))?;
     if raw.is_empty() {
         return Some(None);
     }
@@ -3825,17 +3777,7 @@ fn action(ctx: Action<'_>) {
     else {
         return;
     };
-    if session.owner != ctx.player.name()
-        || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
-        || !(if session.opened.wireless() {
-            wireless_access(api, ctx.world, &ctx.player, session.site)
-                && session
-                    .opened
-                    .valid(&ctx.player, &session.dimension, session.site)
-        } else {
-            within_reach(&ctx.player, &session.dimension, session.site)
-        })
-    {
+    if !session.can_interact(api, ctx.world, &ctx.player) {
         return;
     }
     let Ok(_guard) = OPERATIONS.lock() else {
@@ -4186,13 +4128,28 @@ fn action(ctx: Action<'_>) {
             let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
+            let reopen = |page| {
+                let query = session.grid.as_ref().map_or("", |grid| grid.query.as_str());
+                show_view(
+                    &ctx.player,
+                    ctx.world,
+                    session.site,
+                    page,
+                    session.opened,
+                    ViewMode::GridSearch(query),
+                );
+            };
             if matches!(ctx.tag, PREVIOUS | NEXT) {
+                let slot = if ctx.tag == PREVIOUS { 45 } else { 53 };
+                if session.shown.get(slot).is_none_or(Option::is_none) {
+                    return;
+                }
                 let page = if ctx.tag == PREVIOUS {
                     session.page.saturating_sub(1)
                 } else {
                     session.page + 1
                 };
-                let _ = show(&ctx.player, ctx.world, session.site, page, session.opened);
+                reopen(page);
                 return;
             }
             if matches!(ctx.tag, VIEW_TYPE | SORTING_TYPE | SORTING_DIRECTION) {
@@ -4203,7 +4160,7 @@ fn action(ctx: Action<'_>) {
                 }) {
                     ctx.player.action_bar("Grid preference could not be saved");
                 }
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                reopen(0);
                 return;
             }
             if session.role == Role::PatternGrid {
@@ -4306,13 +4263,7 @@ fn action(ctx: Action<'_>) {
                     _ => false,
                 };
                 if changed {
-                    let _ = show(
-                        &ctx.player,
-                        ctx.world,
-                        session.site,
-                        session.page,
-                        session.opened,
-                    );
+                    reopen(session.page);
                     return;
                 }
             }
@@ -4362,13 +4313,7 @@ fn action(ctx: Action<'_>) {
                         pattern.set(index, held.as_ref())
                     })
                 }) {
-                    let _ = show(
-                        &ctx.player,
-                        ctx.world,
-                        session.site,
-                        session.page,
-                        session.opened,
-                    );
+                    reopen(session.page);
                 }
                 return;
             }
@@ -4382,13 +4327,7 @@ fn action(ctx: Action<'_>) {
                 if craft::update(ctx.world, session.site, |saved| {
                     saved.cycle_recipe(&choices)
                 }) {
-                    let _ = show(
-                        &ctx.player,
-                        ctx.world,
-                        session.site,
-                        session.page,
-                        session.opened,
-                    );
+                    reopen(session.page);
                 }
                 return;
             }
@@ -4397,13 +4336,7 @@ fn action(ctx: Action<'_>) {
                     pattern.clear();
                     true
                 }) {
-                    let _ = show(
-                        &ctx.player,
-                        ctx.world,
-                        session.site,
-                        session.page,
-                        session.opened,
-                    );
+                    reopen(session.page);
                 }
                 return;
             }
@@ -4429,7 +4362,7 @@ fn action(ctx: Action<'_>) {
             if index >= per_page {
                 return;
             }
-            let Some(record) = session.requests.get(session.page * per_page + index) else {
+            let Some(record) = session.grid.as_ref().and_then(|grid| grid.get(index)) else {
                 return;
             };
             // A craftable entry with nothing stored opens the request screen, and
@@ -4459,60 +4392,45 @@ fn action(ctx: Action<'_>) {
                 ctx.player.action_bar("No permission to extract resources");
                 return;
             }
-            let count = record.total.min(64) as u32;
-            let Some(targets) = storage_policy::targets(api, ctx.world, &net, false) else {
-                return;
-            };
-            for target in targets {
-                let Some((snapshot, replacement, moved)) = target.prepare_move_as(
-                    ctx.world,
-                    &record.sample,
-                    count,
-                    false,
-                    Some(ctx.player.name()),
-                ) else {
-                    continue;
-                };
-                let taken = moved.accepted;
-                let Some(bytes) = record.sample.with_count(taken) else {
-                    return;
-                };
-                let charge = session.opened.charge(
-                    &ctx.player,
-                    &session.dimension,
-                    session.site,
-                    wireless_energy::Cost::Extract,
-                );
-                if session.opened.wireless() && charge.is_none() {
-                    return;
-                }
-                if !player_storage::receive_charged(
-                    api,
-                    &ctx.player,
-                    ctx.world,
-                    target.site,
-                    &snapshot,
-                    &replacement,
-                    &bytes,
-                    charge.as_ref(),
-                ) {
-                    ctx.player
-                        .action_bar("Grid delivery unavailable; storage unchanged");
-                    return;
-                }
-                ctx.player
-                    .action_bar(&format!("Requested {taken} {}", record.sample.id));
-                let _ = show(
-                    &ctx.player,
-                    ctx.world,
-                    session.site,
-                    session.page,
-                    session.opened,
-                );
+            let charge = session.opened.charge(
+                &ctx.player,
+                &session.dimension,
+                session.site,
+                wireless_energy::Cost::Extract,
+            );
+            if session.opened.wireless() && charge.is_none() {
                 return;
             }
-            ctx.player
-                .action_bar("No extractable digital storage has this item");
+            let Some(limit) = record
+                .sample
+                .with_count(1)
+                .and_then(|raw| api.stacks.info(&raw))
+                .map(|info| info.max_count)
+            else {
+                return;
+            };
+            let count = record.total.min(u64::from(limit)) as u32;
+            match player_storage::withdraw(
+                api,
+                ctx.world,
+                &net,
+                &ctx.player,
+                &record.sample,
+                count,
+                player_storage::Delivery::Grid(charge),
+            ) {
+                Some(0) => ctx
+                    .player
+                    .action_bar("No extractable storage has this item"),
+                Some(taken) => {
+                    ctx.player
+                        .action_bar(&format!("Requested {taken} {}", record.sample.id));
+                    reopen(session.page);
+                }
+                None => ctx
+                    .player
+                    .action_bar("Grid delivery unavailable; storage unchanged"),
+            }
         }
         Role::Autocrafter => {
             if (AUTO_REMOVE_UPGRADE
@@ -5640,20 +5558,35 @@ fn network_insert_debit(
                 break 'transfer;
             }
         }
-        for target in targets {
+        let external = transfer::external_connections(world, net);
+        for provider in transfer::providers(&external, &targets, true) {
             if held.remaining() == 0 {
-                break 'transfer;
+                break;
             }
-            let Some((snapshot, replacement, moved)) =
-                target.prepare_move_as(world, item, held.remaining(), true, Some(actor))
-            else {
-                continue;
-            };
-            if !held.commit(api, target.site, &snapshot, &replacement, moved.accepted) {
-                break 'transfer;
+            match provider {
+                transfer::Provider::Physical(endpoint, policy) => {
+                    if policy.can_insert && policy.allows(item) {
+                        let before = held.remaining();
+                        let can_continue = held.deposit_native(api, endpoint);
+                        stored += before - held.remaining();
+                        if !can_continue {
+                            break;
+                        }
+                    }
+                }
+                transfer::Provider::Digital(target) => {
+                    let Some((snapshot, replacement, moved)) =
+                        target.prepare_move_as(world, item, held.remaining(), true, Some(actor))
+                    else {
+                        continue;
+                    };
+                    if !held.commit(api, target.site, &snapshot, &replacement, moved.accepted) {
+                        break;
+                    }
+                    stored += moved.stored;
+                    voided += moved.accepted - moved.stored;
+                }
             }
-            stored += moved.stored;
-            voided += moved.accepted - moved.stored;
         }
     }
     // Root output notifications acknowledge only items already in storage.

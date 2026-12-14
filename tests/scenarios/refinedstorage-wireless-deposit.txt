@@ -30,82 +30,82 @@ bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 64
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 64 items
 bot expect slot 36 minecraft:air 0
 cmd item replace entity tester hotbar.0 with minecraft:diamond 60
 await Replaced a slot on tester
 bot use 1026 100 1026
-wait 0.25
+await 5 Stored 60 items
 bot expect slot 36 minecraft:air 0
 await-cmd 5 following block data: 1020L$ && data get block 1027 100 1025 refinedstorage_disks.disks[0].items[0].amount
 cmd setblock 1025 100 1026 refinedstorage:cable
@@ -128,8 +128,8 @@ wait 0.5
 bot expect slot 0 minecraft:air 0
 bot expect slot 1 minecraft:diamond 10
 bot inventory-click 1 left
-wait 0.5
-expect Deposited 10 items
+await 5 Deposited 10 items
+wait 0.15
 bot expect slot 1 minecraft:air 0
 await-cmd 5 following entity data: 20L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
 await-cmd 5 following block data: 1024L$ && data get block 1027 100 1025 refinedstorage_disks.disks[0].items[0].amount
@@ -144,15 +144,15 @@ bot expect slot 1 minecraft:diamond 7
 cmd item replace entity tester hotbar.1 with minecraft:diamond 8
 await Replaced a slot on tester
 bot inventory-click 1 left
-wait 0.5
-expect Deposited 0 items
+await 5 Deposited 0 items
+wait 0.15
 bot expect slot 1 minecraft:diamond 8
 await-cmd 5 following entity data: 20L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
 cmd setblock 1025 100 1026 minecraft:air
 await Changed the block
 bot inventory-click 1 left
-wait 0.5
-expect Deposited 0 items
+await 5 Deposited 0 items
+wait 0.15
 bot expect slot 1 minecraft:diamond 8
 await-cmd 5 following entity data: 20L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
 bot inventory-close
@@ -173,8 +173,8 @@ bot inventory-click 49 left
 wait 0.5
 bot expect slot 1 minecraft:diamond 8
 bot inventory-click 1 left
-wait 0.5
-expect Deposited 8 items
+await 5 Deposited 8 items
+wait 0.15
 bot expect slot 1 minecraft:air 0
 await-cmd 5 following entity data: 10L$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:energy"
 await-cmd 5 following block data: 14L$ && data get block 1025 100 1027 refinedstorage_storage_block.items[0].amount

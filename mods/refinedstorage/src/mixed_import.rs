@@ -1,5 +1,4 @@
 //! Settle an Importer's native source slot together with the receiving disk.
-use std::cmp::Reverse;
 
 use moddedmc_api::{content::UNLOADED_STATE, multi_entity_cas::Participant};
 
@@ -8,25 +7,11 @@ use crate::{
     mixed_export::native_stack,
     regulator,
     storage_policy::Target,
-    transfer::{self, Endpoint, External, Live, Port},
+    transfer::{self, Endpoint, External, Live, Port, Provider},
 };
 
 const ACTOR: &str =
     "com.refinedmods.refinedstorage.api.network.impl.node.importer.ImporterNetworkNode";
-
-enum Destination<'a> {
-    Physical(Endpoint, &'a External),
-    Digital(&'a Target),
-}
-
-impl Destination<'_> {
-    fn priority(&self) -> i32 {
-        match self {
-            Self::Physical(_, policy) => policy.priority,
-            Self::Digital(target) => target.policy.insert_priority,
-        }
-    }
-}
 
 pub(crate) fn import(
     api: Runtime,
@@ -39,16 +24,7 @@ pub(crate) fn import(
     let world = io.world;
     let container = api.containers.at(world, source.pos, source.face)?;
     let slots = container.slots().filter(|&count| count <= 256)?;
-    let mut destinations: Vec<_> = digital
-        .iter()
-        .map(Destination::Digital)
-        .chain(
-            external
-                .iter()
-                .map(|(at, policy)| Destination::Physical(*at, policy)),
-        )
-        .collect();
-    destinations.sort_by_key(|destination| Reverse(destination.priority()));
+    let destinations = transfer::providers(external, digital, true);
     for slot in 0..slots {
         let Some(item) = container
             .stack(slot)
@@ -73,12 +49,10 @@ pub(crate) fn import(
                 break;
             }
             moved += match destination {
-                Destination::Physical(target, policy)
-                    if policy.can_insert && policy.allows(&item) =>
-                {
+                Provider::Physical(target, policy) if policy.can_insert && policy.allows(&item) => {
                     transfer::move_to(io, source, slot, *target, &item, remaining)
                 }
-                Destination::Digital(target) => into_disk(
+                Provider::Digital(target) => into_disk(
                     api, io.world, &container, source, slot, &item, remaining, target,
                 )
                 .unwrap_or(0),
