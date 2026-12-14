@@ -1,4 +1,4 @@
-// Print the straight-line instructions needed by port_items.py. The mod is
+// Print straight-line declarations for the native importer. The mod is
 // input to ClassFile.parse, never part of the class path or a ClassLoader.
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -13,6 +13,8 @@ import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.LabelTarget;
 import java.lang.classfile.instruction.NewObjectInstruction;
+import java.lang.classfile.instruction.NewReferenceArrayInstruction;
+import java.lang.constant.ClassDesc;
 import java.lang.constant.DirectMethodHandleDesc;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -67,10 +69,54 @@ class ReadRegistrations {
         };
     }
 
-    static void read(byte[] bytes) throws IOException {
+    static void goals(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        for (var method : model.methods()) {
+            String name = method.methodName().stringValue();
+            if (!(name.equals("registerGoals") || name.equals("m_8099_")) || !method.methodType().equalsString("()V")
+                    || method.flags().has(java.lang.reflect.AccessFlag.STATIC) || method.code().isEmpty()) continue;
+            var code = method.code().orElseThrow();
+            var row = new StringBuilder(owner).append('\t').append(name).append("\t()V");
+            int header = row.length();
+            boolean straight = code.exceptionHandlers().isEmpty();
+            boolean returned = false;
+            for (var element : code) {
+                if (!(element instanceof Instruction op)) continue;
+                if (returned || !straight) {
+                    straight = false;
+                    break;
+                }
+                switch (op.opcode().kind()) {
+                    case BRANCH, LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
+                    case RETURN -> returned = op.opcode() == java.lang.classfile.Opcode.RETURN;
+                    default -> {}
+                }
+                if (!straight) break;
+                row.append('\t').append(switch (op) {
+                    case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
+                    case ConstantInstruction c when c.constantValue() instanceof ClassDesc type -> "CLASS " + symbol(type.descriptorString());
+                    case NewReferenceArrayInstruction array -> "ANEWARRAY " + symbol(array.componentType().asInternalName());
+                    default -> describe(op);
+                });
+                if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized method");
+            }
+            if (!straight || !returned) {
+                row.setLength(header);
+                row.append("\tCONTROL_FLOW");
+            }
+            emitted += row.length() + 1;
+            if (emitted > 32 * 1024 * 1024) throw new IOException("Oversized registration index");
+            System.out.println(row);
+        }
+    }
+
+    static void read(byte[] bytes, boolean onlyGoals) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) return;
+        if (onlyGoals) {
+            goals(model, owner);
+            return;
+        }
         var finalBlocks = new HashSet<String>();
         for (var field : model.fields()) {
             if (field.flags().has(java.lang.reflect.AccessFlag.FINAL) && field.fieldType().equalsString(DEFERRED_BLOCK)) {
@@ -156,7 +202,7 @@ class ReadRegistrations {
             if (size < 0 || size > 32 * 1024 * 1024) throw new IOException("Invalid class length");
             var bytes = new byte[size];
             input.readFully(bytes);
-            read(bytes);
+            read(bytes, args.length == 1 && args[0].equals("--goals"));
         }
     }
 }

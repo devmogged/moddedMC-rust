@@ -1,0 +1,122 @@
+"""Exercise native AI imports on compiled synthetic classes without loading them."""
+
+import io
+import json
+import unittest
+import zipfile
+from contextlib import redirect_stdout
+from types import SimpleNamespace
+
+import port_goals as goals
+from port_test_fixture import JavaFixture
+
+ENTITY = goals.ENTITY
+AI = goals.AI
+SOURCES = {
+    ENTITY + "Mob": """import net.minecraft.world.entity.ai.goal.GoalSelector;
+        public class Mob {
+            public GoalSelector goalSelector, targetSelector;
+            protected void registerGoals() {}
+        }""",
+    ENTITY + "PathfinderMob": "public class PathfinderMob extends Mob {}",
+    ENTITY + "player/Player": "public class Player {}",
+    AI + "GoalSelector": "public class GoalSelector { public void addGoal(int p, Goal g) {} }",
+    AI + "Goal": "public class Goal {}",
+    AI + "FloatGoal": """public class FloatGoal extends Goal {
+        public FloatGoal(net.minecraft.world.entity.Mob mob) {}
+    }""",
+    AI + "LookAtPlayerGoal": """public class LookAtPlayerGoal extends Goal {
+        public LookAtPlayerGoal(net.minecraft.world.entity.Mob mob, Class<?> target, float distance) {}
+    }""",
+    AI + "RandomSwimmingGoal": """public class RandomSwimmingGoal extends Goal {
+        public RandomSwimmingGoal(net.minecraft.world.entity.PathfinderMob mob, double speed, int interval) {}
+    }""",
+    AI + "target/HurtByTargetGoal": """public class HurtByTargetGoal extends net.minecraft.world.entity.ai.goal.Goal {
+        public HurtByTargetGoal(net.minecraft.world.entity.PathfinderMob mob, Class<?>... ignored) {}
+        public HurtByTargetGoal setAlertOthers(Class<?>... excluded) { return this; }
+    }""",
+    "demo/RiverFishEntity": """
+        import net.minecraft.world.entity.*;
+        import net.minecraft.world.entity.player.Player;
+        import net.minecraft.world.entity.ai.goal.*;
+        import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+        class RiverFishEntity extends PathfinderMob {
+            static { if (true) throw new AssertionError(); }
+            protected void registerGoals() {
+                super.registerGoals();
+                goalSelector.addGoal(1, new RandomSwimmingGoal(this, 1.25, 43));
+                goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 6.0f));
+                targetSelector.addGoal(2, new HurtByTargetGoal(this).setAlertOthers());
+                goalSelector.addGoal(4, new FloatGoal(this) {});
+            }
+        }
+        class Guarded extends PathfinderMob {
+            static boolean enabled;
+            protected void registerGoals() { if (enabled) goalSelector.addGoal(1, new FloatGoal(this)); }
+        }
+        class Other extends PathfinderMob {
+            int priority;
+            protected void registerGoals() {
+                targetSelector.addGoal(1, new FloatGoal(this));
+                goalSelector.addGoal(priority, new FloatGoal(this));
+                goalSelector.addGoal(1, new LookAtPlayerGoal(this, PathfinderMob.class, 5f));
+                targetSelector.addGoal(3, new HurtByTargetGoal(this, Player.class));
+            }
+        }""",
+}
+
+
+class GoalTest(JavaFixture):
+    def test_typed_goals_and_reviewed_regeneration(self):
+        self.compile_fixture(SOURCES)
+        jar = self.root / "demo.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in self.root.joinpath("demo").glob("*.class"):
+                archive.write(path, "demo/" + path.name)
+            archive.writestr("assets/demo/lang/en_us.json", '{"entity.demo.river_fish":"Fish"}')
+        _, classes, names = goals.extract(jar)
+        self.assertFalse(any("sdk" in row for row in classes["demo/Other"]))
+        self.assertIn("conditional", classes["demo/Guarded"][0]["review"])
+        rows = classes["demo/RiverFishEntity"]
+        self.assertIn("superclass", rows[0]["review"])
+        self.assertEqual(rows[1]["sdk"], {"speed": 1.25, "swimming": 43})
+        self.assertEqual(rows[2]["sdk"], {"native": "LookAt", "target": "minecraft:player", "range": 6.0})
+        self.assertEqual(rows[3]["sdk"], {"native": "Revenge", "alert_others": True})
+        self.assertIn("review", rows[4])
+        self.assertEqual(goals.suggestions(classes, names | {"other:river_fish"}), {})
+        draft = goals.suggestions(classes, names)
+        rule = draft["demo:river_fish"]
+        self.assertEqual(rule["goals"], ["RandomSwimmingGoal", "LookAtPlayerGoal", "target/HurtByTargetGoal"])
+        policy = self.root / "rules.json"
+        policy.write_text(json.dumps(draft))
+        (self.root / "Cargo.toml").touch()
+        args = SimpleNamespace(jar=jar, goals=policy, port=self.root, json=False, against=None, write=True, check=False)
+        report = goals.batch([dict(port="test", jar=str(jar), against=str(jar))])
+        self.assertEqual(report["supported"].total(), 3)
+        self.assertEqual(report["releases"][0]["changes"]["changed"], [])
+        with redirect_stdout(io.StringIO()):
+            goals.run(args)
+        out = self.root / "src/release_goals.rs"
+        rust = out.read_text()
+        self.assertIn("ai.add_random_swimming(registry, kind, 1, 1.25, 43)?", rust)
+        self.assertIn("goals.add(registry, kind, 2, NativeGoal::Revenge { alert_others: true })?", rust)
+        out.write_text("// local change")
+        args.against = jar
+        with self.assertRaisesRegex(ValueError, "edited"), redirect_stdout(io.StringIO()):
+            goals.run(args)
+        self.assertEqual(out.read_text(), "// local change")
+        rule["goals"].reverse()
+        with self.assertRaisesRegex(ValueError, "reordered"):
+            goals.select(classes, draft)
+
+    def test_equal_priority_order_across_host_phases(self):
+        rows = [{"constructor": AI + "PanicGoal", "priority": 5, "selector": "goals",
+                 "sdk": {"navigation": "ESCAPE_DANGER", "speed": 1.0}},
+                {"constructor": AI + "FloatGoal", "priority": 5, "selector": "goals", "sdk": {"native": "Swim"}}]
+        rule = {"class": "demo.Frog", "goals": ["PanicGoal", "FloatGoal"]}
+        with self.assertRaisesRegex(ValueError, "selector order"):
+            goals.select({"demo/Frog": rows}, {"demo:frog": rule})
+
+
+if __name__ == "__main__":
+    unittest.main()
