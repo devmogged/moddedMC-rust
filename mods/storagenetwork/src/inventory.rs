@@ -127,7 +127,7 @@ pub struct Entry<'a> {
 pub fn linked_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;
-    for link in net.links() {
+    for link in net.links(store.world) {
         with_storage(store.world, link.dimension, |world| {
             list_link(&store.in_world(world), link, &mut visited, &mut entries)
         })??;
@@ -200,7 +200,7 @@ pub fn comparator_signal(store: &Live<'_>, net: &Network) -> Option<u8> {
     let mut total = 0u64;
     let mut filled = 0u64;
     let mut visited = 0usize;
-    for link in net.links() {
+    for link in net.links(store.world) {
         with_storage(store.world, link.dimension, |world| {
             let store = store.in_world(world);
             let endpoint = link.endpoint;
@@ -253,7 +253,7 @@ pub fn insert_links_except(
 ) -> Option<Vec<u8>> {
     let source = Stack::parse(original)?;
     let mut remainder = original.to_vec();
-    for link in net.links() {
+    for link in net.links(store.world) {
         if remainder.is_empty() {
             break;
         }
@@ -308,7 +308,7 @@ pub fn deposit(
     let mut moved = 0;
     let mut visited = 0;
     let limit = limit.min(item.count);
-    for link in net.links() {
+    for link in net.links(store.world) {
         if moved == limit {
             break;
         }
@@ -682,7 +682,7 @@ fn move_into_links(
     amount: u32,
 ) -> u32 {
     let mut moved = 0u32;
-    for link in net.links() {
+    for link in net.links(store.world) {
         if moved == amount {
             break;
         }
@@ -822,7 +822,7 @@ pub fn import_one(
 /// Check the stock reserve on the machine side, even when its supply
 /// comes from a different dimension.
 pub fn export_one(store: &Live<'_>, net: &Network, target: Endpoint, policy: &Filter) -> bool {
-    net.links().into_iter().any(|link| {
+    net.links(store.world).into_iter().any(|link| {
         with_storage(store.world, link.dimension, |world| {
             transfer_one(&store.in_world(world), link, store, target, policy)
         })

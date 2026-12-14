@@ -3,8 +3,8 @@
 //! returns its contents. SlotCraftingNetwork refills empty cells after a paid craft.
 
 use crate::{
-    OPERATIONS, RUNTIME, Runtime, SESSION_TTL, SORT_SETTINGS, accessible, comparator, graph,
-    inventory, is_entry_point, listing, live, max_stack, network_list,
+    OPERATIONS, RUNTIME, Runtime, SESSION_TTL, SORT_SETTINGS, accessible, comparator, inventory,
+    listing, live, max_stack, network_list, remote,
     stack::{Request, Stack},
 };
 use fastnbt::{ByteArray, Value};
@@ -71,7 +71,7 @@ struct Grid {
     uuid: [u8; 16],
     dimension: String,
     site: Pos,
-    remote: bool,
+    remote: Option<remote::Remote>,
     identity: (u64, u32),
     page: usize,
     visible: Vec<Request>,
@@ -301,11 +301,10 @@ fn set_table_full_stack(world: World<'_>, site: Pos, value: bool) -> bool {
 }
 
 fn full_stack(world: World<'_>, grid: &Grid, archive: &Archive) -> bool {
-    if grid.remote {
-        archive
-            .remote_full_stack
-            .get(&uuid_key(grid.uuid))
-            .copied()
+    if let Some(item) = &grid.remote {
+        // Keep the previous player setting for old saves until this item acquires its own mode.
+        item.full_stack
+            .or_else(|| archive.remote_full_stack.get(&uuid_key(grid.uuid)).copied())
             .unwrap_or(true)
     } else {
         table_full_stack(world, grid.site)
@@ -367,8 +366,11 @@ fn image(
     cells: &Cells,
     full_stack: bool,
 ) -> Option<Vec<Option<Vec<u8>>>> {
-    let net = graph(api, world, grid.site).ok()?;
-    let sorting = listing(&grid.owner);
+    let net = grid.network(api, world)?;
+    let sorting = grid
+        .remote
+        .as_ref()
+        .map_or_else(|| listing(&grid.owner), |item| item.listing);
     let all = network_list(api, world, &net, sorting)?;
     let pages = all.len().max(1).div_ceil(LIST);
     grid.page = grid.page.min(pages - 1);
@@ -445,17 +447,23 @@ fn controls() -> Vec<Control> {
 }
 
 /// BlockRequest.use and ItemRemote (crafting remote): open the crafting view.
-pub fn open(player: &Player<'_>, world: World<'_>, site: Pos, remote: bool) -> bool {
+pub fn open(
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    remote: Option<remote::Remote>,
+) -> bool {
     let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
         return false;
     };
     let Some(dimension) = world.dimension_id() else {
         return false;
     };
-    if !accessible(player, dimension, site, remote) || !is_entry_point(api, world, site, remote) {
+    let from_remote = remote.is_some();
+    if !accessible(player, dimension, site, from_remote) {
         return false;
     }
-    let Some(snapshot) = world.entity_snapshot(site) else {
+    let Some(identity) = remote::identity(api, world, site, remote.as_ref()) else {
         return false;
     };
     let Some(uuid) = player
@@ -471,7 +479,7 @@ pub fn open(player: &Player<'_>, world: World<'_>, site: Pos, remote: bool) -> b
         dimension: dimension.into(),
         site,
         remote,
-        identity: (snapshot.incarnation, snapshot.state),
+        identity,
         page: 0,
         visible: Vec::new(),
         preview: None,
@@ -499,7 +507,7 @@ pub fn open(player: &Player<'_>, world: World<'_>, site: Pos, remote: bool) -> b
         player,
         grid_api.kind,
         id,
-        if remote {
+        if from_remote {
             "Crafting Remote"
         } else {
             "Network Crafting Table"
@@ -539,19 +547,41 @@ fn session(context: &[u8]) -> Option<(u64, Grid)> {
     Some((id, grid))
 }
 
+impl Grid {
+    fn network(&self, api: Runtime, world: World<'_>) -> Option<crate::Network> {
+        Some(
+            remote::network(
+                api,
+                world,
+                self.site,
+                self.remote.as_ref(),
+                Some(self.identity),
+            )?
+            .0,
+        )
+    }
+
+    fn change_remote(&self, ctx: &Action<'_>, setting: remote::Setting) -> Option<()> {
+        let updated = self.remote.as_ref()?.change(&ctx.player, setting)?;
+        let mut grids = GRIDS.lock().ok()?;
+        grids.get_mut(&ctx.inventory)?.remote = Some(updated);
+        Some(())
+    }
+}
+
 /// The view's block, or the root a remote names, is still the one it opened.
 fn still_valid(api: Runtime, player: &Player<'_>, world: World<'_>, grid: &Grid) -> bool {
     grid.owner == player.name()
         && moddedmc_api::tick_count().saturating_sub(grid.created) < SESSION_TTL
         && world.dimension_id() == Some(grid.dimension.as_str())
-        && accessible(player, &grid.dimension, grid.site, grid.remote)
-        && is_entry_point(api, world, grid.site, grid.remote)
-        && world
-            .entity_snapshot(grid.site)
-            .is_some_and(|snapshot| (snapshot.incarnation, snapshot.state) == grid.identity)
+        && accessible(player, &grid.dimension, grid.site, grid.remote.is_some())
+        && remote::identity(api, world, grid.site, grid.remote.as_ref()) == Some(grid.identity)
 }
 
 fn valid(validity: Validity<'_>) -> bool {
+    if validity.context.is_empty() {
+        return crate::catalogue_valid(validity);
+    }
     if crate::holder_menu::is_view(validity.context) {
         return crate::holder_menu::valid(validity);
     }
@@ -719,7 +749,12 @@ fn settle_craft(world: World<'_>, id: u64) {
             let Some(player) = entity.as_player() else {
                 return;
             };
-            if still_valid(api, &player, current, &grid) {
+            if still_valid(api, &player, current, &grid)
+                && grid
+                    .remote
+                    .as_ref()
+                    .is_none_or(|item| item.present(&player))
+            {
                 let ctx = Action {
                     player,
                     world,
@@ -775,7 +810,12 @@ fn action(ctx: Action<'_>) {
     else {
         return;
     };
-    if !still_valid(api, &ctx.player, ctx.world, &grid) {
+    if !still_valid(api, &ctx.player, ctx.world, &grid)
+        || grid
+            .remote
+            .as_ref()
+            .is_some_and(|item| !item.present(&ctx.player))
+    {
         return;
     }
     let Ok(_guard) = OPERATIONS.lock() else {
@@ -794,7 +834,16 @@ fn action(ctx: Action<'_>) {
             }
         }
         TAG_SORT | TAG_DIRECTION => {
-            if let Ok(mut settings) = SORT_SETTINGS.lock() {
+            if grid.remote.is_some() {
+                let setting = if ctx.tag == TAG_SORT {
+                    remote::Setting::Sort
+                } else {
+                    remote::Setting::Direction
+                };
+                if grid.change_remote(&ctx, setting).is_none() {
+                    return;
+                }
+            } else if let Ok(mut settings) = SORT_SETTINGS.lock() {
                 if settings.len() > 512 {
                     settings.clear();
                 }
@@ -835,20 +884,16 @@ fn action(ctx: Action<'_>) {
 }
 
 fn toggle_full_stack(grid_api: Api, ctx: &Action<'_>, grid: &Grid) -> bool {
-    if !grid.remote {
+    if grid.remote.is_none() {
         let next = !table_full_stack(ctx.world, grid.site);
         return set_table_full_stack(ctx.world, grid.site, next);
     }
-    let Some((bytes, mut archive)) = read(grid_api, ctx.world) else {
+    let Some((_, archive)) = read(grid_api, ctx.world) else {
         return false;
     };
-    let key = uuid_key(grid.uuid);
-    let next = !archive.remote_full_stack.get(&key).copied().unwrap_or(true);
-    archive.remote_full_stack.insert(key, next);
-    let Some(replacement) = archive.encode() else {
-        return false;
-    };
-    commit_archive(grid_api, ctx, bytes.as_deref(), &replacement, &[], None)
+    let next = !full_stack(ctx.world, grid, &archive);
+    grid.change_remote(ctx, remote::Setting::FullStack(next))
+        .is_some()
 }
 
 /// Commit one archive replacement with optional player slot and cursor edits.
@@ -892,7 +937,13 @@ pub fn catalogue_click(ctx: GhostClick<'_>) {
     let Ok(_guard) = OPERATIONS.lock() else {
         return;
     };
-    if id != ctx.inventory || !still_valid(api, &ctx.player, ctx.world, &grid) {
+    if id != ctx.inventory
+        || !still_valid(api, &ctx.player, ctx.world, &grid)
+        || grid
+            .remote
+            .as_ref()
+            .is_some_and(|item| !item.present(&ctx.player))
+    {
         return;
     }
     if let Some(index) = MATRIX.iter().position(|&cell| cell == slot) {
@@ -902,7 +953,7 @@ pub fn catalogue_click(ctx: GhostClick<'_>) {
         let Some(clicked) = ctx.stack else { return };
         clear(api, grid_api, ctx.world, &grid, Some((index, clicked)));
     } else if (slot < LIST || ctx.player_slot.is_some())
-        && let Ok(net) = graph(api, ctx.world, grid.site)
+        && let Some(net) = grid.network(api, ctx.world)
     {
         crate::transfer_catalogue(api, &net, grid_api.kind, &ctx, grid.visible.get(slot));
     }
@@ -965,7 +1016,7 @@ fn clear(
     grid: &Grid,
     selected: Option<(usize, &[u8])>,
 ) -> bool {
-    let Ok(net) = graph(api, world, grid.site) else {
+    let Some(net) = grid.network(api, world) else {
         return false;
     };
     let Some((mut bytes, mut archive)) = read(grid_api, world) else {
@@ -1189,7 +1240,7 @@ impl CraftState {
 /// SlotCraftingNetwork.onTake for a click or ContainerNetwork.craftShift for a shift-click.
 fn craft(api: Runtime, grid_api: Api, ctx: &Action<'_>, grid: &Grid, shift: bool) -> bool {
     let world = ctx.world;
-    let Ok(net) = graph(api, world, grid.site) else {
+    let Some(net) = grid.network(api, world) else {
         return false;
     };
     let Some((bytes, archive)) = read(grid_api, world) else {

@@ -364,7 +364,7 @@ fn deliver_escrow(
             },
             filter: None,
         }],
-        ProcessPhase::Importing => net.links(),
+        ProcessPhase::Importing => net.links(store.world),
     };
     let Some(required) = (match policy.process.phase {
         ProcessPhase::Exporting => policy.patterns.get(policy.process.index),

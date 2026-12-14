@@ -90,6 +90,9 @@ pub enum Error {
 }
 
 pub struct Network {
+    /// Dimension in which the graph walk started. A remote menu can be
+    /// open in a different world, including one with a Receiver of its own.
+    pub origin: String,
     pub root: Address,
     pub local: Segment,
     pub remote: BTreeMap<String, Segment>,
@@ -116,11 +119,17 @@ pub fn with_storage<R>(
 }
 
 impl Network {
-    pub fn links(&self) -> Vec<Link<'_>> {
-        let mut links: Vec<_> = self.local.links(None).collect();
+    pub fn links(&self, viewer: World<'_>) -> Vec<Link<'_>> {
+        let here = viewer.dimension_id();
+        let mut links: Vec<_> = self
+            .local
+            .links((here != Some(self.origin.as_str())).then_some(self.origin.as_str()))
+            .collect();
         if !self.remote.is_empty() {
             for (dimension, segment) in &self.remote {
-                links.extend(segment.links(Some(dimension)));
+                links.extend(
+                    segment.links((here != Some(dimension.as_str())).then_some(dimension.as_str())),
+                );
             }
             // Stable ties keep local storage first, then dimensions by ID.
             links.sort_by_key(|link| std::cmp::Reverse(link.filter.map_or(0, |f| f.priority)));
