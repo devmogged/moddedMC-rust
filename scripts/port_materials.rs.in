@@ -1,0 +1,83 @@
+//! Disposable console probe for placed blocks in an isolated test world.
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    abi::Pos,
+    content::{self, WorldExtension},
+    tags,
+};
+
+struct Probe;
+
+impl Mod for Probe {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        let api = content::require()?;
+        api.require_extension(WorldExtension::DescribeState)?;
+        api.require_extension(WorldExtension::Survival)?;
+        api.require_extension(WorldExtension::RawBrightness)?;
+        api.require_extension(WorldExtension::BlastResistance)?;
+        tags::require().map(|_| ())
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        registry.add_command("port_check_materials", "Measure placed native blocks", 0)
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        if command.player.is_some() {
+            return 0;
+        }
+        let (Ok(api), Ok(tags)) = (content::require(), tags::require()) else {
+            return 0;
+        };
+        let Some(world) = api.command_world(&command) else {
+            return 0;
+        };
+        let mut lines = include_str!("materials.tsv").lines();
+        let Some(names) = lines.next() else {
+            return 0;
+        };
+        let Some(members) = names
+            .split('\t')
+            .map(|name| tags.values("block", name))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return 0;
+        };
+        for (index, line) in lines.enumerate() {
+            let measure = || {
+                let mut fields = line.split('\t');
+                let id = fields.next()?;
+                let pos = Pos {
+                    x: fields.next()?.parse().ok()?,
+                    y: fields.next()?.parse().ok()?,
+                    z: fields.next()?.parse().ok()?,
+                };
+                let state = api.describe_state(world.block_state(pos)?)?;
+                if state.split('[').next()? != id {
+                    return None;
+                }
+                let hardness = world.destroy_speed(pos)?;
+                let resistance = world.blast_resistance(pos)?;
+                let light = world.raw_brightness(pos, 15)?;
+                let bits: String = members
+                    .iter()
+                    .map(|ids| {
+                        if ids.binary_search_by(|key| key.as_str().cmp(id)).is_ok() {
+                            '1'
+                        } else {
+                            '0'
+                        }
+                    })
+                    .collect();
+                Some(format!("{hardness} {resistance} {light} {bits}"))
+            };
+            command.reply(&format!(
+                "port_materials {index} {}",
+                measure().as_deref().unwrap_or("missing")
+            ));
+        }
+        1
+    }
+}
+
+moddedmc_api::export_mod!(Probe);
