@@ -56,7 +56,7 @@ class UnlockTest(unittest.TestCase):
         value = json.loads(trial.resources[PATH])
         self.assertEqual(value["criteria"]["ingredient"]["conditions"]["items"], [{"items": "#sample:parts"}])
         self.assertEqual(report["unlocks"], [dict(path=PATH, advancement="sample:recipes/paper",
-                                                  recipe="sample:paper", item="minecraft:stick")])
+                                                  recipes=["sample:paper"], items=["minecraft:stick"])])
         script = (case / "gameplay.txt").read_text()
         self.assertLess(script.index("sample:recipes/paper=false"), script.index("cmd summon minecraft:item"))
         self.assertLess(script.index("sample:recipes/paper=true"), script.index("bot inventory-click"))
@@ -73,6 +73,68 @@ class UnlockTest(unittest.TestCase):
             local.write_text("{}")
             self.assertEqual(port_jar.main([*args, "--write"]), 1)
             self.assertEqual(local.read_text(), "{}")
+
+    def test_multiple_rewards_require_every_recipe_on_disk_and_in_the_trial(self):
+        state = unlock({"items": "minecraft:stick"})
+        recipes = ["sample:paper", "sample:book"]
+        state["rewards"]["recipes"] = recipes
+        state["criteria"]["known"]["conditions"] = {"recipes": recipes}
+        book = "sample/recipe/book.json"
+        pair = self.archive({PATH: state, RECIPE: PAPER, book: dict(PAPER, result={"id": "book"})})
+        args = [str(self.jar), "--port", str(self.port), "--select", PATH, "--select", RECIPE]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(port_jar.main([*args, "--write"]), 1)
+            self.assertFalse((self.port / "resources/data" / PATH).exists())
+            self.assertEqual(port_jar.main([*args, "--select", book, "--write"]), 0)
+            (self.port / "resources/data" / book).unlink()
+            self.assertEqual(port_jar.main([*args, "--check"]), 1)
+        case = Path("case")
+        case.mkdir()
+        report, trial = port_project.generate(case, pair, [], {book: "unavailable"})
+        self.assertNotIn(PATH, trial.resources)
+        self.assertEqual(report["unlocks"], [])
+        self.assertIn("recipe outside verified selection", [r["reason"] for r in report["review"]])
+
+    def test_all_required_inventory_predicates_are_picked_up_together(self):
+        state = unlock({"items": "minecraft:stick"})
+        criteria = state["criteria"]
+        criteria["paper"] = dict(trigger="inventory_changed",
+                                 conditions={"items": [{"items": "paper"}, {"tag": "logs"}]})
+        criteria["other"] = dict(trigger="minecraft:inventory_changed",
+                                 conditions={"items": [{"items": "#sample:unknown"}]})
+        state["requirements"] = [["ingredient", "known"], ["other", "paper"]]
+        state["rewards"]["recipes"].append("sample:book")
+        tags = {"minecraft:logs": "minecraft:oak_log"}
+        case = port_unlocks.example(PATH, state, tags)
+        self.assertEqual(case["recipes"], ["sample:paper", "sample:book"])
+        self.assertEqual(case["items"], ["minecraft:stick", "minecraft:paper", "minecraft:oak_log"])
+        text = port_unlocks.steps([case])
+        before, after = text.split("sample:recipes/paper=true")
+        self.assertEqual(before.count("cmd summon minecraft:item"), 3)
+        self.assertNotIn("cmd clear", before.split("sample:recipes/paper=false")[1])
+        self.assertIn("cmd clear", after)
+        del state["requirements"], criteria["known"], criteria["other"]
+        self.assertEqual(port_unlocks.example(PATH, state, tags), case)
+
+    def test_malformed_groups_external_triggers_and_incomplete_rewards_are_refused(self):
+        state = unlock({"items": "minecraft:stick"})
+        for groups in [[], [[]], [["ingredient"]], [["known", "known", "ingredient"]],
+                       [["ingredient", "missing"]], [["ingredient", {}]], [None]]:
+            with self.assertRaises(ValueError):
+                port_unlocks.target(PATH, dict(state, requirements=groups))
+        for rewards in [[], ["sample:paper"] * 2, ["sample:paper", ""], ["sample:paper", None],
+                        ["sample:other"], [f"sample:r{i}" for i in range(257)]]:
+            with self.assertRaises(ValueError):
+                port_unlocks.target(PATH, dict(state, rewards={"recipes": rewards}))
+        state["criteria"]["known"]["conditions"] = {"recipes": ["sample:paper", "sample:external"]}
+        with self.assertRaisesRegex(ValueError, "alternate recipe"):
+            port_unlocks.target(PATH, state)
+
+    def test_shapeless_notification_only_accepts_the_host_default(self):
+        port_project.validate_fields(dict(PAPER, show_notification=True))
+        for flag in (False, 1, "true", None):
+            with self.assertRaisesRegex(ValueError, "show_notification"):
+                port_project.validate_fields(dict(PAPER, show_notification=flag))
 
     def test_batch_emits_one_scenario_and_never_replaces_local_edits(self):
         self.archive({PATH: unlock({"items": "minecraft:compass"}), RECIPE: PAPER})
