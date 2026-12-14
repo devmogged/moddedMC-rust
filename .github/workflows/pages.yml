@@ -6,8 +6,9 @@ on:
   schedule:
     - cron: '23 * * * *'
   # GitHub often skips the hourly schedule here, so a finished main CI run also rebuilds the page.
+  # A finished benchmark suite run publishes its new record.
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Perf Suite]
     branches: [main]
     types: [completed]
   workflow_dispatch:
@@ -36,6 +37,7 @@ jobs:
             site
             scripts/site-data.mjs
             scripts/site_perf.py
+            scripts/site_perf_history.py
             scripts/site-benchmarks.mjs
             docs/BACKLOG.md
             docs/MECHANICS.md
@@ -57,6 +59,12 @@ jobs:
       - name: Gather recent measurements from merged performance runs
         timeout-minutes: 2
         run: python3 scripts/site_perf.py
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Chart the benchmark suite history from the perf-history branch
+        timeout-minutes: 2
+        run: python3 scripts/site_perf_history.py
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

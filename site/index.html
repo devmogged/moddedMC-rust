@@ -16,6 +16,7 @@
   <script src="coverage.js" defer></script>
   <script src="app.js" defer></script>
   <script type="module" src="performance.js"></script>
+  <script type="module" src="history.js"></script>
 </head>
 <body id="top">
   <a class="skip" href="#play">Skip to setup</a>
@@ -119,6 +120,13 @@
           <p id="feed-status" role="status"><a href="perf-latest.svg">View the generated comparison</a></p>
           <label id="run-picker" hidden>Comparison <select id="run"></select></label>
           <div id="comparison"></div>
+        </div>
+        <h3 id="history-h">Main over time</h3>
+        <p>The full suite runs nightly and after each merged perf PR, on the same CI machine type, with no mods, Create alone and the full pack.</p>
+        <div class="history" aria-labelledby="history-h">
+          <p id="history-status" role="status">Loading the suite history.</p>
+          <div id="history-overview"></div>
+          <div id="history-detail"></div>
         </div>
         <h3>Recorded benchmarks</h3>
         <p>The exploration run compares a 32-archive pack with unmodded Java. Hardware, mod counts and versions vary. Check each setup before comparing runs. <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/perf/BASELINE.md">Test method</a> and <a href="https://github.com/devmogged/moddedMC-rust/blob/main/docs/perf.json">all records</a>.</p>

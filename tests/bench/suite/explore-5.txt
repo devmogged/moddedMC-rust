@@ -1,0 +1,92 @@
+# 5 players flying outward in creative at view distance 10, evenly spread directions.
+# Generated for the published benchmark suite (scripts/perf-suite.ps1). Measures 90 s of flight.
+start
+wait 15
+botstart explorer1
+await 120 \[bot\] joined as explorer1
+cmd gamemode creative explorer1
+cmd tp explorer1 4096.5 270 4096.5 -90 0
+await 60 \[bot\] teleported to .*4096\.5.*270.*4096\.5
+botstart explorer2
+await 120 \[bot\] joined as explorer2
+cmd gamemode creative explorer2
+cmd tp explorer2 4096.5 270 4096.5 -18 0
+await 60 \[bot\] teleported to .*4096\.5.*270.*4096\.5
+botstart explorer3
+await 120 \[bot\] joined as explorer3
+cmd gamemode creative explorer3
+cmd tp explorer3 4096.5 270 4096.5 54 0
+await 60 \[bot\] teleported to .*4096\.5.*270.*4096\.5
+botstart explorer4
+await 120 \[bot\] joined as explorer4
+cmd gamemode creative explorer4
+cmd tp explorer4 4096.5 270 4096.5 126 0
+await 60 \[bot\] teleported to .*4096\.5.*270.*4096\.5
+botstart explorer5
+await 120 \[bot\] joined as explorer5
+cmd gamemode creative explorer5
+cmd tp explorer5 4096.5 270 4096.5 -162 0
+await 60 \[bot\] teleported to .*4096\.5.*270.*4096\.5
+wait 5
+botselect explorer1
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+bot input forward
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+botselect explorer2
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+bot input forward
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+botselect explorer3
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+bot input forward
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+botselect explorer4
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+bot input forward
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+botselect explorer5
+bot fly on
+await 10 \[bot\] did: fly on
+bot physics on
+await 10 \[bot\] did: physics on
+bot input forward
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+measure 90
+botselect explorer1
+bot input none
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+botselect explorer2
+bot input none
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+botselect explorer3
+bot input none
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+botselect explorer4
+bot input none
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+botselect explorer5
+bot input none
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+stop

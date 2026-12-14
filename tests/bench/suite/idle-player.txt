@@ -1,0 +1,12 @@
+# One player standing at spawn. Warm up, then sample for a minute.
+start
+wait 15
+botstart player
+await 120 \[bot\] joined as player
+wait 20
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+measure 60
+bot bytes
+await 10 \[bot\] bytes received: [0-9]+
+stop
