@@ -5,6 +5,8 @@
     "targets": [
       "net/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock",
       "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock",
+      "org/violetmoon/zeta/event/play/entity/player/ZRightClickBlock",
+      "org/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$RightClickBlock",
       "net/fabricmc/fabric/api/event/player/UseBlockCallback.EVENT",
       "net/minecraft/server/level/ServerPlayerGameMode.useItemOn"
     ]
@@ -15,6 +17,8 @@
     "targets": [
       "net/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickItem",
       "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickItem",
+      "org/violetmoon/zeta/event/play/entity/player/ZRightClickItem",
+      "org/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$RightClickItem",
       "net/fabricmc/fabric/api/event/player/UseItemCallback.EVENT",
       "net/minecraft/server/level/ServerPlayerGameMode.useItem"
     ]
@@ -25,6 +29,8 @@
     "targets": [
       "net/minecraftforge/event/entity/player/PlayerInteractEvent$EntityInteract",
       "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$EntityInteract",
+      "org/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$EntityInteract",
+      "org/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$EntityInteractSpecific",
       "net/fabricmc/fabric/api/event/player/UseEntityCallback.EVENT",
       "net/minecraft/world/entity/player/Player.interactOn"
     ]
@@ -54,6 +60,7 @@
     "targets": [
       "net/minecraftforge/event/level/BlockEvent$BreakEvent",
       "net/neoforged/neoforge/event/level/BlockEvent$BreakEvent",
+      "org/violetmoon/zeta/event/play/ZBlock$Break",
       "net/fabricmc/fabric/api/event/player/PlayerBlockBreakEvents.BEFORE",
       "net/minecraft/server/level/ServerPlayerGameMode.destroyBlock"
     ]
@@ -71,6 +78,7 @@
     "targets": [
       "net/minecraftforge/event/level/BlockEvent$EntityPlaceEvent",
       "net/neoforged/neoforge/event/level/BlockEvent$EntityPlaceEvent",
+      "org/violetmoon/zeta/event/play/ZBlock$EntityPlace",
       "net/minecraft/world/item/BlockItem.place"
     ]
   },
@@ -80,6 +88,7 @@
     "targets": [
       "net/minecraftforge/event/entity/player/BonemealEvent",
       "net/neoforged/neoforge/event/entity/player/BonemealEvent",
+      "org/violetmoon/zeta/event/play/ZBonemeal",
       "net/minecraft/world/item/BoneMealItem.growCrop"
     ]
   },
@@ -113,6 +122,7 @@
     "targets": [
       "net/minecraftforge/event/entity/player/PlayerEvent$PlayerLoggedInEvent",
       "net/neoforged/neoforge/event/entity/player/PlayerEvent$PlayerLoggedInEvent",
+      "org/violetmoon/zeta/event/play/entity/player/ZPlayer$LoggedIn",
       "net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents.JOIN"
     ]
   },
@@ -167,6 +177,7 @@
     "targets": [
       "net/minecraftforge/event/entity/living/LivingDeathEvent",
       "net/neoforged/neoforge/event/entity/living/LivingDeathEvent",
+      "org/violetmoon/zeta/event/play/entity/living/ZLivingDeath",
       "net/minecraft/world/entity/LivingEntity.die"
     ]
   },
@@ -175,6 +186,8 @@
     "review": "Can append a loot table. Rewriting existing drops or player inventory needs separate review.",
     "targets": [
       "net/minecraftforge/event/entity/living/LivingDropsEvent",
+      "org/violetmoon/zeta/event/play/entity/living/ZLivingDrops",
+      "org/violetmoon/zeta/event/play/entity/living/ZLivingDrops$Lowest",
       "net/neoforged/neoforge/event/entity/living/LivingDropsEvent"
     ]
   },

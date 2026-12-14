@@ -120,7 +120,7 @@ def goal_report(row, port, gaps, outputs):
 
 def build(data, native, entries):
     goals = port_goals.batch(entries, with_sounds=True)
-    hooks = port_hooks.report(entries)
+    hooks = port_hooks.report(entries, comparisons=data["releases"])
     gaps = defaultdict(lambda: defaultdict(set))
     releases, drift = [], []
     for entry, declarations, ai, events in zip(data["releases"], native["releases"], goals["releases"],
@@ -133,6 +133,15 @@ def build(data, native, entries):
         outputs = list(generated(entry, ai))
         drift.extend(dict(row, port=port) for row in outputs if row["status"] != "matches")
         event_counts = Counter(hook["kind"] for hook in events["hooks"])
+        event_counts.update(hook["phase"] for hook in events["hooks"] if "phase" in hook)
+        event_counts["modules"] = len(events["modules"])
+        event_counts["config"] = sum(map(len, events["config"].values()))
+        if "actions" in events:
+            event_counts["actions"] = events["actions"]
+        for reason in events.get("stale", []):
+            problem = dict(path=str(Path(port) / "hook-checks.json"), status="review", reason=reason)
+            drift.append(dict(problem, port=port))
+            outputs.append(problem)
         event_counts["client_only"] = sum(hook["client_only"] for hook in events["hooks"])
         event_counts["unresolved"] = sum(not hook["targets"] and not hook["client_only"] for hook in events["hooks"])
         if "changes" in events:
@@ -156,7 +165,8 @@ def build(data, native, entries):
                     for name, ports in gaps.items()]
     constructors.sort(key=lambda row: (-len(row["ports"]), -row["classes"], row["constructor"]))
     return dict(releases=releases, drift=drift, data=data["families"], registrations=native["gaps"],
-                goal_constructors=constructors, hooks={key: hooks[key] for key in ("totals", "candidates", "unmapped")})
+                goal_constructors=constructors,
+                hooks={key: hooks[key] for key in ("totals", "candidates", "unmapped", "load_targets")})
 
 
 def summary(report, limit):
@@ -180,6 +190,15 @@ def summary(report, limit):
         if "methods" in row:
             changed = sum(method["status"] != "normalized" for method in row["methods"].values())
             print(f"    {changed} changed or unverified classes. See --json for method changes.")
+            impact = row["hooks"]["changes"]["impact"]
+            affected = impact["handlers"]
+            print(f"    {len(affected)} possibly affected handlers, "
+                  f"{sum(h['client_only'] for h in affected)} marked client. Check external and indirect calls.")
+            if impact["warnings"] or impact["nested"]:
+                print("    Incomplete hook evidence. Review warnings and nested archives in --json.")
+            for kind in ("scenarios", "client"):
+                if impact[kind]:
+                    print(f"    Suggested {kind}: {', '.join(impact[kind])}")
         outputs.extend(row["generated"])
     print("Data+ and Review count data files only. More detail, skipped declarations and draft goals in --json.")
     for row in outputs:

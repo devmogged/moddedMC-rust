@@ -6,7 +6,10 @@ import re
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
+import port_actions
+import port_batch
 import port_hooks
 from port_test_fixture import JavaFixture
 
@@ -74,6 +77,80 @@ SOURCES = {
 
 
 class HookTest(JavaFixture):
+    def test_zeta_update_follows_helpers_lambdas_and_removed_field_writes(self):
+        zeta = "org/violetmoon/zeta/"
+        event = zeta + "event/play/entity/player/ZRightClickBlock"
+        sources = {
+            zeta + "module/ZetaLoadModule": "public @interface ZetaLoadModule { boolean clientReplacement() default false; }",
+            zeta + "config/Config": "public @interface Config { String name(); }",
+            zeta + "event/bus/PlayEvent": "public @interface PlayEvent { int priority() default 0; }",
+            zeta + "event/bus/LoadEvent": "public @interface LoadEvent {}",
+            event: "public class ZRightClickBlock {}",
+            "other/PlayEvent": "public @interface PlayEvent {}",
+            "demo/Helpers": """class Helpers {
+                static int limit;
+                static int changed() { return VALUE; }
+                static int changed(int i) { return i; }
+                static int via() { return changed(); }
+                static void configure() { WRITE }
+            }""",
+            "demo/Actions": """
+                import org.violetmoon.zeta.event.bus.*;
+                import org.violetmoon.zeta.event.play.entity.player.ZRightClickBlock;
+                import org.violetmoon.zeta.module.ZetaLoadModule;
+                @ZetaLoadModule class Actions {
+                    @PlayEvent(priority=2) void click(ZRightClickBlock e) { Helpers.via(); }
+                    @PlayEvent void other(ZRightClickBlock e) { Helpers.changed(0); }
+                    @PlayEvent void test(ZRightClickBlock e) { Runnable r = Helpers::changed; }
+                    @PlayEvent void limit(ZRightClickBlock e) { int a = Helpers.limit; }
+                    @LoadEvent void setup(String e) {}
+                    @other.PlayEvent void unrelated(String e) {}
+                    @PlayEvent void invalid() {}
+                }
+                @ZetaLoadModule(clientReplacement=true) class Client {
+                    @org.violetmoon.zeta.config.Config(name="LABEL") boolean enabled;
+                    @PlayEvent void render(ZRightClickBlock e) {}
+                }""",
+        }
+
+        def release(name, value, write):
+            self.compile_fixture({k: v.replace("VALUE", value).replace("WRITE", write).replace("LABEL", name)
+                                  for k, v in sources.items()})
+            jar = self.root / (name + ".jar")
+            with zipfile.ZipFile(jar, "w") as archive:
+                for path in (self.root / "demo").glob("*.class"):
+                    archive.write(path, "demo/" + path.name)
+            return str(jar)
+
+        old = release("old", "1", "limit = 2;")
+        new = release("new", "2", "")
+        entries = [dict(port=str(self.root), jar=new, against=old)]
+        handler = f"demo/Actions.click(L{event};)V"
+        policy = self.root / "hook-checks.json"
+        policy.write_text(json.dumps({handler: dict(review="test", scenarios=["click"])}))
+        (self.root / "scenarios").mkdir()
+        (self.root / "scenarios/click.txt").touch()
+        data = port_batch.scan(entries, set(), methods=True, allow_new=True)
+        with patch.object(port_actions, "TESTS", self.root):
+            report = port_hooks.report(entries, comparisons=data["releases"])
+        row, = report["releases"]
+        self.assertNotIn("stale", row)
+        self.assertEqual(row["modules"]["demo/Client"]["clientReplacement"], True)
+        self.assertEqual(row["config"]["demo/Client"]["enabled:Z"]["name"], "new")
+        self.assertEqual(row["changes"]["config"], ["demo/Client"])
+        self.assertFalse(row["changes"]["added"] or row["changes"]["removed"])
+        self.assertEqual(report["totals"]["play"], 6)
+        self.assertEqual(report["totals"]["client_only"], 1)
+        self.assertEqual(report["totals"]["unresolved"], 1)
+        self.assertEqual(report["load_targets"][0]["target"], "java/lang/String")
+        self.assertEqual(report["candidates"][0]["methods"], 4)
+        impact = row["changes"]["impact"]
+        self.assertEqual(impact["scenarios"], ["click"])
+        affected = {h["handler"].split("(")[0]: h["path"] for h in impact["handlers"]}
+        self.assertEqual(set(affected), {"demo/Actions.click", "demo/Actions.test", "demo/Actions.limit", "demo/Client.render"})
+        self.assertEqual(affected["demo/Actions.click"], [handler, "demo/Helpers.via()I", "demo/Helpers.changed()I"])
+        self.assertEqual(affected["demo/Actions.limit"][-1], "demo/Helpers.configure()V")
+
     def test_mixed_pack_and_changed_side(self):
         self.compile_fixture(SOURCES)
 
