@@ -392,6 +392,8 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     results: Arc<AtomicU64>,
     pub(in crate::inventory_menu) presentation: Option<Presentation>,
     pub(in crate::inventory_menu) search: Option<Search>,
+    pub(in crate::inventory_menu) transfer:
+        Option<crate::inventory_menu::presentation::transfer::Binding>,
     pub(in crate::inventory_menu) recipe_book: Option<crate::inventory_menu::recipe_book::Book>,
     pub(in crate::inventory_menu) context: Arc<[u8]>,
     persist: Arc<PersistManaged>,
@@ -560,6 +562,7 @@ impl ManagedScreen {
             results,
             presentation: None,
             search: None,
+            transfer: None,
             recipe_book: None,
             context: Arc::from([]),
             persist,

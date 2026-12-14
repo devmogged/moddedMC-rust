@@ -1,4 +1,5 @@
 //! Versioned companion view of a managed inventory. Item traffic stays on the native menu.
+pub mod transfer;
 use std::{
     collections::HashSet,
     sync::{
@@ -575,7 +576,27 @@ pub fn attach(server: &Server) {
         .register_blocking::<PlayerLeaveEvent, _>(Arc::new(Leave), EventPriority::Normal, None);
 }
 
-enum TextAction {
+enum Submission {
+    Text,
+    Recipe,
+}
+
+impl Submission {
+    fn sequence<'m>(&self, menu: &'m mut ManagedScreen, token: u64) -> Option<&'m mut u32> {
+        match self {
+            Self::Text => text_sequence(menu, token),
+            Self::Recipe => {
+                if !lock(&menu.get_behaviour().cursor_stack).is_empty() {
+                    return None;
+                }
+                menu.transfer.as_mut()?.sequence(token)
+            }
+        }
+    }
+}
+
+enum InputAction {
+    Transfer(transfer::Binding),
     Submit(abi::NativeScreenTextFn, Arc<[u8]>),
     Search(abi::NativeScreenSearchFn, u64),
 }
@@ -589,7 +610,8 @@ fn text_sequence(menu: &mut ManagedScreen, token: u64) -> Option<&mut u32> {
         .then_some(&mut presentation.last_input)
 }
 
-async fn dispatch_text(
+async fn dispatch_input(
+    submission: Submission,
     server: &Arc<Server>,
     player: &Arc<Player>,
     (token, sequence, text): (u64, u32, &str),
@@ -616,10 +638,12 @@ async fn dispatch_text(
             .search
             .as_ref()
             .map_or(TEXT_UNITS, |search| search.limit);
-        if text.encode_utf16().count() > usize::from(limit) {
+        if matches!(submission, Submission::Text)
+            && text.encode_utf16().count() > usize::from(limit)
+        {
             return;
         }
-        let Some(last) = text_sequence(menu, token) else {
+        let Some(last) = submission.sequence(menu, token) else {
             return;
         };
         if sequence <= *last {
@@ -645,14 +669,17 @@ async fn dispatch_text(
             return;
         };
         if !menu.can_use(player.as_ref())
-            || text_sequence(menu, token).as_deref() != Some(&sequence)
+            || submission.sequence(menu, token).as_deref() != Some(&sequence)
         {
             return;
         }
-        if let Some(search) = &menu.search {
-            TextAction::Search(search.submit, search.inventory)
+        if matches!(submission, Submission::Recipe) {
+            let Some(binding) = menu.transfer else { return };
+            InputAction::Transfer(binding)
+        } else if let Some(search) = &menu.search {
+            InputAction::Search(search.submit, search.inventory)
         } else if let Some((_, submit)) = menu.presentation.as_ref().and_then(|p| p.text.as_ref()) {
-            TextAction::Submit(*submit, Arc::clone(&menu.context))
+            InputAction::Submit(*submit, Arc::clone(&menu.context))
         } else {
             return;
         }
@@ -667,10 +694,11 @@ async fn dispatch_text(
     // SAFETY: the callbacks borrow the current world, player, context and validated input.
     unsafe {
         match action {
-            TextAction::Submit(submit, context) => {
+            InputAction::Transfer(binding) => binding.enqueue(player, text),
+            InputAction::Submit(submit, context) => {
                 submit(world_ref, abi::Str::new(&context), input);
             }
-            TextAction::Search(submit, inventory) => submit(
+            InputAction::Search(submit, inventory) => submit(
                 world_ref,
                 abi::PlayerRef(Arc::as_ptr(player).cast()),
                 inventory,
@@ -698,7 +726,11 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 return;
             }
             if let Some(input) = text_input(bytes) {
-                dispatch_text(server, player, input).await;
+                dispatch_input(Submission::Text, server, player, input).await;
+                return;
+            }
+            if let Some(recipe) = transfer::request(bytes) {
+                dispatch_input(Submission::Recipe, server, player, recipe).await;
                 return;
             }
             let Some((token, sequence, slot)) = input(bytes) else {
@@ -776,6 +808,7 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             lock(&CLIENTS).remove(&event.player.entity_id());
+            transfer::leave(event.player.entity_id());
         })
     }
 }

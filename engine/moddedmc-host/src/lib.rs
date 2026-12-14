@@ -1131,7 +1131,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
     mob_ai::register_hurt_cooldown(hurt_cooldown_callback);
-    inventory_menu::register(module.id, inventory_menu_kind);
+    inventory_menu::register(module.id, mod_idx, inventory_menu_kind);
     native_entity::register(module.id, native_actor_kind);
     native_minecarts::commit(minecart_variants);
     private_container::commit(module.id, private_container_kind);

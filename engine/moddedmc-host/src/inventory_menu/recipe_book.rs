@@ -89,7 +89,7 @@ pub(super) struct Book {
     last_sent: Option<(u64, usize)>,
 }
 
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     id.len() <= 256
         && id.split_once(':').is_some_and(|(ns, path)| {
             !ns.is_empty()

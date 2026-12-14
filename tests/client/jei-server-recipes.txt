@@ -95,7 +95,7 @@ client assert_result {"pointer":"/slots/35/count","equals":0}
 cmd execute if data block 0 150 0 Items[{Slot:0b,id:"farmersdelight:bacon",count:2}]
 expect Test passed
 # A top-up preserves progress. Starting over on transfer cannot finish in this window.
-client-step 140 wait_ticks {"ticks":138}
+client-step 140 wait_ticks {"ticks":138,"timeout_ms":60000}
 cmd execute if data block 0 150 0 Items[{Slot:2b,id:"farmersdelight:cooked_bacon",count:1}] if data block 0 150 0 Items[{Slot:0b,id:"farmersdelight:bacon",count:1}]
 expect Test passed
 client close_screen

@@ -62,6 +62,7 @@ pub fn hover_slot(player: &Player, sync: u8, slot: u16) -> Option<(u64, u64, u32
 #[derive(Clone, Copy)]
 struct Kind {
     owner: &'static str,
+    mod_idx: usize,
     callback: Option<abi::InventoryMenuCallback>,
     managed: Option<abi::InventoryMenuManagedCallback>,
     action: Option<abi::InventoryMenuActionCallback>,
@@ -277,7 +278,7 @@ unsafe extern "C" fn stage_action(reg: Reg, callback: abi::InventoryMenuActionCa
     code::OK
 }
 
-pub fn register(owner: &'static str, registration: Registration) {
+pub fn register(owner: &'static str, mod_idx: usize, registration: Registration) {
     if let Some((id, callback)) = registration.binding {
         KINDS
             .write()
@@ -286,6 +287,7 @@ pub fn register(owner: &'static str, registration: Registration) {
                 id,
                 Kind {
                     owner,
+                    mod_idx,
                     callback: Some(callback),
                     managed: None,
                     action: registration.legacy_action,
@@ -300,6 +302,7 @@ pub fn register(owner: &'static str, registration: Registration) {
                 id,
                 Kind {
                     owner,
+                    mod_idx,
                     callback: None,
                     managed: Some(callback),
                     action: registration.managed_action,
