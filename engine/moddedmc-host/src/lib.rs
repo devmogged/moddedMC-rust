@@ -1143,7 +1143,12 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     stacks::register_item_void(item_void);
     stacks::register_item_tick_below(item_tick_below);
     entities::register_item_explosion_immunity(item_explosion_immunity);
-    player_transactions::register_transfer_hooks(item_pickup, block_pick, journaled_block_pick);
+    player_transactions::register_transfer_hooks(
+        module.id,
+        item_pickup,
+        block_pick,
+        journaled_block_pick,
+    );
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }

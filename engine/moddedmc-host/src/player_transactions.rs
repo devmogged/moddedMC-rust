@@ -50,7 +50,25 @@ enum BlockPickHook {
     Journaled(abi::JournaledBlockPickFn),
 }
 
-static PICKUP: crate::native::HookList<PickupHook> = crate::native::HookList::new();
+static PICKUP: crate::native::HookList<(&'static str, PickupHook)> = crate::native::HookList::new();
+
+#[derive(Clone, Copy)]
+struct ActivePickup {
+    owner: &'static str,
+    world: WorldRef,
+    entity: EntityRef,
+}
+
+thread_local! {
+    static ACTIVE_PICKUP: std::cell::Cell<Option<ActivePickup>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn pickup_owner(world: WorldRef, entity: EntityRef) -> Option<&'static str> {
+    ACTIVE_PICKUP
+        .get()
+        .filter(|active| active.world == world && active.entity == entity)
+        .map(|active| active.owner)
+}
 static BLOCK_PICK: crate::native::HookList<BlockPickHook> = crate::native::HookList::new();
 
 pub static PAIR_SLOTS: abi::PlayerPairSlotsV1 = abi::PlayerPairSlotsV1 {
@@ -1578,12 +1596,13 @@ unsafe extern "C" fn on_block_pick_journaled(
 }
 
 pub fn register_transfer_hooks(
+    owner: &'static str,
     pickup: Option<PickupHook>,
     pick: Option<abi::BlockPickFn>,
     journaled_pick: Option<abi::JournaledBlockPickFn>,
 ) {
     if let Some(callback) = pickup {
-        PICKUP.push(callback);
+        PICKUP.push((owner, callback));
         let _ = pumpkin_core::entity::item::install_item_pickup_hook(dispatch_pickup);
     }
     if let Some(callback) = pick {
@@ -1750,7 +1769,7 @@ fn dispatch_pickup(
     let live_player = player.as_ref();
     let player: &dyn EntityBase = live_player;
     let entity: &dyn EntityBase = item;
-    for &callback in callbacks.iter() {
+    for &(owner, callback) in callbacks.iter() {
         let Some(nbt) = item
             .get_item_stack()
             .lock()
@@ -1762,15 +1781,23 @@ fn dispatch_pickup(
         let bytes = pumpkin_nbt::Nbt::from(nbt).write_canonical();
         let handled = match callback {
             PickupHook::Legacy(callback) => {
+                let active = ActivePickup {
+                    owner,
+                    world: Arc::as_ptr(&world).cast(),
+                    entity: (&raw const entity).cast(),
+                };
+                let previous = ACTIVE_PICKUP.replace(Some(active));
                 // SAFETY: all borrowed handles and stack bytes remain live during dispatch.
-                unsafe {
+                let result = unsafe {
                     callback(
-                        std::sync::Arc::as_ptr(&world).cast(),
+                        active.world,
                         (&raw const player).cast(),
-                        (&raw const entity).cast(),
+                        active.entity,
                         Str::new(&bytes),
                     )
-                }
+                };
+                ACTIVE_PICKUP.set(previous);
+                result
             }
             PickupHook::Journaled(callback) => {
                 // SAFETY: borrowed handles and stack bytes remain live during dispatch.

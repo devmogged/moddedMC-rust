@@ -197,6 +197,68 @@ impl LinkedItemTransfer {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct LinkedItemActions(&'static abi::LinkedItemActionsV1);
+
+pub fn require_linked_item_actions() -> Result<LinkedItemActions, InterfaceUnavailable> {
+    // SAFETY: version 1 exposes both placement and pickup.
+    unsafe { crate::require_interface(abi::LINKED_ITEM_ACTIONS, 1) }.map(LinkedItemActions)
+}
+
+impl LinkedItemActions {
+    /// Spend one item from a different loaded dimension of the player's save.
+    /// The host validates the destination in the player's current world.
+    pub fn place(
+        self,
+        source: World<'_>,
+        debit: LinkedItemEnd<'_>,
+        moved: &[u8],
+        player: &crate::Player<'_>,
+        (position, before, after): (Pos, u32, u32),
+    ) -> bool {
+        let (slot, cell) = debit.raw();
+        // SAFETY: both handles and all descriptors are borrowed for this call.
+        unsafe {
+            (self.0.place)(
+                source.raw(),
+                slot.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                abi::Str::new(moved),
+                player.raw,
+                position,
+                before,
+                after,
+            )
+        }
+    }
+
+    /// In an on_pickup callback, move part or all of that ground stack to
+    /// a native slot or the callback owner's cell in this or a linked world.
+    pub fn collect(
+        self,
+        source: World<'_>,
+        entity: crate::entities::Entity<'_>,
+        expected: &[u8],
+        amount: u32,
+        destination: World<'_>,
+        credit: LinkedItemEnd<'_>,
+    ) -> bool {
+        let (slot, cell) = credit.raw();
+        // SAFETY: the worlds, ground entity and both images outlive this call.
+        unsafe {
+            (self.0.collect)(
+                source.raw(),
+                entity.raw(),
+                abi::Str::new(expected),
+                amount,
+                destination.raw(),
+                slot.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
 /// Journal a menu or crafting archive against an inventory in another loaded
 /// dimension of this save. Pass the storage world to each operation.
 #[derive(Clone, Copy)]
