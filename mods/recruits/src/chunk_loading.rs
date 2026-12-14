@@ -1,7 +1,10 @@
 //! Keep the chunk-loader recruit subclasses running while away from players.
 use std::{
     collections::HashMap,
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{
+        Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -16,6 +19,7 @@ use crate::{MOBS, model::Class};
 const LEASE_TIMEOUT: u64 = 200;
 static TICKETS: OnceLock<ChunkTickets> = OnceLock::new();
 static LEASES: Mutex<Option<HashMap<[u8; 16], Lease>>> = Mutex::new(None);
+static HAS_LEASES: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Chunk {
@@ -86,10 +90,14 @@ pub(crate) fn refresh(world: World<'_>, mob: Entity<'_>, class: Class, now: u64)
                 _ticket: ticket,
             },
         );
+        HAS_LEASES.store(true, Ordering::Release);
     }
 }
 
 pub(crate) fn release(mob: Entity<'_>) {
+    if !HAS_LEASES.load(Ordering::Acquire) {
+        return;
+    }
     let Some(uuid) = MOBS.get().and_then(|mobs| mobs.uuid(mob)) else {
         return;
     };
@@ -99,6 +107,7 @@ pub(crate) fn release(mob: Entity<'_>) {
         .as_mut()
     {
         leases.remove(&uuid);
+        HAS_LEASES.store(!leases.is_empty(), Ordering::Release);
     }
 }
 
@@ -108,6 +117,7 @@ fn expired(refreshed: u64, now: u64) -> bool {
 
 pub(crate) fn sweep(now: u64) {
     if now.is_multiple_of(100)
+        && HAS_LEASES.load(Ordering::Acquire)
         && let Some(leases) = LEASES
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -115,5 +125,6 @@ pub(crate) fn sweep(now: u64) {
     {
         // Covers non-death removal (despawn, disband, administrative discard).
         leases.retain(|_, lease| !expired(lease.refreshed, now));
+        HAS_LEASES.store(!leases.is_empty(), Ordering::Release);
     }
 }

@@ -1,7 +1,10 @@
 //! Natural Recruits and illager patrols from the upstream world spawners.
 use std::{
     collections::HashMap,
-    sync::{Mutex, OnceLock, PoisonError},
+    sync::{
+        Mutex, OnceLock, PoisonError,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -748,6 +751,37 @@ struct Timers {
 }
 
 static TIMERS: OnceLock<Mutex<HashMap<&'static str, Timers>>> = OnceLock::new();
+static NEXT_CHECK: [(AtomicUsize, AtomicU64); 4] =
+    [const { (AtomicUsize::new(0), AtomicU64::new(0)) }; 4];
+
+fn patrol_check_skipped(world_id: usize, now: u64) -> bool {
+    world_id != 0
+        && NEXT_CHECK.iter().any(|(wid, next)| {
+            wid.load(Ordering::Acquire) == world_id && now < next.load(Ordering::Acquire)
+        })
+}
+
+fn record_next_check(world_id: usize, next_due: Option<u64>) {
+    let Some(next_due) = next_due else {
+        return;
+    };
+    if world_id == 0 {
+        return;
+    }
+    for (wid, next) in &NEXT_CHECK {
+        if wid.load(Ordering::Relaxed) == world_id {
+            next.store(next_due, Ordering::Release);
+            return;
+        }
+    }
+    for (wid, next) in &NEXT_CHECK {
+        if wid.load(Ordering::Relaxed) == 0 {
+            next.store(next_due, Ordering::Relaxed);
+            wid.store(world_id, Ordering::Release);
+            return;
+        }
+    }
+}
 
 // Includes the first pillager, which is the leader.
 fn illager_composition(roll: u32) -> [usize; 3] {
@@ -866,6 +900,10 @@ pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
     if !config.recruits && !config.pillagers {
         return;
     }
+    let world_id = world.id();
+    if patrol_check_skipped(world_id, time) {
+        return;
+    }
     let (Some(dimension), Some(mobs), Some(entities)) =
         (world.dimension_id(), MOBS.get(), ENTITIES.get())
     else {
@@ -877,10 +915,17 @@ pub(crate) fn tick(world: World<'_>, time: u64, _: &[ContentEvent]) {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let timers = timers.entry(dimension).or_default();
-        (
-            config.recruits && timers.recruits.due(time, config.recruit_minutes),
-            config.pillagers && timers.pillagers.due(time, config.pillager_minutes),
-        )
+        let recruits_due = config.recruits && timers.recruits.due(time, config.recruit_minutes);
+        let pillagers_due = config.pillagers && timers.pillagers.due(time, config.pillager_minutes);
+        let earliest = match (
+            config.recruits.then_some(timers.recruits.next).flatten(),
+            config.pillagers.then_some(timers.pillagers.next).flatten(),
+        ) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        record_next_check(world_id, earliest);
+        (recruits_due, pillagers_due)
     };
     if (!recruits_due && !pillagers_due)
         || mobs.boolean_gamerule(world, "minecraft:spawn_patrols") != Some(true)
