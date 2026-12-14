@@ -1,0 +1,27 @@
+# Gazelles and vanilla sheep use the same native animal. Each child has a nearer adult of the wrong species.
+mods target/mods/alexs-mobs.mmc
+start
+botstart keeper
+await 30 \[bot\] joined as keeper
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative keeper
+cmd tp keeper 8.5 152 8.5
+await 30 \[bot\] teleported to .*8\.5.*152\.0.*8\.5
+await-cmd 45 ^Test passed && execute if loaded 8 152 8
+cmd fill 0 151 0 15 151 15 minecraft:stone
+cmd fill 0 152 0 15 158 15 minecraft:air
+cmd tick freeze
+cmd summon minecraft:sheep 14.5 152 2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["adult1"],data:{moddedmc:{mob:"alexsmobs:gazelle"}}}
+cmd summon minecraft:sheep 3.5 152 2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["decoy1"]}
+cmd summon minecraft:sheep 7.5 152 2.5 {Age:-24000,PersistenceRequired:1b,Tags:["child1"],data:{moddedmc:{mob:"alexsmobs:gazelle"}}}
+cmd summon minecraft:sheep 14.5 152 13.5 {NoAI:1b,PersistenceRequired:1b,Tags:["adult2"]}
+cmd summon minecraft:sheep 3.5 152 13.5 {NoAI:1b,PersistenceRequired:1b,Tags:["decoy2"],data:{moddedmc:{mob:"alexsmobs:gazelle"}}}
+cmd summon minecraft:sheep 7.5 152 13.5 {Age:-24000,PersistenceRequired:1b,Tags:["child2"]}
+await-cmd 5 ^Test passed && execute if entity @e[tag=child1,nbt={Age:-24000,data:{moddedmc:{mob:"alexsmobs:gazelle"}}}] if entity @e[tag=child2,nbt={Age:-24000}]
+cmd tick sprint 60
+await 30 commands\.tick\.sprint\.report
+await-cmd 3 ^Test passed && execute if entity @e[tag=child1,x=14.5,y=152,z=2.5,distance=..3.5]
+await-cmd 3 ^Test passed && execute if entity @e[tag=child2,x=14.5,y=152,z=13.5,distance=..3.5]
+cmd tick unfreeze
+bot quit
+stop

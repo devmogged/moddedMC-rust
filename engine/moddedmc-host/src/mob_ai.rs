@@ -1313,6 +1313,7 @@ impl NavigationGoal {
                     native_goal::ESCAPE_DANGER
                     | native_goal::WANDER
                     | native_goal::WATER_AVOIDING_WANDER
+                    | native_goal::FOLLOW_PARENT
                     | native_goal::MOVE_TOWARDS_RESTRICTION
                     | native_goal::OPEN_DOOR,
                     None,
@@ -1344,6 +1345,9 @@ impl NavigationGoal {
                     self.priority,
                     Box::new(WanderAroundGoal::water_avoiding(self.speed)),
                 );
+            }
+            native_goal::FOLLOW_PARENT => {
+                selector.add_goal(self.priority, Box::new(FollowParentGoal::new(self.speed)));
             }
             native_goal::MOVE_TOWARDS_RESTRICTION => {
                 selector.add_goal(
@@ -2743,6 +2747,13 @@ fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
     if replace {
         me.goals_selector.clear(mob);
         me.target_selector.clear(mob);
+    } else if navigation
+        .iter()
+        .any(|goal| goal.kind == native_goal::FOLLOW_PARENT)
+    {
+        // A cow or horse carrier can already have its own speed and priority.
+        me.goals_selector
+            .remove_native_goal::<FollowParentGoal>(mob, None);
     }
     if let Some((priority, speed)) = breeding {
         me.goals_selector.remove_goal::<BreedGoal>(mob);
