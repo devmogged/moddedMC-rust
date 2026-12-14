@@ -73,7 +73,7 @@ impl CrossWorldPlayerPairSlots {
 }
 
 impl SlotEdit<'_> {
-    fn raw(&self) -> abi::PlayerSlotEdit {
+    pub(crate) fn raw(&self) -> abi::PlayerSlotEdit {
         abi::PlayerSlotEdit {
             slot: self.slot,
             expected: abi::Str::new(self.expected),

@@ -4245,13 +4245,90 @@ pub fn transfer_menu<const REMOTE: bool>(
     player_end: &crate::containers::PlayerEnd,
     target: crate::containers::MenuTarget<'_>,
 ) -> bool {
+    if crate::interaction::has_staged_hand_use(player)
+        || (menu.is_none() && !matches!(player_end, crate::containers::PlayerEnd::Inventory))
+    {
+        return false;
+    }
+    settle_inventory::<REMOTE>(world, player, menu, moved, player_end, target, None)
+}
+
+/// Inventory-only transfers can pay a device cost without a second save decision.
+pub fn transfer_inventory(
+    world: &World,
+    player: &Player,
+    change: &crate::containers::NativeMenuTransfer,
+    device: Option<&abi::PlayerSlotEdit>,
+) -> bool {
     use crate::containers::PlayerEnd;
+    if !matches!(
+        change.player_end,
+        PlayerEnd::Inventory | PlayerEnd::Deposit { slot: Some(_), .. }
+    ) {
+        return false;
+    }
+    settle_inventory::<false>(
+        world,
+        player,
+        None,
+        &change.moved,
+        &change.player_end,
+        crate::containers::MenuTarget::Native(change),
+        device,
+    )
+}
+
+fn append_device(slots: &mut Vec<Edit>, device: Edit) -> Option<()> {
+    if device.expected.is_empty()
+        || device.expected.item != device.replacement.item
+        || device.expected.item_count != device.replacement.item_count
+        || slots.iter().any(|edit| edit.slot == device.slot)
+    {
+        return None;
+    }
+    slots.push(device);
+    Some(())
+}
+
+fn prepare_transfer_slots<'a>(
+    player: &'a Player,
+    image: &Image,
+    slots: &mut Vec<Edit>,
+    device: Option<&abi::PlayerSlotEdit>,
+    staged: &crate::interaction::TransactionAccess,
+) -> Option<Prepared<'a>> {
+    if let Some(device) = device {
+        let edit = parse_edits(std::slice::from_ref(device), false)?.pop()?;
+        append_device(slots, edit)?;
+    }
+    let prepared = prepare(player.inventory(), slots)?;
+    (prepared.matches_image(image)
+        && slots
+            .iter()
+            .all(|edit| staged.matches(player, edit.slot, &edit.expected)))
+    .then_some(prepared)
+}
+
+fn settle_inventory<const REMOTE: bool>(
+    world: &World,
+    player: &Player,
+    menu: Option<((u64, u64), &ItemStack)>,
+    moved: &ItemStack,
+    player_end: &crate::containers::PlayerEnd,
+    target: crate::containers::MenuTarget<'_>,
+    device: Option<&abi::PlayerSlotEdit>,
+) -> bool {
+    use crate::interaction::TransactionAccess;
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
-    if menu.is_none() && !matches!(player_end, PlayerEnd::Inventory) {
+    // A block use lends a detached hand. Compare it before committing and
+    // mirror the debit so the caller cannot restore the pre-transfer stack.
+    let Ok(staged @ (TransactionAccess::Live | TransactionAccess::Block(_))) =
+        crate::interaction::transaction_hand(player)
+    else {
         return false;
-    }
+    };
     let view = menu.and_then(|(menu, cursor)| {
         crate::inventory_menu::withdrawal_view(player, menu).map(|view| (view, cursor))
     });
@@ -4286,12 +4363,9 @@ pub fn transfer_menu<const REMOTE: bool>(
             {
                 return None;
             }
-            let (slots, publications, cursor) =
+            let (mut slots, publications, cursor) =
                 plan_menu_transfer(&destination, player, &image, moved, player_end)?;
-            let prepared = prepare(player.inventory(), &slots)?;
-            if !prepared.matches_image(&image) {
-                return None;
-            }
+            let prepared = prepare_transfer_slots(player, &image, &mut slots, device, &staged)?;
 
             let before = image.encode()?;
             apply_archive_slot_edits(&mut image, &slots)?;
@@ -4335,6 +4409,9 @@ pub fn transfer_menu<const REMOTE: bool>(
             player.menu_checkpoint.store(metadata);
             *live_cursor = image.cursor;
             prepared.commit(&slots);
+            for edit in &slots {
+                staged.mirror(edit.slot, &edit.replacement);
+            }
             Some(slots)
         });
     sync_give(player, result)
@@ -4381,10 +4458,7 @@ fn withdrawal_worlds<const REMOTE: bool>(
     std::sync::Arc<World>,
     bool,
 )> {
-    if player.get_entity().is_removed()
-        || crate::interaction::has_staged_hand_use(player)
-        || saved_data::external_checkpoint().is_some()
-    {
+    if player.get_entity().is_removed() || saved_data::external_checkpoint().is_some() {
         return None;
     }
     let server = source.server.upgrade()?;
@@ -7287,6 +7361,17 @@ mod contact_tests {
 
     fn stack(count: u8) -> ItemStack {
         ItemStack::new(count, &Item::DIAMOND)
+    }
+
+    #[test]
+    fn transfer_device_cannot_overwrite_delivery_or_change_stack_identity() {
+        let mut slots = vec![Edit::new(2, stack(1), stack(5))];
+        assert!(append_device(&mut slots, Edit::new(2, stack(1), stack(1))).is_none());
+        assert!(append_device(&mut slots, Edit::new(3, stack(2), stack(1))).is_none());
+        let other = ItemStack::new(1, &Item::EMERALD);
+        assert!(append_device(&mut slots, Edit::new(3, stack(1), other)).is_none());
+        assert!(append_device(&mut slots, Edit::new(3, stack(1), stack(1))).is_some());
+        assert_eq!(slots.len(), 2);
     }
 
     #[test]

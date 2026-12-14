@@ -457,6 +457,83 @@ unsafe extern "C" fn place_from_cell(
     true
 }
 
+fn decode_deposit(
+    credit: &abi::NativeContainerCredit,
+    cursor: &ItemStack,
+    player_slot: i32,
+    expected_slot: Str,
+) -> Option<NativeMenuTransfer> {
+    let expected = stack_or_empty(credit.expected)?;
+    let (player_end, moved) = deposit_source(cursor, player_slot, expected_slot, credit.count)?;
+    Some(NativeMenuTransfer {
+        position: credit.position,
+        state: credit.state,
+        slot: credit.slot,
+        face: credit.face,
+        expected,
+        moved,
+        player_end,
+    })
+}
+
+pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV1 =
+    abi::NativeInventoryTransferV1 {
+        size: size_of::<abi::NativeInventoryTransferV1>(),
+        deposit: deposit_inventory,
+        withdraw: withdraw_inventory_guarded,
+    };
+
+unsafe extern "C" fn deposit_inventory(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    credit: *const abi::NativeContainerCredit,
+    player_slot: u32,
+    expected_slot: Str,
+    device: *const abi::PlayerSlotEdit,
+) -> bool {
+    // SAFETY: all handles, descriptors and any device edit are borrowed for the call.
+    let (Some(world), Some(player), Some(credit), device) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(player),
+            credit.as_ref(),
+            device.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let Ok(slot) = i32::try_from(player_slot) else {
+        return false;
+    };
+    let Some(change) = decode_deposit(credit, ItemStack::EMPTY, slot, expected_slot) else {
+        return false;
+    };
+    crate::player_transactions::transfer_inventory(world, player, &change, device)
+}
+
+unsafe extern "C" fn withdraw_inventory_guarded(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    debit: *const abi::NativeContainerDebit,
+    device: *const abi::PlayerSlotEdit,
+) -> bool {
+    // SAFETY: all handles, descriptors and any device edit are borrowed for the call.
+    let (Some(world), Some(player), Some(debit), device) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(player),
+            debit.as_ref(),
+            device.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let Some(change) = decode_withdrawal(debit, true) else {
+        return false;
+    };
+    crate::player_transactions::transfer_inventory(world, player, &change, device)
+}
+
 unsafe extern "C" fn deposit<const REMOTE: bool>(
     raw: WorldRef,
     player: abi::PlayerRef,
@@ -475,23 +552,11 @@ unsafe extern "C" fn deposit<const REMOTE: bool>(
     ) else {
         return false;
     };
-    let (Some(expected), Some(cursor)) = (stack_or_empty(credit.expected), stack_or_empty(cursor))
-    else {
+    let Some(cursor) = stack_or_empty(cursor) else {
         return false;
     };
-    let Some((player_end, moved)) =
-        deposit_source(&cursor, player_slot, expected_slot, credit.count)
-    else {
+    let Some(transfer) = decode_deposit(credit, &cursor, player_slot, expected_slot) else {
         return false;
-    };
-    let transfer = NativeMenuTransfer {
-        position: credit.position,
-        state: credit.state,
-        slot: credit.slot,
-        face: credit.face,
-        expected,
-        moved,
-        player_end,
     };
     crate::player_transactions::transfer_native::<REMOTE>(
         world,

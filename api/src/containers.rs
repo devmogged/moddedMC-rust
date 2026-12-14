@@ -411,6 +411,19 @@ pub struct NativeSlotCredit<'a> {
     pub expected: &'a [u8],
 }
 
+impl NativeSlotCredit<'_> {
+    fn raw(&self) -> abi::NativeContainerCredit {
+        abi::NativeContainerCredit {
+            position: self.position,
+            state: self.state,
+            slot: self.slot,
+            face: self.face,
+            count: self.count,
+            expected: abi::Str::new(self.expected),
+        }
+    }
+}
+
 impl NativeContainerDeposit {
     /// Journal a sided slot credit with an exact cursor or main inventory debit.
     /// Use None for the cursor or pass the physical player slot and its complete image.
@@ -423,14 +436,7 @@ impl NativeContainerDeposit {
         expected_cursor: &[u8],
         from_slot: Option<(u8, &[u8])>,
     ) -> bool {
-        let credit = abi::NativeContainerCredit {
-            position: credit.position,
-            state: credit.state,
-            slot: credit.slot,
-            face: credit.face,
-            count: credit.count,
-            expected: abi::Str::new(credit.expected),
-        };
+        let credit = credit.raw();
         let (slot, expected) = from_slot.map_or((-1, abi::Str::EMPTY), |(slot, expected)| {
             (i32::from(slot), abi::Str::new(expected))
         });
@@ -478,6 +484,63 @@ impl NativeSlotDebit<'_> {
             face: self.face,
             count: self.count,
             expected: abi::Str::new(self.expected),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct NativeInventoryTransfer(&'static abi::NativeInventoryTransferV1);
+
+pub fn require_native_inventory_transfer() -> Result<NativeInventoryTransfer, InterfaceUnavailable>
+{
+    // SAFETY: this is the published v1 table.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 1) }
+        .map(NativeInventoryTransfer)
+}
+
+impl NativeInventoryTransfer {
+    /// Debit an exact main inventory slot and optionally update another held device.
+    pub fn deposit(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        credit: NativeSlotCredit<'_>,
+        source: (u32, &[u8]),
+        device: Option<crate::player_transactions::SlotEdit<'_>>,
+    ) -> bool {
+        let credit = credit.raw();
+        let device = device.map(|edit| edit.raw());
+        // SAFETY: all handles, descriptors and stack bytes are live through the call.
+        unsafe {
+            (self.0.deposit)(
+                world.raw(),
+                player.raw,
+                &raw const credit,
+                source.0,
+                abi::Str::new(source.1),
+                device.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+
+    /// Deliver an exact native slot debit, preserving the cursor and journaling overflow.
+    pub fn withdraw(
+        self,
+        world: World<'_>,
+        player: &crate::Player<'_>,
+        debit: NativeSlotDebit<'_>,
+        device: Option<crate::player_transactions::SlotEdit<'_>>,
+    ) -> bool {
+        let debit = debit.raw();
+        let device = device.map(|edit| edit.raw());
+        // SAFETY: all handles, descriptors and stack bytes are live through the call.
+        unsafe {
+            (self.0.withdraw)(
+                world.raw(),
+                player.raw,
+                &raw const debit,
+                device.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
         }
     }
 }

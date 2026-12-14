@@ -261,6 +261,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1) | v1 | `deposit`, `withdraw` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2 | `show_textured` |
@@ -3199,6 +3200,29 @@ multiple slots, update the source preimage after every successful deposit.
 Only the same dimension and the native inventories supported by withdrawal
 are eligible. The v1 table contains a size word and `deposit` at byte 8 on
 64-bit hosts.
+
+## Native inventory transfer (`moddedmc:native_inventory_transfer` v1)
+
+Use `containers::require_native_inventory_transfer()` to move items between
+a sided native slot and a player's inventory in the same loaded dimension.
+`deposit` consumes the requested count from a main inventory slot (0–35).
+`withdraw` inserts the exact extracted item and drops any overflow at the
+player. Both check the supplied state, face, slot and full stack preimages.
+The cursor stays unchanged. There is no menu requirement, so the caller must
+verify any screen, device binding, range and access rules before the call.
+
+Pass an optional `player_transactions::SlotEdit` to guard a device and
+update its components, for example to pay an energy cost on a remote.
+The extra slot must be in the main inventory or offhand and must contain
+the same nonempty item and count after the edit. A stale image or overlap
+with a transfer slot rejects the whole operation. Inventory, native storage,
+device and any overflow share a single journal decision. A block-use
+transaction also compares and updates the staged hand. Nested hand uses,
+item-use transactions and unsaved players are rejected.
+
+The table is three machine words, with `size` at offset zero, `deposit`
+at one word and `withdraw` at two. A null device pointer skips the edit.
+All handles, descriptors and stack bytes are borrowed for the call.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 
