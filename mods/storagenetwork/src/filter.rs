@@ -4,7 +4,10 @@
 
 use crate::stack::Stack;
 use fastnbt::Value;
-use moddedmc_api::{Pos, content::World};
+use moddedmc_api::{
+    Pos,
+    content::{EntitySnapshot, World},
+};
 use std::collections::HashMap;
 
 type Compound = HashMap<String, Value>;
@@ -927,6 +930,14 @@ impl Filter {
 /// Read all block entity data as a coherent host snapshot. An invalid saved filter disables
 /// the attached inventory rather than silently widening permissions to every item type.
 pub fn load(world: World<'_>, cable: Pos, block: &str) -> Option<Filter> {
+    Some(load_snapshot(world, cable, block)?.0)
+}
+
+pub fn load_snapshot(
+    world: World<'_>,
+    cable: Pos,
+    block: &str,
+) -> Option<(Filter, EntitySnapshot)> {
     let Some(snapshot) = world.entity_snapshot(cable) else {
         moddedmc_api::info(&format!(
             "storagenetwork diagnostic: filter entity snapshot unavailable block={block} at {},{},{}",
@@ -945,7 +956,7 @@ pub fn load(world: World<'_>, cable: Pos, block: &str) -> Option<Filter> {
         }
     };
     match Filter::decode(block, &root) {
-        Some(filter) => Some(filter),
+        Some(filter) => Some((filter, snapshot)),
         None => {
             moddedmc_api::info(&format!(
                 "storagenetwork diagnostic: filter state rejected block={block} at {},{},{}",

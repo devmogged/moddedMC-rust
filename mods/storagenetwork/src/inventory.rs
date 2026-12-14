@@ -10,11 +10,12 @@ use crate::{
 use moddedmc_api::{
     Player,
     containers::{
-        Container, Containers, LinkedInventoryTransfer, LinkedItemTransfer, MixedItemTransfer,
-        NativeSlotCredit, NativeSlotDebit, Transfers,
+        self, Container, Containers, LinkedInventoryTransfer, LinkedItemTransfer,
+        MixedItemTransfer, NativeSlotCredit, NativeSlotDebit, Transfers,
     },
-    content::World,
+    content::{EntitySnapshot, World},
     inventory_menu::MenuKind,
+    multi_entity_cas::Participant,
 };
 
 mod machines;
@@ -78,6 +79,10 @@ impl Live<'_> {
             let item = Stack::parse(stack)?;
             let Some(edit) = cradle::plan(self.world, endpoint.target, &item, item.count, true)
             else {
+                // A missing or unreadable carrier is not proof that storage is full.
+                if simulate && !cradle::readable(self.world, endpoint.target) {
+                    return None;
+                }
                 return Some(stack.to_vec());
             };
             let left = if edit.moved == item.count {
@@ -264,7 +269,7 @@ pub fn insert_links_except(
                 .insert(link.endpoint, &remainder, simulate)
         })
         .flatten() else {
-            return Some(remainder);
+            return (!simulate).then_some(remainder);
         };
         if !next.is_empty() {
             let stack = Stack::parse(&next)?;
@@ -699,11 +704,70 @@ fn move_into_links(
     moved
 }
 
-/// Upstream import behavior with an optional source reserve. Every accepted
-/// quantity moves through the host's exact-preimage slot transaction. A VOID
-/// upgrade needs a host-owned atomic consume operation; until supplied, surplus
-/// remains in its source inventory to avoid irreversible loss.
-pub fn import_one(store: &Live<'_>, net: &Network, source: Endpoint, policy: &Filter) -> bool {
+/// Only discard the unaccepted part of this import. A rejected transfer
+/// (stale slot, busy world) can still have room, so simulate the remainder
+/// again. The exact cable snapshot guards the opt-in and its filter settings.
+fn void_surplus(
+    store: &Live<'_>,
+    net: &Network,
+    (source, slot): (Endpoint, u32),
+    (policy, cable): (&Filter, &EntitySnapshot),
+    item: &Stack,
+    moved: u32,
+    surplus: u32,
+) -> Option<bool> {
+    if net.local.missing_link
+        || net.remote.values().any(|segment| segment.missing_link)
+        || !crate::receiver::bindings_settled()
+        || !policy.enabled(store.world.has_neighbor_signal(source.cable))
+    {
+        return None;
+    }
+    let offered = item.with_count(surplus)?;
+    let left = insert_links_except(store, net, &offered, true, Some(source.target))?;
+    let remaining = Stack::parse(&left)?;
+    if remaining.count != surplus || !item.same_item(&remaining) {
+        return None;
+    }
+    let mut state = [crate::content::UNLOADED_STATE];
+    if !store.world.read(&[source.target], &mut state) || state[0] == crate::content::UNLOADED_STATE
+    {
+        return None;
+    }
+    let container = store.container(source)?;
+    let current = Stack::parse(&container.stack(slot)?)?;
+    if current.count != item.count.checked_sub(moved)? || !current.same_item(item) {
+        return None;
+    }
+    if policy.has_upgrade(Upgrade::Stock)
+        && count_matching(store, source, policy, item)?.saturating_sub(policy.stock_target(item))
+            < surplus
+    {
+        return None;
+    }
+    Some(containers::require_guarded_item_debit().ok()?.compare(
+        &container,
+        slot,
+        state[0],
+        &current.raw,
+        &offered,
+        false,
+        &[Participant {
+            position: source.cable,
+            expected: cable,
+            replacement: &cable.nbt,
+        }],
+    ))
+}
+
+/// Import one eligible source slot per interval, respecting its stock reserve.
+pub fn import_one(
+    store: &Live<'_>,
+    net: &Network,
+    source: Endpoint,
+    policy: &Filter,
+    cable: &EntitySnapshot,
+) -> bool {
     if source.role != Role::Import {
         return false;
     }
@@ -732,7 +796,23 @@ pub fn import_one(store: &Live<'_>, net: &Network, source: Endpoint, policy: &Fi
         if count == 0 {
             continue;
         }
-        if move_into_links(store, net, source, slot, &item, count) > 0 {
+        let moved = move_into_links(store, net, source, slot, &item, count);
+        if moved < count
+            && policy.has_upgrade(Upgrade::Void)
+            && void_surplus(
+                store,
+                net,
+                (source, slot),
+                (policy, cable),
+                &item,
+                moved,
+                count - moved,
+            )
+            .unwrap_or(false)
+        {
+            return true;
+        }
+        if moved > 0 {
             return true;
         }
     }

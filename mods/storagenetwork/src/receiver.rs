@@ -252,6 +252,14 @@ impl Receivers {
 
 static INDEX: LazyLock<Mutex<Receivers>> = LazyLock::new(|| Mutex::new(Receivers::default()));
 
+/// A newly loaded Receiver can still be waiting for its first binding scan.
+/// Until then an apparent lack of space is not enough to discard an item.
+pub fn bindings_settled() -> bool {
+    INDEX
+        .lock()
+        .is_ok_and(|index| index.pending.values().all(HashSet::is_empty))
+}
+
 fn seeds(root: &Address) -> Vec<Address> {
     let mut sites = INDEX
         .lock()
@@ -436,6 +444,7 @@ pub fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, Err
                 if name == root.dimension {
                     return Err(Error::MissingRoot);
                 }
+                local.missing_link = true;
                 continue;
             };
             result?;

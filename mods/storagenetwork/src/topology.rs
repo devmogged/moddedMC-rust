@@ -134,6 +134,9 @@ pub struct Segment {
     pub nodes: HashMap<Pos, Node>,
     pub endpoints: Vec<Endpoint>,
     pub filters: HashMap<Pos, crate::filter::Filter>,
+    /// An attached link could not be read. Other links can still accept
+    /// items, but callers must not assume the network has no space.
+    pub missing_link: bool,
 }
 
 impl Segment {

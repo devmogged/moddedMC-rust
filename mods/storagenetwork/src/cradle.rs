@@ -37,6 +37,12 @@ pub fn contents(nbt: &[u8]) -> Option<Vec<Vec<u8>>> {
     Some(storage::holders(nbt)?.into_iter().flatten().collect())
 }
 
+pub fn readable(world: World<'_>, site: Pos) -> bool {
+    snapshot(world, site)
+        .and_then(|snap| contents(&snap.nbt))
+        .is_some_and(|carriers| carriers.iter().all(|item| storage::accepts(item)))
+}
+
 impl Edit {
     /// Only queue side effects for committed replacements, never for a simulation.
     pub fn settle(&self, world: World<'_>, committed: bool) -> bool {

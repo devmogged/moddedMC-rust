@@ -1,0 +1,65 @@
+# Two spaces available. Without the upgrade, keep all surplus. With the
+# upgrade, import the space that is left and only void above the reserve.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 minecraft:dropper
+cmd setblock 1026 150 1028 storagenetwork:import_filter_kabel[south=inventory]
+cmd setblock 1026 150 1029 minecraft:barrel
+cmd item replace block 1028 150 1027 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 62
+cmd item replace block 1028 150 1027 container.1 with minecraft:cobblestone 64
+cmd item replace block 1028 150 1027 container.2 with minecraft:cobblestone 64
+cmd item replace block 1028 150 1027 container.3 with minecraft:cobblestone 64
+cmd item replace block 1028 150 1027 container.4 with minecraft:cobblestone 64
+cmd item replace block 1028 150 1027 container.5 with minecraft:cobblestone 64
+cmd item replace block 1028 150 1027 container.6 with minecraft:cobblestone 64
+cmd item replace block 1028 150 1027 container.7 with minecraft:cobblestone 64
+cmd item replace block 1028 150 1027 container.8 with minecraft:cobblestone 64
+cmd data merge block 1026 150 1028 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Marker:47}}}],upgrades:["storagenetwork:stock_upgrade"]}}
+cmd item replace block 1026 150 1029 container.0 with minecraft:diamond[minecraft:custom_data={Marker:48}] 9
+cmd item replace block 1026 150 1029 container.1 with minecraft:diamond[minecraft:custom_data={Marker:47}] 7
+await-cmd 12 following block data: 64$ && data get block 1028 150 1027 Items[{Slot:0b}].count
+wait 1.5
+await-cmd 8 following block data: 5$ && data get block 1026 150 1029 Items[{Slot:1b}].count
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 150 1026.5
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with storagenetwork:void_upgrade
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:void_upgrade 0
+bot hotbar 0
+bot use 1026 150 1028 north
+await 8 Storage cable upgrade installed
+await-cmd 8 No items were found && clear tester storagenetwork:void_upgrade 0
+await-cmd 10 following block data: 3$ && data get block 1026 150 1029 Items[{Slot:1b}].count
+# Make room for two of a four-item transfer and confirm the other two go away.
+cmd item replace block 1028 150 1027 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 62
+cmd item replace block 1026 150 1029 container.1 with minecraft:diamond[minecraft:custom_data={Marker:47}] 7
+await-cmd 10 following block data: 64$ && data get block 1028 150 1027 Items[{Slot:0b}].count
+await-cmd 8 following block data: 47$ && data get block 1026 150 1029 Items[{Slot:1b,count:3}].components."minecraft:custom_data".Marker
+await-cmd 8 following block data: 48$ && data get block 1026 150 1029 Items[{Slot:0b,count:9}].components."minecraft:custom_data".Marker
+# Bad link data cannot be mistaken for a full inventory.
+cmd data merge block 1027 150 1027 {storagenetwork_filter:{allowlist:2b,nbt:0b,patterns:[]}}
+cmd item replace block 1026 150 1029 container.1 with minecraft:diamond[minecraft:custom_data={Marker:47}] 7
+wait 2
+await-cmd 8 following block data: 7$ && data get block 1026 150 1029 Items[{Slot:1b}].count
+cmd data modify block 1027 150 1027 storagenetwork_filter.allowlist set value 0b
+await-cmd 10 following block data: 3$ && data get block 1026 150 1029 Items[{Slot:1b}].count
+# Deny lists must void only items that pass. Removing the upgrade turns this off.
+cmd data merge block 1026 150 1028 {storagenetwork_filter:{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1}],upgrades:["storagenetwork:void_upgrade"]}}
+cmd item replace block 1026 150 1029 container.2 with minecraft:emerald 4
+await-cmd 12 The game time is && execute unless data block 1026 150 1029 Items[{Slot:2b}] if data block 1026 150 1029 Items[{Slot:0b,count:9}] if data block 1026 150 1029 Items[{Slot:1b,count:3}] run time query gametime
+cmd data modify block 1026 150 1028 storagenetwork_filter.upgrades set value []
+cmd item replace block 1026 150 1029 container.2 with minecraft:emerald 4
+wait 2
+await-cmd 8 following block data: 4$ && data get block 1026 150 1029 Items[{Slot:2b}].count
+reject (?i)panicked|trapped|failed.*recovery|\[bot\] error:
+bot quit
+stop

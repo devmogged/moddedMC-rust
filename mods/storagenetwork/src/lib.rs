@@ -183,6 +183,7 @@ impl Mod for StorageNetwork {
         exchange::require(item_input::require()?)?;
         craft::require()?;
         cradle::require()?;
+        containers::require_guarded_item_debit()?;
         moddedmc_api::block_output::require()?.require_multi_cell_break()?;
         // The rest of the runtime is installed after the host freezes the registered menu kind.
         let _ = EARLY.set(Early {
@@ -454,17 +455,17 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
             continue;
         }
         let mut state = [content::UNLOADED_STATE];
-        if !world.read(&[cable], &mut state) {
-            continue;
-        }
-        let Some((def, _)) = blocks::kind(api.content, state[0]) else {
+        let Some(filter) = world
+            .read(&[cable], &mut state)
+            .then(|| blocks::kind(api.content, state[0]))
+            .flatten()
+            .and_then(|(def, _)| filter::load(world, cable, def.id))
+        else {
+            net.missing_link |= node.role == Role::Link;
             continue;
         };
         // An unpowered redstone-controlled storage link is absent from the available
         // storage views, but remains a member of the physical cable topology.
-        let Some(filter) = filter::load(world, cable, def.id) else {
-            continue;
-        };
         if node.role == Role::Link && !filter.enabled(world.has_neighbor_signal(cable)) {
             continue;
         }
@@ -495,6 +496,8 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
                 face: face ^ 1,
                 role: node.role,
             });
+        } else if node.role == Role::Link {
+            net.missing_link = true;
         }
     }
     net.order_endpoints();
@@ -2711,10 +2714,10 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let Some((definition, _)) = blocks::kind(api.content, state) else {
             continue;
         };
-        let Some(policy) = filter::load(world, site, definition.id) else {
+        let Some((policy, snapshot)) = filter::load_snapshot(world, site, definition.id) else {
             continue;
         };
-        if !policy.enabled(world.has_neighbor_signal(site)) {
+        if snapshot.state != state || !policy.enabled(world.has_neighbor_signal(site)) {
             continue;
         }
         let should_run = {
@@ -2809,7 +2812,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             continue;
         }
         if port.role == Role::Import {
-            if inventory::import_one(&store, net, port, &policy) {
+            if inventory::import_one(&store, net, port, &policy, &snapshot) {
                 comparator::mark_root(&net.root);
             }
             continue;
