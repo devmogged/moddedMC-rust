@@ -103,6 +103,7 @@ mod pupfish_colony;
 mod raccoon;
 mod rain_frog;
 mod rainbow_glass;
+mod release_goals;
 mod rhinoceros;
 mod rocky_roller;
 mod sculk_boomer;
@@ -568,22 +569,6 @@ fn take_gazelle_destination(mob: Entity<'_>, key: &str) -> Option<[f64; 3]> {
     Some(std::array::from_fn(|axis| {
         f64::from_le_bytes(std::array::from_fn(|index| bytes[axis * 8 + index]))
     }))
-}
-
-fn gazelle_tick(mob: Entity<'_>) {
-    if mob.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        use mob_ai::native_goal_kind as native;
-        for (kind, priority, speed, target) in [
-            (native::SWIM, 0, 1., ""),
-            (native::FOLLOW_PARENT, 4, 1.1, ""),
-            (native::LOOK_AT_ENTITY, 6, 15., "minecraft:player"),
-            (native::LOOK_AROUND, 7, 1., ""),
-        ] {
-            g.add(mob, kind, priority, speed, target);
-        }
-    }
 }
 
 fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -1323,6 +1308,7 @@ impl Mod for AlexsMobs {
         ghostly_pickaxe::require()?;
         pack6h_lasso::require()?;
         pack2::require()?;
+        release_goals::require()?;
         let mobs = mobs::require()?;
         mobs.require_extension(MobsExtension::NaturalSpawns)?;
         mobs::require_structure_mobs()?.require_natural_spawns()?;
@@ -1670,7 +1656,9 @@ impl Mod for AlexsMobs {
             },
         )?;
         ai.replace_goals(reg, GAZELLE)?;
-        mobs.add_breeding_goal(reg, GAZELLE, 2, 1.)?;
+        for kind in [GAZELLE, pack2::BEAR, pack2::RACCOON, pack5::ANACONDA] {
+            release_goals::register(reg, kind)?;
+        }
         ai.add_goal(
             reg,
             &Goal {
@@ -1683,13 +1671,6 @@ impl Mod for AlexsMobs {
         moddedmc_api::interaction::require()
             .map_err(missing)?
             .on_use_mob(reg, GAZELLE, pack2::use_mob)?;
-        mobs::require_lifecycle().map_err(missing)?.configure(
-            reg,
-            GAZELLE,
-            0,
-            Some(pack5::lifecycle_tick),
-            None,
-        )?;
         for kind in [
             GAZELLE,
             desert::ROADRUNNER,

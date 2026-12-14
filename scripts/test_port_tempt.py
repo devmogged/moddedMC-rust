@@ -3,6 +3,7 @@
 import zipfile
 
 import port_goals as goals
+import port_goal_checks
 import port_tempt
 from port_test_fixture import JavaFixture
 from test_port_goals import SOURCES
@@ -87,12 +88,12 @@ class TemptTest(JavaFixture):
         rust = goals.module(chosen)
         self.assertIn(b'ai.add_vanilla_tempt(registry, kind, "demo:morsel", 4, 1.1, true)?;', rust)
         with self.assertRaisesRegex(ValueError, "carrier"):
-            port_tempt.scenario("demo", policy, chosen)
+            port_goal_checks.scenario("demo", policy, chosen)
         self.assertNotIn(b"replace_goals", rust)
         policy["demo:fox"]["replace_carrier_goals"] = True
         self.assertIn(b"ai.replace_goals(registry, kind)?;", goals.module(chosen, policy))
         policy["demo:fox"]["carrier"] = "minecraft:fox"
-        scenario = port_tempt.scenario("demo", policy, chosen)
+        scenario = port_goal_checks.scenario("demo", policy, chosen)
         self.assertIn(b"weapon.offhand with demo:morsel", scenario)
         self.assertEqual(scenario.count(b"distance=..4.5"), 4)
         classes["demo/FoxEntity"] *= 2

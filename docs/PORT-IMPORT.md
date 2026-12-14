@@ -351,6 +351,8 @@ Give each selected lure species a `"carrier"` such as `"minecraft:wolf"`, then a
 
 For `NearestAttackableTargetGoal`, the importer accepts exact player, iron golem, snow golem and husk classes with literal visibility and reachability flags. It preserves the vanilla default interval of 10 or an explicit interval from 0 to 65535. An explicit predicate must be null. Logical mobs using these carriers are excluded. A `RandomStrollGoal` with a positive literal interval uses the timed SDK too.
 
+For `FollowParentGoal`, the release supplies priority and speed. Set the species' `"carrier"` and use `--scenario cache/families.txt` to exercise the generated goal. A baby must walk past the choice of a closer adult of the carrier species and approach its own species. The check saves, restarts and repeats in the opposite direction. It uses a dry arena for land animals. Verify swimming, flight or custom movement separately.
+
 Start with entries from `suggestions` whose class and entity label match. Check the actual species ID, selectors, superclass, mixins and any existing Rust registrations. Keep only the goals the port should own in a small JSON file.
 
 ```json

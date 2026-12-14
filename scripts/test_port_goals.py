@@ -7,6 +7,7 @@ import zipfile
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 
+import port_goal_checks
 import port_goals as goals
 from port_test_fixture import JavaFixture
 
@@ -67,6 +68,53 @@ SOURCES = {
 
 
 class GoalTest(JavaFixture):
+    def test_follow_parent_uses_release_speed_and_tests_an_unrelated_adult_after_reload(self):
+        self.compile_fixture({
+            **SOURCES,
+            ENTITY + "animal/Animal": "public class Animal extends net.minecraft.world.entity.PathfinderMob {}",
+            AI + "FollowParentGoal": """public class FollowParentGoal extends Goal {
+                public FollowParentGoal(net.minecraft.world.entity.animal.Animal a, double speed) {}
+                public FollowParentGoal(net.minecraft.world.entity.Mob m, double speed) {}
+            }""",
+            "demo/LambEntity": """
+                import net.minecraft.world.entity.animal.Animal;
+                import net.minecraft.world.entity.ai.goal.FollowParentGoal;
+                class LambEntity extends Animal {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(6, new FollowParentGoal(this, 1.1));
+                    }
+                }
+                class OtherChild extends Animal {
+                    double speed;
+                    protected void registerGoals() {
+                        goalSelector.addGoal(2, new FollowParentGoal(this, speed));
+                        goalSelector.addGoal(2, new FollowParentGoal(this, 0));
+                        goalSelector.addGoal(2, new FollowParentGoal((net.minecraft.world.entity.Mob)this, 1));
+                    }
+                }""",
+        })
+        jar = self.root / "family.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for child in ("LambEntity", "OtherChild"):
+                path = f"demo/{child}.class"
+                archive.write(self.root / path, path)
+        _, classes, _, _ = goals.extract(jar)
+        self.assertEqual(len(classes["demo/OtherChild"]), 3)
+        self.assertTrue(all("review" in row for row in classes["demo/OtherChild"]))
+        policy = goals.suggestions(classes, {"demo:lamb"})
+        chosen = goals.select(classes, policy)
+        self.assertIn(b"native_goal_kind::FOLLOW_PARENT, 6, 1.1", goals.module(chosen))
+        with self.assertRaisesRegex(ValueError, "carrier"):
+            port_goal_checks.scenario("demo", policy, chosen)
+        policy["demo:lamb"]["carrier"] = "minecraft:sheep"
+        script = port_goal_checks.scenario("demo", policy, chosen)
+        before, after = script.split(b"stop\nstart")
+        self.assertEqual(before.count(b"cmd summon minecraft:sheep"), 3)
+        self.assertIn(b"Age:-24000", before)
+        self.assertIn(b"tag=decoy0", after)
+        self.assertNotIn(b"cmd summon", after)
+        self.assertIn(b"distance=..3.5", after)
+
     def test_typed_goals_and_reviewed_regeneration(self):
         self.compile_fixture(SOURCES)
         jar = self.root / "demo.jar"

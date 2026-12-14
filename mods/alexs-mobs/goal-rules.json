@@ -1,0 +1,47 @@
+{
+  "alexsmobs:anaconda": {
+    "class": "com/github/alexthe666/alexsmobs/entity/EntityAnaconda",
+    "carrier": "minecraft:ocelot",
+    "goals": [
+      "FollowParentGoal"
+    ]
+  },
+  "alexsmobs:elephant": {
+    "class": "com/github/alexthe666/alexsmobs/entity/EntityElephant",
+    "carrier": "minecraft:cow",
+    "goals": [
+      "FollowParentGoal"
+    ]
+  },
+  "alexsmobs:gazelle": {
+    "class": "com/github/alexthe666/alexsmobs/entity/EntityGazelle",
+    "carrier": "minecraft:sheep",
+    "goals": [
+      "FloatGoal",
+      "BreedGoal",
+      "FollowParentGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ]
+  },
+  "alexsmobs:grizzly_bear": {
+    "class": "com/github/alexthe666/alexsmobs/entity/EntityGrizzlyBear",
+    "carrier": "minecraft:polar_bear",
+    "goals": [
+      "FloatGoal",
+      "FollowParentGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ]
+  },
+  "alexsmobs:raccoon": {
+    "class": "com/github/alexthe666/alexsmobs/entity/EntityRaccoon",
+    "carrier": "minecraft:fox",
+    "goals": [
+      "FloatGoal",
+      "FollowParentGoal",
+      "LookAtPlayerGoal",
+      "RandomLookAroundGoal"
+    ]
+  }
+}

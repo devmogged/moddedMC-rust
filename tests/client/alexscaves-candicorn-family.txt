@@ -1,0 +1,35 @@
+# A young Candicorn must choose the Candicorn over a nearer horse.
+seed 12345
+area 0 149 0 15 166 15
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd fill 0 151 0 15 151 15 minecraft:stone
+cmd fill 0 152 0 15 166 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[8.5,152,1.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd summon minecraft:horse 14.5 152 8.5 {NoAI:1b,PersistenceRequired:1b,Tags:["parent"],data:{moddedmc:{mob:"alexscaves:candicorn"}}}
+cmd summon minecraft:horse 3.5 152 8.5 {NoAI:1b,PersistenceRequired:1b,Tags:["decoy"]}
+cmd summon minecraft:horse 7.5 152 8.5 {UUID:[I;0,0,0,3520],Age:-24000,PersistenceRequired:1b,Tags:["young"],data:{moddedmc:{mob:"alexscaves:candicorn"}}}
+client-step 70 wait_ticks {"ticks":70}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dc0","expected":{"baby":true}}
+cmd execute if entity @e[tag=young,x=14.5,y=152,z=8.5,distance=..3.5,nbt={data:{moddedmc:{mob:"alexscaves:candicorn"}}}]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client camera {"pos":[8.5,152,1.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd tp @e[tag=parent] 1.5 152 8.5
+cmd tp @e[tag=decoy] 12.5 152 8.5
+cmd tp @e[tag=young] 8.5 152 8.5
+client-step 70 wait_ticks {"ticks":70}
+cmd execute if entity @e[tag=young,x=1.5,y=152,z=8.5,distance=..3.5,nbt={data:{moddedmc:{mob:"alexscaves:candicorn"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dc0","expected":{"baby":true}}
+client assert_no_render_errors
+stop

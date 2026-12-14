@@ -6,6 +6,7 @@ import struct
 from collections import Counter
 
 import port_goal_bindings
+import port_goal_checks
 import port_tempt
 from port_items import MAX_REGISTRATION_BYTES, method_groups
 from port_jar import Release, changed_files, decode, lang, write_files
@@ -78,6 +79,7 @@ SIGNATURES = {
     NEAREST: tuple(MOB + CLASS + suffix for suffix in ("Z", "ZZ", "Z" + PREDICATE, "IZZ" + PREDICATE)),
     "RandomSwimmingGoal": PATHFINDER + "DI",
     "MoveTowardsRestrictionGoal": PATHFINDER + "D",
+    "FollowParentGoal": ANIMAL + "D",
     "BreedGoal": ANIMAL + "D",
     "TemptGoal": tuple(PATHFINDER + "D" + ty + "Z" for ty in (port_tempt.INGREDIENT_TYPE, PREDICATE)),
 }
@@ -85,7 +87,8 @@ SIMPLE = {"FloatGoal": "Swim", "RandomLookAroundGoal": "LookAround",
           "SitWhenOrderedToGoal": "SitWhenOrderedTo", "target/OwnerHurtByTargetGoal": "OwnerHurtByTarget",
           "target/OwnerHurtTargetGoal": "OwnerHurtTarget"}
 NAVIGATION = {"PanicGoal": "ESCAPE_DANGER", "WaterAvoidingRandomStrollGoal": "WATER_AVOIDING_WANDER",
-              "RandomStrollGoal": "WANDER", "MoveTowardsRestrictionGoal": "MOVE_TOWARDS_RESTRICTION"}
+              "RandomStrollGoal": "WANDER", "MoveTowardsRestrictionGoal": "MOVE_TOWARDS_RESTRICTION",
+              "FollowParentGoal": "FOLLOW_PARENT"}
 SELECTORS = {"goalSelector": "goals", "f_21345_": "goals", "targetSelector": "targets", "f_21346_": "targets"}
 ADD = {("INVOKEVIRTUAL", SELECTOR, name, f"(IL{AI}Goal;)V") for name in ("addGoal", "m_25352_")}
 
@@ -624,8 +627,8 @@ def run(args):
             previous[path] = module(select(old, baseline, old_controls, baseline=True), baseline)
     if scenario:
         if scenario.exists() or scenario.suffix != ".txt" or args.eat:
-            raise ValueError("choose a new .txt temptation scenario without --eat")
-        outputs[scenario] = port_tempt.scenario(args.port.name, policy, chosen)
+            raise ValueError("choose a new .txt movement scenario without --eat")
+        outputs[scenario] = port_goal_checks.scenario(args.port.name, policy, chosen)
     changes = changed_files(outputs, previous, not args.check)
     if args.check:
         return int(bool(changes))
