@@ -27,7 +27,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::{
         LazyLock, Mutex, OnceLock, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -38,6 +38,7 @@ const PREFIX: &str = "create:factory/";
 static STATES: OnceLock<HashMap<u32, GaugeState>> = OnceLock::new();
 type Loaded = HashMap<usize, HashSet<Pos>>;
 static LOADED: LazyLock<Mutex<Loaded>> = LazyLock::new(Mutex::default);
+static HAS_LOADED: AtomicBool = AtomicBool::new(false);
 type PlacementHits = HashMap<(usize, i32), (Pos, [f32; 3], u64)>;
 static PLACEMENT_HITS: LazyLock<Mutex<PlacementHits>> = LazyLock::new(Mutex::default);
 
@@ -1372,9 +1373,13 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             }
         }
     }
+    if events.is_empty() && !HAS_LOADED.load(Ordering::Acquire) {
+        return;
+    }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(positions) = loaded.get_mut(&world.id()) {
+        let world_id = world.id();
+        let list = if let Some(positions) = loaded.get_mut(&world_id) {
             for e in events {
                 if e.reason == content::UNLOADED || state(e.state).is_none() {
                     if positions.remove(&e.position) {
@@ -1385,6 +1390,7 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 }
             }
             if positions.is_empty() {
+                loaded.remove(&world_id);
                 Vec::new()
             } else {
                 positions.iter().copied().collect::<Vec<_>>()
@@ -1402,10 +1408,12 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
                 Vec::new()
             } else {
                 let list = added.iter().copied().collect::<Vec<_>>();
-                loaded.insert(world.id(), added);
+                loaded.insert(world_id, added);
                 list
             }
-        }
+        };
+        HAS_LOADED.store(!loaded.is_empty(), Ordering::Release);
+        list
     };
     let has_supports = !SUPPORTS
         .lock()

@@ -17,7 +17,7 @@ use std::{
     collections::HashMap,
     sync::{
         LazyLock, Mutex, OnceLock, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
     },
 };
 
@@ -30,6 +30,43 @@ const DISPOSE_ALL: usize = 18 + COMPARTMENTS;
 static SAVED: OnceLock<(SavedData, Key)> = OnceLock::new();
 static TRANSACTIONS: OnceLock<Transactions> = OnceLock::new();
 static BINDINGS: LazyLock<Mutex<HashMap<usize, Vec<Binding>>>> = LazyLock::new(Mutex::default);
+static EMPTY_WORLDS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+
+fn is_known_empty_world(id: usize) -> bool {
+    id != 0
+        && EMPTY_WORLDS
+            .iter()
+            .any(|slot| slot.load(Ordering::Acquire) == id)
+}
+
+fn mark_empty_world(id: usize) {
+    if id == 0
+        || EMPTY_WORLDS
+            .iter()
+            .any(|slot| slot.load(Ordering::Relaxed) == id)
+    {
+        return;
+    }
+    if let Some(slot) = EMPTY_WORLDS
+        .iter()
+        .find(|slot| slot.load(Ordering::Relaxed) == 0)
+    {
+        slot.store(id, Ordering::Release);
+    } else {
+        EMPTY_WORLDS[id % EMPTY_WORLDS.len()].store(id, Ordering::Release);
+    }
+}
+
+fn clear_empty_world(id: usize) {
+    if id == 0 {
+        return;
+    }
+    for slot in &EMPTY_WORLDS {
+        if slot.load(Ordering::Relaxed) == id {
+            slot.store(0, Ordering::Release);
+        }
+    }
+}
 static NONCE: AtomicU64 = AtomicU64::new(1);
 static SESSIONS: LazyLock<Mutex<HashMap<[i32; 4], EquipSession>>> = LazyLock::new(Mutex::default);
 const PORTABLE_KEY: &str = "create:toolbox_inventory";
@@ -339,6 +376,11 @@ fn save_bindings(
         serde_json::to_vec(bindings).is_ok_and(|bytes| api.write(&world, *key, &bytes))
     });
     if saved {
+        if bindings.is_empty() {
+            mark_empty_world(world.id());
+        } else {
+            clear_empty_world(world.id());
+        }
         cache.insert(world.id(), bindings.to_vec());
     }
     saved
@@ -1172,6 +1214,9 @@ fn relocate(
 // A binding is persisted independently of loaded chunks. The stock-client
 // fallback uses a server menu instead of the release's radial keybind UI.
 pub(crate) fn tick(world: World<'_>) {
+    if is_known_empty_world(world.id()) {
+        return;
+    }
     let (Some(api), Some(transactions)) = (crate::ENTITIES.get(), TRANSACTIONS.get()) else {
         return;
     };
@@ -1180,6 +1225,7 @@ pub(crate) fn tick(world: World<'_>) {
         return;
     };
     if cached.is_empty() {
+        mark_empty_world(world.id());
         return;
     }
     let players = api.players(world);

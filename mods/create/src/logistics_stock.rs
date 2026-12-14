@@ -41,6 +41,7 @@ const PREFIX: &str = "create:stock/";
 use network::{Frequency, Location};
 type Loaded = HashMap<usize, HashSet<Pos>>;
 static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
+static HAS_LOADED: AtomicBool = AtomicBool::new(false);
 static STATES: OnceLock<HashMap<u32, StockState>> = OnceLock::new();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -486,6 +487,9 @@ pub(crate) fn sample_packager(world: World<'_>, pos: Pos) -> Option<StockSample>
     Some(items)
 }
 fn loaded_positions(world: World<'_>) -> Vec<Pos> {
+    if !HAS_LOADED.load(Ordering::Acquire) {
+        return Vec::new();
+    }
     LOADED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -763,27 +767,50 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
         }
     }
+    if events.is_empty() && !HAS_LOADED.load(Ordering::Acquire) {
+        return;
+    }
     let positions = {
         let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
         let worlds = loaded.get_or_insert_with(HashMap::new);
-        let positions = if let Some(existing) = worlds.get_mut(&world.id()) {
-            existing
+        let world_id = world.id();
+        let list = if let Some(positions) = worlds.get_mut(&world_id) {
+            for event in events {
+                if event.reason == content::UNLOADED || state(event.state).is_none() {
+                    positions.remove(&event.position);
+                } else {
+                    positions.insert(event.position);
+                }
+            }
+            if positions.is_empty() {
+                worlds.remove(&world_id);
+                Vec::new()
+            } else {
+                positions.iter().copied().collect::<Vec<_>>()
+            }
         } else if events.is_empty() {
+            HAS_LOADED.store(!worlds.is_empty(), Ordering::Release);
             return;
         } else {
-            worlds.entry(world.id()).or_default()
-        };
-        for event in events {
-            if event.reason == content::UNLOADED || state(event.state).is_none() {
-                positions.remove(&event.position);
-            } else {
-                positions.insert(event.position);
+            let mut added = HashSet::new();
+            for event in events {
+                if event.reason != content::UNLOADED && state(event.state).is_some() {
+                    added.insert(event.position);
+                }
             }
-        }
-        if positions.is_empty() && events.is_empty() {
+            if added.is_empty() {
+                Vec::new()
+            } else {
+                let list = added.iter().copied().collect::<Vec<_>>();
+                worlds.insert(world_id, added);
+                list
+            }
+        };
+        HAS_LOADED.store(!worlds.is_empty(), Ordering::Release);
+        if list.is_empty() && events.is_empty() {
             return;
         }
-        positions.iter().copied().collect::<Vec<_>>()
+        list
     };
     let sync = time.is_multiple_of(20)
         || events.iter().any(|e| {
