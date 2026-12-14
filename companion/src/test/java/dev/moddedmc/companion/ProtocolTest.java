@@ -1,0 +1,28 @@
+package dev.moddedmc.companion;
+
+import java.nio.ByteBuffer;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ProtocolTest {
+    @Test void helloAdvertisesExtendedEntityLeasesAndAnswerMasksIt() {
+        var hello = ByteBuffer.wrap(Protocol.hello());
+        assertEquals(Protocol.VERSION, hello.getShort());
+        int advertised = hello.getInt();
+        assertNotEquals(0, advertised & Protocol.EXTENDED_ENTITY_LEASES);
+
+        var supported = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
+                .putShort(Protocol.VERSION)
+                .putInt(Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES)
+                .array());
+        assertNotNull(supported);
+        assertEquals(Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES, supported.flags());
+
+        var legacy = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
+                .putShort(Protocol.VERSION)
+                .putInt(Protocol.PLAYER_ACTIONS)
+                .array());
+        assertNotNull(legacy);
+        assertEquals(0, legacy.flags() & Protocol.EXTENDED_ENTITY_LEASES);
+    }
+}
