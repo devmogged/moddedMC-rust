@@ -1,7 +1,11 @@
 //! A chunkload upgrade retains its own cable's ticking chunk. A save-global
 //! index is a bootstrap hint, not inventory authority: on cold start it loads
 //! each indexed chunk, then the actual cable policy decides whether to keep it.
-use crate::{Runtime, blocks, filter, topology::Role};
+use crate::{
+    Runtime, blocks, filter,
+    receiver::{self, Address},
+    topology::Role,
+};
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -45,8 +49,14 @@ impl Hooks {
 }
 
 #[derive(Default)]
+struct Lease {
+    own: Option<ChunkTicket>,
+    master: Option<(Address, ChunkTicket)>,
+}
+
+#[derive(Default)]
 struct Sites {
-    leases: HashMap<Pos, Option<ChunkTicket>>,
+    leases: HashMap<Pos, Lease>,
     dirty: bool,
 }
 
@@ -102,7 +112,7 @@ impl Registered {
         Some(Sites {
             leases: positions(&index, dimension)?
                 .into_iter()
-                .map(|pos| (pos, None))
+                .map(|pos| (pos, Lease::default()))
                 .collect(),
             dirty: false,
         })
@@ -130,56 +140,93 @@ impl Registered {
 }
 
 fn supports(role: Role) -> bool {
-    matches!(role, Role::Import | Role::Export | Role::Process)
+    matches!(
+        role,
+        Role::Import | Role::Export | Role::Process | Role::Receiver
+    )
+}
+
+enum Retention {
+    Release,
+    Cable,
+    Receiver(Address),
 }
 
 /// None is unknown (unloaded chunk or entity not yet published), never proof
 /// that a saved upgrade disappeared.
-fn desired(api: Runtime, world: World<'_>, pos: Pos) -> Option<bool> {
+fn desired(api: Runtime, world: World<'_>, pos: Pos) -> Option<Retention> {
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[pos], &mut state) || state[0] == content::UNLOADED_STATE {
         return None;
     }
     let Some((block, _)) = blocks::kind(api.content, state[0]) else {
-        return Some(false);
+        return Some(Retention::Release);
     };
     if !supports(block.role) {
-        return Some(false);
+        return Some(Retention::Release);
     }
-    world.entity_snapshot(pos)?;
+    let snapshot = world.entity_snapshot(pos)?;
+    if block.role == Role::Receiver {
+        return Some(
+            if let Some(master) = receiver::master(&snapshot.nbt)
+                && receiver::upgrade(&snapshot.nbt)?.is_some()
+            {
+                Retention::Receiver(master)
+            } else {
+                Retention::Release
+            },
+        );
+    }
     Some(
-        filter::load(world, pos, block.id)
-            .is_some_and(|p| p.has_upgrade(filter::Upgrade::Chunkload)),
+        if filter::load(world, pos, block.id)?.has_upgrade(filter::Upgrade::Chunkload) {
+            Retention::Cable
+        } else {
+            Retention::Release
+        },
     )
 }
 
 fn reconcile(api: Runtime, world: World<'_>, dimension: &str, sites: &mut Sites, pos: Pos) {
-    match desired(api, world, pos) {
-        Some(false) => {
+    let desired = desired(api, world, pos);
+    match &desired {
+        Some(Retention::Release) => {
             if sites.leases.remove(&pos).is_some() {
                 sites.dirty = true;
             }
             return;
         }
-        Some(true) => {
+        Some(Retention::Cable | Retention::Receiver(_)) => {
             if let std::collections::hash_map::Entry::Vacant(entry) = sites.leases.entry(pos) {
                 sites.dirty = true;
-                entry.insert(None);
+                entry.insert(Lease::default());
             }
         }
         None => {}
     }
     // For an unknown chunk, only a persisted bootstrap hint can request a ticket.
-    if let Some(lease) = sites.leases.get_mut(&pos)
-        && lease.is_none()
-    {
-        *lease = api.chunkload.hooks.tickets.acquire(
+    let Some(lease) = sites.leases.get_mut(&pos) else {
+        return;
+    };
+    let acquire = |dimension: &str, site: Pos| {
+        api.chunkload.hooks.tickets.acquire(
             dimension,
-            pos.x.div_euclid(16),
-            pos.z.div_euclid(16),
+            site.x.div_euclid(16),
+            site.z.div_euclid(16),
             0,
             true,
-        );
+        )
+    };
+    if lease.own.is_none() {
+        lease.own = acquire(dimension, pos);
+    }
+    match desired {
+        Some(Retention::Receiver(root))
+            if lease.master.as_ref().is_none_or(|(old, _)| *old != root) =>
+        {
+            lease.master = acquire(&root.dimension, root.pos).map(|ticket| (root, ticket));
+        }
+        Some(Retention::Cable) => lease.master = None,
+        _ => {}
     }
 }
 

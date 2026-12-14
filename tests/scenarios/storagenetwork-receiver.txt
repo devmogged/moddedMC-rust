@@ -1,0 +1,93 @@
+# Two Receivers share a detached cable segment. It counts once on both sides
+# of a restart. Silk Touch returns the binding and the installed upgrade.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 3
+cmd fill 0 149 0 14 149 7 minecraft:stone
+cmd fill 0 150 0 14 156 7 minecraft:air
+cmd setblock 1 150 3 storagenetwork:request
+cmd setblock 2 150 3 storagenetwork:master
+cmd setblock 4 150 3 storagenetwork:master
+cmd setblock 10 150 3 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 11 150 3 minecraft:barrel
+cmd item replace block 11 150 3 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 7
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2.5 150 1.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd item replace entity tester hotbar.0 with storagenetwork:receiver 2
+cmd item replace entity tester hotbar.1 with storagenetwork:chunkload_upgrade[minecraft:custom_data={Marker:48}]
+cmd item replace entity tester hotbar.2 with storagenetwork:speed_upgrade
+await-cmd 10 Found 2 matching item && clear tester storagenetwork:receiver 0
+bot hotbar 0
+bot use 2 150 3 north
+await 6 Network Receiver bound to minecraft:overworld
+bot use 4 150 3 north
+await 6 already bound
+cmd tp tester 9.5 150 1.5
+await 10 \[bot\] teleported to .*9\.5
+bot use 9 149 3 up
+await-cmd 8 following block data: 2$ && data get block 9 150 3 boundMaster.X
+bot use 9 149 4 up
+await-cmd 8 following block data: 2$ && data get block 9 150 4 boundMaster.X
+await-cmd 5 No items were found && clear tester storagenetwork:receiver 0
+bot hotbar 8
+bot use 9 150 3 north
+bot expect inventory-within 5 slot 56 storagenetwork:speed_upgrade 1
+bot inventory-click 56 shift-left
+bot inventory-click 55 shift-left
+bot expect inventory-within 5 slot 13 storagenetwork:chunkload_upgrade 1
+bot expect slot 55 minecraft:air 0
+bot expect slot 56 storagenetwork:speed_upgrade 1
+await-cmd 8 following block data: 48$ && data get block 9 150 3 upgrades.components."minecraft:custom_data".Marker
+bot inventory-close
+cmd tp tester 1.5 150 1.5
+await 10 \[bot\] teleported to .*1\.5
+wait 1.2
+bot use 1 150 3 north
+bot expect inventory-within 5 slot 0 minecraft:diamond 7
+bot inventory-click 0 right
+bot expect inventory-within 5 cursor minecraft:diamond 3
+bot inventory-click 81 left
+bot expect inventory-within 5 slot 81 minecraft:diamond 3
+await 10 expect inventory ok slot 81 diamond 3
+await-cmd 8 following block data: 4$ && data get block 11 150 3 Items[0].count
+bot inventory-close
+bot quit
+stop
+start
+await-cmd 30 following block data: 48$ && data get block 9 150 3 upgrades.components."minecraft:custom_data".Marker
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1.5 150 1.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+wait 1.2
+bot use 1 150 3 north
+bot expect inventory-within 5 slot 0 minecraft:diamond 4
+bot inventory-click 81 shift-left
+bot expect inventory-within 5 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+await-cmd 8 following block data: 7$ && data get block 11 150 3 Items[0].count
+bot inventory-close
+bot physics manual
+cmd tp tester 9.5 150 0.5 0 0
+await 10 \[bot\] teleported to .*9\.5.*0\.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+bot hotbar 0
+wait 0.5
+bot dig start 9 150 3 north
+wait 1
+bot dig finish
+await-cmd 10 ^Test passed$ && execute if block 9 150 3 minecraft:air
+await-cmd 8 following entity data: 48$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:chunkload_upgrade"}},limit=1] Item.components."minecraft:custom_data".Marker
+await-cmd 8 moddedmc:data && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:receiver"}},limit=1] Item.components."minecraft:custom_data"
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:receiver"}},limit=1]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:receiver"}}]
+reject (?i)panicked|failed.*recovery|could not be restored|\[bot\] error:
+bot quit
+stop

@@ -104,7 +104,7 @@ fn request(api: Runtime, world: World<'_>, net: &Network, item: &Stack, amount: 
         taken += got.count;
     }
     if taken > 0 {
-        comparator::mark(world, net.root);
+        comparator::mark_root(&net.root);
     }
     taken
 }
@@ -213,7 +213,7 @@ fn insert(query: OutputQuery<'_>, _slot: Option<u32>, bytes: &[u8], simulate: bo
     };
     let accepted = offered.count - remaining;
     if accepted > 0 && !simulate {
-        comparator::mark(query.world, net.root);
+        comparator::mark_root(&net.root);
     }
     accepted
 }

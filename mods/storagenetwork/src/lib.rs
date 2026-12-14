@@ -12,9 +12,11 @@ mod cradle;
 mod craft;
 mod exchange;
 mod filter;
+mod holder_menu;
 mod inventory;
 mod picker;
 mod process;
+mod receiver;
 mod stack;
 mod topology;
 
@@ -172,6 +174,7 @@ impl Mod for StorageNetwork {
         content.require_dynamic_comparator_output()?;
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::BlockItemPlaced)?;
         interaction.require_extension(InteractionExtension::ImmediateItemUse)?;
         picker::require(content, interaction)?;
         interaction.require_extension(InteractionExtension::BlockAttackStart)?;
@@ -320,6 +323,9 @@ impl Mod for StorageNetwork {
         craft::register(registry)?;
         early.catalogue.bind(catalogue_valid, catalogue_click)?;
         early.interaction.on_use_block(registry, used)?;
+        early
+            .interaction
+            .on_block_item_placed(registry, receiver::placed)?;
         early.interaction.on_use_item(registry, use_remote)?;
         early.interaction.on_pre_use_ray(registry, |ctx| {
             picker::use_remote(ctx) || builder::use_remote(ctx)
@@ -399,31 +405,17 @@ fn inventory_identity(content: Content, world: World<'_>, target: Pos) -> Pos {
     })
 }
 
-/// World `read` returns UNLOADED_STATE for unloaded positions. Never load or generate chunks
-/// during a terminal click or automation tick.
 fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, topology::Error> {
-    // A cable component is traversed once per probe. Memoizing empty or unloaded neighbors
-    // avoids repeating the same C ABI world read for every adjacent network node.
-    let mut probed = HashMap::new();
-    let mut net = topology::discover(
-        |pos| {
-            *probed.entry(pos).or_insert_with(|| {
-                let mut states = [content::UNLOADED_STATE];
-                world
-                    .read(&[pos], &mut states)
-                    .then(|| blocks::node(api.content, states[0]))
-                    .flatten()
-            })
-        },
-        origin,
-    )?;
+    receiver::graph(api, world, origin)
+}
+
+fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
     // The cable connection state owns the selected inventory direction.
     // A missing/unloaded selected inventory must not silently reroute
     // operations to another face. Neighbor/load events refresh that state.
     let mut positions: Vec<_> = net.nodes.keys().copied().collect();
     positions.sort_by_key(|pos| (pos.x, pos.y, pos.z));
     let mut identities = HashMap::new();
-    net.endpoints.clear();
     for cable in positions {
         let node = net.nodes[&cable];
         if node.role == Role::Cradle {
@@ -483,7 +475,6 @@ fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, topolog
         }
     }
     net.order_endpoints();
-    Ok(net)
 }
 
 fn within_reach(player: &Player<'_>, dimension: &str, site: Pos) -> bool {
@@ -1238,10 +1229,14 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     let Some(player) = ctx.player.and_then(|entity| entity.as_player()) else {
         return BlockUseResult::Fail;
     };
-    if def.role == Role::Cradle {
+    if matches!(def.role, Role::Cradle | Role::Receiver) {
+        let menu = match def.role {
+            Role::Receiver => holder_menu::Kind::Receiver,
+            _ => holder_menu::Kind::Cradle,
+        };
         return if ctx.with_item {
             BlockUseResult::TryEmptyHand
-        } else if cradle::open(&player, ctx.world, ctx.position) {
+        } else if menu.open(&player, ctx.world, ctx.position) {
             BlockUseResult::Success
         } else {
             BlockUseResult::Fail
@@ -1325,7 +1320,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             };
             let accepted = item.count - remaining;
             if accepted > 0 {
-                comparator::mark(ctx.world, net.root);
+                comparator::mark_root(&net.root);
             }
             if !ctx.creative {
                 ctx.stack.shrink(accepted);
@@ -1581,7 +1576,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             let accepted = initial.count - remaining;
             ctx.stack.shrink(accepted);
             if accepted > 0 {
-                comparator::mark(ctx.world, net.root);
+                comparator::mark_root(&net.root);
             }
             ctx.action_bar(&format!("Stored {accepted} items"));
             return BlockUseResult::Success;
@@ -1604,10 +1599,14 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }
     if def.role == Role::Root
         && ctx.with_item
-        && ctx.stack.count() == 1
         && let Some(held) = ctx.stack.read().and_then(|data| stack::Stack::parse(&data))
-        && is_remote_item(&held.id)
     {
+        if held.id == receiver::ID {
+            return receiver::bind(ctx, held);
+        }
+        if held.count != 1 || !is_remote_item(&held.id) {
+            return BlockUseResult::TryEmptyHand;
+        }
         let Some(dimension) = ctx.world.dimension_id() else {
             return BlockUseResult::Fail;
         };
@@ -1628,11 +1627,16 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let message = match graph(api, ctx.world, ctx.position) {
             Ok(net) => format!(
                 "Storage network root at {},{},{}: {} nodes, {} linked interfaces",
-                net.root.x,
-                net.root.y,
-                net.root.z,
-                net.nodes.len(),
-                net.endpoints.len()
+                net.root.pos.x,
+                net.root.pos.y,
+                net.root.pos.z,
+                net.local.nodes.len() + net.remote.values().map(|s| s.nodes.len()).sum::<usize>(),
+                net.local.endpoints.len()
+                    + net
+                        .remote
+                        .values()
+                        .map(|s| s.endpoints.len())
+                        .sum::<usize>()
             ),
             Err(err) => format!("Storage network: {err:?}"),
         };
@@ -1803,7 +1807,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 return;
             }
             ctx.player.action_bar("Drawer delivered requested items");
-            comparator::mark(ctx.world, net.root);
+            comparator::mark_root(&net.root);
             true
         } else if block == "storagenetwork:drawer" && ctx.tag == DRAWER_CLEAR_LOCK {
             filter::update(ctx.world, session.site, block, |policy| {
@@ -2415,7 +2419,7 @@ fn transfer_catalogue(
         delivered
     };
     if moved > 0 {
-        comparator::mark(click.world, net.root);
+        comparator::mark_root(&net.root);
     }
 }
 
@@ -2481,7 +2485,7 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     };
     if remainder.is_empty() {
         if !offer.simulate {
-            comparator::mark(offer.world, net.root);
+            comparator::mark_root(&net.root);
         }
         return 1;
     }
@@ -2622,6 +2626,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     };
     cable::refresh(api, world, events);
     cradle::tick(api, world, events);
+    receiver::tick(api, world, tick, events);
     craft::tick(world);
     comparator::tick(api, world, tick, events);
     chunkload::tick(api, world, tick, events);
@@ -2727,7 +2732,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         }
         let graph_index = if let Some(index) = networks
             .iter()
-            .position(|net| net.nodes.contains_key(&site))
+            .position(|net| net.local.nodes.contains_key(&site))
         {
             index
         } else {
@@ -2738,7 +2743,13 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             networks.len() - 1
         };
         let net = &networks[graph_index];
-        let Some(port) = net.endpoints.iter().copied().find(|e| e.cable == site) else {
+        let Some(port) = net
+            .local
+            .endpoints
+            .iter()
+            .copied()
+            .find(|e| e.cable == site)
+        else {
             continue;
         };
         let mut store = Live {
@@ -2761,7 +2772,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 let step =
                     process::feed_crafter(&mut store, net, port, &policy, api.crafting, world);
                 if step.moved > 0 {
-                    comparator::mark(world, net.root);
+                    comparator::mark_root(&net.root);
                 }
                 if step.finished || step.loaded.is_some() {
                     let changed = filter::update(world, site, definition.id, |current| {
@@ -2798,17 +2809,18 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
             }
             let moved = process::step(&mut store, net, port, &policy);
             if moved > 0 {
-                comparator::mark(world, net.root);
+                comparator::mark_root(&net.root);
             }
             continue;
         }
         if port.role == Role::Import {
             if inventory::import_one(&mut store, net, port, &policy) {
-                comparator::mark(world, net.root);
+                comparator::mark_root(&net.root);
             }
             continue;
         }
         for link in net
+            .local
             .endpoints
             .iter()
             .copied()
@@ -2818,11 +2830,11 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 &mut store,
                 link,
                 port,
-                net.filters.get(&link.cable),
+                net.local.filters.get(&link.cable),
                 Some(&policy),
                 policy.transfer_rate(),
             ) {
-                comparator::mark(world, net.root);
+                comparator::mark_root(&net.root);
                 break;
             }
         }

@@ -118,7 +118,7 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         action,
         valid,
         accepts,
-        crate::cradle::route,
+        crate::holder_menu::route,
     )?;
     API.set(Api {
         managed,
@@ -555,8 +555,8 @@ fn still_valid(api: Runtime, player: &Player<'_>, world: World<'_>, grid: &Grid)
 }
 
 fn valid(validity: Validity<'_>) -> bool {
-    if crate::cradle::is_view(validity.context) {
-        return crate::cradle::valid(validity);
+    if crate::holder_menu::is_view(validity.context) {
+        return crate::holder_menu::valid(validity);
     }
     let Some(api) = RUNTIME.get().copied() else {
         return false;
@@ -567,8 +567,8 @@ fn valid(validity: Validity<'_>) -> bool {
 }
 
 fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
-    if crate::cradle::is_view(context) {
-        return crate::cradle::accepts(slot, bytes);
+    if crate::holder_menu::is_view(context) {
+        return crate::holder_menu::accepts(context, slot, bytes);
     }
     session(context).is_some()
         && MATRIX.contains(&usize::from(slot))
@@ -577,8 +577,8 @@ fn accepts(context: &[u8], slot: u8, bytes: &[u8]) -> bool {
 
 /// A matrix edit by the player, including the return of a cell when the menu closes.
 fn changed(mut event: ManagedChange<'_>) {
-    if crate::cradle::is_view(event.context) {
-        return crate::cradle::changed(event);
+    if crate::holder_menu::is_view(event.context) {
+        return crate::holder_menu::changed(event);
     }
     let Some(grid_api) = API.get().copied() else {
         return;
@@ -1030,7 +1030,7 @@ fn clear(
         });
     }
     if moved != 0 {
-        comparator::mark(world, net.root);
+        comparator::mark_root(&net.root);
     }
     moved != 0
 }
@@ -1277,7 +1277,7 @@ fn craft(api: Runtime, grid_api: Api, ctx: &Action<'_>, grid: &Grid, shift: bool
         refilled |= state.refill(api, grid_api, world, &before, &mut entries);
     }
     if refilled {
-        comparator::mark(world, net.root);
+        comparator::mark_root(&net.root);
     }
     crafted != 0
 }

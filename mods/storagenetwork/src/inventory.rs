@@ -299,7 +299,7 @@ pub struct Entry {
 pub fn list(store: &mut impl Store, net: &Network) -> Option<Vec<Entry>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;
-    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for endpoint in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
         if endpoint.is_cradle() {
             let Some(view) = store.portable(*endpoint) else {
                 continue;
@@ -334,6 +334,7 @@ pub fn list(store: &mut impl Store, net: &Network) -> Option<Vec<Entry>> {
                 // components would make available quantities misleading.
                 let item = Stack::parse(&item)?;
                 if net
+                    .local
                     .filters
                     .get(&endpoint.cable)
                     .is_some_and(|filter| !filter.allows(&item))
@@ -358,7 +359,7 @@ pub fn comparator_signal(store: &mut impl Store, net: &Network) -> Option<u8> {
     let mut total = 0u64;
     let mut filled = 0u64;
     let mut visited = 0usize;
-    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for endpoint in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
         if endpoint.is_cradle() {
             let Some(view) = store.portable(*endpoint) else {
                 continue;
@@ -410,7 +411,7 @@ pub fn insert_links_except(
 ) -> Option<Vec<u8>> {
     let source = Stack::parse(original)?;
     let mut remainder = original.to_vec();
-    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for endpoint in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
         if remainder.is_empty() {
             break;
         }
@@ -418,6 +419,7 @@ pub fn insert_links_except(
             continue;
         }
         if net
+            .local
             .filters
             .get(&endpoint.cable)
             .is_some_and(|filter| !filter.allows(&source))
@@ -467,8 +469,9 @@ pub fn deposit(
     let mut moved = 0;
     let mut visited = 0;
     let limit = limit.min(item.count);
-    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for endpoint in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
         if net
+            .local
             .filters
             .get(&endpoint.cable)
             .is_some_and(|filter| !filter.allows(item))
@@ -825,12 +828,13 @@ pub fn move_into_links(
     amount: u32,
 ) -> u32 {
     let mut moved = 0u32;
-    for target in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for target in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
         if moved == amount {
             break;
         }
         if source.target == target.target
             || net
+                .local
                 .filters
                 .get(&target.cable)
                 .is_some_and(|filter| !filter.allows(item))

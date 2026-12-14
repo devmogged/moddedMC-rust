@@ -25,7 +25,7 @@ fn signal(api: Runtime, world: World<'_>, pos: Pos) -> u8 {
     let Ok(net) = graph(api, world, pos) else {
         return 0;
     };
-    if net.root != pos {
+    if net.root.pos != pos || world.dimension_id() != Some(net.root.dimension.as_str()) {
         return 0;
     }
     let mut store = inventory::Live {
@@ -48,9 +48,17 @@ pub fn query(world: World<'_>, pos: Pos, state: u32) -> u8 {
 }
 
 pub fn mark(world: World<'_>, pos: Pos) {
-    if let Some(dimension) = world.dimension_id()
-        && let Ok(mut roots) = ROOTS.lock()
-    {
+    if let Some(dimension) = world.dimension_id() {
+        mark_in(dimension, pos);
+    }
+}
+
+pub fn mark_root(root: &crate::receiver::Address) {
+    mark_in(&root.dimension, root.pos);
+}
+
+fn mark_in(dimension: &str, pos: Pos) {
+    if let Ok(mut roots) = ROOTS.lock() {
         let current = if let Some(existing) = roots.get_mut(dimension) {
             existing
         } else {

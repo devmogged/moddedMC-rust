@@ -348,12 +348,14 @@ fn deliver_escrow(
             }
         }
         ProcessPhase::Importing => net
+            .local
             .endpoints
             .iter()
             .copied()
             .filter(|endpoint| endpoint.role == Role::Link && endpoint.target != source)
             .filter(|endpoint| {
-                net.filters
+                net.local
+                    .filters
                     .get(&endpoint.cable)
                     .is_none_or(|filter| filter.allows(escrow))
             })
