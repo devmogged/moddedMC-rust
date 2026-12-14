@@ -1,6 +1,22 @@
-# Import a release and exercise its recipes
+# Import and verify a native port
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
+
+## Plan a new port or update
+
+```sh
+python scripts/port_batch.py cache/new.jar --plan --port-dir mods/demo
+python scripts/port_batch.py cache/releases.json --plan --limit 5
+python scripts/port_batch.py cache/releases.json --plan --json
+```
+
+Use JDK 25+ and either a local JAR with an existing or prospective port path, or the [pack manifest](#find-shared-work-across-a-pack). No network access, package execution or port writes are needed. A release pair includes changed method signatures and registration deltas. The plan checks release digests across the scans. It counts recognized item, block and goal declarations separately from candidate data files. Missing data may already be implemented in code.
+
+Follow the highest-impact gap that affects a real player action. The ranking counts distinct port paths and classes or methods, so a mob with many copies of a goal counts once for that constructor. SDK matches need a check of event timing and return values. Use `--json` for exact data paths, skipped declarations, suggested species and unresolved goals. Narrow a hook with [the hook survey](#find-shared-gameplay-hooks).
+
+For existing ports the plan checks `goal-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
+
+## Compare release data
 
 ```sh
 python scripts/port_jar.py cache/new.jar --port mods/demo

@@ -1,0 +1,134 @@
+"""Join static release evidence and reviewed native outputs without building or writing a port."""
+
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import port_goals
+import port_hooks
+import port_spawns
+from port_jar import Release, changed_files, decode, safe_path
+
+
+def generated(entry, goals):
+    """Only an explicit policy owns a module. A matching file does not prove it is wired up."""
+    port = Path(entry["port"])
+    for name in ("goal", "spawn"):
+        rules = port / f"{name}-rules.json"
+        output = port / f"src/release_{name}s.rs"
+        if not rules.exists():
+            if output.exists():
+                yield dict(path=str(output), status="missing rules", rules=str(rules))
+            continue
+        row = dict(path=str(output), rules=str(rules))
+        try:
+            safe_path(rules)
+            if name == "goal":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_goals.select(goals["classes"], policy)
+                expected = port_goals.module(chosen)
+                row.update(species=sorted(chosen), registrations=sum(map(len, chosen.values())))
+            else:
+                policy = port_spawns.rules(rules)
+                release = Release(entry["jar"])
+                if release.sha256 != entry["sha256"]:
+                    raise ValueError("release changed during spawn analysis")
+                pools, _ = port_spawns.extract(release, policy)
+                expected = port_spawns.module(pools, policy)
+                row.update(species=sorted(policy), registrations=len(pools))
+            changes = changed_files({output: expected}, {}, False)
+            row["status"] = "matches" if not changes else "differs" if output.exists() else "missing"
+        except (ValueError, OSError) as error:
+            row.update(status="review", reason=str(error))
+        yield row
+
+
+def goal_report(row, port, gaps, outputs):
+    supported = 0
+    review = {}
+    for owner, declarations in row["classes"].items():
+        for goal in declarations:
+            if "sdk" in goal:
+                supported += 1
+                continue
+            review.setdefault(owner, []).append(goal)
+            if name := goal.get("constructor"):
+                gaps[name][port].add(owner)
+    selected = {kind for output in outputs if output["path"].endswith("release_goals.rs")
+                for kind in output.get("species", [])}
+    draft = {kind: rule for kind, rule in row["suggestions"].items() if kind not in selected}
+    result = dict(methods=len(row["classes"]), supported=supported, suggestions=draft, review=review)
+    if "changes" in row:
+        result["changes"] = row["changes"]
+    return result
+
+
+def build(data, native, entries):
+    goals = port_goals.batch(entries)
+    hooks = port_hooks.report(entries)
+    gaps = defaultdict(lambda: defaultdict(set))
+    releases, drift = [], []
+    for entry, declarations, ai, events in zip(data["releases"], native["releases"], goals["releases"],
+                                                hooks["releases"], strict=True):
+        for result in (declarations, ai, events):
+            previous = result.get("against_sha256", result.get("changes", {}).get("previous_sha256"))
+            if result["sha256"] != entry["sha256"] or previous != entry["previous_sha256"]:
+                raise ValueError(f"{entry['port']}: release changed between scans")
+        port = events["port"]
+        outputs = list(generated(entry, ai))
+        drift.extend(dict(row, port=port) for row in outputs if row["status"] != "matches")
+        event_counts = Counter(hook["kind"] for hook in events["hooks"])
+        event_counts["client_only"] = sum(hook["client_only"] for hook in events["hooks"])
+        event_counts["unresolved"] = sum(not hook["targets"] and not hook["client_only"] for hook in events["hooks"])
+        if "changes" in events:
+            event_counts["changes"] = events["changes"]
+        releases.append(dict(entry, port=port, existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
+                             items=declarations["items"], blocks=declarations["blocks"], generated=outputs,
+                             goals=goal_report(ai, port, gaps, outputs), hooks=event_counts,
+                             nested=events["nested"], warnings=events["review"]))
+    # Count each affected class only once per port, even with several target selectors.
+    constructors = [dict(constructor=name, classes=sum(map(len, ports.values())),
+                         ports={port: sorted(owners) for port, owners in sorted(ports.items())})
+                    for name, ports in gaps.items()]
+    constructors.sort(key=lambda row: (-len(row["ports"]), -row["classes"], row["constructor"]))
+    return dict(releases=releases, drift=drift, data=data["families"], registrations=native["gaps"],
+                goal_constructors=constructors, hooks={key: hooks[key] for key in ("totals", "candidates", "unmapped")})
+
+
+def summary(report, limit):
+    print("Read-only release plan. Counts are candidates, not verified gameplay.")
+    print("Items Blocks Goals Data+ Review  Release")
+    outputs = []
+    for row in report["releases"]:
+        data = Counter(candidate["status"] for candidate in row["candidates"])
+        ready = data["add"] + data["update"]
+        source = Path(row["jar"]).name
+        port = row["port"] if row["existing"] else row["port"] + " (new)"
+        print(f"{len(row['items']['supported']):5} {len(row['blocks']['supported']):6} "
+              f"{row['goals']['supported']:5} {ready:5} {data.total()-ready:6}  {source} -> {port}")
+        if draft := row["goals"]["suggestions"]:
+            print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")
+        if "methods" in row:
+            changed = sum(method["status"] != "normalized" for method in row["methods"].values())
+            print(f"    {changed} changed or unverified classes. See --json for method changes.")
+        outputs.extend(row["generated"])
+    print("Data+ and Review count data files only. More detail, skipped declarations and draft goals in --json.")
+    for row in outputs:
+        count = f" ({row['registrations']} registrations)" if "registrations" in row else ""
+        print(f"{row['path']}  {row['status']}{count} {row.get('reason', '')}".rstrip())
+    for field, title, metric, label in [
+        ("goal_constructors", "Goal constructors needing review", "classes", "constructor"),
+        ("registrations", "Registration gaps", "total", "reason"),
+        ("candidates", "Possible SDK hooks", "methods", "candidate"),
+        ("unmapped", "Unmapped Java hooks", "methods", "target"),
+    ]:
+        rows = report[field] if field in report else report["hooks"][field]
+        if rows:
+            print(f"{title} (ports / {metric})")
+            for group in rows[:limit]:
+                name = group[label].removeprefix(port_goals.AI)
+                prefix = group["kind"] + " / " if field == "registrations" else ""
+                print(f"  {len(group['ports']):4} {group[metric]:5}  {prefix}{name}")
+    hooks = report["hooks"]["totals"]
+    print(f"Hooks excluded from ranking: {hooks['client_only']} client, {hooks['unresolved']} unresolved. "
+          f"Inspect {hooks['nested']} nested archives and {hooks['review']} warnings.")
+    print("Check carrier behavior and handwritten code, then run the applicable trial or installed pack probes.")
