@@ -919,7 +919,7 @@ pub fn configure(
     Ok(display_models)
 }
 
-pub(super) struct BlobIndex {
+struct BlobIndex {
     /// Sorted by 32-byte SHA-256 digest: `(digest, path_offset, path_len)`.
     entries: Box<[([u8; 32], u32, u32)]>,
     /// Contiguous UTF-8 arena of all zip entry paths (1 allocation instead of N).
@@ -927,7 +927,7 @@ pub(super) struct BlobIndex {
 }
 
 impl BlobIndex {
-    pub(super) fn from_parts(mut entries: Vec<([u8; 32], u32, u32)>, paths: String) -> Self {
+    fn from_parts(mut entries: Vec<([u8; 32], u32, u32)>, paths: String) -> Self {
         entries.sort_unstable_by_key(|(digest, start, _)| (*digest, *start));
         entries.dedup_by_key(|(digest, _, _)| *digest);
         Self {
@@ -936,11 +936,11 @@ impl BlobIndex {
         }
     }
 
-    pub(super) fn len(&self) -> usize {
+    fn len(&self) -> usize {
         self.entries.len()
     }
 
-    pub(super) fn iter(&self) -> impl Iterator<Item = ([u8; 32], &str)> + '_ {
+    fn iter(&self) -> impl Iterator<Item = ([u8; 32], &str)> + '_ {
         self.entries.iter().map(|&(digest, start, len)| {
             let start = start as usize;
             let end = start + len as usize;
@@ -961,7 +961,7 @@ impl BlobIndex {
     }
 }
 
-pub(super) fn parse_sha256_hex(hex: &str) -> Option<[u8; 32]> {
+fn parse_sha256_hex(hex: &str) -> Option<[u8; 32]> {
     let bytes = hex.as_bytes();
     if bytes.len() != 64 {
         return None;
