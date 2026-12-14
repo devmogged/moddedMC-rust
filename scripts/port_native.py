@@ -207,7 +207,7 @@ def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=N
 
 
 def analyze_many(paths, kinds, *, basin_bucket=None):
-    """Read each JAR once, sharing its class index across item and block checks."""
+    """Share the registration index across checks. Only opaque registry loops need a second pass."""
     for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket):
         groups = method_groups([reg for _, reg in batch])
         for (release, reg), methods in zip(batch, groups, strict=True):

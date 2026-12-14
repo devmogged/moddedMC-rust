@@ -40,11 +40,15 @@ class BlockRegistrations(Registrations):
 
     def __init__(self):
         super().__init__()
+        self.tables = False
         self.states = {}
         self.block_models = set()
 
     def __call__(self, kind, name, raw):
         super().__call__(kind, name, raw)
+        if (kind == "class" and port_wrappers.PUZZLES.encode() in raw and b"registerBlockItem" in raw
+                and b"\x01\x00\x0dregisterBlock" in raw and not name.startswith("META-INF/")):
+            self.tables = True
         if kind != "assets":
             return
         if match := re.fullmatch(r"assets/([a-z0-9_.-]+)/blockstates/(.+)\.json", name):
@@ -510,22 +514,39 @@ def self_drop(release, key, kind):
     raise ValueError("custom block drop")
 
 
-def analyze(reg, methods, release):
-    generated, skipped, known = {}, {}, {}
+def definitions(reg, methods, release, skipped):
+    from port_table_blocks import families
+    tables, failures = families(reg, release)
+    skipped.update(failures)
+    for key, (factory, kind, spec) in tables.items():
+        yield key, factory, kind, spec
+    known = {}
     shared = shared_properties(methods, release)
     for ns, path, factory, paired, field in block_declarations(methods):
         key = f"{ns}:{path}"
         try:
-            if key in generated or key in skipped:
-                generated.pop(key, None)
-                raise ValueError("ambiguous registration")
-            if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
-                raise ValueError("invalid block ID")
             kind, spec = constructor(methods.get(factory, []), known, shared)
             if field and kind == "cube":
                 known[field] = spec
             if not paired:
                 raise ValueError("no matching plain block item")
+            yield key, factory, kind, spec
+        except ValueError as error:
+            yield key, factory, None, str(error)
+
+
+def analyze(reg, methods, release):
+    generated, skipped = {}, {}
+    for key, factory, kind, spec in definitions(reg, methods, release, skipped):
+        try:
+            if key in generated or key in skipped:
+                generated.pop(key, None)
+                raise ValueError("ambiguous registration")
+            ns, path = key.split(":", 1)
+            if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
+                raise ValueError("invalid block ID")
+            if kind is None:
+                raise ValueError(spec)
             label = reg.labels.get(ns, {}).get(f"block.{ns}.{path.replace('/', '.')}")
             if label is AMBIGUOUS:
                 raise ValueError("ambiguous block label")

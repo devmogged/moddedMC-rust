@@ -55,3 +55,5 @@ python scripts/port_pack.py cache/java15/manifest.json --verify --all-stations -
 ```
 
 Follow the [native trial prerequisites](PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects). Reuse the verified manifest on both revisions and supply the same server binaries. No extra native dependencies or creature rules are supplied in this trial. The original JARs have required Java dependencies listed in `intake.lock.json`. These runs exercise the generated Rust subset only. Compare `summary.json` and `work.json` across all 15 inputs, including the releases with no output and every untested recipe. Record which player actions passed, how much source inspection the changes required and the time spent on failed attempts.
+
+For a regression check on loop expansion, compare the Stoneworks release's blockstate paths with its generated IDs. Its 572 blocks span 53,510 states across cubes, pillars, slabs, stairs and walls. Each has a stonecutting recipe. Check both the matcher inputs and the bot's workstation actions. A count alone would miss swapped materials, missing drops or a vanilla replacement registered twice.

@@ -289,6 +289,10 @@ class ReadRegistrations {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) return;
+        if (mode.equals("--tables")) {
+            tables(model, owner);
+            return;
+        }
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
         boolean ai = mode.equals("--goals") || mode.equals("--behavior");
         boolean entities = mode.equals("--entities") || mode.equals("--behavior");
@@ -444,6 +448,86 @@ class ReadRegistrations {
         for (var row : cases) {
             line.append(' ').append(row.caseValue()).append(' ').append(indices.getOrDefault(row.target(), -1));
         }
+    }
+
+    // A separate index for finite registry tables. Never expose branches as
+    // straight-line facts to the ordinary constructor readers.
+    static void tables(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        var info = new StringBuilder(owner).append("\t<type>\t")
+                .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?"));
+        for (var type : model.interfaces()) info.append("\tIMPLEMENTS ").append(symbol(type.asInternalName()));
+        var metadata = model.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations());
+        if (metadata.isPresent()) {
+            for (var annotation : metadata.get().annotations()) {
+                if (!annotation.className().equalsString("Lnet/neoforged/fml/common/Mod;")
+                        || annotation.elements().size() != 1) continue;
+                var entry = annotation.elements().getFirst();
+                if (entry.name().equalsString("value")
+                        && entry.value() instanceof java.lang.classfile.AnnotationValue.OfString text)
+                    info.append("\tMOD ").append(symbol(text.stringValue()));
+            }
+        }
+        emitGoal(info);
+        var fields = new StringBuilder(owner).append("\t<fields>\t-");
+        for (var field : model.fields()) {
+            if (!field.flags().has(java.lang.reflect.AccessFlag.FINAL)) continue;
+            fields.append(field.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC " : "\tINSTANCE ")
+                    .append(symbol(field.fieldName().stringValue())).append(' ')
+                    .append(symbol(field.fieldType().stringValue()));
+            if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized registry field table");
+        }
+        emitGoal(fields);
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String type = symbol(method.methodType().stringValue());
+            if (name.equals("?") || type.equals("?")) continue;
+            var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
+            if (method.code().isEmpty() || !method.code().get().exceptionHandlers().isEmpty()) {
+                emitGoal(row.append("\t?"));
+                continue;
+            }
+            var code = method.code().get();
+            var targets = new HashMap<Label, Integer>();
+            int index = 0;
+            for (var element : code) {
+                if (element instanceof LabelTarget label) targets.put(label.label(), index);
+                if (element instanceof Instruction) ++index;
+            }
+            row.append(method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC" : "\tINSTANCE");
+            for (var element : code) {
+                if (!(element instanceof Instruction op)) continue;
+                row.append('\t').append(switch (op) {
+                    case BranchInstruction b -> op.opcode().name() + " " + targets.getOrDefault(b.target(), -1);
+                    case java.lang.classfile.instruction.LoadInstruction l -> "LOAD " + l.slot();
+                    case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
+                    case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
+                    case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
+                    case InvokeDynamicInstruction d -> tableLambda(d);
+                    case ConstantInstruction c when c.constantValue() instanceof String s ->
+                            s.length() <= 256 && s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "?";
+                    default -> describe(op, true);
+                });
+                if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized table method");
+            }
+            emitGoal(row);
+        }
+    }
+
+    static String tableLambda(InvokeDynamicInstruction d) {
+        var bootstrap = d.bootstrapMethod();
+        if (bootstrap.owner().descriptorString().equals("Ljava/lang/invoke/StringConcatFactory;")
+                && bootstrap.methodName().equals("makeConcatWithConstants")
+                && d.type().equalsString("(Ljava/lang/String;)Ljava/lang/String;")
+                && d.bootstrapArgs().size() == 1 && d.bootstrapArgs().getFirst() instanceof String pattern
+                && pattern.length() <= 256 && pattern.matches("([a-z0-9_./-]|%s)*\\x01([a-z0-9_./-]|%s)*"))
+            return "CONCAT " + pattern.replace((char) 1, '$');
+        if (!bootstrap.owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
+                || !bootstrap.methodName().equals("metafactory") || d.bootstrapArgs().size() != 3
+                || !(d.bootstrapArgs().get(1) instanceof DirectMethodHandleDesc handle)) return "?";
+        var owner = handle.owner().descriptorString();
+        return "LAMBDA " + symbol(d.name().stringValue()) + " " + symbol(d.type().stringValue())
+                + " " + handle.kind().name() + " " + symbol(owner.substring(1, owner.length() - 1))
+                + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
     }
 
     public static void main(String[] args) throws IOException {
