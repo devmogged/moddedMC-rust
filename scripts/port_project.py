@@ -10,7 +10,9 @@ from types import SimpleNamespace
 
 import port_batch
 import port_crafting
+import port_creatures
 import port_depot
+import port_entity_bindings
 import port_filter_probe
 import port_filters
 import port_jar
@@ -66,16 +68,22 @@ def package_id(entry, source):
 def modules(port, release, declarations, review):
     items, item_skips = declarations["items"]
     blocks, block_skips = declarations["blocks"]
+    mobs = declarations.get("creatures")
+    eggs = port_creatures.eggs(declarations)
     if conflict := items.keys() & blocks.keys():
         raise ValueError(f"both an item and a block item claim {min(conflict)}")
-    if items or blocks:
+    if conflict := eggs & (items.keys() | blocks.keys()):
+        raise ValueError(f"duplicate egg item {min(conflict)}")
+    if items or blocks or eggs:
         files = port_native.crate(port, f"Generated registrations for {port.name}",
-                                  blocks=bool(blocks), with_items=bool(items))
+                                  blocks=bool(blocks), with_items=bool(items), entities=bool(eggs))
     else:
         files = port_jar.scaffold(port)
+    if mobs:
+        review.extend(mobs.review)
     for kind, supported, skipped in (("item", items, item_skips), ("block", blocks, block_skips)):
         for key, reason in skipped.items():
-            if kind != "item" or key not in blocks:
+            if kind != "item" or (key not in blocks and key not in eggs):
                 review.append(dict(kind=kind, path=key, reason=reason))
         if supported:
             files.update(port_native.outputs(port, release, supported, kind == "block"))
@@ -250,7 +258,7 @@ def probes(directory, resources, queries, report):
     return packages, checks
 
 
-def scenario(packages, items, blocks, checks, steps):
+def scenario(packages, items, blocks, checks, steps, creatures=None):
     # All startup assertions share one cursor. A second expect can no longer see an earlier log line.
     prefix = ["mods " + " ".join(f"target/mods/{name}.mmc" for name in packages), "start"]
     loaded = [rf"moddedmc: loaded {name}\s" for name in packages]
@@ -270,6 +278,10 @@ def scenario(packages, items, blocks, checks, steps):
         commands.extend(native)
     else:
         commands.append("stop")
+    if creatures:
+        # Reuse the live world, after player and inventory checks have finished.
+        eggs = port_entity_bindings.scenario(packages[0], creatures).decode().splitlines()
+        commands[-1:] = eggs[2:]
     return ("\n".join([*prefix, "await-all 30 " + " && ".join(loaded), *commands]) + "\n").encode()
 
 
@@ -318,7 +330,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     resources = {p.relative_to(data).as_posix(): raw for p, raw in files.items() if p.is_relative_to(data)}
     # An installed port can provide items through custom constructors that cannot
     # be emitted for standalone trials. The real inventory and recipe checks decide.
-    registered = items.keys() | blocks.keys()
+    mobs = declarations.get("creatures")
+    registered = items.keys() | blocks.keys() | port_creatures.eggs(declarations)
     if siblings:
         registered.update(siblings.registered)
     providers = set(dependencies)
@@ -331,6 +344,10 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     def check_item(key):
         require_item(key, registered, providers)
 
+    if mobs and mobs.species:
+        mobs = mobs.available(check_item, review)
+        if not native:
+            files.update(mobs.files(port))
     steps, cases = runtime_checks(port, dependencies, release, resources, groups, review, check_item)
     unlocks = port_unlocks.collect(port, release, dependencies, resources, review, check_item, decisions)
     java = [p for kind, p in release.hashes if kind in {"class", "mixin", "nested"} or p.endswith(".java")]
@@ -344,7 +361,9 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
                   active_data=len(release.data), unselected=sorted(release.data.keys() - resources.keys()))
     if native:
         report["installed"] = dict(package=package, sha256=native.sha256)
-    if not (items or blocks or queries or cases):
+    if mobs and mobs.species:
+        report.update(creatures=mobs.species, creature_goals=mobs.goals, creature_sounds=mobs.sounds)
+    if not (items or blocks or queries or cases or report.get("creatures")):
         # Passing an add-on's auxiliary tags says nothing about its missing recipes.
         if not resources or any(p.split("/")[1] == "recipe" for p in original.data):
             return report, None
@@ -366,7 +385,10 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
         guarded = {p: bind(predicate(decisions[p]["conditions"]), aliases) for p in tested if p in decisions}
         if guarded:
             files[port / port_filters.OUTPUT] = port_filters.module(guarded)
-            files[port / "src/lib.rs"] = port_native.library(items, blocks, filters=True)
+        if guarded or report.get("creatures"):
+            files[port / "src/lib.rs"] = port_native.library(
+                items, blocks, filters=bool(guarded), entities=bool(report.get("creatures")),
+                goals=mobs.rules["goal"] if mobs else None, sounds=bool(mobs and mobs.sounds))
         files.update({data / p: raw for p, raw in resources.items()})
         report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
                                for p, raw in files.items()}
@@ -374,8 +396,9 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     chosen = samples(queries, sample_review, all_stations=all_stations)
     station_steps, examples = runtime_checks(port, dependencies, release, resources, chosen, sample_review)
     report.update(examples=examples, sample_review=sample_review)
-    # A joint trial batches the machines once across all selected releases.
-    if not siblings:
+    # Batch machines only across multiple releases. A single saved project's
+    # gameplay script must be identical in isolated and joint trials.
+    if not siblings or len(siblings.packages) == 1:
         station_steps.extend(steps)
     return report, Selection(resources, queries, station_steps, {} if native else files)
 
@@ -393,7 +416,7 @@ def finish(directory, packages, dependencies, report, selection):
         steps.insert(0, port_unlocks.steps(report["unlocks"]))
     gameplay = directory / "gameplay.txt"
     active = [*dependencies, *packages]
-    tests = {gameplay: scenario(active, report["items"], report["blocks"], {}, steps)}
+    tests = {gameplay: scenario(active, report["items"], report["blocks"], {}, steps, report.get("creatures"))}
     if checks:
         tests[directory / "checks.txt"] = scenario([*active, *probes_to_build], {}, {}, checks, [])
     report["gameplay_sha256"] = hashlib.sha256(tests[gameplay]).hexdigest()
