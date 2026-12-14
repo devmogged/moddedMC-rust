@@ -1691,7 +1691,7 @@ the retained items and liquid level. [Scenario](../tests/scenarios/ws4-createadd
 - **[review]** CEI drain direct output: block both exits with occupied depots, polish one quartz, restart, clear the output-side depot with empty hand, confirm one polished quartz transfers without an item entity, then restart again. Bot verified this and free-air regressions; compare moving-item rendering, funnel/belt transfers and sound with the release in the official client.
 - **[review]** CEI automated drain polishing: bot verified full XP tank, counter-rotation, saved input/output across two restarts and exactly one free-air output. Real-client processing animation, sound, item rendering and advancement still require checking.
 
-## Lootr 1.26.43.125 (#36)
+## Lootr 1.26.43.126 (#36)
 
 - **[auto]** With the current Fabric jar staged by `scripts/pack-lootr.ps1`, the [Java 26.3 presentation check](../tests/client/lootr-presentation.txt) covers the named chest, sideways shulker, decorated pot, barrel and floor-mounted item frame. The frame retains its reference after a claim. A second hit grants no extra item. The [two-player frame scenario](../tests/scenarios/lootr-create-frame.txt) also checks that a second player can still loot it after restart.
 

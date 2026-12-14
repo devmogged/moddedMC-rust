@@ -683,14 +683,31 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
     .ok()?;
     notifications::send(runtime.api.status, player, policy, &statuses);
     let inventory = shards::menu_id(index, id)?;
+    // The physical cart reports its vanilla name unless a player renamed it.
+    let name = event
+        .entity
+        .display_name()
+        .filter(|name| !name.is_empty() && name.len() <= 256 && name != "Minecart with Chest");
+    let translated = if cfg!(feature = "original-assets") && name.is_none() {
+        fastnbt::to_bytes(&HashMap::from([(
+            "title",
+            HashMap::from([("translate", "entity.lootr.chest_minecart")]),
+        )]))
+        .ok()?
+    } else {
+        Vec::new()
+    };
     runtime
         .api
-        .menus
+        .component_titles
         .open(
             &player,
             runtime.menu,
             inventory,
-            "Lootr Minecart",
+            (
+                name.as_deref().unwrap_or("Minecart with Loot Chest"),
+                &translated,
+            ),
             ValiditySlots {
                 world,
                 access: &[Access {
@@ -699,6 +716,7 @@ fn open_cart(runtime: Runtime, policy: &lifecycle::Config, event: Event<'_>) -> 
                 }; SIZE],
                 context: &context,
             },
+            None,
             || {
                 let _guard = LOCK.lock().ok()?;
                 let shard = archive(runtime, world, index)?;
