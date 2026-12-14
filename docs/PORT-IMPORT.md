@@ -592,6 +592,8 @@ Use a checkout with `engine/pumpkin` populated. Block defaults, map colors and s
 
 For NeoForge helpers that register a block and its item together, the reader follows comparisons between known, distinct final block fields. It requires a plain block item on the matching branch. A slab or wall can copy a known cube's material even when that cube needs a custom item. Check separate hooks such as fire spread and stripping, which constructors alone cannot establish.
 
+For Puzzles Lib v3 families, the reader can also follow a NeoForge loader through `ModConstructor` to the registration loop. It expands finite enum tables, captured suppliers, vanilla replacements and supported material helpers without loading Java classes. It requires an unambiguous entry point and a corresponding ordinary block item for every generated holder. An unknown branch, mutable field, unsupported supplier or size limit leaves the table under review. Labels, models, supported block states and self-drop loot still have to pass the per-block checks. Inspect custom callbacks and configuration separately.
+
 Forge registries sometimes choose a block item by an integer switch. The reader follows the selected arm, including its captured holder, and accepts plain block items and Citadel's ordinary supplier form. It also reads supported Forge 1.20.1 property names, shared builders, single-assignment strength defaults and constant light functions. A state-dependent light function, a builder with unaccounted reads or a custom item on the selected branch stays under review. Check whether other mods or configuration change those defaults.
 
 ```sh
