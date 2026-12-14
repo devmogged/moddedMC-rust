@@ -14,7 +14,7 @@ The first milestone is a playable BUJA pack. Use its gaps to build tools that al
 
 | Stage | Available now | Next useful result and how to prove it |
 | --- | --- | --- |
-| Release intake | Pinned release lookup, digest verification, canonical paths and method deltas | Resolve loader, side, nested dependency and configuration constraints. Report incompatible or ambiguous inputs before generating. Compare the old and new dependency closures on a pack update. |
+| Release intake | [Modrinth pack and version intake](PORT-IMPORT.md#prepare-releases-from-modrinth), locked replay, digest verification, canonical paths and method deltas | Resolve loader, side, nested dependency and configuration constraints. Report incompatible or ambiguous inputs before generating. Compare the old and new dependency closures on a pack update. |
 | Triage | Data families, registration shapes, Mixin targets, events and SDK candidates | Link handlers, overrides and callees to mechanics and scenarios. Start with Quark modules. Show disabled, client-only, ambiguous and unobserved cases separately. A hook match is a place to read. |
 | Registries and assets | Ordinary blocks, items, food, models, block families and selected tags | Recognize repeated factory helpers and components. Compare IDs, defaults, state space, drops and placement with the live registry. Stage restricted assets locally and check the resource pack using the client harness. |
 | Recipes and processing | Crafting, stonecutting, cooking, several Create processes and recipe add-on trials | Read machine inputs, duration, catalysts, residual fluids and byproducts where their meaning is known. Test the last unfinished tick, blocked output, cancellation and restart. |
