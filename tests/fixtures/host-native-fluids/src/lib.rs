@@ -7,7 +7,7 @@ use moddedmc_api::{
         NativeFluidProperties, NativeFluidPropertiesV2,
     },
     items::{self, Item},
-    services::fluid_handlers,
+    mobs, services::fluid_handlers,
 };
 use moddedmc_api::abi::{self, PlayerRef, Str};
 
@@ -54,6 +54,8 @@ struct Fixture;
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         items::require()?;
+        mobs::require()?;
+        mobs::require_native_fish_buckets()?;
         fluid_world::require_native()?;
         fluid_world::require_placement()?;
         fluid_world::require_registry()?;
@@ -120,6 +122,7 @@ impl Mod for Fixture {
                     placement: Some(experience_placement),
                 },
             )?;
+        register_fish(reg)?;
         register_glass(reg)?;
         reg.add_command(
             "native_fluid_ids",
@@ -194,6 +197,52 @@ impl Mod for Fixture {
         moddedmc_api::info(&format!("native_fluid probe={tag} passed={passed}"));
         i32::from(passed)
     }
+}
+
+fn register_fish(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    use RegistrationError::{DuplicateId, InvalidDefinition};
+    const FISH: &str = "native_fluid_fixture:fish";
+    const KEY: &str = "native_fluid_fixture:color";
+    const FIRST: &str = "native_fluid_fixture:first_bucket";
+    const SECOND: &str = "native_fluid_fixture:second_bucket";
+    let items = items::require().map_err(|_| InvalidDefinition)?;
+    for id in [FIRST, SECOND] {
+        items.add_item(
+            reg,
+            &Item {
+                id,
+                display_name: "Fish Bucket",
+                carrier: "minecraft:tropical_fish_bucket",
+                model: "minecraft:item/tropical_fish_bucket",
+            },
+        )?;
+    }
+    mobs::require().map_err(|_| InvalidDefinition)?.add_mob(
+        reg,
+        &mobs::Mob {
+            id: FISH,
+            carrier: "minecraft:cod",
+            attributes: &[],
+        },
+    )?;
+    let buckets = mobs::require_native_fish_buckets().map_err(|_| InvalidDefinition)?;
+    let pair = &[FIRST, SECOND];
+    // A failed family binding must leave even its valid first member available for retry.
+    if buckets.bind_variants(reg, pair, FISH, "minecraft:water_bucket", KEY)
+        != Err(InvalidDefinition)
+        || buckets.bind_variants(reg, pair, FISH, BUCKET, "other:color") != Err(InvalidDefinition)
+        || buckets.bind_variants(reg, &[FIRST, FIRST], FISH, BUCKET, KEY) != Err(DuplicateId)
+        || buckets.bind_variants(reg, &[FIRST, BUCKET], FISH, BUCKET, KEY) != Err(InvalidDefinition)
+        || buckets.air_supply(reg, FISH, 0, 600) != Err(InvalidDefinition)
+    {
+        return Err(InvalidDefinition);
+    }
+    buckets.bind_variants(reg, pair, FISH, BUCKET, KEY)?;
+    buckets.air_supply(reg, FISH, 500, 600)?;
+    if buckets.air_supply(reg, FISH, 300, 300) != Err(DuplicateId) {
+        return Err(InvalidDefinition);
+    }
+    Ok(())
 }
 
 fn register_glass(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {

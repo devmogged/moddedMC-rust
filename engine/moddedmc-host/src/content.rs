@@ -196,6 +196,11 @@ pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     bind_lava: bind_lava_fish_bucket,
     preserve_data: preserve_fish_bucket_data,
 };
+pub static NATIVE_FISH_BUCKETS: abi::FishBucketsV2 = abi::FishBucketsV2 {
+    size: size_of::<abi::FishBucketsV2>(),
+    bind_native: bind_native_fish_bucket,
+    air_supply: crate::mobs::configure_fish_air,
+};
 pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
     size: size_of::<abi::SpawnEggsV1>(),
     bind: bind_spawn_egg,
@@ -2089,8 +2094,7 @@ pub struct ItemRegistration {
     max_damage: Option<u16>,
     components: Vec<(DataComponent, Box<dyn DataComponentImpl>)>,
     removed_components: Vec<DataComponent>,
-    bucket_mob: Option<String>,
-    bucket_data: Option<FishBucketData>,
+    fish_bucket: Option<FishBucketBinding>,
     fluid_pair: Option<FluidIdentity>,
     egg_mob: Option<String>,
     arrow: Option<ArrowRegistration>,
@@ -4757,8 +4761,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         max_damage: None,
         components: Vec::new(),
         removed_components: Vec::new(),
-        bucket_mob: None,
-        bucket_data: None,
+        fish_bucket: None,
         fluid_pair: None,
         egg_mob: None,
         arrow: None,
@@ -5333,12 +5336,76 @@ fn install_arrow_ammo(bindings: Vec<(String, ArrowRegistration)>) -> io::Result<
 
 unsafe extern "C" fn bind_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
     // SAFETY: the registration and identifiers are borrowed by the host.
-    unsafe { bind_fish_bucket_with_carrier(reg, item, mob, &Item::COD_BUCKET) }
+    let (staging, item, mob) = unsafe { (native::staging(reg), item.str(), mob.str()) };
+    stage_fish_buckets(
+        staging,
+        &[item],
+        mob,
+        &Item::COD_BUCKET,
+        "minecraft:water_bucket",
+        None,
+    )
 }
 
 unsafe extern "C" fn bind_lava_fish_bucket(reg: Reg, item: Str, mob: Str) -> i32 {
     // SAFETY: the registration and identifiers are borrowed by the host.
-    unsafe { bind_fish_bucket_with_carrier(reg, item, mob, &Item::LAVA_BUCKET) }
+    let (staging, item, mob) = unsafe { (native::staging(reg), item.str(), mob.str()) };
+    stage_fish_buckets(
+        staging,
+        &[item],
+        mob,
+        &Item::LAVA_BUCKET,
+        "minecraft:lava_bucket",
+        None,
+    )
+}
+
+unsafe extern "C" fn bind_native_fish_bucket(
+    reg: Reg,
+    items: *const Str,
+    count: usize,
+    mob: Str,
+    fluid_bucket: Str,
+    variant_key: Str,
+) -> i32 {
+    if !(1..=256).contains(&count) || items.is_null() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the mod lends the registration, item array and identifiers for the call.
+    let (staging, items, mob, bucket, key) = unsafe {
+        (
+            native::staging(reg),
+            std::slice::from_raw_parts(items, count),
+            mob.str(),
+            fluid_bucket.str(),
+            variant_key.str(),
+        )
+    };
+    let (variant, carrier) = if count == 1 && key.is_empty() {
+        (None, &Item::COD_BUCKET)
+    } else if count > 1 && key.len() <= abi::MAX_ENTITY_DATA_KEY && fish_data_key(mob, key) {
+        (Some(key), &Item::TROPICAL_FISH_BUCKET)
+    } else {
+        return code::INVALID_DEFINITION;
+    };
+    if !staging.content_items.iter().any(|entry| {
+        entry.id == bucket
+            && entry
+                .fluid_pair
+                .as_ref()
+                .is_some_and(|pair| pair.native.is_some())
+    }) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: each string borrows from the mod for the duration of registration.
+    let ids: Vec<_> = items.iter().map(|item| unsafe { item.str() }).collect();
+    stage_fish_buckets(staging, &ids, mob, carrier, bucket, variant)
+}
+
+fn fish_data_key(mob: &str, key: &str) -> bool {
+    key.len() <= 128
+        && crate::valid_resource_id(key)
+        && mob.split_once(':').map(|pair| pair.0) == key.split_once(':').map(|pair| pair.0)
 }
 
 unsafe extern "C" fn preserve_fish_bucket_data(
@@ -5349,61 +5416,72 @@ unsafe extern "C" fn preserve_fish_bucket_data(
 ) -> i32 {
     // SAFETY: the host owns staging and borrows both identifiers for the call.
     let (staging, item, key) = unsafe { (native::staging(reg), item.str(), key.str()) };
-    let Some((namespace, path)) = key.split_once(':') else {
+    let Some(entry) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+        .and_then(|entry| entry.fish_bucket.as_mut())
+        .filter(|binding| {
+            fish_data_key(&binding.mob, key)
+                && binding
+                    .variant
+                    .as_ref()
+                    .is_none_or(|(variant_key, _)| variant_key != key)
+        })
+    else {
         return code::INVALID_DEFINITION;
     };
-    if namespace.is_empty()
-        || path.is_empty()
-        || key.len() > 128
-        || !namespace.chars().all(crate::ns_char)
-        || !path.chars().all(|c| crate::ns_char(c) || c == '/')
-    {
-        return code::INVALID_DEFINITION;
-    }
-    let Some(entry) = staging.content_items.iter_mut().find(|entry| {
-        entry.id == item
-            && entry
-                .bucket_mob
-                .as_deref()
-                .and_then(|mob| mob.split_once(':'))
-                .is_some_and(|(mob_namespace, _)| mob_namespace == namespace)
-    }) else {
-        return code::INVALID_DEFINITION;
-    };
-    if entry.bucket_data.is_some() {
+
+    if entry.data.is_some() {
         return code::DUPLICATE_ID;
     }
-    entry.bucket_data = Some(FishBucketData {
+    entry.data = Some(FishBucketData {
         key: key.to_owned(),
         restore,
     });
     code::OK
 }
 
-unsafe fn bind_fish_bucket_with_carrier(reg: Reg, item: Str, mob: Str, carrier: &Item) -> i32 {
-    // SAFETY: the host owns staging and the identifiers are borrowed for this call.
-    let (staging, item, mob) = unsafe { (native::staging(reg), item.str(), mob.str()) };
+fn stage_fish_buckets(
+    staging: &mut crate::Staging<'_>,
+    items: &[&str],
+    mob: &str,
+    carrier: &Item,
+    fluid_bucket: &str,
+    variant_key: Option<&str>,
+) -> i32 {
     if !crate::mobs::staged_fish(&staging.mobs, mob) {
         return code::INVALID_DEFINITION;
     }
-    if staging
-        .content_items
-        .iter()
-        .any(|entry| entry.bucket_mob.as_deref() == Some(mob))
-    {
+    if staging.content_items.iter().any(|entry| {
+        entry
+            .fish_bucket
+            .as_ref()
+            .is_some_and(|binding| binding.mob == mob)
+    }) {
         return code::DUPLICATE_ID;
     }
-    let Some(entry) = staging
-        .content_items
-        .iter_mut()
-        .find(|entry| entry.id == item && entry.carrier == carrier)
-    else {
-        return code::INVALID_DEFINITION;
-    };
-    if entry.bucket_mob.is_some() {
-        return code::DUPLICATE_ID;
+    // Validate the whole family before staging any of its items.
+    let mut indices = Vec::with_capacity(items.len());
+    for &id in items {
+        let Some(index) = staging.content_items.iter().position(|entry| {
+            entry.id == id && entry.carrier == carrier && entry.fluid_pair.is_none()
+        }) else {
+            return code::INVALID_DEFINITION;
+        };
+        if staging.content_items[index].fish_bucket.is_some() || indices.contains(&index) {
+            return code::DUPLICATE_ID;
+        }
+        indices.push(index);
     }
-    entry.bucket_mob = Some(mob.to_owned());
+    for (ordinal, index) in indices.into_iter().enumerate() {
+        staging.content_items[index].fish_bucket = Some(FishBucketBinding {
+            mob: mob.to_owned(),
+            fluid_bucket: fluid_bucket.to_owned(),
+            variant: variant_key.map(|key| (key.to_owned(), ordinal as i32)),
+            data: None,
+        });
+    }
     code::OK
 }
 
@@ -5504,7 +5582,7 @@ fn fluid_pair_item(staging: &crate::Staging<'_>, pair: &FluidIdentity) -> Result
     staging
         .content_items
         .iter()
-        .position(|item| item.id == pair.bucket)
+        .position(|item| item.id == pair.bucket && item.fish_bucket.is_none())
         .ok_or(code::INVALID_DEFINITION)
 }
 
@@ -5583,7 +5661,7 @@ unsafe fn register_native_fluid_inner(
         Err(code) => return code,
     };
     let item = &staging.content_items[index];
-    if item.bucket_mob.is_some() || item.max_damage.is_some() {
+    if item.max_damage.is_some() {
         return code::INVALID_DEFINITION;
     }
     // SAFETY: the previous staging borrow ended and all block definition data is live.
@@ -5942,11 +6020,30 @@ pub unsafe extern "C" fn fluid_identity(id: Str, by_bucket: bool, out: Sink) -> 
     true
 }
 
+struct FishBucketBinding {
+    mob: String,
+    fluid_bucket: String,
+    variant: Option<(String, i32)>,
+    data: Option<FishBucketData>,
+}
+
 #[derive(Default)]
 struct FishBucketRegistry {
-    by_mob: HashMap<String, &'static Item>,
-    by_item: HashMap<u16, (String, bool)>,
-    data: HashMap<u16, FishBucketData>,
+    by_mob: HashMap<String, FishPickup>,
+    by_item: HashMap<u16, FishRelease>,
+}
+
+#[derive(Default)]
+struct FishPickup {
+    key: Option<String>,
+    items: BTreeMap<i32, &'static Item>,
+}
+
+struct FishRelease {
+    mob: String,
+    fluid_bucket: &'static Item,
+    variant: i32,
+    data: Option<FishBucketData>,
 }
 
 struct FishBucketData {
@@ -5956,7 +6053,15 @@ struct FishBucketData {
 
 impl CustomFishBuckets for FishBucketRegistry {
     fn bucket_for(&self, mob: &dyn EntityBase) -> Option<&'static Item> {
-        self.by_mob.get(crate::mobs::registered_kind(mob)?).copied()
+        let pickup = self.by_mob.get(crate::mobs::registered_kind(mob)?)?;
+        let variant = pickup
+            .key
+            .as_ref()
+            .and_then(|key| mob.get_entity().get_custom_data(key, "Variant"))
+            .and_then(|value| value.extract_int())
+            .unwrap_or_default()
+            .clamp(0, pickup.items.len() as i32 - 1);
+        pickup.items.get(&variant).copied()
     }
 
     fn contains(&self, item: &Item) -> bool {
@@ -5964,18 +6069,28 @@ impl CustomFishBuckets for FishBucketRegistry {
     }
 
     fn is_lava(&self, item: &Item) -> bool {
-        self.by_item.get(&item.id).is_some_and(|(_, lava)| *lava)
+        self.fluid_bucket(item) == Some(&Item::LAVA_BUCKET)
+    }
+
+    fn fluid_bucket(&self, item: &Item) -> Option<&'static Item> {
+        self.by_item
+            .get(&item.id)
+            .map(|release| release.fluid_bucket)
     }
 
     fn save_state(&self, mob: &dyn EntityBase, item: &Item) -> Option<NbtCompound> {
-        let data = self.data.get(&item.id)?;
+        let data = self.by_item.get(&item.id)?.data.as_ref()?;
         lock(mob.get_entity().custom_data())
             .get_compound(&data.key)
             .cloned()
     }
 
     fn restore_state(&self, mob: &dyn EntityBase, item: &Item, state: &NbtCompound) {
-        let Some(data) = self.data.get(&item.id) else {
+        let Some(data) = self
+            .by_item
+            .get(&item.id)
+            .and_then(|release| release.data.as_ref())
+        else {
             return;
         };
         if Nbt::from(state.clone()).write_canonical().len() <= abi::MAX_ENTITY_DATA_BYTES {
@@ -5996,7 +6111,16 @@ impl CustomFishBuckets for FishBucketRegistry {
         world: &Arc<World>,
         position: Vector3<f64>,
     ) -> Option<Arc<dyn EntityBase>> {
-        crate::mobs::create(&self.by_item.get(&item.id)?.0, world, position)
+        let release = self.by_item.get(&item.id)?;
+        let mob = crate::mobs::create(&release.mob, world, position)?;
+        if let Some(key) = &self.by_mob.get(&release.mob)?.key {
+            mob.get_entity()
+                .set_custom_data(key, "Variant", NbtTag::Int(release.variant));
+        }
+        if let Some(air) = crate::mobs::fish_release_air(&release.mob) {
+            mob.get_entity().set_air_supply(air);
+        }
+        Some(mob)
     }
 }
 
@@ -6067,22 +6191,40 @@ fn install_spawn_eggs(bindings: Vec<(String, String)>) -> io::Result<()> {
     Ok(())
 }
 
-fn install_fish_buckets(
-    bindings: Vec<(String, String, bool, Option<FishBucketData>)>,
-) -> io::Result<()> {
+fn install_fish_buckets(bindings: Vec<(String, FishBucketBinding)>) -> io::Result<()> {
     if bindings.is_empty() {
         return Ok(());
     }
     let mut buckets = FishBucketRegistry::default();
-    for (item, mob, lava, data) in bindings {
+    for (item, binding) in bindings {
         let item = Item::from_registry_key(&item)
             .ok_or_else(|| io::Error::other("fish bucket missing after registration"))?;
-        buckets.by_mob.insert(mob.clone(), item);
-        buckets.by_item.insert(item.id, (mob, lava));
-        if let Some(data) = data {
-            buckets.data.insert(item.id, data);
-        }
+        let fluid_bucket = Item::from_registry_key(&binding.fluid_bucket)
+            .filter(|bucket| {
+                **bucket == Item::WATER_BUCKET
+                    || **bucket == Item::LAVA_BUCKET
+                    || content::fluid_in_bucket(bucket).is_some()
+            })
+            .ok_or_else(|| io::Error::other("fish capture fluid missing after registration"))?;
+        let pickup = buckets.by_mob.entry(binding.mob.clone()).or_default();
+        let variant = if let Some((key, ordinal)) = binding.variant {
+            pickup.key.get_or_insert(key);
+            ordinal
+        } else {
+            0
+        };
+        pickup.items.insert(variant, item);
+        buckets.by_item.insert(
+            item.id,
+            FishRelease {
+                mob: binding.mob,
+                fluid_bucket,
+                variant,
+                data: binding.data,
+            },
+        );
     }
+
     if !install_custom_fish_buckets(Box::new(buckets)) {
         return Err(io::Error::other("fish bucket hooks already installed"));
     }
@@ -7244,14 +7386,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let fish_buckets: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
-            item.bucket_mob.take().map(|mob| {
-                (
-                    item.id.clone(),
-                    mob,
-                    item.carrier == &Item::LAVA_BUCKET,
-                    item.bucket_data.take(),
-                )
-            })
+            item.fish_bucket
+                .take()
+                .map(|binding| (item.id.clone(), binding))
         })
         .collect();
     let spawn_eggs = items

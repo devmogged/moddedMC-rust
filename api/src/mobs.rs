@@ -1515,6 +1515,71 @@ impl FishBuckets {
 }
 
 #[derive(Clone, Copy)]
+pub struct NativeFishBuckets(&'static abi::FishBucketsV2);
+
+pub fn require_native_fish_buckets() -> Result<NativeFishBuckets, InterfaceUnavailable> {
+    // SAFETY: v2 is a separate, complete native binding table.
+    unsafe { crate::require_interface(abi::FISH_BUCKETS, 2) }.map(NativeFishBuckets)
+}
+
+impl NativeFishBuckets {
+    /// Bind a cod-bucket item and a fish to the filled bucket of a staged native fluid.
+    pub fn bind_native(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        mob: &str,
+        fluid_bucket: &str,
+    ) -> Result<(), RegistrationError> {
+        let id = s(item);
+        // SAFETY: registration and all identifiers are borrowed for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.bind_native)(reg.reg, &id, 1, s(mob), s(fluid_bucket), abi::Str::EMPTY)
+        })
+    }
+
+    /// Bind one item per variant. The index is the integer `Variant` in the named entity compound.
+    pub fn bind_variants(
+        self,
+        reg: &mut Registry<'_>,
+        items: &[&str],
+        mob: &str,
+        fluid_bucket: &str,
+        variant_key: &str,
+    ) -> Result<(), RegistrationError> {
+        if !(2..=256).contains(&items.len()) {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        let ids: Vec<_> = items.iter().map(|item| s(item)).collect();
+        // SAFETY: the array and all its identifiers live for the synchronous call.
+        RegistrationError::from_code(unsafe {
+            (self.0.bind_native)(
+                reg.reg,
+                ids.as_ptr(),
+                ids.len(),
+                s(mob),
+                s(fluid_bucket),
+                s(variant_key),
+            )
+        })
+    }
+
+    /// Set a staged fish species' air ticks in fluid and immediately after bucket release.
+    pub fn air_supply(
+        self,
+        reg: &mut Registry<'_>,
+        mob: &str,
+        submerged: i16,
+        released: i16,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registry and mob id live for the call.
+        RegistrationError::from_code(unsafe {
+            (self.0.air_supply)(reg.reg, s(mob), submerged, released)
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct SpawnEggs(InterfacePrefix<abi::SpawnEggsV1>);
 
 pub fn require_spawn_eggs() -> Result<SpawnEggs, InterfaceUnavailable> {

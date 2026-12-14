@@ -8217,6 +8217,27 @@ const _: () = {
     assert!(size_of::<FishBucketsV1>() == 4 * size_of::<usize>());
 };
 
+/// Registration of bucketable fish living in a mod's own fluid.
+#[repr(C)]
+pub struct FishBucketsV2 {
+    pub size: usize,
+    pub bind_native: unsafe extern "C" fn(
+        reg: Reg,
+        items: *const Str,
+        count: usize,
+        mob: Str,
+        fluid_bucket: Str,
+        variant_key: Str,
+    ) -> i32,
+    pub air_supply: unsafe extern "C" fn(reg: Reg, mob: Str, submerged: i16, released: i16) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(FishBucketsV2, bind_native) == size_of::<usize>());
+    assert!(std::mem::offset_of!(FishBucketsV2, air_supply) == 2 * size_of::<usize>());
+    assert!(size_of::<FishBucketsV2>() == 3 * size_of::<usize>());
+};
+
 pub const SPAWN_EGGS: &str = "moddedmc:spawn_eggs";
 
 #[repr(C)]

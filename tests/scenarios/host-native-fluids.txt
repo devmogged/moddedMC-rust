@@ -88,6 +88,13 @@ await-cmd 5 "minecraft:bucket" && data get entity tester Inventory[{Slot:0b}].id
 bot use-item main
 await-cmd 10 "native_fluid_fixture:oil_bucket" && data get entity tester Inventory[{Slot:0b}].id
 await-cmd 5 ^Test passed && execute unless block 4 150 3 native_fluid_fixture:oil_block[level=0]
+cmd fill 8 149 2 10 150 4 minecraft:stone
+cmd setblock 9 150 3 minecraft:air
+cmd setblock 9 150 4 minecraft:dispenser[facing=north]
+cmd item replace block 9 150 4 container.0 with native_fluid_fixture:second_bucket
+cmd setblock 9 151 4 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if block 9 150 3 native_fluid_fixture:oil_block if entity @e[type=minecraft:cod,nbt={Air:500s,FromBucket:1b,data:{"native_fluid_fixture:color":{Variant:1}}}]
+await-cmd 5 block data: "minecraft:bucket" && data get block 9 150 4 Items[0].id
 cmd native_fluid_enable_vaporize
 await native_fluid probe=4 passed=true
 cmd fill 3 149 5 5 149 7 minecraft:stone
