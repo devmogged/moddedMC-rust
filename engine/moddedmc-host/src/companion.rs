@@ -13,6 +13,9 @@ const PRE_USE_RAY: u32 = 16;
 const LOGICAL_SHAPES: u32 = 32;
 const CUSTOM_EFFECTS: u32 = 64;
 const DISPLAY_VISIBILITY_TAGS: u32 = 256;
+const EXTENDED_ENTITY_LEASES: u32 = 512;
+const LEGACY_ENTITY_REFRESH_TICKS: u64 = 45;
+const EXTENDED_ENTITY_REFRESH_TICKS: u64 = 450;
 
 const REQUIRED: &str = "This server requires the moddedMC companion mod for Fabric 26.3. Download: https://github.com/devmogged/moddedMC-rust/releases/latest/download/moddedmc-companion.jar";
 
@@ -46,7 +49,7 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
     }
     let mut reply = VERSION.to_be_bytes().to_vec();
     let requested = u32::from_be_bytes([a, b, c, d]);
-    let mut supported = requested & (PLAYER_ACTIONS | CUSTOM_EFFECTS);
+    let mut supported = requested & (PLAYER_ACTIONS | CUSTOM_EFFECTS | EXTENDED_ENTITY_LEASES);
     if crate::visibility_tags::enabled() {
         supported |= requested & DISPLAY_VISIBILITY_TAGS;
     }
@@ -76,4 +79,83 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         }
     }
     Some(reply)
+}
+
+const fn entity_refresh_ticks(flags: u32) -> u64 {
+    if flags & EXTENDED_ENTITY_LEASES != 0 {
+        EXTENDED_ENTITY_REFRESH_TICKS
+    } else {
+        LEGACY_ENTITY_REFRESH_TICKS
+    }
+}
+
+const fn should_refresh_entity_lease(time: u64, seen_before: bool, flags: u32) -> bool {
+    !seen_before || time.is_multiple_of(entity_refresh_ticks(flags))
+}
+
+pub fn player_should_refresh_entity_lease(
+    player: &pumpkin_core::entity::player::Player,
+    time: u64,
+    seen_before: bool,
+) -> bool {
+    let flags = player
+        .client
+        .java()
+        .map_or(0, |client| client.extension_flags);
+    should_refresh_entity_lease(time, seen_before, flags)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        EXTENDED_ENTITY_LEASES, EXTENDED_ENTITY_REFRESH_TICKS, LEGACY_ENTITY_REFRESH_TICKS,
+        PLAYER_ACTIONS, VERSION, answer, should_refresh_entity_lease,
+    };
+
+    fn hello(flags: u32) -> [u8; 6] {
+        let mut bytes = [0u8; 6];
+        bytes[..2].copy_from_slice(&VERSION.to_be_bytes());
+        bytes[2..].copy_from_slice(&flags.to_be_bytes());
+        bytes
+    }
+
+    #[test]
+    fn extended_entity_leases_negotiation_and_refresh_cadence() -> Result<(), &'static str> {
+        let legacy_reply = answer(&hello(PLAYER_ACTIONS), None).ok_or("legacy hello rejected")?;
+        let legacy_flags = u32::from_be_bytes(
+            legacy_reply[2..6]
+                .try_into()
+                .map_err(|_| "legacy reply missing flag bytes")?,
+        );
+        assert_eq!(legacy_flags & EXTENDED_ENTITY_LEASES, 0);
+
+        let extended_reply = answer(&hello(PLAYER_ACTIONS | EXTENDED_ENTITY_LEASES), None)
+            .ok_or("extended hello rejected")?;
+        let extended_flags = u32::from_be_bytes(
+            extended_reply[2..6]
+                .try_into()
+                .map_err(|_| "extended reply missing flag bytes")?,
+        );
+        assert_ne!(extended_flags & EXTENDED_ENTITY_LEASES, 0);
+
+        // First-seen viewers always receive immediately regardless of capability.
+        assert!(should_refresh_entity_lease(1, false, legacy_flags));
+        assert!(should_refresh_entity_lease(1, false, extended_flags));
+
+        // Legacy companions refresh every 45 ticks; extended companions wait until 450 ticks.
+        let legacy_ticks: Vec<u64> = (1..=EXTENDED_ENTITY_REFRESH_TICKS)
+            .filter(|&tick| should_refresh_entity_lease(tick, true, legacy_flags))
+            .collect();
+        let extended_ticks: Vec<u64> = (1..=EXTENDED_ENTITY_REFRESH_TICKS)
+            .filter(|&tick| should_refresh_entity_lease(tick, true, extended_flags))
+            .collect();
+        assert_eq!(
+            legacy_ticks,
+            (1..=10)
+                .map(|n| n * LEGACY_ENTITY_REFRESH_TICKS)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(extended_ticks, vec![EXTENDED_ENTITY_REFRESH_TICKS]);
+        Ok(())
+    }
 }

@@ -14,7 +14,6 @@ use pumpkin_protocol::java::client::play::CCustomPayload;
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:mob_presentation";
-const REFRESH_TICKS: u64 = 450;
 const MAX_PARTS: usize = abi::MAX_MOB_PART_TRANSFORMS;
 const MAX_PACKET: usize = 32768;
 
@@ -479,7 +478,11 @@ pub fn tick(server: &Server, time: u64) {
                 continue;
             }
             current.insert(id);
-            if !time.is_multiple_of(REFRESH_TICKS) && entry.viewers.contains(&id) {
+            if !crate::companion::player_should_refresh_entity_lease(
+                player,
+                time,
+                entry.viewers.contains(&id),
+            ) {
                 continue;
             }
             let bytes =

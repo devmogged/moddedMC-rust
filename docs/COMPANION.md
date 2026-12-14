@@ -270,6 +270,7 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00000008` | ZIP assets. Follow the header with 20 raw SHA-1 bytes tying the companion catalogs to the vanilla ZIP offer. Mutually exclusive with hashed assets. |
 | `0x00000010` | Global pre-use ray. No extra configuration bytes. Advertised when a native mod subscribes or registers an equippable block item. The companion wraps a physical right-click in `moddedmc:player_actions` payloads `01 0b 01` (begin) and `01 0b 00` (end), and sends a native main-hand use packet on an empty-hand air miss. The server still validates every native ray; gesture boundaries prevent duplicate dispatch and native fallback after a handler or a successful equippable block placement consumes the click. |
 | `0x00000040` | Registered custom status-effect projection. The companion requests a snapshot on play join with `moddedmc:custom_effects` payload `01 00`; the host sends versioned JSON snapshots to that player at one-second intervals. Each effect includes its namespaced ID, duration ticks, amplifier, ambient, particle and icon visibility flags. The client uses `effect.<namespace>.<path>` localization and `assets/<namespace>/textures/mob_effect/<path>.png` from the accepted server pack, expires entries locally and replaces the complete list on each snapshot. An independent `01 01` request opts in to tracked-entity snapshots on `moddedmc:entity_effects`; old servers ignore it and old clients never receive this channel. Each version-1 JSON message contains `entity` (runtime ID), `uuid`, and a complete `effects` list (`id`, `duration`, `amplifier`) for that tracked living entity. Empty lists clear previous state. The host refreshes affected entities and sends only to actual subscribed tracking players; the client requires the current entity instance and UUID, expires finite effects and a 45-tick refresh lease, and clears on world changes and disconnect. Messages are bounded to 65,536 bytes and 128 effects. |
+| `0x00000200` | Extended entity leases. No extra configuration bytes. Advertised by companions that retain `moddedmc:mob_presentation` and `moddedmc:actor_use_prediction` leases for 600 ticks, allowing the host to refresh unchanged tracked entries every 450 ticks instead of the 45-tick cadence kept for older 60-tick companions. |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 
@@ -725,10 +726,12 @@ the basis and origin. Consecutive samples of the same template and seed
 interpolate over one client tick. The descriptor is constant size regardless
 of instance count; the authored render limit bounds the emitted geometry.
 The host sends changed state,
-replays to newly tracking players, and refreshes every 20 ticks. The
-companion matches the live entity ID and UUID before returning state to a
-renderer, expires state after 60 ticks without refresh, and clears the
-catalog on disconnect or dimension change. Stock clients ignore the
+replays to newly tracking players, and refreshes unchanged entries every 450
+ticks for companions that negotiate capability `0x00000200` (or every 45 ticks
+for older companions). The companion matches the live entity ID and UUID before
+returning state to a renderer, expires state after 600 ticks without refresh
+(60 ticks on older companions), and clears the catalog on disconnect or
+dimension change. Stock clients ignore the
 channel. No Java source model or animation code is transferred by it.
 
 ### Carrier dimensions

@@ -13,7 +13,6 @@ use pumpkin_protocol::java::client::play::CCustomPayload;
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:actor_use_prediction";
-const REFRESH_TICKS: u64 = 450;
 
 struct Prediction {
     id: i32,
@@ -93,7 +92,11 @@ pub fn tick(server: &Server, time: u64) {
                 continue;
             }
             current.insert(id);
-            if time.is_multiple_of(REFRESH_TICKS) || !entry.viewers.contains(&id) {
+            if crate::companion::player_should_refresh_entity_lease(
+                player,
+                time,
+                entry.viewers.contains(&id),
+            ) {
                 let bytes = bytes.get_or_insert_with(|| payload(entry.id, *uuid));
                 player.try_send_client_packet(&CCustomPayload::new(CHANNEL, bytes));
             }
