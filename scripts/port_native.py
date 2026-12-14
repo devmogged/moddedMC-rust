@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a native item or block module and Survival checks from static Java declarations."""
+"""Generate native registrations, reviewed mob behavior and server checks from static Java declarations."""
 
 import argparse
 import fnmatch
@@ -100,18 +100,19 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
 ''').encode()
 
 
-def crate(port, description, blocks=False, *, with_items=False):
+def crate(port, description, blocks=False, *, with_items=False, entities=False):
     files = scaffold(port)
     manifest = port / "Cargo.toml"
     text = files[manifest].decode().replace("publish = false", f"description = {literal(description)}\npublish = false")
-    if with_items or not blocks:
+    items = with_items or not (blocks or entities)
+    if items:
         text += 'fastnbt = "2.6.3"\n'
     files[manifest] = text.encode()
-    files[port / "src/lib.rs"] = library(with_items or not blocks, blocks)
+    files[port / "src/lib.rs"] = library(items, blocks, entities=entities)
     return files
 
 
-def library(items, blocks, *, filters=False):
+def library(items, blocks, *, filters=False, entities=False):
     starts, modules, calls = [], [], []
     if filters:
         modules.append("mod release_conditions;")
@@ -125,6 +126,10 @@ def library(items, blocks, *, filters=False):
         modules.append("mod release_blocks;")
         starts.append("release_blocks::start()")
         calls.append("release_blocks::register(registry, release_blocks::place)")
+    if entities:
+        modules.append("mod release_entities;")
+        starts.append("release_entities::require()")
+        calls.append("release_entities::register(registry)")
     separator = "?;\n        "
     return ("""use moddedmc_api::{InterfaceUnavailable, Mod, RegistrationError, Registry};
 
@@ -392,6 +397,8 @@ def main(argv=None):
                     help="survey Java mob goals or generate a reviewed selection (JDK 25+)")
     ai.add_argument("--mob-sounds", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="survey or generate reviewed mob sound events (JDK 25+)")
+    ai.add_argument("--entities", type=Path, nargs="?", const=True, metavar="POLICY",
+                    help="survey or generate native mob registrations from entity factories (JDK 25+)")
     parser.add_argument("--against-goals", type=Path, metavar="OLD_POLICY",
                         help="check the previous goal module against its original rules when changing selections")
     parser.add_argument("--blocks", action="store_true", help="generate blocks with matching items and drops")
@@ -419,13 +426,18 @@ def main(argv=None):
         parser.error("--check is read-only")
     if args.eat and (not args.scenario or args.blocks):
         parser.error("--eat requires an item scenario")
-    if (args.spawns or args.goals or args.mob_sounds) and (args.blocks or args.select or args.partial or args.init):
-        parser.error("mob policies select their own species and need an existing port for writes")
+    if (args.spawns or args.goals or args.mob_sounds or args.entities) and (args.blocks or args.select or args.partial):
+        parser.error("mob policies select their own species")
+    if (args.spawns or args.goals or args.mob_sounds) and args.init:
+        parser.error("behavior policies need an existing port for writes")
     if args.against_goals and (not args.against or not args.goals or args.goals is True):
         parser.error("--against-goals requires --goals POLICY, --against and --write")
     if args.spawns and args.scenario:
         parser.error("spawn policies do not generate scenarios")
     try:
+        if args.entities:
+            import port_entity_bindings
+            return port_entity_bindings.run(args)
         if args.mob_sounds:
             import port_mob_sounds
             return port_mob_sounds.run(args)

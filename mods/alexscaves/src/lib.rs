@@ -49,6 +49,7 @@ mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
 mod radiation;
+mod release_entities;
 mod release_goals;
 mod release_sounds;
 mod release_spawns;

@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_entity_bindings
 import port_filters
 import port_goals
 import port_hooks
@@ -27,9 +28,9 @@ def generated(entry, goals):
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
-    for name in ("goal", "spawn", "sound"):
+    for name in ("goal", "spawn", "sound", "entity"):
         rules = port / f"{name}-rules.json"
-        output = port / f"src/release_{name}s.rs"
+        output = port / ("src/release_entities.rs" if name == "entity" else f"src/release_{name}s.rs")
         if not rules.exists():
             if output.exists():
                 yield dict(path=str(output), status="missing rules", rules=str(rules))
@@ -38,7 +39,15 @@ def generated(entry, goals):
         extra = {}
         try:
             safe_path(rules)
-            if name == "goal":
+            if name == "entity":
+                policy, _ = decode(rules.read_bytes(), rules)
+                release = Release(entry["jar"], normalize=False)
+                if release.sha256 != entry["sha256"]:
+                    raise ValueError("release changed during entity analysis")
+                chosen = port_entity_bindings.select(entry["jar"], release, goals["entities"]["supported"], policy)
+                expected = port_entity_bindings.module(chosen)
+                row.update(species=sorted(chosen), registrations=len(chosen), eggs=sum("egg" in v for v in chosen.values()))
+            elif name == "goal":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_goals.select(goals["classes"], policy, goals.get("controllers"))
                 expected = port_goals.module(chosen, policy)
@@ -117,7 +126,7 @@ def build(data, native, entries):
         sounds["suggestions"] = {key: value for key, value in sounds["suggestions"].items() if key not in selected}
         releases.append(dict(entry, port=port, sounds=sounds, existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
                              items=declarations["items"], blocks=declarations["blocks"], generated=outputs,
-                             goals=goal_report(ai, port, gaps, outputs), hooks=event_counts,
+                             goals=goal_report(ai, port, gaps, outputs), entities=ai["entities"], hooks=event_counts,
                              nested=events["nested"], warnings=events["review"]))
     # Count each affected class only once per port, even with several target selectors.
     constructors = [dict(constructor=name, classes=sum(map(len, ports.values())),
@@ -130,7 +139,7 @@ def build(data, native, entries):
 
 def summary(report, limit):
     print("Read-only release plan. Counts are candidates, not verified gameplay.")
-    print("Items Blocks Goals Data+ Review  Release")
+    print("Items Blocks Mobs Goals Data+ Review  Release")
     outputs = []
     for row in report["releases"]:
         data = Counter(candidate["status"] for candidate in row["candidates"])
@@ -138,7 +147,8 @@ def summary(report, limit):
         source = Path(row["jar"]).name
         port = row["port"] if row["existing"] else row["port"] + " (new)"
         print(f"{len(row['items']['supported']):5} {len(row['blocks']['supported']):6} "
-              f"{row['goals']['supported']:5} {ready:5} {data.total()-ready:6}  {source} -> {port}")
+              f"{len(row['entities']['supported']):4} {row['goals']['supported']:5} "
+              f"{ready:5} {data.total()-ready:6}  {source} -> {port}")
         if draft := row["goals"]["suggestions"]:
             print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")
         if sounds := row["sounds"]["suggestions"]:

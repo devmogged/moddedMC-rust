@@ -5,6 +5,7 @@ import re
 import struct
 from collections import Counter
 
+import port_entities
 from port_crafting import item
 from port_goals import GoalMethods, species_classes
 from port_items import MAX_REGISTRATION_BYTES, method_groups
@@ -50,9 +51,10 @@ class VoiceMethods(GoalMethods):
                 return
             for event, data in catalog.items():
                 self.events[f"{match[1]}:{event}"] = data
-        if (kind != "class" or name.startswith("META-INF/") or name.removesuffix(".class") in self.paths
-                or SOUND.encode() not in raw
-                or not any(m in raw for m in MARKERS)):
+        if kind != "class" or name.startswith("META-INF/") or name.removesuffix(".class") in self.paths:
+            return
+        if not ((SOUND.encode() in raw and any(m in raw for m in MARKERS))
+                or (self.goals and any(m in raw for m in port_entities.MARKERS))):
             return
         if len(self.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
             raise ValueError("sound classes exceed 64 MiB")
@@ -186,9 +188,9 @@ def extract(jar):
     return release, analyze(visitor, release, methods), visitor.names
 
 
-def suggestions(profiles, names):
+def suggestions(profiles, names, entities=None):
     result = {}
-    for key, owner in species_classes(profiles, names).items():
+    for key, owner in species_classes(profiles, names, entities).items():
         row = profiles[owner]
         if row["supported"].keys() - {"volume"} and "volume" not in row["review"]:
             result[key] = {"class": owner, "events": sorted(row["supported"])}
