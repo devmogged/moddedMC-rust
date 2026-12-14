@@ -4199,11 +4199,30 @@ pub fn transfer_native<const REMOTE: bool>(
     menu: Option<((u64, u64), &ItemStack)>,
     change: &crate::containers::NativeMenuTransfer,
 ) -> bool {
+    transfer_menu::<REMOTE>(
+        world,
+        player,
+        menu,
+        &change.moved,
+        &change.player_end,
+        crate::containers::MenuTarget::Native(change),
+    )
+}
+
+/// Native slots and custom cells share the exact same player and open-view checks.
+pub fn transfer_menu<const REMOTE: bool>(
+    world: &World,
+    player: &Player,
+    menu: Option<((u64, u64), &ItemStack)>,
+    moved: &ItemStack,
+    player_end: &crate::containers::PlayerEnd,
+    target: crate::containers::MenuTarget<'_>,
+) -> bool {
     use crate::containers::PlayerEnd;
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
-    if menu.is_none() && !matches!(change.player_end, PlayerEnd::Inventory) {
+    if menu.is_none() && !matches!(player_end, PlayerEnd::Inventory) {
         return false;
     }
     let view = menu.and_then(|(menu, cursor)| {
@@ -4241,7 +4260,7 @@ pub fn transfer_native<const REMOTE: bool>(
                 return None;
             }
             let (slots, publications, cursor) =
-                plan_native_transfer(&destination, player, &image, change)?;
+                plan_menu_transfer(&destination, player, &image, moved, player_end)?;
             let prepared = prepare(player.inventory(), &slots)?;
             if !prepared.matches_image(&image) {
                 return None;
@@ -4264,21 +4283,21 @@ pub fn transfer_native<const REMOTE: bool>(
             }
 
             let path = saved_data::world_save_path(world);
-            let mut storage =
+            let storage =
                 menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
             let committed = crate::containers::settle_menu_transfer(
                 world,
                 &server,
                 &gate,
-                change,
-                &mut storage,
+                target,
+                storage,
                 |cell, storage| {
                     let transfer = block_give_transfer(id, before, after, cell, publications);
                     match commit_with_publications(&path, &transfer, world, &server, storage) {
                         TransferOutcome::Rejected(_) => false,
                         TransferOutcome::Applied => true,
                         TransferOutcome::CommittedPending(_) => {
-                            saved_data::fail_stop("native container transfer requires recovery")
+                            saved_data::fail_stop("catalogue transfer requires recovery")
                         }
                     }
                 },
@@ -4294,25 +4313,26 @@ pub fn transfer_native<const REMOTE: bool>(
     sync_give(player, result)
 }
 
-fn plan_native_transfer(
+fn plan_menu_transfer(
     world: &World,
     player: &Player,
     image: &Image,
-    change: &crate::containers::NativeMenuTransfer,
+    moved: &ItemStack,
+    player_end: &crate::containers::PlayerEnd,
 ) -> Option<(Vec<Edit>, Vec<TransferEdit>, ItemStack)> {
     use crate::containers::PlayerEnd;
-    match &change.player_end {
+    match player_end {
         PlayerEnd::Inventory => {
-            let (slots, publications) = plan_give(world, player, image, &change.moved, true)?;
+            let (slots, publications) = plan_give(world, player, image, moved, true)?;
             Some((slots, publications, image.cursor.clone()))
         }
         PlayerEnd::Cursor => Some((
             Vec::new(),
             Vec::new(),
-            native_cursor_credit(&image.cursor, &change.moved)?,
+            native_cursor_credit(&image.cursor, moved)?,
         )),
         PlayerEnd::Deposit { slot, source } => {
-            let remainder = match source.item_count.checked_sub(change.moved.item_count)? {
+            let remainder = match source.item_count.checked_sub(moved.item_count)? {
                 0 => ItemStack::EMPTY.clone(),
                 count => source.copy_with_count(count),
             };

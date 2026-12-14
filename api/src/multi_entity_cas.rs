@@ -379,6 +379,18 @@ pub struct Participant<'a> {
     pub replacement: &'a [u8],
 }
 
+impl Participant<'_> {
+    pub(crate) fn raw(&self) -> abi::ContentEntityEdit {
+        abi::ContentEntityEdit {
+            position: self.position,
+            state: self.expected.state,
+            incarnation: self.expected.incarnation,
+            expected: abi::Str::new(&self.expected.nbt),
+            replacement: abi::Str::new(self.replacement),
+        }
+    }
+}
+
 pub fn require() -> Result<MultiEntityCas, InterfaceUnavailable> {
     // SAFETY: this is the published table for moddedmc:multi_entity_cas v1.
     unsafe { require_interface(abi::MULTI_ENTITY_CAS, 1) }.map(MultiEntityCas)
@@ -432,18 +444,7 @@ pub(crate) fn encode_participants(
     if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants.len()) {
         return None;
     }
-    Some(
-        participants
-            .iter()
-            .map(|participant| abi::ContentEntityEdit {
-                position: participant.position,
-                state: participant.expected.state,
-                incarnation: participant.expected.incarnation,
-                expected: abi::Str::new(&participant.expected.nbt),
-                replacement: abi::Str::new(participant.replacement),
-            })
-            .collect(),
-    )
+    Some(participants.iter().map(Participant::raw).collect())
 }
 
 /// Journal a native plain-cell transition and the owning archive, while pinning
