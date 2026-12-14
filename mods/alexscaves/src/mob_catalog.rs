@@ -1,10 +1,7 @@
 //! The living entity and spawn egg registry from the 2.0.2 release.
 
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
-    content::World,
-    entities::Entity,
-    mobs::{self, SpawnCheck},
+    InterfaceUnavailable, RegistrationError, Registry, content::World, entities::Entity, mobs,
 };
 
 pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
@@ -36,21 +33,15 @@ pub(crate) fn move_control(
     }
 }
 
-pub(crate) fn spawn_rule(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
-    if spawn.kind == crate::ferrouslime::ID {
-        world.monster_spawn_dark(spawn.position) == Some(true)
-    } else {
-        crate::release_spawns::allows(world, spawn)
-    }
-}
-
-pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
+    crate::release_spawns::require(content)?;
     crate::release_goals::require()?;
     crate::release_entities::require()
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_entities::register(registry)?;
+    crate::release_spawns::register(registry, crate::release_spawns::allows)?;
     // A logical dinosaur must not hunt players like its ravager carrier.
     crate::release_goals::register_replacements(registry)
 }

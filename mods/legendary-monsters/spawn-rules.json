@@ -1,0 +1,4 @@
+{
+  "legendary_monsters:bomber": { "from_release": true },
+  "legendary_monsters:chorusling": { "location": "on_ground_default_mob", "carrier_rules": false }
+}

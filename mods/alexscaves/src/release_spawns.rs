@@ -4,7 +4,7 @@ use moddedmc_api::{
     mobs::{self, Spawn, SpawnCategory, SpawnLocation},
 };
 
-const SPAWNS: &[Spawn<'static>] = &[
+pub(crate) const SPAWNS: &[Spawn<'static>] = &[
     Spawn {
         kind: "alexscaves:lanternfish",
         biomes: "alexscaves:abyssal_chasm",
@@ -23,6 +23,16 @@ const SPAWNS: &[Spawn<'static>] = &[
         min_count: 1,
         max_count: 3,
         location: SpawnLocation::Unrestricted,
+        carrier_rules: false,
+    },
+    Spawn {
+        kind: "alexscaves:ferrouslime",
+        biomes: "alexscaves:magnetic_caves",
+        category: SpawnCategory::Monster,
+        weight: 200,
+        min_count: 1,
+        max_count: 2,
+        location: SpawnLocation::OnGroundDefaultMob,
         carrier_rules: false,
     },
     Spawn {
@@ -49,6 +59,7 @@ const SPAWNS: &[Spawn<'static>] = &[
 
 pub(crate) fn require(content: content::Content) -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::NaturalSpawns)?;
+    content.require_extension(content::WorldExtension::MonsterSpawnDark)?;
     content.require_extension(content::WorldExtension::FluidId)?;
     content.require_extension(content::WorldExtension::Surface)?;
     moddedmc_api::tags::require()?;
@@ -70,6 +81,7 @@ pub(crate) fn register(
 #[rustfmt::skip]
 pub(crate) fn allows(world: content::World<'_>, spawn: &mobs::SpawnCheck<'_>) -> bool {
     match spawn.kind {
+        "alexscaves:ferrouslime" => world.monster_spawn_dark(spawn.position) == Some(true),
         "alexscaves:lanternfish" => world.sea_level().is_some_and(|level| spawn.position.y < level.saturating_sub(30))
             && world.fluid_id(spawn.position).is_some_and(|id| moddedmc_api::tags::require().is_ok_and(|tags| tags.contains("fluid", "minecraft:water", &id))),
         "alexscaves:radgill" => world.fluid_id(spawn.position).is_some_and(|id| matches!(id.as_str(), "alexscaves:acid" | "alexscaves:acid_flowing")),

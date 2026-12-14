@@ -113,7 +113,7 @@ impl Mod for AlexsCaves {
         ambersol::require(content)?;
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
-        mob_catalog::require()?;
+        mob_catalog::require(content)?;
         moddedmc_api::effects::require()?.require_mob_sound_profile()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;

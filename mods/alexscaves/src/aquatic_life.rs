@@ -14,7 +14,6 @@ pub(crate) const SWEETISH: &str = "alexscaves:sweetish_fish";
 pub(crate) const SWEETISH_COLOR: &str = "alexscaves:gummy_color";
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    crate::release_spawns::require(content)?;
     crate::aquatic_goals::require(content)?;
     mobs::require()?.require_extension(MobsExtension::SpawnContext)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
@@ -63,8 +62,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     mobs::require()
         .map_err(missing)?
         .on_spawn_context(registry, SWEETISH, sweetish_spawn)?;
-    crate::aquatic_goals::register(registry)?;
-    crate::release_spawns::register(registry, crate::mob_catalog::spawn_rule)
+    crate::aquatic_goals::register(registry)
 }
 
 fn sweetish_spawn(_: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {

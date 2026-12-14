@@ -83,11 +83,11 @@ def generated(entry, goals):
                     continue
                 row.update(species=sorted(chosen), registrations=sum(map(len, chosen.values())))
             else:
-                policy = port_spawns.rules(rules)
+                policy = port_spawns.resolve(port_spawns.rules(rules), goals["spawns"])
                 release = Release(entry["jar"])
                 if release.sha256 != entry["sha256"]:
                     raise ValueError("release changed during spawn analysis")
-                pools, _ = port_spawns.extract(release, policy)
+                pools, _ = port_spawns.extract(release, policy, goals["spawns"]["categories"])
                 expected = port_spawns.module(pools, policy)
                 row.update(species=sorted(policy), registrations=len(pools))
             changes = changed_files({output: expected}, {}, False) | extra
@@ -141,7 +141,12 @@ def build(data, native, entries):
                     for kind in output.get("species", [])}
         sounds = ai["sounds"]
         sounds["suggestions"] = {key: value for key, value in sounds["suggestions"].items() if key not in selected}
-        releases.append(dict(entry, port=port, sounds=sounds, existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
+        spawns = ai["spawns"]
+        installed = {kind for output in outputs if output["path"].endswith("release_spawns.rs")
+                     for kind in output.get("species", [])}
+        spawns["suggestions"] = {key: value for key, value in spawns["suggestions"].items() if key not in installed}
+        releases.append(dict(entry, port=port, sounds=sounds, spawns=spawns,
+                             existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
                              items=declarations["items"], blocks=declarations["blocks"], generated=outputs,
                              goals=goal_report(ai, port, gaps, outputs), entities=ai["entities"], hooks=event_counts,
                              nested=events["nested"], warnings=events["review"]))
@@ -170,6 +175,8 @@ def summary(report, limit):
             print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")
         if sounds := row["sounds"]["suggestions"]:
             print(f"    {len(sounds)} species to review with --mob-sounds. Examples: {', '.join(list(sounds)[:3])}")
+        if spawns := row["spawns"]["suggestions"]:
+            print(f"    {len(spawns)} species to review with --spawns. Examples: {', '.join(list(spawns)[:3])}")
         if "methods" in row:
             changed = sum(method["status"] != "normalized" for method in row["methods"].values())
             print(f"    {changed} changed or unverified classes. See --json for method changes.")

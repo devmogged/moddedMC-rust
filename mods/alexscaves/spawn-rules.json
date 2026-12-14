@@ -1,8 +1,6 @@
 {
-  "alexscaves:lanternfish": {
-    "location": "in_water", "carrier_rules": false,
-    "fluid_tag": "minecraft:water", "below_sea_level": 30
-  },
+  "alexscaves:ferrouslime": { "from_release": true },
+  "alexscaves:lanternfish": { "from_release": true },
   "alexscaves:trilocaris": {
     "location": "in_water", "carrier_rules": false,
     "fluid_tag": "minecraft:water", "full_water": true,

@@ -12,6 +12,7 @@ LOCATIONS = {"unrestricted", "on_ground", "on_ground_default_mob", "in_water", "
 FIELDS = {"location", "carrier_rules", "fluid_tag", "fluids", "below_sea_level", "no_sky", "full_water"}
 ID = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+")
 BIOME = re.compile(r"([^/]+)/worldgen/biome/(.+)\.json")
+MODIFIER = re.compile(r"[^/]+/(forge|neoforge)/biome_modifier/.+\.json")
 
 
 def resource(value):
@@ -23,6 +24,9 @@ def rules(path):
     if not isinstance(profile, dict) or not profile:
         raise ValueError("expected a nonempty map from mob ID to reviewed spawn rule")
     for mob, rule in profile.items():
+        if (resource(mob) and isinstance(rule, dict) and set(rule) == {"from_release"}
+                and rule["from_release"] is True):
+            continue
         if (not resource(mob) or not isinstance(rule, dict) or rule.keys() - FIELDS
                 or not isinstance(rule.get("location"), str) or rule["location"] not in LOCATIONS
                 or type(rule.get("carrier_rules")) is not bool
@@ -52,9 +56,45 @@ def identical_pairs(pairs):
     return result
 
 
-def extract(release, profile):
-    pools, unselected = {}, Counter()
+def resolve(profile, analysis):
+    selected = {}
+    for mob, rule in profile.items():
+        if rule.get("from_release"):
+            if mob not in analysis["suggestions"]:
+                reason = analysis["review"].get(mob, "no supported placement")
+                raise ValueError(f"{mob}: {reason}")
+            rule = analysis["suggestions"][mob]
+        selected[mob] = rule
+    return selected
+
+
+def entries(release, categories):
+    remaining = 100_000
     for name, (value, raw) in sorted(release.data.items()):
+        if modifier := MODIFIER.fullmatch(name):
+            if name in release.issues:
+                raise ValueError(release.issues[name])
+            if not isinstance(value, dict) or value.get("type") != modifier[1] + ":add_spawns":
+                continue
+            biomes, spawners = value.get("biomes"), value.get("spawners")
+            if isinstance(biomes, str):
+                biomes = [biomes]
+            if isinstance(spawners, dict):
+                spawners = [spawners]
+            if not isinstance(spawners, list) or not spawners:
+                raise ValueError(f"{name}: expected spawners")
+            if not isinstance(biomes, list) or not biomes or not all(map(resource, biomes)):
+                biomes = [None]
+            remaining -= len(spawners) * len(biomes)
+            if remaining < 0:
+                raise ValueError(f"{name}: too many biome modifier entries")
+            for entry in spawners:
+                if not isinstance(entry, dict) or not resource(entry.get("type")):
+                    raise ValueError(f"{name}: missing namespaced spawn type")
+                for biome in biomes:
+                    yield name, biome, categories.get(entry["type"], "unknown"), entry, (
+                        biome is None or value.keys() != {"type", "biomes", "spawners"})
+            continue
         match = BIOME.fullmatch(name)
         if not match:
             continue
@@ -75,24 +115,56 @@ def extract(release, profile):
             for entry in entries:
                 if not isinstance(entry, dict) or not resource(entry.get("type")):
                     raise ValueError(f"{name}: missing namespaced spawn type")
-                mob = entry["type"]
-                if mob not in profile:
-                    unselected[category] += 1
-                    continue
-                key = biome, category, mob
-                if (category not in CATEGORIES or mob in costs or CONDITIONS.intersection(value)
-                        or entry.keys() != {"type", "weight", "minCount", "maxCount"}
-                        or key in pools):
-                    raise ValueError(f"{name}: unsupported or duplicate spawn for {mob} in {category}")
-                weight, low, high = (entry[k] for k in ("weight", "minCount", "maxCount"))
-                if (not all(type(v) is int for v in (weight, low, high))
-                        or not 1 <= weight <= 2**31 - 1 or not 1 <= low <= high <= 1024):
-                    raise ValueError(f"{name}: invalid spawn bounds for {mob}")
-                pools[key] = weight, low, high
+                yield name, biome, category, entry, entry["type"] in costs or bool(CONDITIONS.intersection(value))
+
+
+def extract(release, profile, categories=None):
+    return checked(entries(release, categories or {}), profile)
+
+
+def checked(records, profile):
+    pools, unselected = {}, Counter()
+    for name, biome, category, entry, unsupported in records:
+        mob = entry["type"]
+        if mob not in profile:
+            unselected[category] += 1
+            continue
+        key = biome, category, mob
+        if category not in CATEGORIES:
+            raise ValueError(f"{name}: unsupported category {category} for {mob}")
+        if unsupported or entry.keys() != {"type", "weight", "minCount", "maxCount"} or key in pools:
+            raise ValueError(f"{name}: unsupported constraints or duplicate spawn for {mob}")
+        weight, low, high = (entry[k] for k in ("weight", "minCount", "maxCount"))
+        if (not all(type(v) is int for v in (weight, low, high))
+                or not 1 <= weight <= 2**31 - 1 or not 1 <= low <= high <= 1024):
+            raise ValueError(f"{name}: invalid spawn bounds for {mob}")
+        pools[key] = weight, low, high
     missing = profile.keys() - {mob for _, _, mob in pools}
     if missing:
         raise ValueError(f"no biome pool for selected mob {min(missing)}")
     return pools, unselected
+
+
+def candidates(release, analysis):
+    """Keep the source of every supported predicate even when its pool can't be generated."""
+    by_mob = {}
+    try:
+        for record in entries(release, analysis["categories"]):
+            by_mob.setdefault(record[3]["type"], []).append(record)
+    except ValueError as error:
+        analysis["unresolved"].append(dict(reason=str(error)))
+        analysis["suggestions"].clear()
+        return analysis
+    for mob in list(analysis["suggestions"]):
+        rows = by_mob.get(mob, [])
+        placement, = analysis["placements"][mob]
+        placement["pools"] = {name: release.hashes["data", name] for name, *_ in rows}
+        try:
+            checked(rows, {mob: analysis["suggestions"][mob]})
+        except ValueError as error:
+            analysis["review"][mob] = str(error)
+            del analysis["suggestions"][mob]
+    return analysis
 
 
 def variant(name):
@@ -101,6 +173,8 @@ def variant(name):
 
 def predicate(rule):
     conditions = []
+    if rule.get("monster_dark"):
+        conditions.append("world.monster_spawn_dark(spawn.position) == Some(true)")
     if "below_sea_level" in rule:
         depth = rule["below_sea_level"]
         bound = f"level.saturating_sub({depth})" if depth else "level"
@@ -117,12 +191,20 @@ def predicate(rule):
     if rule.get("full_water"):
         conditions.append("moddedmc_api::fluid_world::require_geometry().ok()"
                           ".and_then(|g| g.heights(world, spawn.position)).is_some_and(|h| h.own >= 8.0 / 9.0)")
+    if "one_in" in rule:
+        conditions.append(f"world.random_int({rule['one_in']}) == Some(0)")
+    if rule.get("coin"):
+        conditions.append("world.random_int(2) == Some(1)")
     return "\n            && ".join(conditions) or "true"
 
 
 def module(pools, profile):
     selected = list(profile.values())
     needs = ["    mobs::require()?.require_extension(mobs::MobsExtension::NaturalSpawns)?;"]
+    if any(r.get("monster_dark") for r in selected):
+        needs.append("    content.require_extension(content::WorldExtension::MonsterSpawnDark)?;")
+    if any("one_in" in r or "coin" in r for r in selected):
+        needs.append("    content.require_extension(content::WorldExtension::Random)?;")
     if any("fluids" in r or "fluid_tag" in r for r in selected):
         needs.append("    content.require_extension(content::WorldExtension::FluidId)?;")
     if any(r.get("no_sky") for r in selected):
@@ -153,7 +235,7 @@ use moddedmc_api::{
     mobs::{self, Spawn, SpawnCategory, SpawnLocation},
 };
 
-const SPAWNS: &[Spawn<'static>] = &[
+pub(crate) const SPAWNS: &[Spawn<'static>] = &[
 ''' + "\n".join(rows) + '''
 ];
 
@@ -183,10 +265,30 @@ pub(crate) fn allows(''' + world + ''': content::World<'_>, spawn: &mobs::SpawnC
 ''').encode()
 
 
+def scan(path, profile):
+    if profile is not None and not any(rule.get("from_release") for rule in profile.values()):
+        release = Release(path, normalize=False)
+        if not any(MODIFIER.fullmatch(name) for name in release.data):
+            return release, {"categories": {}}
+    import port_placements
+    release, result = port_placements.scan(path)
+    return release, candidates(release, result)
+
+
 def run(args):
-    profile = rules(args.spawns)
-    release = Release(args.jar)
-    pools, other = extract(release, profile)
+    selected = None if args.spawns is True else rules(args.spawns)
+    release, analysis = scan(args.jar, selected)
+    if selected is None:
+        if args.json:
+            print(json.dumps(dict(analysis, sha256=release.sha256), indent=2, sort_keys=True))
+        else:
+            print(f"{len(analysis['suggestions'])} species with a supported placement and biome pool, "
+                  f"{len(analysis['review'])} for review, {len(analysis['unresolved'])} unresolved events or files.")
+            for mob, rule in sorted(analysis["suggestions"].items()):
+                print(f"  {mob} {rule}")
+        return 0
+    profile = resolve(selected, analysis)
+    pools, other = extract(release, profile, analysis["categories"])
     if args.json:
         print(json.dumps({"sha256": release.sha256, "rules": profile, "unselected": other,
                           "pools": [{"biome": key[0], "category": key[1], "mob": key[2],
@@ -202,10 +304,13 @@ def run(args):
     path = args.port / "src/release_spawns.rs"
     previous = {}
     if args.against:
-        old, _ = extract(Release(args.against), profile)
+        prior = rules(args.against_spawns) if args.against_spawns else selected
+        before, report = scan(args.against, prior)
+        previous_profile = resolve(prior, report)
+        old, _ = extract(before, previous_profile, report["categories"])
         if retired := old.keys() - pools.keys():
             raise ValueError(f"refusing to retire spawn {min(retired)}")
-        previous[path] = module(old, profile)
+        previous[path] = module(old, previous_profile)
     changes = changed_files({path: module(pools, profile)}, previous, args.write)
     if args.check:
         return int(bool(changes))
