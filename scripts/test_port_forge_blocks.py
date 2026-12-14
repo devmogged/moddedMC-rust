@@ -4,6 +4,7 @@ import json
 import unittest
 import zipfile
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import port_blocks
 import port_materials
@@ -117,7 +118,9 @@ class ForgeBlocks(JavaFixture):
                 pool = {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "demo:" + key}]}
                 jar.writestr(f"data/demo/loot_tables/blocks/{key}.json", json.dumps({"type": "minecraft:block", "pools": [pool]}))
             jar.writestr("assets/demo/lang/en_us.json", json.dumps(labels))
-        _, result = next(port_native.analyze_many([path], ("blocks",)))
+        with (patch("port_blocks.templates", return_value=({}, {})),
+              patch("port_blocks.colors", return_value={"COLOR_GRAY": "color_gray"})):
+            _, result = next(port_native.analyze_many([path], ("blocks",)))
         blocks, skipped = result["blocks"]
         self.assertEqual(set(blocks), {"demo:lamp", "demo:second"})
         self.assertEqual(blocks["demo:lamp"]["hardness"], 2.5)
