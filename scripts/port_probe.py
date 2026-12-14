@@ -68,18 +68,17 @@ def stage_package(name, directory, packages, probe):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def stage(entries, directory, packages, patterns, probe, accepts):
+def stage_releases(entries, directory, packages, probe, indexed):
+    """Stage a trusted package once even when several Java releases share a port."""
     (directory / "mods").mkdir()
-    matched = set()
     ports = [Path(record["port"]).resolve() for record in entries]
     counts = Counter(ports)
     staged, seen_ids, seen_jars = {}, set(), set()
-    for record, port in zip(entries, ports):
+    for record, port, (release, data) in zip(entries, ports, indexed, strict=True):
         if port not in staged:
             name = package_name(port)
             staged[port] = name, stage_package(name, directory, packages, probe)
         name, package_hash = staged[port]
-        release = Release(record["jar"])
         if (port, release.sha256) in seen_jars:
             raise ValueError(f"duplicate release for {name}: {record['jar']}")
         seen_jars.add((port, release.sha256))
@@ -88,13 +87,20 @@ def stage(entries, directory, packages, patterns, probe, accepts):
             if overlap := ids & seen_ids:
                 raise ValueError(f"multiple releases of Java mod {min(overlap)}")
             seen_ids.update(ids)
+        report = dict(package=name, package_sha256=package_hash, jar=record["jar"], sha256=release.sha256)
+        yield report, release, data
+
+
+def stage(entries, directory, packages, patterns, probe, accepts):
+    matched = set()
+    indexed = ((Release(record["jar"]), None) for record in entries)
+    for report, release, _ in stage_releases(entries, directory, packages, probe, indexed):
         paths = [p for p in release.data if accepts(p)]
         selected = set()
         for pattern in patterns or ["*"]:
             if found := fnmatch.filter(paths, pattern):
                 selected.update(found)
                 matched.add(pattern)
-        report = dict(package=name, package_sha256=package_hash, jar=record["jar"], sha256=release.sha256)
         yield report, release, sorted(selected)
     if missing := set(patterns) - matched:
         raise ValueError(f"no release path matched {min(missing)!r}")

@@ -98,11 +98,24 @@ The trial builds temporary native packages and runs a real server and bot. It ne
 
 Keep the short summary for successful runs. Inspect `cache/port-trials/native-*/declarations.json` for exact factories, unsupported declarations, input hashes, release updates and changed classes. The same directory holds the generated Rust, packages, scenario and logs. Each item must appear under its own ID with the expected stack count. With `--eat`, a Survival player consumes every generated food and the bot checks hunger and saturation. The trial uses local JARs as asset sources and never installs them as server plugins. It leaves existing ports alone.
 
-## Check thousands of recipe inputs in one server boot
+## Check installed native packages
 
-Both verification commands read the package name from the port's `Cargo.toml`, falling back to the folder name when there is no manifest. For a combined port such as `mods/compasses`, list each release JAR under the same port path. The probe loads the native package once and records both releases separately. Combined references must declare distinct mod IDs in Fabric, Forge or NeoForge metadata.
+All verification commands read the package name from the port's `Cargo.toml`, falling back to the folder name when there is no manifest. For a combined port such as `mods/compasses`, list each release JAR under the same port path. The probe loads the native package once and records both releases separately. Combined references must declare distinct mod IDs in Fabric, Forge or NeoForge metadata.
 
 Use `--with-package NAME` once per additional native dependency without a reference JAR. The checker confirms that each one loaded and records its SHA-256 in `support_packages`. It ignores other packages in the directory. Java loader conditions still use the separate `--loaded-mods` list.
+
+### Check item registrations and defaults
+
+```sh
+python scripts/port_batch.py cache/releases.json --verify-items target/mods --with-package curios
+python scripts/port_batch.py cache/releases.json --verify-items target/mods --select "demo:fruit_*"
+```
+
+Use `--verify-items` to check existing ports, including handwritten code. A disposable console command looks up each recognized ID in the running server. For simple constructors it also checks the effective stack limit, food properties and other supported components. A missing ID leaves its dependent checks unavailable. The report distinguishes a registration check alone (`registered only`) from a property check (`match`). A custom constructor can pass registration with all gameplay still unverified.
+
+Inspect `cache/port-trials/items-*/results.json` for each ID, expected values, skip reasons and package hashes. Check conditional integrations, internal IDs and release pins before changing the port. Unknown registration schemes can leave a release with no entries. Use the generated Survival trial to exercise a new module and dedicated gameplay scenarios for interactions.
+
+### Check thousands of recipe inputs in one server boot
 
 ```sh
 python scripts/port_batch.py cache/releases.json --verify-recipes target/mods --port-number 25587
@@ -119,7 +132,7 @@ With `--ingredient-tags`, the checker also tries each direct alternative and eac
 
 Pass the Java pack's mod IDs to evaluate supported loader conditions. The report lists known disabled recipes separately. An unresolved condition gets a conditional result even if the server matches the input. This leaves the original default for review. Differences, unresolved conditions and unsupported definitions return status 1. Filter with `--select` for a focused check. A match proves just that input. Use the Survival scenarios below to check alternative ingredients, consumption, remainders, output delivery and persistence.
 
-## Check shared tags in the running pack
+### Check shared tags in the running pack
 
 ```sh
 python scripts/port_batch.py cache/releases.json --verify-tags target/mods --port-number 25587
