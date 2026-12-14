@@ -256,6 +256,75 @@ class NativeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Oversized registration index"):
                 one.methods()
 
+    def test_meat_bowl_and_vanilla_effects_keep_release_behavior(self):
+        sources = dict(SOURCES)
+        food = "net/minecraft/world/food/FoodProperties"
+        sources[food] = sources[food].replace("public Builder fast()", """
+            public Builder meat() { return this; }
+            public Builder effect(java.util.function.Supplier<net.minecraft.world.effect.MobEffectInstance> effect,
+                                  float chance) { return this; }
+            public Builder fast()""")
+        sources.update({
+            "net/minecraft/world/effect/MobEffect": "public class MobEffect {}",
+            "net/minecraft/world/effect/MobEffects": """
+                public class MobEffects { public static final MobEffect HUNGER = new MobEffect(); }
+            """,
+            "net/minecraft/world/effect/MobEffectInstance": """
+                public class MobEffectInstance {
+                    public MobEffectInstance(MobEffect effect, int duration, int amplifier, boolean ambient,
+                                             boolean visible) {}
+                }
+            """,
+            "net/minecraft/world/item/BowlFoodItem": """
+                public class BowlFoodItem extends Item { public BowlFoodItem(Properties p) { super(p); } }
+            """,
+            "demo/Stews": """
+                import net.minecraft.world.item.*;
+                import net.minecraft.world.food.FoodProperties;
+                import net.minecraft.world.effect.*;
+                public class Stews {
+                    static final MobEffect HUNGER = new MobEffect();
+                    static final FoodProperties STEW = new FoodProperties.Builder().nutrition(5)
+                        .saturationModifier(0.4f).meat()
+                        .effect(() -> new MobEffectInstance(MobEffects.HUNGER, 250, 2, false, false), 0.3f).build();
+                    static final FoodProperties CUSTOM = new FoodProperties.Builder().nutrition(3)
+                        .saturationModifier(0.4f)
+                        .effect(() -> new MobEffectInstance(HUNGER, 250, 2, false, false), 1f).build();
+                    static {
+                        Init.helper("stew", () -> new BowlFoodItem(new Item.Properties().food(STEW).stacksTo(1)));
+                        Init.helper("soup", () -> new Item(new Item.Properties().food(CUSTOM)));
+                        Init.helper("stack", () -> new BowlFoodItem(new Item.Properties().food(STEW)));
+                    }
+                }
+            """,
+        })
+        self.compile_fixture(sources)
+        jar = self.root / "stews.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            for path in self.root.rglob("*.class"):
+                release.write(path, path.relative_to(self.root).as_posix())
+            keys = ["stew", "soup", "stack"]
+            for key in keys:
+                release.writestr(f"assets/demo/models/item/{key}.json", "{}")
+            release.writestr("assets/demo/lang/en_us.json", json.dumps({f"item.demo.{key}": key for key in keys}))
+        release, items, skipped = port_native.extract(jar, ["demo:stew", "demo:soup", "demo:stack"])
+        self.assertEqual(set(items), {"demo:stew"})
+        self.assertEqual(skipped["demo:soup"], "unresolved food properties")
+        self.assertEqual(skipped["demo:stack"], "custom bowl food")
+        components = items["demo:stew"]["components"]
+        self.assertEqual(components["minecraft:use_remainder"], {"id": "minecraft:bowl", "count": 1})
+        action, = components["minecraft:consumable"]["on_consume_effects"]
+        self.assertEqual(action["probability"], 0.3)
+        self.assertEqual(action["effects"], [dict(id="minecraft:hunger", duration=250, amplifier=2,
+                                                  ambient=False, show_particles=False, show_icon=False)])
+        files = port_native.outputs(self.root, release, items, False)
+        self.assertEqual(json.loads(files[self.root / "resources/data/minecraft/tags/item/meat.json"]),
+                         {"values": ["demo:stew"]})
+        script = port_native.scenario(["demo"], items, eat=True).decode()
+        self.assertIn("clear tester #minecraft:meat 0", script)
+        self.assertIn('id:"minecraft:bowl",count:1', script)
+        self.assertNotIn("active_effects", script)
+
     def test_paired_block_helper_uses_constructor_even_with_one_model(self):
         self.compile_fixture({
             "net/minecraft/core/registries/Registries": SOURCES["net/minecraft/core/registries/Registries"],

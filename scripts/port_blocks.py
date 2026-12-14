@@ -7,8 +7,8 @@ from functools import cache
 from itertools import product
 from pathlib import Path
 
-from port_items import (NEO, PROPS, REGISTERS, Registrations, builder_call, declarations,
-                        initializers, properties, registries)
+from port_classfile import builder_call, initializers
+from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, properties, registries
 from port_jar import AMBIGUOUS, decode, identifier
 
 BASE = "net/minecraft/world/level/block/"
@@ -50,7 +50,8 @@ def plain_item(body, holder, methods, get=GET):
             or body[-2:] != [("INVOKESPECIAL", BLOCK_ITEM, "<init>", f"(L{BLOCK};L{PROPS};)V"), ("ARETURN",)]):
         return False
     try:
-        return not properties(body[5:-2], methods, {})
+        components, _ = properties(body[5:-2], methods, {})
+        return not components
     except ValueError:
         return False
 

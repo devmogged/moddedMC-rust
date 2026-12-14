@@ -4,17 +4,17 @@ import re
 import struct
 
 import port_registrate
-from port_classfile import read_classes
+from port_classfile import builder_call, constructor, initializers, read_classes
+from port_food import BUILDER, FOOD, food, foods
 from port_jar import AMBIGUOUS, lang
 
 FORGE = "net/minecraftforge/registries/DeferredRegister"
 NEO = "net/neoforged/neoforge/registries/DeferredRegister"
 REGISTERS = {FORGE, NEO, NEO + "$Items"}
 ITEM = "net/minecraft/world/item/Item"
+BOWL = "net/minecraft/world/item/BowlFoodItem"
 PROPS = ITEM + "$Properties"
 RARITY = "net/minecraft/world/item/Rarity"
-FOOD = "net/minecraft/world/food/FoodProperties"
-BUILDER = FOOD + "$Builder"
 MAX_REGISTRATION_BYTES = 64 << 20
 
 
@@ -30,7 +30,7 @@ class Registrations:
     def __call__(self, kind, name, raw):
         if kind == "class":
             if not name.startswith("META-INF/") and (b"/registries/DeferredRegister" in raw
-                                                     or b"/world/food/FoodProperties$Builder" in raw
+                                                     or b"/world/food/FoodProperties" in raw
                                                      or b"/CreateRegistrate" in raw):
                 if len(self.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
                     raise ValueError("registration classes exceed 64 MiB")
@@ -75,10 +75,6 @@ def method_groups(registries):
             raise ValueError(f"duplicate method {key}")
         methods[key] = [tuple(op.split()) for op in body]
     yield methods
-
-
-def initializers(methods):
-    return (code for (_, method, _), code in methods.items() if method == "<clinit>")
 
 
 def registries(methods, kind):
@@ -155,70 +151,6 @@ def declarations(methods):
                 yield ns, key[1], factory, []
 
 
-def constructor(owner):
-    return [("NEW", owner), ("DUP",), ("INVOKESPECIAL", owner, "<init>", "()V")]
-
-
-def builder_call(op, owner, names, argument=""):
-    return (op[0] == "INVOKEVIRTUAL" and op[1] == owner
-            and op[2] in names and op[3] == f"({argument})L{owner};")
-
-
-def food(code):
-    # Mojang names and the corresponding 1.20.1 Forge SRG names.
-    if code[:3] != constructor(BUILDER):
-        raise ValueError("custom food factory")
-    nutrition = modifier = None
-    fast = always = False
-    i = 3
-    while i < len(code):
-        op = code[i]
-        if op[0] in {"INT", "FLOAT"} and i + 1 < len(code):
-            i += 1
-            if op[0] == "INT" and builder_call(code[i], BUILDER, {"nutrition", "m_38760_"}, "I"):
-                nutrition = int(op[1])
-            elif op[0] == "FLOAT" and builder_call(code[i], BUILDER, {"saturationModifier", "m_38758_"}, "F"):
-                modifier = float(op[1])
-            else:
-                raise ValueError("custom food builder")
-        elif builder_call(op, BUILDER, {"alwaysEdible", "m_38765_"}):
-            always = True
-        elif builder_call(op, BUILDER, {"fast", "m_38766_"}):
-            fast = True
-        elif (op[:2] == ("INVOKEVIRTUAL", BUILDER) and op[2] in {"build", "m_38767_"}
-              and op[3] == f"()L{FOOD};" and i == len(code) - 1):
-            if nutrition is None or modifier is None or not 0 <= nutrition <= 100 or not 0 <= modifier <= 100:
-                raise ValueError("invalid nutrition or saturation modifier")
-            # Preserve Java float multiplication before formatting the generated literals.
-            def f32(value):
-                return struct.unpack(">f", struct.pack(">f", value))[0]
-
-            return {"minecraft:food": {"nutrition": nutrition, "saturation": f32(nutrition * f32(modifier) * 2),
-                                       "can_always_eat": always},
-                    "minecraft:consumable": {"consume_seconds": 0.8 if fast else 1.6,
-                                             "animation": "eat", "has_consume_particles": True}}
-        else:
-            raise ValueError("food effects or extra properties")
-        i += 1
-    raise ValueError("incomplete food builder")
-
-
-def foods(methods):
-    values = {}
-    for code in initializers(methods):
-        start = 0
-        for i, op in enumerate(code):
-            if op[0] != "PUTSTATIC":
-                continue
-            if op[3] == f"L{FOOD};":
-                try:
-                    values[op[1:]] = food(code[start:i])
-                except ValueError:
-                    values[op[1:]] = None
-            start = i + 1
-    return values
-
-
 def properties(code, methods, values):
     # Inline a static helper only when it has exactly the same property builder body.
     if code and code[-1][0] == "INVOKESTATIC":
@@ -233,6 +165,7 @@ def properties(code, methods, values):
     if code[:3] != constructor(PROPS):
         raise ValueError("custom item properties")
     components = {}
+    meat = False
     i = 3
     while i < len(code):
         op = code[i]
@@ -254,26 +187,29 @@ def properties(code, methods, values):
             value = values.get(op[1:])
             if not value:
                 raise ValueError("unresolved food properties")
-            components.update(value)
+            profile, meat = value
+            components.update(profile)
             i += 1
-        elif op == ("NEW", BUILDER):
+        elif op in {("NEW", BUILDER), ("NEW", FOOD)}:
             end = next((j for j in range(i + 3, len(code))
                         if builder_call(code[j], PROPS, {"food", "m_41489_"}, f"L{FOOD};")), None)
             if end is None:
                 raise ValueError("custom food properties")
-            components.update(food(code[i:end]))
+            profile, meat = food(code[i:end], methods)
+            components.update(profile)
             i = end
         else:
             raise ValueError("custom property chain")
         i += 1
-    return components
+    return components, meat
 
 
 def item_components(factory, modifiers, methods, values):
     if modifiers is None:
         raise ValueError("custom item builder")
     if factory is None:
-        return {}
+        return {}, False
+    owner = ITEM
     if factory[1] == "<init>":
         if factory != (ITEM, "<init>", f"(L{PROPS};)V"):
             raise ValueError("custom factory " + factory[0])
@@ -291,16 +227,22 @@ def item_components(factory, modifiers, methods, values):
             if result.startswith("L") and result.endswith(";") and result != f"L{ITEM};":
                 raise ValueError("custom factory " + result[1:-1])
             raise ValueError("unresolved supplier")
-        if code[:2] != [("NEW", ITEM), ("DUP",)]:
-            raise ValueError("custom factory " + (code[0][1] if code[0][0] == "NEW" else code[0][0]))
-        if modifiers or code[-2:] != [("INVOKESPECIAL", ITEM, "<init>", f"(L{PROPS};)V"), ("ARETURN",)]:
+        owner = code[0][1] if code[0][0] == "NEW" else code[0][0]
+        if owner not in {ITEM, BOWL} or code[:2] != [("NEW", owner), ("DUP",)]:
+            raise ValueError("custom factory " + owner)
+        if modifiers or code[-2:] != [("INVOKESPECIAL", owner, "<init>", f"(L{PROPS};)V"), ("ARETURN",)]:
             raise ValueError("custom item constructor")
         chain = code[2:-2]
         if factory[2] == f"(L{PROPS};)L{ITEM};" and chain[:1] == [("ALOAD_0",)]:
             chain = constructor(PROPS) + chain[1:]
-        elif factory[2] != f"()L{ITEM};":
+        elif factory[2] not in {f"()L{ITEM};", f"()L{owner};"}:
             raise ValueError("custom item factory arguments")
-    return properties(chain, methods, values)
+    components, meat = properties(chain, methods, values)
+    if owner == BOWL:
+        if components.get("minecraft:max_stack_size") != 1 or "minecraft:food" not in components:
+            raise ValueError("custom bowl food")
+        components["minecraft:use_remainder"] = {"id": "minecraft:bowl", "count": 1}
+    return components, meat
 
 
 def analyze(reg, methods):
@@ -314,7 +256,7 @@ def analyze(reg, methods):
                 raise ValueError("ambiguous registration")
             if len(key) > 256 or any(not part or part.endswith(".") for part in (ns, *path.split("/"))):
                 raise ValueError("invalid resource key")
-            components = item_components(factory, modifiers, methods, values)
+            components, meat = item_components(factory, modifiers, methods, values)
             label = reg.labels.get(ns, {}).get(f"item.{ns}.{path.replace('/', '.')}")
             if label is AMBIGUOUS:
                 raise ValueError("ambiguous item label")
@@ -324,6 +266,8 @@ def analyze(reg, methods):
                 raise ValueError("missing item model")
             generated[key] = {"label": label, "model": f"{ns}:item/{path}", "components": components,
                               "factory": list(factory) if factory else None}
+            if meat:
+                generated[key]["meat"] = True
             if modifiers:
                 generated[key]["modifiers"] = [list(modifier) for modifier in modifiers]
         except ValueError as error:

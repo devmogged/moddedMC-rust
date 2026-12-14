@@ -31,6 +31,8 @@ def number(value):
 
 
 def literal(value):
+    if isinstance(value, list):
+        return "[" + ", ".join(map(literal, value)) + "]"
     if isinstance(value, dict):
         return "{" + ", ".join(f"{literal(k)}: {literal(v)}" for k, v in sorted(value.items())) + "}"
     if isinstance(value, bool):
@@ -247,7 +249,21 @@ def eating_steps(items):
             f"cmd item replace entity tester hotbar.0 with {key}",
             f'await-cmd 3 ^Test passed$ && execute if data entity tester Inventory[{{Slot:0b,id:"{key}"}}]',
             "bot use-item main",
-            "await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}]",
+        ]
+        components = items[key]["components"]
+        if "minecraft:use_remainder" in components:
+            yield 'await-cmd 5 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bowl",count:1}]'
+        else:
+            yield "await-cmd 5 ^Test passed$ && execute unless data entity tester Inventory[{Slot:0b}]"
+        effects = components["minecraft:consumable"].get("on_consume_effects", [])
+        for action in effects:
+            effect = action["effects"][0]
+            if action["probability"] == 1 and effect["duration"] >= 100:
+                yield ('await-cmd 3 ^Test passed$ && execute if data entity tester active_effects'
+                       f'[{{id:"{effect["id"]}"}}]')
+        if effects:
+            yield "cmd effect clear tester"
+        yield from [
             f"await-cmd 3 tester has the following entity data: {level}$ && data get entity tester foodLevel",
             f"await-cmd 3 tester has the following entity data: {expected}f$ && data get entity tester foodSaturationLevel",
         ]
@@ -276,6 +292,8 @@ def scenario(packages, items, eat=False, blocks=False):
             f"cmd item replace entity tester hotbar.0 with {key} {count}",
             f'await-cmd 3 ^Test passed$ && execute if data entity tester Inventory[{{Slot:0b,id:"{key}",count:{count}}}]',
         ]
+        if spec.get("meat"):
+            lines.append(f"await-cmd 3 Found {count} matching item && clear tester #minecraft:meat 0")
     if eat:
         lines.extend(eating_steps(items))
     lines.extend(["bot quit", "stop"])
@@ -284,7 +302,14 @@ def scenario(packages, items, eat=False, blocks=False):
 
 def outputs(port, release, items, blocks):
     if not blocks:
-        return {port / "src/release_items.rs": module(items)}
+        files = {port / "src/release_items.rs": module(items)}
+        # Pre-1.21 meat was a food flag. The 26.3 wolf food tag includes #minecraft:meat.
+        meat = sorted(key for key, spec in items.items() if spec.get("meat"))
+        if meat:
+            name = "minecraft/tags/item/meat.json"
+            path = local_data(port).get(name, port / "resources/data" / name)
+            files[path] = (json.dumps({"values": meat}, indent=2) + "\n").encode()
+        return files
     files = {port / "src/release_blocks.rs": port_blocks.module(items)}
     paths = local_data(port)
     for name, raw in port_blocks.resources(release, items).items():

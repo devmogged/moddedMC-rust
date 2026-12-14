@@ -9,6 +9,19 @@ from collections import Counter
 from pathlib import Path
 
 
+def initializers(methods):
+    return (code for (_, method, _), code in methods.items() if method == "<clinit>")
+
+
+def constructor(owner):
+    return [("NEW", owner), ("DUP",), ("INVOKESPECIAL", owner, "<init>", "()V")]
+
+
+def builder_call(op, owner, names, argument=""):
+    return (op[0] == "INVOKEVIRTUAL" and op[1] == owner
+            and op[2] in names and op[3] == f"({argument})L{owner};")
+
+
 def read_classes(reader, frames):
     # Source-file mode only compiles the reader. Each class has a four-byte
     # big-endian length and a final zero length terminates the stream.
