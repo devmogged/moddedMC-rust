@@ -389,6 +389,21 @@ def plan(release, before, port, selected, recipe_types):
         yield {"path": name, "status": state}, local.get(name)
 
 
+def changed_files(files, previous, write):
+    changed = {}
+    for path, updated in files.items():
+        current = safe_path(path).read_bytes().replace(b"\r\n", b"\n") if path.exists() else None
+        if updated.replace(b"\r\n", b"\n") == current:
+            continue
+        if write and path in previous and current is None:
+            raise ValueError(f"{path}: previous file is missing locally")
+        if write and current is not None:
+            if path not in previous or current != previous[path].replace(b"\r\n", b"\n"):
+                raise ValueError(f"{path}: edited or lacks a matching --against release")
+        changed[path] = updated
+    return changed
+
+
 def write_files(files):
     for path in files:
         safe_path(path)

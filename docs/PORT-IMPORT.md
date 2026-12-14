@@ -178,6 +178,50 @@ The reader stops before conditional or repeated registration code and skips unfa
 
 Use repeated `--select "demo:fruit_*"` patterns for reviewed item IDs. Mixed selections require explicit `--partial`. On an existing port, add `fastnbt`, declare `mod release_items;` and call `release_items::start()` and `release_items::register(registry)` from the corresponding hooks. Keep handwritten IDs out of the selection. `--init` does this wiring for a new crate. Maintain custom behavior outside `src/release_items.rs`. An update needs the previous JAR and the same selection. Edited modules and lost IDs stop the write. Check the release pin and asset rights separately. Client appearance, drop behavior, timings and custom handlers need their own checks.
 
+## Generate native biome spawns
+
+A biome file records the species, pool, weight and group size. The Java spawn
+placement and predicate usually live in code. Review those methods once per
+species and provide a small JSON file beside the port. For example, a fish
+that requires deep water can use this rule.
+
+```json
+{
+  "sample:eel": {
+    "location": "in_water", "carrier_rules": false,
+    "fluid_tag": "minecraft:water", "below_sea_level": 30
+  }
+}
+```
+
+```sh
+python scripts/port_native.py cache/sample.jar --spawns mods/sample/spawn-rules.json --json
+python scripts/port_native.py cache/sample.jar --spawns mods/sample/spawn-rules.json --port mods/sample --write
+python scripts/port_native.py cache/sample.jar --spawns mods/sample/spawn-rules.json --port mods/sample --check
+```
+
+The rules select exact species. Set `location` to `in_water`, `in_lava`,
+`on_ground`, `on_ground_default_mob` or `unrestricted`. Set `carrier_rules`
+to true only when the native carrier's own checks should also run. Optional
+conditions combine with AND. Use `fluid_tag` or an explicit `fluids` list
+including any allowed flowing IDs. `below_sea_level` is a strict depth
+threshold, `no_sky` rules out visible sky, and `full_water` requires the
+water tag and at least eight units of water in the cell.
+
+The writer owns only `src/release_spawns.rs`. Declare the module, call
+`release_spawns::require(content)` on startup, then call
+`release_spawns::register(registry, spawn_rule)` after the mob definitions.
+The host shares one spawn callback per mod. Dispatch these species to
+`release_spawns::allows(world, spawn)` there. Keep other rules and behavior
+in handwritten modules. Use `--write --against cache/previous.jar` on updates.
+Local changes, disappeared entries, selected spawn costs, custom categories,
+conditions and ambiguous data stop regeneration.
+
+Inspect the unselected categories and review Java methods on release changes.
+Biome modifiers, spawn caps, creature generation probability, AI and events
+need separate checks. Exercise both suitable and unsuitable habitats on a
+real server. A generated table alone says nothing about survival or movement.
+
 ## Maintain related block variants
 
 When several blocks share one Rust implementation, record the audited naming rules once. For example, Quark's ordinary and trapped Lootr chests use the same material names and separate textures, tags and source blocks.
