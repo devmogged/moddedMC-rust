@@ -199,6 +199,20 @@ class ReadRegistrations {
                              boolean entities) throws IOException {
         boolean eggs = false;
         if (entities) {
+            // A subclass may inherit pose-dependent geometry from a modded parent.
+            String parent = model.superclass().map(c -> symbol(c.asInternalName())).orElse("?");
+            var lineage = new StringBuilder(owner).append("\t<parent>\t").append(parent);
+            for (var method : model.methods()) {
+                if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
+                var descriptor = method.methodType();
+                String name = symbol(method.methodName().stringValue());
+                if (descriptor.equalsString("(Lnet/minecraft/world/entity/Pose;)Lnet/minecraft/world/entity/EntityDimensions;")
+                        || descriptor.equalsString("(Lnet/minecraft/world/entity/Pose;Lnet/minecraft/world/entity/EntityDimensions;)F")
+                        || (descriptor.equalsString("()F") && (name.equals("getScale") || name.equals("m_6134_")
+                            || name.equals("getAgeScale"))))
+                    lineage.append("\tGEOMETRY ").append(name);
+            }
+            emitGoal(lineage);
             for (var entry : model.constantPool()) {
                 if (entry instanceof java.lang.classfile.constantpool.ClassEntry type
                         && type.asInternalName().endsWith("SpawnEggItem")) {

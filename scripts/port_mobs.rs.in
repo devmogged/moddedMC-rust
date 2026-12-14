@@ -1,0 +1,88 @@
+//! Disposable probe. Measure the initial native values before AI can change them.
+use moddedmc_api::{
+    Command, InterfaceUnavailable, Mod, RegistrationError, Registry, content,
+    entities::{self, EntitiesExtension},
+    mobs,
+};
+
+struct Probe;
+
+impl Mod for Probe {
+    fn start(&self) -> Result<(), InterfaceUnavailable> {
+        content::require()?;
+        mobs::require()?;
+        mobs::require_lifecycle()?;
+        let entities = entities::require()?;
+        entities.require_registry_id()?;
+        entities.require_extension(EntitiesExtension::Movement)?;
+        entities.require_extension(EntitiesExtension::MobGeometry)
+    }
+
+    fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+        registry.add_command(
+            "port_check_mobs",
+            "Inspect initial native mob properties",
+            0,
+        )
+    }
+
+    fn command(&self, _: u64, command: Command<'_>) -> i32 {
+        if command.player.is_some() {
+            return 0;
+        }
+        let (Ok(mobs), Ok(lifecycle), Ok(entities), Some(world)) = (
+            mobs::require(),
+            mobs::require_lifecycle(),
+            entities::require(),
+            content::require()
+                .ok()
+                .and_then(|api| api.command_world(&command)),
+        ) else {
+            return 0;
+        };
+        for (index, line) in include_str!("mobs.tsv").lines().enumerate() {
+            let mut fields = line.split('\t');
+            let (Some(kind), Some(x), Some(z)) = (fields.next(), fields.next(), fields.next())
+            else {
+                return 0;
+            };
+            let (Ok(x), Ok(z)) = (x.parse::<f64>(), z.parse::<f64>()) else {
+                return 0;
+            };
+            let answer = mobs
+                .spawn(world, kind, [x, 152.0, z])
+                .and_then(|id| {
+                    entities.with_entity(world, id, |entity| {
+                        if mobs.kind(entity) != Some(kind) {
+                            return None;
+                        }
+                        let body = entity.body()?;
+                        let mut data = format!(
+                            "{} {} {} {}",
+                            entity.registry_id(),
+                            body.max[0] - body.min[0],
+                            body.max[1] - body.min[1],
+                            entity.eye_height()?
+                        );
+                        for name in fields {
+                            data.push(' ');
+                            if let Some(value) = lifecycle.attribute_base(entity, name) {
+                                data.push_str(&value.to_string());
+                            } else {
+                                data.push('-');
+                            }
+                        }
+                        Some(data)
+                    })
+                })
+                .flatten();
+            command.reply(&format!(
+                "port_mobs {index} {}",
+                answer.as_deref().unwrap_or("missing")
+            ));
+        }
+        1
+    }
+}
+
+moddedmc_api::export_mod!(Probe);

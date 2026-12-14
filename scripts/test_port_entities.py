@@ -123,6 +123,8 @@ class EntityTest(JavaFixture):
         self.assertEqual(set(review), {"demo:fragile", "demo:missing", "demo:conditional"})
         bird = found["demo:songbird"]
         self.assertEqual((bird["class"], bird["eyes"], bird["size"]), ("demo/Finch", 0.75, [0.3, 1.0]))
+        self.assertNotIn("default_eyes", bird)
+        self.assertEqual(found["demo:rare"]["default_eyes"], 0.85)
         self.assertEqual(bird["attributes"], {"minecraft:max_health": 12})
         self.assertEqual(port_goals.species_classes({"demo/Finch"}, {"demo:finch"}, found),
                          {"demo:songbird": "demo/Finch", "demo:rare": "demo/Finch"})
@@ -133,6 +135,21 @@ class EntityTest(JavaFixture):
                 bindings.select(jar, release, found, {"demo:songbird": rule | change})
         with self.assertRaisesRegex(ValueError, "repeated egg"):
             bindings.select(jar, release, found, {"demo:songbird": rule, "demo:rare": rule | dict(eyes=0.5)})
+
+    def test_inherited_pose_method_rules_out_default_dimensions(self):
+        source = dict(SOURCES)
+        source[ENTITY + "Pose"] = "public class Pose {}"
+        source[ENTITY + "EntityDimensions"] = "public class EntityDimensions {}"
+        source["demo/Release"] = source["demo/Release"].replace("class Finch extends Mob {", """
+            class Bird extends Mob {
+                Bird(EntityType type) {}
+                public EntityDimensions getDimensions(Pose pose) { return null; }
+            }
+            class Finch extends Bird {""").replace("Finch(EntityType type, Level level) {}",
+                                                  "Finch(EntityType type, Level level) { super(type); }")
+        _, found, _ = entities.extract(self.jar(source=source))
+        self.assertEqual(found["demo:rare"]["geometry_methods"], ["demo/Bird.getDimensions"])
+        self.assertNotIn("default_eyes", found["demo:rare"])
 
     def test_wired_project_plan_updates_and_local_edits(self):
         old = self.jar()

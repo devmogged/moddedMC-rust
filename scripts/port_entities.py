@@ -19,7 +19,7 @@ ATTR = ENTITY + "ai/attributes/"
 SUPPLIER = ATTR + "AttributeSupplier"
 ATTR_BUILDER = SUPPLIER + "$Builder"
 MARKERS = [s.encode() for s in (BUILDER, ATTR_BUILDER, "/event/entity/EntityAttributeCreationEvent",
-                                "ENTITY_TYPE", "SpawnEggItem")]
+                                "ENTITY_TYPE", "SpawnEggItem", "(L" + TYPE + ";")]
 STRING = "Ljava/lang/String;"
 JAVA_SUPPLIER = "java/util/function/Supplier"
 LOCATION = "net/minecraft/resources/ResourceLocation"
@@ -223,8 +223,35 @@ def geometry(methods, supplier):
     return result
 
 
+# 1.20.1 Entity.getEyeHeight and 1.21.1 EntityDimensions.defaultEyeHeight.
+# Only these vanilla parents have been checked for inherited standing dimensions.
+DEFAULT_BOUNDS = {ENTITY + name for name in (
+    "Mob", "PathfinderMob", "monster/Monster", "animal/Animal", "AgeableMob",
+    "TamableAnimal", "animal/WaterAnimal", "FlyingMob",
+)}
+
+
+def lineage(row, parents):
+    owner = row["class"]
+    chain, custom = [], []
+    while owner in parents:
+        if owner in chain or len(chain) >= 64:
+            raise ValueError("invalid entity inheritance chain")
+        chain.append(owner)
+        parent, methods = parents[owner]
+        custom.extend(f"{owner}.{method}" for _, method in methods)
+        owner = parent
+    if owner != row["class"]:
+        row["ancestors"] = chain[1:] + [owner]
+        if custom:
+            row["geometry_methods"] = custom
+        elif owner in DEFAULT_BOUNDS and "eyes" not in row:
+            row["default_eyes"] = round(row["size"][1] * 0.85, 10)
+
+
 def catalog(methods):
     events = attribute_events(methods)
+    parents = {owner: (parent, code) for (owner, name, parent), code in methods.items() if name == "<parent>"}
     entities, review = {}, {}
     declared, fields = set(), {}
     for key, field, supplier in declarations(methods):
@@ -241,6 +268,7 @@ def catalog(methods):
             row["holder"] = ".".join(field[:2])
             row["attribute_builder"] = ".".join(builder[:2])
             row["attributes"] = attributes(methods.get(builder, []))
+            lineage(row, parents)
             entities[key] = row
         except ValueError as error:
             review[key] = str(error)
