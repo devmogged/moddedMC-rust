@@ -523,20 +523,26 @@ fn extract_bytes(
         ));
     }
     let name = format!("{PLATFORM}-{ARCH}.{EXT}");
-    {
-        let mut library = zip
-            .by_name(&name)
-            .map_err(|_| format!("has no build for this platform ({name})"))?;
-        fs::create_dir_all(cache).map_err(|e| e.to_string())?;
-        let mut temp = tempfile::Builder::new()
-            .make_in(cache, |path| {
-                fs::File::options().write(true).create_new(true).open(path)
-            })
-            .map_err(|e| e.to_string())?;
-        std::io::copy(&mut library, &mut temp).map_err(|e| e.to_string())?;
-        temp.persist(&out).map_err(|e| e.to_string())?
-    };
-    extract_resources(&mut zip, &pack)?;
+    fs::create_dir_all(cache).map_err(|e| e.to_string())?;
+    let mut lib_zip = zip.clone();
+    let (lib_res, res_res) = rayon::join(
+        || -> Result<(), String> {
+            let mut library = lib_zip
+                .by_name(&name)
+                .map_err(|_| format!("has no build for this platform ({name})"))?;
+            let mut temp = tempfile::Builder::new()
+                .make_in(cache, |path| {
+                    fs::File::options().write(true).create_new(true).open(path)
+                })
+                .map_err(|e| e.to_string())?;
+            std::io::copy(&mut library, &mut temp).map_err(|e| e.to_string())?;
+            temp.persist(&out).map_err(|e| e.to_string())?;
+            Ok(())
+        },
+        || extract_resources(&mut zip, &pack),
+    );
+    lib_res?;
+    res_res?;
     Ok((out, Some(pack), key.to_owned()))
 }
 
@@ -551,7 +557,7 @@ fn extract_resources<R: Read + std::io::Seek + Clone + Send + Sync>(
         fs::remove_dir_all(pack).map_err(|e| e.to_string())?;
     }
     let mut files = Vec::new();
-    let mut last_directory = PathBuf::new();
+    let mut created_dirs = HashSet::<PathBuf>::new();
     for index in 0..zip.len() {
         let entry = zip.by_index_raw(index).map_err(|e| e.to_string())?;
         let Some(relative) = entry.enclosed_name() else {
@@ -567,11 +573,19 @@ fn extract_resources<R: Read + std::io::Seek + Clone + Send + Sync>(
         }
         let target = pack.join(relative);
         if let Some(parent) = target.parent()
-            && parent != last_directory
+            && !created_dirs.contains(parent)
         {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            last_directory.clear();
-            last_directory.push(parent);
+            let mut cur = parent;
+            while created_dirs.insert(cur.to_path_buf()) {
+                if cur == pack {
+                    break;
+                }
+                let Some(next) = cur.parent() else {
+                    break;
+                };
+                cur = next;
+            }
         }
         files.push((index, target));
     }
@@ -1034,24 +1048,31 @@ pub unsafe extern "C" fn dimension(index: usize) -> Str {
 
 // ---------------------------------------------------------------- commands
 
-/// Registers a mod's root command; running it calls the mod's `command`.
-pub fn register_command(
-    server: &Server,
+/// Builds a mod's root command node; running it calls the mod's `command`.
+pub fn build_command(
     module: Native,
     name: String,
     description: String,
     tag: u64,
-) {
-    let node: CommandDetachedNode = command(name, description)
+) -> CommandDetachedNode {
+    command(name, description)
         .executes(Forward { module, tag })
-        .into();
-    install_command(server, &node);
+        .into()
 }
 
 pub fn install_command(server: &Server, node: &CommandDetachedNode) {
+    install_commands(server, std::slice::from_ref(node));
+}
+
+pub fn install_commands(server: &Server, nodes: &[CommandDetachedNode]) {
+    if nodes.is_empty() {
+        return;
+    }
     server.command_dispatcher.rcu(|dispatcher| {
         let mut new = (**dispatcher).clone();
-        new.register(node.clone());
+        for node in nodes {
+            new.register(node.clone());
+        }
         Arc::new(new)
     });
 }

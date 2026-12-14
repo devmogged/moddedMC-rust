@@ -2417,7 +2417,11 @@ fn command_tree<'a>(
     })
 }
 
-pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
+pub fn build_tree(
+    server: &Server,
+    module: Native,
+    tree: CommandTree,
+) -> Option<pumpkin_core::command::node::detached::CommandDetachedNode> {
     let permission = format!("{}:command.{}", module.id, tree.name);
     if let Err(error) = server
         .permission_manager
@@ -2432,7 +2436,7 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
             tree.name,
             module.id
         );
-        return;
+        return None;
     }
     let mut root = command(tree.name.clone(), tree.description).requires(permission);
     if let Some(tag) = tree.root_tag {
@@ -2467,9 +2471,7 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
                 IntegerArgumentType::new(node.bounds.0, node.bounds.1)
             )),
             abi::COMMAND_FLOAT => {
-                let Some((min, max)) = float_bounds(node.bounds.0, node.bounds.1) else {
-                    return;
-                };
+                let (min, max) = float_bounds(node.bounds.0, node.bounds.1)?;
                 build!(argument(node.name, FloatArgumentType::new(min, max)))
             }
             abi::COMMAND_STRING => build!(argument(node.name, StringArgumentType::QuotablePhrase)),
@@ -2494,7 +2496,7 @@ pub fn register_tree(server: &Server, module: Native, tree: CommandTree) {
         tree.name,
         module.id
     );
-    native::install_command(server, &root.into());
+    Some(root.into())
 }
 
 unsafe extern "C" fn integer(source: *const c_void, name: Str, out: *mut i32) -> bool {

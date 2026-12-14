@@ -1207,6 +1207,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
 
 fn install_commands(server: &Server) {
     let pending = std::mem::take(&mut *lock(&HOST.commands));
+    let mut nodes = Vec::new();
     for PendingCommands {
         module,
         legacy,
@@ -1214,13 +1215,16 @@ fn install_commands(server: &Server) {
     } in pending
     {
         for tree in trees {
-            interfaces::register_tree(server, module, tree);
+            if let Some(node) = interfaces::build_tree(server, module, tree) {
+                nodes.push(node);
+            }
         }
         for (name, description, tag) in legacy {
             tracing::info!("moddedmc: registered command /{name} ({})", module.id);
-            native::register_command(server, module, name, description, tag);
+            nodes.push(native::build_command(module, name, description, tag));
         }
     }
+    native::install_commands(server, &nodes);
 }
 
 pub use content::open_world;
