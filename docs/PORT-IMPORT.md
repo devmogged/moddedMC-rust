@@ -84,10 +84,15 @@ Run `python scripts/port_batch.py cache/releases.json --methods` to compare all 
 ```sh
 python scripts/port_batch.py cache/releases.json --limit 12
 python scripts/port_batch.py cache/releases.json --json
+python scripts/port_batch.py cache/releases.json --native
 python scripts/port_batch.py cache/releases.json --trial --eat --port-number 25585
 ```
 
 The first two commands rank missing and changed data by how many ports use the same tag family or recipe serializer. They separate loader conditions and local edits from import candidates. Review the paths and release hashes in the JSON before using `port_jar.py` to write a selection. A missing path can be intentional.
+
+Use `--native` to find item and block constructors worth supporting next. The report groups skipped declarations by reason and ranks them by the number of ports affected. A zero can mean the registration scheme is unknown. Counts only include declarations the reader recognizes. Use `--native --json` for exact IDs, hashes and skip reasons. If the manifest includes `against`, inspect every changed or retired definition and check the changed classes. A previously supported ID can disappear because a registration became more complex.
+
+Both the survey and the trial share one static JDK reader across bounded batches. Each release gets its own method index, labels and models. A survey accepts future port paths without creating the port or building any packages.
 
 The trial builds temporary native packages and runs a real server and bot. It needs JDK 25, Cargo, PowerShell and the `pack-dev` and `moddedmc-bot` binaries. Build them with `cargo build --manifest-path engine/Cargo.toml --profile pack -p pack-dev -p moddedmc-bot`. Supply `--bin-dir` if the binaries are outside `$CARGO_TARGET_DIR/pack` or the default `engine/target/pack`. Each trial needs unique port directory names, a free TCP port and non-overlapping item IDs. The names need not exist under `mods/` for a trial.
 

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from port_jar import write_files
-from port_native import crate, evidence, extract, outputs, scenario
+from port_native import crate, evidence, outputs, release_pairs, scenario
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,26 +40,17 @@ incremental = true
 def generate(entries, directory, blocks=False):
     packages, all_items, reports = [], {}, []
     seen = set()
-    for entry in entries:
+    kind = "blocks" if blocks else "items"
+    for entry, release, declarations, updates in release_pairs(entries, [kind]):
         name = "trial-" + Path(entry["port"]).name
         if name in seen:
             raise ValueError(f"duplicate trial package {name}")
         seen.add(name)
-        path = Path(entry["jar"]).resolve()
-        release, items, skipped = extract(path, [], blocks)
+        items, skipped = declarations[kind]
         if conflict := all_items.keys() & items.keys():
             raise ValueError(f"multiple releases declare {min(conflict)}")
         report = dict(entry, **evidence(release, items, skipped, blocks))
-        if "against" in entry:
-            previous, old, _ = extract(entry["against"], [], blocks)
-            # Synthetic supplier names often shift when unrelated declarations change.
-            report["against_sha256"] = previous.sha256
-            report["added"] = sorted(items.keys() - old.keys())
-            report["removed_or_unsupported"] = sorted(old.keys() - items.keys())
-            report["changed"] = sorted(key for key in items.keys() & old.keys()
-                                       if any(items[key][k] != old[key].get(k)
-                                              for k in items[key].keys() - {"factory", "modifiers"}))
-            report["changed_classes"] = [e["path"] for e in release.changes(previous) if e["kind"] == "class"]
+        report.update(updates.get(kind, {}))
         reports.append(report)
         if not items:
             continue

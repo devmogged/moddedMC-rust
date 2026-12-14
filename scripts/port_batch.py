@@ -106,6 +106,46 @@ def review_methods(report, limit):
         print(f"  {len(changed) - limit} more. Use --json for all paths and signatures.")
 
 
+def native_report(entries):
+    from port_native import release_pairs
+    releases, groups, seen = [], defaultdict(Counter), set()
+    for entry, release, declarations, updates in release_pairs(entries, ("items", "blocks")):
+        key = (Path(entry["port"]).resolve(), release.sha256)
+        if key in seen:
+            raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
+        seen.add(key)
+        row = dict(entry, sha256=release.sha256)
+        for kind, (supported, skipped) in declarations.items():
+            row[kind] = dict(supported=sorted(supported), skipped=skipped, **updates.get(kind, {}))
+            for reason in skipped.values():
+                groups[kind, reason][entry["port"]] += 1
+        releases.append(row)
+    gaps = [dict(kind=kind, reason=reason, ports=dict(ports), total=sum(ports.values()))
+            for (kind, reason), ports in groups.items()]
+    gaps.sort(key=lambda row: (-len(row["ports"]), -row["total"], row["kind"], row["reason"]))
+    return dict(releases=releases, gaps=gaps)
+
+
+def review_native(report, limit):
+    releases = report["releases"]
+    print(f"Scanned {len(releases)} releases. Counts cover recognized declarations only.")
+    for kind in ("items", "blocks"):
+        supported = sum(len(row[kind]["supported"]) for row in releases)
+        skipped = sum(len(row[kind]["skipped"]) for row in releases)
+        print(f"{kind}: {supported} supported, {skipped} skipped")
+    print("Items  Blocks  Release (+new, ~changed, -removed or unsupported)")
+    for row in releases:
+        summary = ""
+        if "against" in row:
+            for kind in ("items", "blocks"):
+                delta = row[kind]
+                summary += f"  {kind} +{len(delta['added'])} ~{len(delta['changed'])} -{len(delta['removed_or_unsupported'])}"
+        print(f"{len(row['items']['supported']):5}  {len(row['blocks']['supported']):6}  {Path(row['jar']).name}{summary}")
+    print("Ports  Skips  Shared reasons for review")
+    for gap in report["gaps"][:limit]:
+        print(f"{len(gap['ports']):5}  {gap['total']:5}  {gap['kind']} / {gap['reason']}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path, help="JSON list of {port, jar, [against]} relative to the working directory")
@@ -114,6 +154,8 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, default=20, help="maximum number of summary rows")
     parser.add_argument("--methods", action="store_true", help="compare Java methods for entries with against (JDK 25+)")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--native", action="store_true",
+                      help="rank shared item and block registration gaps, including release changes")
     mode.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
     mode.add_argument("--verify-tags", type=Path, metavar="MODS", help="check release tags against trusted .mmc packages")
     mode.add_argument("--verify-recipes", type=Path, metavar="MODS",
@@ -146,15 +188,22 @@ def main(argv=None):
         parser.error("--bin-dir requires a trial or verification mode")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    if (args.trial or verifying) and (args.recipe_type or args.methods):
+    if (args.trial or verifying or args.native) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
     try:
         entries, _ = decode(args.manifest.read_bytes(), args.manifest)
-        if args.trial or verifying:
+        if args.trial or verifying or args.native:
             if not isinstance(entries, list) or not entries:
                 raise ValueError("expected a nonempty JSON array of releases")
             for entry in entries:
                 validate(entry)
+            if args.native:
+                report = native_report(entries)
+                if args.json:
+                    print(json.dumps(report, sort_keys=True, indent=2))
+                else:
+                    review_native(report, args.limit)
+                return 0
             if args.verify_tags:
                 from port_tags import verify
                 return verify(entries, args)
