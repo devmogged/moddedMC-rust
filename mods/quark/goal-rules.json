@@ -24,11 +24,13 @@
       "FloatGoal",
       "SitWhenOrderedToGoal",
       "FollowOwnerGoal",
+      "TemptGoal",
       "BreedGoal",
       "WaterAvoidingRandomStrollGoal",
       "LookAtPlayerGoal",
       "RandomLookAroundGoal"
     ],
-    "carrier_breeding": true
+    "carrier_breeding": true,
+    "carrier": "minecraft:wolf"
   }
 }

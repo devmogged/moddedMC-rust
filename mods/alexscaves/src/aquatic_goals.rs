@@ -16,7 +16,6 @@ const ACID: &str = "alexscaves:acid";
 const SODA: &str = "alexscaves:purple_soda";
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    crate::release_goals::require()?;
     content.require_extension(WorldExtension::DimensionMinimumY)?;
     content.require_extension(WorldExtension::Random)?;
     fluid_world::require_contact()?;

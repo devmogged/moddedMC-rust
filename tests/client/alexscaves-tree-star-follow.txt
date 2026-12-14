@@ -1,0 +1,38 @@
+# An Atlatitan follows tree stars. Review the movement separately from the carrier model.
+seed 12345
+area 0 149 0 15 166 15
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd fill 0 151 0 15 151 15 minecraft:stone
+cmd fill 0 152 0 15 166 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":-15}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient weapon.mainhand with minecraft:wheat
+cmd summon minecraft:ravager 8.5 152 11.5 {UUID:[I;0,0,0,3500],PersistenceRequired:1b,Tags:["herbivore"],data:{moddedmc:{mob:"alexscaves:atlatitan"}}}
+client-step 60 wait_ticks {"ticks":60}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dac","ranges":{"width":[4.99,5.01],"height":[7.99,8.01]}}
+cmd execute if entity @e[tag=herbivore,x=8.5,y=152,z=3.5,distance=5..]
+expect ^Test passed
+cmd item replace entity TestClient weapon.offhand with alexscaves:tree_star
+client-step 95 wait_ticks {"ticks":95}
+cmd execute if entity @e[tag=herbivore,x=8.5,y=152,z=3.5,distance=..4.5]
+expect ^Test passed
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client disconnect
+restart
+client reconnect
+client camera {"pos":[8.5,152,13.5],"yaw":180,"pitch":-15}
+client wait_chunks
+cmd item replace entity TestClient weapon.mainhand with alexscaves:tree_star
+client-step 105 wait_ticks {"ticks":105}
+cmd execute if entity @e[tag=herbivore,x=8.5,y=152,z=13.5,distance=..4.5,nbt={data:{moddedmc:{mob:"alexscaves:atlatitan"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dac","ranges":{"width":[4.99,5.01],"height":[7.99,8.01]}}
+client assert_no_render_errors
+stop
