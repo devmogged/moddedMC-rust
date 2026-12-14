@@ -1197,13 +1197,25 @@ impl Kinetics {
         self.bes.get(&pos).map(|be| be.kind)
     }
 
-    /// Changed block entities awaiting a successful save.
-    pub fn dirty_positions(&self) -> Vec<Pos> {
-        self.bes
-            .iter()
-            .filter(|(_, be)| be.dirty)
-            .map(|(&pos, _)| pos)
-            .collect()
+    /// Changed block entities awaiting a successful save, reusing `scratch_positions`.
+    /// Call `recycle_positions` when done to keep the buffer warm.
+    pub fn take_dirty_positions(&mut self) -> Vec<Pos> {
+        let mut dirty = std::mem::take(&mut self.scratch_positions);
+        dirty.clear();
+        for (&pos, be) in &self.bes {
+            if be.dirty {
+                dirty.push(pos);
+            }
+        }
+        dirty
+    }
+
+    /// Take the reusable scratch position buffer (cleared) for temporary per-tick lists.
+    /// Call `recycle_positions` when done to keep the allocation warm.
+    pub fn take_scratch_positions(&mut self) -> Vec<Pos> {
+        let mut buf = std::mem::take(&mut self.scratch_positions);
+        buf.clear();
+        buf
     }
 
     pub fn finish_save(&mut self, pos: Pos, saved: bool) {

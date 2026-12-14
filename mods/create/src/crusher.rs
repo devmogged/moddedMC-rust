@@ -743,22 +743,23 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
     if kinetics.crushers.is_empty() {
         return;
     }
-    let active: Vec<Pos> = kinetics
-        .crushers
-        .iter()
-        .filter_map(|(&pos, controller)| {
-            let needs_tick = controller.speed != 0.0
-                && (controller.processing_entity.is_some() || controller.occupied());
-            (needs_tick || controller.dirty).then_some(pos)
-        })
-        .collect();
+    let mut active = kinetics.take_scratch_positions();
+    for (&pos, controller) in &kinetics.crushers {
+        let needs_tick = controller.speed != 0.0
+            && (controller.processing_entity.is_some() || controller.occupied());
+        if needs_tick || controller.dirty {
+            active.push(pos);
+        }
+    }
     if active.is_empty() {
+        kinetics.recycle_positions(active);
         return;
     }
     let Some(recipes) = crate::processing_recipes::current() else {
+        kinetics.recycle_positions(active);
         return;
     };
-    for pos in active {
+    for &pos in &active {
         let Some(mut controller) = kinetics.crushers.remove(&pos) else {
             continue;
         };
@@ -774,4 +775,5 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
         }
         kinetics.crushers.insert(pos, controller);
     }
+    kinetics.recycle_positions(active);
 }
