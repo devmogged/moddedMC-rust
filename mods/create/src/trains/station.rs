@@ -137,6 +137,11 @@ pub(crate) fn register(
     )
 }
 
+pub(crate) fn has_saved_data(world: World<'_>) -> bool {
+    SAVE.get()
+        .is_some_and(|&(save, key)| save.read(&world, key).is_some())
+}
+
 pub(super) fn read(world: World<'_>) -> Option<Stations> {
     let &(save, key) = SAVE.get()?;
     let mut data: Stations = match save.read(&world, key) {
