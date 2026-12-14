@@ -1,0 +1,109 @@
+# One Deployer stroke per roof treatment and cardboard binding, from Create 6.0.10.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd gamemode survival crafter
+cmd tick freeze
+await 10 The game is frozen
+cmd fill 0 151 0 15 157 15 minecraft:air
+cmd fill 0 151 0 15 151 15 minecraft:stone
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd kill @e[type=minecraft:item,x=0,y=145,z=0,dx=15,dy=20,dz=15]
+cmd setblock 2 152 5 create:depot
+cmd summon minecraft:item 2.5 154 5.5 {Item:{id:"create:weathered_copper_tile_stairs",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+cmd setblock 5 152 5 create:depot
+cmd summon minecraft:item 5.5 154 5.5 {Item:{id:"create:weathered_copper_tiles",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+cmd setblock 8 152 5 create:depot
+cmd summon minecraft:item 8.5 154 5.5 {Item:{id:"create:waxed_weathered_copper_shingle_slab",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+cmd setblock 11 152 5 create:depot
+cmd summon minecraft:item 11.5 154 5.5 {Item:{id:"create:cardboard_block",count:1},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}
+cmd tick sprint 25t
+await 90 commands\.tick\.sprint\.report
+# create/recipe/deploying/exposed_copper_tile_stairs_from_deoxidising.json
+cmd execute if data block 2 152 5 {HeldItem:{Item:{id:"create:weathered_copper_tile_stairs",count:1}}}
+await 3 ^Test passed$
+cmd setblock 2 154 5 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 1 154 5 create:creative_motor[facing=east]
+cmd setblock 3 154 5 minecraft:redstone_block
+# create/recipe/deploying/waxed_weathered_copper_tiles_from_adding_wax.json
+cmd execute if data block 5 152 5 {HeldItem:{Item:{id:"create:weathered_copper_tiles",count:1}}}
+await 3 ^Test passed$
+cmd setblock 5 154 5 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 4 154 5 create:creative_motor[facing=east]
+cmd setblock 6 154 5 minecraft:redstone_block
+# create/recipe/deploying/weathered_copper_shingle_slab_from_removing_wax.json
+cmd execute if data block 8 152 5 {HeldItem:{Item:{id:"create:waxed_weathered_copper_shingle_slab",count:1}}}
+await 3 ^Test passed$
+cmd setblock 8 154 5 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 7 154 5 create:creative_motor[facing=east]
+cmd setblock 9 154 5 minecraft:redstone_block
+# create/recipe/item_application/bound_cardboard_inworld.json
+cmd execute if data block 11 152 5 {HeldItem:{Item:{id:"create:cardboard_block",count:1}}}
+await 3 ^Test passed$
+cmd setblock 11 154 5 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 10 154 5 create:creative_motor[facing=east]
+cmd setblock 12 154 5 minecraft:redstone_block
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd kinetics 1 154 5 128
+cmd kinetics 4 154 5 128
+cmd kinetics 7 154 5 128
+cmd kinetics 10 154 5 128
+cmd setblock 2 155 5 create:chute
+cmd setblock 2 156 5 minecraft:chest
+cmd item replace block 2 156 5 container.0 with minecraft:diamond_axe 1
+cmd setblock 5 155 5 create:chute
+cmd setblock 5 156 5 minecraft:chest
+cmd item replace block 5 156 5 container.0 with minecraft:honeycomb_block 1
+cmd setblock 8 155 5 create:chute
+cmd setblock 8 156 5 minecraft:chest
+cmd item replace block 8 156 5 container.0 with minecraft:diamond_axe 1
+cmd setblock 11 155 5 create:chute
+cmd setblock 11 156 5 minecraft:chest
+cmd item replace block 11 156 5 container.0 with minecraft:string 1
+cmd tick sprint 40t
+await 90 commands\.tick\.sprint\.report
+cmd setblock 3 154 5 minecraft:air
+cmd setblock 6 154 5 minecraft:air
+cmd setblock 9 154 5 minecraft:air
+cmd setblock 12 154 5 minecraft:air
+cmd tick sprint 8t
+await 90 commands\.tick\.sprint\.report
+cmd setblock 3 154 5 minecraft:redstone_block
+cmd setblock 6 154 5 minecraft:redstone_block
+cmd setblock 9 154 5 minecraft:redstone_block
+cmd setblock 12 154 5 minecraft:redstone_block
+cmd tick sprint 180t
+await 90 commands\.tick\.sprint\.report
+# create/recipe/deploying/exposed_copper_tile_stairs_from_deoxidising.json
+cmd execute if data block 2 154 5 {Deployer:{HeldItem:{id:"minecraft:diamond_axe",count:1}}} unless data block 2 156 5 Items[0]
+await 3 ^Test passed$
+cmd execute if data block 2 152 5 {HeldItem:{Item:{id:"create:exposed_copper_tile_stairs",count:1}}} unless data block 2 152 5 OutputBuffer.Items[0]
+await 3 ^Test passed$
+# create/recipe/deploying/waxed_weathered_copper_tiles_from_adding_wax.json
+cmd execute if data block 5 154 5 {Deployer:{HeldItem:{id:"minecraft:honeycomb_block",count:1}}} unless data block 5 156 5 Items[0]
+await 3 ^Test passed$
+cmd execute if data block 5 152 5 {HeldItem:{Item:{id:"create:waxed_weathered_copper_tiles",count:1}}} unless data block 5 152 5 OutputBuffer.Items[0]
+await 3 ^Test passed$
+# create/recipe/deploying/weathered_copper_shingle_slab_from_removing_wax.json
+cmd execute if data block 8 154 5 {Deployer:{HeldItem:{id:"minecraft:diamond_axe",count:1}}} unless data block 8 156 5 Items[0]
+await 3 ^Test passed$
+cmd execute if data block 8 152 5 {HeldItem:{Item:{id:"create:weathered_copper_shingle_slab",count:1}}} unless data block 8 152 5 OutputBuffer.Items[0]
+await 3 ^Test passed$
+# create/recipe/item_application/bound_cardboard_inworld.json
+cmd execute unless data block 11 154 5 Deployer.HeldItem unless data block 11 156 5 Items[0]
+await 3 ^Test passed$
+cmd execute if data block 11 152 5 {HeldItem:{Item:{id:"create:bound_cardboard_block",count:1}}} unless data block 11 152 5 OutputBuffer.Items[0]
+await 3 ^Test passed$
+cmd tick unfreeze
+bot quit
+stop

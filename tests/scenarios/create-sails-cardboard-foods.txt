@@ -40,7 +40,14 @@ wait 0.5
 bot use 2304 151 2307 north
 await-cmd 5 Test passed && execute if block 2304 151 2307 create:sail_frame[facing=north]
 cmd setblock 2307 151 2307 create:cardboard_block[axis=x]
-cmd setblock 2308 151 2307 create:bound_cardboard_block[axis=z]
+cmd setblock 2308 151 2307 create:cardboard_block[axis=z]
+cmd tp tester 2308.5 151 2305.5 0 0
+await 10 \[bot\] teleported to .*2308\.5.*2305\.5
+cmd item replace entity tester weapon.mainhand with minecraft:string 2
+await 5 Replaced a slot
+bot use 2308 151 2307 north
+await-cmd 5 Test passed && execute if block 2308 151 2307 create:bound_cardboard_block[axis=z]
+await-cmd 5 Found 1 matching item && clear tester minecraft:string 0
 cmd setblock 2309 151 2307 minecraft:furnace
 cmd data merge block 2309 151 2307 {Items:[{Slot:0b,id:"minecraft:raw_iron",count:1},{Slot:1b,id:"create:bound_cardboard_block",count:1}]}
 await-cmd 10 block data: 4000s$ && data get block 2309 151 2307 lit_total_time

@@ -1,4 +1,4 @@
-//! ManualApplicationRecipe for Create casings.
+//! ManualApplicationRecipe for in-world block conversions.
 
 use moddedmc_api::{
     Pos,
@@ -63,8 +63,10 @@ pub fn apply(world: World<'_>, position: Pos, recipe: &ItemApplication) -> bool 
     let Some(mut state) = content.state(&recipe.result) else {
         return false;
     };
-    // ItemApplicationRecipe copies matching properties, including a flywheel's shaft axis.
-    if crate::flywheel::moving_model(&recipe.result).is_some() {
+    // ManualApplicationRecipe copies the shared axis onto flywheels and bound cardboard.
+    if recipe.result == "create:bound_cardboard_block"
+        || crate::flywheel::moving_model(&recipe.result).is_some()
+    {
         let mut before = [content::UNLOADED_STATE];
         if world.read(&[position], &mut before)
             && let Some(description) = content.describe_state(before[0])

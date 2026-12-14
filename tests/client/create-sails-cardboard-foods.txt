@@ -25,7 +25,7 @@ cmd setblock 0 151 1 create:purple_sail[facing=north]
 cmd setblock 1 151 1 create:red_sail[facing=north]
 cmd setblock 2 151 1 create:yellow_sail[facing=north]
 cmd setblock -3 149 1 create:cardboard_block[axis=x]
-cmd setblock 3 149 1 create:bound_cardboard_block[axis=z]
+cmd setblock 3 149 1 create:cardboard_block[axis=z]
 client join
 client wait_resource_pack
 client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
@@ -41,13 +41,24 @@ client assert_model {"pos":[-1,150,1],"expected":"create:block/light_blue_sail"}
 client assert_model {"pos":[0,150,1],"expected":"create:block/light_gray_sail"}
 client assert_model {"pos":[1,150,1],"expected":"create:block/lime_sail"}
 client assert_model {"pos":[2,150,1],"expected":"create:block/magenta_sail"}
-client assert_model {"pos":[-2,151,1],"expected":"create:block/orange_sail"}
-client assert_model {"pos":[-1,151,1],"expected":"create:block/pink_sail"}
+client assert_item_displays {"pos":[-2,151,1],"model":"create:moddedmc/display/orange_sail/2","count":1,"min_sky_light":14}
+client assert_item_displays {"pos":[-1,151,1],"model":"create:moddedmc/display/pink_sail/2","count":1,"min_sky_light":14}
 client assert_item_displays {"pos":[0,151,1],"model":"create:moddedmc/display/purple_sail/2","count":1,"min_sky_light":14}
 client assert_item_displays {"pos":[1,151,1],"model":"create:moddedmc/display/red_sail/2","count":1,"min_sky_light":14}
 client assert_item_displays {"pos":[2,151,1],"model":"create:moddedmc/display/yellow_sail/2","count":1,"min_sky_light":14}
 client assert_model {"pos":[-3,149,1],"expected":"create:block/cardboard_block"}
+client assert_model {"pos":[3,149,1],"expected":"create:block/cardboard_block"}
+client camera {"pos":[3.5,149,-1.5],"yaw":0,"pitch":0}
+client look_at {"pos":[3.5,149.5,1.5]}
+cmd item replace entity TestClient weapon.mainhand with minecraft:string 2
+client-step 8 use {"ticks":1}
+tick 10
+cmd execute if block 3 149 1 create:bound_cardboard_block[axis=z]
+expect ^Test passed
+cmd clear TestClient minecraft:string 0
+expect Found 1 matching item
 client assert_model {"pos":[3,149,1],"expected":"create:block/bound_cardboard_block"}
+client camera {"pos":[0.5,149,-4.5],"yaw":0,"pitch":0}
 client screenshot {"name":"create-colored-sails-and-cardboard","hide_hud":true}
 cmd item replace entity TestClient hotbar.0 with create:bar_of_chocolate 1
 cmd item replace entity TestClient hotbar.1 with create:sweet_roll 1
