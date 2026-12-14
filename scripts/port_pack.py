@@ -22,6 +22,7 @@ import port_jar
 import port_native
 import port_project
 import port_recipes
+import port_server
 import port_suite
 import port_sync
 import port_trial
@@ -229,6 +230,8 @@ def assemble(root, releases, args):
         if not trial or not args.verify:
             return case
         print(f"Verifying {len(members)} packages together in {directory.name}", flush=True)
+        if args.local_server:
+            shared["runtime"] = port_server.pin(args, members)
         issues = port_suite.checked_issues(directory, shared, trial, args, members=members)
         shared["discrepancies"] = issues
         save_attempt(directory, reports, shared)
@@ -297,6 +300,10 @@ def run(args):
                 projects = [port_sync.sync(args.projects, directory, report, True) for report, _ in members.values()]
             summary["projects"] = projects
         artifacts(root, directory, members, shared)
+        if args.local_server:
+            play = directory / (directory.name + "-play") if trial.checks else directory
+            server = port_server.stage(root, directory, play, args, members, shared)
+            print(f'Local server ready. Check it with python scripts/port_server.py "{server}"')
     port_suite.save(root / "summary.json", summary)
     print(f"{len(members)} of {len(rows)} releases contributed native content. See summary.json and work.json.")
     changed = any(p["changes"] for p in summary.get("projects", ()))
@@ -308,6 +315,8 @@ def main(argv=None):
     parser.add_argument("sources", nargs="+", type=Path, help="JAR, ZIP, directory or batch manifest")
     parser.add_argument("--verify", action="store_true", help="build and test on a fresh native server")
     parser.add_argument("--all-stations", action="store_true", help="exercise every supported workstation recipe")
+    parser.add_argument("--local-server", action="store_true",
+                        help="also stage the tested binaries, mods and local asset archives for private use")
     parser.add_argument("--projects", type=Path, help="compare generated sources and the joint scenario")
     parser.add_argument("--write", action="store_true", help="sync generated sources after the joint trial passes")
     parser.add_argument("--dependency", type=Path, action="append", default=[], help="trusted native .mmc")
@@ -318,8 +327,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.write and not args.projects:
         parser.error("--write requires --projects")
-    if (args.projects or args.asset_jar or args.bin_dir) and not args.verify:
-        parser.error("--projects, --asset-jar and --bin-dir require --verify")
+    if (args.projects or args.asset_jar or args.bin_dir or args.local_server) and not args.verify:
+        parser.error("--projects, --asset-jar, --bin-dir and --local-server require --verify")
     try:
         return run(args)
     except port_suite.ERRORS as error:

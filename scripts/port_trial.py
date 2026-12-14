@@ -82,18 +82,23 @@ def new_workspace(prefix):
     return directory
 
 
+def binaries(args):
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "engine/target")).resolve()
+    folder = (args.bin_dir or target / "pack").resolve()
+    server, bot = (folder / (name + (".exe" if os.name == "nt" else "")) for name in ("pack-dev", "moddedmc-bot"))
+    for binary in (server, bot):
+        if not binary.is_file():
+            raise ValueError(f"missing {binary}, use --bin-dir or build the server and bot first")
+    return server, bot
+
+
 def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None, *, manifests=None):
     if not 1 <= args.port_number <= 65535:
         raise ValueError("invalid trial port")
     shell = shutil.which("pwsh") or shutil.which("powershell")
     if not shell:
         raise ValueError("the server scenario requires PowerShell")
-    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "engine/target")).resolve()
-    binaries = (args.bin_dir or target / "pack").resolve()
-    server, bot = (binaries / (name + (".exe" if os.name == "nt" else "")) for name in ("pack-dev", "moddedmc-bot"))
-    for binary in (server, bot):
-        if not binary.is_file():
-            raise ValueError(f"missing {binary}, use --bin-dir or build the server and bot first")
+    server, bot = binaries(args)
     assets = [str(Path(path).resolve(strict=True)) for path in assets]
     if any(os.pathsep in path for path in assets):
         raise ValueError("asset JAR paths cannot contain a search-path separator")
