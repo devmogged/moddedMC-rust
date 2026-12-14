@@ -84,6 +84,7 @@ SOURCES = {
                 public Properties stacksTo(int count) { return this; }
                 public Properties rarity(Rarity rarity) { return this; }
                 public Properties food(FoodProperties p) { return this; }
+                public Properties craftRemainder(Item item) { return this; }
                 public Properties unknown() { return this; }
             }
         }
@@ -301,6 +302,60 @@ class NativeTest(JavaFixture):
         self.assertIn("clear tester #minecraft:meat 0", script)
         self.assertIn('id:"minecraft:bowl",count:1', script)
         self.assertNotIn("active_effects", script)
+
+    def test_shared_meal_factories_return_the_right_container_twice(self):
+        sources = dict(SOURCES)
+        sources.update({
+            "net/minecraft/world/item/Items": "public class Items { public static Item BOWL, TURTLE_SCUTE, OTHER; }",
+            "vectorwing/farmersdelight/common/item/ConsumableItem": """
+                import net.minecraft.world.item.Item;
+                public class ConsumableItem extends Item {
+                    public ConsumableItem(Properties p) { super(p); }
+                    public ConsumableItem(Properties p, boolean effects) { super(p); }
+                    public ConsumableItem(Properties p, boolean effects, boolean custom) { super(p); }
+                }
+            """,
+            "demo/Meals": """
+                import net.minecraft.world.item.*;
+                import vectorwing.farmersdelight.common.item.ConsumableItem;
+                public class Meals {
+                    static class Special extends ConsumableItem { Special(Item.Properties p) { super(p); } }
+                    static Item.Properties base() { return new Item.Properties().stacksTo(16); }
+                    static Item.Properties bowl() { return base().craftRemainder(Items.BOWL); }
+                    static {
+                        Init.helper("salad", () -> new ConsumableItem(bowl().food(Init.FOOD), true, false));
+                        Init.helper("stew", () -> new ConsumableItem(
+                            base().food(Init.FOOD).craftRemainder(Items.TURTLE_SCUTE), false));
+                        Init.helper("other", () -> new ConsumableItem(base().food(Init.FOOD).craftRemainder(Items.OTHER)));
+                        Init.helper("risky", () -> new Special(bowl().food(Init.FOOD)));
+                        Init.helper("plain", () -> new Item(bowl().food(Init.FOOD)));
+                        Init.helper("custom_tip", () -> new ConsumableItem(bowl().food(Init.FOOD), true, true));
+                        Init.helper("empty", () -> new ConsumableItem(bowl()));
+                    }
+                }
+            """,
+        })
+        self.compile_fixture(sources)
+        names = ["salad", "stew", "other", "risky", "plain", "custom_tip", "empty"]
+        jar = self.root / "meals.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            for path in self.root.rglob("*.class"):
+                release.write(path, path.relative_to(self.root).as_posix())
+            for key in names:
+                release.writestr(f"assets/demo/models/item/{key}.json", "{}")
+            release.writestr("assets/demo/lang/en_us.json", json.dumps({f"item.demo.{key}": key for key in names}))
+        _, items, skipped = port_native.extract(jar, ["demo:" + key for key in names])
+        self.assertEqual(set(items), {"demo:salad", "demo:stew"})
+        self.assertEqual(set(skipped), {"demo:" + key for key in names[2:]})
+        self.assertEqual(skipped["demo:empty"], "non-food consumable")
+        self.assertEqual(items["demo:salad"]["crafting_remainder"], "minecraft:bowl")
+        components = items["demo:stew"]["components"]
+        self.assertEqual(components["minecraft:max_stack_size"], 16)
+        self.assertEqual(components["minecraft:use_remainder"], {"id": "minecraft:turtle_scute", "count": 1})
+        self.assertIn('("demo:stew", "minecraft:turtle_scute")', port_native.module(items).decode())
+        script = port_native.scenario(["demo"], items, eat=True).decode()
+        self.assertEqual(script.count("bot use-item main"), 4)
+        self.assertIn("Found 2 matching item && clear tester minecraft:turtle_scute 0", script)
 
     def test_paired_block_helper_uses_constructor_even_with_one_model(self):
         self.compile_fixture({

@@ -129,6 +129,6 @@ class RegistrationTest(JavaFixture):
         chosen, skipped = port_items.analyze(reader, methods)
         self.assertEqual(set(chosen), {"demo:gem", "demo:plain", "demo:ring"})
         self.assertEqual(chosen["demo:ring"]["components"], {"minecraft:max_stack_size": 3})
-        self.assertEqual(skipped, {"demo:custom": "custom item properties"})
+        self.assertEqual(skipped, {"demo:custom": "custom property chain"})
         block, = port_blocks.block_declarations(methods)
         self.assertEqual((block[0], block[1], block[3]), ("demo", "bag", True))

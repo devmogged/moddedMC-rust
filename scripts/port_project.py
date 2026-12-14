@@ -16,6 +16,7 @@ import port_depot
 import port_entity_bindings
 import port_filter_probe
 import port_filters
+import port_item_probe
 import port_jar
 import port_materials
 import port_native
@@ -228,6 +229,10 @@ def samples(queries, review, *, all_stations=False):
 
 def probes(directory, resources, queries, report, dependencies=()):
     checks, packages = {}, []
+    if report.get("items"):
+        report["item_checks"] = port_item_probe.build(directory, report["items"])
+        checks["items"] = report["item_checks"]
+        packages.append(port_item_probe.PROBE)
     tags = {p: (port_jar.decode(raw, p)[0], raw) for p, raw in resources.items() if p.split("/")[1] == "tags"}
     source = SimpleNamespace(data=tags, issues={})
     if queries:
@@ -328,7 +333,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     items, blocks = declarations["items"][0], declarations["blocks"][0]
     review = []
     files = modules(port, release, declarations, review)
-    if {matcher.PROBE, port_tags.PROBE, port_filter_probe.PROBE, port_materials.PROBE} & dependencies.keys():
+    if {matcher.PROBE, port_tags.PROBE, port_filter_probe.PROBE, port_materials.PROBE,
+            port_item_probe.PROBE} & dependencies.keys():
         raise ValueError("dependency conflicts with a verifier")
     original = release
     release, aliases, decisions = for_pack(original, source, package, dependencies, siblings)
