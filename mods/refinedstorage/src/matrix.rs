@@ -94,16 +94,15 @@ impl Matrix {
     }
 
     /// `CraftingGridResultSlot.doTake`. A cell with a remainder loses one item
-    /// and takes the remainder back, merging with what is left or handing it to
-    /// `leftover`. Any other cell loses one item unless it held more than one
-    /// or `refill` took a replacement from the network.
+    /// and takes the remainder back. Remember cells emptied by the recipe
+    /// so the caller can pay for each refill after settling the result.
     pub fn take(
         &mut self,
         remainders: &[Option<Stack>; SLOTS],
-        mut refill: impl FnMut(&Stack) -> bool,
         leftover: &mut Vec<Stack>,
-    ) -> Option<()> {
-        for (cell, remainder) in self.items.iter_mut().zip(remainders) {
+    ) -> Option<Vec<(usize, Stack)>> {
+        let mut refills = Vec::new();
+        for (index, (cell, remainder)) in self.items.iter_mut().zip(remainders).enumerate() {
             let Some(item) = cell.take() else {
                 continue;
             };
@@ -119,13 +118,13 @@ impl Matrix {
                         Some(left)
                     }
                 };
-            } else if item.count > 1 || !refill(&item) {
-                *cell = counted(&item, item.count - 1);
+            } else if item.count > 1 {
+                *cell = Some(counted(&item, item.count - 1)?);
             } else {
-                *cell = Some(item);
+                refills.push((index, item));
             }
         }
-        Some(())
+        Some(refills)
     }
 }
 
@@ -147,9 +146,24 @@ pub fn decode(nbt: &[u8]) -> Option<(Matrix, Pattern)> {
 /// `before`'s NBT with the matrix and its mirror replaced.
 pub fn replacement(before: &EntitySnapshot, matrix: &Matrix) -> Option<Vec<u8>> {
     let mut root: Compound = fastnbt::from_bytes(&before.nbt).ok()?;
-    let mut pattern = Pattern::decode(&root)?;
+    let pattern = Pattern::decode(&root)?;
+    encode(&mut root, matrix, pattern)
+}
+
+/// Use the original mirror throughout a multi-step refill. A fully restored
+/// recipe keeps its selection, while any real change still invalidates it.
+pub fn with_pattern(
+    before: &EntitySnapshot,
+    matrix: &Matrix,
+    pattern: &Pattern,
+) -> Option<Vec<u8>> {
+    let mut root: Compound = fastnbt::from_bytes(&before.nbt).ok()?;
+    encode(&mut root, matrix, pattern.clone())
+}
+
+fn encode(root: &mut Compound, matrix: &Matrix, mut pattern: Pattern) -> Option<Vec<u8>> {
     matrix.sync(&mut pattern);
-    matrix.encode(&mut root)?;
-    pattern.encode(&mut root)?;
-    fastnbt::to_bytes(&root).ok()
+    matrix.encode(root)?;
+    pattern.encode(root)?;
+    fastnbt::to_bytes(root).ok()
 }

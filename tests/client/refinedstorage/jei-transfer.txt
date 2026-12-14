@@ -56,6 +56,20 @@ client close_screen
 client-step 16 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:echo_shard"}
+# Taking the chosen result pays the cursor and refills from the barrel.
+# The same non-default choice must survive that refill.
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:echo_shard"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:echo_shard"}
+cmd execute unless data block 3 150 0 Items[{Slot:0b}]
+expect Test passed
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/81/count","equals":2}
 # Choose the most numerous planks on a disk, debit the barrel, keep the hole and named gold.
 client-step 12 screen_key {"key":"key.keyboard.r","slot":82}
 client read_screen {"jei_recipe":"polymorph_test:storage"}

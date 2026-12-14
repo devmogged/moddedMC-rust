@@ -1,6 +1,7 @@
 //! RecipeMatrixContainer and PatternGridBlockEntity crafting recipe transfers.
 use crate::{
-    Network, OPERATIONS, Player, RUNTIME, Role, Runtime, SESSIONS, Stack, ViewMode,
+    CRAFT_STACK, Network, OPERATIONS, Player, RUNTIME, Role, Runtime, SESSIONS, Session, Stack,
+    ViewMode,
     craft::Pattern,
     graph, grid_search,
     item_exchange::{Change, ExternalSlots},
@@ -14,7 +15,9 @@ use crate::{
 };
 use moddedmc_api::{
     Pos,
+    containers::CatalogueView,
     content::{EntitySnapshot, World},
+    inventory_menu::Action,
     managed_recipe_transfer::Recipe,
     multi_entity_cas::Participant,
 };
@@ -52,8 +55,7 @@ pub(super) fn submit(world: World<'_>, player: &Player<'_>, id: u64, recipe: Rec
             }
             view.fill(before, recipe);
             // Refresh even on partial progress. Every committed cell is real.
-            matrix_menu::refresh(api, world, &session.dimension, session.site);
-            grid_search::refresh(api, world, player, id, &grid.query);
+            matrix_menu::refresh(api, world, &session.dimension, session.site, true);
             return;
         }
         Role::PatternGrid => {
@@ -279,7 +281,7 @@ impl Transfer<'_, '_> {
             } else {
                 Some(Stack::parse(&item.with_count(left)?)?)
             };
-            let replacement = matrix::replacement(&grid.before, &grid.matrix)?;
+            let replacement = matrix::with_pattern(&grid.before, &grid.matrix, &grid.pattern)?;
             let other = Participant {
                 position: self.site,
                 expected: &grid.before,
@@ -339,13 +341,134 @@ impl Transfer<'_, '_> {
 struct Grid {
     before: EntitySnapshot,
     matrix: matrix::Matrix,
+    pattern: Pattern,
 }
 
 impl Grid {
     fn new(before: EntitySnapshot) -> Option<Self> {
-        let (matrix, _) = matrix::decode(&before.nbt)?;
-        Some(Self { before, matrix })
+        let (matrix, pattern) = matrix::decode(&before.nbt)?;
+        Some(Self {
+            before,
+            matrix,
+            pattern,
+        })
     }
+}
+
+/// CraftingGridResultSlot.onTake and onQuickCraft. Pay each complete recipe
+/// before refilling its empty cells. A crash between these decisions can leave
+/// a space in the grid, but cannot spend a network item without its credit.
+pub(super) fn craft(
+    api: Runtime,
+    ctx: &Action<'_>,
+    session: &Session,
+    before: EntitySnapshot,
+) -> bool {
+    let world = ctx.world;
+    let site = session.site;
+    let (Some(mut grid), Some(cursor), Ok(net)) = (
+        Grid::new(before),
+        api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory),
+        graph(api, world, site),
+    ) else {
+        return false;
+    };
+    if !session
+        .matrix
+        .as_ref()
+        .is_some_and(|shown| shown.same(&grid.matrix))
+    {
+        matrix_menu::queue(&session.dimension, site);
+        return false;
+    }
+    let view = Transfer {
+        api,
+        world,
+        player: &ctx.player,
+        net: &net,
+        site,
+    };
+    let targets = storage_policy::targets(api, world, &net, false).unwrap_or_default();
+    let external = transfer::external_connections(world, &net);
+    let sources = if view.allowed(Permission::Extract) {
+        transfer::providers(&external, &targets, false)
+    } else {
+        Vec::new()
+    };
+    let to_inventory = ctx.tag == CRAFT_STACK || ctx.quick_move;
+    let menu = CatalogueView {
+        player: &ctx.player,
+        menu: (api.matrix_kind, ctx.inventory),
+        cursor: &cursor,
+    };
+    let mut first: Option<Stack> = None;
+    let mut crafted = 0;
+    let mut limit = 1;
+    while crafted < limit {
+        let Some(choices) = matching_recipes(api.crafting, world, &grid.pattern) else {
+            break;
+        };
+        let Some(selected) = grid.pattern.selected_recipe(&choices) else {
+            break;
+        };
+        let Some(result) = Stack::parse(&selected.result) else {
+            break;
+        };
+        if let Some(original) = &first {
+            if !original.same_item(&result) {
+                break;
+            }
+        } else if to_inventory {
+            let Some(info) = api.stacks.info(&result.raw) else {
+                break;
+            };
+            limit = info.max_count;
+            first = Some(result.clone());
+        }
+        let Some(remainders) = grid
+            .pattern
+            .placement(api.crafting, world, selected)
+            .and_then(|placement| Pattern::placement_remainders(&placement))
+        else {
+            break;
+        };
+        let mut extra = Vec::new();
+        let Some(refills) = grid.matrix.take(&remainders, &mut extra) else {
+            break;
+        };
+        let Some(replacement) = matrix::with_pattern(&grid.before, &grid.matrix, &grid.pattern)
+        else {
+            break;
+        };
+        let source = Participant {
+            position: site,
+            expected: &grid.before,
+            replacement: &replacement,
+        };
+        let extra: Vec<_> = extra.iter().map(|stack| stack.raw.as_slice()).collect();
+        if !api.result_transfer.withdraw_result(
+            world,
+            menu,
+            source,
+            &result.raw,
+            to_inventory,
+            &extra,
+        ) {
+            break;
+        }
+        crafted += result.count;
+        grid.before.nbt = replacement;
+        for (index, item) in refills {
+            if view
+                .exchange(&mut grid, &sources, index, &item, false)
+                .is_none()
+            {
+                return true;
+            }
+        }
+        grid.matrix.sync(&mut grid.pattern);
+    }
+    crafted != 0
 }
 
 /// CraftingGridBlockEntity.clearMatrix(false) leaves refused items in the matrix.

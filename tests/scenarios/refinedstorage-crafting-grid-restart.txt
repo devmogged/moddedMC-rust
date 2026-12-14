@@ -69,7 +69,10 @@ bot inventory-click 49 left
 wait 1
 bot expect slot 36 minecraft:diamond 1
 bot expect slot 44 minecraft:diamond 1
-bot expect slot 81 minecraft:diamond_block 1
+bot expect cursor minecraft:diamond_block 1
+bot inventory-click 81 left
+bot expect inventory-within 6 slot 81 minecraft:diamond_block 1
+await 8 expect inventory ok slot 81 diamond_block 1
 bot inventory-close
 bot use 1026 100 1026
 wait 1
@@ -97,7 +100,10 @@ wait 1
 bot expect slot 36 minecraft:air 0
 bot expect slot 44 minecraft:air 0
 bot expect slot 49 minecraft:air 0
-bot expect slot 81 minecraft:diamond_block 2
+bot expect cursor minecraft:diamond_block 1
+bot inventory-click 81 left
+bot expect inventory-within 6 slot 81 minecraft:diamond_block 2
+await 8 expect inventory ok slot 81 diamond_block 2
 # Clear sends the matrix to the network.
 cmd item replace entity tester hotbar.1 with minecraft:diamond 2
 await Replaced a slot on tester
