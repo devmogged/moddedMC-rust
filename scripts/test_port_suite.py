@@ -64,7 +64,7 @@ class SuiteTest(unittest.TestCase):
                                           "sample/tags/item/parts.json"})
         self.assertEqual(json.loads(resources["sample/recipe/paper.json"])["ingredients"], ["minecraft:stick"] * 2)
         self.assertEqual({r["reason"] for r in report["review"]},
-                         {"requires registered items from elsewhere", "live check: no match", "loader conditions"})
+                         {"requires registered items from elsewhere", "live check: no match", "invalid loader condition list"})
         checks = (self.directory / "checks.txt").read_text()
         self.assertRegex(checks, r"await-all 30 .*registered command /port_check_tags")
         self.assertLess(checks.index("registered command /port_check_tags"), checks.index("cmd port_check_recipes"))

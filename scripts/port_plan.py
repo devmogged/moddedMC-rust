@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_filters
 import port_goals
 import port_hooks
 import port_spawns
@@ -12,6 +13,19 @@ from port_jar import Release, changed_files, decode, safe_path
 def generated(entry, goals):
     """Only an explicit policy owns a module. A matching file does not prove it is wired up."""
     port = Path(entry["port"])
+    filters = port / port_filters.OUTPUT
+    if filters.exists() and not (port / "release-lock.json").exists():
+        row = dict(path=str(filters))
+        try:
+            release = Release(entry["jar"], normalize=False)
+            if release.sha256 != entry["sha256"]:
+                raise ValueError("release changed during filter analysis")
+            selected, missing = port_filters.staged(release, port)
+            changes = changed_files({filters: port_filters.module(selected)}, {}, False)
+            row.update(status="differs" if changes else "matches", recipes=len(selected), absent=missing)
+        except (ValueError, OSError) as error:
+            row.update(status="review", reason=str(error))
+        yield row
     for name in ("goal", "spawn"):
         rules = port / f"{name}-rules.json"
         output = port / f"src/release_{name}s.rs"

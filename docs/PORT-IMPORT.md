@@ -36,6 +36,24 @@ The suite compares normalized data bytes with the packaged resources. Disposable
 
 A separate gameplay run loads the generated package and its dependencies without probes. It checks supported inventory stacks and foods, places blocks, checks drops and reloads, runs supported machine and campfire cases and samples other workstation recipes. The tool can exclude a specific rejected recipe, disputed tag or missing randomized machine output and try a fresh project up to twice. Earlier attempts retain the failure. A failed setup or player check blocks the artifact. Review all exclusions, custom behavior, asset rights and client presentation before adopting generated code.
 
+## Switch recipes when optional mods change
+
+The suite reads Fabric `all_mods_loaded`, Forge and NeoForge `mod_loaded`, their negations and nested Forge and NeoForge `and` and `or` groups. A release may carry two equivalent Fabric and Forge-family forms. Unknown flags, contradictory definitions, malformed trees and loader dependencies need review. Every clause must be understood even when one clause already decides the result.
+
+For `port_suite.py`, Minecraft and the release's declared mod IDs are present. Other IDs match the exact package names supplied by `--dependency`. Check for renamed dependencies before relying on the result. The suite records decisions in `evidence.json`, skips inactive resources and generates native startup checks for the selected conditional recipes. A change of dependency set can disable those recipes. Rerun for the new set to generate and verify the other branch. Use `--basin-bucket 81000` or `--basin-bucket 1000` only for a group of releases with those confirmed units for separate Create fluid inputs.
+
+For an existing port that ships all alternatives, keep the conditions in the local JSON and generate a separate module. Confirm that the Java IDs in these conditions match native package IDs. The module filters only the port's own resources during registration and leaves world overrides alone.
+
+```sh
+python scripts/port_filters.py cache/addon.jar --port mods/addon --write
+python scripts/port_filters.py cache/addon.jar --port mods/addon --check
+python scripts/port_batch.py cache/addon.json --verify-filters target/mods --with-package create --loaded-mods minecraft,addon,create
+```
+
+Declare `mod release_conditions;` and call its `start()` and `register(registry)` from the corresponding mod callbacks. The generator checks the staged predicates against the release and reports unstaged resources. Updating an existing file needs `--against` and a matching previous module. Compare with `--plan` for drift. The suite's saved projects use their own release lock instead.
+
+Run the final command with each trusted native package set and its corresponding explicit Java ID list. It compares the server's active resource paths with the release conditions. A missing file in a package is a review item. Use unique paths for the checks, since world overrides and other packs can supply the same path. Also test the recipes themselves at their workstations.
+
 ## Keep a verified project across releases
 
 ```sh
@@ -100,7 +118,7 @@ The first command writes a disposable Rust crate, a combined scenario and a revi
 
 The trial groups shaped and shapeless crafting, cooking, stonecutting, Create basins, millstones, crushing wheels and fans into one session. Use `--select` to narrow the data or `--partial` to explicitly allow unsupported entries. The generated crate contains the selected tags and only recipes with checks. Without `--partial`, any unsupported selection stops the trial. See `recipes.json` for the exact cases, skipped and unselected data, original release hashes, Java classes, mixins, nested JARs and identical dependency recipes. A matching dependency recipe can produce the same result on its own. Different recipes can also match the same input. Inspect overlaps and Java hooks before claiming parity.
 
-Supply `--loaded-mods "minecraft,java,fabricloader,fabric-api,create,create_ultimate_factory"` for a trial using that exact set of Java mod IDs. The trial evaluates Fabric `all_mods_loaded`, Forge and NeoForge `mod_loaded`, and their negations. It reports inactive recipes separately, with each original condition and decision in `recipes.json`. Omit the option to leave conditional recipes for review. Unknown conditions, including configuration flags, always need review. Only the disposable trial package is specialized for this installation. Keep loader checks in a distributable port.
+Supply `--loaded-mods "minecraft,java,fabricloader,fabric-api,create,create_ultimate_factory"` for a trial using that exact set of Java mod IDs. The trial evaluates the same [loader predicates](#switch-recipes-when-optional-mods-change) against that list. It reports inactive recipes separately, with each original condition and decision in `recipes.json`. Omit the option to leave conditional recipes for review. Unknown conditions, including configuration flags, always need review. Only the disposable trial package is specialized for this installation. Keep loader checks in a distributable port.
 
 For an existing port, generate just the grinding scenario with the regular importer.
 

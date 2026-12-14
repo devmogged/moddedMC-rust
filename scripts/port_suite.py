@@ -51,11 +51,11 @@ def inputs(paths):
     return entries
 
 
-def analyze(entries):
+def analyze(entries, basin_bucket=None):
     """Keep the batch reader. Isolate a bad archive without dropping its neighbors."""
     done = 0
     try:
-        for pair in port_native.release_pairs(entries, ("items", "blocks")):
+        for pair in port_native.release_pairs(entries, ("items", "blocks"), basin_bucket=basin_bucket):
             yield entries[done], pair
             done += 1
     except ERRORS as error:
@@ -66,8 +66,8 @@ def analyze(entries):
             yield left[0], error
         else:
             mid = len(left) // 2
-            yield from analyze(left[:mid])
-            yield from analyze(left[mid:])
+            yield from analyze(left[:mid], basin_bucket)
+            yield from analyze(left[mid:], basin_bucket)
 
 
 def save(path, content):
@@ -80,6 +80,8 @@ def summarize(row, report):
     row.update(package=report["package"], sha256=report["sha256"], items=len(report["items"]),
                foods=sum("minecraft:food" in i["components"] for i in report["items"].values()),
                blocks=len(report["blocks"]), recipes=recipes if "generated" in report else 0,
+               inactive=sum(not d["active"] for d in report["conditions"].values()),
+               guarded=len(report["conditions"].keys() & set(report["resources"])),
                matcher_checks=len(report.get("recipes", ())),
                ingredient_review=len(report.get("ingredient_review", ())),
                identical_in_dependencies=len(report.get("identical_in_dependencies", ())),
@@ -246,7 +248,7 @@ def follow_up(root, results):
             retry.append(entry)
             continue
         port = entry.setdefault("port", "mods/" + row["package"].removeprefix("generated-"))
-        if any(row[k] for k in ("java_files", "other_data", "review", "ingredient_review")) or row["status"] == "review":
+        if any(row[k] for k in ("java_files", "other_data", "review", "ingredient_review", "inactive")) or row["status"] == "review":
             plan.append(entry)
         evidence = root / row["attempts"][-1] / "evidence.json"
         report = json.loads(evidence.read_bytes())
@@ -271,14 +273,15 @@ def run(args):
     start = time.monotonic()
     print(f"Output {root}", flush=True)
     for first in range(0, len(entries), port_native.MAX_BATCH):
-        for entry, pair in analyze(entries[first:first + port_native.MAX_BATCH]):
+        for entry, pair in analyze(entries[first:first + port_native.MAX_BATCH], args.basin_bucket):
             row = dict(entry, attempts=[])
             results.append(row)
             try:
                 attempt(root, row, pair, args)
             except ERRORS as error:
                 row.update(status="failed", error=str(error)[:1024])
-            fields = ("items", "foods", "blocks", "recipes", "player_recipes", "tag_members", "java_files", "review")
+            fields = ("items", "foods", "blocks", "recipes", "guarded", "inactive", "player_recipes", "tag_members",
+                      "java_files", "review")
             detail = row["error"] if "error" in row else " ".join(f"{k}={row[k]}" for k in fields)
             print(f"{row['status']}: {row.get('package', row['jar'])} {detail}", flush=True)
             totals = Counter(r["status"] for r in results)
@@ -300,6 +303,8 @@ def main(argv=None):
     parser.add_argument("--write", action="store_true", help="apply safe changes to --projects after verification")
     parser.add_argument("--trust-projects", action="store_true",
                         help="also build and execute the saved Rust code and its optional tests/extension.txt")
+    parser.add_argument("--basin-bucket", type=int, choices=(1000, 81000),
+                        help="confirmed units per bucket for separate fluid_ingredients in these releases")
     parser.add_argument("--dependency", type=Path, action="append", default=[], help="trusted local native .mmc")
     parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of dependencies")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
