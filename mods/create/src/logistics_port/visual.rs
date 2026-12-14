@@ -15,7 +15,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{Mutex, PoisonError},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 const FLAG: &str = "create:moddedmc/parts/logistics/postbox_flag";
@@ -159,11 +162,11 @@ impl Flag {
 
 type Worlds = HashMap<usize, HashMap<Pos, Flag>>;
 static FLAGS: Mutex<Option<Worlds>> = Mutex::new(None);
+static HAS_FLAGS: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn manual_opened(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
-    FLAGS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    let mut flags = FLAGS.lock().unwrap_or_else(PoisonError::into_inner);
+    flags
         .get_or_insert_with(HashMap::new)
         .entry(world.id())
         .or_default()
@@ -171,9 +174,13 @@ pub(super) fn manual_opened(world: World<'_>, pos: Pos, incarnation: u64, viewer
         .or_default()
         .viewers
         .opened(incarnation, viewer, moddedmc_api::tick_count());
+    HAS_FLAGS.store(true, Ordering::Release);
 }
 
 pub(super) fn manual_view(world: World<'_>, pos: Pos, incarnation: u64, viewer: &str) {
+    if !HAS_FLAGS.load(Ordering::Acquire) {
+        return;
+    }
     if let Some(flag) = FLAGS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -187,11 +194,12 @@ pub(super) fn manual_view(world: World<'_>, pos: Pos, incarnation: u64, viewer: 
 }
 
 pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
-    let mut flags = FLAGS.lock().unwrap_or_else(PoisonError::into_inner);
-    let flags = flags
-        .get_or_insert_with(HashMap::new)
-        .entry(world.id())
-        .or_default();
+    if events.is_empty() && !HAS_FLAGS.load(Ordering::Acquire) {
+        return;
+    }
+    let mut flags_guard = FLAGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let worlds = flags_guard.get_or_insert_with(HashMap::new);
+    let flags = worlds.entry(world.id()).or_default();
     for event in events {
         if state(event.state).is_none() && state(event.previous).is_none() {
             continue;
@@ -214,6 +222,10 @@ pub(super) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             false
         }
     });
+    if flags.is_empty() {
+        worlds.remove(&world.id());
+    }
+    HAS_FLAGS.store(!worlds.is_empty(), Ordering::Release);
 }
 
 pub(super) fn mail_particles(world: World<'_>, pos: Pos) {

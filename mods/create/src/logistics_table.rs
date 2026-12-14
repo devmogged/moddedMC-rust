@@ -1,7 +1,10 @@
 //! Create 6.0.10 table cloths: two logical states and four owned display items.
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex, OnceLock, PoisonError},
+    sync::{
+        LazyLock, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use fastnbt::Value;
@@ -432,14 +435,11 @@ struct Active {
     dirty: HashSet<Pos>,
 }
 static ACTIVE: LazyLock<Mutex<HashMap<usize, Active>>> = LazyLock::new(Mutex::default);
+static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 pub(crate) fn dirty(world: World<'_>, pos: Pos) {
-    ACTIVE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .entry(world.id())
-        .or_default()
-        .dirty
-        .insert(pos);
+    let mut all = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    all.entry(world.id()).or_default().dirty.insert(pos);
+    HAS_ACTIVE.store(true, Ordering::Release);
 }
 
 pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
@@ -581,6 +581,9 @@ fn remove(world: World<'_>, mut visible: Visible) {
     visible.price_tag.clear(world);
 }
 pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    if events.is_empty() && !HAS_ACTIVE.load(Ordering::Acquire) {
+        return;
+    }
     let mut all = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     let active = if let Some(existing) = all.get_mut(&world.id()) {
         existing
@@ -602,6 +605,8 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
     }
     if active.displays.is_empty() && active.dirty.is_empty() {
+        all.remove(&world.id());
+        HAS_ACTIVE.store(!all.is_empty(), Ordering::Release);
         return;
     }
     // Release lazyTick samples neighbor occlusion every ten ticks, including
@@ -705,6 +710,10 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             filtering::render(world, item, display, shown);
         }
     }
+    if active.displays.is_empty() && active.dirty.is_empty() {
+        all.remove(&world.id());
+    }
+    HAS_ACTIVE.store(!all.is_empty(), Ordering::Release);
 }
 
 pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
