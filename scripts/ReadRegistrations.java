@@ -69,13 +69,38 @@ class ReadRegistrations {
         };
     }
 
+    static void emitGoal(StringBuilder row) throws IOException {
+        emitted += row.length() + 1;
+        if (emitted > 32 * 1024 * 1024) throw new IOException("Oversized registration index");
+        System.out.println(row);
+    }
+
     static void goals(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        boolean directGoal = model.superclass().map(c -> c.asInternalName().equals("net/minecraft/world/entity/ai/goal/Goal"))
+                .orElse(false);
         for (var method : model.methods()) {
-            String name = method.methodName().stringValue();
-            if (!(name.equals("registerGoals") || name.equals("m_8099_")) || !method.methodType().equalsString("()V")
-                    || method.flags().has(java.lang.reflect.AccessFlag.STATIC) || method.code().isEmpty()) continue;
+            String name = symbol(method.methodName().stringValue());
+            String descriptor = symbol(method.methodType().stringValue());
+            boolean registration = (name.equals("registerGoals") || name.equals("m_8099_")) && descriptor.equals("()V");
+            boolean detail = directGoal && switch (name) {
+                case "<init>", "requiresUpdateEveryTick", "m_183429_", "isInterruptable", "m_6767_",
+                     "getFlags", "m_7684_", "setFlags", "m_7021_" -> true;
+                default -> false;
+            };
+            if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
+            if (!detail && !registration) {
+                if (directGoal && method.code().isPresent() && method.code().get().elementStream().anyMatch(
+                        e -> e instanceof InvokeInstruction i && (i.name().equalsString("setFlags") || i.name().equalsString("m_7021_"))))
+                    emitGoal(new StringBuilder(owner).append("\t<dynamicFlags>\t").append(name)
+                            .append(descriptor).append("\tCONTROL_FLOW"));
+                continue;
+            }
+            var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(descriptor);
+            if (method.code().isEmpty()) {
+                emitGoal(row.append("\tCONTROL_FLOW"));
+                continue;
+            }
             var code = method.code().orElseThrow();
-            var row = new StringBuilder(owner).append('\t').append(name).append("\t()V");
             int header = row.length();
             boolean straight = code.exceptionHandlers().isEmpty();
             boolean returned = false;
@@ -87,7 +112,8 @@ class ReadRegistrations {
                 }
                 switch (op.opcode().kind()) {
                     case BRANCH, LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
-                    case RETURN -> returned = op.opcode() == java.lang.classfile.Opcode.RETURN;
+                    case RETURN -> returned = op.opcode() == java.lang.classfile.Opcode.RETURN
+                            || detail && op.opcode() == java.lang.classfile.Opcode.IRETURN;
                     default -> {}
                 }
                 if (!straight) break;
@@ -103,9 +129,7 @@ class ReadRegistrations {
                 row.setLength(header);
                 row.append("\tCONTROL_FLOW");
             }
-            emitted += row.length() + 1;
-            if (emitted > 32 * 1024 * 1024) throw new IOException("Oversized registration index");
-            System.out.println(row);
+            emitGoal(row);
         }
     }
 
