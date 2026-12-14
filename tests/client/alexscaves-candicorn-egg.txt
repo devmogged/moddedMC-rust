@@ -1,0 +1,22 @@
+# The spawn egg creates an adult Candicorn with the mod's health and speed.
+seed 12345
+area 0 149 0 15 166 15
+properties gamemode=creative
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 0 151 0 15 151 15 minecraft:grass_block
+cmd fill 0 152 0 15 166 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[8.5,152,1.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd setblock 8 151 8 minecraft:dispenser[facing=up]
+cmd item replace block 8 151 8 container.0 with alexscaves:spawn_egg_candicorn
+cmd setblock 7 151 8 minecraft:redstone_block
+client-step 6 wait_ticks {"ticks":6}
+cmd execute if entity @e[type=minecraft:horse,nbt={data:{moddedmc:{mob:"alexscaves:candicorn"}},Health:30f,attributes:[{id:"minecraft:movement_speed",base:0.25d}]}]
+expect ^Test passed
+client entity_bounds {"entity":{"pos":[8,152,8],"type":"minecraft:horse"},"expected":{"baby":false}}
+client assert_no_render_errors
+stop
