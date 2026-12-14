@@ -4253,6 +4253,7 @@ pub fn transfer_native<const REMOTE: bool>(
         &change.moved,
         &change.player_end,
         crate::containers::MenuTarget::Native(change),
+        None,
     )
 }
 
@@ -4264,13 +4265,14 @@ pub fn transfer_menu<const REMOTE: bool>(
     moved: &ItemStack,
     player_end: &crate::containers::PlayerEnd,
     target: crate::containers::MenuTarget<'_>,
+    device: Option<&abi::PlayerSlotEdit>,
 ) -> bool {
     if crate::interaction::has_staged_hand_use(player)
         || (menu.is_none() && !matches!(player_end, crate::containers::PlayerEnd::Inventory))
     {
         return false;
     }
-    settle_inventory::<REMOTE>(world, player, menu, moved, player_end, target, None)
+    settle_inventory::<REMOTE>(world, player, menu, moved, player_end, target, device)
 }
 
 /// Inventory-only transfers can pay a device cost without a second save decision.
@@ -4447,8 +4449,9 @@ fn plan_menu_transfer(
 ) -> Option<(Vec<Edit>, Vec<TransferEdit>, ItemStack)> {
     use crate::containers::PlayerEnd;
     match player_end {
-        PlayerEnd::Inventory => {
-            let (slots, publications) = plan_give(world, player, image, moved, true)?;
+        PlayerEnd::Inventory | PlayerEnd::ExactInventory => {
+            let overflow = matches!(player_end, PlayerEnd::Inventory);
+            let (slots, publications) = plan_give(world, player, image, moved, overflow)?;
             Some((slots, publications, image.cursor.clone()))
         }
         PlayerEnd::Cursor => Some((
