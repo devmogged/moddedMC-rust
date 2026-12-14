@@ -865,23 +865,25 @@ fn legacy_inventory(id: InventoryId) -> Option<Arc<MenuInventory>> {
 pub fn withdrawal_view(
     player: &Player,
     (kind, inventory): (u64, u64),
+    result: bool,
 ) -> Option<Arc<Mutex<dyn ScreenHandler>>> {
     if IN_CALLBACK.get() {
         return None;
     }
     let id = (player.world().uuid, kind, inventory);
-    let legacy = legacy_inventory(id);
+    let legacy = (!result).then(|| legacy_inventory(id)).flatten();
     let screen = player.current_screen_handler.try_lock().ok()?.clone();
     {
         let handler = screen.try_lock().ok()?;
-        let registered = handler
-            .as_any()
-            .downcast_ref::<NativeMenu>()
-            .is_some_and(|menu| {
-                legacy.is_some_and(|inventory| menu.is_view_of(&inventory))
-                    || menu.is_ghost_view((id.1, id.2))
-            })
-            || managed::is_catalogue(&*handler, id);
+        let registered = !result
+            && handler
+                .as_any()
+                .downcast_ref::<NativeMenu>()
+                .is_some_and(|menu| {
+                    legacy.is_some_and(|inventory| menu.is_view_of(&inventory))
+                        || menu.is_ghost_view((id.1, id.2))
+                })
+            || managed::allows_withdrawal(&*handler, id, result);
         if !registered || !handler.can_use(player) {
             return None;
         }

@@ -52,14 +52,21 @@ pub(super) fn is_open_view(
         .is_some_and(|view| screen.is_view_of(&view))
 }
 
-pub(super) fn is_catalogue(
+pub(super) fn allows_withdrawal(
     handler: &dyn pumpkin_inventory::screen_handler::ScreenHandler,
     id: InventoryId,
+    result: bool,
 ) -> bool {
     handler
         .as_any()
         .downcast_ref::<ManagedScreen>()
-        .is_some_and(ManagedScreen::has_catalogue)
+        .is_some_and(|screen| {
+            if result {
+                screen.has_result_actions()
+            } else {
+                screen.has_catalogue()
+            }
+        })
         && is_open_view(handler, id)
 }
 

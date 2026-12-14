@@ -5792,6 +5792,35 @@ const _: () = {
     assert!(std::mem::size_of::<ContentInventoryTransferV1>() == 5 * word);
 };
 
+/// A 3x3 recipe can leave at most one extra stack per ingredient.
+pub const MAX_RESULT_REMAINDERS: usize = 9;
+
+/// Extends v1 with a managed result and its inventory remainders.
+#[repr(C)]
+pub struct ContentInventoryTransferV2 {
+    pub base: ContentInventoryTransferV1,
+    /// Settle an exact cell edit, a result and any remainders in one decision.
+    pub withdraw_result: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cell: *const ContentEntityEdit,
+        expected_cursor: Str,
+        result: Str,
+        into_inventory: bool,
+        remainders: *const Str,
+        remainder_count: usize,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::offset_of!(ContentInventoryTransferV2, base) == 0);
+    assert!(std::mem::offset_of!(ContentInventoryTransferV2, withdraw_result) == 5 * word);
+    assert!(std::mem::size_of::<ContentInventoryTransferV2>() == 6 * word);
+};
+
 pub const NATIVE_INVENTORY_TRANSFER: &str = "moddedmc:native_inventory_transfer";
 
 /// Transfer between a native slot and player inventory, optionally updating

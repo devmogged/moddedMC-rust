@@ -214,13 +214,16 @@ pub static NATIVE_CONTAINER_DEPOSIT: abi::NativeContainerDepositV1 =
         deposit: deposit::<false>,
     };
 
-pub static CONTENT_INVENTORY_TRANSFER: abi::ContentInventoryTransferV1 =
-    abi::ContentInventoryTransferV1 {
-        size: size_of::<abi::ContentInventoryTransferV1>(),
-        deposit: deposit_cell::<false>,
-        withdraw: withdraw_cell_items::<false>,
-        to_inventory: deliver_cell_items,
-        place: place_from_cell,
+pub static CONTENT_INVENTORY_TRANSFER: abi::ContentInventoryTransferV2 =
+    abi::ContentInventoryTransferV2 {
+        base: abi::ContentInventoryTransferV1 {
+            size: size_of::<abi::ContentInventoryTransferV2>(),
+            deposit: deposit_cell::<false>,
+            withdraw: withdraw_cell_items::<false>,
+            to_inventory: deliver_cell_items,
+            place: place_from_cell,
+        },
+        withdraw_result,
     };
 
 pub static LINKED_INVENTORY_TRANSFER: abi::LinkedInventoryTransferV1 =
@@ -252,6 +255,10 @@ pub enum MenuTarget<'a> {
 pub enum PlayerEnd {
     Inventory,
     Cursor,
+    Result {
+        into_inventory: bool,
+        remainders: Vec<ItemStack>,
+    },
     Deposit {
         slot: Option<usize>,
         source: ItemStack,
@@ -383,6 +390,60 @@ unsafe extern "C" fn withdraw_cell_items<const REMOTE: bool>(
         Some(((kind, inventory), &cursor)),
         &moved,
         &end,
+        MenuTarget::Cell(cell),
+    )
+}
+
+unsafe extern "C" fn withdraw_result(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cell: *const abi::ContentEntityEdit,
+    cursor: Str,
+    result: Str,
+    into_inventory: bool,
+    remainders: *const Str,
+    remainder_count: usize,
+) -> bool {
+    if remainder_count > abi::MAX_RESULT_REMAINDERS
+        || (remainder_count != 0 && remainders.is_null())
+    {
+        return false;
+    }
+    let remainders = if remainder_count == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller lends this bounded descriptor array for the call.
+        unsafe { std::slice::from_raw_parts(remainders, remainder_count) }
+    };
+    let legal = |raw| {
+        read_exact_stack(raw).filter(|s| !s.is_empty() && s.item_count <= s.get_max_stack_size())
+    };
+    // SAFETY: all three handles are borrowed for this call.
+    let (Some(world), Some(player), Some(cell), Some(cursor), Some(result), Some(remainders)) = (
+        unsafe { world(raw) },
+        unsafe { crate::native::player(player) },
+        unsafe { cell.as_ref() }.and_then(decode_participant),
+        stack_or_empty(cursor),
+        legal(result),
+        remainders
+            .iter()
+            .copied()
+            .map(legal)
+            .collect::<Option<Vec<_>>>(),
+    ) else {
+        return false;
+    };
+    crate::player_transactions::transfer_menu::<false>(
+        world,
+        player,
+        Some(((kind, inventory), &cursor)),
+        &result,
+        &PlayerEnd::Result {
+            into_inventory,
+            remainders,
+        },
         MenuTarget::Cell(cell),
     )
 }
@@ -786,6 +847,7 @@ pub fn settle_menu_transfer(
     let delta = match change.player_end {
         PlayerEnd::Deposit { .. } => NativeDelta::Insert(&change.moved),
         PlayerEnd::Inventory | PlayerEnd::Cursor => NativeDelta::Extract(&change.moved),
+        PlayerEnd::Result { .. } => return false,
     };
     let applied = port.with_checkpoint(
         world,
