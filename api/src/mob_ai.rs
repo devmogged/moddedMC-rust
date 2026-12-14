@@ -11,8 +11,35 @@ use crate::{
 mod stateful;
 pub use stateful::{StatefulGoal, StatefulGoals, require_stateful_goals};
 
-pub use abi::target_reason;
+pub use abi::{SmoothSwimming, target_reason};
 pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
+
+#[derive(Clone, Copy)]
+pub struct MobSteering(&'static abi::MobSteeringV1);
+
+pub fn require_steering() -> Result<MobSteering, InterfaceUnavailable> {
+    // SAFETY: v1 identifies this complete table.
+    unsafe { crate::require_interface(abi::MOB_STEERING, 1) }.map(MobSteering)
+}
+
+impl MobSteering {
+    /// Install a fresh native SmoothSwimmingMoveControl on each spawn and reload.
+    pub fn smooth_swimming(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        control: SmoothSwimming,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and kind are live until the call returns.
+        RegistrationError::from_code(unsafe { (self.0.smooth_swimming)(reg.reg, s(kind), control) })
+    }
+
+    /// Apply Mob.setSpeed to a registered mob, including its forward travel input.
+    pub fn set_speed(self, mob: Entity<'_>, speed: f32) -> bool {
+        // SAFETY: the entity is borrowed for this call.
+        unsafe { (self.0.set_speed)(mob.raw(), speed) }
+    }
+}
 
 /// Native goals staged by species, including mobs restored from disk.
 #[derive(Clone, Copy)]

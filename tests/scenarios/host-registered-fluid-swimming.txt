@@ -1,0 +1,19 @@
+# A navigator can opt into native swimming without making all liquids navigable.
+mods target/fixtures/native-fluids/native_fluid_fixture.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 35 ^Test passed && execute if loaded 1025 200 1025
+cmd fill 1024 198 1024 1039 202 1032 minecraft:stone
+cmd fill 1025 200 1025 1036 200 1025 native_fluid_fixture:oil_block
+cmd setblock 1026 200 1030 minecraft:water
+cmd setblock 1029 200 1030 native_fluid_fixture:experience_block
+cmd setblock 1032 200 1030 minecraft:lava
+cmd summon minecraft:cod 1026.5 200 1025.5 {NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"native_fluid_fixture:fish"}}}
+await-cmd 5 native_fluid probe=7 passed=true && native_fluid_swim
+stop
+start
+await-cmd 35 ^Test passed && execute if loaded 1025 200 1025
+await-cmd 10 native_fluid probe=7 passed=true && native_fluid_swim
+reject (?i)panic|trapped|failed to register
+stop
