@@ -1,11 +1,11 @@
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, Player, Pos, containers,
+    InterfaceUnavailable, Player, containers,
     content::{self, Content, World, WorldExtension, loaded_worlds},
     interaction::{Interaction, InteractionExtension, PreUseRay},
 };
 
-use crate::{OPERATIONS, RUNTIME, Runtime, comparator, inventory, stack::Stack};
+use crate::{OPERATIONS, RUNTIME, Runtime, comparator, inventory, stack::Stack, topology::Network};
 
 const ID: &str = "storagenetwork:picker_remote";
 
@@ -49,12 +49,8 @@ pub fn use_remote(ctx: &PreUseRay<'_>) -> bool {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return false;
     };
-    let amount = loaded_worlds::require().ok().and_then(|worlds| {
-        worlds
-            .with_world(&dimension, |source| {
-                request(api, source, root, &player, &item, ctx.sneaking)
-            })
-            .flatten()
+    let amount = crate::with_remote(api, &dimension, root, |master, net| {
+        request(api, master, net, &player, &item, ctx.sneaking)
     });
     player.action_bar(match amount {
         None => "Storage network not found",
@@ -67,17 +63,13 @@ pub fn use_remote(ctx: &PreUseRay<'_>) -> bool {
 fn request(
     api: Runtime,
     world: World<'_>,
-    root: Pos,
+    net: &Network,
     player: &Player<'_>,
     item: &str,
     sneaking: bool,
 ) -> Option<u32> {
-    if !crate::is_entry_point(api, world, root, true) {
-        return None;
-    }
-    let net = crate::graph(api, world, root).ok()?;
     let withdraw = containers::require_native_container_deliveries().ok()?;
-    let entries = inventory::linked_list(&crate::live(api, world), &net)?;
+    let entries = inventory::linked_list(&crate::live(api, world), net)?;
     let mut matching = entries.iter().filter(|entry| entry.item.id == item);
     let mut amount = 0;
     if let Some(first) = matching.next() {

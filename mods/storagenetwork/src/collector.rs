@@ -4,7 +4,7 @@ use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::SOUND_PLAYERS,
-    containers::{self, GroundInsert},
+    containers::LinkedItemEnd,
     content::World,
     effects::{self, Effects},
     entities::Entity,
@@ -15,7 +15,11 @@ use moddedmc_api::{
 };
 use std::collections::HashMap;
 
-use crate::{OPERATIONS, RUNTIME, stack::Stack, topology::Role};
+use crate::{
+    OPERATIONS, RUNTIME,
+    inventory::{self, Credit},
+    stack::Stack,
+};
 
 const ID: &str = "storagenetwork:collector_remote";
 const TOGGLE: &str = "storagenetwork:collector_toggle";
@@ -33,7 +37,6 @@ const KEYBIND_REMOTES: [&str; 3] = [
 pub(crate) struct Hooks {
     pickup: TransferHooks,
     inventory: ArchiveTransfers,
-    ground: GroundInsert,
     effects: Effects,
     actions: PlayerActions,
     mobs: Mobs,
@@ -46,7 +49,6 @@ impl Hooks {
         Ok(Self {
             pickup: player_transactions::require_transfer_hooks()?,
             inventory: player_transactions::require_archive_transfers()?,
-            ground: containers::require_ground_insert()?,
             effects,
             actions: player_actions::require()?,
             mobs: mobs::require()?,
@@ -245,20 +247,6 @@ fn toggle(world: World<'_>, player: Entity<'_>) {
     let _ = toggle();
 }
 
-/// Check the complete simulated remainder, preserving item components. The
-/// journal independently verifies the source and receiver preimages and the
-/// actual sided acceptance, so simulation cannot authorize an incorrect move.
-fn accepted(item: &Stack, remainder: &[u8]) -> Option<u32> {
-    if remainder.is_empty() {
-        return Some(item.count);
-    }
-    let rest = Stack::parse(remainder)?;
-    if !item.same_item(&rest) {
-        return None;
-    }
-    item.count.checked_sub(rest.count)
-}
-
 fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) -> bool {
     let Some(api) = RUNTIME.get().copied() else {
         return false;
@@ -277,100 +265,69 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
     else {
         return false;
     };
-    if world.dimension_id() != Some(dimension.as_str()) {
-        return false;
-    }
-    if !crate::is_entry_point(api, world, root, true) {
-        return false;
-    }
-    let Ok(net) = crate::graph(api, world, root) else {
+    let Some(item) = Stack::parse(raw) else {
         return false;
     };
-    let Some(mut item) = Stack::parse(raw) else {
-        return false;
-    };
-    let mut moved = false;
-    let mut visited = 0usize;
-    for endpoint in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
-        if net
-            .local
-            .filters
-            .get(&endpoint.cable)
-            .is_some_and(|f| !f.allows(&item))
-        {
-            continue;
-        }
-        let Some(container) = api.containers.at(world, endpoint.target, endpoint.face) else {
-            continue;
-        };
-        let Some(slots) = container.slots() else {
-            continue;
-        };
-        visited = visited.saturating_add(slots as usize);
-        if visited > crate::inventory::MAX_SLOTS {
-            break;
-        }
-        // Match the stacked-insert order: existing compatible stacks before empty slots.
-        for empty in [false, true] {
-            for slot in 0..slots {
-                let receiver = container.stack(slot);
-                if receiver.is_none() != empty {
-                    continue;
-                }
-                let Some(amount) = container
-                    .insert(slot, &item.raw, true)
-                    .and_then(|remainder| accepted(&item, &remainder))
-                else {
-                    continue;
+    let moved = crate::with_remote(api, &dimension, root, |master, net| {
+        let mut expected = Some(raw.to_vec());
+        let moved = inventory::deposit(
+            &crate::live(api, master),
+            net,
+            &item,
+            item.count,
+            |storage, credit, _, remaining| {
+                let Some(current) = expected.as_deref() else {
+                    return false;
                 };
-                if amount == 0 {
-                    continue;
-                }
-                if !hooks.ground.native(
-                    world,
-                    (endpoint.target, endpoint.face, slot),
-                    entity,
-                    &item.raw,
-                    receiver.as_deref().unwrap_or_default(),
-                    amount,
-                ) {
-                    continue;
-                }
-                moved = true;
-                crate::comparator::mark_root(&net.root);
-                if amount == item.count {
-                    if let Some(view) = player.view() {
-                        hooks.effects.play_player_sound(
-                            player,
-                            view.position,
-                            "minecraft:entity.item.pickup",
-                            SOUND_PLAYERS,
-                            0.2,
-                            1.0,
-                        );
-                    }
-                    return true;
-                }
-                // The entity's canonical preimage must be read again after each
-                // successful partial commit; synthesizing NBT is not an exact CAS.
-                let Some(next) = api
-                    .stacks
-                    .entity_stack(entity)
-                    .as_deref()
-                    .and_then(Stack::parse)
-                else {
-                    return true;
+                let amount = credit.count();
+                let target = match credit {
+                    Credit::Cradle(edit) => LinkedItemEnd::Content(edit.participant()),
+                    Credit::Native(slot) => LinkedItemEnd::Native {
+                        position: slot.position,
+                        state: slot.state,
+                        face: slot.face,
+                        slot: slot.slot,
+                        expected: slot.expected,
+                    },
                 };
-                if !item.same_item(&next) || next.count != item.count - amount {
-                    return true;
+                if !api
+                    .remote_items
+                    .collect(world, entity, current, amount, storage, target)
+                {
+                    return false;
                 }
-                item = next;
-            }
+                if amount < remaining {
+                    // A committed partial pickup changes the exact stack image.
+                    // A different item or count must end this contact.
+                    expected = api.stacks.entity_stack(entity).filter(|raw| {
+                        Stack::parse(raw).is_some_and(|next| {
+                            next.count == remaining - amount && next.same_item(&item)
+                        })
+                    });
+                }
+                true
+            },
+        );
+        if moved != 0 {
+            crate::comparator::mark_root(&net.root);
         }
+        Some(moved)
+    })
+    .unwrap_or_default();
+    if moved == item.count
+        && let Some(view) = player.view()
+    {
+        hooks.effects.play_player_sound(
+            player,
+            view.position,
+            "minecraft:entity.item.pickup",
+            SOUND_PLAYERS,
+            0.2,
+            1.0,
+        );
     }
-    // With a partial commit the host suppresses native insertion this contact;
-    // a later ordinary pickup can accept any remaining item when storage is full.
-    moved
+    // Do not let native pickup spend the original stack after a partial commit.
+    moved != 0
 }
 
 /// KeybindCurioMessage: open the first bound remote menu the player carries or wears.

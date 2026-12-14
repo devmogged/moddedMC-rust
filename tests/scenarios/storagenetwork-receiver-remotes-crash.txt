@@ -1,0 +1,99 @@
+# Crash after each direction of one stack. Recovery must pair the ground
+# entity and placed block with the correct contents of the remote Cradle.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1025 150 1027 minecraft:oak_log[axis=x]
+cmd setblock 1027 150 1027 minecraft:stone
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1026 150 1027 run time query gametime
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 1026 150 1027 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027}}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:cradle
+cmd execute in minecraft:the_nether run data merge block 1027 150 1027 {holder:[{slot:8,item:{id:"minecraft:red_shulker_box",count:1,components:{}}}]}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1025.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd item replace entity tester hotbar.1 with storagenetwork:collector_remote
+cmd item replace entity tester hotbar.0 with storagenetwork:builder_remote
+await-cmd 10 Found 1 matching item && clear tester storagenetwork:builder_remote 0
+bot hotbar 1
+bot use 1026 150 1027 north
+await 8 Storage remote bound to network root
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Storage remote bound to network root
+bot dig start 1025 150 1027 north
+bot dig abort
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}]
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 following block data: "minecraft:overworld"$ && execute in minecraft:the_nether run data get block 1026 150 1027 boundMaster.Dimension
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1026.5 150 1025.5
+await 10 \[bot\] teleported to
+bot hotbar 0
+# Receivers register with the master every 20 ticks.
+wait 1.2
+cmd summon minecraft:item 1026.5 150.1 1025.5 {Item:{id:"minecraft:oak_log",count:4,components:{"minecraft:custom_data":{Marker:47}}},PickupDelay:0s,Tags:["remote_pickup"]}
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+
+start-crash host_after_transfer_commit
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 following block data: "minecraft:overworld"$ && execute in minecraft:the_nether run data get block 1026 150 1027 boundMaster.Dimension
+await-cmd 15 following block data: 47$ && execute in minecraft:the_nether if data block 1027 150 1027 holder[0].item.components."minecraft:container"[{item:{id:"minecraft:oak_log",count:4}}] run data get block 1027 150 1027 holder[0].item.components."minecraft:container"[0].item.components."minecraft:custom_data".Marker
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1026.5 150 1025.5
+await 10 \[bot\] teleported to
+bot hotbar 0
+await-cmd 8 ^Test passed$ && execute if loaded 1026 150 1025 unless entity @e[type=minecraft:item,tag=remote_pickup]
+await-cmd 8 No items were found on player tester && clear tester minecraft:oak_log 0
+wait 1.2
+bot use 1027 150 1027 north
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+
+start
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 following block data: "minecraft:overworld"$ && execute in minecraft:the_nether run data get block 1026 150 1027 boundMaster.Dimension
+await-cmd 20 ^Test passed$ && execute if block 1027 150 1026 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,tag=remote_pickup]
+await-cmd 10 following block data: 3$ && execute in minecraft:the_nether run data get block 1027 150 1027 holder[0].item.components."minecraft:container"[0].item.count
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1026.5 150 1025.5
+await 10 \[bot\] teleported to
+bot hotbar 0
+await-cmd 8 No items were found on player tester && clear tester minecraft:oak_log 0
+bot use 1027 150 1027 north
+await-cmd 8 following block data: 47$ && execute in minecraft:the_nether run data get block 1027 150 1027 holder[0].item.components."minecraft:container"[0].item.components."minecraft:custom_data".Marker
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 following block data: "minecraft:overworld"$ && execute in minecraft:the_nether run data get block 1026 150 1027 boundMaster.Dimension
+await-cmd 20 ^Test passed$ && execute if block 1027 150 1026 minecraft:oak_log[axis=x] unless entity @e[type=minecraft:item,tag=remote_pickup]
+await-cmd 10 following block data: 3$ && execute in minecraft:the_nether run data get block 1027 150 1027 holder[0].item.components."minecraft:container"[0].item.count
+reject (?i)panicked|could not be restored|failed.*recovery|\[bot\] error:
+stop

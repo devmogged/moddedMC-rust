@@ -102,6 +102,7 @@ pub(crate) struct Runtime {
     cursor: Cursor,
     linked: containers::LinkedInventoryTransfer,
     machines: containers::LinkedItemTransfer,
+    remote_items: containers::LinkedItemActions,
     kind: MenuKind,
     chunkload: chunkload::Registered,
 }
@@ -197,6 +198,7 @@ impl Mod for StorageNetwork {
             cursor: inventory_menu::require_cursor()?,
             linked: containers::require_linked_inventory_transfer()?,
             machines: containers::require_linked_item_transfer()?,
+            remote_items: containers::require_linked_item_actions()?,
             items: items::require()?,
             item_defaults: items::require_defaults()?,
             input: item_input::require()?,
@@ -353,6 +355,7 @@ impl Mod for StorageNetwork {
                 cursor: early.cursor,
                 linked: early.linked,
                 machines: early.machines,
+                remote_items: early.remote_items,
                 kind,
                 chunkload,
             })
@@ -381,6 +384,7 @@ struct Early {
     cursor: Cursor,
     linked: containers::LinkedInventoryTransfer,
     machines: containers::LinkedItemTransfer,
+    remote_items: containers::LinkedItemActions,
     items: Items,
     item_defaults: ItemDefaults,
     input: ItemInput,
@@ -407,6 +411,25 @@ fn inventory_identity(content: Content, world: World<'_>, target: Pos) -> Pos {
 
 fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, topology::Error> {
     receiver::graph(api, world, origin)
+}
+
+/// Resolve a bound remote at its master, even when the player and storage
+/// are in two different dimensions. Never interpret the same coordinates locally.
+fn with_remote<R>(
+    api: Runtime,
+    dimension: &str,
+    root: Pos,
+    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
+) -> Option<R> {
+    content::loaded_worlds::require()
+        .ok()?
+        .with_world(dimension, |master| {
+            if !is_entry_point(api, master, root, true) {
+                return None;
+            }
+            let net = graph(api, master, root).ok()?;
+            visit(master, &net)
+        })?
 }
 
 fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {

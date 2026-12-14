@@ -146,53 +146,71 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
     let (dimension, root) = picker::binding(held)?;
     let player = ctx.player.as_player()?;
     let _guard = OPERATIONS.try_lock().ok()?;
-    let net = (ctx.world.dimension_id() == Some(dimension.as_str())
-        && crate::is_entry_point(api, ctx.world, root, true))
-    .then(|| crate::graph(api, ctx.world, root).ok())
-    .flatten();
-    let Some(net) = net else {
-        player.action_bar("Storage network not found");
-        return Some(());
-    };
-    let store = crate::live(api, ctx.world);
-    let entries = inventory::list(&store, &net)?;
+    let destination = (build_at, before.state, after);
     let native = api.content.describe_state(after)?.starts_with("minecraft:");
-    let place = containers::require_native_container_deliveries().ok()?;
-    let withdraw = containers::require_native_container_cell_withdraw().ok()?;
-    let mut available = false;
-    for entry in entries.iter().filter(|entry| entry.item.id == item) {
-        available = true;
-        let destination = (build_at, before.state, after);
-        let applied = if entry.endpoint.is_cradle() {
-            let Some(edit) =
-                crate::cradle::plan(ctx.world, entry.endpoint.target, &entry.item, 1, false)
-            else {
-                continue;
-            };
-            let moved = entry.item.with_count(1)?;
-            edit.settle(
-                ctx.world,
-                containers::require_content_inventory_transfer().is_ok_and(|transfer| {
-                    transfer.place(ctx.world, &player, edit.participant(), &moved, destination)
-                }),
-            )
-        } else {
-            let Some(debit) = inventory::native_debit(ctx.world, entry, 1) else {
-                continue;
-            };
-            if native {
-                place.place(ctx.world, &player, debit, destination)
-            } else {
-                withdraw.to_cell(ctx.world, &player, debit, destination)
+    let found = crate::with_remote(api, &dimension, root, |master, net| {
+        let store = crate::live(api, master);
+        let entries = inventory::linked_list(&store, net)?;
+        let mut available = false;
+        for entry in entries.iter().filter(|entry| entry.item.id == item) {
+            available = true;
+            let applied = topology::with_storage(master, entry.dimension, |source| {
+                let local = source.dimension_id()? == ctx.world.dimension_id()?;
+                if entry.endpoint.is_cradle() {
+                    let edit =
+                        crate::cradle::plan(source, entry.endpoint.target, &entry.item, 1, false)?;
+                    let moved = entry.item.with_count(1)?;
+                    let committed = if local {
+                        containers::require_content_inventory_transfer()
+                            .ok()?
+                            .place(source, &player, edit.participant(), &moved, destination)
+                    } else {
+                        api.remote_items.place(
+                            source,
+                            containers::LinkedItemEnd::Content(edit.participant()),
+                            &moved,
+                            &player,
+                            destination,
+                        )
+                    };
+                    return Some(edit.settle(source, committed));
+                }
+                if !local {
+                    let slot = store.in_world(source).native(
+                        entry.endpoint,
+                        entry.slot,
+                        &entry.item.raw,
+                    )?;
+                    return Some(api.remote_items.place(
+                        source,
+                        slot,
+                        &entry.item.with_count(1)?,
+                        &player,
+                        destination,
+                    ));
+                }
+                let debit = inventory::native_debit(source, entry, 1)?;
+                Some(if native {
+                    containers::require_native_container_deliveries()
+                        .ok()?
+                        .place(source, &player, debit, destination)
+                } else {
+                    containers::require_native_container_cell_withdraw()
+                        .ok()?
+                        .to_cell(source, &player, debit, destination)
+                })
+            });
+            if applied == Some(Some(true)) {
+                comparator::mark_root(&net.root);
+                break;
             }
-        };
-        if applied {
-            comparator::mark_root(&net.root);
-            return Some(());
         }
-    }
-    if !available {
-        player.action_bar("Item not found in Storage Network");
+        Some(available)
+    });
+    match found {
+        None => player.action_bar("Storage network not found"),
+        Some(false) => player.action_bar("Item not found in Storage Network"),
+        Some(true) => {}
     }
     Some(())
 }

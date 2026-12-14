@@ -7,7 +7,7 @@ use moddedmc_api::{
 };
 
 impl Live<'_> {
-    fn native<'a>(
+    pub(crate) fn native<'a>(
         &self,
         endpoint: Endpoint,
         slot: u32,
