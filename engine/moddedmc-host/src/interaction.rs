@@ -3406,20 +3406,21 @@ unsafe extern "C" fn select_block_replacement(
     {
         return false;
     }
-    let entity = if state.to_state().has_block_entity() {
-        let Some(entity) = create_block_entity_for_state(state, clicked) else {
-            return false;
+    let entity =
+        if state.to_state().has_block_entity() && !pumpkin_data::content::is_lazy_entity(state) {
+            let Some(entity) = create_block_entity_for_state(state, clicked) else {
+                return false;
+            };
+            let mut nbt = NbtCompound::new();
+            entity.write_internal(&mut nbt);
+            // Only replayable native images may enter the existing cell journal.
+            if state.is_vanilla() && !valid_journaled_vanilla_entity(state, clicked, &nbt) {
+                return false;
+            }
+            pumpkin_nbt::Nbt::from(nbt).write_canonical().to_vec()
+        } else {
+            Vec::new()
         };
-        let mut nbt = NbtCompound::new();
-        entity.write_internal(&mut nbt);
-        // Only replayable native images may enter the existing cell journal.
-        if state.is_vanilla() && !valid_journaled_vanilla_entity(state, clicked, &nbt) {
-            return false;
-        }
-        pumpkin_nbt::Nbt::from(nbt).write_canonical().to_vec()
-    } else {
-        Vec::new()
-    };
     let sound = state.to_state().get_sound_type().place_sound.to_name();
     *out_state = state.as_u32();
     // SAFETY: the entity buffer lives through this synchronous call.

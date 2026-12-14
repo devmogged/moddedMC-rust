@@ -7995,6 +7995,9 @@ fn block_definitions(
             name: block.id.clone(),
             display_name: block.name.clone(),
             entity: (!block.entity.is_empty()).then(|| block.entity.clone()),
+            lazy_entity: block.default_entity
+                && !block.entity.is_empty()
+                && block.active_entity_tick_end.is_none(),
             item_carrier: sign_carrier.unwrap_or(&Item::PAPER),
             item_alias: block.item_alias.clone(),
             item_components: block.item_components.take().unwrap_or_default(),
@@ -10270,13 +10273,30 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
     }
 }
 
-fn should_keep_pending_block_entity(id: &str, state: Option<BlockStateId>) -> bool {
+fn is_empty_lazy_content_entity(data: &pumpkin_nbt::compound::NbtCompound) -> bool {
+    data.child_tags
+        .keys()
+        .all(|key| matches!(key.as_ref(), "id" | "x" | "y" | "z"))
+}
+
+fn should_keep_pending_block_entity(
+    id: &str,
+    state: Option<BlockStateId>,
+    data: &pumpkin_nbt::compound::NbtCompound,
+) -> bool {
     if !id.contains(':') || id.starts_with("minecraft:") {
         return true;
     }
-    state.is_some_and(|state| {
-        content::state(state.as_u32()).and_then(|entry| entry.entity) == Some(id)
-    })
+    let Some(entry) = state.and_then(|state| content::state(state.as_u32())) else {
+        return false;
+    };
+    if entry.entity != Some(id) {
+        return false;
+    }
+    if entry.lazy_entity && is_empty_lazy_content_entity(data) {
+        return false;
+    }
+    true
 }
 
 fn prune_stale_pending_block_entities(chunk: &pumpkin_world::chunk::ChunkData) -> usize {
@@ -10295,7 +10315,7 @@ fn prune_stale_pending_block_entities(chunk: &pumpkin_world::chunk::ChunkData) -
                 pos.0.y,
                 (pos.0.z & 15) as usize,
             );
-            should_keep_pending_block_entity(id, state)
+            should_keep_pending_block_entity(id, state, data)
         })
     });
     let dropped = before - pending.len();
@@ -10329,10 +10349,12 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
             );
         }
         let needs_observe = |state: BlockStateId| {
-            if state.is_vanilla()
-                || state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE
-            {
+            if state.is_vanilla() {
                 return false;
+            }
+            // Lazy custom block entities have no block entity yet, so their owner learns of them here.
+            if state.to_state().block_entity_type == content::CUSTOM_ENTITY_TYPE {
+                return content::is_lazy_entity(state);
             }
             runtime.overlays.contains_key(state.as_u32())
                 || runtime
@@ -10341,6 +10363,17 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
                     .is_some_and(|block| {
                         block.registered_door() || runtime.ticks.contains_key(&block.owner())
                     })
+        };
+        let pending_positions: HashSet<BlockPos> = {
+            let pending = chunk
+                .pending_block_entities
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if pending.is_empty() {
+                HashSet::new()
+            } else {
+                pending.keys().copied().collect()
+            }
         };
         let sections = chunk
             .section
@@ -10362,6 +10395,9 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
                                 chunk.section.min_y + section as i32 * 16 + y as i32,
                                 chunk.z * 16 + z as i32,
                             ));
+                            if pending_positions.contains(&pos) {
+                                continue;
+                            }
                             blocks.push((pos, state));
                         }
                     }
@@ -11457,20 +11493,43 @@ unsafe extern "C" fn command_world(source: *const c_void) -> WorldRef {
         .map_or(ptr::null(), |world| ptr::from_ref(world).cast())
 }
 
+fn empty_lazy_entity_nbt(
+    world: &World,
+    pos: &BlockPos,
+) -> Option<pumpkin_nbt::compound::NbtCompound> {
+    let state = world.get_block_state_id_if_loaded(pos)?;
+    let entry = content::state(state.as_u32())?;
+    if !entry.lazy_entity {
+        return None;
+    }
+    let id = entry.entity?;
+    let mut nbt = pumpkin_nbt::compound::NbtCompound::new();
+    nbt.put_string("id", id.to_owned());
+    nbt.put_int("x", pos.0.x);
+    nbt.put_int("y", pos.0.y);
+    nbt.put_int("z", pos.0.z);
+    Some(nbt)
+}
+
 unsafe extern "C" fn read_entity(raw: WorldRef, pos: Pos, out: Sink) -> bool {
     // SAFETY: world and sink are borrowed for the operation.
     let Some(world) = (unsafe { world(raw) }) else {
         return false;
     };
     let pos = block_pos(pos);
-    let Some(entity) = world.get_block_entity(&pos) else {
-        return false;
-    };
-    if !entity.as_any().is::<ContentBlockEntity>() {
-        return false;
-    }
-    let Some(nbt) = world.get_block_entity_nbt(&pos) else {
-        return false;
+    let nbt = if let Some(entity) = world.get_block_entity(&pos) {
+        if !entity.as_any().is::<ContentBlockEntity>() {
+            return false;
+        }
+        let Some(nbt) = world.get_block_entity_nbt(&pos) else {
+            return false;
+        };
+        nbt
+    } else {
+        let Some(nbt) = empty_lazy_entity_nbt(world, &pos) else {
+            return false;
+        };
+        nbt
     };
     let bytes = Nbt::from(nbt).write_canonical();
     // SAFETY: bytes are valid until the synchronous sink returns.
@@ -12195,7 +12254,7 @@ unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
     let (Some(data), pos) = (read_nbt(bytes), block_pos(pos)) else {
         return false;
     };
-    let Some(entity) = world.get_block_entity(&pos) else {
+    let Some(entity) = world.ensure_content_block_entity(&pos) else {
         return false;
     };
     let Some(entity) = entity.as_any().downcast_ref::<ContentBlockEntity>() else {
@@ -12227,20 +12286,23 @@ unsafe extern "C" fn read_block_entity(raw: WorldRef, pos: Pos, out: Sink) -> bo
     if world.get_block_state_id_if_loaded(&pos).is_none() {
         return false;
     }
-    let nbt = world.get_block_entity_nbt(&pos).or_else(|| {
-        // After a state replacement, a saved but not yet instantiated entity
-        // cannot be loaded against the new state. Its pending NBT remains
-        // available until the synchronous replacement callback returns.
-        if !REPLACED_ENTITY.with(|current| current.get() == Some((raw, pos))) {
-            return None;
-        }
-        world
-            .level
-            .read_chunk_sync(&pos.chunk_position(), |chunk| {
-                world.get_block_entity_nbt_in_chunk(chunk, &pos)
-            })
-            .flatten()
-    });
+    let nbt = world
+        .get_block_entity_nbt(&pos)
+        .or_else(|| {
+            // After a state replacement, a saved but not yet instantiated entity
+            // cannot be loaded against the new state. Its pending NBT remains
+            // available until the synchronous replacement callback returns.
+            if !REPLACED_ENTITY.with(|current| current.get() == Some((raw, pos))) {
+                return None;
+            }
+            world
+                .level
+                .read_chunk_sync(&pos.chunk_position(), |chunk| {
+                    world.get_block_entity_nbt_in_chunk(chunk, &pos)
+                })
+                .flatten()
+        })
+        .or_else(|| empty_lazy_entity_nbt(world, &pos));
     let Some(nbt) = nbt else {
         return false;
     };
@@ -12484,17 +12546,30 @@ unsafe extern "C" fn restore_block_entity(raw: WorldRef, pos: Pos, nbt: Str) -> 
         return false;
     };
     let pos = block_pos(pos);
-    let (Some(_), Some(mut saved)) = (world.get_block_state_id_if_loaded(&pos), read_nbt(bytes))
+    let (Some(state), Some(mut saved)) =
+        (world.get_block_state_id_if_loaded(&pos), read_nbt(bytes))
     else {
         return false;
     };
-    // The placed destination block already made its own entity, so a matching id is vanilla's
-    // `BlockEntityType.isValid(state)`.
-    let Some(current) = world.get_block_entity(&pos) else {
+    // The placed destination block already made its own entity (or is a lazy content entity),
+    // so a matching id is vanilla's `BlockEntityType.isValid(state)`.
+    let existing = world.get_block_entity(&pos);
+    let expected_id = existing.as_ref().map_or_else(
+        || {
+            content::state(state.as_u32())
+                .filter(|entry| entry.lazy_entity)
+                .and_then(|entry| entry.entity)
+        },
+        |current| Some(current.resource_location()),
+    );
+    let Some(expected_id) = expected_id else {
         return false;
     };
-    if saved.get_string("id") != Some(current.resource_location()) {
+    if saved.get_string("id") != Some(expected_id) {
         return false;
+    }
+    if existing.is_none() && is_empty_lazy_content_entity(&saved) {
+        return true;
     }
     saved.put_int("x", pos.0.x);
     saved.put_int("y", pos.0.y);
@@ -14370,5 +14445,155 @@ mod carrier_tests {
         chunk.mark_dirty(false);
         assert_eq!(super::prune_stale_pending_block_entities(&chunk), 0);
         assert!(!chunk.is_dirty());
+    }
+
+    fn base_block_entity_nbt(id: &str, pos: BlockPos) -> NbtCompound {
+        let mut nbt = NbtCompound::new();
+        nbt.put_string("id", id.into());
+        nbt.put_int("x", pos.0.x);
+        nbt.put_int("y", pos.0.y);
+        nbt.put_int("z", pos.0.z);
+        nbt
+    }
+
+    fn install_lazy_entity_test_blocks()
+    -> Result<(BlockStateId, BlockStateId, BlockStateId), Box<dyn std::error::Error>> {
+        let mut blocks = vec![
+            test_registration("testmod:lazy_stone", Block::STONE.default_state, 1, true),
+            test_registration(
+                "testmod:eager_machine",
+                Block::STONE.default_state,
+                1,
+                false,
+            ),
+            test_registration(
+                "testmod:entityless_stone",
+                Block::STONE.default_state,
+                1,
+                false,
+            ),
+        ];
+        blocks[1].1.entity = "testmod:eager_machine".into();
+
+        let mut saved_carriers = BTreeMap::new();
+        let defs = block_definitions(&mut blocks, &mut saved_carriers)?;
+        assert!(defs[0].lazy_entity && !defs[1].lazy_entity && !defs[2].lazy_entity);
+
+        let dir = tempfile::tempdir()?;
+        content::Registry::open(&dir.path().join("registry.json"), &defs, &[])?.install()?;
+        let state_of = |name: &str| -> Result<BlockStateId, io::Error> {
+            content::block(name)
+                .map(|b| b.default_state.id)
+                .ok_or_else(|| io::Error::other(format!("missing {name}")))
+        };
+        Ok((
+            state_of("testmod:lazy_stone")?,
+            state_of("testmod:eager_machine")?,
+            state_of("testmod:entityless_stone")?,
+        ))
+    }
+
+    #[test]
+    fn lazy_entity_with_custom_data_survives_save_reload_and_pruner()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pumpkin_world::chunk::{ChunkData, io::Dirtiable};
+
+        let (lazy_state, eager_state, entityless_state) = install_lazy_entity_test_blocks()?;
+
+        let chunk = ChunkData::empty(0, 0);
+        let [
+            pos_lazy_custom,
+            pos_lazy_field,
+            pos_lazy_empty,
+            pos_eager_empty,
+            pos_entityless_stale,
+            pos_vanilla,
+        ] = [1, 2, 3, 4, 5, 6].map(|x| BlockPos(Vector3::new(x, 64, 1)));
+        for (pos, state) in [
+            (pos_lazy_custom, lazy_state),
+            (pos_lazy_field, lazy_state),
+            (pos_lazy_empty, lazy_state),
+            (pos_eager_empty, eager_state),
+            (pos_entityless_stale, entityless_state),
+            (pos_vanilla, Block::CHEST.default_state.id),
+        ] {
+            chunk
+                .section
+                .set_block_absolute_y(pos.0.x as usize, 64, 1, state);
+        }
+
+        let mut lazy_custom = base_block_entity_nbt("testmod:lazy_stone", pos_lazy_custom);
+        let mut custom_ns = NbtCompound::new();
+        custom_ns.put_int("energy", 99);
+        let mut custom_root = NbtCompound::new();
+        custom_root.put_compound("testmod", custom_ns);
+        lazy_custom.put_compound("PumpkinCustomData", custom_root);
+
+        let mut lazy_field = base_block_entity_nbt("testmod:lazy_stone", pos_lazy_field);
+        lazy_field.put_int("charge", 42);
+
+        let mut pending = chunk
+            .pending_block_entities
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        pending.insert(pos_lazy_custom, lazy_custom);
+        pending.insert(pos_lazy_field, lazy_field);
+        pending.insert(
+            pos_lazy_empty,
+            base_block_entity_nbt("testmod:lazy_stone", pos_lazy_empty),
+        );
+        pending.insert(
+            pos_eager_empty,
+            base_block_entity_nbt("testmod:eager_machine", pos_eager_empty),
+        );
+        pending.insert(
+            pos_entityless_stale,
+            base_block_entity_nbt("testmod:entityless_stone", pos_entityless_stale),
+        );
+        pending.insert(
+            pos_vanilla,
+            base_block_entity_nbt("minecraft:chest", pos_vanilla),
+        );
+        drop(pending);
+
+        let reloaded =
+            ChunkData::internal_from_bytes(&chunk.internal_to_bytes(), Vector2::new(0, 0))?;
+        reloaded.mark_dirty(false);
+        assert_eq!(super::prune_stale_pending_block_entities(&reloaded), 2);
+        assert!(reloaded.is_dirty());
+
+        let pending = reloaded
+            .pending_block_entities
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        assert_eq!(
+            pending
+                .get(&pos_lazy_custom)
+                .and_then(|c| c.get_compound("PumpkinCustomData"))
+                .and_then(|c| c.get_compound("testmod"))
+                .and_then(|c| c.get_int("energy")),
+            Some(99)
+        );
+        assert_eq!(
+            pending
+                .get(&pos_lazy_field)
+                .and_then(|c| c.get_int("charge")),
+            Some(42)
+        );
+        assert!(pending.contains_key(&pos_eager_empty) && pending.contains_key(&pos_vanilla));
+        assert!(
+            !pending.contains_key(&pos_lazy_empty) && !pending.contains_key(&pos_entityless_stale)
+        );
+        drop(pending);
+
+        let reloaded_again =
+            ChunkData::internal_from_bytes(&reloaded.internal_to_bytes(), Vector2::new(0, 0))?;
+        reloaded_again.mark_dirty(false);
+        assert_eq!(
+            super::prune_stale_pending_block_entities(&reloaded_again),
+            0
+        );
+        assert!(!reloaded_again.is_dirty());
+        Ok(())
     }
 }
