@@ -504,12 +504,15 @@ class ImportTest(unittest.TestCase):
         self.invoke(*args, status=2)
         self.assertFalse(path.exists())
         report = self.invoke(*args, "--partial")
-        self.assertEqual(len(report["skipped"]), 4)
-        self.assertEqual(report["basins"][0]["fluids"], [{"id": "minecraft:milk", "amount": 250}])
-        random_case = report["basins"][1]
+        self.assertEqual(len(report["skipped"]), 3)
+        mixed, fixed, random_case = report["basins"]
+        self.assertEqual(fixed["fluids"], [{"id": "minecraft:milk", "amount": 250}])
         script = path.read_text()
         self.assertEqual(script.count("cmd execute unless data block"), random_case["rolls"])
-        self.assertIn("if score #hit1 port_basin matches 1..", script)
+        self.assertEqual(script.count('{"OutputItems":{"Items":[{"id":"demo:b","count":1}]}} unless'),
+                         mixed["rolls"])
+        self.assertIn("if score #hit0_0 port_basin matches 1..", script)
+        self.assertIn("if score #hit2_0 port_basin matches 1..", script)
 
     def test_grinding_splits_random_rolls_and_checks_bonus_above_the_base_count(self):
         self.init(self.jar({RECIPE: SHAPED}))

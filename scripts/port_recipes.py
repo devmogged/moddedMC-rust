@@ -17,12 +17,14 @@ from port_conditions import bind, evaluate, mod_list, predicate
 from port_crafting import TYPES, opening, scenario
 from port_depot import TYPES as DEPOT_TYPES
 from port_processing import FAN_TYPES, GRIND_TYPES
+from port_mechanical import TYPE as MECHANICAL
 from port_jar import CONDITIONS, Release, decode, plan, scaffold, target_recipe, write_files
 from port_trial import build_and_run, new_workspace
 
 FAMILIES = {
     "craft": TYPES, "stonecut": {"minecraft:stonecutting"}, "cook": set(STATIONS),
     "basin": BASIN_TYPES, "grind": GRIND_TYPES, "fan": FAN_TYPES, "depot": DEPOT_TYPES,
+    "mechanical": {MECHANICAL},
 }
 
 
@@ -135,7 +137,7 @@ def generate(args, release, directory, dependencies):
             groups[by_type[value["type"]]].append(name)
         else:
             skipped.append({"path": name, "reason": "no recipe check"})
-    if groups.keys() & {"basin", "grind", "fan", "depot"} and "create" not in dependencies:
+    if groups.keys() & {"basin", "grind", "fan", "depot", "mechanical"} and "create" not in dependencies:
         raise ValueError("Create recipes require --dependency <path>/create.mmc")
     # Write tags first so generated checks can choose examples from the new release.
     data = port / "resources/data"

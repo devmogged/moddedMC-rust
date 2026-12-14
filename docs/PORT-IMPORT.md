@@ -186,7 +186,7 @@ python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/rec
 python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/haunting*" --select "addon/recipe/splashing*" --fan cache/fan.txt
 ```
 
-The scenario feeds real stacks into powered machines. It checks input consumption, exact guaranteed counts and the presence of each random product across a bounded sample. For a bonus of the same item, at least one stack must exceed the guaranteed count. The sample targets less than one chance in ten billion of missing each individual random product under independent rolls. It cannot establish the exact distribution or timing. Very rare rolls, excessive samples, nonstandard stack limits and unsupported ingredients need separate checks.
+The scenario feeds real stacks into powered machines. It checks input consumption, exact guaranteed counts and the presence of each random product across a bounded sample. For a bonus of the same item, at least one stack must exceed the guaranteed count. For several bonuses of the same item, grinding trials limit the batch size so the final count identifies which bonuses occurred. Indistinguishable rolls go to review. The sample targets less than one chance in ten billion of missing each individual random product under independent rolls. It cannot establish the exact distribution or timing. Very rare rolls, excessive samples, nonstandard stack limits and unsupported ingredients need separate checks.
 
 Fan checks place stacks on depots, drive an encased fan through a lit soul campfire or waterlogged fence and inspect both the held item and output buffer. Use a different input from the expected product when giving a tag example. A white wool input cannot prove washing changed its color.
 
@@ -483,13 +483,23 @@ One tick before completion the input must still be present. For multi-tick recip
 
 Use `--ingredient`, `--item-alias` and `--filtered-pack` as for the stonecutter. Inspect `cooks` and `skipped` in the report. A legacy result string becomes a stack with that ID. Complex outputs and cooking times outside the supported range need review.
 
+## Check Create mechanical crafting
+
+```sh
+python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/mechanical_crafting/*" --mechanical cache/grid.txt
+```
+
+The suite and pack trials run this check automatically with a trusted Create dependency. For a shipping port run the generated scenario in a disposable world. It builds a powered grid up to nine by nine, loads the cells through hoppers, triggers the craft and checks the output barrel. Blank borders are trimmed. Internal gaps remain empty. Asymmetric patterns that allow mirroring run both ways. Joint trials flag competing example grids, including allowed reflections.
+
+The importer translates both spellings of the mirror flag and requires an explicit boolean. Use `--ingredient` for unresolved tags. Check other alternatives, rejected orientations, timing and presentation separately.
+
 ## Check Create presses, saws and Deployers
 
 ```sh
 python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/recipe/deploying/*" --select "addon/recipe/cutting/*" --depot cache/depot.txt --partial
 ```
 
-Run the scenario in a disposable world with Create and the add-on. The importer understands `pressing`, `cutting`, `deploying` and `item_application` with a single guaranteed stack. It translates legacy result, time and retention fields. It feeds actual depots, powers the machines, sets the saw filter through a player and supplies Deployer tools through chutes. It checks output counts and whether the held item stays or is consumed. This checks the Deployer path for item application. Applying an item by hand, tool damage, timing and random or multiple outputs need separate checks.
+Run the scenario in a disposable world with Create and the add-on. The importer understands `pressing`, `cutting`, `deploying`, `item_application` and `sandpaper_polishing` with a single guaranteed stack. It translates legacy result, time and retention fields. It feeds actual depots, powers the machines, sets the saw filter through a player and supplies Deployer tools through chutes. It checks output counts and whether the held item stays or is consumed. Polishing also requires one point of sandpaper damage. Applying an item by hand, other tool damage, timing and random or multiple outputs need separate checks.
 
 The suite also checks the selected machine inputs and outputs against available registrations. In a joint trial, different Deployer tools and different saw filter outputs can select distinct recipes. Competing recipes for the same selection go to review.
 
@@ -502,7 +512,7 @@ python scripts/port_jar.py cache/addon.jar --port mods/addon --select "addon/rec
 
 Use the same selection and reviewed recipe types with `--write` to import and `--check` to compare. The importer translates wrapped results, legacy item fields, processing times, heat and fluid amounts with declared units. It preserves the paint color on Steam 'n' Rails inputs and results. For separate `fluid_ingredients` arrays, verify the release's units per bucket and pass `--basin-bucket 81000` or `--basin-bucket 1000`. Mixed ingredient lists already use millibuckets unless the stack declares a unit. Fractional millibuckets, unknown NBT and ambiguous fields require review.
 
-`--basin` generates a scenario that loads Create and the port. Run it in a disposable world. It puts ingredients in fresh basins, powers real mixers and presses, supplies heat where needed and checks that the inputs are gone and the expected items and fluids are present. Use `--ingredient` to specify an item or block tag example and `--fluid c:milk=minecraft:milk` for a fluid tag. The report lists all cases and skips. For a single random product the check requires a real input and consumption on every attempt and a hit across the sample. Mixed random outputs and custom cooling need separate checks. A successful transformation covers the supplied combination. It does not establish exact processing time, all tag variants or interactions with other packs.
+`--basin` generates a scenario that loads Create and the port. Run it in a disposable world. It puts ingredients in fresh basins, powers real mixers and presses, supplies heat where needed and checks that the inputs are gone and the expected items and fluids are present. Up to 64 item ingredients can share nine input slots. Use `--ingredient` to specify an item or block tag example and `--fluid c:milk=minecraft:milk` for a fluid tag. The report lists all cases and skips. For random products the check requires real inputs, consumption and guaranteed products on every attempt, plus at least one hit per random item across the sample. Duplicate output IDs and custom cooling need separate checks. A successful transformation covers the supplied combination. It does not establish exact processing time, all tag variants or interactions with other packs.
 
 ## Retry conflicting recipes
 

@@ -15,6 +15,7 @@ from pathlib import Path
 import port_basin
 import port_cooking
 import port_depot
+import port_mechanical
 import port_fan
 import port_grinding
 import port_jar
@@ -110,10 +111,14 @@ def machine_conflicts(reports):
     inputs = defaultdict(list)
     for report in reports.values():
         for case in report["cases"]:
+            if case.get("machine") == port_mechanical.TYPE:
+                for grid in port_mechanical.orientations(case):
+                    inputs[(port_mechanical.TYPE, grid)].append(case["path"])
+                continue
             if "input" in case:
                 machine = case.get("machine", case.get("station"))
-                # The Deployer tries deploying and item application on the same pair.
-                if machine in port_depot.HELD:
+                # The Deployer tries polishing, deploying and item application on the same pair.
+                if machine in port_depot.HELD or machine == port_depot.POLISH:
                     machine = "create:deploying"
                 selector = case["output"] if machine == "create:cutting" else case.get("tool")
                 key = (machine, case["input"], selector)
@@ -138,7 +143,7 @@ def machines(cases):
         groups[family].append(case)
     for family, steps in (("cook", port_cooking.cooking_steps), ("basin", port_basin.basin_steps),
                           ("grind", port_grinding.grinding_steps), ("fan", port_fan.fan_steps),
-                          ("depot", port_depot.depot_steps)):
+                          ("depot", port_depot.depot_steps), ("mechanical", port_mechanical.mechanical_steps)):
         if groups[family]:
             yield "\n".join(steps(groups[family])) + "\n"
 
