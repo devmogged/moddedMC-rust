@@ -341,6 +341,10 @@ python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --
 
 The batch survey counts direct registrations, reports unsupported constructors and compares goal methods for release pairs. A JDK 25+ reads the class files without loading the mod. The single-release JSON includes `classes` with selector, priority, constructor and either an SDK operation or a reason to review it. The reader handles straight-line `registerGoals` and `m_8099_` methods. Branches, exception handlers, custom subclasses, predicates and nonliteral arguments need review. An absent method may be inherited or use another mapping.
 
+For `TemptGoal`, the reader accepts a literal `Ingredient.of(ItemLike...)` containing recognized vanilla items, direct deferred item registrations and paired block and item registrations with the same key. A tag, unknown field, mutable holder or custom predicate leaves the whole goal for review. The host combines all options for one priority, speed and scare flag. The importer rejects separate goals that the host would accidentally combine.
+
+Give each selected lure species a `"carrier"` such as `"minecraft:wolf"`, then append `--scenario cache/lures.txt` to a generation command. This writes a Survival check for each item. It verifies the inventory slot, summons the logical species and tests movement. Unless the release allows scaring, the player moves again and the mob must follow. Test custom movement and rejection of the wrong item separately. See [the tree star restart check](../tests/client/alexscaves-tree-star-follow.txt).
+
 For `NearestAttackableTargetGoal`, the importer accepts exact player, iron golem, snow golem and husk classes with literal visibility and reachability flags. It preserves the vanilla default interval of 10 or an explicit interval from 0 to 65535. An explicit predicate must be null. Logical mobs using these carriers are excluded. A `RandomStrollGoal` with a positive literal interval uses the timed SDK too.
 
 Start with entries from `suggestions` whose class and entity label match. Check the actual species ID, selectors, superclass, mixins and any existing Rust registrations. Keep only the goals the port should own in a small JSON file.
@@ -362,7 +366,9 @@ For a custom goal with a `binding` in the report, implement `mob_ai::StatefulGoa
 
 The class digest binds the reviewed Rust behavior to the exact Java class. A changed class prevents generation until you check the changes and update its digest. Recheck the parent entity, called helpers and mixins separately. With `--against`, the old class reconstructs the expected existing Rust file. A changed type path or list of selected constructors needs a manual migration.
 
-Call `release_goals::require()?` at startup and `release_goals::register(registry, kind)?` for each selected species after adding it to the registry. The generated module adds goals to the existing selectors. The handwritten port owns any replacement of carrier AI, missing goals, priority ties with custom code and navigation settings. Check both spawning and reloading in live gameplay. For updates, add `--against cache/old.jar` to `--write`. The importer verifies the existing generated file against the previous release before changing it.
+Call `release_goals::require()?` at startup and `release_goals::register(registry, kind)?` for each selected species after adding it to the registry. By default this adds goals to the existing selectors. For species that must clear the entire carrier AI, review the removed goals and set `"replace_carrier_goals": true`. Register those species together with one `release_goals::register_replacements(registry)?` call after registering their items and species. Skip the individual calls for that group.
+
+Check missing goals, priority ties with custom code, navigation, spawning and reloading in live gameplay. For updates, add `--against cache/old.jar` to `--write`. If the selection changed, include `--against-goals cache/old-goal-rules.json` too. The importer verifies the existing generated file against the previous release and rules before changing it.
 
 ## Generate mob sounds and playback checks
 

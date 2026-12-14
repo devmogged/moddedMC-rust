@@ -1,0 +1,101 @@
+"""Check that item predicates survive bytecode analysis and native goal generation."""
+
+import zipfile
+
+import port_goals as goals
+import port_tempt
+from port_test_fixture import JavaFixture
+from test_port_goals import SOURCES
+
+FORGE = "net/minecraftforge/registries/"
+SOURCES_TEMPT = {
+    **SOURCES,
+    port_tempt.ITEM_LIKE: "public interface ItemLike {}",
+    port_tempt.ITEM: "public class Item implements net.minecraft.world.level.ItemLike {}",
+    port_tempt.ITEM + "s": "public class Items { public static Item BONE, f_42526_, UNKNOWN; }",
+    port_tempt.INGREDIENT: """public class Ingredient {
+        public static Ingredient of(net.minecraft.world.level.ItemLike... items) { return null; }
+    }""",
+    goals.AI + "TemptGoal": """public class TemptGoal extends Goal {
+        public TemptGoal(net.minecraft.world.entity.PathfinderMob owner, double speed,
+                         net.minecraft.world.item.crafting.Ingredient food, boolean scare) {}
+    }""",
+    FORGE + "IForgeRegistry": "public interface IForgeRegistry {}",
+    FORGE + "ForgeRegistries": "public class ForgeRegistries { public static IForgeRegistry ITEMS, BLOCKS; }",
+    FORGE + "RegistryObject": "public class RegistryObject<T> { public T get() { return null; } }",
+    FORGE + "DeferredRegister": """public class DeferredRegister<T> {
+        public static <T> DeferredRegister<T> create(IForgeRegistry r, String ns) { return null; }
+        public RegistryObject<T> register(String name, java.util.function.Supplier<T> factory) { return null; }
+    }""",
+    "demo/FoxEntity": """
+        import net.minecraft.world.entity.PathfinderMob;
+        import net.minecraft.world.entity.ai.goal.*;
+        import net.minecraft.world.item.*;
+        import net.minecraft.world.item.crafting.Ingredient;
+        import net.minecraftforge.registries.*;
+        import java.util.function.Supplier;
+
+        class Food {
+            static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "demo");
+            static final DeferredRegister<Item> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, "demo");
+            static final RegistryObject<Item> BAIT = ITEMS.register("morsel", () -> new Item());
+            static RegistryObject<Item> MUTABLE = ITEMS.register("test", () -> new Item());
+            static final RegistryObject<Item> NO_ITEM = BLOCKS.register("leaf", () -> new Item());
+            static final RegistryObject<Item> TREAT = paired("fern", () -> new Item(), 4);
+            static RegistryObject<Item> paired(String key, Supplier<Item> factory, int variant) {
+                RegistryObject<Item> block = BLOCKS.register(key, factory);
+                ITEMS.register(key, item(variant, block));
+                return block;
+            }
+            static Supplier<Item> item(int variant, RegistryObject<Item> block) { throw new AssertionError(); }
+        }
+        class FoxEntity extends PathfinderMob {
+            protected void registerGoals() {
+                goalSelector.addGoal(4, new TemptGoal(this, 1.1,
+                    Ingredient.of(Items.BONE, Food.BAIT.get(), Items.f_42526_, Food.TREAT.get()), true));
+            }
+        }
+        class Unknown extends PathfinderMob {
+            protected void registerGoals() {
+                goalSelector.addGoal(1, new TemptGoal(this, 1, Ingredient.of(Items.BONE, Items.UNKNOWN), false));
+                goalSelector.addGoal(2, new TemptGoal(this, 1, Ingredient.of(Food.MUTABLE.get()), false));
+                goalSelector.addGoal(3, new TemptGoal(this, 1, Ingredient.of(Food.NO_ITEM.get()), false));
+            }
+        }""",
+}
+
+
+class TemptTest(JavaFixture):
+    def test_mixed_food_sources_and_unresolved_ingredients(self):
+        self.compile_fixture(SOURCES_TEMPT)
+        jar = self.root / "food.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in self.root.joinpath("demo").glob("*.class"):
+                archive.write(path, "demo/" + path.name)
+            archive.writestr("assets/demo/lang/en_us.json", '{"entity.demo.fox":"Fox"}')
+        _, classes, names, _ = goals.extract(jar)
+        batch, = goals.batch([{"jar": str(jar)}], with_sounds=True)["releases"]
+        self.assertEqual(classes, batch["classes"])
+        self.assertEqual(len(classes["demo/Unknown"]), 3)
+        self.assertTrue(all("review" in row for row in classes["demo/Unknown"]))
+        policy = goals.suggestions(classes, names)
+        chosen = goals.select(classes, policy)
+        row, = chosen["demo:fox"]
+        self.assertEqual(row, {"priority": 4, "sdk": {
+            "tempt": ["minecraft:bone", "demo:morsel", "minecraft:cod", "demo:fern"],
+            "speed": 1.1, "can_scare": True}})
+        rust = goals.module(chosen)
+        self.assertIn(b'ai.add_vanilla_tempt(registry, kind, "demo:morsel", 4, 1.1, true)?;', rust)
+        with self.assertRaisesRegex(ValueError, "carrier"):
+            port_tempt.scenario("demo", policy, chosen)
+        self.assertNotIn(b"replace_goals", rust)
+        policy["demo:fox"]["replace_carrier_goals"] = True
+        self.assertIn(b"ai.replace_goals(registry, kind)?;", goals.module(chosen, policy))
+        policy["demo:fox"]["carrier"] = "minecraft:fox"
+        scenario = port_tempt.scenario("demo", policy, chosen)
+        self.assertIn(b"weapon.offhand with demo:morsel", scenario)
+        self.assertEqual(scenario.count(b"distance=..4.5"), 4)
+        classes["demo/FoxEntity"] *= 2
+        policy["demo:fox"]["goals"] *= 2
+        with self.assertRaisesRegex(ValueError, "distinct temptation"):
+            goals.select(classes, policy)

@@ -34,7 +34,7 @@ class ReadRegistrations {
         return describe(op, false);
     }
 
-    static String describe(Instruction op, boolean sounds) {
+    static String describe(Instruction op, boolean typed) {
         var name = op.opcode().name();
         return switch (op) {
             case FieldInstruction f -> name + " " + symbol(f.owner().asInternalName())
@@ -44,7 +44,7 @@ class ReadRegistrations {
             case InvokeDynamicInstruction d -> {
                 // Keep a captured block holder distinct from an ordinary item supplier.
                 boolean supplier = d.name().equalsString("get") && d.type().equalsString("()Ljava/util/function/Supplier;");
-                boolean pathSupplier = sounds && d.name().equalsString("get")
+                boolean pathSupplier = typed && d.name().equalsString("get")
                         && d.type().equalsString("(Ljava/lang/String;)Ljava/util/function/Supplier;");
                 boolean captured = d.name().equalsString("get")
                         && (d.type().equalsString("(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;")
@@ -71,7 +71,7 @@ class ReadRegistrations {
                 case Float f when Float.isFinite(f) -> "FLOAT " + f;
                 default -> "?";
             };
-            case java.lang.classfile.instruction.TypeCheckInstruction t when sounds && t.opcode() == java.lang.classfile.Opcode.CHECKCAST ->
+            case java.lang.classfile.instruction.TypeCheckInstruction t when typed && t.opcode() == java.lang.classfile.Opcode.CHECKCAST ->
                     "CHECKCAST " + symbol(t.type().asInternalName());
             case NewObjectInstruction n -> "NEW " + symbol(n.className().asInternalName());
             default -> name;
@@ -132,12 +132,12 @@ class ReadRegistrations {
                             .append(descriptor).append("\tCONTROL_FLOW"));
                 continue;
             }
-            straightMethod(owner, method, detail, navigation, false);
+            straightMethod(owner, method, detail, navigation, registration);
         }
     }
 
     static void straightMethod(String owner, java.lang.classfile.MethodModel method,
-                               boolean scalar, boolean reference, boolean sounds) throws IOException {
+                               boolean scalar, boolean reference, boolean typed) throws IOException {
         String name = symbol(method.methodName().stringValue());
         String descriptor = symbol(method.methodType().stringValue());
         var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(descriptor);
@@ -159,7 +159,7 @@ class ReadRegistrations {
                 case BRANCH, LOOKUP_SWITCH, TABLE_SWITCH, DISCONTINUED_JSR, DISCONTINUED_RET, THROW_EXCEPTION -> straight = false;
                 case RETURN -> returned = op.opcode() == java.lang.classfile.Opcode.RETURN
                         || scalar && (op.opcode() == java.lang.classfile.Opcode.IRETURN
-                            || sounds && op.opcode() == java.lang.classfile.Opcode.FRETURN)
+                            || typed && op.opcode() == java.lang.classfile.Opcode.FRETURN)
                         || reference && op.opcode() == java.lang.classfile.Opcode.ARETURN;
                 default -> {}
             }
@@ -168,7 +168,7 @@ class ReadRegistrations {
                 case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
                 case ConstantInstruction c when c.constantValue() instanceof ClassDesc type -> "CLASS " + symbol(type.descriptorString());
                 case NewReferenceArrayInstruction array -> "ANEWARRAY " + symbol(array.componentType().asInternalName());
-                default -> describe(op, sounds);
+                default -> describe(op, typed);
             });
             if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized method");
         }
@@ -179,23 +179,32 @@ class ReadRegistrations {
         emitGoal(row);
     }
 
-    static void sounds(java.lang.classfile.ClassModel model, String owner) throws IOException {
+    static void declarations(java.lang.classfile.ClassModel model, String owner, boolean voices, boolean ai) throws IOException {
         for (var field : model.fields()) {
-            if (field.flags().has(java.lang.reflect.AccessFlag.STATIC) && field.flags().has(java.lang.reflect.AccessFlag.FINAL)
-                    && (field.fieldType().equalsString("Lnet/minecraftforge/registries/RegistryObject;")
-                        || field.fieldType().equalsString("Lnet/neoforged/neoforge/registries/DeferredHolder;")))
-                emitGoal(new StringBuilder(owner).append("\t<holder>\t").append(symbol(field.fieldName().stringValue())));
+            if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC) || !field.flags().has(java.lang.reflect.AccessFlag.FINAL))
+                continue;
+            String type = field.fieldType().stringValue();
+            String fieldName = symbol(field.fieldName().stringValue());
+            if (type.equals("Lnet/minecraftforge/registries/RegistryObject;")
+                    || type.equals("Lnet/neoforged/neoforge/registries/DeferredHolder;"))
+                emitGoal(new StringBuilder(owner).append("\t<holder>\t").append(fieldName));
+            if (ai && (type.equals("Lnet/minecraftforge/registries/DeferredRegister;")
+                    || type.equals("Lnet/neoforged/neoforge/registries/DeferredRegister;")))
+                emitGoal(new StringBuilder(owner).append("\t<register>\t").append(fieldName));
         }
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String descriptor = symbol(method.methodType().stringValue());
             if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
                 if (name.equals("<clinit>")
-                        || descriptor.equals("(Ljava/lang/String;)Lnet/minecraftforge/registries/RegistryObject;")
-                        || descriptor.equals("(Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;")
-                        || descriptor.equals("(Ljava/lang/String;)Lnet/minecraft/sounds/SoundEvent;"))
+                        || (ai && descriptor.startsWith("(Ljava/lang/String;Ljava/util/function/Supplier;")
+                            && (descriptor.endsWith(")Lnet/minecraftforge/registries/RegistryObject;")
+                                || descriptor.endsWith(")Lnet/neoforged/neoforge/registries/DeferredHolder;")))
+                        || (voices && (descriptor.equals("(Ljava/lang/String;)Lnet/minecraftforge/registries/RegistryObject;")
+                            || descriptor.equals("(Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;")
+                            || descriptor.equals("(Ljava/lang/String;)Lnet/minecraft/sounds/SoundEvent;"))))
                     straightMethod(owner, method, false, true, true);
-            } else if (switch (name) {
+            } else if (voices && switch (name) {
                 case "getAmbientSound", "getHurtSound", "getDeathSound", "getSoundVolume",
                      "m_7515_", "m_7975_", "m_5592_", "m_6121_" -> true;
                 default -> false;
@@ -209,12 +218,11 @@ class ReadRegistrations {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) return;
-        if (mode.equals("--mob-sounds") || mode.equals("--behavior")) {
-            sounds(model, owner);
-            if (mode.equals("--mob-sounds")) return;
-        }
-        if (mode.equals("--goals") || mode.equals("--behavior")) {
-            goals(model, owner);
+        boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
+        boolean ai = mode.equals("--goals") || mode.equals("--behavior");
+        if (voices || ai) {
+            declarations(model, owner, voices, ai);
+            if (ai) goals(model, owner);
             return;
         }
         var finalBlocks = new HashSet<String>();
