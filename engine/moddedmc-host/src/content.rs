@@ -2217,9 +2217,9 @@ const STAIR_GEOMETRY_PROPERTIES: usize = 4;
 const WALL_GEOMETRY_PROPERTIES: usize = 6;
 
 fn shape_template(block: &RuntimeBlock) -> Option<(&'static dyn BlockBehaviour, usize)> {
-    if block.stairs {
+    if block.stairs() {
         Some((&StairBlock, STAIR_GEOMETRY_PROPERTIES))
-    } else if block.wall {
+    } else if block.wall() {
         Some((&WallBlock, WALL_GEOMETRY_PROPERTIES))
     } else {
         None
@@ -2247,23 +2247,11 @@ fn apply_shape_template(
         })
 }
 
-#[cfg_attr(test, derive(Default))]
-struct RuntimeBlock {
-    owner: usize,
-    slab: Option<&'static Block>,
-    stairs: bool,
-    wall: bool,
-    pane: bool,
-    ladder: bool,
-    scaffolding: bool,
-    trapdoor: bool,
-    registered_door: bool,
-    falling: bool,
+struct RuntimeBlockCallbacks {
     falling_landing: Option<abi::FallingLandingFn>,
-    weathering: bool,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
-    sign_wall: Option<String>,
+    sign_wall: Option<Box<str>>,
     sign_text_colors: [Option<DyeColor>; 2],
     random_tick: Option<abi::ContentRandomTick>,
     active_entity_tick_end: Option<abi::ContentActiveEntityTickEnd>,
@@ -2284,27 +2272,95 @@ struct RuntimeBlock {
     step: Option<abi::BlockStepFn>,
     land: Option<abi::BlockLandFn>,
     landing_bounce: Option<[f64; 2]>,
-    allows_sneak_use: bool,
+}
+
+impl RuntimeBlockCallbacks {
+    fn is_empty(&self) -> bool {
+        self.falling_landing.is_none()
+            && self.placement.is_none()
+            && self.native_placement.is_none()
+            && self.sign_wall.is_none()
+            && self.sign_text_colors == [None, None]
+            && self.random_tick.is_none()
+            && self.active_entity_tick_end.is_none()
+            && self.scheduled_tick.is_none()
+            && self.comparator_output.is_none()
+            && self.tooltip.is_none()
+            && self.item_input.is_none()
+            && self.hopper_transfer.is_none()
+            && self.hopper_entity_output.is_none()
+            && self.item_insert_plan.is_none()
+            && self.item_extract_plan.is_none()
+            && self.item_output.is_none()
+            && self.item_output_candidates.is_none()
+            && self.item_output_view.is_none()
+            && self.item_stack_access.is_none()
+            && self.dispense_target.is_none()
+            && self.landing_damage_multiplier.is_none()
+            && self.step.is_none()
+            && self.land.is_none()
+            && self.landing_bounce.is_none()
+    }
+}
+
+/// Compact per-block runtime descriptor (24 bytes with `Option<RuntimeBlock>` niche).
+/// Rare per-block callbacks live out-of-line in `callbacks` so decorative blocks pay zero callback overhead.
+struct RuntimeBlock {
+    slab: Option<&'static Block>,
+    callbacks: Option<Box<RuntimeBlockCallbacks>>,
+    owner_plus_one: std::num::NonZeroU16,
+    flags: u16,
 }
 
 impl RuntimeBlock {
+    const FLAG_STAIRS: u16 = 1 << 0;
+    const FLAG_WALL: u16 = 1 << 1;
+    const FLAG_PANE: u16 = 1 << 2;
+    const FLAG_LADDER: u16 = 1 << 3;
+    const FLAG_SCAFFOLDING: u16 = 1 << 4;
+    const FLAG_TRAPDOOR: u16 = 1 << 5;
+    const FLAG_REGISTERED_DOOR: u16 = 1 << 6;
+    const FLAG_FALLING: u16 = 1 << 7;
+    const FLAG_WEATHERING: u16 = 1 << 8;
+    const FLAG_ALLOWS_SNEAK_USE: u16 = 1 << 9;
+
     fn from_registration(owner: usize, block: &mut Registration) -> Self {
-        Self {
-            owner,
-            slab: crate::content_slab::template(&block.states),
-            stairs: crate::content_stairs::has_stair_shape(&block.states),
-            ladder: crate::content_ladders::has_ladder_shape(&block.states),
-            scaffolding: crate::content_scaffolding::has_scaffolding_shape(&block.states),
-            trapdoor: crate::content_trapdoors::has_trapdoor_shape(&block.states),
-            registered_door: content_doors::has_door_shape(&block.states),
-            falling: block.falling,
+        let mut flags = 0u16;
+        if crate::content_stairs::has_stair_shape(&block.states) {
+            flags |= Self::FLAG_STAIRS;
+        }
+        if content_walls::has_wall_shape(&block.states) {
+            flags |= Self::FLAG_WALL;
+        }
+        if content_panes::has_pane_shape(&block.states) {
+            flags |= Self::FLAG_PANE;
+        }
+        if crate::content_ladders::has_ladder_shape(&block.states) {
+            flags |= Self::FLAG_LADDER;
+        }
+        if crate::content_scaffolding::has_scaffolding_shape(&block.states) {
+            flags |= Self::FLAG_SCAFFOLDING;
+        }
+        if crate::content_trapdoors::has_trapdoor_shape(&block.states) {
+            flags |= Self::FLAG_TRAPDOOR;
+        }
+        if content_doors::has_door_shape(&block.states) {
+            flags |= Self::FLAG_REGISTERED_DOOR;
+        }
+        if block.falling {
+            flags |= Self::FLAG_FALLING;
+        }
+        if matches!(block.copper_stage, Some(0..=2)) {
+            flags |= Self::FLAG_WEATHERING;
+        }
+        if block.allows_sneak_use {
+            flags |= Self::FLAG_ALLOWS_SNEAK_USE;
+        }
+        let raw_callbacks = RuntimeBlockCallbacks {
             falling_landing: block.falling_landing,
-            weathering: matches!(block.copper_stage, Some(0..=2)),
-            wall: content_walls::has_wall_shape(&block.states),
-            pane: content_panes::has_pane_shape(&block.states),
             placement: block.placement,
             native_placement: block.native_placement,
-            sign_wall: block.sign_wall.take(),
+            sign_wall: block.sign_wall.take().map(String::into_boxed_str),
             sign_text_colors: block.sign_text_colors,
             random_tick: block.random_tick,
             active_entity_tick_end: block.active_entity_tick_end,
@@ -2325,8 +2381,137 @@ impl RuntimeBlock {
             step: block.step,
             land: block.land,
             landing_bounce: block.landing_bounce,
-            allows_sneak_use: block.allows_sneak_use,
+        };
+        let callbacks = (!raw_callbacks.is_empty()).then(|| Box::new(raw_callbacks));
+        let owner_u16 = u16::try_from(owner.saturating_add(1)).unwrap_or(u16::MAX);
+        let owner_plus_one =
+            std::num::NonZeroU16::new(owner_u16).unwrap_or(std::num::NonZeroU16::MIN);
+        Self {
+            slab: crate::content_slab::template(&block.states),
+            callbacks,
+            owner_plus_one,
+            flags,
         }
+    }
+
+    #[inline]
+    fn owner(&self) -> usize {
+        usize::from(self.owner_plus_one.get() - 1)
+    }
+
+    #[inline]
+    const fn stairs(&self) -> bool {
+        (self.flags & Self::FLAG_STAIRS) != 0
+    }
+
+    #[inline]
+    const fn wall(&self) -> bool {
+        (self.flags & Self::FLAG_WALL) != 0
+    }
+
+    #[inline]
+    const fn pane(&self) -> bool {
+        (self.flags & Self::FLAG_PANE) != 0
+    }
+
+    #[inline]
+    const fn ladder(&self) -> bool {
+        (self.flags & Self::FLAG_LADDER) != 0
+    }
+
+    #[inline]
+    const fn scaffolding(&self) -> bool {
+        (self.flags & Self::FLAG_SCAFFOLDING) != 0
+    }
+
+    #[inline]
+    const fn trapdoor(&self) -> bool {
+        (self.flags & Self::FLAG_TRAPDOOR) != 0
+    }
+
+    #[inline]
+    const fn registered_door(&self) -> bool {
+        (self.flags & Self::FLAG_REGISTERED_DOOR) != 0
+    }
+
+    #[inline]
+    const fn falling(&self) -> bool {
+        (self.flags & Self::FLAG_FALLING) != 0
+    }
+
+    #[inline]
+    const fn weathering(&self) -> bool {
+        (self.flags & Self::FLAG_WEATHERING) != 0
+    }
+
+    #[inline]
+    const fn allows_sneak_use(&self) -> bool {
+        (self.flags & Self::FLAG_ALLOWS_SNEAK_USE) != 0
+    }
+
+    #[inline]
+    fn callbacks(&self) -> Option<&RuntimeBlockCallbacks> {
+        self.callbacks.as_deref()
+    }
+}
+
+/// Direct-indexed table for custom `BlockId`s with a sparse `HashMap` fallback.
+#[derive(Default)]
+struct RuntimeBlockTable {
+    base: u16,
+    slots: Box<[Option<RuntimeBlock>]>,
+    fallback: HashMap<u16, RuntimeBlock>,
+    len: usize,
+}
+
+impl RuntimeBlockTable {
+    fn from_entries(entries: Vec<(u16, RuntimeBlock)>) -> Self {
+        let len = entries.len();
+        if len == 0 {
+            return Self::default();
+        }
+        let mut min_id = u16::MAX;
+        let mut max_id = 0u16;
+        for &(id, _) in &entries {
+            min_id = min_id.min(id);
+            max_id = max_id.max(id);
+        }
+        let span = usize::from(max_id - min_id) + 1;
+        if span <= len.saturating_mul(2).saturating_add(64) {
+            let mut slots: Vec<Option<RuntimeBlock>> = (0..span).map(|_| None).collect();
+            for (id, block) in entries {
+                slots[usize::from(id - min_id)] = Some(block);
+            }
+            Self {
+                base: min_id,
+                slots: slots.into_boxed_slice(),
+                fallback: HashMap::new(),
+                len,
+            }
+        } else {
+            let fallback: HashMap<u16, RuntimeBlock> = entries.into_iter().collect();
+            Self {
+                base: 0,
+                slots: Box::new([]),
+                fallback,
+                len,
+            }
+        }
+    }
+
+    #[inline]
+    fn get(&self, id: u16) -> Option<&RuntimeBlock> {
+        if let Some(index) = id.checked_sub(self.base).map(usize::from)
+            && let Some(slot) = self.slots.get(index)
+        {
+            return slot.as_ref();
+        }
+        self.fallback.get(&id)
+    }
+
+    #[inline]
+    const fn is_empty(&self) -> bool {
+        self.len == 0
     }
 }
 
@@ -2340,7 +2525,7 @@ struct NativePlacement {
 
 #[cfg_attr(test, derive(Default))]
 struct Runtime {
-    blocks: HashMap<u16, RuntimeBlock>,
+    blocks: RuntimeBlockTable,
     active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
@@ -3291,7 +3476,8 @@ fn transfer_into_hopper_entity(
 
     let (Some(slot), Some(plan), Some((state, incarnation, snapshot))) = (
         args.output_slot,
-        runtime_block(args.state.to_block().id).and_then(|entry| entry.hopper_entity_output),
+        runtime_block(args.state.to_block().id)
+            .and_then(|entry| entry.callbacks()?.hopper_entity_output),
         args.world.content_entity_snapshot(&args.position),
     ) else {
         return false;
@@ -3668,7 +3854,10 @@ unsafe extern "C" fn set_falling_with_entity(
 
 pub fn falling_landing(state: BlockStateId) -> Option<(&'static str, abi::FallingLandingFn)> {
     let block = runtime_block(state.to_block().id)?;
-    Some((crate::module(block.owner)?.id, block.falling_landing?))
+    Some((
+        crate::module(block.owner())?.id,
+        block.callbacks()?.falling_landing?,
+    ))
 }
 
 unsafe extern "C" fn set_mining_experience(reg: Reg, id: Str, min: u16, max: u16) -> i32 {
@@ -3956,6 +4145,7 @@ fn select_upper_placement(
     upper_before: Option<BlockStateId>,
 ) -> Option<BlockStateId> {
     let select = runtime_block(lower.to_block().id)?
+        .callbacks()?
         .native_placement?
         .upper?;
     // SAFETY: the world and values are borrowed for this read-only query.
@@ -4376,7 +4566,9 @@ unsafe extern "C" fn schedule_content_block_tick_with_priority(
         return false;
     }
     let block = world.get_block(&pos);
-    if runtime_block(block.id).is_none_or(|block| block.scheduled_tick.is_none()) {
+    if runtime_block(block.id)
+        .is_none_or(|block| block.callbacks().and_then(|cb| cb.scheduled_tick).is_none())
+    {
         return false;
     }
     world.schedule_block_tick_with_delay(block, pos, delay, priority)
@@ -7532,8 +7724,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     for item in &item_assets {
         tracing::info!("moddedmc: registered content item {}", item.id);
     }
+    let mut runtime_block_entries = Vec::with_capacity(blocks.len());
     let mut runtime = Runtime {
-        blocks: HashMap::new(),
+        blocks: RuntimeBlockTable::default(),
         active_entity_tick_types: HashSet::new(),
         collision_callbacks: HashMap::new(),
         player_break_outputs,
@@ -7591,7 +7784,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 .active_entity_tick_types
                 .insert(block.entity.clone());
         }
-        runtime.blocks.insert(entry.id.as_u16(), runtime_block);
+        runtime_block_entries.push((entry.id.as_u16(), runtime_block));
         tracing::info!(
             "moddedmc: registered content block {} ({} states)",
             block.id,
@@ -7605,6 +7798,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
     }
+    runtime.blocks = RuntimeBlockTable::from_entries(runtime_block_entries);
     registry.install()?;
     crate::brewing::install()?;
     crate::worldgen_piece_chests::install()?;
@@ -7997,7 +8191,7 @@ fn populated_at(
             return None;
         }
         output.ok().flatten().filter(|(state, _)| {
-            runtime_block(state.to_block().id).is_some_and(|block| block.owner == owner)
+            runtime_block(state.to_block().id).is_some_and(|block| block.owner() == owner)
         })
     })
 }
@@ -8192,7 +8386,8 @@ fn propose_container_conversion(
             abi::CONVERSION_PASS => {}
             abi::CONVERSION_REPLACE => {
                 if let Ok(Some((state, nbt))) = output
-                    && runtime_block(state.to_block().id).is_some_and(|block| block.owner == owner)
+                    && runtime_block(state.to_block().id)
+                        .is_some_and(|block| block.owner() == owner)
                 {
                     return if hook.ignore_world_border {
                         Proposal::ReplaceIgnoringBorder(state, nbt)
@@ -8286,49 +8481,56 @@ fn placement_context(
 }
 
 fn item_input(block: &Block) -> Option<abi::ItemInputFn> {
-    RUNTIME.get()?.blocks.get(&block.id.as_u16())?.item_input
+    RUNTIME
+        .get()?
+        .blocks
+        .get(block.id.as_u16())?
+        .callbacks()?
+        .item_input
 }
 
 pub fn item_insert_plan(block: &Block) -> Option<abi::ContainerInsertPlanFn> {
-    runtime_block(block.id)?.item_insert_plan
+    runtime_block(block.id)?.callbacks()?.item_insert_plan
 }
 
 pub fn item_extract_plan(block: &Block) -> Option<abi::ContainerExtractPlanFn> {
-    runtime_block(block.id)?.item_extract_plan
+    runtime_block(block.id)?.callbacks()?.item_extract_plan
 }
 
 pub fn item_output_view(block: &Block) -> Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)> {
-    runtime_block(block.id)?.item_output_view
+    runtime_block(block.id)?.callbacks()?.item_output_view
 }
 
 pub fn item_stack_access(
     block: &Block,
 ) -> Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)> {
-    runtime_block(block.id)?.item_stack_access
+    runtime_block(block.id)?.callbacks()?.item_stack_access
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
-    RUNTIME.get()?.blocks.get(&id.as_u16())
+    RUNTIME.get()?.blocks.get(id.as_u16())
 }
 
 pub fn dispenser_target_callback(state: BlockStateId) -> Option<abi::DispenseTargetFn> {
-    runtime_block(state.to_block().id)?.dispense_target
+    runtime_block(state.to_block().id)?
+        .callbacks()?
+        .dispense_target
 }
 
 pub fn block_owner(block: &Block) -> Option<&'static str> {
-    crate::module(runtime_block(block.id)?.owner).map(|module| module.id)
+    crate::module(runtime_block(block.id)?.owner()).map(|module| module.id)
 }
 
 pub fn tooltip_provider(state: BlockStateId) -> Option<moddedmc_api::block_tooltips::Read> {
     let entry = content::state(state.as_u32())?;
-    runtime_block(entry.block.id)?.tooltip
+    runtime_block(entry.block.id)?.callbacks()?.tooltip
 }
 
 fn survival_callback(block: BlockId) -> Option<abi::ContentCanSurvive> {
     RUNTIME
         .get()?
         .survival
-        .get(&runtime_block(block)?.owner)
+        .get(&runtime_block(block)?.owner())
         .copied()
 }
 
@@ -8428,7 +8630,7 @@ impl BlockBehaviour for Behaviour {
         state: BlockStateId,
         include_data: bool,
     ) -> Option<ItemStack> {
-        let owner = runtime_block(Block::from_state_id(state).id)?.owner;
+        let owner = runtime_block(Block::from_state_id(state).id)?.owner();
         let callback = RUNTIME.get()?.clone_items.get(&owner)?;
         let mut replacement: Result<Option<ItemStack>, ()> = Ok(None);
         let sink = Sink {
@@ -8457,12 +8659,12 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn allows_sneak_use(&self, block: &Block) -> bool {
-        runtime_block(block.id).is_some_and(|block| block.allows_sneak_use)
+        runtime_block(block.id).is_some_and(RuntimeBlock::allows_sneak_use)
     }
 
     fn on_landed_upon(&self, args: OnLandedUponArgs<'_>) {
         let block = runtime_block(args.block.id);
-        if let Some(callback) = block.and_then(|block| block.land) {
+        if let Some(callback) = block.and_then(|block| block.callbacks()?.land) {
             let entity = args.entity;
             // SAFETY: the world and entity are borrowed for this synchronous callback.
             unsafe {
@@ -8476,10 +8678,11 @@ impl BlockBehaviour for Behaviour {
             }
         }
         let multiplier = block.and_then(|block| {
-            if block.landing_bounce.is_some() && args.entity.get_entity().is_sneaking() {
+            let cb = block.callbacks()?;
+            if cb.landing_bounce.is_some() && args.entity.get_entity().is_sneaking() {
                 None
             } else {
-                block.landing_damage_multiplier
+                cb.landing_damage_multiplier
             }
         });
         land_on_content(args, multiplier);
@@ -8490,7 +8693,7 @@ impl BlockBehaviour for Behaviour {
         args: pumpkin_core::block::UpdateEntityMovementAfterFallOnArgs<'_>,
     ) {
         let Some([living, nonliving]) =
-            runtime_block(args.block.id).and_then(|block| block.landing_bounce)
+            runtime_block(args.block.id).and_then(|block| block.callbacks()?.landing_bounce)
         else {
             DefaultBlockBehaviour.update_entity_movement_after_fall_on(args);
             return;
@@ -8522,13 +8725,13 @@ impl BlockBehaviour for Behaviour {
             return FlowerPotBlock.is_pathfindable(state, computation);
         }
         match runtime_block(id) {
-            Some(block) if block.stairs => StairBlock.is_pathfindable(state, computation),
-            Some(block) if block.wall => WallBlock.is_pathfindable(state, computation),
-            Some(block) if block.pane => IronBarsBlock.is_pathfindable(state, computation),
-            Some(block) if block.registered_door => {
+            Some(block) if block.stairs() => StairBlock.is_pathfindable(state, computation),
+            Some(block) if block.wall() => WallBlock.is_pathfindable(state, computation),
+            Some(block) if block.pane() => IronBarsBlock.is_pathfindable(state, computation),
+            Some(block) if block.registered_door() => {
                 content_doors::is_pathfindable(state.id, computation)
             }
-            Some(block) if block.trapdoor => {
+            Some(block) if block.trapdoor() => {
                 crate::content_trapdoors::is_pathfindable(state, computation)
             }
             Some(block) if block.slab.is_some() => SlabBlock.is_pathfindable(state, computation),
@@ -8542,7 +8745,7 @@ impl BlockBehaviour for Behaviour {
         state: BlockStateId,
         rotation: Rotation,
     ) -> &'static BlockState {
-        if runtime_block(block.id).is_some_and(|block| block.stairs) {
+        if runtime_block(block.id).is_some_and(RuntimeBlock::stairs) {
             StairBlock.rotate(block, state, rotation)
         } else {
             block.rotate(state, rotation)
@@ -8550,7 +8753,7 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn mirror(&self, block: &Block, state: BlockStateId, mirror: Mirror) -> &'static BlockState {
-        if runtime_block(block.id).is_some_and(|block| block.stairs) {
+        if runtime_block(block.id).is_some_and(RuntimeBlock::stairs) {
             StairBlock.mirror(block, state, mirror)
         } else {
             block.mirror(state, mirror)
@@ -8561,11 +8764,11 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return;
         };
-        if block.weathering {
+        if block.weathering() {
             change_over_time(args.world, args.position, args.block);
             return;
         }
-        let Some(callback) = block.random_tick else {
+        let Some(callback) = block.callbacks().and_then(|cb| cb.random_tick) else {
             if has_native_template_tag(args.block, &tag::Block::MINECRAFT_LEAVES) {
                 LeavesBlock.random_tick(args);
             }
@@ -8583,13 +8786,13 @@ impl BlockBehaviour for Behaviour {
 
     fn has_hopper_transfer(&self, block: &Block) -> bool {
         runtime_block(block.id)
-            .and_then(|entry| entry.hopper_transfer)
+            .and_then(|entry| entry.callbacks()?.hopper_transfer)
             .is_some()
     }
 
     fn has_hopper_entity_transfer(&self, block: &Block) -> bool {
         runtime_block(block.id)
-            .and_then(|entry| entry.hopper_entity_output)
+            .and_then(|entry| entry.callbacks()?.hopper_entity_output)
             .is_some()
     }
 
@@ -8601,7 +8804,7 @@ impl BlockBehaviour for Behaviour {
             return false;
         };
         let Some(callback) = runtime_block(Block::from_state_id(args.state).id)
-            .and_then(|entry| entry.hopper_transfer)
+            .and_then(|entry| entry.callbacks()?.hopper_transfer)
         else {
             return false;
         };
@@ -8679,13 +8882,14 @@ impl BlockBehaviour for Behaviour {
 
     fn item_output_slots(&self, block: &Block) -> u32 {
         runtime_block(block.id)
-            .and_then(|entry| entry.item_output)
+            .and_then(|entry| entry.callbacks()?.item_output)
             .map_or(0, |(slots, _)| slots)
     }
 
     fn item_output_candidates(&self, args: ItemOutputCandidatesArgs<'_>) -> Option<Vec<u32>> {
-        let candidates =
-            runtime_block(Block::from_state_id(args.state).id)?.item_output_candidates?;
+        let candidates = runtime_block(Block::from_state_id(args.state).id)?
+            .callbacks()?
+            .item_output_candidates?;
         if args.world.get_block_state_id(&args.position) != args.state {
             return Some(Vec::new());
         }
@@ -8715,8 +8919,9 @@ impl BlockBehaviour for Behaviour {
             return None;
         }
         let block = runtime_block(Block::from_state_id(args.state).id)?;
-        let (slots, take) = block.item_output?;
-        let slots = if block.item_output_candidates.is_some() {
+        let cb = block.callbacks()?;
+        let (slots, take) = cb.item_output?;
+        let slots = if cb.item_output_candidates.is_some() {
             abi::MAX_SPARSE_ITEM_OUTPUT_SLOTS
         } else {
             slots
@@ -8772,10 +8977,10 @@ impl BlockBehaviour for Behaviour {
         {
             return false;
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::registered_door) {
             return content_doors::can_place_at(&args);
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.ladder) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::ladder) {
             return crate::content_ladders::can_place_at(args);
         }
         if has_native_template_tag(args.block, &tag::Block::MINECRAFT_SAPLINGS) {
@@ -8785,7 +8990,7 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn extends_scaffolding(&self, block: &Block) -> bool {
-        runtime_block(block.id).is_some_and(|runtime| runtime.scaffolding)
+        runtime_block(block.id).is_some_and(RuntimeBlock::scaffolding)
     }
 
     fn can_update_at(&self, args: CanUpdateAtArgs<'_>) -> bool {
@@ -8793,7 +8998,7 @@ impl BlockBehaviour for Behaviour {
             return CandleBlock.can_update_at(args);
         }
         if let Some(placement) =
-            runtime_block(args.block.id).and_then(|block| block.native_placement)
+            runtime_block(args.block.id).and_then(|block| block.callbacks()?.native_placement)
         {
             let Some(context) = placement_context(
                 args.world,
@@ -8837,7 +9042,8 @@ impl BlockBehaviour for Behaviour {
             return BlockStateId::AIR;
         }
         if block
-            .native_placement
+            .callbacks()
+            .and_then(|cb| cb.native_placement)
             .is_some_and(|placement| placement.schedule_water)
             && args.state_id.is_waterlogged()
         {
@@ -8848,7 +9054,7 @@ impl BlockBehaviour for Behaviour {
                 TickPriority::Normal,
             );
         }
-        if block.falling {
+        if block.falling() {
             #[expect(
                 clippy::unnecessary_struct_initialization,
                 reason = "falling consumes the arguments and native shape dispatch still borrows them"
@@ -8861,7 +9067,7 @@ impl BlockBehaviour for Behaviour {
         }
         if let Some(callback) = RUNTIME
             .get()
-            .and_then(|runtime| runtime.neighbor_shapes.get(&block.owner))
+            .and_then(|runtime| runtime.neighbor_shapes.get(&block.owner()))
             && let Some(state) = native_neighbor_shape(&args, *callback)
         {
             return state;
@@ -8880,19 +9086,19 @@ impl BlockBehaviour for Behaviour {
                 },
             );
         }
-        if block.pane {
+        if block.pane() {
             return IronBarsBlock.get_state_for_neighbor_update(args);
         }
-        if block.ladder {
+        if block.ladder() {
             return crate::content_ladders::neighbor_update(args);
         }
-        if block.scaffolding {
+        if block.scaffolding() {
             return crate::content_scaffolding::neighbor_update(&args);
         }
-        if block.registered_door {
+        if block.registered_door() {
             return content_doors::neighbor_shape(&args);
         }
-        if block.trapdoor {
+        if block.trapdoor() {
             return crate::content_trapdoors::neighbor_shape(&args);
         }
         if has_gate_properties(args.block) {
@@ -8922,18 +9128,18 @@ impl BlockBehaviour for Behaviour {
         let default = args.block.default_state.id;
         let Some(block) = RUNTIME
             .get()
-            .and_then(|r| r.blocks.get(&args.block.id.as_u16()))
+            .and_then(|r| r.blocks.get(args.block.id.as_u16()))
         else {
             return default;
         };
         if let Some(wall) = block
-            .sign_wall
-            .as_deref()
+            .callbacks()
+            .and_then(|cb| cb.sign_wall.as_deref())
             .and_then(Block::from_registry_key)
         {
             return SignBlock::place_with_wall(&args, wall.id);
         }
-        if let Some(placement) = block.native_placement {
+        if let Some(placement) = block.callbacks().and_then(|cb| cb.native_placement) {
             let Some(context) = placement_context(
                 args.world,
                 args.block,
@@ -8952,10 +9158,10 @@ impl BlockBehaviour for Behaviour {
                 .filter(|id| id.to_block().id == args.block.id)
                 .unwrap_or(BlockStateId::AIR);
         }
-        if block.registered_door {
+        if block.registered_door() {
             return content_doors::on_place(&args);
         }
-        let Some(callback) = block.placement else {
+        let Some(callback) = block.callbacks().and_then(|cb| cb.placement) else {
             if uses_redstone_lamp(args.block) {
                 return RedstoneLamp.on_place(args);
             }
@@ -8968,10 +9174,10 @@ impl BlockBehaviour for Behaviour {
             if has_native_template_tag(args.block, &tag::Block::MINECRAFT_LEAVES) {
                 return LeavesBlock.on_place(args);
             }
-            if block.scaffolding {
+            if block.scaffolding() {
                 return crate::content_scaffolding::on_place(&args);
             }
-            if block.trapdoor {
+            if block.trapdoor() {
                 return crate::content_trapdoors::on_place(&args);
             }
             if let Some((behavior, properties)) = shape_template(block) {
@@ -8979,10 +9185,10 @@ impl BlockBehaviour for Behaviour {
                     behavior.on_place(OnPlaceArgs { block, ..args })
                 });
             }
-            if block.pane {
+            if block.pane() {
                 return IronBarsBlock.on_place(args);
             }
-            if block.ladder {
+            if block.ladder() {
                 return crate::content_ladders::on_place(args);
             }
             return block
@@ -9004,7 +9210,7 @@ impl BlockBehaviour for Behaviour {
         BlockStateId::from_runtime_id(selected)
             .filter(|id| id.to_block().id == args.block.id)
             .unwrap_or_else(|| {
-                if block.ladder {
+                if block.ladder() {
                     crate::content_ladders::on_place(args)
                 } else {
                     default
@@ -9020,7 +9226,11 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return;
         };
-        if let Some(callback) = block.scheduled_tick.and_then(|callbacks| callbacks.placed) {
+        if let Some(callback) = block
+            .callbacks()
+            .and_then(|cb| cb.scheduled_tick)
+            .and_then(|callbacks| callbacks.placed)
+        {
             // SAFETY: the mod is loaded and the world is live for the callback.
             unsafe {
                 callback(
@@ -9030,9 +9240,9 @@ impl BlockBehaviour for Behaviour {
                 );
             }
         }
-        if block.falling {
+        if block.falling() {
             FallingBlock.placed(args);
-        } else if block.registered_door {
+        } else if block.registered_door() {
             content_doors::placed(&args);
         }
     }
@@ -9041,7 +9251,7 @@ impl BlockBehaviour for Behaviour {
         let Some(block) = runtime_block(args.block.id) else {
             return;
         };
-        if let Some(callbacks) = block.scheduled_tick {
+        if let Some(callbacks) = block.callbacks().and_then(|cb| cb.scheduled_tick) {
             let state = args.world.get_block_state_id(args.position);
             if state.to_block().id != args.block.id {
                 return;
@@ -9054,11 +9264,16 @@ impl BlockBehaviour for Behaviour {
                     state.as_u32(),
                 );
             }
-        } else if block.falling && block.falling_landing.is_some() {
+        } else if block.falling()
+            && block
+                .callbacks()
+                .and_then(|cb| cb.falling_landing)
+                .is_some()
+        {
             crate::falling_blocks::takeoff(args.world, *args.position, args.block);
-        } else if block.falling {
+        } else if block.falling() {
             FallingBlock.on_scheduled_tick(args);
-        } else if block.registered_door {
+        } else if block.registered_door() {
             content_doors::scheduled_tick(&args);
         } else if uses_redstone_lamp(args.block) {
             RedstoneLamp.on_scheduled_tick(args);
@@ -9068,25 +9283,29 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn needs_serial_scheduled_tick(&self, block: &Block) -> bool {
-        runtime_block(block.id).is_some_and(|block| block.scheduled_tick.is_some())
+        runtime_block(block.id)
+            .is_some_and(|block| block.callbacks().and_then(|cb| cb.scheduled_tick).is_some())
     }
 
     fn player_placed(&self, args: PlayerPlacedArgs<'_>) {
         if is_sign(args.block) {
             if let Some(block) = runtime_block(args.block.id) {
-                initialize_sign_text(args.world, args.position, block.sign_text_colors);
+                let colors = block
+                    .callbacks()
+                    .map_or([None, None], |cb| cb.sign_text_colors);
+                initialize_sign_text(args.world, args.position, colors);
             }
             SignBlock.player_placed(args);
             return;
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::registered_door) {
             content_doors::player_placed(&args);
         }
         let Some(runtime) = RUNTIME.get() else { return };
         let Some(callback) = runtime
             .blocks
-            .get(&args.block.id.as_u16())
-            .and_then(|block| runtime.player_placed.get(&block.owner))
+            .get(args.block.id.as_u16())
+            .and_then(|block| runtime.player_placed.get(&block.owner()))
         else {
             return;
         };
@@ -9103,7 +9322,8 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn on_entity_step(&self, args: OnEntityStepArgs<'_>) {
-        let Some(callback) = runtime_block(args.block.id).and_then(|block| block.step) else {
+        let Some(callback) = runtime_block(args.block.id).and_then(|block| block.callbacks()?.step)
+        else {
             return;
         };
         let entity = args.entity;
@@ -9123,8 +9343,8 @@ impl BlockBehaviour for Behaviour {
         let Some(runtime) = RUNTIME.get() else { return };
         let Some(callback) = runtime
             .blocks
-            .get(&args.block.id.as_u16())
-            .and_then(|block| runtime.entity_inside.get(&block.owner))
+            .get(args.block.id.as_u16())
+            .and_then(|block| runtime.entity_inside.get(&block.owner()))
         else {
             return;
         };
@@ -9169,7 +9389,7 @@ impl BlockBehaviour for Behaviour {
             return container.get_comparator_output(args);
         }
         if let Some(callback) =
-            runtime_block(args.block.id).and_then(|block| block.comparator_output)
+            runtime_block(args.block.id).and_then(|block| block.callbacks()?.comparator_output)
         {
             // SAFETY: the world is borrowed for the synchronous read-only callback.
             let strength = unsafe {
@@ -9185,11 +9405,11 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn player_will_destroy(&self, args: PlayerWillDestroyArgs<'_>) {
-        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::registered_door) {
             content_doors::player_will_destroy(&args);
         }
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
-            let owner = runtime.blocks.get(&args.block.id.as_u16())?.owner;
+            let owner = runtime.blocks.get(args.block.id.as_u16())?.owner();
             runtime.player_will_destroy.get(&owner).copied()
         }) else {
             return;
@@ -9215,7 +9435,7 @@ impl BlockBehaviour for Behaviour {
             container.broken(args);
         }
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
-            let owner = runtime.blocks.get(&block.id.as_u16())?.owner;
+            let owner = runtime.blocks.get(block.id.as_u16())?.owner();
             runtime.player_destroyed.get(&owner).copied()
         }) else {
             return;
@@ -9284,7 +9504,7 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn set_door_open(&self, world: &Arc<World>, pos: &BlockPos, block: &Block, open: bool) {
-        if runtime_block(block.id).is_some_and(|block| block.registered_door) {
+        if runtime_block(block.id).is_some_and(RuntimeBlock::registered_door) {
             content_doors::set_open(world, *pos, block, open);
         }
     }
@@ -9305,10 +9525,10 @@ impl BlockBehaviour for Behaviour {
         if is_sign(args.block) {
             return SignBlock.normal_use(args);
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::registered_door) {
             return content_doors::normal_use(&args);
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::trapdoor) {
             return crate::content_trapdoors::normal_use(&args);
         }
         let Some(callback) = use_block_callback(args.block) else {
@@ -9343,10 +9563,10 @@ impl BlockBehaviour for Behaviour {
             }
             return;
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::registered_door) {
             content_doors::explode(&args);
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::trapdoor) {
             crate::content_trapdoors::explode(&args);
         }
     }
@@ -9359,10 +9579,10 @@ impl BlockBehaviour for Behaviour {
 
     fn on_neighbor_update(&self, args: OnNeighborUpdateArgs<'_>) {
         let (world, position) = (args.world, *args.position);
-        if runtime_block(args.block.id).is_some_and(|block| block.registered_door) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::registered_door) {
             content_doors::neighbor_update(&args);
         }
-        if runtime_block(args.block.id).is_some_and(|block| block.trapdoor) {
+        if runtime_block(args.block.id).is_some_and(RuntimeBlock::trapdoor) {
             crate::content_trapdoors::neighbor_update(&args);
         }
         if uses_redstone_lamp(args.block) {
@@ -9372,7 +9592,7 @@ impl BlockBehaviour for Behaviour {
         }
         let state = world.get_block_state_id(&position);
         if let Some(callback) = runtime_block(state.to_block().id)
-            .and_then(|block| block.scheduled_tick)
+            .and_then(|block| block.callbacks()?.scheduled_tick)
             .and_then(|callbacks| callbacks.neighbor)
         {
             // SAFETY: the world, position and live state are borrowed during synchronous dispatch.
@@ -9474,7 +9694,7 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
 
 fn owner(id: BlockStateId) -> Option<usize> {
     let entry = content::state(id.as_u32())?;
-    Some(RUNTIME.get()?.blocks.get(&entry.block.id.as_u16())?.owner)
+    Some(RUNTIME.get()?.blocks.get(entry.block.id.as_u16())?.owner())
 }
 
 pub unsafe extern "C" fn on_player_block_permission(
@@ -9744,8 +9964,13 @@ const fn event(pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8
 
 fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, reason: u8) {
     if old.to_block().id != state.to_block().id
-        && runtime_block(state.to_block().id)
-            .is_some_and(|block| block.falling && block.falling_landing.is_some())
+        && runtime_block(state.to_block().id).is_some_and(|block| {
+            block.falling()
+                && block
+                    .callbacks()
+                    .and_then(|cb| cb.falling_landing)
+                    .is_some()
+        })
     {
         world.schedule_block_tick(state.to_block(), pos, 2, TickPriority::Normal);
     }
@@ -9770,12 +9995,12 @@ fn queue(world: &World, pos: BlockPos, old: BlockStateId, state: BlockStateId, r
     let mut worlds = lock(&WORLDS);
     let w = worlds.entry(world.uuid).or_default();
     if reason != abi::NEIGHBOR_CHANGED {
-        if runtime_block(state.to_block().id).is_some_and(|block| block.registered_door) {
+        if runtime_block(state.to_block().id).is_some_and(RuntimeBlock::registered_door) {
             content_doors::track_motion(&mut w.door_motions, pos, old, state, state.to_block());
             if !w.door_motions.is_empty() {
                 HAS_PENDING_WORK.store(true, std::sync::atomic::Ordering::Release);
             }
-        } else if runtime_block(old.to_block().id).is_some_and(|block| block.registered_door) {
+        } else if runtime_block(old.to_block().id).is_some_and(RuntimeBlock::registered_door) {
             w.door_motions.remove(&pos);
         }
     }
@@ -9835,7 +10060,7 @@ pub fn in_save_tick(target: &World) -> bool {
 pub fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
     in_world_tick(world)
         && runtime_block(block).is_some_and(|block| {
-            TICK_OWNER.with(|owner| owner.get().is_some_and(|owner| owner != block.owner))
+            TICK_OWNER.with(|owner| owner.get().is_some_and(|owner| owner != block.owner()))
         })
 }
 
@@ -10052,14 +10277,14 @@ fn dispatch_active_entity_tick_end(world: &World, game_time: i64, runtime: &Runt
         let Some((state, incarnation)) = live_active_content_state(world, pos, &expected) else {
             continue;
         };
-        let Some(block) = runtime.blocks.get(&state.to_block().id.as_u16()) else {
+        let Some(block) = runtime.blocks.get(state.to_block().id.as_u16()) else {
             continue;
         };
-        let Some(callback) = block.active_entity_tick_end else {
+        let Some(callback) = block.callbacks().and_then(|cb| cb.active_entity_tick_end) else {
             continue;
         };
         let raw = ptr::from_ref(world).cast();
-        with_tick_owner(raw, block.owner, || {
+        with_tick_owner(raw, block.owner(), || {
             // SAFETY: the world is borrowed synchronously, with all engine guards released.
             unsafe { callback(raw, game_time, abi_pos(pos), state.as_u32(), incarnation) };
         });
@@ -12622,7 +12847,7 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
 
 pub fn use_block_callback(block: &Block) -> Option<abi::UseBlockFn> {
     let runtime = RUNTIME.get()?;
-    let owner = runtime.blocks.get(&block.id.as_u16())?.owner;
+    let owner = runtime.blocks.get(block.id.as_u16())?.owner();
     runtime.use_block.get(&owner).copied()
 }
 
@@ -12648,7 +12873,7 @@ fn use_context(
 
 fn redstone_callbacks(block: &Block) -> Option<(abi::RedstoneSignalFn, abi::RedstoneConnectsFn)> {
     RUNTIME.get().and_then(|runtime| {
-        let owner = runtime.blocks.get(&block.id.as_u16())?.owner;
+        let owner = runtime.blocks.get(block.id.as_u16())?.owner();
         runtime.redstone.get(&owner).copied()
     })
 }
@@ -13079,9 +13304,12 @@ pub fn dispatch_bonemeal(
         return false;
     }
     if let Some(block) = runtime_block(state.to_block().id) {
-        return runtime.bonemeal.get(&block.owner).is_some_and(|&callback| {
-            dispatch_bonemeal_callbacks(std::iter::once(callback), world, actor, pos, state)
-        });
+        return runtime
+            .bonemeal
+            .get(&block.owner())
+            .is_some_and(|&callback| {
+                dispatch_bonemeal_callbacks(std::iter::once(callback), world, actor, pos, state)
+            });
     }
     dispatch_bonemeal_callbacks(runtime.bonemeal.values().copied(), world, actor, pos, state)
 }
