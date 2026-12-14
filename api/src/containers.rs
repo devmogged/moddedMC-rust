@@ -117,7 +117,7 @@ unsafe extern "C" fn actor_hopper_action(raw: *const abi::ActorHopperEvent) -> u
     })
 }
 
-/// One side of a cross-dimension transfer. A content participant encodes
+/// A storage endpoint. A content participant encodes
 /// its own exact debit or credit. Native slots are checked by the host.
 pub enum LinkedItemEnd<'a> {
     Native {
@@ -540,6 +540,63 @@ pub fn require_native_inventory_transfer() -> Result<NativeInventoryTransfer, In
     // SAFETY: this is the published v1 table.
     unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 1) }
         .map(NativeInventoryTransfer)
+}
+
+/// A catalogue transfer with an optional, independently checked device slot.
+#[derive(Clone, Copy)]
+pub struct CatalogueTransfer(&'static abi::NativeInventoryTransferV2);
+
+pub fn require_catalogue_transfer() -> Result<CatalogueTransfer, InterfaceUnavailable> {
+    // SAFETY: require the complete checked v2 table.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 2) }.map(CatalogueTransfer)
+}
+
+/// The clicked player's side of a catalogue transfer.
+pub enum CatalogueEnd<'a> {
+    ToCursor,
+    ToInventory,
+    FromCursor,
+    FromSlot(u8, &'a [u8]),
+}
+
+impl CatalogueTransfer {
+    /// Commit one whole stack or reject it. For a partial move, supply just the
+    /// accepted count in `moved` and the full preimages on both ends. Inventory
+    /// credits never spill. The optional device keeps its item and count.
+    pub fn transfer(
+        self,
+        world: World<'_>,
+        view: CatalogueView<'_>,
+        storage: LinkedItemEnd<'_>,
+        moved: &[u8],
+        player: CatalogueEnd<'_>,
+        device: Option<crate::player_transactions::SlotEdit<'_>>,
+    ) -> bool {
+        let (end, expected) = match player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let (native, cell) = storage.raw();
+        let device = device.map(|edit| edit.raw());
+        // SAFETY: all handles and preimage bytes stay live for this call.
+        unsafe {
+            (self.0.transfer_menu)(
+                world.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                native.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                cell.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+                abi::Str::new(moved),
+                end,
+                expected,
+                device.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
 }
 
 impl NativeInventoryTransfer {

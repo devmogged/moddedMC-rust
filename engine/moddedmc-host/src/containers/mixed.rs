@@ -254,6 +254,7 @@ pub enum MenuTarget<'a> {
 
 pub enum PlayerEnd {
     Inventory,
+    ExactInventory,
     Cursor,
     Result {
         into_inventory: bool,
@@ -353,6 +354,7 @@ unsafe extern "C" fn deposit_cell<const REMOTE: bool>(
         &moved,
         &end,
         MenuTarget::Cell(cell),
+        None,
     )
 }
 
@@ -391,6 +393,7 @@ unsafe extern "C" fn withdraw_cell_items<const REMOTE: bool>(
         &moved,
         &end,
         MenuTarget::Cell(cell),
+        None,
     )
 }
 
@@ -445,6 +448,7 @@ unsafe extern "C" fn withdraw_result(
             remainders,
         },
         MenuTarget::Cell(cell),
+        None,
     )
 }
 
@@ -473,6 +477,7 @@ unsafe extern "C" fn deliver_cell_items(
         &moved,
         &PlayerEnd::Inventory,
         MenuTarget::Cell(cell),
+        None,
     )
 }
 
@@ -537,12 +542,121 @@ fn decode_deposit(
     })
 }
 
-pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV1 =
-    abi::NativeInventoryTransferV1 {
-        size: size_of::<abi::NativeInventoryTransferV1>(),
-        deposit: deposit_inventory,
-        withdraw: withdraw_inventory_guarded,
+pub static NATIVE_INVENTORY_TRANSFER: abi::NativeInventoryTransferV2 =
+    abi::NativeInventoryTransferV2 {
+        base: abi::NativeInventoryTransferV1 {
+            size: size_of::<abi::NativeInventoryTransferV2>(),
+            deposit: deposit_inventory,
+            withdraw: withdraw_inventory_guarded,
+        },
+        transfer_menu,
     };
+
+fn catalogue_end(
+    cursor: &ItemStack,
+    moved: &ItemStack,
+    end: i32,
+    expected_slot: Str,
+) -> Option<PlayerEnd> {
+    match end {
+        abi::CATALOGUE_TO_CURSOR if expected_slot.len == 0 => Some(PlayerEnd::Cursor),
+        abi::CATALOGUE_TO_INVENTORY if expected_slot.len == 0 => Some(PlayerEnd::ExactInventory),
+        _ => {
+            let (debit, taken) = deposit_source(cursor, end, expected_slot, moved.item_count)?;
+            crate::player_transactions::same(&taken, moved).then_some(debit)
+        }
+    }
+}
+
+#[test]
+fn catalogue_debits_require_the_exact_resource_and_available_count() {
+    use pumpkin_data::item::Item;
+    let cursor = ItemStack::new(3, &Item::DIAMOND);
+    let debit =
+        |item: &ItemStack| catalogue_end(&cursor, item, abi::CATALOGUE_FROM_CURSOR, Str::EMPTY);
+    assert!(matches!(
+        debit(&cursor.copy_with_count(2)),
+        Some(PlayerEnd::Deposit { slot: None, .. })
+    ));
+    assert!(debit(&cursor.copy_with_count(4)).is_none());
+    assert!(debit(&ItemStack::new(2, &Item::EMERALD)).is_none());
+    assert!(catalogue_end(&cursor, &cursor, 36, Str::EMPTY).is_none());
+    assert!(catalogue_end(&cursor, &cursor, abi::CATALOGUE_TO_CURSOR, Str::new(b"x")).is_none());
+}
+
+unsafe extern "C" fn transfer_menu(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    native: *const abi::LinkedItemSlot,
+    cell: *const abi::ContentEntityEdit,
+    moved: Str,
+    end: i32,
+    expected_slot: Str,
+    device: *const abi::PlayerSlotEdit,
+) -> bool {
+    // SAFETY: each non-null descriptor and handle is borrowed for the call.
+    let (Some(world), Some(player), native, cell, device) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(player),
+            native.as_ref(),
+            cell.as_ref(),
+            device.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let (Some(cursor), Some(moved)) = (stack_or_empty(cursor), read_exact_stack(moved)) else {
+        return false;
+    };
+    if moved.is_empty() || moved.item_count > moved.get_max_stack_size() {
+        return false;
+    }
+    let Some(player_end) = catalogue_end(&cursor, &moved, end, expected_slot) else {
+        return false;
+    };
+    let menu = Some(((kind, inventory), &cursor));
+    match (native, cell) {
+        (Some(slot), None) => {
+            let Some(expected) = stack_or_empty(slot.expected) else {
+                return false;
+            };
+            let change = NativeMenuTransfer {
+                position: slot.position,
+                state: slot.state,
+                slot: slot.slot,
+                face: slot.face,
+                expected,
+                moved,
+                player_end,
+            };
+            crate::player_transactions::transfer_menu::<false>(
+                world,
+                player,
+                menu,
+                &change.moved,
+                &change.player_end,
+                MenuTarget::Native(&change),
+                device,
+            )
+        }
+        (None, Some(cell)) => decode_participant(cell).is_some_and(|cell| {
+            crate::player_transactions::transfer_menu::<false>(
+                world,
+                player,
+                menu,
+                &moved,
+                &player_end,
+                MenuTarget::Cell(cell),
+                device,
+            )
+        }),
+        _ => false,
+    }
+}
 
 unsafe extern "C" fn deposit_inventory(
     raw: WorldRef,
@@ -846,7 +960,9 @@ pub fn settle_menu_transfer(
     };
     let delta = match change.player_end {
         PlayerEnd::Deposit { .. } => NativeDelta::Insert(&change.moved),
-        PlayerEnd::Inventory | PlayerEnd::Cursor => NativeDelta::Extract(&change.moved),
+        PlayerEnd::Inventory | PlayerEnd::ExactInventory | PlayerEnd::Cursor => {
+            NativeDelta::Extract(&change.moved)
+        }
         PlayerEnd::Result { .. } => return false,
     };
     let applied = port.with_checkpoint(

@@ -5852,6 +5852,37 @@ const _: () = {
     assert!(size_of::<NativeInventoryTransferV1>() == 3 * word);
 };
 
+pub const CATALOGUE_TO_INVENTORY: i32 = -3;
+pub const CATALOGUE_TO_CURSOR: i32 = -2;
+pub const CATALOGUE_FROM_CURSOR: i32 = -1;
+
+/// Extends v1 with an exact open catalogue, cursor and optional device cost.
+#[repr(C)]
+pub struct NativeInventoryTransferV2 {
+    pub base: NativeInventoryTransferV1,
+    /// Supply one storage participant. Nonnegative player ends debit a main slot.
+    pub transfer_menu: unsafe extern "C" fn(
+        world: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cursor: Str,
+        native: *const LinkedItemSlot,
+        cell: *const ContentEntityEdit,
+        moved: Str,
+        player_end: i32,
+        expected_slot: Str,
+        device: *const PlayerSlotEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(NativeInventoryTransferV2, base) == 0);
+    assert!(std::mem::offset_of!(NativeInventoryTransferV2, transfer_menu) == 3 * word);
+    assert!(size_of::<NativeInventoryTransferV2>() == 4 * word);
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
