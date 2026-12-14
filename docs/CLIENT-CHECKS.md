@@ -14,7 +14,7 @@ Run these checks with the isolated real Minecraft 26.3 client and the server res
 
 - **[review]** Attach a processing cable to a Crafter. In Crafter mode, set three planks across the top and sticks in the center and bottom middle. Check the preview, skip control and empty cells at a small GUI scale. Queue one pattern, then power the Crafter. Expect one wooden pickaxe.
 
-- **[review]** Open a processing cable attached to a furnace. Compare the input and output samples, cycle buttons, enabled state and face selectors against 26.1.2-1.13.2. Check that changing a count leaves the real sample in the player's possession and the saved counts readable at small GUI scales. The container view currently packs samples together and uses mouse buttons for count changes.
+- **[review]** Open a processing cable attached to a furnace. Compare the input and output samples, cycle buttons, enabled state and face selectors against 26.1.2-1.13.2. Check that changing a count leaves the real sample in the player's possession and the saved counts readable at small GUI scales. The [processing menu check](../tests/client/storagenetwork-processing-menu.txt) uses the mouse wheel on both 3?3 grids, verifies right-click and shift-right-click, queues smelting and checks the ore, ingot and retained sample. The [slot check](../tests/scenarios/storagenetwork-processing-slots.txt) covers gaps, restart and cycle reset. The menus use item icons for control buttons.
 
 ### Simple Storage Network crafting (#47)
 

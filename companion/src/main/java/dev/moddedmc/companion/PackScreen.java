@@ -170,6 +170,24 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
         return recipeClick || super.mouseClicked(event, doubleClick);
     }
 
+    @Override public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+        if (vertical != 0 && minecraft.gameMode != null && minecraft.player != null) {
+            for (var position : layout.slots()) {
+                if (!position.scrollCount()) continue;
+                var slot = menu.slots.get(position.index());
+                if (!slot.isActive() || !slot.hasItem()
+                        || !isHovering(slot.x, slot.y, 16, 16, mx, my)) continue;
+                int count = slot.getItem().getCount();
+                if (vertical > 0 ? count >= 64 : count <= 1) break;
+                // The server handles these as ordinary right and shift-right sample clicks.
+                minecraft.gameMode.handleContainerInput(menu.containerId, slot.index, 1,
+                        vertical > 0 ? ContainerInput.PICKUP : ContainerInput.QUICK_MOVE, minecraft.player);
+                return true;
+            }
+        }
+        return super.mouseScrolled(mx, my, horizontal, vertical);
+    }
+
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if (recipeClick) { recipeClick = false; return true; }
         return super.mouseReleased(event);
@@ -211,6 +229,13 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
             int offset = layer.height() - height;
             blit(graphics, leftPos + layer.x(), topPos + layer.y() + offset,
                     layer.u(), layer.v() + offset, width, height, 0xffffffff);
+        }
+        for (var position : layout.slots()) {
+            if (position.frame() == null || !menu.slots.get(position.index()).isActive()) continue;
+            var frame = layout.atlases().get(position.frame());
+            var sprite = Identifier.fromNamespaceAndPath(texture.getNamespace(), frame.texture());
+            graphics.blit(RenderPipelines.GUI_TEXTURED, sprite, leftPos + position.x() - 1, topPos + position.y() - 1,
+                    0, 0, 18, 18, frame.width(), frame.height(), 0xffffffff);
         }
         if (layout.colorBars() != null) for (var bar : layout.colorBars()) {
             if (bar.visibleWhen() != null && state.getIntOr(bar.visibleWhen(), 0) == 0) continue;

@@ -29,7 +29,7 @@ cmd item replace entity TestClient hotbar.0 with minecraft:iron_ore 1
 client hotbar_select {"slot":0}
 client-step 10 use {"ticks":1}
 cmd item replace entity TestClient hotbar.0 with minecraft:air
-# Take a real iron ingot to the first output ghost. It remains the player's item.
+# Take a real iron ingot to the last output ghost. It remains the player's item.
 cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot 1
 client hotbar_select {"slot":8}
 client-step 12 use {"ticks":1}
@@ -38,19 +38,32 @@ client assert_result {"pointer":"/slots/82/item","equals":"minecraft:iron_ingot"
 client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
-client-step 12 slot_click {"slot":31,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/slots/31/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/52/item","equals":"minecraft:writable_book"}
-client-step 12 slot_click {"slot":31,"button":1,"mode":"pickup"}
+client assert_result {"pointer":"/slots/31/count","equals":0}
+# Wheel steps address the two grids on the release's 176 by 200 screen.
+client-step 12 scroll {"amount":2,"screen_offset":[-72,-56]}
 client read_screen
-client assert_result {"pointer":"/slots/31/count","equals":2}
-client-step 12 slot_click {"slot":31,"button":1,"mode":"quick_move"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 scroll {"amount":-1,"screen_offset":[-72,-56]}
+client-step 12 scroll {"amount":1,"screen_offset":[70,-20]}
+client read_screen
+client assert_result {"pointer":"/slots/39/count","equals":2}
+client-step 12 scroll {"amount":-2,"screen_offset":[70,-20]}
+client read_screen
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":39,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/39/count","equals":2}
+client-step 12 slot_click {"slot":39,"button":1,"mode":"quick_move"}
 # Inspect both saved recipe entries after reducing the output to one.
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ore"}
-client assert_result {"pointer":"/slots/31/item","equals":"minecraft:iron_ingot"}
-client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
 client assert_result {"pointer":"/slots/40/item","equals":"minecraft:gray_dye"}
 client assert_result {"pointer":"/slots/41/item","equals":"minecraft:clock"}
 client screenshot {"name":"processing-recipe-configured"}

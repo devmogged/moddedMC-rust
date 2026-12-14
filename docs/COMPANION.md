@@ -396,6 +396,11 @@ Each catalog entry is keyed by the screen path and declares:
   `hideWhen` state key). Unlisted container slots are hidden. The existing 36
   player slots follow the declared `inventory` origin (`x`, `y`, `hotbarY`),
   with 18-pixel spacing.
+- A slot can name an 18?18 atlas as its `frame`. The companion draws it around
+  the active slot. Set `scrollCount` only on a server-owned sample that
+  handles right-click to increment and shift-right-click to decrement.
+  Each vertical wheel event on a nonempty sample sends one of those native
+  clicks within the 1?64 range. The server validates the click and its count.
 - `layers` (atlas source `u`, `v`, destination `x`, `y`, `width`, `height`).
   Optional `visibleWhen` gates a layer; optional `fill` clips it from the bottom
   to a state value measured in pixels. Set `horizontal` to fill from the left instead.
