@@ -2289,18 +2289,26 @@ fn collect_flags(base: &dyn EntityBase, mask: u32, first_only: bool) -> u32 {
             .is_some_and(|mob| mob.get_mob_entity().is_attacking())
     );
     check!(abi::ENTITY_PUSHABLE, base.is_pushable());
-    check!(
-        abi::ENTITY_NO_EQUIPMENT,
-        base.get_player().is_none()
-            && base.get_living_entity().is_some_and(|living| {
-                living
-                    .entity_equipment
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .equipment
-                    .is_empty()
+    if mask & (abi::ENTITY_NO_EQUIPMENT | abi::ENTITY_NO_MOD_EQUIPMENT) != 0
+        && base.get_player().is_none()
+        && let Some(living) = base.get_living_entity()
+    {
+        let equipment = living
+            .entity_equipment
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if equipment.equipment.is_empty() {
+            flags |= mask & (abi::ENTITY_NO_EQUIPMENT | abi::ENTITY_NO_MOD_EQUIPMENT);
+        } else if mask & abi::ENTITY_NO_MOD_EQUIPMENT != 0
+            && !equipment.equipment.values().any(|stack| {
+                !stack.is_empty()
+                    && stack.item.registry_key.contains(':')
+                    && !stack.item.registry_key.starts_with("minecraft:")
             })
-    );
+        {
+            flags |= abi::ENTITY_NO_MOD_EQUIPMENT;
+        }
+    }
     flags
 }
 

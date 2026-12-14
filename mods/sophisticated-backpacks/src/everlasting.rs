@@ -46,9 +46,12 @@ pub(super) fn tick(world: World<'_>, now: u64, has_everlasting: bool) {
     if !has_everlasting && !check_mob_music {
         return;
     }
+    if check_mob_music {
+        super::mob_backpacks::reconcile_playing(world, now);
+    }
     let mut exclude = abi::ENTITY_HANGING | abi::ENTITY_PUSH_IGNORED | abi::ENTITY_IS_PLAYER;
     if !has_everlasting {
-        exclude |= abi::ENTITY_NON_LIVING;
+        exclude |= abi::ENTITY_NON_LIVING | abi::ENTITY_NO_MOD_EQUIPMENT;
     }
     let mut store = None;
     let rng = RandomState::new();

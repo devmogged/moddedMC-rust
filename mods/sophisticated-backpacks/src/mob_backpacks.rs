@@ -397,6 +397,28 @@ struct Playing {
 
 static PLAYING: TrackedMap<(usize, i32), Playing> = TrackedMap::new();
 
+pub(super) fn reconcile_playing(world: World<'_>, now: u64) {
+    let Some(host) = HOST.get() else { return };
+    let mob_ids: Vec<i32> = {
+        let Ok(playing) = PLAYING.lock() else {
+            return;
+        };
+        if playing.is_empty() {
+            return;
+        }
+        playing
+            .keys()
+            .filter(|&&(wid, _)| wid == world.id())
+            .map(|&(_, eid)| eid)
+            .collect()
+    };
+    for id in mob_ids {
+        host.entities.with_entity(world, id, |entity| {
+            music_tick(world, entity, now);
+        });
+    }
+}
+
 pub(super) fn music_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
     let Some(host) = HOST.get() else { return };
     let key = (world.id(), mob.id());
