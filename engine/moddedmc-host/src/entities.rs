@@ -419,9 +419,7 @@ pub unsafe extern "C" fn id(raw: abi::EntityRef) -> i32 {
 
 pub unsafe extern "C" fn age(raw: abi::EntityRef) -> i32 {
     // SAFETY: the entity is borrowed for the callback.
-    unsafe { entity(raw) }.map_or(-1, |base| {
-        base.get_entity().tick_count.load(Ordering::Relaxed)
-    })
+    unsafe { entity(raw) }.map_or(-1, |base| base.get_entity().tick_count_including_sleep())
 }
 
 pub unsafe extern "C" fn with_entity(
@@ -1786,7 +1784,7 @@ pub unsafe extern "C" fn perception_state(
     *out = abi::EntityPerceptionState {
         invisible: e.invisible.load(Ordering::Relaxed),
         projectile: base.get_projectile_owner().is_some(),
-        age: e.tick_count.load(Ordering::Relaxed),
+        age: e.tick_count_including_sleep(),
         previous: native_previous_position(base),
     };
     true
