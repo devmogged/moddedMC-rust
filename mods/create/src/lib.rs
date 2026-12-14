@@ -227,6 +227,41 @@ static TAGS: OnceLock<Tags> = OnceLock::new();
 static STATES: OnceLock<StateIds> = OnceLock::new();
 /// Each loaded world's kinetic block entities and networks, by `World::id`.
 static WORLDS: Mutex<Option<HashMap<usize, Kinetics>>> = Mutex::new(None);
+/// Lock-free cache of world IDs confirmed to have no loaded Create kinetics or saved train data.
+static EMPTY_WORLDS: [std::sync::atomic::AtomicUsize; 4] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 4];
+
+fn is_empty_world(id: usize) -> bool {
+    id != 0
+        && EMPTY_WORLDS
+            .iter()
+            .any(|slot| slot.load(std::sync::atomic::Ordering::Acquire) == id)
+}
+
+fn mark_empty_world(id: usize) {
+    if id == 0 || is_empty_world(id) {
+        return;
+    }
+    if let Some(slot) = EMPTY_WORLDS
+        .iter()
+        .find(|slot| slot.load(std::sync::atomic::Ordering::Acquire) == 0)
+    {
+        slot.store(id, std::sync::atomic::Ordering::Release);
+    } else {
+        EMPTY_WORLDS[id % EMPTY_WORLDS.len()].store(id, std::sync::atomic::Ordering::Release);
+    }
+}
+
+fn clear_empty_world(id: usize) {
+    if id == 0 {
+        return;
+    }
+    for slot in &EMPTY_WORLDS {
+        if slot.load(std::sync::atomic::Ordering::Acquire) == id {
+            slot.store(0, std::sync::atomic::Ordering::Release);
+        }
+    }
+}
 
 type Relay = fn(u8) -> Kind;
 const RELAYS: [(&str, &str, Relay); 3] = [
@@ -959,10 +994,12 @@ impl Mod for Create {
 }
 
 fn with_world<T>(world: World<'_>, f: impl FnOnce(&mut Kinetics) -> T) -> T {
+    let id = world.id();
+    clear_empty_world(id);
     let mut worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
     f(worlds
         .get_or_insert_with(HashMap::new)
-        .entry(world.id())
+        .entry(id)
         .or_default())
 }
 
@@ -2486,6 +2523,28 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     logistics_port::tick(world, time, events);
     logistics_table::tick(world, time, events);
     potato_cannon::tick(world);
+    if events.is_empty() && !logistics_port::mail_needs_sync(world, time, events) {
+        let id = world.id();
+        if is_empty_world(id) {
+            if CONTENT.get().is_some() {
+                trains::track_service::fixture_events(world, time, events);
+            }
+            goggles::tick(world, time);
+            return;
+        }
+        let has_world = {
+            let worlds = WORLDS.lock().unwrap_or_else(PoisonError::into_inner);
+            worlds.as_ref().is_some_and(|map| map.contains_key(&id))
+        };
+        if !has_world && !trains::station::has_saved_data(world) {
+            mark_empty_world(id);
+            if CONTENT.get().is_some() {
+                trains::track_service::fixture_events(world, time, events);
+            }
+            goggles::tick(world, time);
+            return;
+        }
+    }
     let (surprises, coupler_changes, deployer_actions) = with_world(world, |kinetics| {
         let mut level = WorldLevel { world, states };
         let mut gantry_changed = false;

@@ -20,6 +20,7 @@ const CURIOS_SLOT: &str = "head";
 /// The host inspects goggle hovers every other tick; reading worn slots on the others is waste.
 const INSPECT_INTERVAL: u64 = 2;
 static TOOLTIPS: OnceLock<BlockTooltips> = OnceLock::new();
+static MOBS: OnceLock<Option<mobs::Mobs>> = OnceLock::new();
 
 pub(crate) fn start() -> Result<(), InterfaceUnavailable> {
     let _ = TOOLTIPS.set(block_tooltips::require()?);
@@ -52,13 +53,17 @@ struct StackId {
 /// GogglesItem.isWearingGoggles also accepts goggles worn through Curios (CuriosCompat); the
 /// release tags them for the head slot.
 fn curios_wearers(world: World<'_>) -> Vec<[u8; 16]> {
-    let (Some(table), Some(entities), Ok(mobs)) =
-        (curios::lookup(), crate::ENTITIES.get(), mobs::require())
-    else {
+    let (Some(table), Some(entities)) = (curios::lookup(), crate::ENTITIES.get()) else {
         return Vec::new();
     };
-    entities
-        .players(world)
+    let players = entities.players(world);
+    if players.is_empty() {
+        return Vec::new();
+    }
+    let Some(mobs) = *MOBS.get_or_init(|| mobs::require().ok()) else {
+        return Vec::new();
+    };
+    players
         .into_iter()
         .filter_map(|id| {
             entities
