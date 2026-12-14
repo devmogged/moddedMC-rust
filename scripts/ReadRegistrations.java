@@ -85,7 +85,8 @@ class ReadRegistrations {
             boolean blockItem = type.startsWith("(" + DEFERRED_BLOCK + ")")
                     && (type.endsWith("/BlockItem;") || type.endsWith("/Item;"));
             if (!name.equals("<clinit>") && !type.endsWith("/Item;") && !type.endsWith("/Item$Properties;")
-                    && !type.endsWith("/FoodProperties;") && !type.endsWith("/Block;")
+                    && !type.endsWith("/FoodProperties;") && !type.endsWith("/MobEffectInstance;")
+                    && !type.endsWith("/Block;")
                     && !type.endsWith("/RotatedPillarBlock;") && !type.endsWith("/WallBlock;")
                     && !type.endsWith("/StairBlock;") && !type.endsWith("/SlabBlock;")
                     && !type.endsWith("/CreateRegistrate;") && !type.endsWith("/ItemEntry;")
