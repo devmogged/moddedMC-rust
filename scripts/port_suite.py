@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import port_batch
+import port_filter_probe
 import port_jar
 import port_native
 import port_project
@@ -26,7 +27,8 @@ import port_trial
 
 ERRORS = (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile)
 ACCEPT = {"recipes": {"matched", "stonecutter output", "smithing output"},
-          "tags": {"present", "optional absent"}}
+          "tags": {"present", "optional absent"}, "filters": {"enabled", "disabled"}}
+PROBES = {"recipes": port_recipe_probe, "tags": port_tags, "filters": port_filter_probe}
 
 
 def inputs(paths):
@@ -79,9 +81,10 @@ def summarize(row, report):
     recipes = sum(p.split("/")[1] == "recipe" for p in report["resources"])
     row.update(package=report["package"], sha256=report["sha256"], items=len(report["items"]),
                foods=sum("minecraft:food" in i["components"] for i in report["items"].values()),
-               blocks=len(report["blocks"]), recipes=recipes if "generated" in report else 0,
+               blocks=len(report["blocks"]), recipes=recipes if "generated" in report or "installed" in report else 0,
                inactive=sum(not d["active"] for d in report["conditions"].values()),
                guarded=len(report["conditions"].keys() & set(report["resources"])),
+               active_path_checks=len(report.get("filters", ())),
                matcher_checks=len(report.get("recipes", ())),
                ingredient_review=len(report.get("ingredient_review", ())),
                identical_in_dependencies=len(report.get("identical_in_dependencies", ())),
@@ -124,7 +127,7 @@ def verify(directory, report, trial, args, project=None):
     package = report["package"]
 
     stage = directory
-    builds = trial.packages
+    builds = trial.packages[1:] if "installed" in report else trial.packages
     manifests = {}
     if project:
         # Explicitly trusted source. Reuse the verifier packages but never the trial library.
@@ -150,14 +153,13 @@ def verify(directory, report, trial, args, project=None):
     scenario = directory / ("checks.txt" if trial.checks else "gameplay.txt")
     port_trial.build_and_run(stage, builds, scenario, args, assets, report["dependencies"], check, manifests=manifests)
     log = (stage / "scenario.log").read_text(encoding="utf-8", errors="replace")
-    issues = {}
+    issues = {p: "missing packaged recipe" for p in report.get("unpackaged", ())}
     for kind, groups in trial.checks.items():
-        probe = port_recipe_probe if kind == "recipes" else port_tags
-        probe.apply_results(log, groups)
+        PROBES[kind].apply_results(log, groups)
         for group in groups:
             for result in group:
                 if result["status"] not in ACCEPT[kind]:
-                    issues[result["path"]] = result["status"]
+                    issues.setdefault(result["path"], result["status"])
     if trial.checks and not issues:
         # The final gameplay check must pass without the disposable query mods.
         play = stage / (stage.name + "-play")
@@ -186,13 +188,16 @@ def attempt(root, row, pair, args):
         directory = Path(tempfile.mkdtemp(prefix="case-", dir=root))
         row["attempts"].append(directory.name)
         port_trial.workspace(directory)
-        report, trial = port_project.generate(directory, pair, args.dependency, excluded)
+        report, trial = port_project.generate(directory, pair, args.dependency, excluded,
+                                              installed=args.verify_installed)
+        if "installed" in report:
+            row["installed"] = report["installed"]
         save(directory / "evidence.json", report)
         summarize(row, report)
         if not trial:
             row["status"] = "review"
             return
-        if not args.verify:
+        if not (args.verify or args.verify_installed):
             row["status"] = "generated"
             return
         try:
@@ -210,11 +215,14 @@ def attempt(root, row, pair, args):
         report["discrepancies"] = issues
         save(directory / "evidence.json", report)
         if issues:
-            if attempt_no == 2 or issues.keys() & excluded.keys():
+            if args.verify_installed or attempt_no == 2 or issues.keys() & excluded.keys():
                 raise ValueError(f"{len(issues)} discrepancies remain in {directory.name}/evidence.json")
             excluded.update({path: "live check: " + reason for path, reason in issues.items()})
             row["excluded_after_check"] = len(excluded)
             continue
+        if args.verify_installed:
+            row["status"] = "verified installed subset"
+            return
         stage = directory
         if args.projects:
             row["project"] = port_sync.sync(args.projects, directory, report, args.write)
@@ -292,13 +300,18 @@ def run(args):
     drift = not args.write and any(r.get("project", {}).get("changes") for r in results)
     if args.projects and (totals["review"] or drift):
         return 1
+    if args.verify_installed and totals["review"]:
+        return 1
     return 1 if totals["failed"] or (args.verify and not totals["verified subset"]) else 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sources", nargs="+", type=Path, help="release JAR, ZIP, flat directory or port_batch manifest")
-    parser.add_argument("--verify", action="store_true", help="build and run generated checks on a fresh native server")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verify", action="store_true", help="build and run generated checks on a fresh native server")
+    mode.add_argument("--verify-installed", type=Path, metavar="MODS",
+                      help="replay generated checks against trusted .mmc files named by a local port manifest")
     parser.add_argument("--projects", type=Path, help="compare verified source with a persistent workspace")
     parser.add_argument("--write", action="store_true", help="apply safe changes to --projects after verification")
     parser.add_argument("--trust-projects", action="store_true",
@@ -314,8 +327,8 @@ def main(argv=None):
         parser.error("--write and --trust-projects require --projects")
     if args.projects and not args.verify:
         parser.error("--projects requires --verify")
-    if not args.verify and (args.bin_dir or args.asset_jar):
-        parser.error("--bin-dir and --asset-jar require --verify")
+    if not (args.verify or args.verify_installed) and (args.bin_dir or args.asset_jar):
+        parser.error("--bin-dir and --asset-jar require verification")
     try:
         return run(args)
     except ERRORS as error:

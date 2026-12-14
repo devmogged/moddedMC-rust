@@ -54,6 +54,16 @@ Declare `mod release_conditions;` and call its `start()` and `register(registry)
 
 Run the final command with each trusted native package set and its corresponding explicit Java ID list. It compares the server's active resource paths with the release conditions. A missing file in a package is a review item. Use unique paths for the checks, since world overrides and other packs can supply the same path. Also test the recipes themselves at their workstations.
 
+## Replay generated checks on a shipping port
+
+```sh
+python scripts/port_suite.py cache/addons.json --verify-installed target/mods --dependency target/mods/create.mmc --asset-jar cache/create.jar --basin-bucket 81000
+```
+
+Use a trusted local manifest with an explicit `port` for every archive. The directory name in each entry selects the corresponding `.mmc` from the trusted package directory. List the exact dependencies for this run. For example, the command above checks Fabric add-ons with 81,000 units per bucket against an existing native Create build. The suite also uses required members of the staged packages' tags for missing workstation inputs.
+
+The suite stages a copy of the installed package, checks its ID and records its hash. It builds only disposable probes. It checks the package itself contains the expected recipe paths and checks which paths are visible on the running server before replaying the generated player and machine actions. The final gameplay run omits the probes. A discrepancy fails the package without trimming the selection and retrying. Unrecognized declarations, serializers, inactive branches and unsampled choices still need review. A passing subset does not prove parity for the whole mod.
+
 ## Keep a verified project across releases
 
 ```sh

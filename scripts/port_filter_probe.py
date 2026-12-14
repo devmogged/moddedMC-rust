@@ -37,9 +37,13 @@ def prepare(entries, directory, packages, patterns, *, mods):
             groups[path].append(check)
             checks.append(check)
         reports.append(dict(report, checks=checks, review=review, loaded_mods=sorted(mods)))
+    return reports, build(directory, groups)
+
+
+def build(directory, groups):
     rows = [path.replace("/", ":", 1) + "\n" for path in groups]
     port_probe.build_probe(directory, PROBE, "filters", rows)
-    return reports, list(groups.values())
+    return list(groups.values())
 
 
 def apply_results(log, queries):

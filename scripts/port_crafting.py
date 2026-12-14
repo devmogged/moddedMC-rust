@@ -114,7 +114,8 @@ def cutting_steps(cases):
                    + ",".join(stacks) + "]}]")
 
 
-def tag_examples(port, registry="item", *, alternatives=False):
+def tag_examples(port, registry="item", *, alternatives=False, dependencies=()):
+    from port_jar import reason, tag_member
     # The first concrete member supplies one test input, not an assertion that
     # every variant of that tag works. Explicit examples override the defaults.
     assets = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets"
@@ -133,6 +134,23 @@ def tag_examples(port, registry="item", *, alternatives=False):
                         members.sort(key=lambda v: ":flowing_" in v)
                     if members:
                         tags[tag] = members if alternatives else members[0]
+    # Consult the exact staged dependency archives for missing examples. Never
+    # copy dependency tags into the add-on or assume an optional member exists.
+    for dep in dependencies:
+        for name, (value, _) in dep.data.items():
+            if name.split("/")[1:3] != ["tags", registry] or name in dep.issues:
+                continue
+            if reason(name, value, set()):
+                continue
+            ns, _, _, path = name[:-5].split("/", 3)
+            tag = f"{ns}:{path}"
+            if tag in tags:
+                continue
+            members = [key for key, required in map(tag_member, value["values"]) if required]
+            if registry == "fluid":
+                members.sort(key=lambda v: ":flowing_" in v)
+            if members:
+                tags[tag] = members if alternatives else members[0]
     return tags
 
 
@@ -269,13 +287,14 @@ def scenario(args, release, names, conditions, *, body_only=False, loader=None):
         if not (root / ".filtered-v1").is_file() or not (root / "data").is_dir():
             raise ValueError("--filtered-pack expects a completed host-filtered pack directory")
         active = root / "data"
-    tags = tag_examples(args.port, alternatives=bool(args.fan))
+    dependencies = getattr(args, "tag_sources", ())
+    tags = tag_examples(args.port, alternatives=bool(args.fan), dependencies=dependencies)
     if args.grind or args.fan:
         from port_processing import case_for as processing_case
     if args.basin:
         from port_basin import basin_steps, case_for
-        fluid_tags = tag_examples(args.port, "fluid")
-        block_tags = tag_examples(args.port, "block")
+        fluid_tags = tag_examples(args.port, "fluid", dependencies=dependencies)
+        block_tags = tag_examples(args.port, "block", dependencies=dependencies)
         for assignment in args.fluid:
             key, _, example = assignment.partition("=")
             fluid_tags[item(key)] = item(example)
