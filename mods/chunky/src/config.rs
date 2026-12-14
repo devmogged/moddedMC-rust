@@ -32,6 +32,21 @@ pub(super) fn update(change: impl FnOnce(&mut Config)) {
     change(&mut super::lock(&CONFIG));
 }
 
+// Like Chunky.loadLimit, read the host policy only when the mod starts.
+pub(super) fn radius_limit() -> Option<f64> {
+    let bytes = fs::read(moddedmc_api::data_dir().join(".chunky.properties")).ok()?;
+    let properties = String::from_utf8_lossy(&bytes);
+    let value = properties.lines().rev().find_map(|line| {
+        let suffix = line.trim_start().strip_prefix("radius-limit")?;
+        if !suffix.is_empty() && !suffix.starts_with(['=', ':', ' ', '\t', '\x0c']) {
+            return None;
+        }
+        let value = suffix.trim_start();
+        Some(value.strip_prefix(['=', ':']).unwrap_or(value).trim())
+    })?;
+    value.parse().ok()
+}
+
 pub(super) fn reload() -> bool {
     let file = PathBuf::from(moddedmc_api::data_dir()).join("chunky.json");
     let candidate = match fs::read(&file) {

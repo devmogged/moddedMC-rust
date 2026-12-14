@@ -1,0 +1,58 @@
+# A non-operator cannot start work. The operator can start every dimension
+# in one command, subject to the host's pregeneration limit.
+seed 42
+area -8 64 -8 8 80 8
+properties save-player-data=true
+gamerules deterministic
+config-file ../scenarios/chunky-fixtures/radius-limit.properties port-chunky/.chunky.properties
+start
+client join
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky start *"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Unknown"}
+cmd op TestClient
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky debug errors"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Error logging enabled."}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky debug errors"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Error logging disabled."}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky start * square 24000 26000 33"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"maximum pre-generation radius to 32"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky world minecraft:the_nether"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Selected world minecraft:the_nether"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky limit 1"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Rate limit for minecraft:the_nether: 1 chunks/s"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky start * square 24000 26000 32 0"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Task started for minecraft:overworld"}
+client assert_chat {"text":"Task started for minecraft:the_nether"}
+client assert_chat {"text":"Task started for minecraft:the_end"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky selection"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"minecraft:the_nether: center 24000, 26000"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky pause"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Task paused for minecraft:the_nether"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky cancel"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Use /chunky confirm to cancel"}
+client open_screen {"screen":"chat"}
+client type_text {"text":"/chunky confirm"}
+client-step 12 screen_key {"key":"enter"}
+client assert_chat {"text":"Cancelling the task for minecraft:the_nether"}
+client assert_no_render_errors
+stop

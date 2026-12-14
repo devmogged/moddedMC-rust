@@ -1,0 +1,41 @@
+# Start through the wildcard without changing the selected world. A square
+# uses the X radius in both directions even when the last Z radius was zero.
+mods target/mods/port-chunky.mmc
+start
+await 10 moddedmc: loaded port-chunky
+cmd chunky world minecraft:the_nether
+await 5 Selected world minecraft:the_nether
+cmd chunky pattern loop
+await 5 Pattern for minecraft:the_nether: loop
+cmd chunky limit 1
+await 5 Rate limit for minecraft:the_nether: 1 chunks/s
+cmd chunky start * square 24000 26000 32 0
+await-all 10 Task started for minecraft:overworld && Task started for minecraft:the_nether && Task started for minecraft:the_end
+cmd chunky pause
+await-all 10 Task paused for minecraft:overworld && Task paused for minecraft:the_nether && Task paused for minecraft:the_end
+cmd chunky selection
+await 5 minecraft:the_nether: center 24000, 26000
+cmd chunky start *
+await-all 10 already running for minecraft:overworld && already running for minecraft:the_nether && already running for minecraft:the_end
+stop
+start
+cmd chunky progress
+await-all 10 Saved task for minecraft:overworld.*of 25 chunks && Saved task for minecraft:the_nether.*of 25 chunks && Saved task for minecraft:the_end.*of 25 chunks
+cmd chunky world minecraft:the_nether
+await 5 Selected world minecraft:the_nether
+cmd chunky start * square 28000 28000 0
+await 5 has a saved task.*chunky confirm
+# Changing one checkpoint before confirming must keep that one intact.
+cmd chunky limit 2
+await 5 Rate limit for minecraft:the_nether: 2 chunks/s
+cmd chunky confirm
+await-all 30 task for minecraft:the_nether changed && Task finished for minecraft:overworld.*Processed: 1 chunks && Task finished for minecraft:the_end.*Processed: 1 chunks
+cmd chunky progress minecraft:the_nether
+await 5 Saved task for minecraft:the_nether.*of 25 chunks.*Rate limit: 2 chunks/s
+cmd chunky continue minecraft:the_nether
+await 5 Task continuing for minecraft:the_nether
+cmd chunky limit 0
+await 5 Rate limit disabled for minecraft:the_nether
+await 45 Task finished for minecraft:the_nether.*Processed: 25 chunks
+reject (?i)panicked
+stop
