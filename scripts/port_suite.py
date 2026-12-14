@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import port_batch
+import port_creatures
 import port_filter_probe
 import port_jar
 import port_native
@@ -82,6 +83,9 @@ def summarize(row, report):
     recipes = {p for p in report["resources"] if p.split("/")[1] == "recipe"}
     stations = {r["path"] for r in (*report["cases"], *report.get("examples", ()))}
     row.update(package=report["package"], sha256=report["sha256"], items=len(report["items"]),
+               mobs=len(report.get("creatures", {})),
+               mob_goals=sum(map(len, report.get("creature_goals", {}).values())),
+               mob_sounds=sum(map(len, report.get("creature_sounds", {}).values())),
                foods=sum("minecraft:food" in i["components"] for i in report["items"].values()),
                blocks=len(report["blocks"]), recipes=len(recipes) if "generated" in report or "installed" in report else 0,
                active_data=report["active_data"], unselected=len(report["unselected"]),
@@ -342,6 +346,7 @@ def follow_up(root, results):
 
 def run(args):
     entries = inputs(args.sources)
+    creatures = port_creatures.bind(entries, args.creatures)
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="suite-", dir=parent))
@@ -353,10 +358,12 @@ def run(args):
             row = dict(entry, attempts=[])
             results.append(row)
             try:
+                if not isinstance(pair, Exception):
+                    port_creatures.attach(pair, creatures)
                 attempt(root, row, pair, args)
             except ERRORS as error:
                 row.update(status="failed", error=str(error)[:1024])
-            fields = ("items", "foods", "blocks", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",
+            fields = ("items", "foods", "blocks", "mobs", "recipes", "guarded", "inactive", "player_recipes", "unlocks", "tag_members",
                       "java_files", "review")
             detail = row["error"] if "error" in row else " ".join(f"{k}={row[k]}" for k in fields)
             print(f"{row['status']}: {row.get('package', row['jar'])} {detail}", flush=True)
@@ -375,6 +382,7 @@ def run(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    port_creatures.arguments(parser)
     parser.add_argument("sources", nargs="+", type=Path, help="release JAR, ZIP, flat directory or port_batch manifest")
     parser.add_argument("--all-stations", action="store_true", help="exercise every supported workstation recipe")
     mode = parser.add_mutually_exclusive_group()

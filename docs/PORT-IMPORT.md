@@ -64,9 +64,22 @@ Read each release's `active_data` and `unselected` for the number of active JSON
 python scripts/port_pack.py cache/releases.json
 python scripts/port_pack.py cache/releases.json --verify --bin-dir target/pack --port-number 25580
 python scripts/port_pack.py cache/addons/ --dependency target/mods/create.mmc --asset-jar cache/create.jar --verify
+python scripts/port_pack.py cache/alexscaves-2.0.2.jar --creatures mods/alexscaves --verify --all-stations --local-server
 ```
 
-Use a joint trial for up to 32 releases that belong in the same pack. Give unrelated releases or alternate versions their own [isolated trials](#generate-and-test-a-batch-of-native-projects). The same input formats and native dependency trust rules apply. Supply the same trusted dependencies on later runs. Only the selected generated item and block IDs can satisfy another generated port's direct ingredient references. When a release produces no native package, the tool recomputes loader conditions without it. Duplicate Java IDs and conflicting registry IDs stop the trial.
+Use a joint trial for up to 32 releases that belong in the same pack. Give unrelated releases or alternate versions their own [isolated trials](#generate-and-test-a-batch-of-native-projects). The same input formats and native dependency trust rules apply. Supply the same trusted dependencies on later runs. Generated items, block items and spawn eggs can satisfy another generated port's direct ingredient references. When a release produces no native package, the tool recomputes loader conditions without it. Duplicate Java IDs and conflicting registry IDs stop the trial.
+
+Both batch tools accept repeated `--creatures` arguments. Pass a reviewed
+`entity-rules.json` file, or pass its directory to include the reviewed
+`goal-rules.json` and `sound-rules.json` there too. Rules bind to the registered
+species and factory in the supplied releases. A directory named in a manifest
+does not authorize importing any code or policies. The live trial checks the
+egg constructor, species, carrier, attribute bases and declared fire immunity.
+Read `creature_goals` and `creature_sounds` in the evidence as registrations.
+Behavior and playback still need their own checks. The report separates
+species without testable eggs, handwritten callbacks, unavailable temptation
+items and custom audio. A generated project pins the carrier, factory and egg
+identity in its release lock to catch incompatible updates.
 
 Each package keeps its own data. For additive tags the probe checks the union, preserving the strongest required membership. If two releases supply the same recipe or advancement path, both versions go to review. The importer also sets aside recipes with competing inputs for the same campfire or Create machine. A missing ingredient, wrong output or disputed default can exclude a recipe and trigger a new trial. The earlier attempt keeps the failing checks. An ambiguous shared-tag failure or a failed player scenario stops publication.
 

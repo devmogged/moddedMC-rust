@@ -14,6 +14,7 @@ from pathlib import Path
 
 import port_basin
 import port_cooking
+import port_creatures
 import port_depot
 import port_mechanical
 import port_fan
@@ -35,14 +36,16 @@ class Providers:
     registered: set
 
 
-def catalog(entries, basin_bucket):
+def catalog(entries, basin_bucket, rules=()):
     if not 1 <= len(entries) <= port_native.MAX_BATCH:
         raise ValueError(f"choose 1 to {port_native.MAX_BATCH} releases for a joint trial")
     releases = {}
     count = size = 0
     libraries = set()
+    creatures = port_creatures.bind(entries, rules)
     for pair in port_native.release_pairs(entries, ("items", "blocks"), basin_bucket=basin_bucket):
         entry, release, _, _ = pair
+        port_creatures.attach(pair, creatures)
         count += len(release.hashes)
         size += sum(len(raw) for _, raw in release.data.values())
         if count > port_jar.MAX_ENTRIES or size > port_jar.MAX_TOTAL:
@@ -70,7 +73,7 @@ def providers(releases, active, dependencies):
                 raise ValueError(f"ambiguous provider of {key}")
             aliases[key] = package
         if package in active:
-            keys = declarations["items"][0].keys() | declarations["blocks"][0].keys()
+            keys = declarations["items"][0].keys() | declarations["blocks"][0].keys() | port_creatures.eggs(declarations)
             if conflict := registered & keys:
                 raise ValueError(f"duplicate native item {min(conflict)}")
             registered.update(keys)
@@ -151,13 +154,14 @@ def machines(cases):
 
 def combine(directory, dependencies, reports, selected):
     grouped = port_project.Selection({}, {}, [], {})
-    shared = dict(items={}, blocks={}, unlocks=[], cases=[], filters=[],
+    shared = dict(items={}, blocks={}, creatures={}, unlocks=[], cases=[], filters=[],
                   dependencies={k: v.sha256 for k, v in dependencies.items()})
     for package, selection in selected.items():
         report = reports[package]
         grouped.files.update(selection.files)
         shared["items"].update(report["items"])
         shared["blocks"].update(report["blocks"])
+        shared["creatures"].update(report.get("creatures", {}))
         shared["unlocks"].extend(report["unlocks"])
         shared["cases"].extend(report["cases"])
         if len(shared["unlocks"]) > 4096:
@@ -175,7 +179,8 @@ def combine(directory, dependencies, reports, selected):
             elif kind == "recipe":
                 shared["filters"].append(dict(path=path, expected=True))
             grouped.resources[path] = raw
-    grouped.steps.extend(machines(shared["cases"]))
+    if len(selected) > 1:
+        grouped.steps.extend(machines(shared["cases"]))
     port_jar.write_files(grouped.files)
     trial = port_project.finish(directory, selected, dependencies, shared, grouped)
     port_trial.workspace(directory, members=trial.packages)
@@ -262,7 +267,7 @@ def artifacts(root, directory, members, shared):
 
 def run(args):
     start = time.monotonic()
-    releases = catalog(port_suite.inputs(args.sources), args.basin_bucket)
+    releases = catalog(port_suite.inputs(args.sources), args.basin_bucket, args.creatures)
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="joint-", dir=parent))
@@ -283,10 +288,10 @@ def run(args):
                 row[field] = sum(r["path"] in owned for r in shared.get(key, []))
         rows.append(row)
         print(f"{row['status']}: {name} items={row['items']} blocks={row['blocks']} recipes={row['recipes']} "
-              f"java_files={row['java_files']} review={row['review']}")
+              f"mobs={row['mobs']} java_files={row['java_files']} review={row['review']}")
     port_suite.follow_up(root, rows)
     summary = dict(releases=rows, selected=len(members), verified=len(members) if args.verify else 0,
-                   checks={k: len(shared.get(k, [])) for k in ("recipes", "tags", "filters", "unlocks")},
+                   checks={k: len(shared.get(k, [])) for k in ("recipes", "tags", "filters", "unlocks", "creatures")},
                    seconds=round(time.monotonic() - start, 2))
     if args.verify and trial:
         summary["recipe_status"] = dict(Counter(check["status"] for check in shared.get("recipes", [])))
@@ -312,6 +317,7 @@ def run(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    port_creatures.arguments(parser)
     parser.add_argument("sources", nargs="+", type=Path, help="JAR, ZIP, directory or batch manifest")
     parser.add_argument("--verify", action="store_true", help="build and test on a fresh native server")
     parser.add_argument("--all-stations", action="store_true", help="exercise every supported workstation recipe")

@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 import port_pack
+import port_project
 
 
 def recipe(item="minecraft:stick", count=1, *, requires=None):
@@ -95,6 +96,18 @@ class PackTest(unittest.TestCase):
                          {"minecraft:stick": True, "minecraft:stone": True})
         second = json.loads(members["generated-two"][1][tag + ".json"])
         self.assertFalse(second["values"][0]["required"])
+
+    def test_single_release_machine_script_survives_switching_between_trial_modes(self):
+        self.add("demo", {"demo/recipe/campfire": dict(
+            type="minecraft:campfire_cooking", ingredient="minecraft:rotten_flesh",
+            cookingtime=100, result={"id": "minecraft:leather"})})
+        releases = port_pack.catalog(self.entries, None)
+        directory, _, _, shared, _ = port_pack.generate(self.root, releases, [], {})
+        single = self.root / "single"
+        single.mkdir()
+        report, _ = port_project.generate(single, releases["generated-demo"][1], [])
+        self.assertIn("minecraft:campfire", (directory / "gameplay.txt").read_text())
+        self.assertEqual(report["gameplay_sha256"], shared["gameplay_sha256"])
 
     def test_competing_campfire_inputs_are_reported_without_dropping_other_cases(self):
         def campfire(result, ticks):

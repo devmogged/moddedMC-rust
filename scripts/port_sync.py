@@ -53,11 +53,15 @@ def snapshot(directory, report):
                 dependencies=report["dependencies"], items=sorted(report["items"]),
                 blocks={k: v["kind"] for k, v in report["blocks"].items()},
                 files={name: digest(raw) for name, raw in files.items()})
+    if report.get("creatures"):
+        lock["creatures"] = {key: dict(carrier=row["carrier"], egg=row["egg"]["id"], factory=row["class"])
+                             for key, row in report["creatures"].items()}
     return files, lock
 
 
 def compatible(old, new, against):
-    if (not isinstance(old, dict) or old.keys() != new.keys() or old["format"] != 1
+    if (not isinstance(old, dict) or old.keys() - {"creatures"} != new.keys() - {"creatures"} or old["format"] != 1
+            or not isinstance(old.get("creatures", {}), dict)
             or not isinstance(old["items"], list) or not all(isinstance(k, str) for k in old["items"])
             or not isinstance(old["blocks"], dict) or not isinstance(old["files"], dict)
             or not isinstance(old["sha256"], str)):
@@ -68,6 +72,9 @@ def compatible(old, new, against):
         raise ValueError(f"provide the recorded release as against ({old['sha256']})")
     if removed := set(old["items"]) - set(new["items"]):
         raise ValueError(f"review removed item {min(removed)} before updating saved worlds")
+    for key, binding in old.get("creatures", {}).items():
+        if key not in new.get("creatures", {}) or binding != new["creatures"][key]:
+            raise ValueError(f"review removed or changed creature binding {key} before updating saved worlds")
     for key, kind in old["blocks"].items():
         if key not in new["blocks"] or new["blocks"][key] != kind:
             raise ValueError(f"review removed or changed block states for {key} before updating saved worlds")

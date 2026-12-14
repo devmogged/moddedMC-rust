@@ -112,7 +112,7 @@ def crate(port, description, blocks=False, *, with_items=False, entities=False):
     return files
 
 
-def library(items, blocks, *, filters=False, entities=False):
+def library(items, blocks, *, filters=False, entities=False, goals=None, sounds=False):
     starts, modules, calls = [], [], []
     if filters:
         modules.append("mod release_conditions;")
@@ -130,6 +130,18 @@ def library(items, blocks, *, filters=False, entities=False):
         modules.append("mod release_entities;")
         starts.append("release_entities::require()")
         calls.append("release_entities::register(registry)")
+    if goals:
+        modules.append("mod release_goals;")
+        starts.append("release_goals::require()")
+        if any(rule.get("replace_carrier_goals") for rule in goals.values()):
+            calls.append("release_goals::register_replacements(registry)")
+        for key, rule in sorted(goals.items()):
+            if not rule.get("replace_carrier_goals"):
+                calls.append(f'release_goals::register(registry, "{key}")')
+    if sounds:
+        modules.append("mod release_sounds;")
+        starts.append("moddedmc_api::effects::require()?.require_mob_sound_profile()")
+        calls.append("release_sounds::register(registry)")
     separator = "?;\n        "
     return ("""use moddedmc_api::{InterfaceUnavailable, Mod, RegistrationError, Registry};
 
