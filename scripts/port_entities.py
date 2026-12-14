@@ -19,6 +19,7 @@ ATTR = ENTITY + "ai/attributes/"
 SUPPLIER = ATTR + "AttributeSupplier"
 ATTR_BUILDER = SUPPLIER + "$Builder"
 MARKERS = [s.encode() for s in (BUILDER, ATTR_BUILDER, "/event/entity/EntityAttributeCreationEvent",
+                                "/event/entity/SpawnPlacementRegisterEvent", "/event/entity/RegisterSpawnPlacementsEvent",
                                 "ENTITY_TYPE", "SpawnEggItem", "(L" + TYPE + ";")]
 STRING = "Ljava/lang/String;"
 JAVA_SUPPLIER = "java/util/function/Supplier"

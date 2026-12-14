@@ -4,8 +4,8 @@
 //! vanilla explosion, flint-and-steel ignition, powered lightning explosions and
 //! naturally saved fuse. Chorusling owns its longer melee wind-up and cooldown
 //! in a separate, versioned per-mob state so restarts cannot grant free hits.
-//! The original NeoForge biome modifiers are retained as source data. Native
-//! spawn pool entries and placement predicates are registered below.
+//! The release supplies both spawn pools. Chorusling also checks the floor,
+//! world height and the two air cells above the floor.
 
 use std::collections::HashMap;
 
@@ -17,7 +17,7 @@ use moddedmc_api::{
     entities::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity, EntityChange, SET_MOTION},
     items::{Item, ItemDefaults},
     mob_ai::{Goal, goal_control, goal_phase},
-    mobs::{Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
+    mobs::SpawnCheck,
 };
 
 use crate::{CONTENT, EFFECTS, ENTITIES, MOB_AI, MOBS, WORLDGEN};
@@ -867,63 +867,20 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
-const SPAWNS: &[Spawn<'static>] = &[
-    Spawn {
-        kind: BOMBER,
-        biomes: "minecraft:desert",
-        category: SpawnCategory::Monster,
-        weight: 75,
-        min_count: 1,
-        max_count: 4,
-        location: SpawnLocation::OnGround,
-        carrier_rules: true,
-    },
-    Spawn {
-        kind: CHORUSLING,
-        biomes: "minecraft:end_highlands",
-        category: SpawnCategory::Monster,
-        weight: 3,
-        min_count: 1,
-        max_count: 1,
-        location: SpawnLocation::OnGround,
-        carrier_rules: false,
-    },
-    Spawn {
-        kind: CHORUSLING,
-        biomes: "minecraft:end_midlands",
-        category: SpawnCategory::Monster,
-        weight: 3,
-        min_count: 1,
-        max_count: 1,
-        location: SpawnLocation::OnGround,
-        carrier_rules: false,
-    },
-    Spawn {
-        kind: CHORUSLING,
-        biomes: "minecraft:small_end_islands",
-        category: SpawnCategory::Monster,
-        weight: 3,
-        min_count: 1,
-        max_count: 1,
-        location: SpawnLocation::OnGround,
-        carrier_rules: false,
-    },
-];
-
 fn chorus_placement(y: i32, bottom: i32, floor: bool, feet: bool, head: bool) -> bool {
     y > bottom.saturating_add(5) && floor && feet && head
 }
 
 fn spawn_check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
-    if spawn.kind == BOMBER {
-        return spawn.biome == "minecraft:desert";
-    }
-    if spawn.kind != CHORUSLING
-        || !SPAWNS
-            .iter()
-            .any(|entry| entry.kind == CHORUSLING && entry.biomes == spawn.biome)
+    if !crate::release_spawns::SPAWNS
+        .iter()
+        .any(|entry| entry.kind == spawn.kind && entry.biomes == spawn.biome)
+        || !crate::release_spawns::allows(world, spawn)
     {
         return false;
+    }
+    if spawn.kind != CHORUSLING {
+        return true;
     }
     let Some((bottom, _)) = WORLDGEN
         .get()
@@ -961,10 +918,7 @@ fn spawn_check(world: World<'_>, spawn: &SpawnCheck<'_>) -> bool {
 
 pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = RegistrationError::InvalidDefinition;
-    let mobs = MOBS.get().ok_or(missing)?;
-    for spawn in SPAWNS {
-        mobs.add_spawn(registry, spawn, spawn_check)?;
-    }
+    crate::release_spawns::register(registry, spawn_check)?;
     let ai = MOB_AI.get().ok_or(missing)?;
     // Retain Creeper's stock swelling, ignition and explosion goals for
     // Bomber. These are exactly the vanilla mechanics the Java mod copies.

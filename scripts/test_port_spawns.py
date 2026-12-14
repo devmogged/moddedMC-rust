@@ -75,11 +75,25 @@ class SpawnImport(unittest.TestCase):
         profile["sample:other"] = profile["sample:eel"]
         with self.assertRaisesRegex(ValueError, "unsupported"):
             port_spawns.extract(release, profile)
-        for value in ({"unexpected": True}, {"fluids": ['x:y"']}, {"below_sea_level": True},
+        for value in ({"unexpected": True}, {"fluids": ['x:y"']}, {"below_sea_level": True}, {"from_release": True},
                       {"fluid_tag": "minecraft:water"}, {"full_water": True}):
             self.policy.write_text(json.dumps({"sample:eel": profile["sample:eel"] | value}))
             with self.assertRaises(ValueError):
                 port_spawns.rules(self.policy)
+
+    def test_modifier_selection_declines_conditions_tags_and_duplicate_pools(self):
+        profile = {"sample:duck": {"location": "in_water", "carrier_rules": False}}
+        entry = dict(type="sample:duck", weight=2, minCount=1, maxCount=3)
+        for change in ({"neoforge:conditions": []}, {"biomes": "#minecraft:is_river"},
+                       {"biomes": ["sample:bay"] * 2}, {"spawners": [entry, entry]}):
+            path = self.release()
+            modifier = dict(type="neoforge:add_spawns", biomes="sample:bay", spawners=entry) | change
+            with zipfile.ZipFile(path, "a") as jar:
+                jar.writestr("data/sample/neoforge/biome_modifier/swimmers.json", json.dumps(modifier))
+            release = Release(path)
+            with self.assertRaisesRegex(ValueError, "unsupported"):
+                port_spawns.extract(release, profile, {"sample:duck": "creature"})
+            self.assertEqual(len(port_spawns.extract(release, port_spawns.rules(self.policy))[0]), 4)
 
     def test_refuse_ambiguous_or_conditional_spawns(self):
         for extra in ('"spawners":{},', '"neoforge:conditions":[],', '"effects":0,"effects":false,',

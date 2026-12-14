@@ -547,13 +547,21 @@ The optional carrier is required for generated scenarios. Supply the local relea
 
 ## Generate native biome spawns
 
-A biome file records the species, pool, weight and group size. The Java spawn
-placement and predicate usually live in code. Review those methods once per
-species and provide a small JSON file beside the port. For example, a fish
-that requires deep water can use this rule.
+Start with `python scripts/port_native.py cache/sample.jar --spawns --json`.
+The reader joins Forge and NeoForge spawn events to the registered entity
+holder, predicate and biome data. It understands vanilla monster darkness,
+some literal random rolls and water checks with a strict sea-level offset.
+It also reads unconditional `add_spawns` modifiers with explicit biome IDs and
+a known entity category. Check `placements` for the method descriptors, source
+hashes and recognized operands. Check `review` and `unresolved` before selecting.
+
+Select a supported species with `"from_release": true` in `spawn-rules.json`.
+This rechecks the predicate on each release. Unrecognized bytecode stops
+generation. For a manually reviewed habitat, spell out its checks instead.
 
 ```json
 {
+  "sample:monster": { "from_release": true },
   "sample:eel": {
     "location": "in_water", "carrier_rules": false,
     "fluid_tag": "minecraft:water", "below_sea_level": 30
@@ -581,13 +589,16 @@ The writer owns only `src/release_spawns.rs`. Declare the module, call
 The host shares one spawn callback per mod. Dispatch these species to
 `release_spawns::allows(world, spawn)` there. Keep other rules and behavior
 in handwritten modules. Use `--write --against cache/previous.jar` on updates.
+If the selection changes, also pass `--against-spawns cache/old-rules.json`.
 Local changes, disappeared entries, selected spawn costs, custom categories,
 conditions and ambiguous data stop regeneration.
 
-Inspect the unselected categories and review Java methods on release changes.
-Biome modifiers, spawn caps, creature generation probability, AI and events
-need separate checks. Exercise both suitable and unsuitable habitats on a
-real server. A generated table alone says nothing about survival or movement.
+The pack plan compares the selected module and reports candidate species.
+Review event wiring, other modifiers, spawn caps, creature generation
+probability, AI and spawn effects separately. In particular, the carrier's
+goals may be wrong for a new species. Check suitable and unsuitable habitats
+and restart, as in [Magnetic Caves](../tests/scenarios/alexscaves-magnetic-spawns.txt)
+and [Chorusling](../tests/scenarios/legendary-monsters-natural-chorusling.txt).
 
 ## Maintain related block variants
 

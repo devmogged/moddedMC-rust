@@ -431,6 +431,8 @@ def batch(entries, *, with_sounds=False):
         from functools import partial
         import port_entities
         import port_mob_sounds
+        import port_placements
+        import port_spawns
         factory, mode = partial(port_mob_sounds.VoiceMethods, goals=True), "--behavior"
 
     def scan():
@@ -444,6 +446,8 @@ def batch(entries, *, with_sounds=False):
                 if with_sounds:
                     row["entities"] = port_entities.catalog(methods)
                     entities = row["entities"]["supported"]
+                    placements = port_placements.analyze(release, methods, entities)
+                    row["spawns"] = port_spawns.candidates(release, placements)
                     profiles = port_mob_sounds.analyze(visitor, release, methods)
                     row["sounds"] = dict(classes=profiles,
                                          suggestions=port_mob_sounds.suggestions(profiles, visitor.names, entities))
@@ -468,6 +472,9 @@ def batch(entries, *, with_sounds=False):
                 before_eggs, eggs = old["entities"]["eggs"], row["entities"]["eggs"]
                 row["entities"]["changed_eggs"] = sorted(k for k in before_eggs.keys() | eggs.keys()
                                                         if before_eggs.get(k) != eggs.get(k))
+                old_rules, new_rules = old["spawns"]["placements"], row["spawns"]["placements"]
+                row["spawns"]["changed"] = sorted(k for k in old_rules.keys() | new_rules.keys()
+                                                  if old_rules.get(k) != new_rules.get(k))
             before = old["classes"]
             row["changes"] = dict(previous_sha256=old["sha256"], added=sorted(classes.keys() - before.keys()),
                                   removed=sorted(before.keys() - classes.keys()),

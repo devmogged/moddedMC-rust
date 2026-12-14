@@ -435,7 +435,8 @@ def main(argv=None):
     parser.add_argument("--port", type=Path)
     parser.add_argument("--against", type=Path, help="previous release to prove a clean generated module")
     ai = parser.add_mutually_exclusive_group()
-    ai.add_argument("--spawns", type=Path, help="generate biome spawns using reviewed habitat rules")
+    ai.add_argument("--spawns", type=Path, nargs="?", const=True, metavar="POLICY",
+                    help="inspect spawn placements or generate selected biome spawns")
     ai.add_argument("--goals", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="survey Java mob goals or generate a reviewed selection (JDK 25+)")
     ai.add_argument("--mob-sounds", type=Path, nargs="?", const=True, metavar="POLICY",
@@ -444,6 +445,8 @@ def main(argv=None):
                     help="survey or generate native mob registrations from entity factories (JDK 25+)")
     ai.add_argument("--eggs", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="extract egg colors and optionally generate eggs for existing native mobs (JDK 25+)")
+    parser.add_argument("--against-spawns", type=Path, metavar="OLD_POLICY",
+                        help="previous spawn selection when changing the policy")
     parser.add_argument("--against-goals", type=Path, metavar="OLD_POLICY",
                         help="check the previous goal module against its original rules when changing selections")
     parser.add_argument("--blocks", action="store_true", help="generate blocks with matching items and drops")
@@ -480,6 +483,10 @@ def main(argv=None):
         parser.error("--against-goals requires --goals POLICY, --against and --write")
     if args.spawns and args.scenario:
         parser.error("spawn policies do not generate scenarios")
+    if args.spawns is True and (args.check or args.write):
+        parser.error("provide --spawns POLICY to write or check a module")
+    if args.against_spawns and not (args.against and args.spawns and args.spawns is not True):
+        parser.error("--against-spawns requires --spawns POLICY, --against and --write")
     try:
         if args.eggs:
             import port_egg_bindings

@@ -9,10 +9,7 @@ use moddedmc_api::{
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     equipment::SpawnRandom,
     mob_ai::{self, Goal, MobAi, MobAiExtension, goal_control, goal_phase, native_goal_kind},
-    mobs::{
-        self, MobMoveTarget, MobPart, MobScatter, Mobs, MobsExtension, Spawn, SpawnCategory,
-        SpawnLocation,
-    },
+    mobs::{self, MobMoveTarget, MobPart, MobScatter, Mobs, MobsExtension},
 };
 use serde::{Deserialize, Serialize};
 
@@ -119,7 +116,6 @@ impl State {
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
-    content.require_extension(WorldExtension::MonsterSpawnDark)?;
     content.require_extension(WorldExtension::Random)?;
     let mobs = mobs::require()?;
     for extension in [
@@ -184,20 +180,6 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     mobs.on_spawn_context(registry, ID, spawned)?;
     mobs.on_death(registry, ID, death)?;
     mobs.on_death_tick(registry, ID, death_tick)?;
-    mobs.add_spawn(
-        registry,
-        &Spawn {
-            kind: ID,
-            biomes: "alexscaves:magnetic_caves",
-            category: SpawnCategory::Monster,
-            weight: 200,
-            min_count: 1,
-            max_count: 2,
-            location: SpawnLocation::OnGround,
-            carrier_rules: false,
-        },
-        crate::mob_catalog::spawn_rule,
-    )?;
     let fx = effects::require().map_err(missing)?;
     fx.on_effect(registry, ID, |_, _, effect, _, _| effect != MAGNETIZING)?;
     fx.mob_sounds(

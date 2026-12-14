@@ -31,6 +31,7 @@ mod lava_eater;
 mod mossy_golem;
 mod release_eggs;
 mod release_entities;
+mod release_spawns;
 mod sand_cannon;
 mod shulker_mimic;
 mod skeletosaurus;
@@ -220,7 +221,7 @@ impl Mod for LegendaryMonsters {
         content.require_extension(moddedmc_api::content::WorldExtension::GameTime)?;
         content.require_extension(moddedmc_api::content::WorldExtension::CollisionShape)?;
         content.require_extension(moddedmc_api::content::WorldExtension::FluidId)?;
-        content.require_extension(moddedmc_api::content::WorldExtension::MonsterSpawnDark)?;
+        release_spawns::require(content)?;
         content.require_extension(moddedmc_api::content::WorldExtension::Random)?;
         let _ = WORLDGEN.set(moddedmc_api::worldgen_lookup::require()?);
         let _ = CONTENT.set(content);
@@ -230,7 +231,6 @@ impl Mod for LegendaryMonsters {
         release_eggs::require()?;
         release_entities::require()?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::Taming)?;
-        mobs.require_extension(moddedmc_api::mobs::MobsExtension::NaturalSpawns)?;
         mobs.require_extension(moddedmc_api::mobs::MobsExtension::AgeAndBreeding)?;
         let _ = MOBS.set(mobs);
         let ai = moddedmc_api::mob_ai::require()?;

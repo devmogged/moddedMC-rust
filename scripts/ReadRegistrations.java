@@ -253,6 +253,13 @@ class ReadRegistrations {
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String descriptor = symbol(method.methodType().stringValue());
+            if (entities && (descriptor.endsWith("/event/entity/SpawnPlacementRegisterEvent;)V")
+                    || descriptor.endsWith("/event/entity/RegisterSpawnPlacementsEvent;)V")
+                    || descriptor.startsWith("(" + ENTITY + ";Lnet/minecraft/world/level/")
+                        && descriptor.endsWith("Lnet/minecraft/core/BlockPos;Lnet/minecraft/util/RandomSource;)Z"))) {
+                tableMethod(owner, method, name, descriptor);
+                continue;
+            }
             if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) {
                 if (eggs && !name.equals("<clinit>") && descriptor.equals("()V") && method.code().isPresent()) {
                     registrationCode(owner, name, descriptor, method.code().orElseThrow(), false, java.util.Set.of(), true);
@@ -481,36 +488,41 @@ class ReadRegistrations {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
             if (name.equals("?") || type.equals("?")) continue;
-            var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
-            if (method.code().isEmpty() || !method.code().get().exceptionHandlers().isEmpty()) {
-                emitGoal(row.append("\t?"));
-                continue;
-            }
-            var code = method.code().get();
-            var targets = new HashMap<Label, Integer>();
-            int index = 0;
-            for (var element : code) {
-                if (element instanceof LabelTarget label) targets.put(label.label(), index);
-                if (element instanceof Instruction) ++index;
-            }
-            row.append(method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC" : "\tINSTANCE");
-            for (var element : code) {
-                if (!(element instanceof Instruction op)) continue;
-                row.append('\t').append(switch (op) {
-                    case BranchInstruction b -> op.opcode().name() + " " + targets.getOrDefault(b.target(), -1);
-                    case java.lang.classfile.instruction.LoadInstruction l -> "LOAD " + l.slot();
-                    case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
-                    case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
-                    case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
-                    case InvokeDynamicInstruction d -> tableLambda(d);
-                    case ConstantInstruction c when c.constantValue() instanceof String s ->
-                            s.length() <= 256 && s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "?";
-                    default -> describe(op, true);
-                });
-                if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized table method");
-            }
-            emitGoal(row);
+            tableMethod(owner, method, name, type);
         }
+    }
+
+    static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
+                            String type) throws IOException {
+        var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
+        if (method.code().isEmpty() || !method.code().get().exceptionHandlers().isEmpty()) {
+            emitGoal(row.append("\t?"));
+            return;
+        }
+        var code = method.code().get();
+        var targets = new HashMap<Label, Integer>();
+        int index = 0;
+        for (var element : code) {
+            if (element instanceof LabelTarget label) targets.put(label.label(), index);
+            if (element instanceof Instruction) ++index;
+        }
+        row.append(method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC" : "\tINSTANCE");
+        for (var element : code) {
+            if (!(element instanceof Instruction op)) continue;
+            row.append('\t').append(switch (op) {
+                case BranchInstruction b -> op.opcode().name() + " " + targets.getOrDefault(b.target(), -1);
+                case java.lang.classfile.instruction.LoadInstruction l -> "LOAD " + l.slot();
+                case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
+                case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
+                case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
+                case InvokeDynamicInstruction d -> tableLambda(d);
+                case ConstantInstruction c when c.constantValue() instanceof String s ->
+                        s.length() <= 256 && s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "?";
+                default -> describe(op, true);
+            });
+            if (row.length() > 4 * 1024 * 1024) throw new IOException("Oversized table method");
+        }
+        emitGoal(row);
     }
 
     static String tableLambda(InvokeDynamicInstruction d) {
