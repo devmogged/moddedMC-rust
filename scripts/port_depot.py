@@ -1,6 +1,7 @@
 """Compare deterministic Create processing results on powered depots and saws."""
 
 import re
+from collections import defaultdict
 
 from port_basin import convert_result
 from port_cooking import sprint
@@ -83,6 +84,23 @@ def stack(key, count=1):
     return f'{{id:"{key}",count:{count}}}'
 
 
+def saw_cycles(cases, recipes):
+    """Find the other recipes that a powered saw's output filter also admits."""
+    counts = defaultdict(dict)
+    for recipe in recipes:
+        if recipe["type"] != "minecraft:stonecutting" or recipe["path"].endswith("_manual_only.json"):
+            continue
+        # The live probe supplies a separate concrete row for each local tag
+        # member and alternative. Count one recipe only once across witnesses.
+        source, = recipe["inputs"]
+        counts[source, recipe["output"]][recipe["path"]] = recipe["count"]
+    for case in cases:
+        if case.get("machine") == "create:cutting":
+            choices = counts.get((case["input"], case["output"]), {})
+            if choices:
+                case["stonecutting"] = dict(sorted(choices.items()))
+
+
 def depot_steps(cases):
     # Leave a full block between lanes and never run two jobs on one depot.
     positions = [(x, z) for z in (5, 8, 11, 14) for x in (2, 5, 8, 11, 14)]
@@ -122,6 +140,19 @@ def depot_steps(cases):
                                 rf'await 5 ^\[bot\] chat: .*Filter: {re.escape(case["output"])}$'])
                 saws.append(f'cmd summon minecraft:item {x}.5 153.25 {z}.5 '
                             f'{{Item:{stack(case["input"])},PickupDelay:32767s,Motion:[0.0d,0.0d,0.0d]}}')
+                # The saw increments its recipe index before cutting. With a
+                # shared filter it visits stonecutting first, then wraps to
+                # Create's recipe. Keep the saw in place between deliveries.
+                for path, count in case.get("stonecutting", {}).items():
+                    prior = stack(case["output"], count)
+                    checks.extend([f"# {path}",
+                                   f"cmd execute if data block {output} {{HeldItem:{{Item:{prior}}}}} "
+                                   f"unless data block {output} OutputBuffer.Items[0]", "await 3 ^Test passed$",
+                                   f"cmd setblock {output} minecraft:air", *sprint(5),
+                                   f"cmd kill @e[type=minecraft:item,x={x},y=151,z={z-1},dx=0,dy=4,dz=0]",
+                                   f"cmd setblock {output} create:depot", *sprint(5),
+                                   f"cmd execute unless data block {output} HeldItem", "await 3 ^Test passed$",
+                                   saws[-1], *sprint(180 + case["ticks"] // 5), label])
             else:
                 output = f"{x} 152 {z}"
                 y = 154

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import port_batch
 import port_crafting
+import port_depot
 import port_filter_probe
 import port_filters
 import port_jar
@@ -184,7 +185,8 @@ def runtime_checks(port, dependencies, release, resources, groups, review, check
                                                               check_item=check_item)
         review.extend(dict(row, kind=family) for row in omitted)
         if checked:
-            steps.append(body)
+            if family != "depot":
+                steps.append(body)
             cases.extend(checked)
             for case in checked:
                 resources[case["path"]] = release.data[case["path"]][1]
@@ -221,7 +223,7 @@ def probes(directory, resources, queries, report):
         size = 0
         report["ingredient_review"] = []
         for path, fields in queries.items():
-            for row, variation in matcher.witnesses(fields, source, path, report["ingredient_review"]):
+            for row, variation in matcher.witnesses(fields, source, path, report["ingredient_review"], live_tags=True):
                 size += sum(len(field) + 1 for field in row)
                 if len(rows) >= 50_000 or size > 16 << 20:
                     raise ValueError("more than 50000 recipe queries or 16 MiB of inputs")
@@ -338,7 +340,7 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
                   other_data=sorted(other_data), resources=sorted(resources))
     if native:
         report["installed"] = dict(package=package, sha256=native.sha256)
-    if not (items or blocks or queries or steps):
+    if not (items or blocks or queries or cases):
         # Passing an add-on's auxiliary tags says nothing about its missing recipes.
         if not resources or any(p.split("/")[1] == "recipe" for p in original.data):
             return report, None
@@ -376,6 +378,12 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
 def finish(directory, packages, dependencies, report, selection):
     probes_to_build, checks = probes(directory, selection.resources, selection.queries, report)
     steps = list(selection.steps)
+    # Saw filters can also select stonecutting recipes from sibling packages.
+    # Wait for the pack-wide input witnesses before laying out the machines.
+    depots = [c for c in report["cases"] if c.get("machine") in port_depot.TYPES]
+    if depots:
+        port_depot.saw_cycles(depots, report.get("recipes", ()))
+        steps.append("\n".join(port_depot.depot_steps(depots)) + "\n")
     if report["unlocks"]:
         steps.insert(0, port_unlocks.steps(report["unlocks"]))
     gameplay = directory / "gameplay.txt"

@@ -29,6 +29,7 @@ ERRORS = (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile
 ACCEPT = {"recipes": {"matched", "stonecutter output", "smithing output"},
           "tags": port_tags.ACCEPT, "filters": {"enabled", "disabled"}}
 PROBES = {"recipes": port_recipe_probe, "tags": port_tags, "filters": port_filter_probe}
+NO_OPTIONAL_INPUT = "no registered members of an optional ingredient tag"
 
 
 def inputs(paths):
@@ -92,6 +93,7 @@ def summarize(row, report):
                tag_members=len(report.get("tags", ())), unlocks=len(report.get("unlocks", ())),
                java_files=len(report["java"]), other_data=len(report["other_data"]),
                review=len(report["review"]),
+               missing_integrations=sum(r["reason"] == "live check: " + NO_OPTIONAL_INPUT for r in report["review"]),
                common_gaps=[dict(kind=k, reason=r, count=n) for (k, r), n in reasons.most_common(5)])
 
 
@@ -121,6 +123,62 @@ def missing_products(script, log, cases):
         path, product = labels[lines[i - 2]]
         failures[path] = f"no observed machine output for {product or path}"
     return failures if count == int(lines[-1].split()[0]) else {}
+
+
+def optional_inputs(report):
+    """Correlate two independent probes from the same boot. Keep every base recipe check."""
+    absent, other, missing_items = set(), set(), set()
+    for tag in report.get("tags", ()):
+        if tag["registry"] != "item":
+            continue
+        key = "#" + tag["tag"]
+        if not tag["required"] and tag["status"] == "optional absent":
+            absent.add(key)
+            missing_items.add(tag["member"])
+        else:
+            other.add(key)
+    empty = absent - other
+    unavailable = {}
+    for check in report.get("recipes", ()):
+        variation = check.get("variation")
+        if variation and variation.get("optional") and variation["choice"] in missing_items:
+            nested = variation["choice"].startswith("#")
+            if check["status"] == ("unresolved ingredient tag" if nested else "unknown input"):
+                check["status"] = "optional absent"
+        if not variation and check["status"] == "unresolved ingredient tag":
+            # One entire slot must be unavailable. A missing alternative alone
+            # is insufficient when another item can satisfy that same slot.
+            tags = {cell for cell in check["inputs"] if cell and set(cell.split(",")) <= empty}
+            if tags:
+                unavailable[check["path"]] = sorted(tags)
+    return unavailable
+
+
+def discrepancies(report, checks, log):
+    for kind, groups in checks.items():
+        PROBES[kind].apply_results(log, groups)
+    unavailable = optional_inputs(report)
+    report["unavailable"] = unavailable
+    issues = {p: "missing packaged recipe" for p in report.get("unpackaged", ())}
+    issues.update((p, "missing or changed reward") for p in report.get("reward_errors", ()))
+    for kind, groups in checks.items():
+        for group in groups:
+            for result in group:
+                status, path = result["status"], result["path"]
+                if kind == "recipes":
+                    if status == "optional absent":
+                        continue
+                    if status == "selectable conflict" and "polymorph" in report["dependencies"]:
+                        continue
+                    if status == "unresolved ingredient tag" and path in unavailable:
+                        continue
+                if status not in ACCEPT[kind]:
+                    issues.setdefault(path, status)
+    # Still exclude dormant recipes from the verified artifact. An installed
+    # package cannot pass verification by depending on an unavailable input.
+    for path in unavailable:
+        issues.setdefault(path, NO_OPTIONAL_INPUT)
+    return issues
 
 
 def verify(directory, report, trial, args, project=None, *, members=None):
@@ -156,17 +214,7 @@ def verify(directory, report, trial, args, project=None, *, members=None):
     scenario = directory / ("checks.txt" if trial.checks else "gameplay.txt")
     port_trial.build_and_run(stage, builds, scenario, args, assets, report["dependencies"], check, manifests=manifests)
     log = (stage / "scenario.log").read_text(encoding="utf-8", errors="replace")
-    issues = {p: "missing packaged recipe" for p in report.get("unpackaged", ())}
-    issues.update((p, "missing or changed reward") for p in report.get("reward_errors", ()))
-    for kind, groups in trial.checks.items():
-        PROBES[kind].apply_results(log, groups)
-        for group in groups:
-            for result in group:
-                if (kind == "recipes" and result["status"] == "selectable conflict"
-                        and "polymorph" in report["dependencies"]):
-                    continue
-                if result["status"] not in ACCEPT[kind]:
-                    issues.setdefault(result["path"], result["status"])
+    issues = discrepancies(report, trial.checks, log)
     if trial.checks and not issues:
         # The final gameplay check must pass without the disposable query mods.
         play = stage / (stage.name + "-play")
@@ -225,6 +273,7 @@ def attempt(root, row, pair, args):
         issues = checked_issues(directory, report, trial, args)
         row["selectable_checks"] = sum(r.get("status") == "selectable conflict" for r in report.get("recipes", ()))
         row["optional_absent"] = sum(r.get("status") == "optional absent" for r in report.get("tags", ()))
+        row["optional_variants_absent"] = sum(r.get("status") == "optional absent" for r in report.get("recipes", ()))
         report["discrepancies"] = issues
         save(directory / "evidence.json", report)
         if issues:
