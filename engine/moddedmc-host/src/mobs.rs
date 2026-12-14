@@ -2811,10 +2811,20 @@ pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
     let profile = profile_for_kind(kind);
     mob.get_mob_entity()
         .set_carrier_overrides(profile.map_or(0, |profile| profile.carrier_overrides));
+    let types = types();
+    let Some(registration) = types.get(kind) else {
+        return;
+    };
+    if let Some(air) = registration.fish_air
+        && let Some(fish) = mob.as_fish()
+    {
+        fish.fish_data()
+            .wet_air_supply
+            .store(i32::from(air.submerged), Ordering::Relaxed);
+    }
     // Entity.fireImmune overrides only add immunity; the carrier type flag still applies.
-    if types()
-        .get(kind)
-        .and_then(|registration| registration.lifecycle)
+    if registration
+        .lifecycle
         .is_some_and(|lifecycle| lifecycle.fire_immune)
     {
         base.get_entity().fire_immune.store(true, Ordering::Relaxed);
@@ -3129,6 +3139,41 @@ pub struct Registration {
     killer_looting_bonus: Option<u32>,
     lifecycle: Option<Lifecycle>,
     sounds: Option<Arc<MobSoundOverrides>>,
+    fish_air: Option<FishAir>,
+}
+
+#[derive(Clone, Copy)]
+struct FishAir {
+    submerged: i16,
+    released: i16,
+}
+
+pub unsafe extern "C" fn configure_fish_air(
+    reg: Reg,
+    kind: Str,
+    submerged: i16,
+    released: i16,
+) -> i32 {
+    // SAFETY: the host owns staging and the identifier is borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if submerged <= 0 || released <= 0 || !staged_fish(&staging.mobs, kind) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.fish_air.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.fish_air = Some(FishAir {
+        submerged,
+        released,
+    });
+    code::OK
+}
+
+pub fn fish_release_air(kind: &str) -> Option<i32> {
+    Some(i32::from(types().get(kind)?.fish_air?.released))
 }
 
 /// Set sound replacements on a mob already staged by this mod.
@@ -3536,6 +3581,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         bred: None,
         geometry: None,
         sounds: None,
+        fish_air: None,
         lifecycle: None,
         egg_lay_table: None,
         killer_looting_bonus: None,

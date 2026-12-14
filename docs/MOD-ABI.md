@@ -193,7 +193,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:equine_swimming](#equine-swimming-moddedmcequine_swimming-v1) | v1 | `set_lift` |
 | [moddedmc:equipment](#worn-and-held-equipment-moddedmcequipment-v1) | v1 | `on_worn_hurt`, `on_weapon_hit`, `worn_armor`, `on_successful_weapon_hit`, `living_armor`, `stack_slot`, `stack_prevents_armor_change`, `living_held_item`, `living_held_stack`, `set_living_equipment`, `start_living_use`, `stop_living_use`, `swing_living_arm`, `living_use_state`, `on_spawn_equipment`, `roll_spawn_equipment`, `on_vanilla_spawn`, `living_use_details`, `on_blocking_hit`, `attack_strength`, `damage_after_absorb`, `on_blocking_hurt`, `on_causing_weapon_hurt`, `blocking_use_duration`, `player_attack_aimed`, `player_stack_cooldown`, `damage_active_shield`, `on_death_drop`, `regional_difficulty`, `on_blocking_hit_with_damage`, `on_equipment_drop`, `on_equipment_conversion`, `inherit_max_health`, `disable_active_shield`, `record_held_item_use`, `powder_snow_boot_marker`, `on_player_equipment_admission` |
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
-| [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1 | `bind`, `bind_lava`, `preserve_data` |
+| [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1, v2 | `bind_native`, `air_supply` |
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
@@ -2547,6 +2547,36 @@ component. Player and dispenser release restore it before the mob is published
 and invoke the registered callback synchronously. Old buckets without the
 compound still use the carrier's default restoration. Require
 `FishBuckets::require_preserved_data` before using this operation.
+
+## Fish buckets (`moddedmc:fish_buckets` v2)
+
+Require `mobs::require_native_fish_buckets()` during startup. The v1 table
+remains available for water, lava and saved mod data.
+
+`bind_native(reg, item, mob, fluid_bucket)` pairs a fish item carried by
+`minecraft:cod_bucket` with the filled bucket of a registered native fluid.
+Stage the item, the fish species and the fluid in the same registration before
+binding them. A fluid identity alone cannot place a liquid. A fluid bucket
+cannot also be a fish item. The same fluid can serve multiple species.
+
+Pickup requires that exact filled bucket. Hand and dispenser release place the
+registered liquid, restore the fish's bucket data and return an empty bucket
+under the normal survival rules. If the fluid's vaporization hook handles the
+liquid, the fish is still released. The v1 `preserve_data` hook also works with
+these bindings.
+
+`bind_variants(reg, items, mob, fluid_bucket, variant_key)` binds an ordered
+list of 2 to 256 distinct items carried by `minecraft:tropical_fish_bucket`.
+Pickup reads `Variant` from the species' namespaced entity compound at
+`variant_key`. A missing value selects the first item and out-of-range
+integers clamp to the nearest index. Release writes that index back, even
+when a bucket came from a command. Use a different key for `preserve_data`.
+
+`air_supply(reg, mob, submerged, released)` optionally sets two positive air
+tick counts on a staged fish species. The first is replenished on immersion
+and applies to newly spawned and reloaded fish. The second applies only on
+bucket release, including in a dimension where the liquid evaporates. This
+does not grant immunity to fluid damage. Each species can be configured once.
 
 ## Spawn eggs (`moddedmc:spawn_eggs` v1)
 
