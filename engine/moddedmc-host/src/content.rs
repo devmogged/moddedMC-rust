@@ -2400,52 +2400,52 @@ impl RuntimeBlock {
     }
 
     #[inline]
-    fn stairs(&self) -> bool {
+    const fn stairs(&self) -> bool {
         (self.flags & Self::FLAG_STAIRS) != 0
     }
 
     #[inline]
-    fn wall(&self) -> bool {
+    const fn wall(&self) -> bool {
         (self.flags & Self::FLAG_WALL) != 0
     }
 
     #[inline]
-    fn pane(&self) -> bool {
+    const fn pane(&self) -> bool {
         (self.flags & Self::FLAG_PANE) != 0
     }
 
     #[inline]
-    fn ladder(&self) -> bool {
+    const fn ladder(&self) -> bool {
         (self.flags & Self::FLAG_LADDER) != 0
     }
 
     #[inline]
-    fn scaffolding(&self) -> bool {
+    const fn scaffolding(&self) -> bool {
         (self.flags & Self::FLAG_SCAFFOLDING) != 0
     }
 
     #[inline]
-    fn trapdoor(&self) -> bool {
+    const fn trapdoor(&self) -> bool {
         (self.flags & Self::FLAG_TRAPDOOR) != 0
     }
 
     #[inline]
-    fn registered_door(&self) -> bool {
+    const fn registered_door(&self) -> bool {
         (self.flags & Self::FLAG_REGISTERED_DOOR) != 0
     }
 
     #[inline]
-    fn falling(&self) -> bool {
+    const fn falling(&self) -> bool {
         (self.flags & Self::FLAG_FALLING) != 0
     }
 
     #[inline]
-    fn weathering(&self) -> bool {
+    const fn weathering(&self) -> bool {
         (self.flags & Self::FLAG_WEATHERING) != 0
     }
 
     #[inline]
-    fn allows_sneak_use(&self) -> bool {
+    const fn allows_sneak_use(&self) -> bool {
         (self.flags & Self::FLAG_ALLOWS_SNEAK_USE) != 0
     }
 
@@ -2500,17 +2500,17 @@ impl RuntimeBlockTable {
     }
 
     #[inline]
-    fn get(&self, id: &u16) -> Option<&RuntimeBlock> {
+    fn get(&self, id: u16) -> Option<&RuntimeBlock> {
         if let Some(index) = id.checked_sub(self.base).map(usize::from)
             && let Some(slot) = self.slots.get(index)
         {
             return slot.as_ref();
         }
-        self.fallback.get(id)
+        self.fallback.get(&id)
     }
 
     #[inline]
-    fn is_empty(&self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.len == 0
     }
 }
@@ -8508,7 +8508,7 @@ pub fn item_stack_access(
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
-    RUNTIME.get()?.blocks.get(&id.as_u16())
+    RUNTIME.get()?.blocks.get(id.as_u16())
 }
 
 pub fn dispenser_target_callback(state: BlockStateId) -> Option<abi::DispenseTargetFn> {
@@ -9128,7 +9128,7 @@ impl BlockBehaviour for Behaviour {
         let default = args.block.default_state.id;
         let Some(block) = RUNTIME
             .get()
-            .and_then(|r| r.blocks.get(&args.block.id.as_u16()))
+            .and_then(|r| r.blocks.get(args.block.id.as_u16()))
         else {
             return default;
         };
@@ -9409,7 +9409,7 @@ impl BlockBehaviour for Behaviour {
             content_doors::player_will_destroy(&args);
         }
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
-            let owner = runtime.blocks.get(&args.block.id.as_u16())?.owner();
+            let owner = runtime.blocks.get(args.block.id.as_u16())?.owner();
             runtime.player_will_destroy.get(&owner).copied()
         }) else {
             return;
@@ -9435,7 +9435,7 @@ impl BlockBehaviour for Behaviour {
             container.broken(args);
         }
         let Some(callback) = RUNTIME.get().and_then(|runtime| {
-            let owner = runtime.blocks.get(&block.id.as_u16())?.owner();
+            let owner = runtime.blocks.get(block.id.as_u16())?.owner();
             runtime.player_destroyed.get(&owner).copied()
         }) else {
             return;
@@ -9694,7 +9694,7 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
 
 fn owner(id: BlockStateId) -> Option<usize> {
     let entry = content::state(id.as_u32())?;
-    Some(RUNTIME.get()?.blocks.get(&entry.block.id.as_u16())?.owner())
+    Some(RUNTIME.get()?.blocks.get(entry.block.id.as_u16())?.owner())
 }
 
 pub unsafe extern "C" fn on_player_block_permission(
@@ -10277,7 +10277,7 @@ fn dispatch_active_entity_tick_end(world: &World, game_time: i64, runtime: &Runt
         let Some((state, incarnation)) = live_active_content_state(world, pos, &expected) else {
             continue;
         };
-        let Some(block) = runtime.blocks.get(&state.to_block().id.as_u16()) else {
+        let Some(block) = runtime.blocks.get(state.to_block().id.as_u16()) else {
             continue;
         };
         let Some(callback) = block.callbacks().and_then(|cb| cb.active_entity_tick_end) else {
@@ -12847,7 +12847,7 @@ unsafe extern "C" fn entity_change(raw: abi::EntityRef, change: *const abi::Enti
 
 pub fn use_block_callback(block: &Block) -> Option<abi::UseBlockFn> {
     let runtime = RUNTIME.get()?;
-    let owner = runtime.blocks.get(&block.id.as_u16())?.owner();
+    let owner = runtime.blocks.get(block.id.as_u16())?.owner();
     runtime.use_block.get(&owner).copied()
 }
 
@@ -12873,7 +12873,7 @@ fn use_context(
 
 fn redstone_callbacks(block: &Block) -> Option<(abi::RedstoneSignalFn, abi::RedstoneConnectsFn)> {
     RUNTIME.get().and_then(|runtime| {
-        let owner = runtime.blocks.get(&block.id.as_u16())?.owner();
+        let owner = runtime.blocks.get(block.id.as_u16())?.owner();
         runtime.redstone.get(&owner).copied()
     })
 }
