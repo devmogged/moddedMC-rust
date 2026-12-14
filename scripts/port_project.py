@@ -25,21 +25,26 @@ class Trial:
     checks: dict
 
 
-def package_id(entry, release):
+def identity(entry, release):
+    metadata = {"fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml"}
+    if any(path in metadata for _, path in release.hashes):
+        return {"mods": sorted(port_probe.java_ids(entry["jar"]))}
+    return {"namespaces": sorted({p.split("/")[0] for p in release.data} - {"minecraft", "c", "forge"})}
+
+
+def package_id(entry, source):
     """The manifest is a name hint only. Never follow its port path for writes."""
     if "port" in entry:
         name = Path(entry["port"].replace("\\", "/")).name
         if not name:
             raise ValueError("expected a nonempty port name")
+        if name.startswith("generated-"):
+            return name
     else:
-        metadata = {"fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml"}
-        if any(path in metadata for _, path in release.hashes):
-            ids = port_probe.java_ids(entry["jar"])
-        else:
-            ids = {path.split("/")[0] for path in release.data} - {"minecraft", "c", "forge"}
+        ids = source.get("mods", source.get("namespaces"))
         if len(ids) != 1:
             raise ValueError("provide a manifest with an explicit port name for this archive")
-        name = ids.pop()
+        name = ids[0]
     # Never overwrite a shipping crate's library in the shared Cargo target.
     return "generated-" + name
 
@@ -50,7 +55,7 @@ def modules(port, release, declarations, review):
     if conflict := items.keys() & blocks.keys():
         raise ValueError(f"both an item and a block item claim {min(conflict)}")
     if items or blocks:
-        files = port_native.crate(port, f"Generated from release {release.sha256}",
+        files = port_native.crate(port, f"Generated registrations for {port.name}",
                                   blocks=bool(blocks), with_items=bool(items))
     else:
         files = port_jar.scaffold(port)
@@ -247,7 +252,8 @@ def scenario(packages, items, blocks, checks, steps):
 
 def generate(directory, pair, dependency_paths, excluded=None):
     entry, release, declarations, updates = pair
-    package = package_id(entry, release)
+    source = identity(entry, release)
+    package = package_id(entry, source)
     port = directory / "crates" / package
     items, blocks = declarations["items"][0], declarations["blocks"][0]
     review = []
@@ -263,7 +269,7 @@ def generate(directory, pair, dependency_paths, excluded=None):
     steps, cases = runtime_checks(port, dependencies, release, resources, groups, review)
     java = [p for kind, p in release.hashes if kind in {"class", "mixin", "nested"} or p.endswith(".java")]
     other_data = [p for kind, p in release.hashes if kind == "other" and p.startswith("data/")]
-    report = dict(entry, package=package, sha256=release.sha256, changes=updates,
+    report = dict(entry, package=package, source=source, sha256=release.sha256, changes=updates,
                   dependencies={k: dep.sha256 for k, dep in dependencies.items()},
                   items=items, blocks=blocks, cases=cases, review=review, java=sorted(java),
                   other_data=sorted(other_data), resources=sorted(resources))
@@ -286,5 +292,6 @@ def generate(directory, pair, dependency_paths, excluded=None):
     tests = {gameplay: scenario([*dependencies, package], items, blocks, {}, [*station_steps, *steps])}
     if checks:
         tests[directory / "checks.txt"] = scenario([*dependencies, *packages], {}, {}, checks, [])
+    report["gameplay_sha256"] = hashlib.sha256(tests[gameplay]).hexdigest()
     port_jar.write_files(tests)
     return report, Trial(packages, resources, checks)

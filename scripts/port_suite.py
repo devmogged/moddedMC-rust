@@ -20,6 +20,7 @@ import port_native
 import port_project
 import port_recipe_probe
 import port_recipes
+import port_sync
 import port_tags
 import port_trial
 
@@ -117,20 +118,36 @@ def missing_products(script, log, cases):
     return failures if count == int(lines[-1].split()[0]) else {}
 
 
-def verify(directory, report, trial, args):
+def verify(directory, report, trial, args, project=None):
     package = report["package"]
+
+    stage = directory
+    builds = trial.packages
+    manifests = {}
+    if project:
+        # Explicitly trusted source. Reuse the verifier packages but never the trial library.
+        stage = directory / (directory.name + "-project")
+        mods = stage / "mods"
+        mods.mkdir(parents=True)
+        for name in [*report["dependencies"], *trial.packages[1:]]:
+            shutil.copyfile(directory / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
+        builds = [package]
+        manifests[package] = project / "Cargo.toml"
 
     def check(path):
         if path.stem == package:
-            port_recipes.compare_package(path, trial.resources)
+            expected = trial.resources
+            if project:
+                expected = {p: port_sync.read(project / "resources/data" / p) for p in expected}
+            port_recipes.compare_package(path, expected, allow_extra=bool(project))
 
     with Path(report["jar"]).open("rb") as release:
         if hashlib.file_digest(release, "sha256").hexdigest() != report["sha256"]:
             raise ValueError("release changed between generation and verification")
     assets = [report["jar"], *args.asset_jar]
     scenario = directory / ("checks.txt" if trial.checks else "gameplay.txt")
-    port_trial.build_and_run(directory, trial.packages, scenario, args, assets, report["dependencies"], check)
-    log = (directory / "scenario.log").read_text(encoding="utf-8", errors="replace")
+    port_trial.build_and_run(stage, builds, scenario, args, assets, report["dependencies"], check, manifests=manifests)
+    log = (stage / "scenario.log").read_text(encoding="utf-8", errors="replace")
     issues = {}
     for kind, groups in trial.checks.items():
         probe = port_recipe_probe if kind == "recipes" else port_tags
@@ -141,12 +158,20 @@ def verify(directory, report, trial, args):
                     issues[result["path"]] = result["status"]
     if trial.checks and not issues:
         # The final gameplay check must pass without the disposable query mods.
-        play = directory / (directory.name + "-play")
+        play = stage / (stage.name + "-play")
         mods = play / "mods"
         mods.mkdir(parents=True)
         for name in [*report["dependencies"], package]:
-            shutil.copyfile(directory / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
+            shutil.copyfile(stage / "mods" / f"{name}.mmc", mods / f"{name}.mmc")
         port_trial.build_and_run(play, [], directory / "gameplay.txt", args, assets)
+    if project and not issues:
+        custom = port_jar.safe_path(project / "tests/extension.txt")
+        if custom.is_file():
+            extra = stage / (stage.name + "-extra")
+            extra.mkdir()
+            port_recipes.stage_dependencies([stage / "mods" / f"{p}.mmc"
+                                             for p in [*report["dependencies"], package]], extra, None)
+            port_trial.build_and_run(extra, [], custom, args, assets)
     return issues
 
 
@@ -188,7 +213,20 @@ def attempt(root, row, pair, args):
             excluded.update({path: "live check: " + reason for path, reason in issues.items()})
             row["excluded_after_check"] = len(excluded)
             continue
-        source = directory / "mods" / (report["package"] + ".mmc")
+        stage = directory
+        if args.projects:
+            row["project"] = port_sync.sync(args.projects, directory, report, args.write)
+            project = row["project"]
+            print(f"{project['directory']}  {len(project['changes'])} file changes, "
+                  f"preserved {len(project['preserved'])} custom entry points", flush=True)
+            if args.trust_projects and (args.write or not project["changes"]):
+                errors = verify(directory, report, trial, args, Path(project["directory"]))
+                save(directory / "project-evidence.json", dict(report, discrepancies=errors))
+                if errors:
+                    raise ValueError(f"saved project differs on {len(errors)} resources, see project-evidence.json")
+                stage = directory / (directory.name + "-project")
+                project["tested"] = True
+        source = stage / "mods" / (report["package"] + ".mmc")
         result = directory / "verified" / source.name
         result.parent.mkdir()
         shutil.copyfile(source, result)
@@ -248,6 +286,9 @@ def run(args):
                                               seconds=round(time.monotonic() - start, 2)))
     follow_up(root, results)
     print(f"{len(results)} releases, {dict(totals)}. See {root / 'summary.json'} for exceptions.")
+    drift = not args.write and any(r.get("project", {}).get("changes") for r in results)
+    if args.projects and (totals["review"] or drift):
+        return 1
     return 1 if totals["failed"] or (args.verify and not totals["verified subset"]) else 0
 
 
@@ -255,11 +296,19 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sources", nargs="+", type=Path, help="release JAR, ZIP, flat directory or port_batch manifest")
     parser.add_argument("--verify", action="store_true", help="build and run generated checks on a fresh native server")
+    parser.add_argument("--projects", type=Path, help="compare verified source with a persistent workspace")
+    parser.add_argument("--write", action="store_true", help="apply safe changes to --projects after verification")
+    parser.add_argument("--trust-projects", action="store_true",
+                        help="also build and execute the saved Rust code and its optional tests/extension.txt")
     parser.add_argument("--dependency", type=Path, action="append", default=[], help="trusted local native .mmc")
     parser.add_argument("--asset-jar", type=Path, action="append", default=[], help="local assets of dependencies")
     parser.add_argument("--bin-dir", type=Path, help="directory containing pack-dev and moddedmc-bot")
     parser.add_argument("--port-number", type=int, default=25565)
     args = parser.parse_args(argv)
+    if (args.write or args.trust_projects) and not args.projects:
+        parser.error("--write and --trust-projects require --projects")
+    if args.projects and not args.verify:
+        parser.error("--projects requires --verify")
     if not args.verify and (args.bin_dir or args.asset_jar):
         parser.error("--bin-dir and --asset-jar require --verify")
     try:

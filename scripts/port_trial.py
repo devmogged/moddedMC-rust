@@ -81,7 +81,7 @@ def new_workspace(prefix):
     return directory
 
 
-def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None):
+def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None, *, manifests=None):
     if not 1 <= args.port_number <= 65535:
         raise ValueError("invalid trial port")
     shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -100,7 +100,7 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
     mods = directory / "mods"
     for name in packages:
-        manifest = directory / "crates" / name / "Cargo.toml"
+        manifest = (manifests or {}).get(name, directory / "crates" / name / "Cargo.toml")
         params = ["-Crate", name, "-ManifestPath", manifest, "-OutDir", mods]
         if dependencies:
             params += ["-Dependencies", ",".join(dependencies)]

@@ -36,6 +36,26 @@ The suite compares normalized data bytes with the packaged resources. Disposable
 
 A separate gameplay run loads the generated package and its dependencies without probes. It checks supported inventory stacks and foods, places blocks, checks drops and reloads, runs supported machine and campfire cases and samples other workstation recipes. The tool can exclude a specific rejected recipe, disputed tag or missing randomized machine output and try a fresh project up to twice. Earlier attempts retain the failure. A failed setup or player check blocks the artifact. Review all exclusions, custom behavior, asset rights and client presentation before adopting generated code.
 
+## Keep a verified project across releases
+
+```sh
+python scripts/port_suite.py cache/first.jar --verify --projects cache/my-ports --write
+python scripts/port_suite.py cache/update.json --verify --projects cache/my-ports
+python scripts/port_suite.py cache/update.json --verify --projects cache/my-ports --write --trust-projects
+```
+
+Start with an empty directory. The suite creates a Cargo workspace there and puts each project under `crates/generated-<name>/`. To explicitly enroll a new crate in this checkout after checking the license, use `--projects .` from the checkout root. That targets `mods/generated-<name>/`. The tool refuses to take over projects that lack its release record. Keep the same package name across updates. For example, the second command accepts this manifest.
+
+```json
+[{"port":"mods/example","jar":"cache/second.jar","against":"cache/first.jar"}]
+```
+
+The suite first tests the generated subset on clean worlds. Without `--write` it reports project drift with exit code 1. With `--write` it checks every affected file before replacing files individually and writing `release-lock.json` last. Commit that record with the crate. It identifies the upstream release, trusted dependencies, saved IDs, block shapes and generator-owned content. A different release requires the recorded archive as `against`. Removed IDs or files, a changed block shape, an edited generated file or a new file colliding with local code all stop that project. Review saved world migrations separately.
+
+Put custom behavior in new Rust modules and wire it from `src/lib.rs`. Edits to that file and `Cargo.toml` survive while their generated templates stay the same. When new wiring would conflict, integrate it explicitly. Keep custom scenarios in `tests/extension.txt`. The suite owns `tests/release.txt`.
+
+Only use `--trust-projects` on a trusted workspace. It builds and runs the saved code, including build scripts and native extensions. It rechecks the packaged release data, matchers and gameplay, then runs `tests/extension.txt` if present. A passing result with `project.tested` returns the saved project's package. A failed extension test leaves source changes available for repair and withholds that artifact. Without this flag the tested artifact contains only generated code. A dry run with pending changes skips the saved build.
+
 ## Compare release data
 
 ```sh
