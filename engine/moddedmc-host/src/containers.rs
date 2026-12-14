@@ -52,8 +52,8 @@ pub use archive_insert::{extract_to, insert_from};
 pub use ground_insert::GROUND_INSERT;
 pub use mixed::replace_dispenser_slot;
 pub use mixed::{
-    CONTENT_INVENTORY_TRANSFER, MenuTarget, NATIVE_CONTAINER_DEPOSIT, NativeMenuTransfer,
-    PlayerEnd, settle_menu_transfer,
+    CONTENT_INVENTORY_TRANSFER, LINKED_INVENTORY_TRANSFER, MenuTarget, NATIVE_CONTAINER_DEPOSIT,
+    NativeMenuTransfer, PlayerEnd, settle_menu_transfer,
 };
 pub use mixed::{
     GUARDED_ITEM_DEBIT, MIXED_ITEM_TRANSFER, MIXED_ITEM_TRANSFER_V2, MIXED_ITEM_TRANSFER_V3,

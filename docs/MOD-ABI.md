@@ -224,6 +224,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:juvenile_retention](#juvenile-retention-moddedmcjuvenile_retention-v1) | v1 | `enable`, `retain` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1) | v1 | `subscribe` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
 | [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
@@ -3096,6 +3097,24 @@ Block hoppers retain their native cooldown and the same transfer behavior.
 ## Pure container item plans (`moddedmc:container_item_plans` v1)
 
 The `insert` and `extract` callbacks propose a replacement cell image without mutating the live container. Settle the proposed image and any carrier custody through the separate durable compare operation, using the exact cell incarnation and archive preimages. Require the interface with `containers::require_item_plans()`.
+
+## Linked inventory transfers (`moddedmc:linked_inventory_transfer` v1)
+
+Use `containers::require_linked_inventory_transfer()` to operate on a loaded
+inventory in another dimension of the same save. Pass the storage world's
+borrowed handle, even when the player has a menu open in a different world.
+The player and storage must belong to the same running server and save root.
+Both dimensions' lifecycle guards must be available. The host checks the
+open menu, cursor, exact slot images and any block incarnation before a
+journal decision. Inventory overflow appears in the player's dimension.
+
+The size word is followed by four embedded tables with their own size words.
+`deposit` and `withdraw` use the native v1 slot layouts. `content` uses the
+content inventory v1 layout. Only the catalogue methods gain remote access.
+`place` still requires the player's world. `archive` uses the archive slot
+v2 layout with v3 ticking inventory support. It permits exact withdrawal into
+the shared archive during a serial content tick in the same save. The foreign
+slot still requires its own checkpoint. No lookup loads or generates a chunk.
 
 ## Content inventory transfers (`moddedmc:content_inventory_transfer` v1)
 

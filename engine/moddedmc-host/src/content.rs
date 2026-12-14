@@ -9639,6 +9639,20 @@ pub fn in_world_tick(world: WorldRef) -> bool {
     TICK_WORLD.with(|current| current.get() == world && !world.is_null())
 }
 
+/// A saved archive is shared by dimensions in one save. This does not grant
+/// tick ownership of a foreign world. Its inventory still needs its own guards.
+pub fn in_save_tick(target: &World) -> bool {
+    let active = TICK_WORLD.with(Cell::get);
+    !active.is_null()
+        && target.server.upgrade().is_some_and(|server| {
+            server.worlds.load().iter().any(|source| {
+                ptr::from_ref(source.as_ref()).cast() == active
+                    && source.level.level_folder.root_folder
+                        == target.level.level_folder.root_folder
+            })
+        })
+}
+
 /// Cross-mod automation is dispatched only from a different owner's serial content tick.
 pub fn cross_mod_automation(world: WorldRef, block: BlockId) -> bool {
     in_world_tick(world)
