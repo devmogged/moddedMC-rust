@@ -304,6 +304,19 @@ Use `--select` to limit the hooks and registrations by a case-sensitive glob mat
 
 With `against`, the report shows added and removed declarations per release. Use `--methods` separately for body changes. Client-only declarations and unresolved selectors stay out of the server rankings. Review warnings and nested archive counts cover the full input even with a selection. Review conditional plugins, side restrictions, inferred listeners, event order and cancellation against the source. Reflection, remapped names, indirect registration and nested JARs can hide hooks. The scan cannot prove a callback runs or that the Rust behavior matches.
 
+For Zeta, `--hooks` records `@PlayEvent` and `@LoadEvent` separately. Load callbacks have their own `load_targets` ranking. Module annotations and config fields retain explicitly supplied values, including client replacements. Check the actual defaults and dispatcher in the matching Zeta release. A module may be disabled or replaced.
+
+### Find checks affected by an update
+
+```console
+python scripts/port_batch.py cache/updates.json --hooks --select "*ZRightClickBlock" --limit 10
+python scripts/port_batch.py cache/updates.json --plan --json
+```
+
+For a release pair, `releases[].hooks.changes.impact` in the plan traces changed JVM signatures and class metadata back to handlers. It follows direct calls, lambda implementation handles and field writes and reads in both archives, so a removed write can still point to its readers. Each affected handler has one short path to a change. A class name at the end means the class itself needs review. Check warnings, truncated paths and nested archives. Dynamic dispatch, dependencies, pack configuration, data, target Minecraft and native changes need independent review even if the list is empty.
+
+To reuse a review, copy the exact owner and method descriptor into a local [hook-checks.json](../mods/quark/hook-checks.json). Record the action boundary in `review`. Add the Rust module relative to the port under `rust`, and test names without extensions under `scenarios` or `client`. Leave unknowns as review notes. The plan flags missing handlers or files and suggests relevant checks. It never runs paths from a JAR or treats a link as a passing test. Run the suggested checks against the packaged mod and cover any other affected actions before accepting an update.
+
 The TSV mode uses the recompiler's frozen manifest and an existing cache. It checks each local file's SHA-512, reports missing releases separately and never downloads a JAR.
 
 ## Check installed native packages

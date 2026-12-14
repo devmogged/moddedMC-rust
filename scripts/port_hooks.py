@@ -10,10 +10,15 @@ from collections import Counter, defaultdict
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+import port_actions
 from port_classfile import read_classes
 from port_jar import MAX_TOTAL, RESERVED, Release, decode, safe_path
 
+ZETA = "Lorg/violetmoon/zeta/"
+ZETA_EVENTS = {ZETA + "event/bus/PlayEvent;": "play", ZETA + "event/bus/LoadEvent;": "load"}
+ZETA_MODULE = ZETA + "module/ZetaLoadModule;"
 MARKERS = (b"org/spongepowered/asm/mixin/", b"com/llamalad7/mixinextras/", b"/SubscribeEvent;",
+           *(marker.encode() for marker in (*ZETA_EVENTS, ZETA_MODULE, ZETA + "config/Config;")),
            b"/IEventBus", b"net/fabricmc/fabric/api/event/Event",
            b"registries/DeferredRegister", b"net/minecraft/core/Registry", b"net/minecraft/class_2378",
            b"/Registrate", b"/CreateRegistrate")
@@ -24,9 +29,11 @@ INJECTORS = {"Inject", "Redirect", "ModifyArg", "ModifyArgs", "ModifyConstant", 
              "Overwrite", "Accessor", "Invoker", "WrapOperation", "WrapMethod", "WrapWithCondition",
              "ModifyExpressionValue", "ModifyReturnValue", "ModifyReceiver"}
 MAX_FRAMES = 64 << 20
+MAX_LINKS = 250_000
 MAX_COMBINATIONS = 256
 MAX_SYMBOL = 1024
 CLIENT_PATHS = ("net/minecraft/client/", "net/neoforged/neoforge/client/", "net/minecraftforge/client/",
+                "org/violetmoon/zeta/client/", "org/violetmoon/zeta/event/play/client/",
                 "net/fabricmc/fabric/api/client/", "net/fabricmc/fabric/api/event/client/")
 CLIENT_EVENTS = {"net/neoforged/fml/event/lifecycle/FMLClientSetupEvent",
                  "net/minecraftforge/fml/event/lifecycle/FMLClientSetupEvent"}
@@ -116,6 +123,8 @@ def client_only(owner, annotations, configs):
     if sides == {"client"}:
         return True
     for annotation in annotations:
+        if annotation["@"] == ZETA_MODULE and annotation.get("clientReplacement") is True:
+            return True
         if simple(annotation) in {"OnlyIn", "Environment", "EventBusSubscriber", "Mod$EventBusSubscriber"}:
             if many(annotation.get("value")) == ["CLIENT"]:
                 return True
@@ -152,7 +161,26 @@ def record(row, path, result):
     if not symbol(owner) or owner + ".class" != path:
         row["review"].append(f"{path}: invalid class name")
         return
+    for method, refs in result.pop("links", {}).items():
+        if row["edges"] >= MAX_LINKS:
+            if row["edges"] == MAX_LINKS:
+                row["review"].append("truncated release dependency graph")
+                row["edges"] += 1
+            break
+        key = owner + "." + method
+        if len(refs) > 128:
+            row["review"].append(f"{key}: truncated dependency list")
+        # The comparison is limited to one archive. External calls stay in the hook evidence.
+        local = [r for r in refs if r.lstrip("<>").partition(".")[0] in row["owners"]]
+        if local:
+            row["links"][key] = local
+            row["edges"] = min(MAX_LINKS, row["edges"] + len(local))
     annotations = result["annotations"]
+    module = next((a for a in annotations if a["@"] == ZETA_MODULE), None)
+    if module:
+        row["modules"][owner] = module
+    if result.get("config"):
+        row["config"][owner] = result["config"]
     mixin = next((a for a in annotations if a["@"] == MIXIN + "Mixin;"), None)
     # Do not expand a class-level annotation across arbitrarily many methods.
     if mixin and len(json.dumps(mixin)) * len(result["methods"]) > 2 << 20:
@@ -178,12 +206,16 @@ def record(row, path, result):
             continue
         for annotation in active:
             kind = simple(annotation)
-            if kind == "SubscribeEvent" and annotation["@"].startswith(("Lnet/neoforged/", "Lnet/minecraftforge/")):
+            phase = ZETA_EVENTS.get(annotation["@"])
+            if phase or (kind == "SubscribeEvent" and annotation["@"].startswith(("Lnet/neoforged/", "Lnet/minecraftforge/"))):
                 target = event_type(signature)
                 if not target:
                     row["review"].append(f"{owner}.{signature}: unknown event parameter")
-                row["hooks"].append(dict(common, kind="subscriber", targets=[target] if target else [],
-                                         annotation=annotation, client_only=client or client_target(target)))
+                hook = dict(common, kind="subscriber", targets=[target] if target else [],
+                            annotation=annotation, client_only=client or client_target(target))
+                if phase:
+                    hook["phase"] = phase
+                row["hooks"].append(hook)
             elif mixin and kind in INJECTORS and annotation["@"].startswith((MIXIN, EXTRAS)):
                 seen = True
                 targets, owners = mixin_targets(mixin, signature, annotation)
@@ -215,19 +247,21 @@ def record(row, path, result):
 
 
 class Batch:
-    def __init__(self):
+    def __init__(self, trace=False):
+        self.trace = trace
         self.frames = bytearray()
         self.pending = []
 
     def visit(self, row, kind, name, raw):
         if kind == "mixin":
             config(row, name, raw)
-        if kind != "class" or not any(src in raw for src in MARKERS):
+        if kind != "class" or (not self.trace and not any(src in raw for src in MARKERS)):
             return
         if name.startswith("META-INF/"):
             row["review"].append(f"{name}: versioned or embedded class")
             return
-        if len(self.frames) + 4 + len(raw) > MAX_FRAMES:
+        # A traced class can expand into many descriptors in the reader's bounded output.
+        if len(self.frames) + 4 + len(raw) > (MAX_FRAMES // 8 if self.trace else MAX_FRAMES):
             self.finish()
         self.frames.extend(struct.pack(">I", len(raw)))
         self.frames.extend(raw)
@@ -236,7 +270,7 @@ class Batch:
     def finish(self):
         if not self.pending:
             return
-        lines = read_classes("ReadPortHooks", self.frames)
+        lines = read_classes("ReadPortHooks", self.frames, *(["trace"] if self.trace else []))
         for (row, name), line in zip(self.pending, lines, strict=True):
             row["raw"].append((name, json.loads(line)))
         self.pending.clear()
@@ -254,27 +288,31 @@ def aliases():
     return mapping
 
 
-def scan(entries):
-    batch = Batch()
+def scan(entries, trace=()):
+    batches = Batch(), Batch(True)
     rows = []
     seen = set()
-    for entry in entries:
+    for index, entry in enumerate(entries):
+        batch = batches[index in trace]
         port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
-        row = dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[])
+        row = dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
+                   modules={}, config={}, links={}, edges=0)
         release = Release(entry["jar"], lambda *args: batch.visit(row, *args))
         if (port, release.sha256) in seen:
             raise ValueError(f"duplicate release for {entry['port']}")
         seen.add((port, release.sha256))
         row["sha256"] = release.sha256
-        row["classes"] = sum(kind == "class" for kind, _ in release.hashes)
+        row["owners"] = {name.removesuffix(".class") for kind, name in release.hashes if kind == "class"}
+        row["classes"] = len(row["owners"])
         row["nested"] = sorted(name for kind, name in release.hashes if kind == "nested")
         row["loaders"] = sorted({LOADERS[name] for _, name in release.hashes if name in LOADERS})
         rows.append(row)
-    batch.finish()
+    for batch in batches:
+        batch.finish()
     for row in rows:
         for path, result in sorted(row.pop("raw")):
             record(row, path, result)
-        del row["sides"]
+        del row["sides"], row["owners"], row["edges"]
     return rows
 
 
@@ -293,10 +331,13 @@ def rank(rows):
     shapes = defaultdict(lambda: defaultdict(set))
     matched = defaultdict(set)
     counts = Counter(mixin=0, listener=0, subscriber=0, client_only=0, unresolved=0)
+    load = defaultdict(lambda: defaultdict(set))
     for row in rows:
         port = row["port"]
         for hook in row["hooks"]:
             counts[hook["kind"]] += 1
+            if "phase" in hook:
+                counts[hook["phase"]] += 1
             if hook["client_only"]:
                 counts["client_only"] += 1
                 continue
@@ -307,6 +348,9 @@ def rank(rows):
             kind = "mixin" if hook["kind"] == "mixin" else "event"
             for target in hook["targets"]:
                 if client_target(target):
+                    continue
+                if hook.get("phase") == "load":
+                    load[target][port].add(site)
                     continue
                 targets[kind, target][port].add(site)
                 if group := mapping.get(target):
@@ -327,6 +371,7 @@ def rank(rows):
     counts.update(releases=len(rows), ports=len({r["port"] for r in rows}),
                   review=sum(len(r["review"]) for r in rows), nested=sum(len(r["nested"]) for r in rows))
     return {"totals": dict(counts), "targets": members, "candidates": capabilities,
+            "load_targets": group_rows(load, "target"),
             "unmapped": [m for m in members if not m["candidate"]],
             "registration_shapes": group_rows(shapes, "call")}
 
@@ -349,22 +394,39 @@ def select(rows, patterns):
 
     for row in rows:
         row["hooks"] = [h for h in row["hooks"] if matches(row, h)]
+        if "actions" in row:
+            sites = {port_actions.key(h) for h in row["hooks"]}
+            row["actions"] = {k: v for k, v in row["actions"].items() if k in sites}
         row["registrations"] = [call for call in row["registrations"]
                                 if any(fnmatchcase(name, p) for p in patterns
                                        for name in (row["port"], call["owner"], call["call"]))]
 
 
-def report(entries, patterns=()):
-    current = scan(entries)
-    before = [row for row in current if "against" in row]
-    previous = scan([dict(port=row["port"], jar=row["against"]) for row in before])
+def report(entries, patterns=(), comparisons=None):
+    trace = {i for i, entry in enumerate(comparisons or [])
+             if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
+    current = scan(entries, trace)
+    before = [i for i, row in enumerate(current) if "against" in row]
+    previous = scan([dict(port=current[i]["port"], jar=current[i]["against"]) for i in before],
+                    {j for j, i in enumerate(before) if i in trace})
+    for row in current:
+        port_actions.bind(row)
     if patterns:
         select(current + previous, patterns)
-    for row, old in zip(before, previous, strict=True):
+    for i, old in zip(before, previous, strict=True):
+        row = current[i]
         old_keys, new_keys = declarations(old), declarations(row)
         row["changes"] = {"previous_sha256": old["sha256"],
                           "added": [json.loads(k) for k in sorted((new_keys - old_keys).elements())],
                           "removed": [json.loads(k) for k in sorted((old_keys - new_keys).elements())]}
+        for key in ("modules", "config"):
+            changed = sorted(k for k in row[key].keys() | old[key].keys() if row[key].get(k) != old[key].get(k))
+            if changed:
+                row["changes"][key] = changed
+        if comparisons is not None:
+            row["changes"]["impact"] = port_actions.impact(row, old, comparisons[i]["methods"])
+    for row in current:
+        del row["links"]
     return {"releases": current, "selection": list(patterns), **rank(current)}
 
 
@@ -377,6 +439,14 @@ def summary(result, limit):
     if result.get("uncached"):
         print(f"{len(result['uncached'])} frozen releases are not cached.")
     for row in result["releases"]:
+        if row["modules"] or row["config"]:
+            replacements = sum(a.get("clientReplacement") is True for a in row["modules"].values())
+            phases = Counter(h.get("phase") for h in row["hooks"])
+            print(f"{row['port']}: {phases['play']} Zeta play, {phases['load']} load, "
+                  f"{len(row['modules'])} modules ({replacements} client replacements), "
+                  f"{sum(map(len, row['config'].values()))} config fields")
+        for problem in row.get("stale", []):
+            print(f"  Check binding: {problem}")
         if delta := row.get("changes"):
             print(f"{Path(row['jar']).name}: +{len(delta['added'])} / -{len(delta['removed'])} hook changes")
     for section, field, title in (("candidates", "candidate", "ABI candidate for review"),
@@ -389,7 +459,7 @@ def summary(result, limit):
         print("Matching server hooks")
         sites = [(row, hook) for row in result["releases"] for hook in row["hooks"] if not hook["client_only"]]
         for row, hook in sites[:limit]:
-            operation = hook.get("operation", hook["kind"])
+            operation = hook.get("operation", hook.get("phase", hook["kind"]))
             locations = [at.get("value", "?") for at in many(hook.get("annotation", {}).get("at"))
                          if isinstance(at, dict) and symbol(at.get("value"))]
             if locations:
@@ -397,6 +467,8 @@ def summary(result, limit):
             if hook.get("annotation", {}).get("cancellable"):
                 operation += " cancellable"
             print(f"{row['port']}  {hook['owner']}.{hook['method']}  [{operation}]")
+            if binding := row.get("actions", {}).get(port_actions.key(hook)):
+                print("  " + port_actions.summary(binding))
         if len(sites) > limit:
             print(f"{len(sites) - limit} more sites. Increase --limit or use --json.")
     print("Static evidence only. Check runtime registration, side, ordering, cancellation and overrides.")

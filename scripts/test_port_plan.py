@@ -79,6 +79,15 @@ class PlanTest(JavaFixture):
             port_plan.build({"releases": [dict(sha256="a", port="demo", previous_sha256=None)]},
                             {"releases": [dict(sha256="b")]}, [dict(port="demo", jar=str(self.jar()))])
 
+    def test_missing_handler_and_check_require_review(self):
+        manifest = self.root / "hook-checks.json"
+        manifest.write_text(json.dumps({"demo/Event.use()V": dict(review="use", rust="src/use.rs",
+                                                                   scenarios=["demo-missing"])}))
+        report = self.plan(self.jar(), "--port-dir", str(self.root), status=1)
+        self.assertEqual(len(report["drift"]), 3)
+        self.assertIn("handler not found", report["drift"][0]["reason"])
+        self.assertTrue(report["drift"][2]["reason"].endswith("demo-missing.txt"))
+
     def jar(self):
         path = self.root / "empty.jar"
         with zipfile.ZipFile(path, "w"):

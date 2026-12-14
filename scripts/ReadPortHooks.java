@@ -27,7 +27,9 @@ class ReadPortHooks {
     private static final int MAX_OUTPUT = 32 << 20;
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/";
     private static final String EXTRAS = "Lcom/llamalad7/mixinextras/";
+    private static final String ZETA = "Lorg/violetmoon/zeta/";
     private static final Set<String> SUBSCRIBE = Set.of(
+            ZETA + "event/bus/PlayEvent;", ZETA + "event/bus/LoadEvent;",
             "Lnet/minecraftforge/eventbus/api/SubscribeEvent;",
             "Lnet/neoforged/bus/api/SubscribeEvent;",
             "Lnet/minecraftforge/eventbus/api/listener/SubscribeEvent;");
@@ -105,6 +107,7 @@ class ReadPortHooks {
         result.removeIf(a -> {
             String type = a.className().stringValue();
             return !type.startsWith(MIXIN) && !type.startsWith(EXTRAS) && !SUBSCRIBE.contains(type)
+                    && !type.equals(ZETA + "module/ZetaLoadModule;") && !type.equals(ZETA + "config/Config;")
                     && !type.endsWith("/EventBusSubscriber;") && !type.endsWith("$EventBusSubscriber;")
                     && !type.endsWith("/OnlyIn;") && !type.equals("Lnet/fabricmc/api/Environment;");
         });
@@ -117,6 +120,30 @@ class ReadPortHooks {
                 || owner.equals("net/minecraft/core/Registry")
                 || owner.equals("net/minecraft/class_2378")
                 || owner.endsWith("/Registrate") || owner.endsWith("/CreateRegistrate"));
+    }
+
+    // Direct member references for the update planner. Retain the descriptor to separate overloads.
+    static void dependencies(MethodModel method, Map<String, Object> links) {
+        var refs = new LinkedHashSet<String>();
+        for (var op : method.code().orElseThrow()) {
+            if (op instanceof InvokeInstruction call) {
+                refs.add(call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue());
+            } else if (op instanceof FieldInstruction field) {
+                String access = field.opcode().name().startsWith("PUT") ? ">" : "<";
+                refs.add(access + field.owner().asInternalName() + "." + field.name().stringValue()
+                        + ":" + field.type().stringValue());
+            } else if (op instanceof InvokeDynamicInstruction lambda) {
+                for (var arg : lambda.bootstrapArgs()) {
+                    if (arg instanceof DirectMethodHandleDesc impl && impl.owner().isClassOrInterface()) {
+                        String owner = impl.owner().descriptorString();
+                        refs.add(owner.substring(1, owner.length() - 1) + "." + impl.methodName() + impl.lookupDescriptor());
+                    }
+                    if (refs.size() > 128) break;
+                }
+            }
+            if (refs.size() > 128) break;
+        }
+        if (!refs.isEmpty()) links.put(method.methodName().stringValue() + method.methodType().stringValue(), refs);
     }
 
     static Map<String, Object> method(MethodModel method) {
@@ -185,17 +212,29 @@ class ReadPortHooks {
         return row;
     }
 
-    static String read(byte[] bytes) {
+    static String read(byte[] bytes, boolean trace) {
         var model = ClassFile.of().parse(bytes);
         var annotations = annotations(model);
         var methods = new ArrayList<Map<String, Object>>();
+        var links = new LinkedHashMap<String, Object>();
         for (var method : model.methods()) {
+            if (trace && method.code().isPresent()) dependencies(method, links);
             var row = method(method);
             if (row != null) methods.add(row);
         }
         var result = new LinkedHashMap<String, Object>();
         result.put("owner", model.thisClass().asInternalName());
         result.put("annotations", annotations);
+        var config = new LinkedHashMap<String, Annotation>();
+        for (var field : model.fields()) {
+            for (var annotation : annotations(field)) {
+                if (annotation.className().equalsString(ZETA + "config/Config;")) {
+                    config.put(field.fieldName().stringValue() + ":" + field.fieldType().stringValue(), annotation);
+                }
+            }
+        }
+        if (!config.isEmpty()) result.put("config", config);
+        if (!links.isEmpty()) result.put("links", links);
         result.put("methods", methods);
         var line = new StringBuilder();
         json(line, result, 0);
@@ -211,7 +250,7 @@ class ReadPortHooks {
             input.readFully(bytes);
             String line;
             try {
-                line = read(bytes);
+                line = read(bytes, args.length == 1 && args[0].equals("trace"));
             } catch (RuntimeException | StackOverflowError unsupported) {
                 line = "{\"review\":true}";
             }

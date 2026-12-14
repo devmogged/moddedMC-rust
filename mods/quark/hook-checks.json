@@ -1,0 +1,75 @@
+{
+  "org/violetmoon/quark/content/building/module/ShearVinesModule.onRightClick(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
+    "rust": "src/cut_vine.rs",
+    "scenarios": [
+      "quark-cut-vines",
+      "quark-cut-vines-disabled"
+    ],
+    "client": [
+      "quark-cut-vines"
+    ],
+    "review": "Check shearing and the disabled module through vanilla_use_on_block."
+  },
+  "org/violetmoon/quark/content/building/module/StoolsModule.itemUsed(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
+    "review": "Check the temporary full stool shape when sneaking with a block above it. Existing furniture states alone do not handle this click."
+  },
+  "org/violetmoon/quark/content/tweaks/module/DyeableItemFramesModule.onUse(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
+    "review": "Review dyed frame placement, block-use precedence and transfer of the dye to the hanging entity."
+  },
+  "org/violetmoon/quark/content/tweaks/module/EnhancedLaddersModule.onInteract(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
+    "review": "Review downward extension with the held ladder, flooded targets and cancellation on obstruction."
+  },
+  "org/violetmoon/quark/content/tweaks/module/PetalsOnWaterModule.onUseOnBlock(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
+    "rust": "src/petals.rs",
+    "scenarios": [
+      "quark-water-petals",
+      "quark-water-petals-disabled"
+    ],
+    "client": [
+      "quark-water-petals"
+    ],
+    "review": "Check the separate ray hit and use-in-air paths, stacking and cancellation."
+  },
+  "org/violetmoon/quark/content/tweaks/module/ReplaceScaffoldingModule.onInteract(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
+    "review": "Review the endpoint search, replacement state selection and return of the displaced scaffold."
+  },
+  "org/violetmoon/quark/content/tweaks/module/ShulkerPackingModule.callFedEnd(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
+    "review": "Review shell payment, chest inventory and name preservation in a single conversion."
+  },
+  "org/violetmoon/quark/content/tweaks/module/SimpleHarvestModule.onClick(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
+    "rust": "src/simple_harvest.rs",
+    "scenarios": [
+      "quark-simple-harvest",
+      "quark-simple-harvest-crops",
+      "quark-simple-harvest-berries",
+      "quark-simple-harvest-config"
+    ],
+    "client": [
+      "quark-simple-harvest-crops",
+      "quark-simple-harvest-berries"
+    ],
+    "review": "Check ray precedence, replanting, berry bushes and config exclusions."
+  },
+  "org/violetmoon/quark/content/tools/module/BottledCloudModule.onRightClick(Lorg/violetmoon/zeta/event/play/entity/player/ZPlayerInteract$RightClickItem;)V": {
+    "rust": "src/bottled_cloud.rs",
+    "scenarios": [
+      "quark-bottled-cloud-acquisition",
+      "quark-bottled-cloud-replacement",
+      "quark-bottled-cloud-replacement-modded"
+    ],
+    "client": [
+      "quark-bottled-cloud-acquisition",
+      "quark-bottled-cloud-interaction"
+    ],
+    "review": "Check acquisition plus the related CloudBlock replacement callbacks for vanilla and custom block items."
+  },
+  "org/violetmoon/quark/content/world/module/NewStoneTypesModule.onTradesLoaded(Lorg/violetmoon/zeta/event/play/loading/ZVillagerTrades;)V": {
+    "rust": "src/stone_palette.rs",
+    "scenarios": [
+      "quark-mason-trades",
+      "quark-mason-trades-partial",
+      "quark-mason-trades-disabled"
+    ],
+    "review": "Check the mason trades with all, some or none of the stone types enabled."
+  }
+}
