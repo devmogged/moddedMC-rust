@@ -1,0 +1,226 @@
+"""Turn the supported part of a release into a standalone, testable native crate."""
+
+import hashlib
+import json
+from collections import defaultdict
+from pathlib import Path
+from types import SimpleNamespace
+
+import port_batch
+import port_crafting
+import port_jar
+import port_native
+import port_probe
+import port_recipe_probe as matcher
+import port_recipes
+import port_tags
+from port_processing import stack_limits
+
+
+def package_id(entry, release):
+    """The manifest is a name hint only. Never follow its port path for writes."""
+    if "port" in entry:
+        name = Path(entry["port"]).name
+    else:
+        metadata = {"fabric.mod.json", "META-INF/neoforge.mods.toml", "META-INF/mods.toml"}
+        if any(path in metadata for _, path in release.hashes):
+            ids = port_probe.java_ids(entry["jar"])
+        else:
+            ids = {path.split("/")[0] for path in release.data} - {"minecraft", "c", "forge"}
+        if len(ids) != 1:
+            raise ValueError("provide a manifest with an explicit port name for this archive")
+        name = ids.pop()
+    # Never overwrite a shipping crate's library in the shared Cargo target.
+    return "generated-" + name
+
+
+def modules(port, release, declarations, review):
+    items, item_skips = declarations["items"]
+    blocks, block_skips = declarations["blocks"]
+    if conflict := items.keys() & blocks.keys():
+        raise ValueError(f"both an item and a block item claim {min(conflict)}")
+    if items or blocks:
+        files = port_native.crate(port, f"Generated from release {release.sha256}",
+                                  blocks=bool(blocks), with_items=bool(items))
+    else:
+        files = port_jar.scaffold(port)
+    for kind, supported, skipped in (("item", items, item_skips), ("block", blocks, block_skips)):
+        for key, reason in skipped.items():
+            if kind != "item" or key not in blocks:
+                review.append(dict(kind=kind, path=key, reason=reason))
+        if supported:
+            files.update(port_native.outputs(port, release, supported, kind == "block"))
+    return files
+
+
+def require_item(key, registered, dependencies):
+    if key.startswith("#"):
+        return  # Membership must be resolved by the running server.
+    namespace = key.split(":")[0]
+    if namespace == "minecraft":
+        if stack_limits() and key not in stack_limits():
+            raise ValueError(f"unknown vanilla item {key}")
+    elif key not in registered and namespace not in dependencies:
+        raise ValueError(f"requires registered items from {namespace}")
+
+
+def fixed_recipe(path, value, registered, dependencies):
+    fields = matcher.query(path, value)
+    require_item(fields[2], registered, dependencies)
+    for cell in fields[6:]:
+        for key in cell.split(","):
+            if key:
+                require_item(key, registered, dependencies)
+    return fields
+
+
+def merge_tag(path, value, resources):
+    old = port_jar.decode(resources[path], path)[0]
+    additions = port_jar.extend_tag(path, value, old)
+    return (json.dumps({"values": old["values"] + additions}, indent=2) + "\n").encode()
+
+
+def select(release, registered, dependencies, resources, review, excluded):
+    """Validate each resource separately. Preserve complete ingredient alternatives."""
+    by_type = {t: f for f, kinds in port_recipes.FAMILIES.items() for t in kinds}
+    groups, queries = defaultdict(list), {}
+    for row, _ in port_jar.plan(release, None, None, sorted(release.data), set(by_type)):
+        path = row["path"]
+        value, raw = release.data[path]
+        kind = path.split("/")[1]
+        if kind == "loot_table" and path in resources:
+            continue  # Already checked by the block importer.
+        try:
+            if path in excluded:
+                raise ValueError(excluded[path])
+            if row["status"] != "add":
+                raise ValueError(row["status"])
+            if kind == "tags" and path.split("/")[2] in {"block", "item"}:
+                if not value["values"]:
+                    raise ValueError("empty tag")
+                for member in value["values"]:
+                    key, required = port_jar.tag_member(member)
+                    if required and not (path.split("/")[2] == "block" and key.startswith("minecraft:")):
+                        require_item(key, registered, dependencies)
+                resources[path] = merge_tag(path, value, resources) if path in resources else raw
+            elif kind == "recipe":
+                serializer = value["type"]
+                if serializer.startswith("create:"):
+                    if "create" not in dependencies:
+                        raise ValueError("requires create.mmc")
+                    groups[by_type[serializer]].append(path)
+                elif serializer == "minecraft:campfire_cooking":
+                    require_item(port_crafting.simple_result(value)[0], registered, dependencies)
+                    for key in matcher.alternatives(value.get("ingredient")).split(","):
+                        require_item(key, registered, dependencies)
+                    groups["cook"].append(path)
+                else:
+                    queries[path] = fixed_recipe(path, value, registered, dependencies)
+                    resources[path] = raw
+            else:
+                raise ValueError("no native check")
+        except ValueError as error:
+            review.append(dict(kind=port_batch.family(path, value), path=path, reason=str(error)[:512]))
+    return groups, queries
+
+
+def runtime_checks(port, dependencies, release, resources, groups, review):
+    """Generate real machine and campfire interactions where a read-only query can't verify behavior."""
+    steps, cases = [], []
+    for family in port_recipes.FAMILIES:
+        if family not in groups:
+            continue
+        body, checked, omitted, _ = port_recipes.family_cases(port, dependencies, release, family, groups[family])
+        review.extend(dict(row, kind=family) for row in omitted)
+        if checked:
+            steps.append(body)
+            cases.extend(checked)
+            for case in checked:
+                resources[case["path"]] = release.data[case["path"]][1]
+    return steps, cases
+
+
+def probes(directory, resources, queries, report):
+    checks, packages = {}, []
+    if queries:
+        rows = []
+        recipe_checks = []
+        for path, fields in queries.items():
+            if len(rows) >= 50_000:
+                raise ValueError("more than 50000 recipe queries")
+            rows.append("\t".join(fields) + "\n")
+            recipe_checks.append(dict(path=path, id=fields[1], inputs=fields[6:], output=fields[2],
+                                      count=int(fields[3]), type=fields[0]))
+        port_probe.build_probe(directory, matcher.PROBE, "recipes", rows, b'fastnbt = "2.6.3"\n')
+        packages.append(matcher.PROBE)
+        report["recipes"] = recipe_checks
+        checks["recipes"] = [[c] for c in recipe_checks]
+    tags = {p: (port_jar.decode(raw, p)[0], raw) for p, raw in resources.items() if p.split("/")[1] == "tags"}
+    if tags:
+        source = SimpleNamespace(data=tags, issues={})
+        tag_checks, review = port_tags.collect(source, sorted(tags), 250_000)
+        if review:
+            raise ValueError(f"uncheckable generated tag {review[0]['path']}")
+        report["tags"] = tag_checks
+        checks["tags"] = port_tags.build(directory, tag_checks)
+        packages.append(port_tags.PROBE)
+    return packages, checks
+
+
+def scenario(packages, items, blocks, checks, steps):
+    # All startup assertions share one cursor. A second expect can no longer see an earlier log line.
+    prefix = ["mods " + " ".join(f"target/mods/{name}.mmc" for name in packages), "start"]
+    loaded = [rf"moddedmc: loaded {name}\s" for name in packages]
+    commands = []
+    for kind, queries in checks.items():
+        loaded.append(rf"moddedmc: registered command /port_check_{kind}\s")
+        commands.extend(port_probe.commands(kind, len(queries)))
+    if steps:
+        commands.extend(port_crafting.opening(packages)[2:])
+        commands.extend("".join(steps).splitlines())
+        commands.append("bot quit")
+    if items or blocks:
+        native = port_native.scenario(packages, items, eat=True, extra_blocks=blocks).decode().splitlines()[2:]
+        if native[0].startswith("expect-all "):
+            loaded.append(native.pop(0).removeprefix("expect-all "))
+        commands.extend(native)
+    else:
+        commands.append("stop")
+    return ("\n".join([*prefix, "expect-all " + " && ".join(loaded), *commands]) + "\n").encode()
+
+
+def generate(directory, pair, dependency_paths, excluded=None):
+    entry, release, declarations, updates = pair
+    package = package_id(entry, release)
+    port = directory / "crates" / package
+    items, blocks = declarations["items"][0], declarations["blocks"][0]
+    review = []
+    files = modules(port, release, declarations, review)
+    dependencies = port_recipes.stage_dependencies(dependency_paths, directory, package)
+    if {matcher.PROBE, port_tags.PROBE} & dependencies.keys():
+        raise ValueError("dependency conflicts with a verifier")
+    data = port / "resources/data"
+    resources = {p.relative_to(data).as_posix(): raw for p, raw in files.items() if p.is_relative_to(data)}
+    groups, queries = select(release, items.keys() | blocks.keys(), dependencies, resources, review, excluded or {})
+    # Resolve examples from the actual selected tag files, never from an unrelated port.
+    port_jar.write_files({data / p: raw for p, raw in resources.items() if p.split("/")[1] == "tags"})
+    steps, cases = runtime_checks(port, dependencies, release, resources, groups, review)
+    java = [p for kind, p in release.hashes if kind in {"class", "mixin", "nested"} or p.endswith(".java")]
+    other_data = [p for kind, p in release.hashes if kind == "other" and p.startswith("data/")]
+    report = dict(entry, package=package, sha256=release.sha256, changes=updates,
+                  dependencies={k: dep.sha256 for k, dep in dependencies.items()},
+                  items=items, blocks=blocks, cases=cases, review=review, java=sorted(java),
+                  other_data=sorted(other_data), resources=sorted(resources))
+    if not (items or blocks or queries or steps):
+        # Passing an add-on's auxiliary tags says nothing about its missing recipes.
+        if not resources or any(p.split("/")[1] == "recipe" for p in release.data):
+            return report, None
+    files.update({data / p: raw for p, raw in resources.items()})
+    port_jar.write_files(files)
+    report["generated"] = {p.relative_to(port).as_posix(): hashlib.sha256(raw).hexdigest()
+                           for p, raw in files.items()}
+    packages, checks = probes(directory, resources, queries, report)
+    packages.insert(0, package)
+    recipe = directory / "gameplay.txt"
+    port_jar.write_files({recipe: scenario([*dependencies, *packages], items, blocks, checks, steps)})
+    return report, (packages, recipe, resources, checks)

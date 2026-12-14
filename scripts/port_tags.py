@@ -29,7 +29,7 @@ def collect(release, paths, budget):
 
 
 def prepare(entries, directory, packages, patterns):
-    reports, groups = [], defaultdict(lambda: defaultdict(list))
+    reports = []
     total = 0
 
     def accepts(path):
@@ -39,15 +39,21 @@ def prepare(entries, directory, packages, patterns):
         checks, review = collect(release, paths, 250_000 - total)
         reports.append(dict(report, checks=checks, review=review))
         total += len(checks)
-        for check in checks:
-            key = check["registry"], check["tag"]
-            groups[key][check["member"]].append(check)
+    queries = build(directory, (check for report in reports for check in report["checks"]))
+    return reports, queries
+
+
+def build(directory, checks):
+    groups = defaultdict(lambda: defaultdict(list))
+    for check in checks:
+        key = check["registry"], check["tag"]
+        groups[key][check["member"]].append(check)
     rows, queries = [], []
     for (registry, tag), members in sorted(groups.items()):
         rows.append("\t".join([registry, tag, *members]) + "\n")
         queries.extend(members.values())
     port_probe.build_probe(directory, PROBE, "tags", rows)
-    return reports, queries
+    return queries
 
 
 def apply_results(log, queries):

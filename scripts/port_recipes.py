@@ -82,6 +82,15 @@ def resolve_conditions(release, selected, mods, basin_bucket):
     return decisions
 
 
+def family_cases(port, dependencies, release, family, paths, ingredient=(), fluid=()):
+    options = argparse.Namespace(
+        port=port, mod=list(dependencies), ingredient=ingredient, fluid=fluid,
+        item_alias=[], polymorph=False, filtered_pack=None, retry_failed=None, partial=True,
+        **{kind: kind == family for kind in FAMILIES},
+    )
+    return scenario(options, release, paths, CONDITIONS, body_only=True)
+
+
 def generate(args, release, directory, dependencies):
     port = directory / "crates" / ("trial-" + release.sha256[:16])
     header = opening([*dependencies, port.name])
@@ -117,12 +126,8 @@ def generate(args, release, directory, dependencies):
     for family in FAMILIES:
         if family not in groups:
             continue
-        options = argparse.Namespace(
-            port=port, mod=list(dependencies), ingredient=args.ingredient, fluid=args.fluid,
-            item_alias=[], polymorph=False, filtered_pack=None, retry_failed=None, partial=True,
-            **{kind: kind == family for kind in FAMILIES},
-        )
-        steps, checked, omitted, _ = scenario(options, release, groups[family], CONDITIONS, body_only=True)
+        steps, checked, omitted, _ = family_cases(port, dependencies, release, family, groups[family],
+                                                  args.ingredient, args.fluid)
         skipped.extend(omitted)
         if checked:
             cases[family] = checked
