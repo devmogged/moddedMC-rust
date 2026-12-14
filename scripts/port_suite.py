@@ -19,6 +19,7 @@ import port_batch
 import port_catalog
 import port_creatures
 import port_filter_probe
+import port_item_probe
 import port_jar
 import port_materials
 import port_native
@@ -32,7 +33,8 @@ import port_trial
 ERRORS = (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile)
 ACCEPT = {"recipes": {"matched", "stonecutter output", "smithing output"},
           "tags": port_tags.ACCEPT, "filters": {"enabled", "disabled"}, "materials": {"matches"}}
-PROBES = {"recipes": port_recipe_probe, "tags": port_tags, "filters": port_filter_probe, "materials": port_materials}
+PROBES = {"recipes": port_recipe_probe, "tags": port_tags, "filters": port_filter_probe,
+          "materials": port_materials, "items": port_item_probe}
 NO_OPTIONAL_INPUT = "no registered members of an optional ingredient tag"
 
 
@@ -172,6 +174,11 @@ def discrepancies(report, checks, log):
     issues = {p: "missing packaged recipe" for p in report.get("unpackaged", ())}
     issues.update((p, "missing or changed reward") for p in report.get("reward_errors", ()))
     for kind, groups in checks.items():
+        if kind == "items":
+            for result in groups:
+                if result["status"] not in {"registered", "match"}:
+                    issues.setdefault(result["id"], f'{result["field"]}: {result["status"]}')
+            continue
         for group in groups:
             for result in group:
                 status, path = result["status"], result["path"]
@@ -322,6 +329,9 @@ def attempt(root, row, pair, args):
         report["discrepancies"] = issues
         save(directory / "evidence.json", report)
         if issues:
+            if changed := issues.keys() & report["items"].keys():
+                key = min(changed)
+                raise ValueError(f"{key} {issues[key]} in {directory.name}/evidence.json")
             if changed := issues.keys() & report["blocks"].keys():
                 raise ValueError(f"review material for {min(changed)} in {directory.name}/evidence.json")
             if args.verify_installed or attempt_no == 2 or issues.keys() & excluded.keys():

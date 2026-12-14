@@ -23,6 +23,21 @@ fn matches(actual: &Value, expected: &Value) -> bool {
 }
 
 fn check(items: stacks::ItemStacks, stack: &[u8], name: &str, expected: &Value) -> char {
+    if name == "crafting_remainder" {
+        let Some(bytes) = items.crafting_remainder(stack) else {
+            return 'C';
+        };
+        let Ok(saved) = fastnbt::from_bytes::<Value>(&bytes) else {
+            return 'E';
+        };
+        return if saved.get("id") == Some(expected)
+            && items.info(&bytes).is_some_and(|s| s.count == 1)
+        {
+            'Y'
+        } else {
+            'V'
+        };
+    }
     if name == "minecraft:max_stack_size" {
         let Some(info) = items.info(stack) else {
             return 'E';
@@ -56,6 +71,7 @@ impl Mod for Probe {
         tags::require()?;
         let items = stacks::require()?;
         items.require_extension(stacks::StacksExtension::Component)?;
+        items.require_extension(stacks::StacksExtension::CraftingRemainder)?;
         items.require_extension(stacks::StacksExtension::RegistryId)?;
         items.require_extension(stacks::StacksExtension::RegistryName)
     }

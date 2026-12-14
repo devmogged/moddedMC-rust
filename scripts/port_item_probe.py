@@ -8,6 +8,7 @@ import port_probe
 from port_native import analyze_many
 
 PROBE = "port-item-probe"
+DEPENDENCIES = b'fastnbt = "2.6.3"\nserde_json = "1"\n'
 RESULTS = {"R": "registered", "Y": "match", "N": "missing item", "X": "item unavailable",
            "C": "missing component", "V": "different value", "T": "missing membership", "E": "unreadable"}
 
@@ -21,7 +22,29 @@ def fields(spec):
         components["minecraft:consumable"] = {"on_consume_effects": [], **components["minecraft:consumable"]}
     if spec.get("meat"):
         components["#minecraft:meat"] = True
+    if remainder := spec.get("crafting_remainder"):
+        components["crafting_remainder"] = remainder
     return components
+
+
+def add_item(key, expected, checks, rows, reason=None):
+    registration = dict(id=key, field="registry")
+    if reason:
+        registration["reason"] = reason
+    checks.append(registration)
+    checks.extend(dict(id=key, field=name, expected=value) for name, value in expected.items())
+    # A list preserves the order of checks when the Rust reader parses the row.
+    rows.append(key + "\t" + json.dumps(list(expected.items()), separators=(",", ":")) + "\n")
+
+
+def build(directory, items):
+    checks, rows = [], []
+    for key, spec in sorted(items.items()):
+        add_item(key, fields(spec), checks, rows)
+        if len(checks) > 250_000:
+            raise ValueError("more than 250000 item checks, split the trial")
+    port_probe.build_probe(directory, PROBE, "items", rows, DEPENDENCIES)
+    return checks
 
 
 def prepare(entries, directory, packages, patterns):
@@ -45,21 +68,15 @@ def prepare(entries, directory, packages, patterns):
             if key in seen:
                 raise ValueError(f"multiple releases declare {key}")
             seen.add(key)
-            registration = dict(id=key, field="registry")
-            if key in skipped:
-                registration["reason"] = skipped[key]
-            checks.append(registration)
             expected = fields(supported[key]) if key in supported else {}
-            checks.extend(dict(id=key, field=name, expected=value) for name, value in expected.items())
+            add_item(key, expected, checks, rows, skipped.get(key))
             if len(queries) + len(checks) > 250_000:
                 raise ValueError("more than 250000 item checks, narrow the selection")
-            # A list preserves the order of checks when the Rust reader parses the row.
-            rows.append(key + "\t" + json.dumps(list(expected.items()), separators=(",", ":")) + "\n")
         reports.append(dict(report, checks=checks, review=review))
         queries.extend(checks)
     if missing := set(patterns) - matched:
         raise ValueError(f"no recognized item matched {min(missing)!r}")
-    port_probe.build_probe(directory, PROBE, "items", rows, b'fastnbt = "2.6.3"\nserde_json = "1"\n')
+    port_probe.build_probe(directory, PROBE, "items", rows, DEPENDENCIES)
     return reports, queries
 
 

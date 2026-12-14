@@ -230,6 +230,9 @@ def save_attempt(directory, reports, shared):
 
 
 def exclude_failed(directory, members, shared, issues, excluded):
+    if changed := issues.keys() & shared.get("items", {}).keys():
+        key = min(changed)
+        raise ValueError(f"{key} {issues[key]} in {directory.name}/checks.json")
     # The probe sees the merged tag, including the strongest required flag.
     # Attribute each failed member to its original declarations before retrying.
     failed = defaultdict(dict)
@@ -324,7 +327,7 @@ def run(args):
     port_suite.follow_up(root, rows)
     summary = dict(releases=rows, selected=len(members), verified=len(members) if args.verify else 0,
                    checks={k: len(shared.get(k, [])) for k in
-                           ("recipes", "tags", "filters", "unlocks", "creatures", "materials")},
+                           ("recipes", "tags", "filters", "unlocks", "creatures", "materials", "item_checks")},
                    seconds=round(time.monotonic() - start, 2))
     if args.verify and trial:
         summary["recipe_status"] = dict(Counter(check["status"] for check in shared.get("recipes", [])))

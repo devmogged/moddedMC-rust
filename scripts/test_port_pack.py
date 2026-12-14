@@ -10,6 +10,7 @@ import port_art
 import port_catalog
 import port_pack
 import port_project
+import port_suite
 
 
 def recipe(item="minecraft:stick", count=1, *, requires=None):
@@ -50,6 +51,21 @@ class PackTest(unittest.TestCase):
         self.assertIn("generated-provider.mmc", gameplay)
         self.assertNotIn("probe", gameplay)
         self.assertIn("recipes", trial.checks)
+
+    def test_wrong_item_defaults_block_a_pack_even_with_successful_registration(self):
+        self.add("demo", {})
+        releases = port_pack.catalog(self.entries, None)
+        releases["generated-demo"][1][2]["items"][0]["demo:cup"] = dict(
+            label="Cup", model="demo:item/cup", components={}, crafting_remainder="minecraft:bowl")
+        directory, _, members, shared, trial = port_pack.generate(self.root, releases, [], {})
+        self.assertIn("port_check_items", (directory / "checks.txt").read_text())
+        self.assertNotIn("probe", (directory / "gameplay.txt").read_text())
+        self.assertEqual(port_suite.discrepancies(shared, trial.checks, "  ok: port_items 0 RYYY"), {})
+        issues = port_suite.discrepancies(shared, trial.checks, "  ok: port_items 0 RYYV")
+        with self.assertRaisesRegex(ValueError, "demo:cup crafting_remainder: different value"):
+            port_pack.exclude_failed(directory, members, shared, issues, {})
+        with self.assertRaisesRegex(ValueError, "incomplete items probe"):
+            port_suite.discrepancies(shared, trial.checks, "")
 
     def test_mod_stonecutter_menu_checks_the_model_and_the_logical_result(self):
         self.add("addon", {"addon/recipe/sheet": dict(

@@ -14,6 +14,8 @@ NEO = port_wrappers.NEO
 REGISTERS = {FORGE, NEO, NEO + "$Items"}
 ITEM = "net/minecraft/world/item/Item"
 BOWL = "net/minecraft/world/item/BowlFoodItem"
+CONSUMABLE = "vectorwing/farmersdelight/common/item/ConsumableItem"
+CONTAINERS = {"BOWL", "TURTLE_SCUTE", "NAUTILUS_SHELL", "GLASS_BOTTLE"}
 PROPS = ITEM + "$Properties"
 RARITY = "net/minecraft/world/item/Rarity"
 MAX_REGISTRATION_BYTES = 64 << 20
@@ -155,13 +157,17 @@ def declarations(methods):
                 yield ns, key[1], factory, []
 
 
-def properties(code, methods, values):
-    # Inline a static helper only when it has exactly the same property builder body.
-    if code and code[0][0] == "INVOKESTATIC" and code[0][3] == f"()L{PROPS};":
+def properties(code, methods, values, *, consumable=False):
+    # Follow only a leading chain of no-argument property factories. The
+    # resulting body still has to construct a fresh builder at its start.
+    for _ in range(4):
+        if not code or code[0][0] != "INVOKESTATIC" or code[0][3] != f"()L{PROPS};":
+            break
         body = methods.get(code[0][1:], [])
-        if body[-1:] == [("ARETURN",)] and body[:3] == constructor(PROPS):
-            code = body[:-1] + code[1:]
-    elif code and code[-1][0] == "INVOKESTATIC":
+        if body[-1:] != [("ARETURN",)]:
+            raise ValueError("custom item properties")
+        code = body[:-1] + code[1:]
+    if code and code[-1][0] == "INVOKESTATIC":
         method = code[-1][1:]
         body = methods.get(method, [])
         if (body[-1:] == [("ARETURN",)] and body[:3] == constructor(PROPS)
@@ -186,6 +192,12 @@ def properties(code, methods, values):
             if not 1 <= int(op[1]) <= 99:
                 raise ValueError("invalid stack limit")
             components["minecraft:max_stack_size"] = int(op[1])
+            i += 1
+        elif (consumable and i + 1 < len(code) and op[:2] == ("GETSTATIC", ITEM + "s")
+              and op[2] in CONTAINERS and op[3] == f"L{ITEM};"
+              and builder_call(code[i + 1], PROPS, {"craftRemainder"}, f"L{ITEM};")):
+            # Farmer's Delight also returns the crafting container after eating.
+            components["minecraft:use_remainder"] = {"id": "minecraft:" + op[2].lower(), "count": 1}
             i += 1
         elif i + 1 < len(code) and op[0] == "GETSTATIC" and builder_call(
                 code[i + 1], PROPS, {"food", "m_41489_"}, f"L{FOOD};"):
@@ -213,7 +225,7 @@ def item_components(factory, modifiers, methods, values):
     if modifiers is None:
         raise ValueError("custom item builder")
     if factory is None:
-        return {}, False
+        return {}, False, None
     owner = ITEM
     if factory[1] == "<init>":
         if factory != (ITEM, "<init>", f"(L{PROPS};)V"):
@@ -233,21 +245,36 @@ def item_components(factory, modifiers, methods, values):
                 raise ValueError("custom factory " + result[1:-1])
             raise ValueError("unresolved supplier")
         owner = code[0][1] if code[0][0] == "NEW" else code[0][0]
-        if owner not in {ITEM, BOWL} or code[:2] != [("NEW", owner), ("DUP",)]:
+        if owner not in {ITEM, BOWL, CONSUMABLE} or code[:2] != [("NEW", owner), ("DUP",)]:
             raise ValueError("custom factory " + owner)
-        if modifiers or code[-2:] != [("INVOKESPECIAL", owner, "<init>", f"(L{PROPS};)V"), ("ARETURN",)]:
+        flags = ""
+        if owner == CONSUMABLE and len(code) >= 5 and code[-2][:3] == ("INVOKESPECIAL", owner, "<init>"):
+            if code[-2][3] == f"(L{PROPS};ZZ)V":
+                if code[-3] != ("INT", "0"):
+                    raise ValueError("custom consumable tooltip")
+                flags = "ZZ"
+            elif code[-2][3] == f"(L{PROPS};Z)V":
+                flags = "Z"
+            if flags and code[-2 - len(flags)] not in {("INT", "0"), ("INT", "1")}:
+                raise ValueError("custom consumable tooltip")
+        if modifiers or code[-2:] != [("INVOKESPECIAL", owner, "<init>", f"(L{PROPS};{flags})V"), ("ARETURN",)]:
             raise ValueError("custom item constructor")
-        chain = code[2:-2]
+        chain = code[2:-2 - len(flags)]
         if factory[2] == f"(L{PROPS};)L{ITEM};" and chain[:1] == [("ALOAD_0",)]:
             chain = constructor(PROPS) + chain[1:]
         elif factory[2] not in {f"()L{ITEM};", f"()L{owner};"}:
             raise ValueError("custom item factory arguments")
-    components, meat = properties(chain, methods, values)
+    components, meat = properties(chain, methods, values, consumable=owner == CONSUMABLE)
+    remainder = None
     if owner == BOWL:
         if components.get("minecraft:max_stack_size") != 1 or "minecraft:food" not in components:
             raise ValueError("custom bowl food")
         components["minecraft:use_remainder"] = {"id": "minecraft:bowl", "count": 1}
-    return components, meat
+    if owner == CONSUMABLE:
+        if "minecraft:food" not in components:
+            raise ValueError("non-food consumable")
+        remainder = components.get("minecraft:use_remainder", {}).get("id")
+    return components, meat, remainder
 
 
 def analyze(reg, methods):
@@ -261,7 +288,7 @@ def analyze(reg, methods):
                 raise ValueError("ambiguous registration")
             if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
                 raise ValueError("invalid resource key")
-            components, meat = item_components(factory, modifiers, methods, values)
+            components, meat, remainder = item_components(factory, modifiers, methods, values)
             label = reg.labels.get(ns, {}).get(f"item.{ns}.{path.replace('/', '.')}")
             if label is AMBIGUOUS:
                 raise ValueError("ambiguous item label")
@@ -273,6 +300,8 @@ def analyze(reg, methods):
                               "factory": list(factory) if factory else None}
             if meat:
                 generated[key]["meat"] = True
+            if remainder:
+                generated[key]["crafting_remainder"] = remainder
             if modifiers:
                 generated[key]["modifiers"] = [list(modifier) for modifier in modifiers]
         except ValueError as error:
