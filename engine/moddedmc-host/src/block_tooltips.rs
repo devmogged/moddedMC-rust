@@ -180,8 +180,11 @@ fn inspect(world: &World, player: &Player, head_item: &str, worn: bool) -> Optio
     }
     if !worn {
         let armor = crate::lock(&player.living_entity.entity_equipment);
-        let head = armor.get(&EquipmentSlot::HEAD);
-        if head.is_empty() || head.item.registry_key != head_item {
+        let wearing = armor
+            .equipment
+            .get(&EquipmentSlot::HEAD)
+            .is_some_and(|head| !head.is_empty() && head.item.registry_key == head_item);
+        if !wearing {
             return None;
         }
     }
@@ -286,6 +289,7 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
 }
 
 type Viewers = HashMap<i32, Sent>;
+static HAS_SENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static SENT: LazyLock<Mutex<HashMap<(Uuid, String), Viewers>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -321,6 +325,10 @@ unsafe extern "C" fn update_worn(raw: WorldRef, tick: u64, item: Str, wearers: S
     if bytes.len() % 16 != 0 || bytes.len() > MAX_WEARERS * 16 {
         return false;
     }
+    if bytes.is_empty() {
+        // SAFETY: forwarded from the mod's borrowed arguments.
+        return unsafe { refresh(raw, tick, item, &[]) };
+    }
     let worn: Vec<Uuid> = bytes
         .as_chunks::<16>()
         .0
@@ -349,28 +357,58 @@ unsafe fn refresh(raw: WorldRef, tick: u64, item: Str, worn: &[Uuid]) -> bool {
     }
     let players = world.players.load();
     if players.is_empty() {
-        let mut cache = crate::lock(&SENT);
-        if !cache.is_empty() {
-            cache.retain(|(world_id, key_item), _| *world_id != world.uuid || key_item != item);
+        if HAS_SENT.load(std::sync::atomic::Ordering::Acquire) {
+            let mut cache = crate::lock(&SENT);
+            if !cache.is_empty() {
+                cache.retain(|(world_id, key_item), _| *world_id != world.uuid || key_item != item);
+            }
+            if cache.is_empty() {
+                HAS_SENT.store(false, std::sync::atomic::Ordering::Release);
+            }
         }
         return true;
     }
+    let has_sent = HAS_SENT.load(std::sync::atomic::Ordering::Acquire);
     let mut any_frame = false;
-    let frames: Vec<_> = players
-        .iter()
-        .map(|player| {
+    let mut frames: Vec<_> = Vec::new();
+    if has_sent {
+        frames.reserve(players.len());
+        for player in players.iter() {
             let elsewhere = worn.contains(&player.gameprofile.id);
             let frame = inspect(world, player, item, elsewhere);
             any_frame |= frame.is_some();
-            (player, frame)
-        })
-        .collect();
+            frames.push((player, frame));
+        }
+    } else {
+        for (idx, player) in players.iter().enumerate() {
+            let elsewhere = worn.contains(&player.gameprofile.id);
+            let frame = inspect(world, player, item, elsewhere);
+            if frame.is_some() {
+                if !any_frame {
+                    any_frame = true;
+                    frames.reserve(players.len());
+                    for prev in &players[..idx] {
+                        frames.push((prev, None));
+                    }
+                }
+                frames.push((player, frame));
+            } else if any_frame {
+                frames.push((player, None));
+            }
+        }
+        if !any_frame {
+            return true;
+        }
+    }
     let mut cache = crate::lock(&SENT);
     if !any_frame
         && !cache
             .iter()
             .any(|((w, k), _)| *w == world.uuid && k == item)
     {
+        if cache.is_empty() {
+            HAS_SENT.store(false, std::sync::atomic::Ordering::Release);
+        }
         return true;
     }
     let active: HashSet<_> = players.iter().map(|player| player.entity_id()).collect();
@@ -405,6 +443,11 @@ unsafe fn refresh(raw: WorldRef, tick: u64, item: Str, worn: &[Uuid]) -> bool {
         if cache.capacity() > 64 && cache.len().saturating_mul(4) < cache.capacity() {
             cache.shrink_to_fit();
         }
+        if cache.is_empty() {
+            HAS_SENT.store(false, std::sync::atomic::Ordering::Release);
+        }
+    } else {
+        HAS_SENT.store(true, std::sync::atomic::Ordering::Release);
     }
     true
 }
