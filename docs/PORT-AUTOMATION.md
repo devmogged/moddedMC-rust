@@ -44,3 +44,14 @@ Keep recognition, reviewed selection, matching generated output and verified gam
 For the current pack use the same pinned release manifest before and after an adapter. Record changes in distinct ports, selected behaviors, skipped cases, manual investigations, edit and build rounds, checks passed and active time. Include token counts only when measured. Separate first-time tooling cost from reuse on another mod or update.
 
 For transfer to new mods, freeze a small licensed holdout from the existing corpus with release hashes, dependencies and acceptance scenarios chosen before adapting. Cover a recipe add-on, ordinary blocks or food, a creature and a stateful interaction. Compare equivalent manual and assisted work through the same acceptance checks. Keep failures and unfinished cases in the result. A whole-port speedup needs this end-to-end evidence.
+
+### Repeat the Java release trial
+
+This fixed set of 15 NeoForge 1.21.1 releases exercises different registration styles in food, building and creature mods. The importer has been adapted using these releases. Keep a fresh sample separate when measuring how well a change generalizes.
+
+```sh
+python scripts/port_intake.py TuD0Zvi3 9bEpNrvK XrUKaWrw dauEcrnZ qkTeGOXY 3kpPjcTc 9XTU6J5n jVdb0r4W u7BRX44F M9SMxdTX sAaG4pSA ja5Qg1xw hxl0dMZ3 DpW4EgJo j5Nzh8kh --fetch --out cache/java15
+python scripts/port_pack.py cache/java15/manifest.json --verify --all-stations --local-server
+```
+
+Follow the [native trial prerequisites](PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects). Reuse the verified manifest on both revisions and supply the same server binaries. No extra native dependencies or creature rules are supplied in this trial. The original JARs have required Java dependencies listed in `intake.lock.json`. These runs exercise the generated Rust subset only. Compare `summary.json` and `work.json` across all 15 inputs, including the releases with no output and every untested recipe. Record which player actions passed, how much source inspection the changes required and the time spent on failed attempts.
