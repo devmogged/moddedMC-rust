@@ -149,6 +149,7 @@ pub struct Catalog {
     pub manifest: Option<[u8; 32]>,
     pub zip_sha1: [u8; 20],
     pub zip_url: String,
+    pub logical_block_models: bool,
 }
 
 type CatalogFiles = (Bytes, Arc<BlobIndex>);
@@ -889,10 +890,14 @@ pub fn configure(
     } else {
         None
     };
+    let logical_block_models = blocks
+        .iter()
+        .any(|block| block.states.iter().any(|state| state.logical_model));
     let _ = CATALOG.set(Catalog {
         manifest: offered_manifest,
         zip_sha1,
         zip_url: zip_url.clone(),
+        logical_block_models,
     });
     let listener = tokio::net::TcpListener::from_std(listener)?;
     tokio::spawn(async move {

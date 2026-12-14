@@ -10,13 +10,16 @@ class ProtocolTest {
         assertEquals(Protocol.VERSION, hello.getShort());
         int advertised = hello.getInt();
         assertNotEquals(0, advertised & Protocol.EXTENDED_ENTITY_LEASES);
+        assertNotEquals(0, advertised & Protocol.LOGICAL_BLOCK_MODELS);
 
         var supported = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
                 .putShort(Protocol.VERSION)
-                .putInt(Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES)
+                .putInt(Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES | Protocol.LOGICAL_BLOCK_MODELS)
                 .array());
         assertNotNull(supported);
-        assertEquals(Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES, supported.flags());
+        assertEquals(
+                Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES | Protocol.LOGICAL_BLOCK_MODELS,
+                supported.flags());
 
         var legacy = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
                 .putShort(Protocol.VERSION)
@@ -24,5 +27,6 @@ class ProtocolTest {
                 .array());
         assertNotNull(legacy);
         assertEquals(0, legacy.flags() & Protocol.EXTENDED_ENTITY_LEASES);
+        assertEquals(0, legacy.flags() & Protocol.LOGICAL_BLOCK_MODELS);
     }
 }

@@ -189,6 +189,10 @@ public final class Companion implements ClientModInitializer {
         return negotiated && (capabilities & Protocol.LOGICAL_SHAPES) != 0;
     }
 
+    static boolean canUseLogicalBlockModels() {
+        return negotiated && (capabilities & Protocol.LOGICAL_BLOCK_MODELS) != 0;
+    }
+
     static boolean canUseBlockDisplays() {
         var current = session;
         return current != null && (!current.trapdoors.states().isEmpty() || !current.slidingDoors.states().isEmpty())

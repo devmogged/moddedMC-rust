@@ -178,6 +178,7 @@ public final class LogicalBlockModels {
     }
 
     public static BlockStateModel model(BlockAndTintGetter level, BlockPos pos, BlockState carrier) {
+        if (!Companion.canUseLogicalBlockModels()) return null;
         var current = active;
         if (current.states.isEmpty() || !current.carriers.contains(carrier)) return null;
         var id = LogicalBlockShapes.stateId(level, pos);

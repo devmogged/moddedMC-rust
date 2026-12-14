@@ -10111,6 +10111,42 @@ fn observe(world: &World, pos: BlockPos, change: Change) {
     }
 }
 
+fn should_keep_pending_block_entity(id: &str, state: Option<BlockStateId>) -> bool {
+    if !id.contains(':') || id.starts_with("minecraft:") {
+        return true;
+    }
+    state.is_some_and(|state| {
+        content::state(state.as_u32()).and_then(|entry| entry.entity) == Some(id)
+    })
+}
+
+fn prune_stale_pending_block_entities(chunk: &pumpkin_world::chunk::ChunkData) -> usize {
+    let mut pending = chunk
+        .pending_block_entities
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let before = pending.len();
+    if before == 0 {
+        return 0;
+    }
+    pending.retain(|pos, data| {
+        data.get_string("id").is_none_or(|id| {
+            let state = chunk.section.get_block_absolute_y(
+                (pos.0.x & 15) as usize,
+                pos.0.y,
+                (pos.0.z & 15) as usize,
+            );
+            should_keep_pending_block_entity(id, state)
+        })
+    });
+    let dropped = before - pending.len();
+    if dropped > 0 {
+        pending.shrink_to_fit();
+        pumpkin_world::chunk::io::Dirtiable::mark_dirty(chunk, true);
+    }
+    dropped
+}
+
 fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     if !loaded {
         if let Some(state) = lock(&WORLDS).get_mut(&world.uuid) {
@@ -10120,6 +10156,15 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     }
 
     let Some(blocks) = world.level.read_chunk_sync(&chunk_pos, |chunk| {
+        let dropped = prune_stale_pending_block_entities(chunk);
+        if dropped > 0 {
+            tracing::debug!(
+                chunk_x = chunk_pos.x,
+                chunk_z = chunk_pos.y,
+                dropped,
+                "moddedmc: pruned stale pending block entities on chunk load"
+            );
+        }
         let sections = chunk
             .section
             .block_sections
@@ -14043,5 +14088,50 @@ mod carrier_tests {
             );
         }
         Ok(())
+    }
+
+    #[test]
+    fn stale_pending_block_entities_are_pruned_and_chunk_marked_dirty() {
+        use pumpkin_world::chunk::io::Dirtiable;
+
+        let chunk = pumpkin_world::chunk::ChunkData::empty(0, 0);
+        chunk.mark_dirty(false);
+        let vanilla_pos = BlockPos(Vector3::new(1, 64, 1));
+        let stale_pos = BlockPos(Vector3::new(2, 64, 2));
+        chunk
+            .section
+            .set_block_absolute_y(1, 64, 1, Block::CHEST.default_state.id);
+        chunk
+            .section
+            .set_block_absolute_y(2, 64, 2, Block::STONE.default_state.id);
+
+        let mut vanilla_nbt = NbtCompound::new();
+        vanilla_nbt.put_string("id", "minecraft:chest".into());
+        let mut stale_nbt = NbtCompound::new();
+        stale_nbt.put_string("id", "quark:limestone".into());
+        let mut pending = chunk
+            .pending_block_entities
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        pending.insert(vanilla_pos, vanilla_nbt);
+        pending.insert(stale_pos, stale_nbt);
+        drop(pending);
+
+        assert_eq!(super::prune_stale_pending_block_entities(&chunk), 1);
+        assert!(
+            chunk.is_dirty(),
+            "pruning stale entries must mark chunk dirty"
+        );
+        let pending = chunk
+            .pending_block_entities
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        assert!(pending.contains_key(&vanilla_pos));
+        assert!(!pending.contains_key(&stale_pos));
+        drop(pending);
+
+        chunk.mark_dirty(false);
+        assert_eq!(super::prune_stale_pending_block_entities(&chunk), 0);
+        assert!(!chunk.is_dirty());
     }
 }
