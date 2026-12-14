@@ -18,6 +18,7 @@ mod picker;
 mod process;
 mod receiver;
 mod remote;
+mod search;
 mod stack;
 mod topology;
 
@@ -38,6 +39,8 @@ use moddedmc_api::{
     item_input::{self, ItemInput, Offer},
     items::{self, Item, ItemDefaults, Items},
     stacks::{self, ItemStacks},
+    tags::{self, Tags},
+    text_localization::{self, StackText},
 };
 use std::collections::HashMap;
 use std::sync::{
@@ -98,6 +101,8 @@ pub(crate) struct Runtime {
     mixed: MixedItemTransfer,
     crafting: Crafting,
     stacks: ItemStacks,
+    tags: Tags,
+    text: StackText,
     menus: Actions,
     catalogue: Catalogue,
     cursor: Cursor,
@@ -150,7 +155,7 @@ struct Session {
     site: Pos,
     dimension: String,
     owner: String,
-    page: usize,
+    page: search::Page,
     visible: Vec<stack::Request>,
     created: u64,
     remote: Option<remote::Remote>,
@@ -195,6 +200,8 @@ impl Mod for StorageNetwork {
             mixed: containers::require_crafter_mixed_item_transfer()?,
             crafting: crafting::require()?,
             stacks: stacks::require()?,
+            tags: tags::require()?,
+            text: text_localization::require_stack_text()?,
             menus: inventory_menu::require_actions()?,
             catalogue: inventory_menu::require_catalogue()?,
             cursor: inventory_menu::require_cursor()?,
@@ -352,6 +359,8 @@ impl Mod for StorageNetwork {
                 mixed: early.mixed,
                 crafting: early.crafting,
                 stacks: early.stacks,
+                tags: early.tags,
+                text: early.text,
                 menus: early.menus,
                 catalogue: early.catalogue,
                 cursor: early.cursor,
@@ -381,6 +390,8 @@ struct Early {
     mixed: MixedItemTransfer,
     crafting: Crafting,
     stacks: ItemStacks,
+    tags: Tags,
+    text: StackText,
     menus: Actions,
     catalogue: Catalogue,
     cursor: Cursor,
@@ -537,27 +548,11 @@ fn max_stack(api: Runtime, item: &stack::Stack) -> u32 {
         .map_or(64, |info| info.max_count.max(1))
 }
 
-fn network_list(
-    api: Runtime,
-    world: World<'_>,
-    net: &Network,
-    sorting: Listing,
-) -> Option<Vec<stack::Request>> {
-    let entries = inventory::linked_list(&live(api, world), net)?;
-    let mut all = stack::aggregate(
-        entries
-            .into_iter()
-            .map(|entry| (entry.item, entry.available)),
-    );
-    stack::sort_requests(&mut all, sorting.mode, sorting.descending);
-    Some(all)
-}
-
 fn show_catalogue(
     player: &Player<'_>,
     world: World<'_>,
     site: Pos,
-    page: usize,
+    mut page: search::Page,
     remote: Option<remote::Remote>,
     expected: Option<(u64, u32)>,
     refresh: Option<u64>,
@@ -579,12 +574,9 @@ fn show_catalogue(
     let sorting = remote
         .as_ref()
         .map_or_else(|| listing(player.name()), |item| item.listing);
-    let Some(all) = network_list(api, world, &net, sorting) else {
+    let Some((visible, pages)) = page.load(api, world, &net, sorting, VISIBLE) else {
         return false;
     };
-    let pages = all.len().max(1).div_ceil(VISIBLE);
-    let page = page.min(pages - 1);
-    let visible: Vec<_> = all.into_iter().skip(page * VISIBLE).take(VISIBLE).collect();
     let mut slots = vec![None; MENU_SLOTS];
     let Some((managed, kind)) = craft::managed() else {
         return false;
@@ -601,10 +593,10 @@ fn show_catalogue(
         let count = request.total.min(u64::from(max)).min(64) as u32;
         slots[i] = request.sample.with_count(count);
     }
-    if page > 0 {
+    if page.index > 0 {
         slots[45] = indicator("minecraft:arrow");
     }
-    if page + 1 < pages {
+    if page.index + 1 < pages {
         slots[53] = indicator("minecraft:arrow");
     }
     slots[49] = indicator("minecraft:clock");
@@ -613,7 +605,7 @@ fn show_catalogue(
         site,
         dimension: dimension.into(),
         owner: player.name().into(),
-        page,
+        page: page.clone(),
         visible,
         created: moddedmc_api::tick_count(),
         remote,
@@ -658,7 +650,7 @@ fn show_catalogue(
             "Storage Network {}{} {}/{}",
             sorting.mode.label(),
             if sorting.descending { "↓" } else { "↑" },
-            page + 1,
+            page.index + 1,
             pages
         ),
         inventory_menu::ManagedSlots {
@@ -674,7 +666,9 @@ fn show_catalogue(
             .fold(0, |mask, control| mask | (1 << control.slot));
         catalogue.allow(player, kind, session_id, samples, 0, true)
     });
-    if !opened && let Ok(mut sessions) = SESSIONS.lock() {
+    if opened {
+        search::attach(player, kind, session_id, &page.query);
+    } else if let Ok(mut sessions) = SESSIONS.lock() {
         sessions.remove(&session_id);
     }
     opened
@@ -936,7 +930,7 @@ fn show_filter(player: &Player<'_>, world: World<'_>, site: Pos, block: &'static
         site,
         dimension: dimension.into(),
         owner: player.name().into(),
-        page: 0,
+        page: search::Page::default(),
         visible: Vec::new(),
         created: moddedmc_api::tick_count(),
         remote: None,
@@ -1093,7 +1087,7 @@ fn show_drawer(player: &Player<'_>, world: World<'_>, site: Pos) -> bool {
         site,
         dimension: dimension.into(),
         owner: player.name().into(),
-        page: 0,
+        page: search::Page::default(),
         visible: Vec::new(),
         created: moddedmc_api::tick_count(),
         remote: None,
@@ -1268,7 +1262,15 @@ fn open_remote(
     let opened = if item.id == "storagenetwork:crafting_remote" {
         craft::open(player, world, root, Some(remote))
     } else {
-        show_catalogue(player, world, root, 0, Some(remote), None, None)
+        show_catalogue(
+            player,
+            world,
+            root,
+            search::Page::default(),
+            Some(remote),
+            None,
+            None,
+        )
     };
     if opened {
         true
@@ -1633,7 +1635,15 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         let opened = if def.id == "storagenetwork:request" {
             craft::open(&player, ctx.world, ctx.position, None)
         } else {
-            show_catalogue(&player, ctx.world, ctx.position, 0, None, None, None)
+            show_catalogue(
+                &player,
+                ctx.world,
+                ctx.position,
+                search::Page::default(),
+                None,
+                None,
+                None,
+            )
         };
         return if opened {
             BlockUseResult::Success
@@ -2286,16 +2296,16 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
         return;
     }
     if ctx.tag == PREVIOUS || ctx.tag == NEXT {
-        let page = if ctx.tag == PREVIOUS {
-            session.page.saturating_sub(1)
+        session.page.index = if ctx.tag == PREVIOUS {
+            session.page.index.saturating_sub(1)
         } else {
-            session.page.saturating_add(1)
+            session.page.index.saturating_add(1)
         };
         let _ = show_catalogue(
             &ctx.player,
             ctx.world,
             session.site,
-            page,
+            session.page,
             session.remote,
             Some(identity),
             click.as_ref().and_then(|c| c.cursor).map(|_| ctx.inventory),
@@ -2325,11 +2335,12 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
                 listing.descending = !listing.descending;
             }
         }
+        session.page.index = 0;
         let _ = show_catalogue(
             &ctx.player,
             ctx.world,
             session.site,
-            0,
+            session.page,
             session.remote,
             Some(identity),
             click.as_ref().and_then(|c| c.cursor).map(|_| ctx.inventory),

@@ -1,0 +1,142 @@
+//! DefaultNetworkWidget filters the full list before sorting and paging.
+use crate::{
+    Listing, Network, OPERATIONS, RUNTIME, Runtime, SESSION_TTL, SESSIONS, craft, inventory, live,
+    show_catalogue,
+    stack::{self, Request, Sort},
+};
+use moddedmc_api::{Player, content::World, inventory_menu::MenuKind, native_screen};
+
+#[derive(Clone, Default)]
+pub(super) struct Page {
+    pub index: usize,
+    pub query: String,
+}
+
+impl Page {
+    pub fn load(
+        &mut self,
+        api: Runtime,
+        world: World<'_>,
+        net: &Network,
+        sorting: Listing,
+        capacity: usize,
+    ) -> Option<(Vec<Request>, usize)> {
+        let entries = inventory::linked_list(&live(api, world), net)?;
+        let all = stack::aggregate(
+            entries
+                .into_iter()
+                .map(|entry| (entry.item, entry.available)),
+        );
+        let query = self.query.to_lowercase();
+        let mut tag_hits = std::collections::HashMap::new();
+        let mut matched: Vec<_> = all
+            .into_iter()
+            .filter_map(|request| {
+                let item = &request.sample;
+                let namespace = item.id.split_once(':')?.0;
+                let mut name = None;
+                let matches = if query.is_empty() {
+                    true
+                } else if let Some(value) = query.strip_prefix('@') {
+                    namespace.contains(value)
+                } else if let Some(value) = query.strip_prefix('$') {
+                    *tag_hits.entry(item.id.clone()).or_insert_with(|| {
+                        api.tags
+                            .memberships("item", &item.id)
+                            .is_some_and(|tags| tags.join(" ").contains(value))
+                    })
+                } else if let Some(value) = query.strip_prefix('#') {
+                    api.text
+                        .resolve(&item.raw, true)?
+                        .replace('\n', " ")
+                        .trim()
+                        .to_lowercase()
+                        .contains(value)
+                } else {
+                    let label = api.text.resolve(&item.raw, false)?.to_lowercase();
+                    let matches = label.contains(&query);
+                    name = Some(label);
+                    matches
+                };
+                if !matches {
+                    return None;
+                }
+                let key = match sorting.mode {
+                    Sort::Name => name.unwrap_or_else(|| {
+                        api.text
+                            .resolve(&item.raw, false)
+                            .unwrap_or_else(|| item.id.clone())
+                            .to_lowercase()
+                    }),
+                    Sort::Mod => namespace.to_owned(),
+                    Sort::Amount => String::new(),
+                };
+                Some((key, request))
+            })
+            .collect();
+
+        // Java reverses the operands only for AMOUNT. The stable sort keeps
+        // the aggregate's deterministic item/component order for equal keys.
+        matched.sort_by(|(left, a), (right, b)| {
+            let order = match sorting.mode {
+                Sort::Amount => b.total.cmp(&a.total),
+                _ => left.cmp(right),
+            };
+            if sorting.descending {
+                order.reverse()
+            } else {
+                order
+            }
+        });
+        let pages = matched.len().max(1).div_ceil(capacity);
+        self.index = self.index.min(pages - 1);
+        let visible = matched
+            .into_iter()
+            .skip(self.index * capacity)
+            .take(capacity)
+            .map(|(_, request)| request)
+            .collect();
+        Some((visible, pages))
+    }
+}
+
+pub fn attach(player: &Player<'_>, kind: MenuKind, id: u64, query: &str) {
+    native_screen::search_input(player, kind, id, 30, query, submit);
+}
+
+fn submit(world: World<'_>, player: &Player<'_>, id: u64, query: &str) {
+    let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
+        return;
+    };
+    let session = SESSIONS
+        .lock()
+        .ok()
+        .and_then(|sessions| sessions.get(&id).cloned());
+    let page = Page {
+        index: 0,
+        query: query.into(),
+    };
+    let Some(session) = session else {
+        return craft::search(api, world, player, id, page);
+    };
+    if session.owner != player.name()
+        || session.filter_id.is_some()
+        || world.dimension_id() != Some(session.dimension.as_str())
+        || moddedmc_api::tick_count().saturating_sub(session.created) > SESSION_TTL
+        || session
+            .remote
+            .as_ref()
+            .is_some_and(|item| !item.present(player))
+    {
+        return;
+    }
+    show_catalogue(
+        player,
+        world,
+        session.site,
+        page,
+        session.remote,
+        Some((session.incarnation, session.block_state)),
+        Some(id),
+    );
+}

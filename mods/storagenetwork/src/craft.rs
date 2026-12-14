@@ -4,7 +4,7 @@
 
 use crate::{
     OPERATIONS, RUNTIME, Runtime, SESSION_TTL, SORT_SETTINGS, accessible, comparator, inventory,
-    listing, live, max_stack, network_list, remote,
+    listing, live, max_stack, remote, search,
     stack::{Request, Stack},
 };
 use fastnbt::{ByteArray, Value};
@@ -73,7 +73,7 @@ struct Grid {
     site: Pos,
     remote: Option<remote::Remote>,
     identity: (u64, u32),
-    page: usize,
+    page: search::Page,
     visible: Vec<Request>,
     preview: Option<Stack>,
     shown: Cells,
@@ -371,10 +371,8 @@ fn image(
         .remote
         .as_ref()
         .map_or_else(|| listing(&grid.owner), |item| item.listing);
-    let all = network_list(api, world, &net, sorting)?;
-    let pages = all.len().max(1).div_ceil(LIST);
-    grid.page = grid.page.min(pages - 1);
-    grid.visible = all.into_iter().skip(grid.page * LIST).take(LIST).collect();
+    let (visible, pages) = grid.page.load(api, world, &net, sorting, LIST)?;
+    grid.visible = visible;
     let mut slots = vec![None; SLOTS];
     for (slot, request) in grid.visible.iter().enumerate() {
         let count = request
@@ -383,10 +381,10 @@ fn image(
             .min(64) as u32;
         slots[slot] = request.sample.with_count(count);
     }
-    if grid.page > 0 {
+    if grid.page.index > 0 {
         slots[PREVIOUS_SLOT] = control("minecraft:arrow", "Previous page");
     }
-    if grid.page + 1 < pages {
+    if grid.page.index + 1 < pages {
         slots[NEXT_SLOT] = control("minecraft:arrow", "Next page");
     }
     slots[SORT_SLOT] = control(
@@ -480,7 +478,7 @@ pub fn open(
         site,
         remote,
         identity,
-        page: 0,
+        page: search::Page::default(),
         visible: Vec::new(),
         preview: None,
         shown: Cells::default(),
@@ -523,7 +521,7 @@ pub fn open(
         || Some(image),
     );
     if opened {
-        return grid_api
+        let ready = grid_api
             .results
             .allow(player, grid_api.kind, id, 1 << RESULT_SLOT)
             && grid_api.catalogue.allow(
@@ -534,6 +532,10 @@ pub fn open(
                 return_mask(),
                 true,
             );
+        if ready {
+            search::attach(player, grid_api.kind, id, "");
+        }
+        return ready;
     }
     if let Ok(mut grids) = GRIDS.lock() {
         grids.remove(&id);
@@ -767,12 +769,34 @@ fn settle_craft(world: World<'_>, id: u64) {
         });
 }
 
-/// `managed.mutate` the whole image, guarded by an unchanged archive.
+pub(super) fn search(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    id: u64,
+    page: search::Page,
+) {
+    let Some(mut grid) = GRIDS.lock().ok().and_then(|grids| grids.get(&id).cloned()) else {
+        return;
+    };
+    if still_valid(api, player, world, &grid)
+        && grid.remote.as_ref().is_none_or(|item| item.present(player))
+    {
+        grid.page = page;
+        redraw(world, id, grid);
+    }
+}
+
 fn refresh(world: World<'_>, id: u64) -> bool {
-    let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
+    let Some(grid) = GRIDS.lock().ok().and_then(|grids| grids.get(&id).cloned()) else {
         return false;
     };
-    let Some(mut grid) = GRIDS.lock().ok().and_then(|grids| grids.get(&id).cloned()) else {
+    redraw(world, id, grid)
+}
+
+/// `managed.mutate` the whole image, guarded by an unchanged archive.
+fn redraw(world: World<'_>, id: u64, mut grid: Grid) -> bool {
+    let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
         return false;
     };
     let Some((bytes, archive)) = read(grid_api, world) else {
@@ -826,10 +850,10 @@ fn action(ctx: Action<'_>) {
             if let Ok(mut grids) = GRIDS.lock()
                 && let Some(saved) = grids.get_mut(&ctx.inventory)
             {
-                saved.page = if ctx.tag == TAG_PREVIOUS {
-                    saved.page.saturating_sub(1)
+                saved.page.index = if ctx.tag == TAG_PREVIOUS {
+                    saved.page.index.saturating_sub(1)
                 } else {
-                    saved.page.saturating_add(1)
+                    saved.page.index.saturating_add(1)
                 };
             }
         }
@@ -857,7 +881,7 @@ fn action(ctx: Action<'_>) {
             if let Ok(mut grids) = GRIDS.lock()
                 && let Some(saved) = grids.get_mut(&ctx.inventory)
             {
-                saved.page = 0;
+                saved.page.index = 0;
             }
         }
         TAG_FULL_STACK => {
