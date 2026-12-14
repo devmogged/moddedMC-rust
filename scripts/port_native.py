@@ -100,19 +100,19 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
 ''').encode()
 
 
-def crate(port, description, blocks=False, *, with_items=False, entities=False):
+def crate(port, description, blocks=False, *, with_items=False, entities=False, egg_defaults=False):
     files = scaffold(port)
     manifest = port / "Cargo.toml"
     text = files[manifest].decode().replace("publish = false", f"description = {literal(description)}\npublish = false")
     items = with_items or not (blocks or entities)
-    if items:
+    if items or egg_defaults:
         text += 'fastnbt = "2.6.3"\n'
     files[manifest] = text.encode()
     files[port / "src/lib.rs"] = library(items, blocks, entities=entities)
     return files
 
 
-def library(items, blocks, *, filters=False, entities=False, goals=None, sounds=False):
+def library(items, blocks, *, filters=False, entities=False, eggs=False, goals=None, sounds=False):
     starts, modules, calls = [], [], []
     if filters:
         modules.append("mod release_conditions;")
@@ -130,6 +130,10 @@ def library(items, blocks, *, filters=False, entities=False, goals=None, sounds=
         modules.append("mod release_entities;")
         starts.append("release_entities::require()")
         calls.append("release_entities::register(registry)")
+    if eggs:
+        modules.append("mod release_eggs;")
+        starts.append("release_eggs::require()")
+        calls.extend(["release_eggs::register_items(registry)", "release_eggs::bind(registry)"])
     if goals:
         modules.append("mod release_goals;")
         starts.append("release_goals::require()")
