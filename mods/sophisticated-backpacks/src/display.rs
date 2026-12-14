@@ -7,8 +7,7 @@ struct Visible {
     stack: Vec<u8>,
 }
 
-type VisibleDisplays = HashMap<(usize, u64), Visible>;
-static LIVE: LazyLock<Mutex<VisibleDisplays>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static LIVE: TrackedMap<(usize, u64), Visible> = TrackedMap::new();
 
 fn pose(placement: &PlacedCarrier, settings: &settings::Display) -> ItemDisplay {
     let (dx, dz, yaw): (f64, f64, f32) = match placement.facing {
@@ -35,7 +34,7 @@ fn pose(placement: &PlacedCarrier, settings: &settings::Display) -> ItemDisplay 
 }
 
 pub(super) fn has_live() -> bool {
-    LIVE.try_lock().is_ok_and(|live| !live.is_empty())
+    LIVE.has_entries()
 }
 
 pub(super) fn tick(world: World<'_>) {

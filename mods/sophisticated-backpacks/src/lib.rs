@@ -1317,8 +1317,73 @@ impl ActiveView {
         }
     }
 }
-static ACTIVE: LazyLock<Mutex<HashMap<u64, ActiveView>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+struct TrackedMap<K, V> {
+    non_empty: std::sync::atomic::AtomicBool,
+    inner: LazyLock<Mutex<HashMap<K, V>>>,
+}
+
+struct TrackedMapGuard<'a, K, V> {
+    non_empty: &'a std::sync::atomic::AtomicBool,
+    guard: std::sync::MutexGuard<'a, HashMap<K, V>>,
+}
+
+impl<K, V> TrackedMap<K, V> {
+    const fn new() -> Self {
+        fn init<K, V>() -> Mutex<HashMap<K, V>> {
+            Mutex::new(HashMap::new())
+        }
+        Self {
+            non_empty: std::sync::atomic::AtomicBool::new(false),
+            inner: LazyLock::new(init::<K, V>),
+        }
+    }
+
+    fn has_entries(&self) -> bool {
+        self.non_empty.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    fn lock(&self) -> Result<TrackedMapGuard<'_, K, V>, ()> {
+        self.inner
+            .lock()
+            .map(|guard| TrackedMapGuard {
+                non_empty: &self.non_empty,
+                guard,
+            })
+            .map_err(|_| ())
+    }
+
+    fn try_lock(&self) -> Result<TrackedMapGuard<'_, K, V>, ()> {
+        self.inner
+            .try_lock()
+            .map(|guard| TrackedMapGuard {
+                non_empty: &self.non_empty,
+                guard,
+            })
+            .map_err(|_| ())
+    }
+}
+
+impl<K, V> std::ops::Deref for TrackedMapGuard<'_, K, V> {
+    type Target = HashMap<K, V>;
+    fn deref(&self) -> &Self::Target {
+        &self.guard
+    }
+}
+
+impl<K, V> std::ops::DerefMut for TrackedMapGuard<'_, K, V> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.guard
+    }
+}
+
+impl<K, V> Drop for TrackedMapGuard<'_, K, V> {
+    fn drop(&mut self) {
+        self.non_empty
+            .store(!self.guard.is_empty(), std::sync::atomic::Ordering::Release);
+    }
+}
+
+static ACTIVE: TrackedMap<u64, ActiveView> = TrackedMap::new();
 #[derive(Clone, Copy)]
 enum Destination {
     Page(u8),
@@ -1499,11 +1564,8 @@ enum OpenRequest {
         destination: Destination,
     },
 }
-type Pending = HashMap<(usize, i32), (Owner, OpenRequest)>;
-static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-type CapabilityRefresh = HashMap<(usize, i32), Context>;
-static CAPABILITY_REFRESH: LazyLock<Mutex<CapabilityRefresh>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static PENDING: TrackedMap<(usize, i32), (Owner, OpenRequest)> = TrackedMap::new();
+static CAPABILITY_REFRESH: TrackedMap<(usize, i32), Context> = TrackedMap::new();
 
 fn queue_capability_refresh(world: World<'_>, context: Context) {
     if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
@@ -1512,6 +1574,9 @@ fn queue_capability_refresh(world: World<'_>, context: Context) {
 }
 
 fn refresh_capability_views(world: World<'_>, host: &Host, now: u64) {
+    if !CAPABILITY_REFRESH.has_entries() {
+        return;
+    }
     let contexts = if let Ok(mut pending) = CAPABILITY_REFRESH.lock() {
         if pending.is_empty() {
             return;
@@ -1908,8 +1973,7 @@ fn compute_store_flags(store: &Store) -> StoreFlags {
 
 static EMPTY_STORE: LazyLock<Arc<Store>> = LazyLock::new(|| Arc::new(Store::default()));
 
-static STORE_CACHE: LazyLock<Mutex<HashMap<usize, CachedStore>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static STORE_CACHE: TrackedMap<usize, CachedStore> = TrackedMap::new();
 
 fn with_cached_entry<R>(
     world: World<'_>,
@@ -1918,7 +1982,9 @@ fn with_cached_entry<R>(
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let Some(bytes) = host.saved.read(&world, key) else {
-        if let Ok(mut cache) = STORE_CACHE.lock() {
+        if STORE_CACHE.has_entries()
+            && let Ok(mut cache) = STORE_CACHE.lock()
+        {
             cache.remove(&world.id());
         }
         return Some(f(&EMPTY_STORE, StoreFlags::default()));
@@ -1947,11 +2013,6 @@ fn with_cached_entry<R>(
 
 fn with_cached_store<R>(world: World<'_>, f: impl FnOnce(&Store) -> R) -> Option<R> {
     with_cached_entry(world, |store, _| f(store))
-}
-
-fn store_summary(world: World<'_>) -> (bool, bool) {
-    let flags = store_flags(world);
-    (flags.has_bags, flags.has_placed)
 }
 
 fn store_flags(world: World<'_>) -> StoreFlags {
@@ -2089,11 +2150,12 @@ fn unique_carrier(stacks: impl IntoIterator<Item = impl AsRef<[u8]>>, id: u64, t
         && matching.next().is_none()
 }
 fn active(context: Context) -> bool {
-    ACTIVE.lock().is_ok_and(|active| {
-        active
-            .get(&context.root().0)
-            .is_some_and(|view| view.context == context)
-    })
+    ACTIVE.has_entries()
+        && ACTIVE.lock().is_ok_and(|active| {
+            active
+                .get(&context.root().0)
+                .is_some_and(|view| view.context == context)
+        })
 }
 
 fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> bool {
@@ -2111,6 +2173,9 @@ fn authorized_context(world: World<'_>, entity: Entity<'_>, ctx: Context) -> boo
 /// a carrier currently has a menu. Never acquire a native menu lock under
 /// STORE_LOCK (the click path locks in the opposite order).
 fn closed_root(host: &Host, entity: Entity<'_>, id: u64) -> Option<bool> {
+    if !ACTIVE.has_entries() {
+        return Some(true);
+    }
     let context = ACTIVE.lock().ok()?.get(&id).map(|v| v.context);
     if let Some(ctx) = context {
         let player = entity.as_player()?;
@@ -2127,6 +2192,9 @@ fn closed_root(host: &Host, entity: Entity<'_>, id: u64) -> Option<bool> {
 // A closed bag can leave the player's inventory before any upgrade tick
 // observes the close. Don't leave its old view blocking recovery indefinitely.
 fn retire_carried_sessions(world: World<'_>) {
+    if !ACTIVE.has_entries() {
+        return;
+    }
     let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
         return;
     };
@@ -6610,19 +6678,21 @@ fn tick_closed_containers(
 }
 
 fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
-    placed_transfer::reconcile_orientation(world, now, events);
+    let flags = store_flags(world);
+    placed_transfer::reconcile_orientation(world, now, events, flags.has_placed);
     placed_transfer::retire_sessions(world, events);
     if now.is_multiple_of(5) {
         retire_carried_sessions(world);
     }
-    let flags = store_flags(world);
     everlasting::tick(world, now, flags.has_everlasting);
     mob_catcher::tick_capture(world);
     restock::tick(world);
     jukebox::tick(world, now);
     battery::tick(world);
     tank::tick(world, now);
-    let jobs = if let Ok(mut pending) = PENDING.lock() {
+    let jobs = if !PENDING.has_entries() {
+        Vec::new()
+    } else if let Ok(mut pending) = PENDING.lock() {
         if pending.is_empty() {
             Vec::new()
         } else {

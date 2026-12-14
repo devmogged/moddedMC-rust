@@ -392,8 +392,7 @@ struct Playing {
     next: usize,
 }
 
-type MobPlayback = HashMap<(usize, i32), Playing>;
-static PLAYING: LazyLock<Mutex<MobPlayback>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static PLAYING: TrackedMap<(usize, i32), Playing> = TrackedMap::new();
 
 pub(super) fn music_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
     let Some(host) = HOST.get() else { return };
@@ -401,6 +400,9 @@ pub(super) fn music_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
     let music = mob
         .data(MUSIC)
         .and_then(|bytes| fastnbt::from_bytes::<Music>(&bytes).ok());
+    if music.is_none() && !PLAYING.has_entries() {
+        return;
+    }
     let Ok(mut playing) = PLAYING.try_lock() else {
         return;
     };
@@ -461,6 +463,9 @@ pub(super) fn music_tick(world: World<'_>, mob: Entity<'_>, now: u64) {
 }
 
 pub(super) fn retire_music(world: World<'_>) {
+    if !PLAYING.has_entries() {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     if let Ok(mut playing) = PLAYING.try_lock() {
         playing.retain(|&(id, entity), track| {

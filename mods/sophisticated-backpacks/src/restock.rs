@@ -12,8 +12,7 @@ struct Request {
     by_key: bool,
 }
 
-static REQUESTS: LazyLock<Mutex<HashMap<(usize, i32), Request>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static REQUESTS: TrackedMap<(usize, i32), Request> = TrackedMap::new();
 
 pub(super) fn restock_filter(bag: &Bag, slot: usize) -> Option<filters::Filter> {
     if bag.infinity() != 0 {
@@ -673,6 +672,9 @@ fn restock(
 }
 
 pub(super) fn tick(world: World<'_>) {
+    if !REQUESTS.has_entries() {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let requests = if let Ok(mut pending) = REQUESTS.lock() {
         if pending.is_empty() {

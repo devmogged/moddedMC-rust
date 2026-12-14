@@ -390,8 +390,7 @@ enum Schedule {
     Cooldown(u64),
 }
 type ScheduleKey = (usize, u64, usize);
-type Schedules = HashMap<ScheduleKey, Schedule>;
-static SCHEDULE: LazyLock<Mutex<Schedules>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static SCHEDULE: TrackedMap<ScheduleKey, Schedule> = TrackedMap::new();
 
 fn installed(bag: &Bag) -> impl Iterator<Item = (usize, &[u8])> {
     let finite = bag.infinity() == 0;
@@ -1048,6 +1047,9 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
 
 // Completion runs every tick, independent of the five-tick candidate scan.
 pub(super) fn finish_due(world: World<'_>, now: u64) {
+    if !SCHEDULE.has_entries() {
+        return;
+    }
     let Some(host) = HOST.get() else { return };
     let due = {
         let Ok(mut entries) = SCHEDULE.lock() else {

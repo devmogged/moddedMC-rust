@@ -116,6 +116,9 @@ pub(super) fn live_carrier_snapshot(
 /// STORE_LOCK or ACTIVE while querying native menus. Retire only the exact
 /// sampled session; a replacement view can never be removed by a stale sweep.
 pub(super) fn retire_sessions(world: World<'_>, events: &[content::ContentEvent]) {
+    if !ACTIVE.has_entries() {
+        return;
+    }
     let (Some(host), Some(&kind)) = (HOST.get(), KIND.get()) else {
         return;
     };
@@ -658,7 +661,15 @@ fn orientation_change(
 
 /// Reconcile rotations of exact same-position carriers, including one
 /// observed after restart. The physical cell guards the archive transition.
-pub(super) fn reconcile_orientation(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
+pub(super) fn reconcile_orientation(
+    world: World<'_>,
+    now: u64,
+    events: &[content::ContentEvent],
+    has_placed: bool,
+) {
+    if !has_placed {
+        return;
+    }
     let periodic = now.is_multiple_of(20);
     if !periodic
         && !events.iter().any(|event| {
@@ -670,9 +681,6 @@ pub(super) fn reconcile_orientation(world: World<'_>, now: u64, events: &[conten
             )
         })
     {
-        return;
-    }
-    if !super::store_summary(world).1 {
         return;
     }
     let (Some(host), Some(&key), Some(dimension), Ok(content)) = (
