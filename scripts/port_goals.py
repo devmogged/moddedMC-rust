@@ -214,6 +214,58 @@ def analyze(owner, ops):
     return rows
 
 
+NAVIGATOR = ENTITY + "ai/navigation/"
+NAVIGATORS = {"WaterBoundPathNavigation": "Swimming"}
+
+
+def navigation_factory(methods):
+    factories = [code for (name, _), code in methods.items() if name in {"m_6037_", "createNavigation"}]
+    if len(factories) != 1 or any(name == "<dynamicNavigation>" for name, _ in methods):
+        return None
+    for name in NAVIGATORS:
+        ty = NAVIGATOR + name
+        if factories[0] == [("NEW", ty), ("DUP",), ("ALOAD_0",), ("ALOAD_1",),
+                            ("INVOKESPECIAL", ty, "<init>", "(" + MOB + "Lnet/minecraft/world/level/Level;)V"),
+                            ("ARETURN",)]:
+            return name
+    return None
+
+
+CONTROL = ENTITY + "ai/control/"
+SMOOTH = CONTROL + "SmoothSwimmingMoveControl"
+
+
+def swimming_controller(owner, methods):
+    """Match only an unambiguous assignment to this.moveControl, not a helper or subclass."""
+    constructors = [code for (name, _), code in methods.items() if name == "<init>"]
+    if not constructors or any(name == "<dynamicController>" for name, _ in methods):
+        return None
+    result = None
+    for code in constructors:
+        stores = [i for i, op in enumerate(code) if op[0] == "PUTFIELD" and op[3] == "L" + CONTROL + "MoveControl;"]
+        if len(stores) != 1 or stores[0] < 10:
+            return None
+        index, = stores
+        store = code[index]
+        if store[1] not in {owner, ENTITY + "Mob"} or store[2] not in {"moveControl", "f_21342_"}:
+            return None
+        if code[index-10:index-6] != [("ALOAD_0",), ("NEW", SMOOTH), ("DUP",), ("ALOAD_0",)]:
+            return None
+        if code[index-1] != ("INVOKESPECIAL", SMOOTH, "<init>", "(" + MOB + "IIFFZ)V"):
+            return None
+        pitch, yaw, water, land, gravity = code[index-6:index-1]
+        if not (all(op[0] == "INT" and 0 <= int(op[1]) <= 180 for op in (pitch, yaw))
+                and all(op[0] == "FLOAT" and 0 <= float(op[1]) <= 8 for op in (water, land))
+                and gravity in BOOL):
+            return None
+        profile = dict(max_turn_x=int(pitch[1]), max_turn_y=int(yaw[1]), water_speed=float(water[1]),
+                       land_speed=float(land[1]), apply_gravity=BOOL[gravity])
+        if result is not None and result != profile:
+            return None
+        result = profile
+    return result
+
+
 def goal_classes(visitor, methods, hashes):
     classes, details = {}, {}
     for (owner, name, descriptor), code in methods.items():
@@ -231,17 +283,31 @@ def goal_classes(visitor, methods, hashes):
                 if digest and (info := port_goal_bindings.binding(details.get(name, {}), row, signature, digest)):
                     row["binding"] = info
                     row["review"] = "needs custom Rust goal"
-    return dict(sorted(classes.items()))
+    controllers = {}
+    for owner in sorted(classes):
+        detail = details.get(owner, {})
+        if any(method == "<init>" for method, _ in detail):
+            params = swimming_controller(owner, detail)
+            controllers[owner] = ({"smooth_swimming": params} if params else
+                                  {"review": "conditional, replaced or nonliteral swimming control"})
+        if any(method in {"m_6037_", "createNavigation"} for method, _ in detail):
+            entry = controllers.setdefault(owner, {})
+            if navigator := navigation_factory(detail):
+                entry["navigator"] = navigator
+            else:
+                entry["navigation_review"] = "custom, conditional or replaced navigator"
+    return dict(sorted(classes.items())), controllers
 
 
 def extract(jar):
     visitor = GoalMethods()
     release = Release(jar, visitor)
     methods, = method_groups([visitor], "--goals")
-    return release, goal_classes(visitor, methods, release.hashes), visitor.names
+    classes, controllers = goal_classes(visitor, methods, release.hashes)
+    return release, classes, visitor.names, controllers
 
 
-def suggestions(classes, names):
+def suggestions(classes, names, controllers=None):
     """Propose only unambiguous label matches. A name is never enough to enable a goal."""
     owners = {}
     ids = {}
@@ -261,19 +327,24 @@ def suggestions(classes, names):
         if goals:
             rule = {"class": owner, "goals": goals}
             try:
-                select(classes, {key: rule})
+                controls = (controllers or {}).get(owner, {})
+                if "navigator" in controls:
+                    rule["navigator"] = controls["navigator"]
+                if "smooth_swimming" in controls:
+                    rule["move_control"] = "SmoothSwimmingMoveControl"
+                select(classes, {key: rule}, controllers)
             except ValueError:
                 continue
             draft[key] = rule
     return draft
 
 
-def select(classes, policy, *, baseline=False):
+def select(classes, policy, controllers=None, *, baseline=False):
     if not isinstance(policy, dict) or not policy:
         raise ValueError("expected a nonempty map from species IDs to goal selections")
     result = {}
     for kind, rule in sorted(policy.items()):
-        if (not resource(kind) or not isinstance(rule, dict) or rule.keys() - {"class", "goals", "carrier_breeding"}
+        if (not resource(kind) or not isinstance(rule, dict) or rule.keys() - {"class", "goals", "carrier_breeding", "move_control", "navigator"}
                 or not isinstance(rule.get("class"), str) or type(rule.get("carrier_breeding", False)) is not bool
                 or not isinstance(rule.get("goals"), list) or not rule["goals"]
                 or any(isinstance(name, str) and name not in SIGNATURES for name in rule["goals"])):
@@ -312,6 +383,15 @@ def select(classes, policy, *, baseline=False):
             phases[slot] = phase
         result[kind] = [dict(priority=row["priority"], sdk=row["sdk"] if "breeding" not in row["sdk"]
                              else dict(row["sdk"], carrier=rule.get("carrier_breeding", False))) for row in chosen]
+        control = (controllers or {}).get(owner, {})
+        if "navigator" in rule:
+            if not control.get("navigator") or control["navigator"] != rule["navigator"]:
+                raise ValueError(f"{kind}: missing or unsupported navigator for {owner}")
+            result[kind].append(dict(sdk={"navigator": NAVIGATORS[control["navigator"]]}))
+        if "move_control" in rule:
+            if rule["move_control"] != "SmoothSwimmingMoveControl" or "smooth_swimming" not in control:
+                raise ValueError(f"{kind}: missing or unsupported movement controller for {owner}")
+            result[kind].append(dict(sdk={"smooth_swimming": control["smooth_swimming"]}))
     return result
 
 
@@ -323,8 +403,9 @@ def batch(entries):
         for releases in registration_batches(paths, False, GoalMethods):
             groups = method_groups([visitor for _, visitor in releases], "--goals")
             for (release, visitor), methods in zip(releases, groups, strict=True):
-                classes = goal_classes(visitor, methods, release.hashes)
-                yield dict(sha256=release.sha256, classes=classes, suggestions=suggestions(classes, visitor.names))
+                classes, controllers = goal_classes(visitor, methods, release.hashes)
+                yield dict(sha256=release.sha256, classes=classes, controllers=controllers,
+                           suggestions=suggestions(classes, visitor.names, controllers))
 
     results = scan()
     rows = []
@@ -339,7 +420,8 @@ def batch(entries):
             row["changes"] = dict(previous_sha256=old["sha256"], added=sorted(classes.keys() - before.keys()),
                                   removed=sorted(before.keys() - classes.keys()),
                                   changed=sorted(name for name in before.keys() & classes.keys()
-                                                 if classes[name] != before[name]))
+                                                 if classes[name] != before[name] or
+                                                 row["controllers"].get(name) != old["controllers"].get(name)))
         for declarations in classes.values():
             for declaration in declarations:
                 if "sdk" in declaration:
@@ -359,7 +441,8 @@ def summary(report, limit):
         delta = ""
         if changes := row.get("changes"):
             delta = f" (+{len(changes['added'])} -{len(changes['removed'])} ~{len(changes['changed'])} classes)"
-        print(f"{row['port']}  {len(classes)} goal methods, {supported} supported registrations, "
+        controls = sum(("smooth_swimming" in c) + ("navigator" in c) for c in row["controllers"].values())
+        print(f"{row['port']}  {len(classes)} goal methods, {supported} supported registrations, {controls} controllers, "
               f"{len(row['suggestions'])} suggested species{delta}")
     print(f"{report['supported'].total()} translated registrations. Review the remaining declarations and setup.")
     for name, count in report["review"].most_common(limit):
@@ -368,6 +451,11 @@ def summary(report, limit):
 
 def call(row):
     sdk = row["sdk"]
+    if "navigator" in sdk:
+        return f'ai.configure_navigator(registry, kind, moddedmc_api::abi::MobNavigator::{sdk["navigator"]})?;'
+    if "smooth_swimming" in sdk:
+        fields = ", ".join(f"{k}: {json.dumps(v)}" for k, v in sdk["smooth_swimming"].items())
+        return f"steering.smooth_swimming(registry, kind, moddedmc_api::mob_ai::SmoothSwimming {{ {fields} }})?;"
     args = f'registry, kind, {row["priority"]}'
     if "stateful" in sdk:
         return port_goal_bindings.call(sdk, row["priority"])
@@ -398,6 +486,9 @@ def module(chosen):
     uses = []
     requires = []
     bindings = []
+    if "smooth_swimming" in needs:
+        requires.append("    moddedmc_api::mob_ai::require_steering()?;")
+        bindings.append("    let steering = moddedmc_api::mob_ai::require_steering().map_err(missing)?;")
     if "stateful" in needs:
         if any(s.get("controls") for s in specs):
             uses.append("use moddedmc_api::mob_ai::{Goal, goal_control};")
@@ -414,9 +505,10 @@ def module(chosen):
         bindings.append("    let timed = moddedmc_api::mob_ai::require_timed_goals().map_err(missing)?;")
     if "navigation" in needs:
         uses.append("use moddedmc_api::mob_ai::native_goal_kind;")
-    if needs & {"navigation", "swimming"}:
+    if needs & {"navigation", "swimming", "navigator"}:
         bindings.append("    let ai = moddedmc_api::mob_ai::require().map_err(missing)?;")
-        for op, extension in [("navigation", "NavigationGoals"), ("swimming", "RandomSwimming")]:
+        for op, extension in [("navigation", "NavigationGoals"), ("swimming", "RandomSwimming"),
+                              ("navigator", "NavigatorSelection")]:
             if op in needs:
                 requires.append("    moddedmc_api::mob_ai::require()?.require_extension("
                                 f"moddedmc_api::mob_ai::MobAiExtension::{extension})?;")
@@ -446,12 +538,13 @@ def module(chosen):
 
 
 def run(args):
-    release, classes, names = extract(args.jar)
+    release, classes, names, controllers = extract(args.jar)
     policy = {} if args.goals is True else decode(args.goals.read_bytes(), args.goals)[0]
-    chosen = {} if args.goals is True else select(classes, policy)
-    draft = suggestions(classes, names)
+    chosen = {} if args.goals is True else select(classes, policy, controllers)
+    draft = suggestions(classes, names, controllers)
     if args.json:
-        print(json.dumps(dict(sha256=release.sha256, classes=classes, selected=chosen, suggestions=draft), indent=2, sort_keys=True))
+        print(json.dumps(dict(sha256=release.sha256, classes=classes, controllers=controllers,
+                              selected=chosen, suggestions=draft), indent=2, sort_keys=True))
     else:
         found = Counter(row["constructor"][len(AI):] for rows in classes.values() for row in rows if "sdk" in row)
         print(f"{len(classes)} goal methods, {found.total()} supported registrations. "
@@ -465,6 +558,11 @@ def run(args):
         bindings = sum("binding" in row for rows in classes.values() for row in rows)
         if bindings:
             print(f"{bindings} custom goals have known scheduling. Supply their reviewed Rust implementations.")
+        if controllers:
+            found = sum("smooth_swimming" in c for c in controllers.values())
+            navigators = sum("navigator" in c for c in controllers.values())
+            review = sum(("review" in c) + ("navigation_review" in c) for c in controllers.values())
+            print(f"{found} supported swimming controllers and {navigators} navigators, {review} require review.")
         print("Check carrier goals, inherited behavior, priorities and custom goals before enabling.")
     if not (args.write or args.check):
         return 0
@@ -473,8 +571,8 @@ def run(args):
     path = args.port / "src/release_goals.rs"
     previous = {}
     if args.against:
-        _, old, _ = extract(args.against)
-        previous[path] = module(select(old, policy, baseline=True))
+        _, old, _, old_controls = extract(args.against)
+        previous[path] = module(select(old, policy, old_controls, baseline=True))
     changes = changed_files({path: module(chosen)}, previous, args.write)
     if args.check:
         return int(bool(changes))

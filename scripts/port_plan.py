@@ -24,7 +24,7 @@ def generated(entry, goals):
             safe_path(rules)
             if name == "goal":
                 policy, _ = decode(rules.read_bytes(), rules)
-                chosen = port_goals.select(goals["classes"], policy)
+                chosen = port_goals.select(goals["classes"], policy, goals.get("controllers"))
                 expected = port_goals.module(chosen)
                 row.update(species=sorted(chosen), registrations=sum(map(len, chosen.values())))
             else:
@@ -56,7 +56,8 @@ def goal_report(row, port, gaps, outputs):
     selected = {kind for output in outputs if output["path"].endswith("release_goals.rs")
                 for kind in output.get("species", [])}
     draft = {kind: rule for kind, rule in row["suggestions"].items() if kind not in selected}
-    result = dict(methods=len(row["classes"]), supported=supported, suggestions=draft, review=review)
+    result = dict(methods=len(row["classes"]), supported=supported, suggestions=draft, review=review,
+                  controllers=row.get("controllers", {}))
     if "changes" in row:
         result["changes"] = row["changes"]
     return result
