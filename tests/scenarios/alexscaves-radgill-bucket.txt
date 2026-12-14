@@ -1,0 +1,79 @@
+# A named Radgill survives acid, only the correct bucket captures it, and both release paths retain metadata.
+mods target/mods/alexscaves.mmc
+start
+expect registered content item alexscaves:radgill_bucket
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed && execute if loaded 1025 200 1025
+cmd fill 1024 199 1024 1036 200 1036 minecraft:stone
+cmd fill 1024 201 1024 1036 206 1036 minecraft:air
+cmd setblock 1025 200 1027 alexscaves:acid
+cmd setblock 1025 200 1028 minecraft:dispenser[facing=north]
+cmd item replace block 1025 200 1028 container.0 with alexscaves:spawn_egg_radgill
+cmd setblock 1025 201 1028 minecraft:redstone_block
+await-cmd 10 Test passed && execute if entity @e[type=minecraft:salmon,nbt={data:{moddedmc:{mob:"alexscaves:radgill"}}}]
+cmd setblock 1025 201 1028 minecraft:air
+cmd data merge entity @e[type=minecraft:salmon,limit=1] {NoAI:1b,Health:3.0f,CustomName:{text:"Glow"}}
+botstart diver
+await 20 \[bot\] joined as diver
+cmd tp diver 1025.5 201 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd gamemode survival diver
+cmd item replace entity diver hotbar.0 with minecraft:water_bucket
+bot hotbar 0
+await-cmd 10 following entity data: 500s$ && data get entity @e[type=minecraft:salmon,limit=1] Air
+bot use-entity salmon 1025.5 200 1027.5 main
+wait 0.5
+await-cmd 5 following entity data: "minecraft:water_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: 3f$ && data get entity @e[type=minecraft:salmon,limit=1] Health
+cmd item replace entity diver hotbar.0 with alexscaves:acid_bucket
+await-cmd 5 following entity data: "alexscaves:acid_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+bot use-entity salmon 1025.5 200 1027.5 main
+await-cmd 10 following entity data: "alexscaves:radgill_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 5 following entity data: 3f$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:bucket_entity_data".Health
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:salmon,nbt={data:{moddedmc:{mob:"alexscaves:radgill"}}}]
+cmd setblock 1025 200 1027 minecraft:air
+bot quit
+stop
+start
+botstart diver
+await 20 \[bot\] joined as diver
+await-cmd 10 following entity data: "alexscaves:radgill_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+bot hotbar 0
+bot look 0 52
+bot use-item main
+await-cmd 10 following entity data: "minecraft:bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 5 Test passed && execute if block 1025 200 1027 alexscaves:acid
+await-cmd 5 following entity data: .*Glow && data get entity @e[type=minecraft:salmon,nbt={data:{moddedmc:{mob:"alexscaves:radgill"}}},limit=1] CustomName
+await-cmd 5 following entity data: 1b$ && data get entity @e[type=minecraft:salmon,limit=1] FromBucket
+cmd tick sprint 550t
+await 10 The game is sprinting
+await-cmd 45 Target tick rate: [0-9.]+ per second\. && tick query
+await-cmd 5 following entity data: 3f$ && data get entity @e[type=minecraft:salmon,limit=1] Health
+await-cmd 5 following entity data: 500s$ && data get entity @e[type=minecraft:salmon,limit=1] Air
+cmd item replace entity diver hotbar.0 with alexscaves:acid_bucket
+await-cmd 5 following entity data: "alexscaves:acid_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+bot use-entity salmon 1025.5 200 1027.5 main
+await-cmd 10 following entity data: "alexscaves:radgill_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+# Slot 36 also exists in the closed inventory. Wait for a distinctive dispenser slot first.
+cmd item replace block 1025 200 1028 container.8 with minecraft:stone
+await-cmd 5 following block data: "minecraft:stone"$ && data get block 1025 200 1028 Items[0].id
+bot use 1025 200 1028 up
+bot expect inventory-within 5 slot 8 minecraft:stone 1
+bot expect inventory-within 5 slot 36 alexscaves:radgill_bucket 1
+bot inventory-click 36 shift-left
+bot expect inventory-within 5 slot 0 alexscaves:radgill_bucket 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd item replace block 1025 200 1028 container.8 with minecraft:air
+await-cmd 5 following block data: "alexscaves:radgill_bucket"$ && data get block 1025 200 1028 Items[0].id
+await-cmd 5 Test passed && execute unless entity @a[name=diver,nbt={Inventory:[{id:"alexscaves:radgill_bucket"}]}]
+cmd setblock 1025 200 1027 minecraft:air
+cmd setblock 1025 201 1028 minecraft:redstone_block
+await-cmd 10 following block data: "minecraft:bucket"$ && data get block 1025 200 1028 Items[0].id
+await-cmd 5 Test passed && execute if block 1025 200 1027 alexscaves:acid
+await-cmd 5 following entity data: .*Glow && data get entity @e[type=minecraft:salmon,nbt={data:{moddedmc:{mob:"alexscaves:radgill"}}},limit=1] CustomName
+await-cmd 5 following entity data: 3f$ && data get entity @e[type=minecraft:salmon,limit=1] Health
+bot quit
+stop

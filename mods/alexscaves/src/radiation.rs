@@ -1,5 +1,6 @@
 //! Toxic Caves carried-item exposure and the Irradiated effect, from release 2.0.2.
 
+use crate::mob_catalog::logical_entity_id;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     carried_item_ticks::{self, CarriedItem, InventoryTick},
@@ -74,13 +75,6 @@ fn allow_irradiated_heal(_world: World<'_>, entity: Entity<'_>, _amount: f32) ->
             logical_entity_id(entity),
         )
     })
-}
-
-fn logical_entity_id(entity: Entity<'_>) -> &'static str {
-    mobs::require()
-        .ok()
-        .and_then(|mobs| mobs.kind(entity))
-        .unwrap_or_else(|| entity.registry_id())
 }
 
 fn protection(entity: Entity<'_>) -> Option<f32> {

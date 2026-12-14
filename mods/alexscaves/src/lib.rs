@@ -48,6 +48,7 @@ mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
 mod radiation;
+mod release_spawns;
 mod sea_pig;
 mod spire;
 mod static_materials;
@@ -111,6 +112,7 @@ impl Mod for AlexsCaves {
         mob_catalog::require()?;
         ferrouslime::require(content)?;
         sea_pig::require(content)?;
+        aquatic_life::require(content)?;
         actor_catalog::require()?;
         vessels::require()?;
         dinosaur_chops::require(content)?;

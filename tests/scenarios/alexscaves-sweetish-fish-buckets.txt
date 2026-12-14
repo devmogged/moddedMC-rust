@@ -1,0 +1,53 @@
+# Release every Sweetish Fish bucket into its own cell, then capture a saved color in Survival.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 Test passed && execute if loaded 1025 200 1025
+cmd fill 1024 199 1024 1036 200 1036 minecraft:stone
+cmd fill 1024 201 1024 1036 206 1036 minecraft:air
+cmd setblock 1025 200 1027 minecraft:air
+cmd setblock 1025 200 1028 minecraft:dispenser[facing=north]
+cmd item replace block 1025 200 1028 container.0 with alexscaves:sweetish_fish_red_bucket
+cmd setblock 1025 201 1028 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1025 200 1027 alexscaves:purple_soda if entity @e[type=minecraft:cod,x=1025,y=200,z=1027,dx=0,dy=0,dz=0,nbt={FromBucket:1b,data:{moddedmc:{mob:"alexscaves:sweetish_fish"},"alexscaves:gummy_color":{Variant:0}}}]
+await-cmd 5 following block data: "minecraft:bucket"$ && data get block 1025 200 1028 Items[0].id
+cmd setblock 1027 200 1027 minecraft:air
+cmd setblock 1027 200 1028 minecraft:dispenser[facing=north]
+cmd item replace block 1027 200 1028 container.0 with alexscaves:sweetish_fish_green_bucket
+cmd setblock 1027 201 1028 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1027 200 1027 alexscaves:purple_soda if entity @e[type=minecraft:cod,x=1027,y=200,z=1027,dx=0,dy=0,dz=0,nbt={FromBucket:1b,data:{moddedmc:{mob:"alexscaves:sweetish_fish"},"alexscaves:gummy_color":{Variant:1}}}]
+await-cmd 5 following block data: "minecraft:bucket"$ && data get block 1027 200 1028 Items[0].id
+cmd setblock 1029 200 1027 minecraft:air
+cmd setblock 1029 200 1028 minecraft:dispenser[facing=north]
+cmd item replace block 1029 200 1028 container.0 with alexscaves:sweetish_fish_yellow_bucket
+cmd setblock 1029 201 1028 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1029 200 1027 alexscaves:purple_soda if entity @e[type=minecraft:cod,x=1029,y=200,z=1027,dx=0,dy=0,dz=0,nbt={FromBucket:1b,data:{moddedmc:{mob:"alexscaves:sweetish_fish"},"alexscaves:gummy_color":{Variant:2}}}]
+await-cmd 5 following block data: "minecraft:bucket"$ && data get block 1029 200 1028 Items[0].id
+cmd setblock 1031 200 1027 minecraft:air
+cmd setblock 1031 200 1028 minecraft:dispenser[facing=north]
+cmd item replace block 1031 200 1028 container.0 with alexscaves:sweetish_fish_blue_bucket
+cmd setblock 1031 201 1028 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1031 200 1027 alexscaves:purple_soda if entity @e[type=minecraft:cod,x=1031,y=200,z=1027,dx=0,dy=0,dz=0,nbt={FromBucket:1b,data:{moddedmc:{mob:"alexscaves:sweetish_fish"},"alexscaves:gummy_color":{Variant:3}}}]
+await-cmd 5 following block data: "minecraft:bucket"$ && data get block 1031 200 1028 Items[0].id
+cmd setblock 1033 200 1027 minecraft:air
+cmd setblock 1033 200 1028 minecraft:dispenser[facing=north]
+cmd item replace block 1033 200 1028 container.0 with alexscaves:sweetish_fish_pink_bucket
+cmd setblock 1033 201 1028 minecraft:redstone_block
+await-cmd 10 Test passed && execute if block 1033 200 1027 alexscaves:purple_soda if entity @e[type=minecraft:cod,x=1033,y=200,z=1027,dx=0,dy=0,dz=0,nbt={FromBucket:1b,data:{moddedmc:{mob:"alexscaves:sweetish_fish"},"alexscaves:gummy_color":{Variant:4}}}]
+await-cmd 5 following block data: "minecraft:bucket"$ && data get block 1033 200 1028 Items[0].id
+stop
+start
+botstart diver
+await 20 \[bot\] joined as diver
+cmd gamemode survival diver
+cmd tp diver 1031.5 201 1025.5
+await 15 \[bot\] teleported to .*1031\.5.*1025\.5
+cmd item replace entity diver hotbar.0 with alexscaves:purple_soda_bucket
+bot hotbar 0
+await-cmd 10 following entity data: 400s$ && data get entity @e[type=minecraft:cod,nbt={data:{"alexscaves:gummy_color":{Variant:3}}},limit=1] Air
+bot use-entity cod 1031.5 200 1027.5 main
+await-cmd 10 following entity data: "alexscaves:sweetish_fish_blue_bucket"$ && data get entity diver Inventory[{Slot:0b}].id
+await-cmd 5 Test passed && execute unless entity @e[type=minecraft:cod,nbt={data:{"alexscaves:gummy_color":{Variant:3}}}]
+bot quit
+stop

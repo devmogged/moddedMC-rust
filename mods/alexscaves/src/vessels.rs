@@ -1,3 +1,4 @@
+use crate::aquatic_life::{RADGILL, SWEETISH, SWEETISH_COLOR};
 use fastnbt::nbt;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -5,7 +6,7 @@ use moddedmc_api::{
     mobs,
 };
 
-const WATER_MOB_BUCKET: &str = "minecraft:cod_bucket";
+const FISH_BUCKET_CARRIER: &str = "minecraft:cod_bucket";
 
 const VESSELS: &[(&str, &str, &str)] = &[
     ("pewen_boat", "Pewen Boat", "minecraft:oak_boat"),
@@ -24,53 +25,39 @@ const VESSELS: &[(&str, &str, &str)] = &[
     (
         "gossamer_worm_bucket",
         "Bucket of Gossamer Worm",
-        WATER_MOB_BUCKET,
+        FISH_BUCKET_CARRIER,
     ),
     (
         "lanternfish_bucket",
         "Bucket of Lanternfish",
-        WATER_MOB_BUCKET,
+        FISH_BUCKET_CARRIER,
     ),
     (
         "tripodfish_bucket",
         "Bucket of Tripodfish",
-        WATER_MOB_BUCKET,
+        FISH_BUCKET_CARRIER,
     ),
-    ("sea_pig_bucket", "Bucket of Sea Pig", WATER_MOB_BUCKET),
+    ("radgill_bucket", "Bucket of Radgill", FISH_BUCKET_CARRIER),
+    ("sea_pig_bucket", "Bucket of Sea Pig", FISH_BUCKET_CARRIER),
     (
         "trilocaris_bucket",
         "Bucket of Trilocaris",
-        WATER_MOB_BUCKET,
+        FISH_BUCKET_CARRIER,
     ),
-    (
-        "sweetish_fish_red_bucket",
-        "Bucket of Sweetish Fish",
-        "minecraft:tropical_fish_bucket",
-    ),
-    (
-        "sweetish_fish_green_bucket",
-        "Bucket of Sweetish Fish",
-        "minecraft:tropical_fish_bucket",
-    ),
-    (
-        "sweetish_fish_blue_bucket",
-        "Bucket of Sweetish Fish",
-        "minecraft:tropical_fish_bucket",
-    ),
-    (
-        "sweetish_fish_yellow_bucket",
-        "Bucket of Sweetish Fish",
-        "minecraft:tropical_fish_bucket",
-    ),
-    (
-        "sweetish_fish_pink_bucket",
-        "Bucket of Sweetish Fish",
-        "minecraft:tropical_fish_bucket",
-    ),
+];
+
+// GummyColors ordinal order in the release. A bucket carries the color even without saved data.
+const SWEETISH_BUCKETS: &[&str] = &[
+    "alexscaves:sweetish_fish_red_bucket",
+    "alexscaves:sweetish_fish_green_bucket",
+    "alexscaves:sweetish_fish_yellow_bucket",
+    "alexscaves:sweetish_fish_blue_bucket",
+    "alexscaves:sweetish_fish_pink_bucket",
 ];
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_fish_buckets()?;
+    mobs::require_native_fish_buckets()?;
     Ok(())
 }
 
@@ -79,7 +66,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let items = items::require().map_err(missing)?;
     let defaults = items::require_defaults().map_err(missing)?;
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
-    for &(path, label, carrier) in VESSELS {
+    let native = mobs::require_native_fish_buckets().map_err(missing)?;
+    let colored = SWEETISH_BUCKETS.iter().map(|id| {
+        (
+            id.trim_start_matches("alexscaves:"),
+            "Bucket of Sweetish Fish",
+            "minecraft:tropical_fish_bucket",
+        )
+    });
+    for (path, label, carrier) in VESSELS.iter().copied().chain(colored) {
         let id = format!("alexscaves:{path}");
         let rarity = if path == "submarine" {
             "uncommon"
@@ -104,10 +99,18 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )?;
         if let Some(mob) = path.strip_suffix("_bucket") {
             items.crafting_remainder(registry, &id, "minecraft:bucket")?;
-            if carrier == WATER_MOB_BUCKET {
+            if mob == "radgill" {
+                native.bind_native(registry, &id, RADGILL, "alexscaves:acid_bucket")?;
+            } else if carrier == FISH_BUCKET_CARRIER {
                 buckets.bind(registry, &id, &format!("alexscaves:{mob}"))?;
             }
         }
     }
-    Ok(())
+    native.bind_variants(
+        registry,
+        SWEETISH_BUCKETS,
+        SWEETISH,
+        "alexscaves:purple_soda_bucket",
+        SWEETISH_COLOR,
+    )
 }

@@ -19,6 +19,7 @@ botstart diver
 await 20 \[bot\] joined as diver
 cmd tp diver 1025.5 200 1025.5
 await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+await 15 \[bot\] entity dimensions cod
 cmd gamemode survival diver
 cmd item replace entity diver hotbar.0 with alexscaves:muck 3
 bot hotbar 0
