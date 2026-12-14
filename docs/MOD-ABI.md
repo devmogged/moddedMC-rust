@@ -245,7 +245,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing` |
 | [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release` |
 | [moddedmc:mob_death_rules](#mob-death-rules-moddedmcmob_death_rules-v1) | v1 | `vexes_die_with_owner`, `guaranteed_villager_infection` |
-| [moddedmc:mob_goals](#native-goals-for-registered-mobs-moddedmcmob_goals-v1) | v1 | `add` |
+| [moddedmc:mob_goals](#native-goals-for-registered-mobs-moddedmcmob_goals-v1-and-v2) | v1, v2 | `add_target`, `add_stroll` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
@@ -1577,7 +1577,21 @@ dispatched without cancellation, not a guarantee that a block or item changed.
 
 `selected_recipe(player, out)`: The effective recipe definition ID in the active 2×2 or 3×3 crafting, Crafter, smithing, furnace, blast furnace or smoker menu, including its default match. The sink receives one UTF-8 ID at key zero, using the same identities as the crafting choice enumeration. No match, missing identity, unsupported menu, spectator, replaced machine or a changed recipe catalog returns false without emitting an ID. This query does not select or consume a recipe. SDK: `recipe_selection::require()` and `RecipeSelection::selected_recipe()`.
 
-### Native goals for registered mobs (`moddedmc:mob_goals` v1)
+### Native goals for registered mobs (`moddedmc:mob_goals` v1 and v2)
+
+The independent v2 table is available through `mob_ai::require_timed_goals()`.
+It has a size at offset 0, `add_target` at 8 and `add_stroll` at 16 (24 bytes
+on 64-bit hosts). Each borrows a live registry and registered species ID.
+Goals attach to fresh and restored mobs. Use the v1 table for the other goals.
+
+- `add_target(reg, kind, priority: u8, target, interval: u16, visible: bool, reachable: bool)`
+  installs the native nearest-target goal for an exact vanilla mob or player
+  ID. Logical mobs sharing its carrier do not match. The species' active
+  filter applies during selection and tracking. Zero checks every selector
+  pass. Other intervals are reciprocal search chances in game ticks.
+- `add_stroll(reg, kind, priority: u8, speed: f64, interval: i32)` installs a
+  navigation goal with a positive finite speed and positive interval in game
+  ticks. It retains registration order among other navigation goals.
 
 Use `mob_ai::require_goals()?` and `MobGoals::add(reg, kind, priority, goal)`
 during registration. The species must already be registered. Every fresh or

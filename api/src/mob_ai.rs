@@ -122,6 +122,62 @@ impl MobGoals {
     }
 }
 
+/// Native target searches and random strolls with explicit intervals.
+#[derive(Clone, Copy)]
+pub struct TimedGoals(&'static abi::MobGoalsV2);
+
+pub fn require_timed_goals() -> Result<TimedGoals, InterfaceUnavailable> {
+    // SAFETY: v2 identifies the separate, complete timed goal table.
+    unsafe { crate::require_interface(abi::MOB_GOALS, 2) }.map(TimedGoals)
+}
+
+pub struct NearestTarget<'a> {
+    /// Exact vanilla living type. Logical mobs using that carrier are excluded.
+    pub target: &'a str,
+    /// Reciprocal search chance in game ticks. Zero checks every selector pass.
+    pub check_interval: u16,
+    pub check_visibility: bool,
+    pub check_can_navigate: bool,
+}
+
+impl TimedGoals {
+    pub fn add_target(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        priority: u8,
+        goal: NearestTarget<'_>,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and both IDs are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.add_target)(
+                reg.reg,
+                s(kind),
+                priority,
+                s(goal.target),
+                goal.check_interval,
+                goal.check_visibility,
+                goal.check_can_navigate,
+            )
+        })
+    }
+
+    /// Install a random stroll at the release's speed and positive interval in game ticks.
+    pub fn add_stroll(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        priority: u8,
+        speed: f64,
+        interval: i32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the species ID and registration are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.add_stroll)(reg.reg, s(kind), priority, speed, interval)
+        })
+    }
+}
+
 /// Global pre-commit attack target filter for native and mod mobs.
 #[derive(Clone, Copy)]
 pub struct TargetVeto(InterfacePrefix<abi::MobTargetVetoV1>);

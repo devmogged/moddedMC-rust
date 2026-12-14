@@ -12,6 +12,8 @@ use moddedmc_api::{
 static SPAWNS: AtomicUsize = AtomicUsize::new(0);
 static GOAL_TICKS: AtomicUsize = AtomicUsize::new(0);
 static LOGICAL_SPAWNS: AtomicUsize = AtomicUsize::new(0);
+const HUNTER: &str = "host-vanilla-spawn-fixture:hunter";
+const GRAZER: &str = "host-vanilla-spawn-fixture:grazer";
 const PET: &str = "host-vanilla-spawn-fixture:pet";
 const LOGICAL: &str = "host-vanilla-spawn-fixture:mob";
 
@@ -34,6 +36,7 @@ impl Mod for Fixture {
         mob_ai::require()?;
         mob_ai::require_goal_control()?;
         mob_ai::require_goals()?;
+        mob_ai::require_timed_goals()?;
         mob_ai::require_target_veto()?.require_active_filter()?;
         for ext in [
             MobsExtension::SpawnContext,
@@ -103,6 +106,43 @@ impl Mod for Fixture {
                 check_visibility: false,
             },
         )?;
+        for (id, carrier) in [(HUNTER, "minecraft:wolf"), (GRAZER, "minecraft:pig")] {
+            mobs.add_mob(
+                reg,
+                &Mob {
+                    id,
+                    carrier,
+                    attributes: &[],
+                },
+            )?;
+            ai.replace_goals(reg, id)?;
+        }
+        veto.register_active_filter(reg, HUNTER, can_target)?;
+        let timed =
+            mob_ai::require_timed_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
+        for (priority, target) in [(0, "minecraft:cow"), (1, "minecraft:pig")] {
+            timed.add_target(
+                reg,
+                HUNTER,
+                priority,
+                mob_ai::NearestTarget {
+                    target,
+                    check_interval: 0,
+                    check_visibility: true,
+                    check_can_navigate: false,
+                },
+            )?;
+        }
+        goals.add(
+            reg,
+            HUNTER,
+            2,
+            NativeGoal::MeleeAttack {
+                speed: 1.,
+                long_memory: true,
+            },
+        )?;
+        timed.add_stroll(reg, GRAZER, 2, 1.0, 1)?;
         mobs.add_spawn(
             reg,
             &Spawn {
@@ -142,8 +182,10 @@ impl Mod for Fixture {
 }
 
 fn can_target(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32) -> bool {
-    mobs::require().ok().and_then(|m| m.kind(mob)) != Some(PET)
-        || candidate.type_id().trim_start_matches("minecraft:") == "pig"
+    !matches!(
+        mobs::require().ok().and_then(|m| m.kind(mob)),
+        Some(PET | HUNTER)
+    ) || candidate.type_id().trim_start_matches("minecraft:") == "pig"
 }
 
 fn spawned(_: World<'_>, entity: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
