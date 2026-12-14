@@ -100,33 +100,40 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
 ''').encode()
 
 
-def crate(port, description, blocks=False):
+def crate(port, description, blocks=False, *, with_items=False):
     files = scaffold(port)
     manifest = port / "Cargo.toml"
     text = files[manifest].decode().replace("publish = false", f"description = {literal(description)}\npublish = false")
-    files[manifest] = (text if blocks else text + 'fastnbt = "2.6.3"\n').encode()
-    files[port / "src/lib.rs"] = b"""use moddedmc_api::{InterfaceUnavailable, Mod, RegistrationError, Registry};
+    starts, modules, calls = [], [], []
+    if with_items or not blocks:
+        text += 'fastnbt = "2.6.3"\n'
+        modules.append("mod release_items;")
+        starts.append("release_items::start()")
+        calls.append("release_items::register(registry)")
+    if blocks:
+        modules.append("mod release_blocks;")
+        starts.append("release_blocks::start()")
+        calls.append("release_blocks::register(registry, release_blocks::place)")
+    files[manifest] = text.encode()
+    separator = "?;\n        "
+    files[port / "src/lib.rs"] = ("""use moddedmc_api::{InterfaceUnavailable, Mod, RegistrationError, Registry};
 
-mod release_items;
+%s
 
 struct Port;
 
 impl Mod for Port {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        release_items::start()
+        %s
     }
 
     fn register(&self, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-        release_items::register(registry)
+        %s
     }
 }
 
 moddedmc_api::export_mod!(Port);
-"""
-    if blocks:
-        lib = port / "src/lib.rs"
-        files[lib] = files[lib].replace(b"release_items", b"release_blocks").replace(
-            b"register(registry)", b"register(registry, release_blocks::place)")
+""" % ("\n".join(sorted(modules)), separator.join(starts), separator.join(calls))).encode()
     return files
 
 
@@ -270,7 +277,7 @@ def eating_steps(items):
         ]
 
 
-def scenario(packages, items, eat=False, blocks=False):
+def scenario(packages, items, eat=False, blocks=False, *, extra_blocks=None):
     if not packages or not all(re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", name) for name in packages):
         raise ValueError("invalid package name")
     lines = [
@@ -297,6 +304,8 @@ def scenario(packages, items, eat=False, blocks=False):
             lines.append(f"await-cmd 3 Found {count} matching item && clear tester #minecraft:meat 0")
     if eat:
         lines.extend(eating_steps(items))
+    if extra_blocks:
+        return port_blocks.scenario(lines, extra_blocks)
     lines.extend(["bot quit", "stop"])
     return ("\n".join(lines) + "\n").encode()
 

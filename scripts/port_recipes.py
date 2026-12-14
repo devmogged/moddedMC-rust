@@ -82,6 +82,29 @@ def resolve_conditions(release, selected, mods, basin_bucket):
     return decisions
 
 
+def identical_recipes(release, tested, dependencies):
+    overlaps = defaultdict(list)
+    for package, dependency in dependencies.items():
+        for (category, name), digest in dependency.hashes.items():
+            if category == "data" and name.split("/")[1] == "recipe":
+                overlaps[dependency.converted.get(name, digest)].append(f"{package}/{name}")
+    duplicates = {}
+    for name in tested:
+        digest = release.converted.get(name, release.hashes["data", name])
+        if digest in overlaps:
+            duplicates[name] = overlaps[digest]
+    return duplicates
+
+
+def family_cases(port, dependencies, release, family, paths, ingredient=(), fluid=()):
+    options = argparse.Namespace(
+        port=port, mod=list(dependencies), ingredient=ingredient, fluid=fluid,
+        item_alias=[], polymorph=False, filtered_pack=None, retry_failed=None, partial=True,
+        **{kind: kind == family for kind in FAMILIES},
+    )
+    return scenario(options, release, paths, CONDITIONS, body_only=True)
+
+
 def generate(args, release, directory, dependencies):
     port = directory / "crates" / ("trial-" + release.sha256[:16])
     header = opening([*dependencies, port.name])
@@ -117,27 +140,14 @@ def generate(args, release, directory, dependencies):
     for family in FAMILIES:
         if family not in groups:
             continue
-        options = argparse.Namespace(
-            port=port, mod=list(dependencies), ingredient=args.ingredient, fluid=args.fluid,
-            item_alias=[], polymorph=False, filtered_pack=None, retry_failed=None, partial=True,
-            **{kind: kind == family for kind in FAMILIES},
-        )
-        steps, checked, omitted, _ = scenario(options, release, groups[family], CONDITIONS, body_only=True)
+        steps, checked, omitted, _ = family_cases(port, dependencies, release, family, groups[family],
+                                                  args.ingredient, args.fluid)
         skipped.extend(omitted)
         if checked:
             cases[family] = checked
             script.append(steps)
     tested = [case["path"] for batch in cases.values() for case in batch]
-    overlaps = defaultdict(list)
-    for package, dependency in dependencies.items():
-        for (category, name), digest in dependency.hashes.items():
-            if category == "data" and name.split("/")[1] == "recipe":
-                overlaps[dependency.converted.get(name, digest)].append(f"{package}/{name}")
-    duplicates = {}
-    for name in tested:
-        digest = release.converted.get(name, release.hashes["data", name])
-        if digest in overlaps:
-            duplicates[name] = overlaps[digest]
+    duplicates = identical_recipes(release, tested, dependencies)
     evidence = {
         "sha256": release.sha256, "dependencies": {name: dep.sha256 for name, dep in dependencies.items()},
         "cases": cases, "skipped": skipped, "tags": sorted(resources), "identical_in_dependencies": duplicates,

@@ -121,14 +121,19 @@ def build_probe(directory, probe, name, rows, dependencies=b""):
 def scenario(name, reports, count, support=()):
     packages = dict.fromkeys(r["package"] for r in reports)
     loaded = " && ".join(rf"moddedmc: loaded {p}\s" for p in (*packages, *support))
-    lines = ["start", "expect-all " + loaded, f"cmd port_check_{name}"]
+    # The console can accept commands before all of the mods have registered theirs.
+    ready = rf"moddedmc: registered command /port_check_{name}\s"
+    lines = ["start", f"await-all 30 {loaded} && {ready}", *commands(name, count), "stop"]
+    return "\n".join(lines) + "\n"
+
+
+def commands(name, count):
     # Replies can arrive out of order. One await-all collects them by index.
     responses = []
     for offset in range(0, count, CHUNK):
         size = min(count - offset, CHUNK)
         responses.append(f"port_{name} {offset // CHUNK} [A-Z]{{{size}}}$")
-    lines += ["await-all 30 " + " && ".join(responses), "stop"]
-    return "\n".join(lines) + "\n"
+    return [f"cmd port_check_{name}", "await-all 30 " + " && ".join(responses)]
 
 
 def responses(name, log, queries, results):

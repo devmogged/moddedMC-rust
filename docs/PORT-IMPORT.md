@@ -16,6 +16,26 @@ Follow the highest-impact gap that affects a real player action. The ranking cou
 
 For existing ports the plan checks `goal-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
 
+## Generate and test a batch of native projects
+
+```sh
+python scripts/port_suite.py cache/releases/
+python scripts/port_suite.py cache/releases.json --verify --bin-dir target/pack --port-number 25580
+python scripts/port_suite.py cache/addon.jar --verify --dependency target/mods/create.mmc --asset-jar cache/create.jar
+```
+
+Pass one or more JARs, ZIPs, flat directories or [pack manifests](#find-shared-work-across-a-pack). Use a manifest when the loader ID or data namespace is ambiguous. A port path supplies a name and a place for the planner to look. The suite writes a fresh project under `cache/port-trials/suite-*`, never into that port. Its `generated-` prefix keeps trial builds separate from shipping libraries. Keep different releases or dependency sets in separate projects.
+
+Generation uses the SDK checkout and JDK 25+ for supported class files. Verification needs PowerShell, Cargo and matching `pack-dev` and `moddedmc-bot` binaries. Each release gets its own workspace, package and clean worlds. Supply only trusted native dependencies. They load as code and apply to every input in that invocation. Original Java archives supply local resource data. They never run. Client assets stay local and may still be required at runtime.
+
+1. Read `summary.json`. A generated project has source only. A **verified subset** has a checked native package under `verified/`. Review means no testable project. Failed means generation or a check failed. The batch continues and writes a nonzero exit code on failures or when verification produced no artifacts.
+2. Open the last attempt's `evidence.json` for source and dependency hashes, exact registrations, resource decisions, matcher results, alternative inputs and sampled player actions. Check `identical_in_dependencies` before counting new recipes. Review Java files, nested archives, conditions and other data separately. One verified subset may cover a very small part of a mod.
+3. Use `work.json` for the shared gaps affecting the most ports. When present, pass `plan.json` to `port_batch.py --plan` for the remaining release work or `retry.json` to `port_suite.py` with the same flags to repeat failed projects. Inspect a failing scenario log before changing any check.
+
+The suite compares normalized data bytes with the packaged resources. Disposable probes check item and block tag membership and fixed-output recipes. They vary one ingredient at a time using explicit alternatives and resolvable required tag members. Smithing and stonecutting prove the output for a sample input. A matching output can also come from another recipe. Optional missing tag members, unresolved choices and unsampled paths stay visible in the evidence.
+
+A separate gameplay run loads the generated package and its dependencies without probes. It checks supported inventory stacks and foods, places blocks, checks drops and reloads, runs supported machine and campfire cases and samples other workstation recipes. The tool can exclude a specific rejected recipe, disputed tag or missing randomized machine output and try a fresh project up to twice. Earlier attempts retain the failure. A failed setup or player check blocks the artifact. Review all exclusions, custom behavior, asset rights and client presentation before adopting generated code.
+
 ## Compare release data
 
 ```sh
