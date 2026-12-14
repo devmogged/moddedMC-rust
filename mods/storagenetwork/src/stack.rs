@@ -96,28 +96,6 @@ impl Sort {
     }
 }
 
-pub fn sort_requests(requests: &mut [Request], mode: Sort, downwards: bool) {
-    requests.sort_by(|a, b| {
-        let ordering = match mode {
-            Sort::Amount => a.total.cmp(&b.total),
-            Sort::Name => a.sample.id.cmp(&b.sample.id),
-            Sort::Mod => namespace(&a.sample.id).cmp(namespace(&b.sample.id)),
-        };
-        let ordering = if downwards {
-            ordering.reverse()
-        } else {
-            ordering
-        };
-        ordering
-            .then_with(|| a.sample.id.cmp(&b.sample.id))
-            .then_with(|| a.sample.raw.cmp(&b.sample.raw))
-    });
-}
-
-fn namespace(id: &str) -> &str {
-    id.split_once(':').map_or(id, |(namespace, _)| namespace)
-}
-
 /// Item identity groups preserve component distinctions. Sorted output is stable independent of
 /// the order in which link cables and chests were discovered.
 pub fn aggregate(stacks: impl IntoIterator<Item = (Stack, u64)>) -> Vec<Request> {

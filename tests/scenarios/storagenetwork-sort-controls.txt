@@ -1,5 +1,5 @@
 # The request screen starts in NAME order and cycles to MOD then AMOUNT.
-# Descending amount order must place 16 iron ingots ahead of 3 diamonds.
+# Java's AMOUNT starts largest first. Its direction toggle reverses that order.
 mods target\mods\storagenetwork.mmc
 start
 expect registered content block storagenetwork:request
@@ -26,14 +26,20 @@ bot inventory-click 49 left
 wait 0.5
 bot inventory-click 49 left
 wait 0.5
-bot inventory-click 50 left
-wait 0.5
 bot expect slot 0 minecraft:iron_ingot 16
 wait 0.5
 expect expect inventory ok slot 0 iron_ingot 16
 bot expect slot 1 minecraft:diamond 3
 wait 0.5
 expect expect inventory ok slot 1 diamond 3
+bot inventory-click 50 left
+wait 0.5
+bot expect slot 0 minecraft:diamond 3
+wait 0.5
+expect expect inventory ok slot 0 diamond 3
+bot expect slot 1 minecraft:iron_ingot 16
+wait 0.5
+expect expect inventory ok slot 1 iron_ingot 16
 bot inventory-close
 reject (?i)panicked|inventory action rejected
 bot quit

@@ -64,9 +64,11 @@ await-cmd 8 following block data: 8$ && data get block 1028 150 1027 Items[0].co
 bot inventory-click 49 left
 await-cmd 8 following entity data: 2$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".sort
 bot inventory-click 49 left
-bot expect inventory-within 6 slot 0 minecraft:oak_log 8
-await 8 expect inventory ok slot 0 oak_log 8
 await-cmd 8 following entity data: 0$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:custom_data".sort
+# The second remote still has its original direction. AMOUNT puts the larger stack first.
+bot expect inventory-within 6 slot 0 minecraft:diamond 11
+bot expect slot 1 minecraft:oak_log 8
+await 8 expect inventory ok slot 1 oak_log 8
 bot inventory-close
 bot quit
 stop
