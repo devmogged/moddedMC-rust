@@ -2,6 +2,22 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Prepare releases from Modrinth
+
+```sh
+python scripts/port_intake.py --mrpack cache/friends.mrpack --fetch --out cache/friends
+python scripts/port_intake.py --project create-ultimate-factory --minecraft 26.2 --loader fabric --fetch --out cache/factory
+python scripts/port_intake.py pNPvDSxA --jars cache/port-jars --out cache/exact
+python scripts/port_intake.py --locked cache/friends/intake.lock.json --out cache/replay
+python scripts/port_intake.py --mrpack cache/update.mrpack --against cache/friends/intake.lock.json --fetch --out cache/update
+```
+
+Choose an unused output directory under `cache/`. Exact version IDs and project slugs query the Modrinth API. The optional game version and loader filters apply to project lookups, which select the newest listed stable release. For a local pack, only the index is read. The default selection includes required server mods and data pack ZIPs. Use `--include-optional` for optional server entries. Review other files, client-only entries, overrides and third-party URLs in the lock. No pack overrides are extracted.
+
+The intake reads matching local filenames or the cache first. Only `--fetch` permits missing archive downloads. It verifies size and SHA-512 before using a file and keeps different builds of the same filename separately. A locked replay rechecks the files offline. For Modrinth API lookups the lock includes license metadata and unsatisfied required dependency references. An index by itself does not identify all dependency or license constraints. Check the rights for each release separately.
+
+Pass `manifest.json` to `port_suite.py` or `port_batch.py --plan`. On an update, `changed.json` selects just the new and changed archives with previous versions paired where available. Check removals, environment changes and dependencies in `intake.lock.json`. The archive hashes establish identity, without establishing behavior or granting permission to redistribute the contents.
+
 ## Plan a new port or update
 
 ```sh

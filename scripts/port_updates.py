@@ -15,23 +15,32 @@ from port_jar import MAX_TOTAL, safe_path, write_files
 progress = importlib.import_module("port-progress")
 
 
-def artifact(version, directories, fetch):
+def artifact(version, directories, fetch, *, snapshot=False):
     file = progress.primary_file(version)
     digest, size = file["hashes"]["sha512"], file["size"]
-    if not re.fullmatch(r"[0-9a-f]{128}", digest) or not 0 < size <= MAX_TOTAL:
+    if type(size) is not int or not re.fullmatch(r"[0-9a-f]{128}", digest) or not 0 < size <= MAX_TOTAL:
         raise ValueError(f"{version['id']}: missing digest or invalid artifact size")
-    # A release can reuse a filename. Never replace a cached jar with a different build.
-    path = progress.JARS / "updates" / (digest + ".jar")
+    # A release can reuse a filename. A frozen intake also supports data packs.
+    suffix = Path(file["filename"]).suffix
+    if suffix != ".jar" and not (snapshot and suffix == ".zip"):
+        raise ValueError(f"{version['id']}: expected a primary jar" + (" or zip" if snapshot else ""))
+    path = safe_path(progress.JARS / "updates" / (digest + suffix))
     # Compare directory entry names literally. Metadata never supplies a filesystem path.
-    if not file["filename"].endswith(".jar"):
-        raise ValueError(f"{version['id']}: expected a primary jar")
     candidates = (candidate for directory in [*directories, progress.JARS] if directory.is_dir()
                   for candidate in directory.iterdir() if candidate.name == file["filename"])
     for candidate in (path, *candidates):
         if candidate.is_file() and candidate.stat().st_size == size:
             with candidate.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha512").hexdigest() == digest:
+                if hashlib.file_digest(stream, "sha512").hexdigest() != digest:
+                    continue
+                if not snapshot or candidate == path:
                     return candidate
+                stream.seek(0)
+                raw = stream.read(size + 1)
+                if len(raw) != size or hashlib.sha512(raw).hexdigest() != digest:
+                    raise ValueError(f"{candidate}: changed while caching")
+                write_files({path: raw})
+                return path
     if not fetch:
         raise ValueError(f"{version['id']}: no matching SHA-512 for {file['filename']}. Supply --jars or --fetch")
     if not file["url"].startswith("https://cdn.modrinth.com/"):
