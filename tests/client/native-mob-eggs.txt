@@ -1,0 +1,29 @@
+# Alex's Mobs and Legendary Monsters use native eggs with distinct logical targets.
+seed 12345
+area 0 149 0 15 166 15
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd fill 0 151 0 15 151 15 minecraft:grass_block
+cmd fill 0 152 0 15 166 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[8.5,152,1.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd setblock 5 151 8 minecraft:dispenser[facing=up]
+cmd setblock 11 151 8 minecraft:dispenser[facing=up]
+cmd item replace block 5 151 8 container.0 with alexsmobs:spawn_egg_grizzly_bear
+cmd item replace block 11 151 8 container.0 with legendary_monsters:spike_bug_spawn_egg
+cmd setblock 4 151 8 minecraft:redstone_block
+cmd setblock 10 151 8 minecraft:redstone_block
+client-step 6 wait_ticks {"ticks":6}
+cmd execute if entity @e[type=minecraft:polar_bear,nbt={data:{moddedmc:{mob:"alexsmobs:grizzly_bear"}}}]
+expect ^Test passed
+cmd execute if entity @e[type=minecraft:silverfish,nbt={data:{moddedmc:{mob:"legendary_monsters:spiky_bug"}},Health:7f}]
+expect ^Test passed
+client entity_bounds {"entity":{"pos":[5,152,8],"type":"minecraft:polar_bear"},"expected":{"baby":false}}
+client entity_bounds {"entity":{"pos":[11,152,8],"type":"minecraft:silverfish"},"expected":{"baby":false}}
+client assert_no_render_errors
+stop

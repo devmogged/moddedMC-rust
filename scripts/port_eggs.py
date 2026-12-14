@@ -1,0 +1,118 @@
+"""Resolve literal spawn eggs to registered entity holders and original layer colors."""
+
+from collections import defaultdict
+
+from port_classfile import constructor, initializers
+from port_items import FORGE, NEO, PROPS, RARITY, registries
+from port_spawns import resource
+
+EGG = "net/minecraft/world/item/SpawnEggItem"
+FORGE_EGG = "net/minecraftforge/common/ForgeSpawnEggItem"
+ENTITY = "net/minecraft/world/entity/EntityType"
+HOLDER = "Lnet/minecraftforge/registries/RegistryObject;"
+SUPPLIER = "Ljava/util/function/Supplier;"
+STRING = "Ljava/lang/String;"
+ARGUMENTS = f"({STRING}{SUPPLIER})"
+REGISTERS = {
+    ("INVOKEVIRTUAL", FORGE, "register", ARGUMENTS + HOLDER),
+    ("INVOKEVIRTUAL", NEO + "$Items", "register", ARGUMENTS + "Lnet/neoforged/neoforge/registries/DeferredItem;"),
+    ("INVOKEVIRTUAL", NEO, "register", ARGUMENTS + "Lnet/neoforged/neoforge/registries/DeferredHolder;"),
+}
+
+
+def factory(code):
+    """Only accept a complete egg constructor, including all item properties."""
+    if len(code) < 10 or code[0][0] != "NEW" or code[1] != ("DUP",) or code[2][0] != "GETSTATIC":
+        return
+    owner, field = code[0][1], code[2]
+    if owner == FORGE_EGG and field[3] == HOLDER:
+        parameter, start = SUPPLIER, 3
+    elif owner == EGG and field[3] in {SUPPLIER, HOLDER, "Lnet/neoforged/neoforge/registries/DeferredHolder;"}:
+        invoke = "INVOKEINTERFACE" if field[3] == SUPPLIER else "INVOKEVIRTUAL"
+        if code[3:5] != [(invoke, field[3][1:-1], "get", "()Ljava/lang/Object;"), ("CHECKCAST", ENTITY)]:
+            return
+        parameter, start = f"L{ENTITY};", 5
+    else:
+        return
+    if (code[start+2:start+5] != constructor(PROPS)
+            or code[-2:] != [("INVOKESPECIAL", owner, "<init>", f"({parameter}IIL{PROPS};)V"), ("ARETURN",)]):
+        return
+    rarity = "common"
+    if properties := code[start+5:-2]:
+        if (len(properties) != 2 or properties[0][:2] != ("GETSTATIC", RARITY)
+                or properties[0][2] not in {"COMMON", "UNCOMMON", "RARE", "EPIC"}
+                or properties[0][3] != f"L{RARITY};"
+                or properties[1] != ("INVOKEVIRTUAL", PROPS, "rarity", f"(L{RARITY};)L{PROPS};")):
+            return
+        rarity = properties[0][2].lower()
+    return field[1:], code[start:start+2], rarity
+
+
+def helper(ops, methods, registers):
+    """Recognize a registration helper forwarding name, holder and two colors to a lambda."""
+    if len(ops) != 6:
+        return
+    name, field, primary, secondary, group, invoke = ops
+    if (name[0] != "STRING" or field[0] != "GETSTATIC" or field[3] != HOLDER
+            or group[0] != "GETSTATIC" or group[3] != "Lnet/minecraft/resources/ResourceKey;"
+            or invoke[0] != "INVOKESTATIC" or invoke[3] != f"({STRING}{HOLDER}II{group[3]})V"):
+        return
+    body = methods.get(invoke[1:], [])
+    if (len(body) != 15 or body[0][0] != "GETSTATIC" or body[0][1:] not in registers
+            or body[1] != ("ALOAD_0",) or body[2][0] != "EGG_NAME"
+            or body[3:6] != [("ALOAD_1",), ("ILOAD_2",), ("ILOAD_3",)]
+            or body[6][0] != "EGG_SUPPLIER" or body[7] not in REGISTERS
+            or body[7][1] != FORGE or body[0][3] != f"L{FORGE};"
+            or body[8] != ("ASTORE",) or body[9][0] != "GETSTATIC" or body[9][3] != "Ljava/util/Map;"
+            or body[10:] != [("ALOAD",), ("ALOAD",), ("INVOKEINTERFACE", "java/util/Map", "put",
+                              "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"), ("POP",), ("RETURN",)]):
+        return
+    creator = methods.get(body[6][1:])
+    if creator != [("NEW", FORGE_EGG), ("DUP",), ("ALOAD_0",), ("ILOAD_1",), ("ILOAD_2",),
+                   *constructor(PROPS), ("INVOKESPECIAL", FORGE_EGG, "<init>", f"({SUPPLIER}IIL{PROPS};)V"),
+                   ("ARETURN",)]:
+        return
+    key = registers[body[0][1:]] + ":" + body[2][1].replace("$", name[1])
+    return key, (field[1:], [primary, secondary], "common")
+
+
+def declarations(methods):
+    registers = {field: ns for field, ns in registries(methods, "ITEM").items()
+                 if (field[0], "<register>", field[1]) in methods}
+    for init in initializers(methods):
+        for op in init:
+            # Static initialization may call a straight-line group of registrations.
+            if op[0] == "INVOKESTATIC" and op[3] == "()V":
+                yield from entries(methods.get(op[1:], []), methods, registers)
+        yield from entries(init, methods, registers)
+
+
+def entries(code, methods, registers):
+    for index, op in enumerate(code):
+        if op in REGISTERS and index >= 3:
+            reg, name, supplier = code[index-3:index]
+            if (reg[0] != "GETSTATIC" or reg[1:] not in registers or reg[3] != f"L{op[1]};"
+                    or name[0] != "STRING" or supplier[0] != "SUPPLIER"):
+                continue
+            key = registers[reg[1:]] + ":" + name[1]
+            yield key, factory(methods.get(supplier[1:], []))
+        elif op[0] == "INVOKESTATIC" and index >= 5:
+            if entry := helper(code[index-5:index+1], methods, registers):
+                yield entry
+
+
+def analyze(methods, holders):
+    by_id = defaultdict(list)
+    for key, definition in declarations(methods):
+        if resource(key):
+            by_id[key].append(definition)
+    result = {}
+    for key, definitions in by_id.items():
+        if len(definitions) != 1 or definitions[0] is None:
+            continue
+        field, colors, rarity = definitions[0]
+        # java.awt.Color.getRGB() includes opaque alpha in the signed high byte.
+        if field not in holders or any(op[0] != "INT" or not -0x1000000 <= int(op[1]) <= 0xffffff for op in colors):
+            continue
+        result[key] = dict(entity=holders[field], colors=[int(c[1]) & 0xffffff for c in colors], rarity=rarity)
+    return result

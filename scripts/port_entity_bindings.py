@@ -11,15 +11,18 @@ import port_jar
 from port_spawns import resource
 
 
-def labels(path, release, policy):
-    namespaces = {v["egg"].split(":")[0] for v in policy.values()
-                  if isinstance(v, dict) and resource(v.get("egg"))}
+def labels(path, release, eggs):
+    namespaces = {key.split(":")[0] for key in eggs if resource(key)}
     result = {}
     with zipfile.ZipFile(path) as archive:
         for namespace in namespaces:
             name = f"assets/{namespace}/lang/en_us.json"
             expected = release.hashes.get(("assets", name))
-            if not expected or archive.getinfo(name).file_size > port_jar.MAX_MEMBER:
+            try:
+                info = archive.getinfo(name)
+            except KeyError as error:
+                raise ValueError(f"missing {name}") from error
+            if not expected or info.file_size > port_jar.MAX_MEMBER:
                 raise ValueError(f"missing or oversized {name}")
             raw = archive.read(name)
             if hashlib.sha256(raw).hexdigest() != expected:
@@ -28,10 +31,19 @@ def labels(path, release, policy):
     return result
 
 
-def select(path, release, entities, policy):
+def egg_label(egg, translations, release):
+    namespace, item = egg.split(":")
+    label = translations[namespace].get(f"item.{namespace}.{item}")
+    if (not isinstance(label, str) or not label.strip() or not label.isprintable()
+            or ("assets", f"assets/{namespace}/models/item/{item}.json") not in release.hashes):
+        raise ValueError(f"{egg}: missing or ambiguous egg label or model")
+    return label
+
+
+def select(path, release, entities, policy, released_eggs=None):
     if not isinstance(policy, dict) or not policy:
         raise ValueError("expected a nonempty map of entity IDs to reviewed carriers")
-    translations = labels(path, release, policy)
+    translations = labels(path, release, (v.get("egg") for v in policy.values() if isinstance(v, dict)))
     chosen, eggs = {}, set()
     for key, rule in policy.items():
         if (not resource(key) or not isinstance(rule, dict)
@@ -60,13 +72,14 @@ def select(path, release, entities, policy):
             egg = rule["egg"]
             if not resource(egg) or egg in eggs or key.split(":")[0] != egg.split(":")[0]:
                 raise ValueError(f"{key}: invalid or repeated egg")
-            namespace, item = egg.split(":")
-            label = translations[namespace].get(f"item.{namespace}.{item}")
-            if (not isinstance(label, str) or not label.strip() or not label.isprintable()
-                    or ("assets", f"assets/{namespace}/models/item/{item}.json") not in release.hashes):
-                raise ValueError(f"{key}: missing or ambiguous egg label or model")
+            if released_eggs and egg in released_eggs:
+                binding = released_eggs[egg]
+                if binding["entity"] != key:
+                    raise ValueError(f"{egg}: registered for {binding['entity']}, not {key}")
+                if binding["rarity"] != "common":
+                    raise ValueError(f"{egg}: use --eggs for non-common eggs")
             eggs.add(egg)
-            record["egg"] = dict(id=egg, label=label)
+            record["egg"] = dict(id=egg, label=egg_label(egg, translations, release))
         chosen[key] = record
     return chosen
 
@@ -153,9 +166,11 @@ def scenario(package, chosen):
         # Handwritten carrier adjustments such as the size of a slime colony may
         # already be changing by its first tick. Assert all upstream overrides.
         attrs = ",".join(f'{{id:"{name}",base:{float(value)!r}d}}'
-                         for name, value in row["release_attributes"].items())
-        mob = (f'type={row["carrier"]},x={x}.5,y=153,z={z}.5,distance=..5,'
-               f'nbt={{data:{{moddedmc:{{mob:"{key}"}}}},attributes:[{attrs}]}}')
+                         for name, value in row.get("release_attributes", {}).items())
+        attributes = f",attributes:[{attrs}]" if attrs else ""
+        carrier = f'type={row["carrier"]},' if "carrier" in row else ""
+        mob = (f'{carrier}x={x}.5,y=153,z={z}.5,distance=..5,'
+               f'nbt={{data:{{moddedmc:{{mob:"{key}"}}}}{attributes}}}')
         checks.append(f"await-cmd 5 ^Test passed && execute if entity @e[{mob}]")
         if row["fire_immune"]:
             checks.extend([f"cmd damage @e[{mob},limit=1] 5 minecraft:in_fire",
@@ -167,11 +182,12 @@ def scenario(package, chosen):
 
 
 def run(args):
-    release, entities, review = port_entities.extract(args.jar)
+    release, catalog = port_entities.scan(args.jar)
+    entities, review = catalog["supported"], catalog["review"]
     chosen = {}
     if args.entities is not True:
         policy = port_jar.decode(args.entities.read_bytes(), args.entities)[0]
-        chosen = select(args.jar, release, entities, policy)
+        chosen = select(args.jar, release, entities, policy, catalog["eggs"])
     if args.json:
         print(json.dumps(dict(sha256=release.sha256, entities=entities, review=review, selected=chosen),
                          indent=2, sort_keys=True))
@@ -191,8 +207,8 @@ def run(args):
         output = args.port / "src/release_entities.rs"
         files[output] = module(chosen)
         if args.against:
-            old, definitions, _ = port_entities.extract(args.against)
-            previous[output] = module(select(args.against, old, definitions, policy))
+            old, before = port_entities.scan(args.against)
+            previous[output] = module(select(args.against, old, before["supported"], policy, before["eggs"]))
     if args.scenario:
         if args.scenario.exists() or args.scenario.suffix != ".txt" or args.eat:
             raise ValueError("choose a new .txt scenario without --eat")

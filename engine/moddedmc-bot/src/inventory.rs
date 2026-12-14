@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use pumpkin_data::{
-    data_component_impl::{ItemModelImpl, LodestoneTrackerImpl},
+    data_component_impl::{ItemModelImpl, LodestoneTrackerImpl, Rarity},
     item::Item,
     packet::{CURRENT_MC_VERSION, PacketId, clientbound::play as p},
 };
@@ -15,6 +15,7 @@ struct Stack {
     item: &'static str,
     model: Option<Box<str>>,
     count: u8,
+    rarity: Rarity,
     tracker: Option<LodestoneTrackerImpl>,
 }
 
@@ -165,6 +166,7 @@ impl Inventory {
             item: Item::AIR.registry_key,
             model: None,
             count: 0,
+            rarity: Rarity::Common,
             tracker: None,
         });
     }
@@ -240,7 +242,14 @@ impl Inventory {
                 stack.tracker
             ));
         }
-        let (name, expected_item, expected_count, actual) = match args.as_slice() {
+        let (args, rarity) = match args.as_slice() {
+            [args @ .., "rarity", value] => (
+                args,
+                Some(Rarity::from_name(value).ok_or("invalid rarity")?),
+            ),
+            args => (args, None),
+        };
+        let (name, expected_item, expected_count, actual) = match args {
             ["cursor", item, count] => ("cursor".to_owned(), item, count, self.cursor.as_ref()),
             ["slot", slot, item, count] => {
                 let slot = slot
@@ -266,7 +275,18 @@ impl Inventory {
             .map_err(|_| "invalid expected item count")?;
         let actual =
             actual.ok_or_else(|| format!("server did not send {name} for menu {window}"))?;
-        actual.check(&name, expected_item, count)
+        let item = actual.check(&name, expected_item, count)?;
+        if let Some(expected) = rarity {
+            if actual.rarity != expected {
+                return Err(format!(
+                    "expected bot {item} rarity {}, got {}",
+                    expected.to_name(),
+                    actual.rarity.to_name()
+                ));
+            }
+            return Ok(format!("{item} rarity {}", expected.to_name()));
+        }
+        Ok(item)
     }
 }
 
@@ -279,6 +299,7 @@ fn stack(bytes: &mut &[u8]) -> Result<Stack, ReadingError> {
             .filter(|model| !model.id.starts_with("minecraft:"))
             .map(|model| Box::from(model.id.as_ref())),
         count: stack.item_count,
+        rarity: stack.get_rarity(),
         tracker: stack.get_data_component::<LodestoneTrackerImpl>().cloned(),
     })
 }

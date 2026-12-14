@@ -440,8 +440,8 @@ def batch(entries, *, with_sounds=False):
                 row = dict(sha256=release.sha256, classes=classes, controllers=controllers)
                 entities = {}
                 if with_sounds:
-                    entities, other = port_entities.analyze(methods)
-                    row["entities"] = dict(supported=entities, review=other)
+                    row["entities"] = port_entities.catalog(methods)
+                    entities = row["entities"]["supported"]
                     profiles = port_mob_sounds.analyze(visitor, release, methods)
                     row["sounds"] = dict(classes=profiles,
                                          suggestions=port_mob_sounds.suggestions(profiles, visitor.names, entities))
@@ -463,6 +463,9 @@ def batch(entries, *, with_sounds=False):
                                                    removed=sorted(prior.keys() - current.keys()),
                                                    changed=sorted(k for k in current.keys() & prior.keys()
                                                                   if current[k] != prior[k]))
+                before_eggs, eggs = old["entities"]["eggs"], row["entities"]["eggs"]
+                row["entities"]["changed_eggs"] = sorted(k for k in before_eggs.keys() | eggs.keys()
+                                                        if before_eggs.get(k) != eggs.get(k))
             before = old["classes"]
             row["changes"] = dict(previous_sha256=old["sha256"], added=sorted(classes.keys() - before.keys()),
                                   removed=sorted(before.keys() - classes.keys()),

@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_egg_bindings
 import port_entity_bindings
 import port_filters
 import port_goals
@@ -15,6 +16,17 @@ from port_jar import Release, changed_files, decode, safe_path
 def generated(entry, goals):
     """Only an explicit policy owns a module. A matching file does not prove it is wired up."""
     port = Path(entry["port"])
+    colors = port / port_egg_bindings.COLORS
+    if colors.exists():
+        try:
+            release = Release(entry["jar"], normalize=False)
+            if release.sha256 != entry["sha256"]:
+                raise ValueError("release changed during egg analysis")
+            expected = port_egg_bindings.colors(release, goals["entities"])
+            changes = changed_files({colors: expected}, {}, False)
+            yield dict(path=str(colors), status="differs" if changes else "matches", eggs=len(goals["entities"]["eggs"]))
+        except (ValueError, OSError) as error:
+            yield dict(path=str(colors), status="review", reason=str(error))
     filters = port / port_filters.OUTPUT
     if filters.exists() and not (port / "release-lock.json").exists():
         row = dict(path=str(filters))
@@ -28,7 +40,7 @@ def generated(entry, goals):
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
-    for name in ("goal", "spawn", "sound", "entity"):
+    for name in ("goal", "spawn", "sound", "entity", "egg"):
         rules = port / f"{name}-rules.json"
         output = port / ("src/release_entities.rs" if name == "entity" else f"src/release_{name}s.rs")
         if not rules.exists():
@@ -39,13 +51,18 @@ def generated(entry, goals):
         extra = {}
         try:
             safe_path(rules)
-            if name == "entity":
+            if name in {"egg", "entity"}:
                 policy, _ = decode(rules.read_bytes(), rules)
                 release = Release(entry["jar"], normalize=False)
                 if release.sha256 != entry["sha256"]:
                     raise ValueError("release changed during entity analysis")
-                chosen = port_entity_bindings.select(entry["jar"], release, goals["entities"]["supported"], policy)
-                expected = port_entity_bindings.module(chosen)
+                if name == "egg":
+                    chosen = port_egg_bindings.select(entry["jar"], release, goals["entities"], policy)
+                    expected = port_egg_bindings.module(chosen)
+                else:
+                    chosen = port_entity_bindings.select(entry["jar"], release, goals["entities"]["supported"], policy,
+                                                         goals["entities"]["eggs"])
+                    expected = port_entity_bindings.module(chosen)
                 row.update(species=sorted(chosen), registrations=len(chosen), eggs=sum("egg" in v for v in chosen.values()))
             elif name == "goal":
                 policy, _ = decode(rules.read_bytes(), rules)
@@ -139,7 +156,7 @@ def build(data, native, entries):
 
 def summary(report, limit):
     print("Read-only release plan. Counts are candidates, not verified gameplay.")
-    print("Items Blocks Mobs Goals Data+ Review  Release")
+    print("Items Blocks Mobs Eggs Goals Data+ Review  Release")
     outputs = []
     for row in report["releases"]:
         data = Counter(candidate["status"] for candidate in row["candidates"])
@@ -147,7 +164,7 @@ def summary(report, limit):
         source = Path(row["jar"]).name
         port = row["port"] if row["existing"] else row["port"] + " (new)"
         print(f"{len(row['items']['supported']):5} {len(row['blocks']['supported']):6} "
-              f"{len(row['entities']['supported']):4} {row['goals']['supported']:5} "
+              f"{len(row['entities']['supported']):4} {len(row['entities']['eggs']):4} {row['goals']['supported']:5} "
               f"{ready:5} {data.total()-ready:6}  {source} -> {port}")
         if draft := row["goals"]["suggestions"]:
             print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")

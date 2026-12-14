@@ -1,5 +1,5 @@
-# Non-op, unmodified Java-client spawn eggs for all five currently ported
-# Legendary Monsters. The original 2.2.4 IDs and Spike Bug epic rarity are
+# Non-op, unmodified Java-client spawn eggs for five Legendary Monsters.
+# The original 2.2.4 IDs and Spike Bug epic rarity are
 # retained. No mob or item is consumed when the placement column is blocked.
 mods target\mods\legendary-monsters.mmc
 start
@@ -38,6 +38,17 @@ wait 0.5
 bot expect slot 36 minecraft:wither_skeleton_spawn_egg 1
 await 3 \[bot\] expect inventory ok slot 36 wither_skeleton_spawn_egg 1
 await-cmd 8 Chorusling found 1: id=[0-9]+ health=70.0/70.0 && legendary chorusling find 1025 101 1025
+# Prevent the five species from attacking each other before the restart checks.
+cmd data merge entity @e[nbt={data:{moddedmc:{mob:"legendary_monsters:chorusling"}}},limit=1] {NoAI:1b}
+# The same egg can configure a spawner under a ceiling, consuming the last egg.
+cmd setblock 1026 101 1024 minecraft:spawner
+cmd setblock 1026 102 1024 minecraft:stone
+await-cmd 8 ^Test passed && execute if block 1026 102 1024 minecraft:stone
+bot use 1026 101 1024 up
+await-cmd 8 "legendary_monsters:chorusling" && data get block 1026 101 1024 SpawnData.entity."pumpkin:custom_spawn_kind"
+bot expect slot 36 minecraft:air 0
+await 3 \[bot\] expect inventory ok slot 36 air 0
+cmd setblock 1026 101 1024 minecraft:air
 # Creative mode preserves the item but still creates a native entity.
 cmd gamemode creative tester
 cmd tp tester 1028.5 101 1023.5
@@ -46,20 +57,24 @@ cmd item replace entity tester hotbar.0 with legendary_monsters:ambusher_spawn_e
 wait 1
 bot use 1028 100 1025 up
 await-cmd 8 Ambusher found 1: id=[0-9]+ health=50.0/50.0 && legendary ambusher find 1028 101 1025
+cmd data merge entity @e[nbt={data:{moddedmc:{mob:"legendary_monsters:ambusher"}}},limit=1] {NoAI:1b}
 cmd tp tester 1031.5 101 1023.5
 wait 0.5
 cmd item replace entity tester hotbar.0 with legendary_monsters:spike_bug_spawn_egg 1
 wait 1
-cmd data get entity tester Inventory[{Slot:0b}].components."minecraft:rarity"
-await 3 epic
+# Saved stacks only contain overrides. Check the actual client-visible rarity.
+bot expect slot 36 minecraft:silverfish_spawn_egg 1 rarity epic
+await 3 \[bot\] expect inventory ok slot 36 silverfish_spawn_egg 1 rarity epic
 bot use 1031 100 1025 up
 await-cmd 8 Spiky Bug found 1: id=[0-9]+ health=7.0/7.0 && legendary spiky find 1031 101 1025
+cmd data merge entity @e[nbt={data:{moddedmc:{mob:"legendary_monsters:spiky_bug"}}},limit=1] {NoAI:1b}
 cmd tp tester 1034.5 101 1023.5
 wait 0.5
 cmd item replace entity tester hotbar.0 with legendary_monsters:bomber_spawn_egg 1
 wait 1
 bot use 1034 100 1025 up
 await-cmd 8 Bomber found 1: id=[0-9]+ health=20.0/20.0 && legendary bomber find 1034 101 1025
+cmd data merge entity @e[nbt={data:{moddedmc:{mob:"legendary_monsters:bomber"}}},limit=1] {NoAI:1b}
 bot expect slot 36 minecraft:creeper_spawn_egg 1
 await 3 \[bot\] expect inventory ok slot 36 creeper_spawn_egg 1
 cmd tp tester 1037.5 101 1023.5
@@ -68,6 +83,7 @@ cmd item replace entity tester hotbar.0 with legendary_monsters:wandering_eye_sp
 wait 1
 bot use 1037 100 1025 up
 await-cmd 8 Wandering Eye found 1: id=[0-9]+ health=30.0/30.0 && legendary eye find 1037 101 1025
+cmd data merge entity @e[nbt={data:{moddedmc:{mob:"legendary_monsters:wandering_eye"}}},limit=1] {NoAI:1b}
 bot expect slot 36 minecraft:blaze_spawn_egg 1
 await 3 \[bot\] expect inventory ok slot 36 blaze_spawn_egg 1
 bot quit
