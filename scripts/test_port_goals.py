@@ -173,6 +173,80 @@ class GoalTest(JavaFixture):
         self.assertEqual(rust.count("timed.add_target("), 4)
         self.assertNotIn("NativeGoal::Swim", rust)
 
+    def test_custom_scheduling_requires_a_reviewed_class(self):
+        self.compile_fixture({
+            **SOURCES,
+            AI + "Goal": """public class Goal {
+                public enum Flag { MOVE, LOOK, TARGET }
+                protected void setFlags(java.util.EnumSet<Flag> flags) {}
+                public boolean requiresUpdateEveryTick() { return false; }
+            }""",
+            "demo/Squid": """
+                import net.minecraft.world.entity.PathfinderMob;
+                import net.minecraft.world.entity.ai.goal.*;
+                import java.util.EnumSet;
+                class Squid extends PathfinderMob {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(3, new Hide());
+                        goalSelector.addGoal(4, new Search(this));
+                        goalSelector.addGoal(5, new Dynamic());
+                        goalSelector.addGoal(6, new WithRange(3));
+                        goalSelector.addGoal(7, new FloatGoal(this));
+                        goalSelector.addGoal(8, new WrongSelector());
+                        goalSelector.addGoal(9, new Toggle());
+                    }
+                    class Hide extends Goal {
+                        int ticks = 0;
+                        Hide() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+                    }
+                    class Search extends Goal {
+                        Search(Squid self) { setFlags(EnumSet.of(Flag.LOOK)); }
+                        public boolean requiresUpdateEveryTick() { return true; }
+                    }
+                    class Dynamic extends Goal {
+                        void start() { setFlags(EnumSet.of(Flag.MOVE)); }
+                    }
+                    class WithRange extends Goal {
+                        WithRange(int range) { setFlags(EnumSet.of(Flag.LOOK)); }
+                    }
+                    class WrongSelector extends Goal {
+                        WrongSelector() { setFlags(EnumSet.of(Flag.TARGET)); }
+                    }
+                    class Toggle extends Goal {
+                        boolean running;
+                        public boolean requiresUpdateEveryTick() { return running; }
+                    }
+                }""",
+        })
+        jar = self.root / "squid.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in (self.root / "demo").glob("Squid*.class"):
+                archive.write(path, "demo/" + path.name)
+        release, classes, _ = goals.extract(jar)
+        rows = classes["demo/Squid"]
+        self.assertEqual([i for i, r in enumerate(rows) if "binding" in r], [0, 1])
+        self.assertEqual(rows[0]["binding"]["controls"], ["MOVE", "LOOK", "REDUCED_TICK"])
+        self.assertEqual(rows[1]["binding"]["controls"], ["LOOK"])
+        self.assertEqual(goals.suggestions(classes, {"demo:squid"})["demo:squid"]["goals"], ["FloatGoal"])
+        bindings = [dict(bind=r["constructor"], rust="crate::squid::" + r["constructor"].split("$")[1],
+                         sha256=release.hashes["class", r["constructor"] + ".class"]) for r in rows[:2]]
+        policy = {"demo:squid": {"class": "demo.Squid", "goals": [*bindings, "FloatGoal"]}}
+        rust = goals.module(goals.select(classes, policy)).decode()
+        self.assertIn("stateful.add::<crate::squid::Hide>", rust)
+        self.assertIn("priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK", rust)
+        self.assertIn("priority: 4, controls: goal_control::LOOK }", rust)
+        rows[4]["priority"] = 4
+        with self.assertRaisesRegex(ValueError, "selector order"):
+            goals.select(classes, policy)
+        rows[4]["priority"] = 7
+        bindings[0]["sha256"] = "a" * 64
+        with self.assertRaisesRegex(ValueError, "changed custom goal"):
+            goals.select(classes, policy)
+        self.assertEqual(goals.module(goals.select(classes, policy, baseline=True)).decode(), rust)
+        bindings[0]["rust"] = "crate::Type>(); run::<Type"
+        with self.assertRaisesRegex(ValueError, "invalid custom"):
+            goals.select(classes, policy)
+
     def test_equal_priority_order_across_host_phases(self):
         rows = [{"constructor": AI + "PanicGoal", "priority": 5, "selector": "goals",
                  "sdk": {"navigation": "ESCAPE_DANGER", "speed": 1.0}},

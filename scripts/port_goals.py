@@ -5,6 +5,7 @@ import re
 import struct
 from collections import Counter
 
+import port_goal_bindings
 from port_items import MAX_REGISTRATION_BYTES, method_groups
 from port_jar import Release, changed_files, decode, lang, write_files
 from port_spawns import resource
@@ -30,7 +31,7 @@ class GoalMethods:
                 if isinstance(value, str) and key.startswith(prefix):
                     self.names.add(namespace + ":" + key[len(prefix):])
         if (kind != "class" or name.startswith("META-INF/")
-                or not (b"registerGoals" in raw or b"m_8099_" in raw)):
+                or not (b"registerGoals" in raw or b"m_8099_" in raw or b"/ai/goal/Goal" in raw)):
             return
         if len(self.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
             raise ValueError("goal classes exceed 64 MiB")
@@ -159,6 +160,12 @@ def registration(owner, code):
     row["priority"] = int(code[2][1])
     name = new.removeprefix(AI)
     if not new.startswith(AI) or name not in SIGNATURES:
+        # Keep the constructor descriptor only for calls passing the mob itself,
+        # including the implicit outer instance of a non-static member class.
+        if not new.startswith(AI) and code[6:-2] in ([], [("ALOAD_0",)]):
+            descriptor = "(" + ("L" + owner + ";") * (len(code) - 7) + ")V"
+            if code[-2] == ("INVOKESPECIAL", new, "<init>", descriptor):
+                row["init"] = descriptor
         return dict(row, review="custom or unsupported goal")
     if name.startswith("target/") != (selector == "targets"):
         return dict(row, review="nonstandard selector")
@@ -207,12 +214,23 @@ def analyze(owner, ops):
     return rows
 
 
-def goal_classes(visitor, methods):
-    classes = {}
-    for (owner, _, _), code in methods.items():
+def goal_classes(visitor, methods, hashes):
+    classes, details = {}, {}
+    for (owner, name, descriptor), code in methods.items():
+        if name not in ("registerGoals", "m_8099_"):
+            details.setdefault(owner, {})[name, descriptor] = code
+            continue
         if owner not in visitor.paths or owner in classes:
             raise ValueError(f"ambiguous goal registration for {owner}")
         classes[owner] = analyze(owner, code)
+    for rows in classes.values():
+        for row in rows:
+            if signature := row.pop("init", None):
+                name = row["constructor"]
+                digest = hashes.get(("class", name + ".class"))
+                if digest and (info := port_goal_bindings.binding(details.get(name, {}), row, signature, digest)):
+                    row["binding"] = info
+                    row["review"] = "needs custom Rust goal"
     return dict(sorted(classes.items()))
 
 
@@ -220,7 +238,7 @@ def extract(jar):
     visitor = GoalMethods()
     release = Release(jar, visitor)
     methods, = method_groups([visitor], "--goals")
-    return release, goal_classes(visitor, methods), visitor.names
+    return release, goal_classes(visitor, methods, release.hashes), visitor.names
 
 
 def suggestions(classes, names):
@@ -250,7 +268,7 @@ def suggestions(classes, names):
     return draft
 
 
-def select(classes, policy):
+def select(classes, policy, *, baseline=False):
     if not isinstance(policy, dict) or not policy:
         raise ValueError("expected a nonempty map from species IDs to goal selections")
     result = {}
@@ -258,25 +276,37 @@ def select(classes, policy):
         if (not resource(kind) or not isinstance(rule, dict) or rule.keys() - {"class", "goals", "carrier_breeding"}
                 or not isinstance(rule.get("class"), str) or type(rule.get("carrier_breeding", False)) is not bool
                 or not isinstance(rule.get("goals"), list) or not rule["goals"]
-                or any(not isinstance(name, str) or name not in SIGNATURES for name in rule["goals"])):
+                or any(isinstance(name, str) and name not in SIGNATURES for name in rule["goals"])):
             raise ValueError(f"invalid goal selection for {kind}")
         owner = rule["class"].replace(".", "/")
         if owner not in classes:
             raise ValueError(f"no goal method for {owner}")
         wanted = rule["goals"]
-        accepted = {AI + name for name in wanted}
+        names = [AI + name if isinstance(name, str) else port_goal_bindings.custom_name(name) for name in wanted]
+        accepted = set(names)
         chosen = [row for row in classes[owner] if row.get("constructor") in accepted]
-        if any("sdk" not in row for row in chosen) or [row["constructor"][len(AI):] for row in chosen] != wanted:
+        if [row["constructor"] for row in chosen] != names:
+            raise ValueError(f"{kind}: missing, unsupported or reordered goals for {owner}")
+        chosen = [port_goal_bindings.bind(row, spec, baseline) if isinstance(spec, dict) else row
+                  for row, spec in zip(chosen, wanted, strict=True)]
+        if any("sdk" not in row for row in chosen):
             raise ValueError(f"{kind}: missing, unsupported or reordered goals for {owner}")
         if wanted.count("BreedGoal") > 1 or ("carrier_breeding" in rule and "BreedGoal" not in wanted):
             raise ValueError(f"{kind}: expected a single breeding goal")
-        # The host installs breeding, then native, then navigation goals. A tie must
+        # Breeding, native, navigation, then custom goals. A tie must
         # have the same ordering as the Java selector, even for identical priorities.
         phases = {}
         for row in chosen:
             slot = row["selector"], row["priority"]
             sdk = row["sdk"]
-            phase = 0 if "breeding" in sdk else 1 if "native" in sdk or "nearest" in sdk else 2
+            if "breeding" in sdk:
+                phase = 0
+            elif "native" in sdk or "nearest" in sdk:
+                phase = 1
+            elif "stateful" in sdk:
+                phase = 3
+            else:
+                phase = 2
             if phases.get(slot, 0) > phase:
                 raise ValueError(f"{kind}: selector order requires manual registration at {slot}")
             phases[slot] = phase
@@ -293,7 +323,7 @@ def batch(entries):
         for releases in registration_batches(paths, False, GoalMethods):
             groups = method_groups([visitor for _, visitor in releases], "--goals")
             for (release, visitor), methods in zip(releases, groups, strict=True):
-                classes = goal_classes(visitor, methods)
+                classes = goal_classes(visitor, methods, release.hashes)
                 yield dict(sha256=release.sha256, classes=classes, suggestions=suggestions(classes, visitor.names))
 
     results = scan()
@@ -339,6 +369,8 @@ def summary(report, limit):
 def call(row):
     sdk = row["sdk"]
     args = f'registry, kind, {row["priority"]}'
+    if "stateful" in sdk:
+        return port_goal_bindings.call(sdk, row["priority"])
     if "native" in sdk:
         goal = "NativeGoal::" + sdk["native"]
         params = [f"{k}: {json.dumps(v)}" for k, v in sdk.items() if k != "native"]
@@ -366,6 +398,13 @@ def module(chosen):
     uses = []
     requires = []
     bindings = []
+    if "stateful" in needs:
+        if any(s.get("controls") for s in specs):
+            uses.append("use moddedmc_api::mob_ai::{Goal, goal_control};")
+        else:
+            uses.append("use moddedmc_api::mob_ai::Goal;")
+        requires.append("    moddedmc_api::mob_ai::require_stateful_goals()?;")
+        bindings.append("    let stateful = moddedmc_api::mob_ai::require_stateful_goals().map_err(missing)?;")
     if "native" in needs:
         uses.append("use moddedmc_api::mob_ai::NativeGoal;")
         requires.append("    moddedmc_api::mob_ai::require_goals()?;")
@@ -423,6 +462,9 @@ def run(args):
         review = Counter(row["review"] for rows in classes.values() for row in rows if "review" in row)
         for reason, count in review.most_common():
             print(f"{count:5} review: {reason}")
+        bindings = sum("binding" in row for rows in classes.values() for row in rows)
+        if bindings:
+            print(f"{bindings} custom goals have known scheduling. Supply their reviewed Rust implementations.")
         print("Check carrier goals, inherited behavior, priorities and custom goals before enabling.")
     if not (args.write or args.check):
         return 0
@@ -432,7 +474,7 @@ def run(args):
     previous = {}
     if args.against:
         _, old, _ = extract(args.against)
-        previous[path] = module(select(old, policy))
+        previous[path] = module(select(old, policy, baseline=True))
     changes = changed_files({path: module(chosen)}, previous, args.write)
     if args.check:
         return int(bool(changes))
