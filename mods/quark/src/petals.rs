@@ -4,19 +4,16 @@ use std::sync::OnceLock;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{self, CollisionBox},
-    block_output::CellEdit,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Block, BlockMaterial, Content, State, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension},
     fluid_world,
     interaction::PreUseRay,
-    mobs::{self, MobsExtension},
-    multi_entity_cas, native_item_use,
-    player_transactions::SlotEdit,
+    native_item_use,
 };
 
-use crate::{CONTENT, IDENTITY};
+use crate::{CONTENT, IDENTITY, exchange};
 
 const ID: &str = "quark:water_pink_petals";
 pub(crate) const ITEM: &str = "minecraft:pink_petals";
@@ -40,14 +37,12 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_block_itemless()?;
     content.require_block_entityless()?;
     content.require_extension(WorldExtension::CompareState)?;
-    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
-    mobs::require()?.require_extension(MobsExtension::Taming)?;
+    exchange::require_placement()?;
     entities::require()?.require_extension(EntitiesExtension::MayBuild)?;
     entities::require()?.require_extension(EntitiesExtension::MobGeometry)?;
     entities::require()?.require_extension(EntitiesExtension::CombatEffects)?;
     native_item_use::require()?;
     fluid_world::require_contact()?;
-    multi_entity_cas::require_player_cells()?;
     Ok(())
 }
 
@@ -250,35 +245,13 @@ fn place(
         let direction = ((yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize;
         ids[direction * 4]
     };
-    let slot = if main_hand {
-        player.player_selected_slot()?
-    } else {
-        40
-    };
-    let replacement = if mobs::require().ok()?.game_mode(player)? == 1 {
-        stack.to_vec()
-    } else {
-        crate::change_count(stack, -1)?
-    };
-    let edit = SlotEdit {
-        slot,
-        expected: stack,
-        replacement: &replacement,
-    };
-    let cell = CellEdit {
-        position: pos,
-        state,
-        incarnation: 0,
-        expected: None,
-        replacement_state: next,
-        replacement: None,
-    };
-    if !multi_entity_cas::require_player_cells()
-        .ok()?
-        .compare(world, player, &[edit], &[cell], &[])
-    {
-        return None;
-    }
+    exchange::place_one(
+        world,
+        player,
+        main_hand,
+        stack,
+        exchange::cell(pos, state, next),
+    )?;
     if let Ok(fx) = effects::require() {
         fx.play_sound(
             world,

@@ -1,0 +1,45 @@
+# EnhancedLaddersModule extends the bottom of a hanging ladder from a click on the top.
+seed 12345
+area -8 145 -8 8 160 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd fill -8 150 -8 8 159 8 minecraft:air
+cmd setblock 0 152 1 minecraft:stone
+cmd setblock 0 152 0 quark:spruce_ladder[facing=north,waterlogged=false]
+cmd execute if block 0 152 0 quark:spruce_ladder[facing=north,waterlogged=false]
+expect ^Test passed
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":-15}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient hotbar.0 with quark:spruce_ladder 3
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,152.5,0.9]}
+live 20000
+client assert_pick {"expected":{"type":"block","block_pos":[0,152,0],"face":"north"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":14}
+cmd execute if block 0 151 0 quark:spruce_ladder[facing=north,waterlogged=false] if block 0 150 0 minecraft:air
+expect ^Test passed
+client assert_sound {"id":"minecraft:block.ladder.place","since_tick":0}
+client use {"ticks":1}
+client wait_ticks {"ticks":14}
+cmd execute if block 0 150 0 quark:spruce_ladder[facing=north,waterlogged=false]
+expect ^Test passed
+cmd clear TestClient quark:spruce_ladder 0
+expect Found 1 matching
+freeze
+client assert_model {"pos":[0,151,0],"expected":"quark:moddedmc/display/spruce_ladder/0"}
+client assert_model {"pos":[0,150,0],"expected":"quark:moddedmc/display/spruce_ladder/0"}
+client look_at {"pos":[0.5,151.5,0.9]}
+client screenshot {"name":"quark-ladder-extension","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

@@ -16,7 +16,11 @@ use moddedmc_api::{
     stacks::{self, StacksExtension},
 };
 
-use crate::{CONTENT, item_id};
+use crate::{
+    CONTENT,
+    exchange::{cell, with_water},
+    item_id,
+};
 
 pub(crate) const ID: &str = "quark:rope";
 const WATER: &str = "minecraft:water";
@@ -113,32 +117,6 @@ fn bottom(world: World<'_>, mut pos: Pos) -> Option<Pos> {
         if !is_rope(world.block_state(pos)?) {
             return Some(pos);
         }
-    }
-}
-
-fn cell(pos: Pos, state: u32, replacement_state: u32) -> CellEdit<'static> {
-    CellEdit {
-        position: pos,
-        state,
-        replacement_state,
-        incarnation: 0,
-        expected: None,
-        replacement: None,
-    }
-}
-
-fn with_water(state: u32, wet: bool) -> Option<u32> {
-    let content = CONTENT.get()?;
-    let selector = content.describe_state(state)?;
-    let (old, new) = if wet {
-        ("waterlogged=false", "waterlogged=true")
-    } else {
-        ("waterlogged=true", "waterlogged=false")
-    };
-    if selector.contains(old) {
-        content.state(&selector.replace(old, new))
-    } else {
-        Some(state)
     }
 }
 

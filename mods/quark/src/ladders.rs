@@ -1,13 +1,106 @@
-//! Vanilla-wood VariantLaddersModule blocks and IndustrialPaletteModule's iron ladder.
+//! Quark variant and iron ladders, and EnhancedLaddersModule downward placement.
+
+use std::sync::OnceLock;
 
 use moddedmc_api::{
-    RegistrationError, Registry, block_fire,
+    InterfaceUnavailable, Pos, RegistrationError, Registry, block_fire,
     block_physics::{BlockPhysics, SoundProfile},
-    content::{Block, Content, State},
-    items,
+    content::{Block, Content, State, WorldExtension},
+    effects::{self, SOUND_BLOCKS},
+    interaction::PreUseRay,
+    items, tags, worldgen_lookup,
 };
 
-use crate::{IDENTITY, module_enabled};
+use crate::{CONTENT, IDENTITY, exchange, module_enabled};
+
+static DROP_DOWN: OnceLock<()> = OnceLock::new();
+
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    let config = std::fs::read(moddedmc_api::data_dir().join("enhanced-ladders.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    if config.is_some_and(|value| {
+        ["enabled", "allowDroppingDown"]
+            .iter()
+            .any(|key| value.get(key).and_then(serde_json::Value::as_bool) == Some(false))
+    }) {
+        return Ok(());
+    }
+    content.require_extension(WorldExtension::DescribeState)?;
+    content.require_extension(WorldExtension::Survival)?;
+    exchange::require_placement()?;
+    tags::require()?;
+    effects::require()?;
+    worldgen_lookup::require()?;
+    let _ = DROP_DOWN.set(());
+    Ok(())
+}
+
+pub(crate) fn click(ray: &PreUseRay<'_>) -> bool {
+    let Some((pos, _)) = ray.block else {
+        return false;
+    };
+    if DROP_DOWN.get().is_none() || !ray.may_build || ray.stack_nbt.is_empty() {
+        return false;
+    }
+    let Some(item) = crate::item_id(ray.stack_nbt) else {
+        return false;
+    };
+    if !tags::require().is_ok_and(|tags| tags.contains("item", "quark:ladders", &item)) {
+        return false;
+    }
+    let Some(state) = ray.world.block_state(pos) else {
+        return false;
+    };
+    if CONTENT.get().and_then(|c| c.block_item(state)).as_deref() != Some(&item) {
+        return false;
+    }
+    // Quark cancels the matching interaction before it checks for room below.
+    extend(ray, pos, state);
+    true
+}
+
+fn extend(ray: &PreUseRay<'_>, mut pos: Pos, mut last: u32) -> Option<()> {
+    let content = CONTENT.get()?;
+    let first = content.describe_state(last)?;
+    let (block, properties) = first.split_once('[')?;
+    if !properties.contains("waterlogged=") {
+        return None;
+    }
+    let (bottom, _) = worldgen_lookup::require().ok()?.height_bounds(ray.world)?;
+    while pos.y > bottom {
+        pos.y -= 1;
+        let target = ray.world.block_state(pos)?;
+        let selector = content.describe_state(target)?;
+        let id = selector.split('[').next()?;
+        if id == block {
+            last = target;
+            continue;
+        }
+        let wet = id == "minecraft:water";
+        if (!wet && !crate::is_air(target)) || !ray.world.can_survive(pos, last)? {
+            return None;
+        }
+        let next = exchange::with_water(last, wet)?;
+        exchange::place_one(
+            ray.world,
+            ray.player,
+            ray.main_hand,
+            ray.stack_nbt,
+            exchange::cell(pos, target, next),
+        )?;
+        effects::require().ok()?.play_sound(
+            ray.world,
+            [pos.x, pos.y, pos.z].map(f64::from),
+            "minecraft:block.ladder.place",
+            SOUND_BLOCKS,
+            1.0,
+            1.0,
+        );
+        return Some(());
+    }
+    None
+}
 
 // Zeta 1.1-41's VanillaWoods.NON_OAK in registration order.
 const WOODS: [(&str, &str); 10] = [
@@ -48,17 +141,19 @@ fn register_block(
         orientation: IDENTITY,
         shape: &[],
     });
+    let id = format!("quark:{path}");
     content.add_block(
         registry,
         &Block {
-            id: &format!("quark:{path}"),
+            id: &id,
             display_name,
             entity: "",
             item_model: &format!("quark:item/{path}"),
             states: &states,
         },
         None,
-    )
+    )?;
+    content.set_block_entityless(registry, &id)
 }
 
 pub(crate) fn register(

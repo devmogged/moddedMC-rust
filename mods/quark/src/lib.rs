@@ -542,6 +542,7 @@ impl Mod for Quark {
         abacus::require()?;
         auto_walk::require()?;
         double_doors::require(content)?;
+        ladders::require(content)?;
         moddedmc_api::interaction::require()?
             .require_extension(moddedmc_api::interaction::InteractionExtension::PreUseRay)?;
         simple_harvest::require(content)?;
@@ -935,7 +936,10 @@ impl Mod for Quark {
         moddedmc_api::interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_pre_use_ray(registry, |ray| {
-                petals::click(ray) || double_doors::click(ray) || simple_harvest::click(ray)
+                ladders::click(ray)
+                    || petals::click(ray)
+                    || double_doors::click(ray)
+                    || simple_harvest::click(ray)
             })?;
         pistons_move_tile_entities::register(physics, registry)?;
         chains_connect_blocks::register(physics, registry)?;

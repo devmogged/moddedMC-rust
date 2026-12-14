@@ -1,10 +1,79 @@
 //! Player inventory and block edits made together by Quark interactions.
 use moddedmc_api::{
-    block_output::CellEdit, interaction::UseBlock, multi_entity_cas, player_transactions::SlotEdit,
+    InterfaceUnavailable, Pos,
+    block_output::CellEdit,
+    content::World,
+    entities::{self, EntitiesExtension, Entity},
+    interaction::UseBlock,
+    mobs::{self, MobsExtension},
+    multi_entity_cas,
+    player_transactions::SlotEdit,
     stacks,
 };
 
-use crate::{change_count, item_id};
+use crate::{CONTENT, change_count, item_id};
+
+pub(crate) fn require_placement() -> Result<(), InterfaceUnavailable> {
+    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+    mobs::require()?.require_extension(MobsExtension::Taming)?;
+    multi_entity_cas::require_player_cells()?;
+    Ok(())
+}
+
+pub(crate) fn cell(pos: Pos, state: u32, replacement_state: u32) -> CellEdit<'static> {
+    CellEdit {
+        position: pos,
+        state,
+        replacement_state,
+        incarnation: 0,
+        expected: None,
+        replacement: None,
+    }
+}
+
+pub(crate) fn with_water(state: u32, wet: bool) -> Option<u32> {
+    let content = CONTENT.get()?;
+    let selector = content.describe_state(state)?;
+    let (old, new) = if wet {
+        ("waterlogged=false", "waterlogged=true")
+    } else {
+        ("waterlogged=true", "waterlogged=false")
+    };
+    if selector.contains(old) {
+        content.state(&selector.replace(old, new))
+    } else {
+        Some(state)
+    }
+}
+
+/// Validate the event hand even when Creative keeps the stack.
+pub(crate) fn place_one(
+    world: World<'_>,
+    player: Entity<'_>,
+    main_hand: bool,
+    stack: &[u8],
+    cell: CellEdit<'_>,
+) -> Option<()> {
+    let slot = if main_hand {
+        player.player_selected_slot()?
+    } else {
+        40
+    };
+    let replacement = if mobs::require().ok()?.game_mode(player)? == 1 {
+        stack.to_vec()
+    } else {
+        change_count(stack, -1)?
+    };
+    let edit = SlotEdit {
+        slot,
+        expected: stack,
+        replacement: &replacement,
+    };
+    multi_entity_cas::require_player_cells()
+        .ok()?
+        .compare(world, player, &[edit], &[cell], &[])
+        .then_some(())
+}
 
 /// Spend at most one main-hand item and give at most one result, dropping overflow.
 pub(crate) fn settle(

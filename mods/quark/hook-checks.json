@@ -17,7 +17,17 @@
     "review": "Review dyed frame placement, block-use precedence and transfer of the dye to the hanging entity."
   },
   "org/violetmoon/quark/content/tweaks/module/EnhancedLaddersModule.onInteract(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
-    "review": "Review downward extension with the held ladder, flooded targets and cancellation on obstruction."
+    "rust": "src/ladders.rs",
+    "scenarios": [
+      "quark-ladder-extension",
+      "quark-ladder-extension-disabled",
+      "quark-ladders"
+    ],
+    "client": [
+      "quark-ladder-extension",
+      "host-native-ladders-quark"
+    ],
+    "review": "Check the last rung's facing, waterlogging, support, payment from the event hand and cancellation on obstruction."
   },
   "org/violetmoon/quark/content/tweaks/module/PetalsOnWaterModule.onUseOnBlock(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
     "rust": "src/petals.rs",

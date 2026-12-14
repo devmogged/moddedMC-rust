@@ -13,6 +13,8 @@ cmd tp tester 132.5 150 129.5 0 0
 await 10 \[bot\] teleported to
 cmd clear tester
 cmd item replace entity tester hotbar.0 with quark:rope 5
+bot expect inventory-within 10 slot 36 quark:rope 5
+await 12 \[bot\] expect inventory ok
 bot place 132 149 132 up
 wait 0.4
 await-cmd 5 Test passed && execute if block 132 150 132 minecraft:air
@@ -23,6 +25,8 @@ cmd setblock 132 152 132 minecraft:gold_block
 bot use 132 153 132 north main 0.5 0.5 0.375
 await-cmd 5 Test passed && execute if block 132 152 132 quark:rope if block 132 151 132 minecraft:gold_block
 await-cmd 5 Found 3 matching item && clear tester quark:rope 0
+bot expect inventory-within 10 slot 36 quark:rope 3
+await 12 \[bot\] expect inventory ok
 bot use 132 153 132 north main 0.5 0.5 0.375
 await-cmd 5 Test passed && execute if block 132 151 132 quark:rope if block 132 150 132 minecraft:gold_block
 await-cmd 5 Found 2 matching item && clear tester quark:rope 0
@@ -63,11 +67,13 @@ cmd tick unfreeze
 cmd setblock 137 154 132 minecraft:dispenser[facing=down]
 cmd item replace block 137 154 132 container.0 with quark:rope 3
 cmd setblock 138 154 132 minecraft:redstone_block
+# Wait for each pulse to spend its rope before sending the next edge.
+await-cmd 15 block data: 2$ && data get block 137 154 132 Items[0].count
 await-cmd 5 Test passed && execute if block 137 153 132 quark:rope
 cmd setblock 138 154 132 minecraft:air
 cmd setblock 138 154 132 minecraft:redstone_block
+await-cmd 15 block data: 1$ && data get block 137 154 132 Items[0].count
 await-cmd 5 Test passed && execute if block 137 152 132 quark:rope
-await-cmd 5 block data: 1$ && data get block 137 154 132 Items[0].count
 cmd setblock 137 154 132 minecraft:air
 await-cmd 5 Test passed && execute if block 137 153 132 minecraft:air if block 137 152 132 minecraft:air
 bot quit
