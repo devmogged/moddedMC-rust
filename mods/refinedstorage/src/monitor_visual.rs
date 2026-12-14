@@ -1,4 +1,4 @@
-//! Item readout on the configured face of an online Storage Monitor.
+//! Item and fluid readouts on the configured face of an online Storage Monitor.
 use std::{
     collections::HashMap,
     f64::consts::FRAC_PI_2,
@@ -16,7 +16,8 @@ use moddedmc_api::{
 };
 
 use crate::{
-    Runtime, blocks, graph, network::Role, network_amount, settings::Settings, storage_monitor,
+    Runtime, blocks, fluid_storage::BUCKET, network::Role, settings::Settings,
+    storage_monitor::Monitor,
 };
 
 const REFRESH_TICKS: u64 = 10;
@@ -35,7 +36,7 @@ struct Site {
 
 struct Visual {
     face: u8,
-    stack: Vec<u8>,
+    config: Monitor,
     amount: u64,
     item: i32,
     label: TextDisplayHandle,
@@ -106,24 +107,25 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64, events: &[ContentEv
         };
         let sample = read(api, world, position);
         let mut previous = previous;
-        if let Some((face, stack, amount)) = sample {
-            if let Some(visual) = previous
-                .as_mut()
-                .filter(|visual| visual.face == face && visual.stack == stack)
-                && (visual.amount == amount
-                    || labels.set_text(world, visual.label, &format_amount(amount), WHITE))
+        if let Some((face, config, amount)) = sample {
+            let label_text = || format_amount(amount, config.fluid.is_some());
+            if let Some(visual) = previous.as_mut().filter(|visual| {
+                // Compare resource keys. NBT compounds have no stable serialization order.
+                visual.face == face
+                    && visual.config.fluid == config.fluid
+                    && visual.config.filter.as_ref().map(|s| &s.key)
+                        == config.filter.as_ref().map(|s| &s.key)
+            }) && (visual.amount == amount
+                || labels.set_text(world, visual.label, &label_text(), WHITE))
             {
                 visual.amount = amount;
             } else {
                 if let Some(visual) = previous.take() {
                     remove(visual);
                 }
-                if let Some(item) = items.spawn(
-                    world,
-                    &stack,
-                    &transform(position, face, 0.0, 0.51, [0.3, 0.3, 0.001]),
-                    6,
-                ) {
+                if let Some((stack, pose)) = icon(&config, position, face)
+                    && let Some(item) = items.spawn(world, &stack, &pose, 6)
+                {
                     let layout = TextDisplay {
                         transform: transform(position, face, LABEL_HEIGHT, 0.52, [LABEL_SCALE; 3]),
                         billboard: 0,
@@ -133,11 +135,10 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64, events: &[ContentEv
                         background: 0,
                         line_width: 128,
                     };
-                    if let Some(label) = labels.spawn(world, &format_amount(amount), WHITE, &layout)
-                    {
+                    if let Some(label) = labels.spawn(world, &label_text(), WHITE, &layout) {
                         previous = Some(Visual {
                             face,
-                            stack,
+                            config,
                             amount,
                             item,
                             label,
@@ -164,27 +165,66 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64, events: &[ContentEv
     }
 }
 
-fn read(api: Runtime, world: World<'_>, site: Pos) -> Option<(u8, Vec<u8>, u64)> {
+fn read(api: Runtime, world: World<'_>, site: Pos) -> Option<(u8, Monitor, u64)> {
     let snapshot = world.entity_snapshot(site)?;
     let (block, face) = blocks::kind(api.content, snapshot.state)?;
-    let config = storage_monitor::Monitor::decode(&fastnbt::from_bytes(&snapshot.nbt).ok()?)?;
-    if block.role != Role::StorageMonitor || !config.enabled(world, site) {
+    if block.role != Role::StorageMonitor {
         return None;
     }
-    let filter = config.filter.as_ref()?;
-    let network = graph(api, world, site).ok()?;
-    let amount = network_amount(api, world, &network, filter, config.fuzzy)?;
-    Some((face, filter.with_count(1)?, amount))
+    let config = Monitor::decode(&fastnbt::from_bytes(&snapshot.nbt).ok()?)?;
+    let amount = config.amount(api, world, site)?;
+    Some((face, config, amount))
 }
 
-fn format_amount(amount: u64) -> String {
-    let digits = amount.to_string();
+fn icon(config: &Monitor, site: Pos, face: u8) -> Option<(Vec<u8>, BlockDisplay)> {
+    const SCALE: [f32; 3] = [0.3, 0.3, 0.001];
+    let Some(fluid) = &config.fluid else {
+        return Some((
+            config.filter.as_ref()?.with_count(1)?,
+            transform(site, face, 0.0, 0.51, SCALE),
+        ));
+    };
+    // FluidVariantFluidRenderer uses a fixed water tint, independent of the biome.
+    let (sprite, color) = match fluid.id.as_str() {
+        "minecraft:water" => ("minecraft:block/water_still".to_owned(), 0x3f76e4),
+        "minecraft:lava" => ("minecraft:block/lava_still".to_owned(), 0xffffff),
+        id => {
+            let definition = moddedmc_api::fluid_world::require_native()
+                .ok()?
+                .definition(id)?;
+            (
+                definition.still_texture,
+                definition.properties.tint_rgb as i32,
+            )
+        }
+    };
+    let carrier = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper", "count": 1i32,
+        "components": {"minecraft:custom_data": {"moddedmc:fluid_box": {
+            "height": 1.0f32, "depth": 0.5f32,
+            "segments": [{"sprite": sprite, "color": color, "x0": -0.5f32, "x1": 0.5f32}]
+        }}}
+    }))
+    .ok()?;
+    // The fluid volume starts at y=0. Center its 0.3-block face at z=0.51.
+    Some((carrier, transform(site, face, -0.15, 0.5095, SCALE)))
+}
+
+fn format_amount(amount: u64, fluid: bool) -> String {
+    let digits = (if fluid { amount / BUCKET } else { amount }).to_string();
     let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
     for (i, digit) in digits.bytes().enumerate() {
         if i != 0 && (digits.len() - i).is_multiple_of(3) {
             grouped.push(',');
         }
         grouped.push(char::from(digit));
+    }
+    if fluid {
+        let remainder = amount % BUCKET;
+        if remainder != 0 {
+            grouped.push_str(format!(".{remainder:03}").trim_end_matches('0'));
+        }
+        grouped.push('B');
     }
     grouped
 }

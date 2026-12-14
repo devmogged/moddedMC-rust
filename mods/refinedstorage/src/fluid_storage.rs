@@ -784,17 +784,6 @@ fn sort_records(
     }
 }
 
-pub(crate) fn amount(
-    api: Runtime,
-    world: World<'_>,
-    site: Pos,
-    resource: &Resource,
-    fuzzy: bool,
-) -> Option<u64> {
-    let net = crate::graph(api, world, site).ok()?;
-    network_amount(api, world, &net, resource, fuzzy)
-}
-
 pub(crate) fn network_amount(
     api: Runtime,
     world: World<'_>,
