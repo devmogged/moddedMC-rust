@@ -94,12 +94,15 @@ pub fn valid(validity: Validity<'_>) -> bool {
     let Some(id) = session_id(validity.context) else {
         return false;
     };
+    if id != validity.inventory {
+        return false;
+    }
     let Some(session) = SESSIONS
         .lock()
         .ok()
         .and_then(|sessions| sessions.get(&id).cloned())
     else {
-        return false;
+        return super::grid_search::catalogue::valid(id, validity.world, &validity.player);
     };
     session.owner == validity.player.name()
         && moddedmc_api::tick_count().saturating_sub(session.created) <= SESSION_TTL

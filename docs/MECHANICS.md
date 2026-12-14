@@ -232,7 +232,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Security
 - [x] Fluid disks
 - [x] Network bridge, constructor and exporter
-- [x] Portable Grid
+- [x] [Fluid and Portable Grid search](../tests/client/refinedstorage/portable-fluid-search.txt) across item and fluid disks with sorting, saved activity and filtered bucket extraction
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus
 - [x] Interface item and fluid requests, automation and restart recovery

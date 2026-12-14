@@ -1,0 +1,270 @@
+//! Searchable, read-only Grid pages. The slots are controls, including empty
+//! cells, so an edit can refill an empty page without replacing the screen.
+use crate::{
+    MENU_SLOTS, NEXT, NEXT_SESSION, OPERATIONS, PREVIOUS, RUNTIME, Runtime, SESSION_TTL, Stack,
+    decorated, fluid_storage, indicator, matrix_menu, monitor, portable_grid, security_manager,
+};
+use moddedmc_api::{
+    Player,
+    content::World,
+    inventory_menu::{Action, Control, ManagedSlots},
+};
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex, atomic::Ordering},
+};
+
+const CAPACITY: usize = 45;
+
+#[derive(Clone)]
+pub(crate) enum Target {
+    Fluid(fluid_storage::Grid),
+    Portable(portable_grid::Grid),
+}
+
+pub(crate) struct Layout {
+    pub title: String,
+    pub slots: Vec<Option<Vec<u8>>>,
+    pub controls: Vec<Control>,
+}
+
+impl Layout {
+    pub fn button(&mut self, slot: u8, tag: u64, icon: &str, label: &str) {
+        self.slots[usize::from(slot)] =
+            Stack::of(icon).and_then(|stack| decorated(&stack, Some(label), &[], false));
+        self.controls.push(Control { slot, tag });
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Page {
+    pub query: String,
+    pub index: usize,
+    pages: usize,
+}
+
+impl Page {
+    pub fn select<T>(&mut self, entries: Vec<T>, first_tag: u64) -> (Vec<T>, Layout) {
+        self.pages = entries.len().max(1).div_ceil(CAPACITY);
+        self.index = self.index.min(self.pages - 1);
+        let visible = entries
+            .into_iter()
+            .skip(self.index * CAPACITY)
+            .take(CAPACITY)
+            .collect();
+        let mut controls: Vec<_> = (0..CAPACITY)
+            .map(|slot| Control {
+                slot: slot as u8,
+                tag: first_tag + slot as u64,
+            })
+            .collect();
+        controls.extend([
+            Control {
+                slot: 45,
+                tag: PREVIOUS,
+            },
+            Control {
+                slot: 53,
+                tag: NEXT,
+            },
+        ]);
+        let mut slots = vec![None; MENU_SLOTS];
+        if self.index > 0 {
+            slots[45] = indicator("minecraft:arrow");
+        }
+        if self.index + 1 < self.pages {
+            slots[53] = indicator("minecraft:arrow");
+        }
+        (
+            visible,
+            Layout {
+                title: String::new(),
+                slots,
+                controls,
+            },
+        )
+    }
+
+    pub fn title(&self, name: &str) -> String {
+        format!("{name} - page {} / {}", self.index + 1, self.pages)
+    }
+}
+
+#[derive(Clone)]
+struct View {
+    owner: String,
+    dimension: String,
+    expires: u64,
+    page: Page,
+    target: Target,
+}
+
+static VIEWS: LazyLock<Mutex<HashMap<u64, Arc<View>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn get(id: u64) -> Option<Arc<View>> {
+    VIEWS.lock().ok()?.get(&id).cloned()
+}
+
+impl View {
+    fn valid(&self, api: Runtime, world: World<'_>, player: &Player<'_>, opening: bool) -> bool {
+        world.dimension_id() == Some(&self.dimension)
+            && moddedmc_api::tick_count() <= self.expires
+            && security_manager::player_uuid(player).as_ref() == Some(&self.owner)
+            && match &self.target {
+                Target::Fluid(grid) => grid.valid(api, world, player, &self.dimension),
+                Target::Portable(grid) => grid.valid(api, world, player, opening),
+            }
+    }
+
+    fn searchable(&self) -> bool {
+        !matches!(&self.target, Target::Portable(grid) if grid.deposit)
+    }
+
+    fn draw(&mut self, api: Runtime, world: World<'_>, player: &Player<'_>) -> Option<Layout> {
+        match &mut self.target {
+            Target::Fluid(grid) => grid.draw(api, world, player, &mut self.page),
+            Target::Portable(grid) => grid.draw(api, world, player, &mut self.page),
+        }
+    }
+}
+
+thread_local! {
+    // During a held Portable Grid's initial open the host still owns the staged hand.
+    // Never authorize a click or an edit against that pre-writeback slot.
+    static OPENING: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn valid(id: u64, world: World<'_>, player: &Player<'_>) -> bool {
+    RUNTIME.get().copied().is_some_and(|api| {
+        get(id).is_some_and(|view| view.valid(api, world, player, OPENING.get() == Some(id)))
+    })
+}
+
+pub(crate) fn open(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    target: Target,
+    index: usize,
+    query: &str,
+) -> Option<()> {
+    let now = moddedmc_api::tick_count();
+    let mut view = View {
+        owner: security_manager::player_uuid(player)?,
+        dimension: world.dimension_id()?.into(),
+        expires: now.saturating_add(SESSION_TTL),
+        page: Page {
+            query: query.into(),
+            index,
+            pages: 1,
+        },
+        target,
+    };
+    let layout = view.draw(api, world, player)?;
+    let searchable = view.searchable();
+    let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
+    {
+        let mut views = VIEWS.lock().ok()?;
+        views.retain(|_, saved| saved.owner != view.owner && saved.expires >= now);
+        views.insert(id, Arc::new(view));
+    }
+    let previous = OPENING.replace(Some(id));
+    let opened = api.managed.open(
+        player,
+        api.matrix_kind,
+        id,
+        &layout.title,
+        ManagedSlots {
+            world,
+            access: &monitor::access(),
+            controls: &layout.controls,
+            context: &matrix_menu::context(id),
+        },
+        || Some(layout.slots),
+    );
+    if opened && searchable {
+        // Attaching the search field validates the menu a second time, still
+        // before the server writes a held Grid's opening debit to its slot.
+        super::attach(api, player, id, query);
+    }
+    OPENING.set(previous);
+    if !opened {
+        VIEWS.lock().ok()?.remove(&id);
+        return None;
+    }
+    Some(())
+}
+
+/// Called with OPERATIONS held, like a regular Grid search.
+pub(super) fn submit(api: Runtime, world: World<'_>, player: &Player<'_>, id: u64, text: &str) {
+    let Some(view) = get(id) else { return };
+    if !view.searchable() || !view.valid(api, world, player, false) {
+        return;
+    }
+    let mut edited = (*view).clone();
+    edited.page.query = text.into();
+    edited.page.index = 0;
+    let Some(layout) = edited.draw(api, world, player) else {
+        return;
+    };
+    if api.managed.mutate(
+        world,
+        api.matrix_kind,
+        id,
+        &monitor::access(),
+        &layout.slots,
+        || true,
+    ) && let Ok(mut views) = VIEWS.lock()
+        && let Some(open) = views.get_mut(&id)
+    {
+        *open = Arc::new(edited);
+    }
+}
+
+pub(crate) fn action(api: Runtime, ctx: &Action<'_>) -> bool {
+    if get(ctx.inventory).is_none() {
+        return false;
+    }
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return true;
+    };
+    let Some(view) = get(ctx.inventory) else {
+        return true;
+    };
+    if !view.valid(api, ctx.world, &ctx.player, false) {
+        return true;
+    }
+    let page = &view.page;
+    if matches!(ctx.tag, PREVIOUS | NEXT) {
+        let index = match ctx.tag {
+            PREVIOUS if page.index > 0 => page.index - 1,
+            NEXT if page.index + 1 < page.pages => page.index + 1,
+            _ => return true,
+        };
+        let _ = open(
+            api,
+            ctx.world,
+            &ctx.player,
+            view.target.clone(),
+            index,
+            &page.query,
+        );
+    } else if view.searchable() && crate::grid_preferences::toggle(ctx.world, &ctx.player, ctx.tag)
+    {
+        let _ = open(
+            api,
+            ctx.world,
+            &ctx.player,
+            view.target.clone(),
+            0,
+            &page.query,
+        );
+    } else {
+        match &view.target {
+            Target::Fluid(grid) => grid.action(api, ctx, page, &view.dimension),
+            Target::Portable(grid) => grid.action(api, ctx, page),
+        }
+    }
+    true
+}

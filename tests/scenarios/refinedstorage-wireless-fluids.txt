@@ -100,6 +100,9 @@ expect Extracted 1000 mB
 await-cmd 5 following entity data: 0L$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"."refinedstorage:energy"
 await-cmd 5 following entity data: 9$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
 await-cmd 5 following block data: \[\]$ && data get block 1024 100 1025 refinedstorage_storage_block.fluids
+# Spending the last 5 FE leaves an inactive view. A stale fluid must not remain clickable.
+bot expect slot 0 minecraft:air 0
+bot expect slot 49 minecraft:air 0
 bot inventory-close
 bot use-item off
 wait 0.5

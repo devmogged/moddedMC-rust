@@ -1,8 +1,13 @@
 //! Fluid resources are not item stacks. Store exact IDs and components,
 //! measured in mB (one Fabric bucket = 1000 mB after native conversion).
 use crate::{
-    NEXT_SESSION, OPERATIONS, Runtime, SESSION_TTL, Stack, blocks, decorated,
+    Runtime, Stack, blocks, decorated,
     disk::{Disk, Drive, Tier},
+    grid_preferences,
+    grid_search::{
+        self,
+        catalogue::{self, Layout, Page, Target},
+    },
     network::{Network, Role},
     security_manager::{self, Permission},
     settings::Compound,
@@ -16,17 +21,12 @@ use moddedmc_api::{
     content::{EntitySnapshot, World},
     entities::Entity,
     interaction::UseBlock,
-    inventory_menu::{Access, Action, ActionSlots, Control},
+    inventory_menu::Action,
     multi_entity_cas::Participant,
     player_transactions::SlotEdit,
     services::{fluid_handlers, item_fluid},
 };
-use std::{
-    borrow::Cow,
-    cmp::Reverse,
-    collections::HashMap,
-    sync::{LazyLock, Mutex, atomic::Ordering},
-};
+use std::{borrow::Cow, cmp::Reverse};
 
 pub const BUCKET: u64 = 1000;
 const MAX_TYPES: usize = 1024;
@@ -43,6 +43,24 @@ impl Resource {
             components: Compound::new(),
         }
     }
+    pub(crate) fn name(&self, api: Runtime) -> String {
+        let Some((namespace, path)) = self.id.split_once(':') else {
+            return self.id.clone();
+        };
+        // Validated resource IDs contain no JSON delimiters. Vanilla fluids use
+        // their block's translation, registered variants use the fluid key.
+        let kind = if namespace == "minecraft" {
+            "block"
+        } else {
+            "fluid"
+        };
+        let key = format!("{kind}.{namespace}.{path}");
+        api.localization
+            .resolve(&format!(r#"{{"translate":"{key}"}}"#))
+            .filter(|text| text != &key)
+            .unwrap_or_else(|| path.replace('_', " "))
+    }
+
     pub(crate) fn valid(&self) -> bool {
         let Some((namespace, path)) = self.id.split_once(':') else {
             return false;
@@ -307,13 +325,7 @@ pub fn change_drive(
 
 pub const OPEN: u64 = 1900;
 const BACK: u64 = 1901;
-const PREVIOUS: u64 = 1902;
-const NEXT: u64 = 1903;
-const SORT_TYPE: u64 = 1904;
-const SORT_DIRECTION: u64 = 1905;
-const VIEW_TYPE: u64 = 1906;
 const EXTRACT: u64 = 1910;
-const PAGE: usize = 45;
 
 pub fn bucket_item(resource: &Resource) -> Option<Cow<'static, str>> {
     if !resource.components.is_empty() {
@@ -681,22 +693,12 @@ pub(crate) fn deposit_bucket_charged(
 }
 
 #[derive(Clone)]
-struct View {
-    owner: String,
-    dimension: String,
+pub(crate) struct Grid {
     site: Pos,
     incarnation: u64,
     state: u32,
     opened: crate::Opened,
-    page: usize,
     records: Vec<Record>,
-    expires: u64,
-}
-static VIEWS: LazyLock<Mutex<HashMap<u64, View>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-
-fn aggregate(api: Runtime, world: World<'_>, site: Pos) -> Option<Vec<Record>> {
-    let net = crate::graph(api, world, site).ok()?;
-    aggregate_network(api, world, &net)
 }
 
 fn aggregate_network(
@@ -750,13 +752,20 @@ fn aggregate_network(
     Some(records)
 }
 
-fn sort_records(
-    records: &mut [Record],
-    sort: Sort,
-    direction: Direction,
+pub(crate) fn prepare_records(
+    api: Runtime,
+    records: &mut Vec<Record>,
+    prefs: grid_preferences::Preferences,
     history: &[Tracked],
-    registry_id: impl Fn(&str) -> Option<u32>,
+    query: &str,
 ) {
+    // The network does not yet provide autocrafting patterns for fluids.
+    if !prefs.view.accepts(false) {
+        records.clear();
+        return;
+    }
+    grid_search::filter_fluids(api, records, query);
+    let (sort, direction) = (prefs.sort, prefs.direction);
     let key = |record: &Record| {
         let primary = match sort {
             Sort::Quantity => record.amount,
@@ -766,15 +775,17 @@ fn sort_records(
                 .map(|entry| entry.time)
                 .max()
                 .unwrap_or(0),
-            Sort::Id => registry_id(&record.resource.id).map_or(0, |id| u64::from(id) + 1),
+            Sort::Id => api
+                .fluid_registry
+                .registry_id(&record.resource.id)
+                .map_or(0, |id| u64::from(id) + 1),
             Sort::Name => 0,
         };
-        let name = record
-            .resource
-            .id
-            .split_once(':')
-            .map_or(record.resource.id.as_str(), |(_, path)| path);
-        (primary, name.to_owned(), record.resource.id.clone())
+        (
+            primary,
+            record.resource.name(api),
+            record.resource.id.clone(),
+        )
     };
     match direction {
         Direction::Ascending => records.sort_by_cached_key(key),
@@ -858,293 +869,151 @@ fn withdraw_bucket_charged(
         .unwrap_or(false)
 }
 
-pub fn show(
-    api: Runtime,
-    world: World<'_>,
-    site: Pos,
-    player: &Player<'_>,
-    page: usize,
-    opened: crate::Opened,
-) -> bool {
-    let Some(dimension) = world.dimension_id() else {
-        return false;
-    };
-    let Some(owner) = security_manager::player_uuid(player) else {
-        return false;
-    };
-    if !(if opened.wireless() {
-        !opened.monitor()
-            && crate::wireless_access(api, world, player, site)
-            && opened.valid(player, dimension, site)
-    } else {
-        crate::within_reach(player, dimension, site)
-    }) || !security_manager::allowed(api, world, site, player, Permission::Open)
-    {
-        return false;
-    }
-    let Some(snapshot) = world.entity_snapshot(site) else {
-        return false;
+pub fn show(api: Runtime, ctx: &Action<'_>, site: Pos, opened: crate::Opened, query: &str) {
+    let Some(snapshot) = ctx.world.entity_snapshot(site) else {
+        return;
     };
     if !blocks::node(api.content, snapshot.state).is_some_and(|node| {
         if opened.wireless() {
-            node.role == Role::Controller
+            !opened.monitor() && node.role == Role::Controller
         } else {
             matches!(node.role, Role::Grid | Role::CraftingGrid)
         }
     }) {
-        return false;
+        return;
     }
-    let Some(mut records) = aggregate(api, world, site) else {
-        return false;
+    let grid = Grid {
+        site,
+        incarnation: snapshot.incarnation,
+        state: snapshot.state,
+        opened,
+        records: Vec::new(),
     };
-    let preferences = crate::grid_preferences::get(world, player);
-    // No fluid crafting patterns are implemented yet.
-    records.retain(|_| preferences.view.accepts(false));
-    let mut history = Vec::new();
-    if preferences.sort == Sort::LastModified {
-        let Ok(net) = crate::graph(api, world, site) else {
-            return false;
-        };
-        let Some(targets) = storage_policy::targets(api, world, &net, true) else {
-            return false;
-        };
-        for target in targets {
-            let Some(entries) = target.fluid_tracked(world) else {
-                return false;
-            };
-            history.extend(entries);
-        }
-    }
-    sort_records(
-        &mut records,
-        preferences.sort,
-        preferences.direction,
-        &history,
-        |fluid| api.fluid_registry.registry_id(fluid),
-    );
-    let pages = records.len().max(1).div_ceil(PAGE);
-    let page = page.min(pages - 1);
-    let mut slots = vec![None; 54];
-    let mut controls = Vec::new();
-    for (i, record) in records.iter().skip(page * PAGE).take(PAGE).enumerate() {
-        let icon = bucket_item(&record.resource);
-        slots[i] = Stack::of(icon.as_deref().unwrap_or("minecraft:bucket")).and_then(|sample| {
-            decorated(
-                &sample,
-                Some(&format!("{}: {} mB", record.resource.id, record.amount)),
-                &[],
-                false,
-            )
-        });
-        controls.push(Control {
-            slot: i as u8,
-            tag: EXTRACT + i as u64,
-        });
-    }
-    slots[49] = Stack::of("minecraft:chest")
-        .and_then(|sample| decorated(&sample, Some("Back to items"), &[], false));
-    controls.push(Control {
-        slot: 49,
-        tag: BACK,
-    });
-    for (slot, tag, icon, label) in [
-        (
-            50,
-            VIEW_TYPE,
-            preferences.view.icon(),
-            preferences.view.name(),
-        ),
-        (
-            51,
-            SORT_TYPE,
-            preferences.sort.icon(),
-            preferences.sort.name(),
-        ),
-        (
-            52,
-            SORT_DIRECTION,
-            preferences.direction.icon(),
-            preferences.direction.name(),
-        ),
-    ] {
-        slots[slot] =
-            Stack::of(icon).and_then(|sample| decorated(&sample, Some(label), &[], false));
-        controls.push(Control {
-            slot: slot as u8,
-            tag,
-        });
-    }
-    if page > 0 {
-        slots[45] = crate::indicator("minecraft:arrow");
-        controls.push(Control {
-            slot: 45,
-            tag: PREVIOUS,
-        });
-    }
-    if page + 1 < pages {
-        slots[53] = crate::indicator("minecraft:arrow");
-        controls.push(Control {
-            slot: 53,
-            tag: NEXT,
-        });
-    }
-    let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
-    let now = moddedmc_api::tick_count();
-    let Ok(mut views) = VIEWS.lock() else {
-        return false;
-    };
-    views.retain(|_, view| view.owner != owner && view.expires >= now);
-    views.insert(
-        id,
-        View {
-            owner,
-            dimension: dimension.into(),
-            site,
-            incarnation: snapshot.incarnation,
-            state: snapshot.state,
-            opened,
-            page,
-            records,
-            expires: now.saturating_add(SESSION_TTL),
-        },
-    );
-    drop(views);
-    let opened = api.menus.open(
-        player,
-        api.kind,
-        id,
-        &format!("Fluid storage - page {} / {}", page + 1, pages),
-        ActionSlots {
-            world,
-            access: &[Access {
-                take: false,
-                insert: false,
-            }; 54],
-            controls: &controls,
-        },
-        || Some(slots),
-    );
-    if !opened && let Ok(mut views) = VIEWS.lock() {
-        views.remove(&id);
-    }
-    opened
+    let _ = catalogue::open(api, ctx.world, &ctx.player, Target::Fluid(grid), 0, query);
 }
 
-pub fn action(api: Runtime, ctx: &Action<'_>) -> bool {
-    let Some(view) = VIEWS
-        .lock()
-        .ok()
-        .and_then(|views| views.get(&ctx.inventory).cloned())
-    else {
-        return false;
-    };
-    let Ok(_guard) = OPERATIONS.lock() else {
-        return true;
-    };
-    if moddedmc_api::tick_count() > view.expires
-        || security_manager::player_uuid(&ctx.player).as_deref() != Some(&view.owner)
-        || !(if view.opened.wireless() {
-            crate::wireless_access(api, ctx.world, &ctx.player, view.site)
-                && view.opened.valid(&ctx.player, &view.dimension, view.site)
+impl Grid {
+    pub fn valid(
+        &self,
+        api: Runtime,
+        world: World<'_>,
+        player: &Player<'_>,
+        dimension: &str,
+    ) -> bool {
+        (if self.opened.wireless() {
+            crate::wireless_access(api, world, player, self.site)
+                && self.opened.valid(player, dimension, self.site)
         } else {
-            crate::within_reach(&ctx.player, &view.dimension, view.site)
-        })
-        || !ctx
-            .world
-            .entity_snapshot(view.site)
-            .is_some_and(|snapshot| {
-                snapshot.incarnation == view.incarnation
-                    && crate::blocks::same_view_state(api.content, view.state, snapshot.state)
-            })
-        || !security_manager::allowed(api, ctx.world, view.site, &ctx.player, Permission::Open)
-    {
-        return true;
+            crate::within_reach(player, dimension, self.site)
+        }) && world.entity_snapshot(self.site).is_some_and(|snapshot| {
+            snapshot.incarnation == self.incarnation
+                && blocks::same_view_state(api.content, self.state, snapshot.state)
+        }) && security_manager::allowed(api, world, self.site, player, Permission::Open)
     }
-    match ctx.tag {
-        SORT_TYPE | SORT_DIRECTION | VIEW_TYPE => {
-            if !crate::grid_preferences::update(ctx.world, &ctx.player, |prefs| match ctx.tag {
-                SORT_TYPE => prefs.sort = prefs.sort.toggle(),
-                SORT_DIRECTION => prefs.direction = prefs.direction.toggle(),
-                _ => prefs.view = prefs.view.toggle(),
-            }) {
-                ctx.player.action_bar("Grid preference could not be saved");
-            }
-            let _ = show(api, ctx.world, view.site, &ctx.player, 0, view.opened);
-        }
-        BACK => {
-            let _ = crate::show(&ctx.player, ctx.world, view.site, 0, view.opened);
-        }
-        PREVIOUS => {
-            let _ = show(
-                api,
-                ctx.world,
-                view.site,
-                &ctx.player,
-                view.page.saturating_sub(1),
-                view.opened,
-            );
-        }
-        NEXT => {
-            let _ = show(
-                api,
-                ctx.world,
-                view.site,
-                &ctx.player,
-                view.page + 1,
-                view.opened,
-            );
-        }
-        tag if (EXTRACT..EXTRACT + PAGE as u64).contains(&tag) => {
-            if !security_manager::allowed(
-                api,
-                ctx.world,
-                view.site,
-                &ctx.player,
-                Permission::Extract,
-            ) {
-                ctx.player.action_bar("No permission to extract resources");
-                return true;
-            }
-            let Some(record) = view
-                .records
-                .get(view.page * PAGE + (tag - EXTRACT) as usize)
-            else {
-                return true;
-            };
-            let charge = view.opened.charge(
-                &ctx.player,
-                &view.dimension,
-                view.site,
-                crate::wireless_energy::Cost::Extract,
-            );
-            if view.opened.wireless() && charge.is_none() {
-                return true;
-            }
-            let success = withdraw_bucket_charged(
-                api,
-                ctx.world,
-                view.site,
-                &ctx.player,
-                &record.resource,
-                charge.as_ref(),
-            );
-            if success {
-                ctx.player
-                    .action_bar("Extracted 1000 mB from fluid storage");
-                let _ = show(
-                    api,
-                    ctx.world,
-                    view.site,
-                    &ctx.player,
-                    view.page,
-                    view.opened,
-                );
-            } else {
-                ctx.player
-                    .action_bar("A whole bucket and an available inventory slot are required");
+
+    pub fn draw(
+        &mut self,
+        api: Runtime,
+        world: World<'_>,
+        player: &Player<'_>,
+        page: &mut Page,
+    ) -> Option<Layout> {
+        let net = crate::graph(api, world, self.site).ok()?;
+        let mut records = aggregate_network(api, world, &net)?;
+        let preferences = grid_preferences::get(world, player);
+        let mut history = Vec::new();
+        if preferences.sort == Sort::LastModified {
+            for target in storage_policy::targets(api, world, &net, true)? {
+                history.extend(target.fluid_tracked(world)?);
             }
         }
-        _ => {}
+        prepare_records(api, &mut records, preferences, &history, &page.query);
+        let (shown, mut layout) = page.select(records, EXTRACT);
+        self.records = shown;
+        for (i, record) in self.records.iter().enumerate() {
+            layout.slots[i] = record.icon();
+        }
+        layout.title = page.title("Fluid storage");
+        layout.button(49, BACK, "minecraft:chest", "Back to items");
+        grid_preferences::buttons(
+            preferences,
+            &mut layout.slots,
+            &mut layout.controls,
+            [50, 51, 52],
+        );
+        Some(layout)
     }
-    true
+
+    pub fn action(&self, api: Runtime, ctx: &Action<'_>, page: &Page, dimension: &str) {
+        if ctx.tag == BACK {
+            crate::show_view(
+                &ctx.player,
+                ctx.world,
+                self.site,
+                0,
+                self.opened,
+                crate::ViewMode::GridSearch(&page.query),
+            );
+            return;
+        }
+        let Some(record) = ctx
+            .tag
+            .checked_sub(EXTRACT)
+            .and_then(|index| self.records.get(index as usize))
+        else {
+            return;
+        };
+        if !security_manager::allowed(api, ctx.world, self.site, &ctx.player, Permission::Extract) {
+            ctx.player.action_bar("No permission to extract resources");
+            return;
+        }
+        let charge = self.opened.charge(
+            &ctx.player,
+            dimension,
+            self.site,
+            crate::wireless_energy::Cost::Extract,
+        );
+        if self.opened.wireless() && charge.is_none() {
+            return;
+        }
+        if withdraw_bucket_charged(
+            api,
+            ctx.world,
+            self.site,
+            &ctx.player,
+            &record.resource,
+            charge.as_ref(),
+        ) {
+            ctx.player
+                .action_bar("Extracted 1000 mB from fluid storage");
+            if self.opened.discharged(&ctx.player, dimension, self.site) {
+                crate::show_inactive_wireless(api, &ctx.player, ctx.world, self.opened);
+                return;
+            }
+            let _ = catalogue::open(
+                api,
+                ctx.world,
+                &ctx.player,
+                Target::Fluid(self.clone()),
+                page.index,
+                &page.query,
+            );
+        } else {
+            ctx.player
+                .action_bar("A whole bucket and an available inventory slot are required");
+        }
+    }
+}
+
+impl Record {
+    pub fn icon(&self) -> Option<Vec<u8>> {
+        let icon = bucket_item(&self.resource);
+        let sample = Stack::of(icon.as_deref().unwrap_or("minecraft:bucket"))?;
+        decorated(
+            &sample,
+            Some(&format!("{}: {} mB", self.resource.id, self.amount)),
+            &[],
+            false,
+        )
+    }
 }

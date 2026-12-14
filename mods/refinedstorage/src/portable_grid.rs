@@ -16,15 +16,21 @@ use moddedmc_api::{
     interaction::{
         self, BlockItemPlaced, BlockUseResult, UseBlock, UseItem, UseOnBlock, UseResult,
     },
-    inventory_menu::{Access, Action, ActionSlots, Control},
+    inventory_menu::{Action, Control},
     player_transactions::{BlockEntityEdit, SlotEdit},
     services::stationary_energy::{RECEIVE, StoreQuote},
 };
 
 use crate::{
-    MENU_SLOTS, NEXT_SESSION, OPERATIONS, RUNTIME, Runtime, SESSION_TTL, Stack, decorated,
+    RUNTIME, Request, Runtime, Stack,
+    autocrafting::now_millis,
     disk::{self, Disk},
-    energy, fluid_storage, player_storage, release_catalog,
+    energy, fluid_storage, grid_preferences,
+    grid_search::{
+        self,
+        catalogue::{self, Layout, Page, Target},
+    },
+    player_storage, release_catalog,
     settings::Compound,
     storage_policy::Redstone,
     within_reach,
@@ -38,10 +44,7 @@ const CONTENTS: &str = "minecraft:block_entity_data";
 const DISK: u64 = 8500;
 const DEPOSIT: u64 = 8501;
 const REDSTONE: u64 = 8502;
-const PREVIOUS: u64 = 8503;
-const NEXT: u64 = 8504;
 const CONTENT: u64 = 8520;
-const DISPLAY_SLOTS: usize = 45;
 
 pub(crate) fn is_item(id: &str) -> bool {
     matches!(id, NORMAL | CREATIVE)
@@ -293,21 +296,15 @@ impl Carrier {
 enum Entry {
     Inventory(u32, Stack),
     Stored(Stack, u64),
-    Fluid(fluid_storage::Resource, u64),
+    Fluid(fluid_storage::Record),
 }
 
 #[derive(Clone)]
-struct View {
-    owner: String,
-    dimension: String,
-    created: u64,
+pub(crate) struct Grid {
     carrier: Carrier,
-    deposit: bool,
-    page: usize,
+    pub deposit: bool,
     entries: Vec<Entry>,
 }
-
-static VIEWS: LazyLock<Mutex<HashMap<u64, View>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn show(
     api: Runtime,
@@ -316,300 +313,261 @@ fn show(
     carrier: Carrier,
     deposit: bool,
     page: usize,
+    query: &str,
 ) -> Option<()> {
-    let state = carrier.state()?;
-    let creative = carrier.creative(api);
-    let active = state.active(creative, carrier.signal(world));
-    let contents = state.disk.as_ref().and_then(disk::load_cartridge);
-    let mut entries: Vec<_> = if deposit {
-        player.with_entity_context(|_, entity| {
-            (0..36)
-                .filter(|slot| Some(*slot) != carrier.slot())
-                .filter_map(|slot| {
-                    let stack = Stack::parse(&entity.player_inventory_stack(slot)?)?;
-                    Some(Entry::Inventory(slot, stack))
+    let grid = Grid {
+        carrier,
+        deposit,
+        entries: Vec::new(),
+    };
+    catalogue::open(api, world, player, Target::Portable(grid), page, query)
+}
+
+impl Grid {
+    pub fn valid(
+        &self,
+        api: Runtime,
+        world: World<'_>,
+        player: &Player<'_>,
+        opening: bool,
+    ) -> bool {
+        (opening && self.carrier.slot().is_some())
+            || player
+                .with_entity_context(|_, entity| {
+                    self.carrier.live(api, world, entity, player).is_some()
                 })
-                .collect()
-        })?
-    } else if let Some(disk) = contents.filter(|_| active) {
-        let prefs = crate::grid_preferences::get(world, player);
-        let mut items = disk.items;
-        let mut fluids = disk.fluids;
-        fluids.sort_by(|a, b| {
-            let order = match prefs.sort {
-                crate::stack::Sort::Quantity => a.amount.cmp(&b.amount),
-                _ => a.resource.id.cmp(&b.resource.id),
-            };
-            if prefs.direction == crate::stack::Direction::Descending {
-                order.reverse()
+                .unwrap_or(false)
+    }
+
+    pub fn draw(
+        &mut self,
+        api: Runtime,
+        world: World<'_>,
+        player: &Player<'_>,
+        page: &mut Page,
+    ) -> Option<Layout> {
+        let carrier = &self.carrier;
+        let state = carrier.state()?;
+        let creative = carrier.creative(api);
+        let preferences = grid_preferences::get(world, player);
+        let entries = if self.deposit {
+            player.with_entity_context(|_, entity| {
+                (0..36)
+                    .filter(|slot| Some(*slot) != carrier.slot())
+                    .filter_map(|slot| {
+                        let stack = Stack::parse(&entity.player_inventory_stack(slot)?)?;
+                        Some(Entry::Inventory(slot, stack))
+                    })
+                    .collect()
+            })?
+        } else if state.active(creative, carrier.signal(world)) && preferences.view.accepts(false) {
+            let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
+            if disk.tier.fluid() {
+                fluid_storage::prepare_records(
+                    api,
+                    &mut disk.fluids,
+                    preferences,
+                    &disk.fluid_tracked,
+                    &page.query,
+                );
+                disk.fluids.into_iter().map(Entry::Fluid).collect()
             } else {
-                order
-            }
-        });
-        items.sort_by(|a, b| {
-            let order = match prefs.sort {
-                crate::stack::Sort::Quantity => a.count.cmp(&b.count),
-                crate::stack::Sort::Name => a.sample.sort_name().cmp(&b.sample.sort_name()),
-                _ => a.sample.id.cmp(&b.sample.id),
-            };
-            if prefs.direction == crate::stack::Direction::Descending {
-                order.reverse()
-            } else {
-                order
-            }
-        });
-        items
-            .into_iter()
-            .map(|record| Entry::Stored(record.sample, record.count))
-            .chain(
-                fluids
+                let mut items = disk
+                    .items
                     .into_iter()
-                    .map(|record| Entry::Fluid(record.resource, record.amount)),
-            )
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let page_count = entries.len().div_ceil(DISPLAY_SLOTS).max(1);
-    let page = page.min(page_count - 1);
-    let shown = entries
-        .drain(page * DISPLAY_SLOTS..(page.saturating_add(1) * DISPLAY_SLOTS).min(entries.len()))
-        .collect::<Vec<_>>();
-    let mut slots = vec![None; MENU_SLOTS];
-    let mut controls = Vec::new();
-    for (i, entry) in shown.iter().enumerate() {
-        slots[i] = match entry {
-            Entry::Inventory(_, item) => Some(item.raw.clone()),
-            Entry::Stored(item, count) => {
-                let max = api.stacks.info(&item.raw).map_or(64, |info| info.max_count);
-                item.with_count((*count).min(u64::from(max)) as u32)
+                    .map(|record| Request {
+                        sample: record.sample,
+                        total: record.count,
+                        last_modified: 0,
+                        registry_id: None,
+                    })
+                    .collect();
+                grid_search::filter_items(api, &mut items, &page.query);
+                grid_search::sort_items(api, &mut items, preferences, &disk.tracked);
+                items
+                    .into_iter()
+                    .map(|record| Entry::Stored(record.sample, record.total))
+                    .collect()
             }
-            Entry::Fluid(resource, amount) => Stack::of(
-                fluid_storage::bucket_item(resource)
-                    .as_deref()
-                    .unwrap_or("minecraft:bucket"),
-            )
-            .and_then(|icon| {
-                decorated(
-                    &icon,
-                    Some(&format!("{} ({} mB)", resource.id, amount)),
-                    &[],
-                    false,
-                )
-            }),
-        };
-        controls.push(Control {
-            slot: i as u8,
-            tag: CONTENT + i as u64,
-        });
-    }
-    if let Some(disk) = &state.disk {
-        slots[49] = Some(disk.raw.clone());
-        controls.push(Control {
-            slot: 49,
-            tag: DISK,
-        });
-    }
-    let mut control = |slot: u8, tag, icon, title: &str| {
-        slots[usize::from(slot)] =
-            Stack::of(icon).and_then(|stack| decorated(&stack, Some(title), &[], false));
-        controls.push(Control { slot, tag });
-    };
-    control(
-        47,
-        DEPOSIT,
-        "minecraft:hopper",
-        if deposit {
-            "Back to Grid"
         } else {
-            "Deposit or Install Disk"
-        },
-    );
-    if carrier.signal(world).is_some() {
-        control(51, REDSTONE, state.redstone.icon(), state.redstone.name());
-    }
-    if page > 0 {
-        control(45, PREVIOUS, "minecraft:arrow", "Previous Page");
-    }
-    if page + 1 < page_count {
-        control(53, NEXT, "minecraft:arrow", "Next Page");
-    }
-
-    let title = if creative {
-        "Creative Portable Grid".to_owned()
-    } else {
-        format!("Portable Grid - {} / {CAPACITY} FE", state.energy)
-    };
-    let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
-    let now = moddedmc_api::tick_count();
-    let mut views = VIEWS.lock().ok()?;
-    views.retain(|_, view| {
-        view.owner != player.name() && now.saturating_sub(view.created) <= SESSION_TTL
-    });
-    views.insert(
-        id,
-        View {
-            owner: player.name().into(),
-            dimension: world.dimension_id()?.into(),
-            created: now,
-            carrier,
-            deposit,
-            page,
-            entries: shown,
-        },
-    );
-    drop(views);
-    let opened = api.menus.open(
-        player,
-        api.kind,
-        id,
-        &title,
-        ActionSlots {
-            world,
-            access: &[Access {
-                take: false,
-                insert: false,
-            }; MENU_SLOTS],
-            controls: &controls,
-        },
-        || Some(slots),
-    );
-    if !opened {
-        VIEWS.lock().ok()?.remove(&id);
-    }
-    opened.then_some(())
-}
-
-pub(crate) fn action(api: Runtime, ctx: &Action<'_>) -> bool {
-    let view = VIEWS
-        .lock()
-        .ok()
-        .and_then(|views| views.get(&ctx.inventory).cloned());
-    let Some(view) = view else {
-        return false;
-    };
-    if view.owner != ctx.player.name()
-        || ctx.world.dimension_id() != Some(view.dimension.as_str())
-        || moddedmc_api::tick_count().saturating_sub(view.created) > SESSION_TTL
-    {
-        return true;
-    }
-    let Ok(_guard) = OPERATIONS.lock() else {
-        return true;
-    };
-    let _ = ctx
-        .player
-        .with_entity_context(|_, entity| handle(api, ctx, entity, view));
-    true
-}
-
-fn handle(api: Runtime, ctx: &Action<'_>, entity: Entity<'_>, view: View) -> Option<()> {
-    let world = ctx.world;
-    let carrier = view.carrier.live(api, world, entity, &ctx.player)?;
-    let mut state = carrier.state()?;
-    let mut deposit = view.deposit;
-    let mut page = view.page;
-    let next = match ctx.tag {
-        PREVIOUS => {
-            page = page.saturating_sub(1);
-            carrier
-        }
-        NEXT => {
-            page = page.saturating_add(1);
-            carrier
-        }
-        DEPOSIT => {
-            page = 0;
-            deposit = !deposit;
-            carrier
-        }
-        REDSTONE if carrier.signal(world).is_some() => {
-            state.redstone = state.redstone.next();
-            carrier.save(api, world, entity, &state, Vec::new())?
-        }
-        DISK => {
-            let disk = state.disk.take()?;
-            deliver(api, world, entity, &carrier, &state, &disk, false)?
-        }
-        tag => match view
-            .entries
-            .get(usize::try_from(tag.checked_sub(CONTENT)?).ok()?)?
-        {
-            Entry::Inventory(slot, stack) => {
-                let mut amount = stack.count;
-                let current = Stack::parse(&entity.player_inventory_stack(*slot)?)?;
-                if !stack.same_item(&current) || stack.count != current.count {
-                    return None;
+            Vec::new()
+        };
+        let (shown, mut layout) = page.select(entries, CONTENT);
+        self.entries = shown;
+        for (i, entry) in self.entries.iter().enumerate() {
+            layout.slots[i] = match entry {
+                Entry::Inventory(_, item) => Some(item.raw.clone()),
+                Entry::Stored(item, count) => {
+                    let max = api.stacks.info(&item.raw).map_or(64, |info| info.max_count);
+                    item.with_count((*count).min(u64::from(max)) as u32)
                 }
-                if state.disk.is_none() && disk::load_cartridge(stack).is_some() {
-                    state.disk = Some(stack.clone());
-                } else {
-                    if !state.active(carrier.creative(api), carrier.signal(world))
-                        || is_item(&stack.id)
-                    {
+                Entry::Fluid(record) => record.icon(),
+            };
+        }
+        if let Some(disk) = &state.disk {
+            layout.slots[49] = Some(disk.raw.clone());
+            layout.controls.push(Control {
+                slot: 49,
+                tag: DISK,
+            });
+        }
+        layout.button(
+            47,
+            DEPOSIT,
+            "minecraft:hopper",
+            if self.deposit {
+                "Back to Grid"
+            } else {
+                "Deposit or Install Disk"
+            },
+        );
+        if !self.deposit {
+            grid_preferences::buttons(
+                preferences,
+                &mut layout.slots,
+                &mut layout.controls,
+                [46, 48, 50],
+            );
+        }
+        if carrier.slot().is_none() {
+            layout.button(51, REDSTONE, state.redstone.icon(), state.redstone.name());
+        }
+        layout.title = if creative {
+            "Creative Portable Grid".to_owned()
+        } else {
+            format!("Portable Grid - {} / {CAPACITY} FE", state.energy)
+        };
+        Some(layout)
+    }
+
+    pub fn action(&self, api: Runtime, ctx: &Action<'_>, page: &Page) {
+        let _ = ctx
+            .player
+            .with_entity_context(|_, entity| self.handle(api, ctx, entity, page));
+    }
+
+    fn handle(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        entity: Entity<'_>,
+        shown: &Page,
+    ) -> Option<()> {
+        let world = ctx.world;
+        let carrier = self.carrier.live(api, world, entity, &ctx.player)?;
+        let mut state = carrier.state()?;
+        let mut deposit = self.deposit;
+        let mut page = shown.index;
+        let next = match ctx.tag {
+            DEPOSIT => {
+                page = 0;
+                deposit = !deposit;
+                carrier
+            }
+            REDSTONE if carrier.signal(world).is_some() => {
+                state.redstone = state.redstone.next();
+                carrier.save(api, world, entity, &state, Vec::new())?
+            }
+            DISK => {
+                let disk = state.disk.take()?;
+                deliver(api, world, entity, &carrier, &state, &disk, false)?
+            }
+            tag => match self
+                .entries
+                .get(usize::try_from(tag.checked_sub(CONTENT)?).ok()?)?
+            {
+                Entry::Inventory(slot, stack) => {
+                    let mut amount = stack.count;
+                    let current = Stack::parse(&entity.player_inventory_stack(*slot)?)?;
+                    if !stack.same_item(&current) || stack.count != current.count {
                         return None;
                     }
-                    let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
-                    if disk.tier.fluid() {
-                        let resource = fluid_storage::from_bucket(stack)?;
-                        if fluid_storage::change_disk(&mut disk, &resource, 1000, true) != 1000 {
+                    if state.disk.is_none() && disk::load_cartridge(stack).is_some() {
+                        state.disk = Some(stack.clone());
+                    } else {
+                        if !state.active(carrier.creative(api), carrier.signal(world))
+                            || is_item(&stack.id)
+                        {
                             return None;
                         }
+                        let mut disk = disk::load_cartridge(state.disk.as_ref()?)?;
+                        if disk.tier.fluid() {
+                            let resource = fluid_storage::from_bucket(stack)?;
+                            if fluid_storage::change_disk(&mut disk, &resource, 1000, true) != 1000
+                            {
+                                return None;
+                            }
+                            fluid_storage::track(
+                                &mut disk,
+                                &resource,
+                                ctx.player.name(),
+                                now_millis(),
+                            );
+                            state.disk_changed(&disk)?;
+                            state.spend(carrier.creative(api));
+                            let empty = Stack::of("minecraft:bucket")?;
+                            let next = carrier.save(
+                                api,
+                                world,
+                                entity,
+                                &state,
+                                vec![SlotEdit {
+                                    slot: *slot,
+                                    expected: &current.raw,
+                                    replacement: &empty.raw,
+                                }],
+                            )?;
+                            return show(
+                                api,
+                                world,
+                                &ctx.player,
+                                next,
+                                deposit,
+                                page,
+                                &shown.query,
+                            );
+                        }
+                        amount = disk.insert(stack, stack.count);
+                        if amount == 0 {
+                            return None;
+                        }
+                        disk.track(stack, ctx.player.name(), now_millis());
                         state.disk_changed(&disk)?;
                         state.spend(carrier.creative(api));
-                        let empty = Stack::of("minecraft:bucket")?;
-                        let next = carrier.save(
-                            api,
-                            world,
-                            entity,
-                            &state,
-                            vec![SlotEdit {
-                                slot: *slot,
-                                expected: &current.raw,
-                                replacement: &empty.raw,
-                            }],
-                        )?;
-                        return show(api, world, &ctx.player, next, deposit, page);
                     }
-                    amount = disk.insert(stack, stack.count);
-                    if amount == 0 {
+                    let replacement = if amount == stack.count {
+                        Vec::new()
+                    } else {
+                        stack.with_count(stack.count - amount)?
+                    };
+                    carrier.save(
+                        api,
+                        world,
+                        entity,
+                        &state,
+                        vec![SlotEdit {
+                            slot: *slot,
+                            expected: &current.raw,
+                            replacement: &replacement,
+                        }],
+                    )?
+                }
+                Entry::Stored(item, count) => {
+                    if !state.active(carrier.creative(api), carrier.signal(world)) {
                         return None;
                     }
-                    state.disk_changed(&disk)?;
-                    state.spend(carrier.creative(api));
+                    let limit = api.stacks.info(&item.raw)?.max_count;
+                    let amount = (*count).min(u64::from(limit)) as u32;
+                    let item = item.with_count(amount).as_deref().and_then(Stack::parse)?;
+                    deliver(api, world, entity, &carrier, &state, &item, true)?
                 }
-                let replacement = if amount == stack.count {
-                    Vec::new()
-                } else {
-                    stack.with_count(stack.count - amount)?
-                };
-                carrier.save(
-                    api,
-                    world,
-                    entity,
-                    &state,
-                    vec![SlotEdit {
-                        slot: *slot,
-                        expected: &current.raw,
-                        replacement: &replacement,
-                    }],
-                )?
-            }
-            Entry::Stored(item, count) => {
-                if !state.active(carrier.creative(api), carrier.signal(world)) {
-                    return None;
+                Entry::Fluid(record) => {
+                    withdraw_bucket(api, world, entity, &carrier, state, &record.resource)?
                 }
-                let limit = api.stacks.info(&item.raw)?.max_count;
-                let amount = (*count).min(u64::from(limit)) as u32;
-                let item = item.with_count(amount).as_deref().and_then(Stack::parse)?;
-                deliver(api, world, entity, &carrier, &state, &item, true)?
-            }
-            Entry::Fluid(resource, _) => {
-                withdraw_bucket(api, world, entity, &carrier, state, resource)?
-            }
-        },
-    };
-    show(api, world, &ctx.player, next, deposit, page)
+            },
+        };
+        show(api, world, &ctx.player, next, deposit, page, &shown.query)
+    }
 }
 
 fn deliver(
@@ -638,6 +596,7 @@ fn deliver(
         if disk.withdraw(item, amount) != amount {
             return None;
         }
+        disk.track(item, entity.as_player()?.name(), now_millis());
         state.disk_changed(&disk)?;
         state.spend(carrier.creative(api));
     }
@@ -680,6 +639,12 @@ fn withdraw_bucket(
             stack.same_item(&sample).then_some((slot as u32, stack))
         })
         .min_by_key(|(_, stack)| stack.count)?;
+    fluid_storage::track(
+        &mut disk,
+        resource,
+        entity.as_player()?.name(),
+        now_millis(),
+    );
     state.disk_changed(&disk)?;
     state.spend(carrier.creative(api));
     if empty.count == 1 {
@@ -722,7 +687,7 @@ fn open(api: Runtime, world: World<'_>, entity: Entity<'_>, carrier: Carrier) ->
     } else {
         carrier
     };
-    show(api, world, &player, carrier, false, 0)
+    show(api, world, &player, carrier, false, 0, "")
 }
 
 pub(crate) fn use_block(api: Runtime, ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
@@ -775,7 +740,15 @@ fn open_item(
         // The host owns the staged hand during item use and writes it back after the callback.
         hand.write(&replacement).then_some(())?;
     }
-    show(api, world, &player, Carrier::Item { slot, stack }, false, 0)
+    show(
+        api,
+        world,
+        &player,
+        Carrier::Item { slot, stack },
+        false,
+        0,
+        "",
+    )
 }
 
 pub(crate) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {

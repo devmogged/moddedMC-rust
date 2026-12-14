@@ -174,6 +174,7 @@ struct Runtime {
     cursor: Cursor,
     stacks: ItemStacks,
     text: StackText,
+    localization: text_localization::TextLocalization,
     fluid_registry: FluidRegistry,
     fluid_registration: FluidRegistration,
     fluid_world: FluidWorld,
@@ -221,6 +222,7 @@ struct Early {
     cursor: Cursor,
     stacks: ItemStacks,
     text: StackText,
+    localization: text_localization::TextLocalization,
     fluid_registry: FluidRegistry,
     fluid_registration: FluidRegistration,
     fluid_world: FluidWorld,
@@ -347,6 +349,15 @@ impl Opened {
         self.valid_with_energy(player, dimension, site, energy::required())
     }
 
+    /// Successful Grid operations can consume the last FE. Keep the screen
+    /// open, but revoke access to all network controls until it is active.
+    fn discharged(self, player: &Player<'_>, dimension: &str, site: Pos) -> bool {
+        matches!(self, Self::WirelessGrid(remote) if !remote.is_opening())
+            && energy::required()
+            && !self.valid(player, dimension, site)
+            && self.valid_with_energy(player, dimension, site, false)
+    }
+
     fn valid_with_energy(
         self,
         player: &Player<'_>,
@@ -457,6 +468,7 @@ impl Mod for RefinedStorage {
             cursor: inventory_menu::require_cursor()?,
             stacks,
             text: text_localization::require_stack_text()?,
+            localization: text_localization::require()?,
             fluid_registry: fluid_world::require_registry()?,
             fluid_registration: fluid_world::require_registration()?,
             fluid_world: fluid_world::require()?,
@@ -794,6 +806,7 @@ impl Mod for RefinedStorage {
                 cursor: early.cursor,
                 stacks: early.stacks,
                 text: early.text,
+                localization: early.localization,
                 fluid_registry: early.fluid_registry,
                 fluid_registration: early.fluid_registration,
                 fluid_world: early.fluid_world,
@@ -1369,6 +1382,9 @@ fn show_view(
     {
         player.action_bar("No permission for network autocrafting");
         return false;
+    }
+    if opened.discharged(player, dim, site) {
+        return show_inactive_wireless(api, player, world, opened);
     }
     let mut slots = vec![None; MENU_SLOTS];
     let mut controls = Vec::<Control>::new();
@@ -2206,26 +2222,7 @@ fn show_view(
             else {
                 return false;
             };
-            let view = preferences.view;
-            let (sort, direction) = (preferences.sort, preferences.direction);
-            slots[50] = Stack::of(view.icon())
-                .and_then(|icon| decorated(&icon, Some(view.name()), &[], false));
-            controls.push(Control {
-                slot: 50,
-                tag: VIEW_TYPE,
-            });
-            slots[51] = Stack::of(sort.icon())
-                .and_then(|icon| decorated(&icon, Some(sort.name()), &[], false));
-            slots[52] = Stack::of(direction.icon())
-                .and_then(|icon| decorated(&icon, Some(direction.name()), &[], false));
-            controls.push(Control {
-                slot: 51,
-                tag: SORTING_TYPE,
-            });
-            controls.push(Control {
-                slot: 52,
-                tag: SORTING_DIRECTION,
-            });
+            grid_preferences::buttons(preferences, &mut slots, &mut controls, [50, 51, 52]);
             if opened.wireless() {
                 slots[49] = Stack::of("minecraft:hopper")
                     .and_then(|icon| decorated(&icon, Some("Deposit from inventory"), &[], false));
@@ -3758,16 +3755,13 @@ fn action(ctx: Action<'_>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
-    if portable_grid::action(api, &ctx) {
+    if grid_search::catalogue::action(api, &ctx) {
         return;
     }
     if security_card::action(api, &ctx) {
         return;
     }
     if regulator::action(api, &ctx) {
-        return;
-    }
-    if fluid_storage::action(api, &ctx) {
         return;
     }
     let Some(session) = SESSIONS
@@ -3824,7 +3818,8 @@ fn action(ctx: Action<'_>) {
         && (matches!(session.role, Role::Grid | Role::CraftingGrid)
             || (session.role == Role::Controller && session.opened.wireless()))
     {
-        let _ = fluid_storage::show(api, ctx.world, session.site, &ctx.player, 0, session.opened);
+        let query = session.grid.as_ref().map_or("", |grid| grid.query.as_str());
+        fluid_storage::show(api, &ctx, session.site, session.opened, query);
         return;
     }
     if let Some(inventory) = &session.deposit {
@@ -4152,14 +4147,7 @@ fn action(ctx: Action<'_>) {
                 reopen(page);
                 return;
             }
-            if matches!(ctx.tag, VIEW_TYPE | SORTING_TYPE | SORTING_DIRECTION) {
-                if !grid_preferences::update(ctx.world, &ctx.player, |prefs| match ctx.tag {
-                    VIEW_TYPE => prefs.view = prefs.view.toggle(),
-                    SORTING_TYPE => prefs.sort = prefs.sort.toggle(),
-                    _ => prefs.direction = prefs.direction.toggle(),
-                }) {
-                    ctx.player.action_bar("Grid preference could not be saved");
-                }
+            if grid_preferences::toggle(ctx.world, &ctx.player, ctx.tag) {
                 reopen(0);
                 return;
             }
