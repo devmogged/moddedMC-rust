@@ -254,7 +254,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Match the release's menu layout and per-remote mode. Closing a remote currently returns ingredients to the player.
 - [x] [Storage Cradle](../tests/scenarios/storagenetwork-cradle.txt) with nine removable shulker boxes or [Refined Storage item disks](../tests/scenarios/storagenetwork-cradle-disk.txt)
 - [x] Cradle [shared crafting](../tests/scenarios/storagenetwork-cradle-shared.txt), [machine transfers](../tests/scenarios/storagenetwork-cradle-machines.txt), [remote use](../tests/scenarios/storagenetwork-cradle-remotes.txt) and [crash recovery](../tests/scenarios/storagenetwork-cradle-crash.txt)
-- [ ] Collector Remote contact pickup into a Cradle and the cross-dimension Receiver
+- [x] [Network Receiver](../tests/scenarios/storagenetwork-receiver.txt) binding, paired chunk loading, Silk Touch recovery and [cross-dimension crafting](../tests/scenarios/storagenetwork-receiver-dimensions.txt)
+- [x] [Receiver Exchange and Picker Remote](../tests/scenarios/storagenetwork-receiver-exchange.txt) with conflicting master detection and [remote Cradle crash recovery](../tests/scenarios/storagenetwork-receiver-crash.txt)
+- [ ] Reach storage in other dimensions from import, export and processing cables and the Builder Remote.
+- [ ] Collector Remote contact pickup into a Cradle or through a Receiver in another dimension.
 
 ## Small Ships
 - [x] Helm and zoom

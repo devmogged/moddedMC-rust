@@ -291,8 +291,9 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
     };
     let mut moved = false;
     let mut visited = 0usize;
-    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for endpoint in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
         if net
+            .local
             .filters
             .get(&endpoint.cable)
             .is_some_and(|f| !f.allows(&item))
@@ -336,7 +337,7 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
                     continue;
                 }
                 moved = true;
-                crate::comparator::mark(world, net.root);
+                crate::comparator::mark_root(&net.root);
                 if amount == item.count {
                     if let Some(view) = player.view() {
                         hooks.effects.play_player_sound(

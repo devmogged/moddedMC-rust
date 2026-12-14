@@ -76,14 +76,8 @@ fn request(
         return None;
     }
     let net = crate::graph(api, world, root).ok()?;
-    let mut store = inventory::Live {
-        api: api.containers,
-        transfers: api.transfers,
-        mixed: api.mixed,
-        world,
-    };
     let withdraw = containers::require_native_container_deliveries().ok()?;
-    let entries = inventory::list(&mut store, &net).unwrap_or_default();
+    let entries = inventory::linked_list(&crate::live(api, world), &net)?;
     let mut matching = entries.iter().filter(|entry| entry.item.id == item);
     let mut amount = 0;
     if let Some(first) = matching.next() {
@@ -100,36 +94,40 @@ fn request(
             if amount == limit {
                 break;
             }
-            if entry.endpoint.is_cradle() {
-                if let Some(edit) = crate::cradle::plan(
-                    world,
-                    entry.endpoint.target,
-                    &entry.item,
-                    limit - amount,
-                    false,
-                ) && let Some(moved) = entry.item.with_count(edit.moved)
-                    && edit.settle(
-                        world,
-                        containers::require_content_inventory_transfer().is_ok_and(|transfer| {
-                            transfer.to_inventory(world, player, edit.participant(), &moved)
-                        }),
-                    )
-                {
-                    amount += edit.moved;
+            let remaining = limit - amount;
+            let moved = crate::topology::with_storage(world, entry.dimension, |source| {
+                if entry.endpoint.is_cradle() {
+                    let edit = crate::cradle::plan(
+                        source,
+                        entry.endpoint.target,
+                        &entry.item,
+                        remaining,
+                        false,
+                    )?;
+                    let stack = entry.item.with_count(edit.moved)?;
+                    return edit
+                        .settle(
+                            source,
+                            api.linked.content.to_inventory(
+                                source,
+                                player,
+                                edit.participant(),
+                                &stack,
+                            ),
+                        )
+                        .then_some(edit.moved);
                 }
-                continue;
-            }
-            let Some(debit) = inventory::native_debit(world, entry, limit - amount) else {
-                continue;
-            };
-            let count = debit.count;
-            if withdraw.to_inventory(world, player, debit) {
-                amount += u32::from(count);
-            }
+                let debit = inventory::native_debit(source, entry, remaining)?;
+                let count = u32::from(debit.count);
+                withdraw
+                    .to_inventory(source, player, debit)
+                    .then_some(count)
+            });
+            amount += moved.flatten().unwrap_or_default();
         }
     }
     if amount > 0 {
-        comparator::mark(world, root);
+        comparator::mark_root(&net.root);
     }
     Some(amount)
 }

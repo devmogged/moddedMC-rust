@@ -2,8 +2,12 @@
 //! expose only their facing inventory. Never scan arbitrary neighboring chests: that would
 //! bypass the link-cable contract and double-count inventories.
 
-use moddedmc_api::{Pos, content::Content};
-use std::collections::{HashMap, HashSet, VecDeque};
+use crate::receiver::Address;
+use moddedmc_api::{
+    Pos,
+    content::{Content, World, loaded_worlds},
+};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 
 pub const MAX_NODES: usize = 4096;
@@ -42,6 +46,7 @@ pub enum Role {
     Process,
     Collector,
     Cradle,
+    Receiver,
 }
 
 impl Role {
@@ -85,13 +90,64 @@ pub enum Error {
 }
 
 pub struct Network {
-    pub root: Pos,
+    pub root: Address,
+    pub local: Segment,
+    pub remote: BTreeMap<String, Segment>,
+}
+
+/// A borrowed link keeps its storage dimension with the endpoint. Equal
+/// coordinates in two worlds must never alias one another.
+#[derive(Clone, Copy)]
+pub struct Link<'a> {
+    pub dimension: Option<&'a str>,
+    pub endpoint: Endpoint,
+    pub filter: Option<&'a crate::filter::Filter>,
+}
+
+pub fn with_storage<R>(
+    world: World<'_>,
+    dimension: Option<&str>,
+    visit: impl FnOnce(World<'_>) -> R,
+) -> Option<R> {
+    match dimension {
+        None => Some(visit(world)),
+        Some(id) => loaded_worlds::require().ok()?.with_world(id, visit),
+    }
+}
+
+impl Network {
+    pub fn links(&self) -> Vec<Link<'_>> {
+        let mut links: Vec<_> = self.local.links(None).collect();
+        if !self.remote.is_empty() {
+            for (dimension, segment) in &self.remote {
+                links.extend(segment.links(Some(dimension)));
+            }
+            // Stable ties keep local storage first, then dimensions by ID.
+            links.sort_by_key(|link| std::cmp::Reverse(link.filter.map_or(0, |f| f.priority)));
+        }
+        links
+    }
+}
+
+#[derive(Default)]
+pub struct Segment {
     pub nodes: HashMap<Pos, Node>,
     pub endpoints: Vec<Endpoint>,
     pub filters: HashMap<Pos, crate::filter::Filter>,
 }
 
-impl Network {
+impl Segment {
+    pub fn links<'a>(&'a self, dimension: Option<&'a str>) -> impl Iterator<Item = Link<'a>> {
+        self.endpoints
+            .iter()
+            .filter(|e| e.role == Role::Link)
+            .map(move |endpoint| Link {
+                dimension,
+                endpoint: *endpoint,
+                filter: self.filters.get(&endpoint.cable),
+            })
+    }
+
     /// Higher-priority linked inventories are offered requests and deposits
     /// first. Stable coordinates break ties across process restarts.
     pub fn order_endpoints(&mut self) {
@@ -271,66 +327,34 @@ pub fn canonical_chest_state(
     })
 }
 
-/// Scan the cable component containing `start`. `probe` returns None for non-network blocks
-/// and unloaded locations. Only a component with exactly one root permits network operations.
-/// If the component is oversized, fail closed instead of silently exposing an incomplete view.
-pub fn discover(mut probe: impl FnMut(Pos) -> Option<Node>, start: Pos) -> Result<Network, Error> {
+/// Add a physical cable component to this dimension. Several receivers may
+/// enter the same component. A node counts just once against the shared limit.
+pub fn extend(
+    segment: &mut Segment,
+    mut probe: impl FnMut(Pos) -> Option<Node>,
+    start: Pos,
+    remaining: &mut usize,
+) -> Result<(), Error> {
+    if segment.nodes.contains_key(&start) {
+        return Ok(());
+    }
     let first = probe(start).ok_or(Error::MissingTerminal)?;
-    let mut nodes = HashMap::from([(start, first)]);
+    *remaining = remaining.checked_sub(1).ok_or(Error::TooLarge)?;
+    segment.nodes.insert(start, first);
     let mut queue = VecDeque::from([start]);
-    let mut roots = Vec::new();
     while let Some(pos) = queue.pop_front() {
-        let node = nodes[&pos];
-        if node.role == Role::Root {
-            roots.push(pos);
-            if roots.len() > 1 {
-                return Err(Error::MultipleRoots);
-            }
-        }
         for face in 0..6 {
             let Some(next) = neighbor(pos, face) else {
                 continue;
             };
-            if nodes.contains_key(&next) {
-                continue;
-            }
-            if let Some(next_node) = probe(next) {
-                if nodes.len() == MAX_NODES {
-                    return Err(Error::TooLarge);
-                }
-                nodes.insert(next, next_node);
+            if !segment.nodes.contains_key(&next)
+                && let Some(node) = probe(next)
+            {
+                *remaining = remaining.checked_sub(1).ok_or(Error::TooLarge)?;
+                segment.nodes.insert(next, node);
                 queue.push_back(next);
             }
         }
     }
-    let root = roots.into_iter().next().ok_or(Error::MissingRoot)?;
-    let mut endpoints = Vec::new();
-    let mut occupied = HashSet::new();
-    let mut positions: Vec<_> = nodes.keys().copied().collect();
-    positions.sort_by_key(|p| (p.x, p.y, p.z));
-    for cable in positions {
-        let node = nodes[&cable];
-        if !node.role.endpoint() {
-            continue;
-        }
-        let Some(target) = neighbor(cable, node.face) else {
-            continue;
-        };
-        // Link views of one inventory must be deduplicated, but an import or export
-        // cable against that inventory is a separate automation endpoint.
-        if !nodes.contains_key(&target) && (node.role != Role::Link || occupied.insert(target)) {
-            endpoints.push(Endpoint {
-                cable,
-                target,
-                face: node.face ^ 1,
-                role: node.role,
-            });
-        }
-    }
-    Ok(Network {
-        root,
-        nodes,
-        endpoints,
-        filters: HashMap::new(),
-    })
+    Ok(())
 }

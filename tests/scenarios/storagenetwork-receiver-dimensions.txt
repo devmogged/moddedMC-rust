@@ -1,0 +1,105 @@
+# The same barrel coordinates contain logs in the Overworld and diamonds
+# in the Nether. Only the root's barrel is linked. Both chunks start cold.
+mods target/mods/storagenetwork.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1025 150 1027 storagenetwork:request
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd item replace block 1028 150 1027 container.0 with minecraft:oak_log 8
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1026 150 1027 run time query gametime
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1025 150 1027 storagenetwork:request
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 1028 150 1027 container.0 with minecraft:diamond 11
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1025.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd item replace entity tester hotbar.0 with storagenetwork:receiver
+cmd item replace entity tester hotbar.1 with storagenetwork:chunkload_upgrade
+cmd item replace entity tester hotbar.2 with minecraft:oak_log
+await-cmd 10 Found 1 matching item && clear tester storagenetwork:receiver 0
+bot hotbar 0
+bot use 1026 150 1027 north
+await 6 Network Receiver bound to minecraft:overworld
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot hotbar 0
+bot use 1026 149 1027 up
+await-cmd 8 following block data: "minecraft:overworld"$ && execute in minecraft:the_nether run data get block 1026 150 1027 boundMaster.Dimension
+bot hotbar 8
+bot use 1026 150 1027 north
+bot expect inventory-within 5 slot 55 storagenetwork:chunkload_upgrade 1
+bot inventory-click 55 shift-left
+bot expect inventory-within 5 slot 13 storagenetwork:chunkload_upgrade 1
+await 8 expect inventory ok slot 13 storagenetwork:chunkload_upgrade 1
+bot inventory-close
+await-cmd 8 following block data: "storagenetwork:chunkload_upgrade"$ && execute in minecraft:the_nether run data get block 1026 150 1027 upgrades.id
+cmd forceload remove 1024 1024
+cmd execute in minecraft:the_nether run forceload remove 1024 1024
+wait 1.2
+bot use 1025 150 1027 north
+bot expect inventory-within 6 slot 0 minecraft:oak_log 8
+bot inventory-click 0 right
+bot expect inventory-within 5 cursor minecraft:oak_log 4
+bot inventory-click 81 left
+bot expect inventory-within 5 slot 81 minecraft:oak_log 4
+await 8 expect inventory ok slot 81 oak_log 4
+await-cmd 8 following block data: 4$ && data get block 1028 150 1027 Items[0].count
+bot inventory-click 81 shift-left
+bot expect inventory-within 5 slot 0 minecraft:oak_log 8
+bot inventory-click 83 left
+bot expect inventory-within 5 cursor minecraft:oak_log 1
+bot inventory-click 28 left
+bot expect inventory-within 5 slot 41 minecraft:oak_planks 4
+bot inventory-click 41 left
+bot expect inventory-within 5 cursor minecraft:oak_planks 4
+bot expect inventory-within 5 slot 0 minecraft:oak_log 7
+bot expect slot 28 minecraft:oak_log 1
+bot inventory-click 81 left
+bot expect inventory-within 5 slot 81 minecraft:oak_planks 4
+await 8 expect inventory ok slot 81 oak_planks 4
+await-cmd 8 following block data: 7$ && data get block 1028 150 1027 Items[0].count
+bot inventory-click 27 left
+bot expect inventory-within 5 slot 0 minecraft:oak_log 8
+await 8 expect inventory ok slot 0 oak_log 8
+bot inventory-close
+await-cmd 8 following block data: 8$ && data get block 1028 150 1027 Items[0].count
+await-cmd 8 following block data: 11$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[0].count
+bot quit
+stop
+start
+# No player and no command ticket. The receiver must recover both leases.
+await-cmd 45 following block data: "storagenetwork:chunkload_upgrade"$ && execute in minecraft:the_nether run data get block 1026 150 1027 upgrades.id
+await-cmd 45 following block data: 8$ && data get block 1028 150 1027 Items[0].count
+botstart tester
+await 20 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1025.5
+await 10 \[bot\] teleported to
+bot hotbar 8
+wait 1.2
+bot use 1025 150 1027 north
+bot expect inventory-within 5 slot 0 minecraft:oak_log 8
+bot expect slot 81 minecraft:oak_planks 4
+bot inventory-click 0 shift-left
+bot expect inventory-within 5 slot 0 minecraft:air 0
+await 8 expect inventory ok slot 0 air 0
+bot inventory-close
+await-cmd 8 Found 8 matching item && clear tester minecraft:oak_log 0
+await-cmd 8 following block data: \[\]$ && data get block 1028 150 1027 Items
+await-cmd 8 following block data: 11$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[0].count
+bot quit
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 minecraft:air
+await-cmd 60 ^Test passed$ && execute unless loaded 1026 150 1027 in minecraft:the_nether unless loaded 1026 150 1027
+reject (?i)panicked|failed.*recovery|could not be restored|\[bot\] error:
+stop

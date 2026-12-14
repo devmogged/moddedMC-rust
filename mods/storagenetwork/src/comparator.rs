@@ -25,16 +25,16 @@ fn signal(api: Runtime, world: World<'_>, pos: Pos) -> u8 {
     let Ok(net) = graph(api, world, pos) else {
         return 0;
     };
-    if net.root != pos {
+    if net.root.pos != pos || world.dimension_id() != Some(net.root.dimension.as_str()) {
         return 0;
     }
-    let mut store = inventory::Live {
+    let store = inventory::Live {
         api: api.containers,
         transfers: api.transfers,
         mixed: api.mixed,
         world,
     };
-    inventory::comparator_signal(&mut store, &net).unwrap_or(0)
+    inventory::comparator_signal(&store, &net).unwrap_or(0)
 }
 
 pub fn query(world: World<'_>, pos: Pos, state: u32) -> u8 {
@@ -47,16 +47,13 @@ pub fn query(world: World<'_>, pos: Pos, state: u32) -> u8 {
     signal(api, world, pos)
 }
 
-pub fn mark(world: World<'_>, pos: Pos) {
-    if let Some(dimension) = world.dimension_id()
-        && let Ok(mut roots) = ROOTS.lock()
+pub fn mark_root(root: &crate::receiver::Address) {
+    // A receiver can outlive its master. Only load events create tracked roots.
+    if let Ok(mut roots) = ROOTS.lock()
+        && let Some(dimension) = roots.get_mut(&root.dimension)
+        && let Some(tracked) = dimension.get_mut(&root.pos)
     {
-        let current = if let Some(existing) = roots.get_mut(dimension) {
-            existing
-        } else {
-            roots.entry(dimension.into()).or_default()
-        };
-        current.entry(pos).or_default().dirty = true;
+        tracked.dirty = true;
     }
 }
 

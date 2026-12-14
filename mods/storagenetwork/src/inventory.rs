@@ -5,12 +5,12 @@ use crate::{
     cradle,
     filter::{Filter, Upgrade},
     stack::Stack,
-    topology::{Endpoint, Network, Role},
+    topology::{Endpoint, Link, Network, Role, with_storage},
 };
 use moddedmc_api::{
     Player,
     containers::{
-        Container, Containers, MixedItemTransfer, NativeContainerWithdraw, NativeSlotCredit,
+        Container, Containers, LinkedInventoryTransfer, MixedItemTransfer, NativeSlotCredit,
         NativeSlotDebit, Transfers,
     },
     content::World,
@@ -73,6 +73,15 @@ pub struct Live<'a> {
 }
 
 impl Live<'_> {
+    fn in_world<'a>(&self, world: World<'a>) -> Live<'a> {
+        Live {
+            api: self.api,
+            transfers: self.transfers,
+            mixed: self.mixed,
+            world,
+        }
+    }
+
     fn container(&self, endpoint: Endpoint) -> Option<Container<'_>> {
         self.api.at(self.world, endpoint.target, endpoint.face)
     }
@@ -286,7 +295,8 @@ impl Store for Live<'_> {
 }
 
 #[derive(Clone)]
-pub struct Entry {
+pub struct Entry<'a> {
+    pub dimension: Option<&'a str>,
     pub endpoint: Endpoint,
     pub slot: u32,
     pub item: Stack,
@@ -294,92 +304,115 @@ pub struct Entry {
     pub available: u64,
 }
 
-/// Exactly one view per linked inventory. There is no shared physical storage in the root,
-/// terminal or cable. A filtered link exposes only entries matching its saved policy.
-pub fn list(store: &mut impl Store, net: &Network) -> Option<Vec<Entry>> {
+/// Local machine operations can never borrow a slot from another world by position alone.
+pub fn list<'a>(store: &mut impl Store, net: &'a Network) -> Option<Vec<Entry<'a>>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;
-    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
-        if endpoint.is_cradle() {
-            let Some(view) = store.portable(*endpoint) else {
-                continue;
-            };
-            visited = visited.checked_add(view.rows.len())?;
-            if visited > MAX_SLOTS {
-                return None;
-            }
-            entries.extend(
-                view.rows
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, (item, available))| Entry {
-                        endpoint: *endpoint,
-                        slot: index as u32 + 1,
-                        item,
-                        available,
-                    }),
-            );
-            continue;
-        }
-        let Some(count) = store.slots(*endpoint) else {
-            continue;
-        };
-        visited = visited.checked_add(usize::try_from(count).ok()?)?;
-        if visited > MAX_SLOTS {
-            return None;
-        }
-        for slot in 0..count {
-            if let Some(item) = store.stack(*endpoint, slot) {
-                // Invalid nonempty inventories must fail closed: silently ignoring unknown
-                // components would make available quantities misleading.
-                let item = Stack::parse(&item)?;
-                if net
-                    .filters
-                    .get(&endpoint.cable)
-                    .is_some_and(|filter| !filter.allows(&item))
-                {
-                    continue;
-                }
-                entries.push(Entry {
-                    endpoint: *endpoint,
-                    slot,
-                    available: u64::from(item.count),
-                    item,
-                });
-            }
-        }
+    for link in net.local.links(None) {
+        list_link(store, link, &mut visited, &mut entries)?;
     }
     Some(entries)
 }
 
+pub fn linked_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
+    let mut entries = Vec::new();
+    let mut visited = 0usize;
+    for link in net.links() {
+        with_storage(store.world, link.dimension, |world| {
+            list_link(&mut store.in_world(world), link, &mut visited, &mut entries)
+        })??;
+    }
+    Some(entries)
+}
+
+fn list_link<'a>(
+    store: &mut impl Store,
+    Link {
+        endpoint,
+        dimension,
+        filter,
+    }: Link<'a>,
+    visited: &mut usize,
+    entries: &mut Vec<Entry<'a>>,
+) -> Option<()> {
+    if endpoint.is_cradle() {
+        let Some(view) = store.portable(endpoint) else {
+            return Some(());
+        };
+        *visited = visited.checked_add(view.rows.len())?;
+        if *visited > MAX_SLOTS {
+            return None;
+        }
+        entries.extend(
+            view.rows
+                .into_iter()
+                .enumerate()
+                .map(|(index, (item, available))| Entry {
+                    endpoint,
+                    dimension,
+                    slot: index as u32 + 1,
+                    item,
+                    available,
+                }),
+        );
+        return Some(());
+    }
+    let Some(count) = store.slots(endpoint) else {
+        return Some(());
+    };
+    *visited = visited.checked_add(usize::try_from(count).ok()?)?;
+    if *visited > MAX_SLOTS {
+        return None;
+    }
+    for slot in 0..count {
+        if let Some(item) = store.stack(endpoint, slot) {
+            // Invalid nonempty inventories must fail closed: silently ignoring unknown
+            // components would make available quantities misleading.
+            let item = Stack::parse(&item)?;
+            if filter.is_some_and(|filter| !filter.allows(&item)) {
+                continue;
+            }
+            entries.push(Entry {
+                endpoint,
+                dimension,
+                slot,
+                available: u64::from(item.count),
+                item,
+            });
+        }
+    }
+    Some(())
+}
+
 /// The released root comparator counts occupied slots rather than item amounts.
 /// Ghost filters do not hide occupied slots from the fullness calculation.
-pub fn comparator_signal(store: &mut impl Store, net: &Network) -> Option<u8> {
+pub fn comparator_signal(store: &Live<'_>, net: &Network) -> Option<u8> {
     let mut total = 0u64;
     let mut filled = 0u64;
     let mut visited = 0usize;
-    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
-        if endpoint.is_cradle() {
-            let Some(view) = store.portable(*endpoint) else {
-                continue;
-            };
-            total = total.checked_add(view.total)?;
-            filled = filled.checked_add(view.filled)?;
-            continue;
-        }
-        let Some(count) = store.slots(*endpoint) else {
-            continue;
-        };
-        total = total.checked_add(u64::from(count))?;
-        visited += count as usize;
-        if visited > MAX_SLOTS {
-            return None;
-        }
-        for slot in 0..count {
-            if store.stack(*endpoint, slot).is_some() {
-                filled += 1;
+    for link in net.links() {
+        with_storage(store.world, link.dimension, |world| {
+            let mut store = store.in_world(world);
+            let endpoint = link.endpoint;
+            if endpoint.is_cradle() {
+                if let Some(view) = store.portable(endpoint) {
+                    total = total.checked_add(view.total)?;
+                    filled = filled.checked_add(view.filled)?;
+                }
+            } else if let Some(count) = store.slots(endpoint) {
+                total = total.checked_add(u64::from(count))?;
+                visited = visited.checked_add(count as usize)?;
+                if visited > MAX_SLOTS {
+                    return None;
+                }
+                for slot in 0..count {
+                    if store.stack(endpoint, slot).is_some() {
+                        filled += 1;
+                    }
+                }
             }
-        }
+            Some(())
+        })??;
     }
     Some(if total == 0 || filled == 0 {
         0
@@ -391,7 +424,7 @@ pub fn comparator_signal(store: &mut impl Store, net: &Network) -> Option<u8> {
 /// Insert through linked chests in a stable order. The returned remainder is what remains
 /// owned by the caller. Never infer acceptance from a successful call alone.
 pub fn insert_links(
-    store: &mut impl Store,
+    store: &Live<'_>,
     net: &Network,
     original: &[u8],
     simulate: bool,
@@ -402,7 +435,7 @@ pub fn insert_links(
 /// Exclude the external inventory currently offering the item. This avoids recursive
 /// hopper-to-network-to-same-hopper transfers while the host owns the source inventory.
 pub fn insert_links_except(
-    store: &mut impl Store,
+    store: &Live<'_>,
     net: &Network,
     original: &[u8],
     simulate: bool,
@@ -410,24 +443,22 @@ pub fn insert_links_except(
 ) -> Option<Vec<u8>> {
     let source = Stack::parse(original)?;
     let mut remainder = original.to_vec();
-    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for link in net.links() {
         if remainder.is_empty() {
             break;
         }
-        if Some(endpoint.target) == exclude {
-            continue;
-        }
-        if net
-            .filters
-            .get(&endpoint.cable)
-            .is_some_and(|filter| !filter.allows(&source))
+        if (link.dimension.is_none() && Some(link.endpoint.target) == exclude)
+            || link.filter.is_some_and(|filter| !filter.allows(&source))
         {
             continue;
         }
-        // A disappearing later handler must not erase knowledge of what an earlier handler
-        // already accepted. `None` from the ABI means the handler was gone or the input was
-        // unreadable, so preserve the last confirmed remainder for the caller to shrink.
-        let Some(next) = store.insert(*endpoint, &remainder, simulate) else {
+        // A disappearing later handler cannot undo a deposit at an earlier link.
+        let Some(next) = with_storage(store.world, link.dimension, |world| {
+            store
+                .in_world(world)
+                .insert(link.endpoint, &remainder, simulate)
+        })
+        .flatten() else {
             return Some(remainder);
         };
         if !next.is_empty() {
@@ -462,98 +493,100 @@ pub fn deposit(
     net: &Network,
     item: &Stack,
     limit: u32,
-    mut commit: impl FnMut(Credit<'_>, &[u8], u32) -> bool,
+    mut commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
 ) -> u32 {
     let mut moved = 0;
     let mut visited = 0;
     let limit = limit.min(item.count);
-    for endpoint in net.endpoints.iter().filter(|e| e.role == Role::Link) {
-        if net
-            .filters
-            .get(&endpoint.cable)
-            .is_some_and(|filter| !filter.allows(item))
-        {
-            continue;
-        }
+    for link in net.links() {
         if moved == limit {
             break;
         }
-        if endpoint.is_cradle() {
-            if let Some(edit) =
-                cradle::plan(store.world, endpoint.target, item, limit - moved, true)
-                && let Some(part) = item.with_count(edit.moved)
-                && edit.settle(
-                    store.world,
-                    commit(Credit::Cradle(&edit), &part, item.count - moved),
-                )
+        if link.filter.is_some_and(|filter| !filter.allows(item)) {
+            continue;
+        }
+        let endpoint = link.endpoint;
+        if with_storage(store.world, link.dimension, |world| {
+            let store = store.in_world(world);
+            if endpoint.is_cradle() {
+                if let Some(edit) =
+                    cradle::plan(store.world, endpoint.target, item, limit - moved, true)
+                    && let Some(part) = item.with_count(edit.moved)
+                    && edit.settle(
+                        store.world,
+                        commit(world, Credit::Cradle(&edit), &part, item.count - moved),
+                    )
+                {
+                    moved += edit.moved;
+                }
+                return Some(());
+            }
+            let Some(target) = store.container(endpoint) else {
+                return Some(());
+            };
+            let Some(count) = target.slots() else {
+                return Some(());
+            };
+            visited += count as usize;
+            if visited > MAX_SLOTS {
+                return None;
+            }
+            let mut state = [crate::content::UNLOADED_STATE];
+            if !store.world.read(&[endpoint.target], &mut state)
+                || state[0] == crate::content::UNLOADED_STATE
             {
-                moved += edit.moved;
+                return Some(());
             }
-            continue;
-        }
-        let Some(target) = store.container(*endpoint) else {
-            continue;
-        };
-        let Some(count) = target.slots() else {
-            continue;
-        };
-        visited += count as usize;
-        if visited > MAX_SLOTS {
-            break;
-        }
-        let mut state = [crate::content::UNLOADED_STATE];
-        if !store.world.read(&[endpoint.target], &mut state)
-            || state[0] == crate::content::UNLOADED_STATE
+            for empty in [false, true] {
+                for slot in 0..count {
+                    if moved == limit {
+                        return None;
+                    }
+                    let existing = target.stack(slot);
+                    if existing.is_none() != empty
+                        || existing.as_deref().is_some_and(|raw| {
+                            Stack::parse(raw).is_none_or(|stack| !stack.same_item(item))
+                        })
+                    {
+                        continue;
+                    }
+                    let wanted = limit - moved;
+                    let offered = item.with_count(wanted)?;
+                    let Some(left) = target.insert(slot, &offered, true) else {
+                        continue;
+                    };
+                    let accepted = if left.is_empty() {
+                        wanted
+                    } else if let Some(rest) = Stack::parse(&left)
+                        .filter(|rest| rest.same_item(item) && rest.count < wanted)
+                    {
+                        wanted - rest.count
+                    } else {
+                        continue;
+                    };
+                    let Ok(amount) = u8::try_from(accepted) else {
+                        continue;
+                    };
+                    let credit = NativeSlotCredit {
+                        position: endpoint.target,
+                        state: state[0],
+                        face: endpoint.face,
+                        slot,
+                        count: amount,
+                        expected: existing.as_deref().unwrap_or_default(),
+                    };
+                    let part = item.with_count(accepted)?;
+                    if commit(world, Credit::Native(credit), &part, item.count - moved) {
+                        moved += accepted;
+                    }
+                }
+            }
+            Some(())
+        })
+        .flatten()
+        .is_none()
         {
-            continue;
-        }
-        for empty in [false, true] {
-            for slot in 0..count {
-                if moved == limit {
-                    return moved;
-                }
-                let existing = target.stack(slot);
-                if existing.is_none() != empty
-                    || existing.as_deref().is_some_and(|raw| {
-                        Stack::parse(raw).is_none_or(|stack| !stack.same_item(item))
-                    })
-                {
-                    continue;
-                }
-                let wanted = limit - moved;
-                let Some(offered) = item.with_count(wanted) else {
-                    return moved;
-                };
-                let Some(left) = target.insert(slot, &offered, true) else {
-                    continue;
-                };
-                let accepted = if left.is_empty() {
-                    wanted
-                } else if let Some(rest) =
-                    Stack::parse(&left).filter(|rest| rest.same_item(item) && rest.count < wanted)
-                {
-                    wanted - rest.count
-                } else {
-                    continue;
-                };
-                let Ok(amount) = u8::try_from(accepted) else {
-                    continue;
-                };
-                let credit = NativeSlotCredit {
-                    position: endpoint.target,
-                    state: state[0],
-                    face: endpoint.face,
-                    slot,
-                    count: amount,
-                    expected: existing.as_deref().unwrap_or_default(),
-                };
-                let Some(part) = item.with_count(accepted) else {
-                    return moved;
-                };
-                if commit(Credit::Native(credit), &part, item.count - moved) {
-                    moved += accepted;
-                }
-            }
+            break;
         }
     }
     moved
@@ -566,7 +599,7 @@ pub enum RequestAmount {
 }
 
 pub struct Delivery<'a> {
-    pub transfer: NativeContainerWithdraw,
+    pub transfer: LinkedInventoryTransfer,
     pub player: Player<'a>,
     pub menu: (MenuKind, u64),
     pub cursor: &'a [u8],
@@ -583,7 +616,7 @@ pub fn withdraw(
     stack_limit: u32,
     delivery: Delivery<'_>,
 ) -> u32 {
-    let Some(mut entries) = list(store, net) else {
+    let Some(mut entries) = linked_list(store, net) else {
         return 0;
     };
     entries.retain(|entry| entry.item.same_item(expected));
@@ -623,52 +656,51 @@ pub fn withdraw(
             };
             Some(next)
         };
-        let committed = if entry.endpoint.is_cradle() {
-            let Some(edit) = cradle::plan(
-                store.world,
-                entry.endpoint.target,
-                expected,
-                u32::from(count),
-                false,
-            )
-            .filter(|edit| edit.moved == u32::from(count)) else {
-                continue;
-            };
-            let Some(moved) = expected.with_count(edit.moved) else {
-                continue;
-            };
-            let view = moddedmc_api::containers::CatalogueView {
-                player: &delivery.player,
-                menu: delivery.menu,
-                cursor: &cursor,
-            };
-            edit.settle(
-                store.world,
-                moddedmc_api::containers::require_content_inventory_transfer().is_ok_and(
-                    |transfer| {
-                        transfer.withdraw(
-                            store.world,
-                            view,
-                            edit.participant(),
-                            &moved,
-                            delivery.into_inventory,
-                        )
-                    },
-                ),
-            )
-        } else {
-            let Some(debit) = native_debit(store.world, &entry, u32::from(count)) else {
-                continue;
-            };
-            delivery.transfer.withdraw(
-                store.world,
-                &delivery.player,
-                delivery.menu,
-                debit,
-                &cursor,
-                delivery.into_inventory,
-            )
-        };
+        let committed = with_storage(store.world, entry.dimension, |world| {
+            if entry.endpoint.is_cradle() {
+                let Some(edit) = cradle::plan(
+                    world,
+                    entry.endpoint.target,
+                    expected,
+                    u32::from(count),
+                    false,
+                )
+                .filter(|edit| edit.moved == u32::from(count)) else {
+                    return false;
+                };
+                let Some(moved) = expected.with_count(edit.moved) else {
+                    return false;
+                };
+                let view = moddedmc_api::containers::CatalogueView {
+                    player: &delivery.player,
+                    menu: delivery.menu,
+                    cursor: &cursor,
+                };
+                edit.settle(
+                    world,
+                    delivery.transfer.content.withdraw(
+                        world,
+                        view,
+                        edit.participant(),
+                        &moved,
+                        delivery.into_inventory,
+                    ),
+                )
+            } else {
+                let Some(debit) = native_debit(world, &entry, u32::from(count)) else {
+                    return false;
+                };
+                delivery.transfer.withdraw.withdraw(
+                    world,
+                    &delivery.player,
+                    delivery.menu,
+                    debit,
+                    &cursor,
+                    delivery.into_inventory,
+                )
+            }
+        })
+        .unwrap_or(false);
         if !committed {
             continue;
         }
@@ -682,10 +714,14 @@ pub fn withdraw(
 
 pub fn native_debit<'a>(
     world: World<'_>,
-    entry: &'a Entry,
+    entry: &'a Entry<'_>,
     remaining: u32,
 ) -> Option<NativeSlotDebit<'a>> {
-    if entry.endpoint.is_cradle() {
+    if entry.endpoint.is_cradle()
+        || entry
+            .dimension
+            .is_some_and(|id| world.dimension_id() != Some(id))
+    {
         return None;
     }
     let position = entry.endpoint.target;
@@ -731,14 +767,14 @@ fn count_matching(
 
 /// OP upgrade evaluates the entire linked network rather than only one container
 /// slot. Filtering and deduplicated link views match what the request terminal sees.
-pub fn operation_allows(store: &mut impl Store, net: &Network, policy: &Filter) -> bool {
+pub fn operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> bool {
     if !policy.has_upgrade(Upgrade::Operation) || policy.operation.is_none() {
         return true;
     }
     let Some(operation) = policy.operation.as_ref() else {
         return true;
     };
-    let Some(entries) = list(store, net) else {
+    let Some(entries) = linked_list(store, net) else {
         return false;
     };
     let mut count = 0u64;
@@ -825,12 +861,13 @@ pub fn move_into_links(
     amount: u32,
 ) -> u32 {
     let mut moved = 0u32;
-    for target in net.endpoints.iter().filter(|e| e.role == Role::Link) {
+    for target in net.local.endpoints.iter().filter(|e| e.role == Role::Link) {
         if moved == amount {
             break;
         }
         if source.target == target.target
             || net
+                .local
                 .filters
                 .get(&target.cable)
                 .is_some_and(|filter| !filter.allows(item))

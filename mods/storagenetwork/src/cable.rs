@@ -197,17 +197,20 @@ pub fn register_breaks(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if !event.allowed {
             return BreakDecision::Pass;
         }
-        if crate::RUNTIME.get().is_some_and(|api| {
-            blocks::kind(api.content, event.state)
-                .is_some_and(|(def, _)| def.id == crate::cradle::ID)
-        }) && moddedmc_api::mobs::require()
-            .ok()
-            .and_then(|mobs| mobs.game_mode(event.player))
-            == Some(1)
+        let block = crate::RUNTIME
+            .get()
+            .and_then(|api| blocks::kind(api.content, event.state))
+            .map(|(def, _)| def.id);
+        if matches!(block, Some(crate::cradle::ID | crate::receiver::ID))
+            && moddedmc_api::mobs::require()
+                .ok()
+                .and_then(|mobs| mobs.game_mode(event.player))
+                == Some(1)
         {
             return BreakDecision::Pass;
         }
-        break_loaded_cable(event.world, event.position, event.state, |id| {
+        let silk = block == Some(crate::receiver::ID) && crate::receiver::silk_touch(event.player);
+        break_loaded_cable(event.world, event.position, event.state, silk, |id| {
             if event.drop_block {
                 Some(vec![crate::indicator(id)?])
             } else {
@@ -216,10 +219,15 @@ pub fn register_breaks(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         })
     })?;
     output.on_non_player_break(registry, |event| {
-        if !event.drop_items {
+        if !event.drop_items
+            || crate::RUNTIME.get().is_some_and(|api| {
+                blocks::kind(api.content, event.state)
+                    .is_some_and(|(def, _)| def.id == crate::receiver::ID)
+            })
+        {
             return BreakDecision::Pass;
         }
-        break_loaded_cable(event.world, event.position, event.state, |_| {
+        break_loaded_cable(event.world, event.position, event.state, false, |_| {
             event.drops_at(event.position, event.state)
         })
     })
@@ -231,6 +239,7 @@ fn break_loaded_cable(
     world: World<'_>,
     position: Pos,
     state: u32,
+    silk: bool,
     drops: impl FnOnce(&str) -> Option<Vec<Vec<u8>>>,
 ) -> BreakDecision {
     let Some(api) = crate::RUNTIME.get() else {
@@ -239,7 +248,7 @@ fn break_loaded_cable(
     let Some((def, _)) = blocks::kind(api.content, state) else {
         return BreakDecision::Pass;
     };
-    let wet = if def.id == crate::cradle::ID {
+    let wet = if matches!(def.id, crate::cradle::ID | crate::receiver::ID) {
         false
     } else if let Some((_, cable)) = decode(api.content, state) {
         cable.wet
@@ -249,21 +258,34 @@ fn break_loaded_cable(
     let Some(snapshot) = world.entity_snapshot(position).filter(|s| s.state == state) else {
         return BreakDecision::Denied;
     };
-    let contents = if def.id == crate::cradle::ID {
-        crate::cradle::contents(&snapshot.nbt)
-    } else {
-        crate::filter::Filter::contents(def.id, &snapshot.nbt)
+    let contents = match def.id {
+        crate::cradle::ID => crate::cradle::contents(&snapshot.nbt),
+        crate::receiver::ID => {
+            crate::receiver::upgrade(&snapshot.nbt).map(|item| item.into_iter().collect())
+        }
+        _ => crate::filter::Filter::contents(def.id, &snapshot.nbt),
     };
     let Some(mut contents) = contents else {
         return BreakDecision::Denied;
     };
-    if contents.is_empty() {
-        return BreakDecision::Pass;
+    if silk
+        && let Some(master) = crate::receiver::master(&snapshot.nbt)
+        && moddedmc_api::content::loaded_worlds::require()
+            .is_ok_and(|worlds| worlds.with_world(&master.dimension, |_| ()).is_some())
+    {
+        let Some(drop) = crate::receiver::stamped_drop(&master) else {
+            return BreakDecision::Denied;
+        };
+        contents.push(drop);
+    } else {
+        if contents.is_empty() {
+            return BreakDecision::Pass;
+        }
+        let Some(block_drops) = drops(def.id) else {
+            return BreakDecision::Denied;
+        };
+        contents.extend(block_drops);
     }
-    let Some(block_drops) = drops(def.id) else {
-        return BreakDecision::Denied;
-    };
-    contents.extend(block_drops);
     let Some(replacement_state) = api.content.state(if wet {
         "minecraft:water[level=0]"
     } else {
