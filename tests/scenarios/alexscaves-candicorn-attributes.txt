@@ -1,0 +1,28 @@
+# Candicorn's declared attributes survive horse initialization and a reload.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 45 ^Test passed && execute if loaded 1031 152 1032
+cmd fill 1024 151 1024 1039 151 1039 minecraft:grass_block
+cmd fill 1024 152 1024 1039 165 1039 minecraft:air
+cmd setblock 1031 152 1032 minecraft:dispenser[facing=up]
+cmd item replace block 1031 152 1032 container.0 with alexscaves:spawn_egg_candicorn
+cmd setblock 1030 152 1032 minecraft:redstone_block
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:horse,nbt={data:{moddedmc:{mob:"alexscaves:candicorn"}},Health:30f,attributes:[{id:"minecraft:max_health",base:30d},{id:"minecraft:movement_speed",base:0.25d}]}]
+cmd data merge entity @e[type=minecraft:horse,limit=1] {Tags:["egg"],NoAI:1b,PersistenceRequired:1b,Health:22f}
+await-cmd 5 ^Test passed && execute if entity @e[tag=egg,nbt={Health:22f}]
+stop
+start
+await-cmd 45 ^Test passed && execute if entity @e[tag=egg,nbt={data:{moddedmc:{mob:"alexscaves:candicorn"}},Health:22f,attributes:[{id:"minecraft:max_health",base:30d},{id:"minecraft:movement_speed",base:0.25d}]}]
+botstart keeper
+await 20 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1026.5 152 1027.5
+await 30 \[bot\] teleported to .*1026\.5.*152\.0.*1027\.5
+cmd time set noon
+cmd setblock 1034 152 1034 minecraft:spawner{SpawnData:{entity:{id:"minecraft:horse","pumpkin:custom_spawn_kind":"alexscaves:candicorn"}},Delay:1s,MinSpawnDelay:200s,MaxSpawnDelay:240s,SpawnCount:4s,SpawnRange:4s,RequiredPlayerRange:16s}
+await-cmd 20 ^Test passed && execute if entity @e[type=minecraft:horse,tag=!egg,nbt={data:{moddedmc:{mob:"alexscaves:candicorn"}},Health:30f,attributes:[{id:"minecraft:movement_speed",base:0.25d}]}]
+bot quit
+reject (?i)panicked|trapped|failed to register
+stop
