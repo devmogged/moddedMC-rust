@@ -35,6 +35,7 @@ class GoalMethods:
         if (kind != "class" or name.startswith("META-INF/")
                 or not (b"registerGoals" in raw or b"m_8099_" in raw or b"/ai/goal/Goal" in raw
                         or b"/registries/DeferredRegister" in raw or b"isFood" in raw or b"m_6898_" in raw
+                        or b"canTargetItem" in raw or b"onGetItem" in raw
                         or b"(Ljava/lang/String;)Lnet/minecraft/tags/TagKey;" in raw
                         or b"Lnet/minecraft/tags/TagKey;" in raw and b"<clinit>" in raw)):
             return

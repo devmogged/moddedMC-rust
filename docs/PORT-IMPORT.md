@@ -559,6 +559,14 @@ operands and nested tag contributions, including absent providers.
 `--plan --against` lists changed species under `diets.changed`, even when only
 a nested tag in the release changed. External providers still need live checks.
 
+Select `pickup` for a separate `canTargetItem(ItemStack)` tag test and
+`pickup_heal` for an `onGetItem(ItemEntity)` that only heals a positive
+constant amount. Either can be used independently. Check inherited behavior,
+search range, timing, consumption and any additional actions in the native goal.
+A pickup rule does not authorize hand feeding or taming. To change the selection,
+keep a copy of the previous rules and use `--write --against cache/old.jar
+--against-diets cache/old-diet-rules.json`. The old output must still match.
+
 Use `src/release_diets.rs` from the existing callbacks. Keep original goal order,
 query current item tags at use time and retain special movement or taming guards.
 Never pass a tag to the literal-item goal API. A food predicate alone says nothing
