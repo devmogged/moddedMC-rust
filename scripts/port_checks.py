@@ -56,18 +56,26 @@ def actions(row, selected):
     return {site: bindings.get(site) for site in sorted(sites)}
 
 
-def generated(entries, patterns, support, family):
-    """Select actions from reviewed rules, factoring in changes to upstream dependencies."""
+def families():
+    import port_breeding
     import port_diet_checks
     import port_diets
-    import port_goals
     import port_motion
     import port_motion_checks
 
-    handler, checks, policy_name, name = {
+    return {
         "diets": (port_diets, port_diet_checks, "diet", "feeding"),
         "motion": (port_motion, port_motion_checks, "motion", "swimming"),
-    }[family]
+        "breeding": (port_breeding, port_breeding, "goal", "births"),
+    }
+
+
+def generated(entries, patterns, support, family):
+    """Select actions from reviewed rules, factoring in changes to upstream dependencies."""
+    import port_diet_checks
+    import port_goals
+
+    handler, checks, policy_name, name = families()[family]
     seen, matched, cases, releases = set(), set(), [], []
     for row in port_goals.batch(entries, with_sounds=True)["releases"]:
         port = Path(row["port"])
@@ -77,9 +85,11 @@ def generated(entries, patterns, support, family):
         seen.add(package)
         rules = port_jar.safe_path(port / f"{policy_name}-rules.json")
         policy = port_jar.decode(rules.read_bytes(), rules)[0]
+        if family == "breeding":
+            port_goals.select(row["classes"], policy, row.get("controllers"))
         chosen = handler.select(row[family], policy)
         examples = checks.load(port, row, chosen)
-        expected = {k for k, roles in chosen.items() if family == "motion" or "food" in roles}
+        expected = {k for k, roles in chosen.items() if family != "diets" or "food" in roles}
         release = dict(package=package, jar=row["jar"], sha256=row["sha256"],
                        untested=sorted(expected - examples.keys()))
         releases.append(release)
@@ -104,7 +114,7 @@ def select(entries, args):
     for package in args.with_package:
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", package) or not port_jar.identifier(package):
             raise ValueError(f"invalid support package {package!r}")
-    for family in ("diets", "motion"):
+    for family in families():
         if getattr(args, family, False):
             return generated(entries, args.select, args.with_package, family)
     by_case = defaultdict(set)
@@ -198,13 +208,12 @@ def run(root, row, args, report):
             row["hashes"][name] = port_probe.stage_package(name, directory, args.verify_actions, None)
             if row["hashes"][name] != report["runtime"]["packages"][name]:
                 raise ValueError(f"{name} changed before {row['scenario']}")
-        if "feeding" in row or "swimming" in row:
-            import port_diet_checks
-            import port_motion_checks
-            key, module = (("feeding", port_diet_checks) if "feeding" in row
-                           else ("swimming", port_motion_checks))
+        for _, module, _, key in families().values():
+            if key not in row:
+                continue
             scenario = directory / f"{key}.txt"
             scenario.write_bytes(module.scenario(row["subject"], row[key]))
+            break
         else:
             scenario = fixture(row["scenario"])
         if port_server.digest(scenario) != row["sha256"] or packages(scenario) - row["hashes"].keys():
@@ -215,8 +224,12 @@ def run(root, row, args, report):
             raise ValueError(f"{scenario.name} changed during check")
         row.update(result(log, row["hashes"]))
     except (OSError, ValueError, RuntimeError) as error:
-        row.update(status="failed", first=first_failure(log, error, row.get("feeding") or row.get("swimming")))
+        row.update(status="failed", first=first_failure(log, error, examples_for(row)))
     row["seconds"] = round(time.monotonic() - start, 2)
+
+
+def examples_for(row):
+    return next((row[name] for _, _, _, name in families().values() if name in row), None)
 
 
 def inputs(report, args):
@@ -247,6 +260,7 @@ def verify(entries, args):
     for release in report["releases"]:
         if untested := release.get("untested"):
             why = ("swimming profiles lack a unique egg" if getattr(args, "motion", False)
+                   else "breeding goals lack a reviewed carrier" if getattr(args, "breeding", False)
                    else "selected food predicates lack an adult feeding check")
             print(f"{release['package']}: {len(untested)} {why}.")
     pending = sum(not (action or {}).get("scenarios") for release in report["releases"]
@@ -254,7 +268,7 @@ def verify(entries, args):
     for row in report["cases"]:
         run(root, row, args, report)
         save()
-        examples = row.get("feeding") or row.get("swimming")
+        examples = examples_for(row)
         count = f" ({len(examples)} species)" if examples else ""
         print(f"{row['scenario']}{count} {row['status']} ({row['seconds']}s)", flush=True)
         if failure := row.get("first"):

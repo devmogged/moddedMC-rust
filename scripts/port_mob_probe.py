@@ -7,6 +7,7 @@ import re
 import time
 from collections import Counter, defaultdict
 
+import port_breeding
 import port_diet_checks
 import port_goals
 import port_jar
@@ -53,6 +54,8 @@ def prepare(entries, directory, packages, patterns):
             elif "default_eyes" in spec:
                 expected["eyes"] = spec["default_eyes"]
             record = dict(id=key, expected=expected, factory=spec["class"], eggs=eggs[key])
+            if breeding := row["breeding"]["species"].get(key):
+                record["breeding"] = breeding
             rule = row["diets"]["suggestions"].get(key)
             if rule and rule["class"] == spec["class"]:
                 record["diet"] = rule
@@ -141,7 +144,13 @@ def proposals(reports):
                 if "feeding" in record:
                     groups[report["package"]]["diet-checks"][kind] = dict(
                         record["feeding"], carrier=record["carrier"])
-            if "observed" not in record or record.get("geometry_methods"):
+            if "observed" not in record:
+                continue
+            if "goal" in record:
+                goal = port_breeding.draft(record["goal"], record["carrier"], record.get("breeding"))
+                if goal:
+                    groups[report["package"]]["goal"][kind] = goal
+            if record.get("geometry_methods"):
                 continue
             rule = {"class": record["factory"], "carrier": record["carrier"]}
             if "eyes" not in record["expected"]:
@@ -154,9 +163,8 @@ def proposals(reports):
             if len(record["eggs"]) != 1 or record["eggs"][0][1] != "common":
                 continue
             draft["entity"][kind] = dict(rule, egg=record["eggs"][0][0])
-            for name in ("goal", "sound"):
-                if name in record:
-                    draft[name][kind] = dict(record[name], carrier=record["carrier"])
+            if "sound" in record:
+                draft["sound"][kind] = dict(record["sound"], carrier=record["carrier"])
     return groups
 
 
