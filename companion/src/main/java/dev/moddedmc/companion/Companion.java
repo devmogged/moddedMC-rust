@@ -133,11 +133,13 @@ public final class Companion implements ClientModInitializer {
         EquipmentOverlays.register();
         SoundVolumes.register();
         GlidingIndicator.register();
+        DistantTerrain.register();
         dev.moddedmc.companion.ponder.PonderIndex.register();
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
             CustomEffects.request();
             DisplayVisibility.request();
+            DistantTerrain.request();
         });
         ClientConfigurationConnectionEvents.INIT.register((listener, client) -> clearSession());
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
@@ -168,6 +170,7 @@ public final class Companion implements ClientModInitializer {
         DisplayVisibility.clear();
         MeasurementTools.clear();
         LogicalBlockModels.clear();
+        DistantTerrain.clear();
     }
 
     public static boolean negotiated() {
@@ -196,6 +199,10 @@ public final class Companion implements ClientModInitializer {
 
     static boolean canUseMobIdentity() {
         return negotiated && (capabilities & Protocol.MOB_IDENTITY) != 0;
+    }
+
+    static boolean canUseDistantTerrainLod() {
+        return negotiated && (capabilities & Protocol.DISTANT_TERRAIN_LOD) != 0;
     }
 
     static boolean canUseBlockDisplays() {

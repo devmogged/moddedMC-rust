@@ -41,6 +41,7 @@ mod content_walls;
 mod crafting;
 mod custom_effects;
 mod dimension_destinations;
+mod distant_lod;
 mod dragon_fight_drops;
 mod effects;
 mod enchantments;
@@ -443,6 +444,7 @@ pub fn attach(server: &Arc<Server>) {
         _,
     >(Arc::new(remote_view::InputHandler), EventPriority::Normal, None);
     custom_effects::attach(server);
+    distant_lod::attach(server);
     visibility_tags::attach(server);
     inventory_menu::presentation::attach(server);
     inventory_menu::recipe_book::attach_events(server);
@@ -794,6 +796,7 @@ impl EventRwHandler<ServerTickStartEvent> for TickHandler {
             actor_prediction::tick(server, event.tick as u64);
             block_entity_presentation::tick(server);
             world_mesh::tick(server);
+            distant_lod::tick(server);
         })
     }
 }

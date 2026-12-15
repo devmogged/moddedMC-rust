@@ -285,6 +285,7 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00001000` | Reserved for the engine's compact entity animations. |
 | `0x00002000` | Logical block models. No extra configuration bytes. The companion loads `assets/moddedmc/moddedmc/logical_block_models.json` and resolves overflow static block models from `moddedmc:logical_shapes` state IDs. Packs that use these models require an updated companion. An earlier build advertised `0x00000400` for this feature, which caused the engine to send unreadable terrain. |
 | `0x00004000` | Stable mob identity. Send a registered species ID when the viewer starts tracking the carrier. |
+| `0x00008000` | Distant terrain LODs. No extra configuration bytes. Enables hierarchical clipmap LOD streaming up to 2,048 chunks over `moddedmc:distant_lod_request` (C2S) and `moddedmc:distant_lod_tile` (S2C). |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 
@@ -1179,3 +1180,30 @@ set `wind_pivot` to apply `wind_yaw` from the display metadata in degrees, and
 `bend_weight` to apply a share of the flag wave. The display uses the ship
 rig's heading and position. An unavailable cloth model uses the ordinary
 banner item renderer.
+
+## Distant terrain LODs (version 1)
+
+When capability `0x00008000` is negotiated, the companion requests distant
+terrain clipmap tiles up to 2,048 chunks on `moddedmc:distant_lod_request`
+(C2S: 1-byte version `1`, big-endian u16 desired distance in chunks `0..=2048`,
+1-byte desired minimum cell width in blocks `4|8|16`). The host clamps requests
+against the world's `distant_lod` preset (`off`, `eco`, `balanced`, `ultra`,
+with optional per-knob overrides in `world` config), samples tiles off-tick on
+a bounded worker pool, and streams compressed `32x32` column tiles on
+`moddedmc:distant_lod_tile`:
+
+- Opcode `1` (tile): u8 version (`1`), u8 opcode (`1`), u16 + UTF-8 dimension
+  ID, u8 clipmap level (`0..=7`, cell width `4 << level` blocks), big-endian
+  i32 `tile_x`, i32 `tile_z`, u16 server near view distance, u32 compressed
+  length, and raw-DEFLATE tile payload (2D-predicted zigzag varint height
+  deltas followed by five `1024`-byte planes: `water_depth`, `R`, `G`, `B`,
+  `flags`).
+- Opcode `2` (clear): u8 version (`1`), u8 opcode (`2`), u16 + UTF-8 dimension
+  ID.
+
+The companion decodes and meshes tiles off-thread into static GPU buffers and
+renders them between the sky and vanilla terrain passes using a dedicated
+Reverse-Z depth buffer and an extended far plane (up to 48 km). Players can
+press `F8` to cycle distant render distance (`0` through `2048` chunks),
+`Shift+F8` to cycle detail (`Eco`, `Balanced`, `Ultra`), or edit
+`config/moddedmc-distant-lod.properties`.
