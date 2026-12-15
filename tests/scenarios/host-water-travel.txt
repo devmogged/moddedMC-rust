@@ -1,0 +1,29 @@
+# Two cod carriers share steering. Only one suppresses AbstractFish's water travel.
+mods target/fixtures/host_vanilla_spawn_fixture.dll
+start
+await 10 registered mob host-vanilla-spawn-fixture:water_mob
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 35 ^Test passed && execute if loaded 1031 184 1031
+cmd fill 1024 180 1024 1039 188 1039 minecraft:stone
+cmd fill 1025 181 1025 1038 187 1038 minecraft:water
+cmd tick freeze
+await 10 The game is frozen
+cmd summon host-vanilla-spawn-fixture:fish 1028.5 183 1031.5 {Tags:["fish"]}
+cmd summon host-vanilla-spawn-fixture:water_mob 1035.5 183 1031.5 {Tags:["water"]}
+cmd attribute @e[tag=fish,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[tag=water,limit=1] minecraft:movement_speed base set 0
+cmd tick step 5
+wait 0.5
+cmd data merge entity @e[tag=fish,limit=1] {Motion:[0d,0.5d,0d]}
+cmd data merge entity @e[tag=water,limit=1] {Motion:[0d,0.5d,0d]}
+await-cmd 5 following entity data: 0\.5d$ && data get entity @e[tag=fish,limit=1] Motion[1]
+await-cmd 5 following entity data: 0\.5d$ && data get entity @e[tag=water,limit=1] Motion[1]
+cmd tick step 1
+wait 0.5
+# Both get 0.005 buoyancy. Fish drag is 0.9 with idle sinking, living drag is 0.8 with gravity/16.
+await-cmd 5 following entity data: 0\.4495d$ && data get entity @e[tag=fish,limit=1] Motion[1]
+await-cmd 5 following entity data: 0\.399d$ && data get entity @e[tag=water,limit=1] Motion[1]
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register
+stop

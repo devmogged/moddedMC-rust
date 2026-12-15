@@ -2585,7 +2585,7 @@ unsafe extern "C" fn configure_lifecycle(
 ) -> i32 {
     // SAFETY: staging and kind belong to the registration call.
     let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
-    if suppress & !(abi::carrier_behavior::ALL | abi::carrier_behavior::SLIME) != 0 {
+    if suppress & !abi::carrier_behavior::SUPPORTED != 0 {
         return code::INVALID_DEFINITION;
     }
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
@@ -2897,6 +2897,10 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
             native_flags::SLIME,
         ),
         (config.ground_movement, native_flags::GROUND_MOVEMENT),
+        (
+            config.suppress & abi::carrier_behavior::WATER_TRAVEL != 0,
+            native_flags::WATER_TRAVEL,
+        ),
         (config.tick.is_some(), native_flags::TICK),
         (config.travel.is_some(), native_flags::TRAVEL),
         (config.physics.is_some(), native_flags::REPLACE_TRAVEL),

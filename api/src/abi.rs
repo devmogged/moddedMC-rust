@@ -8776,6 +8776,9 @@ fn mob_steering_v1_layout() {
     assert_eq!(offset_of!(SmoothSwimming, apply_gravity), 16);
     assert_eq!(size_of::<SmoothSwimming>(), 20);
     assert_eq!(MobNavigator::RegisteredFluidSwimmer as u8, 7);
+    assert_eq!(MobNavigator::AmphibiousSwimmer as u8, 8);
+    assert_eq!(carrier_behavior::WATER_TRAVEL, 64);
+    assert_eq!(carrier_behavior::ALL & carrier_behavior::WATER_TRAVEL, 0);
 }
 
 pub const MOB_LIFECYCLE: &str = "moddedmc:mob_lifecycle";
@@ -8790,6 +8793,9 @@ pub mod carrier_behavior {
     pub const ALL: u8 = EGG_LAYING | FLUTTER | CURL | HOPPING | ROOSTING;
     /// Suppress size-derived attributes on reload, touch damage, and vanilla splitting.
     pub const SLIME: u8 = 32;
+    /// Fall back to `LivingEntity` water movement instead of the carrier's water-specific travel.
+    pub const WATER_TRAVEL: u8 = 64;
+    pub const SUPPORTED: u8 = ALL | SLIME | WATER_TRAVEL;
 }
 
 /// When used as the mob step sound, play the current block's native sound.
@@ -9084,6 +9090,8 @@ pub enum MobNavigator {
     LiquidGround,
     /// Water and registered liquids with swimming enabled. Allows surfacing.
     RegisteredFluidSwimmer,
+    /// Swimming waypoints and amphibious paths. A destination needs non-air below it.
+    AmphibiousSwimmer,
 }
 
 /// Constraints for a native path preview or follow request.
