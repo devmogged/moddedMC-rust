@@ -15,6 +15,7 @@
     "scenarios": [
       "quark-stool-shape",
       "quark-stools",
+      "quark-stool-piston",
       "quark-stool-landing",
       "quark-stools-disabled",
       "quark-furniture-and-discs"
@@ -22,7 +23,7 @@
     "client": [
       "quark-stools"
     ],
-    "review": "Check temporary top support, failed placement, waterlogging, single occupancy, comparator release, landing and the disabled module."
+    "review": "Check temporary top support, failed placement, waterlogging, single occupancy, piston travel, comparator release, landing and the disabled module."
   },
   "org/violetmoon/quark/content/tweaks/module/DyeableItemFramesModule.onUse(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
     "review": "Review dyed frame placement, block-use precedence and transfer of the dye to the hanging entity."
