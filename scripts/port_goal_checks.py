@@ -45,6 +45,27 @@ def family_checks(policy, families):
         ]
 
 
+def juvenile_checks(policy, kinds):
+    # The host fixture isolates the adult boundary. A live species may also wander.
+    yield "cmd clear keeper"
+    yield "cmd gamemode creative keeper"
+    for kind in kinds:
+        if not (carrier := policy[kind].get("carrier")):
+            raise ValueError(f"{kind}: supply a reviewed carrier for movement checks")
+        identity = f'data:{{moddedmc:{{mob:"{kind}"}}}}'
+        yield from [
+            f"# {kind} can flee as a juvenile.",
+            f'cmd summon {carrier} 8.5 152 8.5 {{Age:-24000,Tags:["calf"],{identity}}}',
+            f'await-cmd 5 ^Test passed && execute if entity @e[tag=calf,nbt={{{identity}}}]',
+            r"await-cmd 5 following entity data: -\d+$ && data get entity @e[tag=calf,limit=1] Age",
+            "cmd damage @e[tag=calf,limit=1] 1 minecraft:in_fire",
+            "await 5 Applied 1 damage",
+            "await-cmd 6 ^Test passed && execute positioned 8.5 152 8.5 if entity @e[tag=calf,distance=1.5..]",
+            "cmd kill @e[tag=calf]",
+            "await-cmd 5 ^Test passed && execute unless entity @e[tag=calf]",
+        ]
+
+
 def scenario(package, policy, chosen):
     """Exercise the selected movement goals on a fresh player and world."""
     if not re.fullmatch("[a-z][a-z0-9_-]{0,62}", package):
@@ -80,11 +101,15 @@ def scenario(package, policy, chosen):
                     lines.extend(["cmd tp keeper 8.5 152 13.5 180 0", f"{verify}z=13.5,{close}"])
                 lines.append(f"cmd kill @e[tag={tag}]")
                 count += 1
+    juveniles = [key for key, rows in sorted(chosen.items())
+                 if any(r["sdk"].get("navigation") == "BABY_ESCAPE_DANGER" for r in rows)]
+    if juveniles:
+        lines.extend(juvenile_checks(policy, juveniles))
     families = [key for key, rows in sorted(chosen.items())
                 if any(r["sdk"].get("navigation") == "FOLLOW_PARENT" for r in rows)]
     if families:
         lines.extend(family_checks(policy, families))
-    elif not count:
-        raise ValueError("no selected TemptGoal or FollowParentGoal to test")
+    elif not count and not juveniles:
+        raise ValueError("no selected temptation, juvenile escape or parent goal to test")
     lines.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
     return ("\n".join(lines) + "\n").encode()
