@@ -298,6 +298,38 @@ class SuiteTest(unittest.TestCase):
         self.assertIn("minecraft:brick", (self.directory / "gameplay.txt").read_text())
         self.assertEqual(list(trial.resources), ["addon/recipe/bricks.json"])
 
+    def test_pot_trial_needs_native_provider_and_preserves_repeated_slots_and_time(self):
+        dep = self.archive("farmersdelight.mmc", {"mod.json": {"id": "farmersdelight"},
+                           "data/demo/tags/item/fruit.json": {"values": ["minecraft:apple", "minecraft:melon_slice"]}})
+        recipe = dict(type="farmersdelight:cooking", ingredients=[
+            {"type": "neoforge:difference", "base": {"tag": "demo:fruit"}, "subtracted": {"item": "minecraft:apple"}},
+            {"type": "neoforge:compound", "children": [{"tag": "demo:missing"}, {"item": "minecraft:melon_slice"}]}],
+            container={"id": "minecraft:bowl"}, result={"id": "minecraft:mushroom_stew"}, cookingtime=17)
+        jar = self.archive("addon.jar", {
+            "data/addon/recipe/good.json": recipe,
+            "data/addon/recipe/extra.json": dict(recipe, ingredients=["minecraft:stick"] * 7),
+            "data/addon/recipe/missing.json": dict(recipe, container={"id": "addon:missing"}),
+            "data/addon/recipe/data.json": dict(recipe, result={"id": "minecraft:apple", "components": {}}),
+            "data/addon/recipe/instant.json": dict(recipe, cookingtime=0),
+            "data/addon/recipe/custom.json": dict(recipe, ingredients=[{"type": "demo:custom"}]),
+        })
+        (_, pair), = port_suite.analyze([dict(jar=str(jar))])
+        (self.directory / "missing").mkdir()
+        empty, _ = port_project.generate(self.directory / "missing", pair, [])
+        self.assertEqual({r["reason"] for r in empty["review"]}, {"requires farmersdelight.mmc"})
+        report, trial = port_project.generate(self.directory, pair, [dep])
+        self.assertEqual(len(report["review"]), 5)
+        self.assertEqual(set(trial.resources), {"addon/recipe/good.json"})
+        self.assertEqual(json.loads(trial.resources["addon/recipe/good.json"]), recipe)
+        script = (self.directory / "gameplay.txt").read_text()
+        for slot in (0, 1):
+            self.assertIn(f'Slot:{slot}L,id:"minecraft:melon_slice",count:1', script)
+        self.assertIn('Slot:7L,id:"minecraft:bowl",count:1', script)
+        self.assertLess(script.index("cmd tick sprint 16t"), script.index("CookTime:16,CookTimeTotal:17"))
+        self.assertLess(script.index("cmd tick sprint 1t"), script.index('RecipesUsed:{"addon:good":1}'))
+        self.assertIn('Slot:8L,id:"minecraft:mushroom_stew",count:1', script)
+        self.assertIn("unless data block 3 153 3 Inventory.Items[1]", script)
+
     def test_include_only_depot_jobs_with_available_inputs_and_outputs(self):
         dep = self.archive("create.mmc", {"mod.json": {"id": "create"},
                                         "data/create/tags/item/tools.json": {"values": ["minecraft:honeycomb"]}})
