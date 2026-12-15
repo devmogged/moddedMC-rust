@@ -1,5 +1,6 @@
 """Check that item predicates survive bytecode analysis and native goal generation."""
 
+import json
 import zipfile
 
 import port_goals as goals
@@ -113,6 +114,15 @@ class TemptTest(JavaFixture):
         scenario = port_goal_checks.scenario("demo", policy, chosen)
         self.assertIn(b"weapon.offhand with demo:morsel", scenario)
         self.assertEqual(scenario.count(b"distance=..4.5"), 5)
+        cases = port_goal_checks.cases(policy, chosen, client=True)
+        client = port_goal_checks.client_scenario(cases).decode().splitlines()
+        self.assertIn("cmd item replace entity TestClient weapon.offhand with demo:morsel", client)
+        self.assertFalse(any("13.5" in line for line in client))  # A turn scares this fox.
+        bounds = [json.loads(line.split(" ", 2)[2]) for line in client if line.startswith("client entity_bounds ")]
+        self.assertEqual(len({b["entity"] for b in bounds}), 5)
+        self.assertEqual(bounds[1]["expected"], dict(logical_type="demo:fox", carrier_type="minecraft:fox"))
+        with self.assertRaisesRegex(ValueError, "temptation"):
+            port_goal_checks.client_scenario({})
         classes["demo/FoxEntity"] *= 2
         policy["demo:fox"]["goals"] *= 2
         with self.assertRaisesRegex(ValueError, "distinct temptation"):

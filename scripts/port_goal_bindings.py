@@ -3,6 +3,7 @@
 import json
 import math
 import re
+from collections import Counter
 
 from port_jar import decode, safe_path
 
@@ -11,6 +12,7 @@ FLAG = GOAL + "$Flag"
 CONTROLS = {"MOVE", "LOOK", "JUMP", "TARGET"}
 CADENCE = {"requiresUpdateEveryTick", "m_183429_"}
 ADAPTERS = "goal-adapters.json"
+NUMERIC = re.compile(r"\(L[A-Za-z0-9_$/]+;([IDF]{1,8})\)V")
 
 
 def literal(owner, code, caller):
@@ -61,6 +63,55 @@ def families(classes):
     return sorted(groups.values(), key=lambda g: (-len(g["uses"]), g["bind"], g["descriptor"]))
 
 
+def number(operand):
+    prefix, value = operand.split(" ", 1)
+    return (int if prefix == "INT" else float)(value)
+
+
+def drafts(classes, owners):
+    """Tie a shared literal constructor to unambiguous release species for review."""
+    groups = {}
+    for owner, rows in classes.items():
+        if len(owners.get(owner, ())) != 1:
+            continue
+        kind, = owners[owner]
+        counts = Counter(row.get("constructor") for row in rows)
+        for row in rows:
+            name = row.get("constructor")
+            args = row.get("literal")
+            if not name or counts[name] != 1 or "sdk" in row or not args or "sha256" not in args:
+                continue
+            descriptor = args["descriptor"]
+            # Only numeric literals can use ranges. Captured instances and booleans
+            # must continue to match every operand exactly.
+            numeric = NUMERIC.fullmatch(descriptor)
+            key = (name, descriptor, row["selector"], args["sha256"],
+                   tuple(sorted(args.get("parents", {}).items())),
+                   None if numeric else tuple(args["arguments"]))
+            groups.setdefault(key, []).append((kind, owner, row))
+
+    proposals = []
+    for (name, descriptor, selector, sha256, parents, _), uses in groups.items():
+        if len(uses) < 2:
+            continue
+        calls = []
+        for kind, owner, row in sorted(uses, key=lambda use: use[0]):
+            calls.append(dict(species=kind, owner=owner, priority=row["priority"],
+                              arguments=row["literal"]["arguments"]))
+        draft = dict(bind=name, descriptor=descriptor, sha256=sha256, species=[c["species"] for c in calls])
+        if parents:
+            draft["parents"] = dict(parents)
+        if all(c["arguments"] == calls[0]["arguments"] for c in calls):
+            draft["arguments"] = calls[0]["arguments"]
+        else:
+            values = [[number(operand) for operand in call["arguments"]] for call in calls]
+            if any(not math.isfinite(n) for args in values for n in args):
+                continue
+            draft["ranges"] = [[min(col), max(col)] for col in zip(*values, strict=True)]
+        proposals.append(dict(selector=selector, draft=draft, calls=calls))
+    return sorted(proposals, key=lambda p: (-len(p["calls"]), p["draft"]["bind"], p["draft"]["descriptor"]))
+
+
 def adapters(path, policy):
     """Only explicitly listed species may use an implementation shared by the port."""
     path = safe_path(path.with_name(ADAPTERS))
@@ -92,7 +143,7 @@ def adapters(path, policy):
 
 def parameters(contract, ranges):
     """Parameterize a reviewed numeric overload without accepting arbitrary Java expressions."""
-    signature = re.fullmatch(r"\(L[A-Za-z0-9_$/]+;([IDF]{1,8})\)V", contract["descriptor"])
+    signature = NUMERIC.fullmatch(contract["descriptor"])
     if not signature or not isinstance(ranges, list) or len(ranges) != len(signature[1]):
         raise ValueError("expected a numeric range per goal parameter")
     kinds = {"I": ("INT", "i32"), "D": ("DOUBLE", "f64"), "F": ("FLOAT", "f32")}
@@ -102,7 +153,7 @@ def parameters(contract, ranges):
         if (not operand.startswith(prefix + " ") or not isinstance(limits, list) or len(limits) != 2
                 or not all(type(n) is int or type(n) is float and math.isfinite(n) for n in limits)):
             raise ValueError("expected two finite bounds per goal parameter")
-        value = (int if part == "I" else float)(operand.split(" ", 1)[1])
+        value = number(operand)
         if not math.isfinite(value) or not limits[0] <= value <= limits[1]:
             raise ValueError(f"goal parameter outside reviewed bounds: {operand}")
         args.append((rust, json.dumps(value)))

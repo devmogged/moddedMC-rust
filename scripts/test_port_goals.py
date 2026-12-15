@@ -534,6 +534,17 @@ class GoalTest(JavaFixture):
         self.assertEqual(common["arguments"], ["INT 100", "DOUBLE 1.0"])
         self.assertEqual([use["priority"] for use in common["uses"]], [2, 7])
         self.assertEqual(single["arguments"][0], "INT 101")
+        owners = {f"demo/{name.upper()}": {f"demo:{name}"} for name in "abcd"}
+        proposal, = port_goal_bindings.drafts(classes, owners)
+        draft = proposal["draft"]
+        self.assertEqual(draft["species"], ["demo:a", "demo:b", "demo:c"])
+        self.assertEqual(draft["ranges"], [[100, 101], [1.0, 1.0]])
+        self.assertEqual([call["priority"] for call in proposal["calls"]], [2, 7, 2])
+        # A single class shared between multiple species cannot establish both registrations.
+        owners["demo/C"].add("demo:other")
+        exact_draft, = port_goal_bindings.drafts(classes, owners)
+        self.assertEqual(exact_draft["draft"]["arguments"], common["arguments"])
+        self.assertEqual(exact_draft["draft"]["species"], ["demo:a", "demo:b"])
         spec = {k: common[k] for k in ("bind", "sha256", "descriptor", "arguments")}
         policy = {"demo:a": {"class": "demo/A", "goals": ["FloatGoal"]},
                   "demo:b": {"class": "demo/B", "goals": []}}
@@ -554,8 +565,9 @@ class GoalTest(JavaFixture):
                 select()
             spec[field] = old
         exact = spec.copy()
-        del spec["arguments"]
         policy["demo:c"] = {"class": "demo/C", "goals": []}
+        spec = dict(draft, controls=["MOVE", "JUMP"], rust="crate::layers::Nest")
+        self.assertEqual(goals.module(select()).count(b"stateful.add::<crate::layers::Nest>"), 3)
         spec.update(ranges=[[1, 120], [0.1, 2.0]], species=list(policy))
         chosen = select()
         rust = goals.module(chosen).decode()

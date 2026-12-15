@@ -155,6 +155,8 @@ def main(argv=None):
     parser.add_argument("--methods", action="store_true", help="compare Java methods for entries with against (JDK 25+)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="plan native work and check reviewed AI and spawn outputs")
+    parser.add_argument("--goal-adapters", action="store_true",
+                        help="show shared constructor drafts from --plan, filtered with --select")
     parser.add_argument("--port-dir", type=Path, help="Rust port for one JAR with --plan, --modules or --verify-actions")
     parser.add_argument("--against", type=Path, help="previous release for a single JAR with --port-dir")
     mode.add_argument("--modules", action="store_true", help="check or refresh reviewed Rust modules in existing ports")
@@ -188,7 +190,7 @@ def main(argv=None):
                       help="check active recipe files against an explicit Java mod list")
     mode.add_argument("--verify-recipes", type=Path, metavar="MODS",
                       help="run release recipe inputs against trusted .mmc packages")
-    parser.add_argument("--select", action="append", default=[], help="glob for a canonical path, item ID or Java hook")
+    parser.add_argument("--select", action="append", default=[], help="glob for a path, ID, goal helper or Java hook")
     parser.add_argument("--loaded-mods", help="comma-separated Java mod IDs for recipe loader conditions")
     parser.add_argument("--ingredient-tags", type=Path, metavar="JAR",
                         help="also check direct alternatives and required members of this JAR's item tags")
@@ -212,8 +214,10 @@ def main(argv=None):
         parser.error("choose generated checks or explicit scenarios")
     if args.scenario and (args.select or args.against):
         parser.error("choose explicit scenarios or handler selection, not both")
-    if args.select and not (verifying or args.hooks):
-        parser.error("--select requires --hooks or a verification mode")
+    if args.goal_adapters and not args.plan:
+        parser.error("--goal-adapters requires --plan")
+    if args.select and not (verifying or args.hooks or args.goal_adapters):
+        parser.error("--select requires --hooks, --goal-adapters or a verification mode")
     if args.with_package and not verifying:
         parser.error("--with-package requires a verification mode")
     if args.ingredient_tags and not args.verify_recipes:
@@ -271,8 +275,12 @@ def main(argv=None):
             import port_plan
             data = scan(entries, set(args.recipe_type), methods=True, allow_new=True)
             report = port_plan.build(data, native_report(entries), entries)
+            if args.goal_adapters:
+                report = port_plan.shared_goals(report, args.select)
             if args.json:
                 print(json.dumps(report, sort_keys=True, indent=2))
+            elif args.goal_adapters:
+                port_plan.shared_goal_summary(report, args.limit)
             else:
                 port_plan.summary(report, args.limit)
             return int(bool(report["drift"]))

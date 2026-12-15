@@ -1,16 +1,18 @@
 """Generate live movement checks for reviewed logical species."""
 
+import json
 import re
 
 
-def cases(policy, chosen):
+def cases(policy, chosen, *, client=False):
     """Keep just the reviewed goals that have an observable movement check."""
     result = {}
     for kind, rows in chosen.items():
         goals = []
         for row in rows:
             sdk = row["sdk"]
-            if (sdk.get("tempt") or sdk.get("navigation") in {"BABY_ESCAPE_DANGER", "FOLLOW_PARENT"}
+            if sdk.get("tempt") or not client and (
+                    sdk.get("navigation") in {"BABY_ESCAPE_DANGER", "FOLLOW_PARENT"}
                     or sdk.get("native") == "TryFindWater"):
                 goals.append({"sdk": sdk})
         if goals:
@@ -110,6 +112,75 @@ def juvenile_checks(policy, kinds):
         ]
 
 
+def lure_checks(policy, chosen, *, client):
+    """Use each release food in both harnesses, alternating the player's hand."""
+    player = "TestClient" if client else "keeper"
+    count = 0
+    for kind, rows in sorted(chosen.items()):
+        for row in rows:
+            for item in row["sdk"].get("tempt", []):
+                if not (carrier := policy[kind].get("carrier")):
+                    raise ValueError(f"{kind}: supply a reviewed carrier for movement checks")
+                hand, slot = ("offhand", -106) if count % 2 else ("mainhand", 0)
+                tag = f"tempt{count}"
+                identity = f'data:{{moddedmc:{{mob:"{kind}"}}}}'
+                number = 3500 + count
+                uuid = f"UUID:[I;0,0,0,{number}]," if client else ""
+                yield f"# {kind} approaches {item} in the {hand}."
+                yield f"cmd clear {player}"
+                yield ('client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":0}' if client
+                       else "cmd tp keeper 8.5 152 3.5 0 0")
+                yield f"cmd item replace entity {player} weapon.{hand} with {item}"
+                inventory = f"data get entity {player} Inventory[{{Slot:{slot}b}}].id"
+                held = f'following entity data: "{re.escape(item)}"$'
+                if client:
+                    yield f"cmd {inventory}"
+                    yield f"expect {held}"
+                else:
+                    yield f"await-cmd 5 {held} && {inventory}"
+                yield (f'cmd summon {carrier} 8.5 152 11.5 '
+                       f'{{{uuid}PersistenceRequired:1b,Tags:["{tag}"],{identity}}}')
+                # Turning quickly scares some species. Otherwise require a
+                # second approach to distinguish pursuit from wandering.
+                for z in ([3.5] if row["sdk"]["can_scare"] else [3.5, 13.5]):
+                    if z == 13.5:
+                        yield ('client camera {"pos":[8.5,152,13.5],"yaw":180,"pitch":0}' if client
+                               else "cmd tp keeper 8.5 152 13.5 180 0")
+                    check = (f'execute if entity @e[tag={tag},x=8.5,y=152,z={z},'
+                             f'distance=..4.5,nbt={{{identity}}}]')
+                    if client:
+                        yield 'client-step 100 wait_ticks {"ticks":100}'
+                        yield f"cmd {check}"
+                        yield "expect ^Test passed"
+                        bounds = dict(entity=f"00000000-0000-0000-0000-{number:012x}",
+                                      expected=dict(logical_type=kind, carrier_type=carrier))
+                        yield "client entity_bounds " + json.dumps(bounds, separators=(",", ":"))
+                    else:
+                        yield f"await-cmd 10 ^Test passed && {check}"
+                yield f"cmd kill @e[tag={tag}]"
+                if client:
+                    yield 'client-step 24 wait_ticks {"ticks":24}'
+                    yield f"cmd execute unless entity @e[tag={tag}]"
+                    yield "expect ^Test passed"
+                else:
+                    yield f"await-cmd 5 ^Test passed && execute unless entity @e[tag={tag}]"
+                count += 1
+
+
+def client_scenario(policy):
+    chosen = {kind: case["goals"] for kind, case in policy.items()}
+    checks = list(lure_checks(policy, chosen, client=True))
+    if not checks:
+        raise ValueError("no selected temptation goal for a client check")
+    lines = ["seed 12345", "area 0 149 0 15 166 15", "properties gamemode=creative",
+             "gamerules deterministic", "start", "cmd difficulty normal", "cmd time set midnight",
+             "cmd fill 0 151 0 15 151 15 minecraft:stone", "cmd fill 0 152 0 15 166 15 minecraft:air",
+             "client join", 'client wait_resource_pack {"required":true,"timeout_ms":60000}',
+             'client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":0}', "client wait_chunks",
+             "cmd gamemode survival TestClient", *checks, "client assert_no_render_errors", "stop"]
+    return ("\n".join(lines) + "\n").encode()
+
+
 def scenario(package, policy, chosen=None):
     """Exercise the selected movement goals on a fresh player and world."""
     if not re.fullmatch("[a-z][a-z0-9_-]{0,62}", package):
@@ -123,31 +194,8 @@ def scenario(package, policy, chosen=None):
              "await-cmd 30 ^Test passed$ && execute if loaded 8 152 11",
              "cmd fill 0 151 0 15 151 15 minecraft:stone", "cmd fill 0 152 0 15 166 15 minecraft:air",
              "cmd gamemode survival keeper"]
-    # Make the player cross the arena twice. Measure center distance with
-    # room for the collision box of a five-block-wide mob.
-    count = 0
-    for kind, rows in sorted(chosen.items()):
-        for row in rows:
-            for item in row["sdk"].get("tempt", []):
-                if not (carrier := policy[kind].get("carrier")):
-                    raise ValueError(f"{kind}: supply a reviewed carrier for movement checks")
-                tag = f"tempt{count}"
-                hand, slot = ("offhand", -106) if count % 2 else ("mainhand", 0)
-                lines.extend([f"# {kind} approaches {item} in the {hand}.", "cmd clear keeper",
-                              "cmd tp keeper 8.5 152 3.5 0 0",
-                              f"cmd item replace entity keeper weapon.{hand} with {item}",
-                              f'await-cmd 5 following entity data: "{re.escape(item)}"$ && '
-                              f'data get entity keeper Inventory[{{Slot:{slot}b}}].id',
-                              f'cmd summon {carrier} 8.5 152 11.5 '
-                              f'{{PersistenceRequired:1b,Tags:["{tag}"],data:{{moddedmc:{{mob:"{kind}"}}}}}}'])
-                verify = f'await-cmd 10 ^Test passed && execute if entity @e[tag={tag},x=8.5,y=152,'
-                close = f'distance=..4.5,nbt={{data:{{moddedmc:{{mob:"{kind}"}}}}}}]'
-                lines.append(f"{verify}z=3.5,{close}")
-                if not row["sdk"]["can_scare"]:
-                    lines.extend(["cmd tp keeper 8.5 152 13.5 180 0", f"{verify}z=13.5,{close}"])
-                lines.extend([f"cmd kill @e[tag={tag}]",
-                              f"await-cmd 5 ^Test passed && execute unless entity @e[tag={tag}]"])
-                count += 1
+    lures = list(lure_checks(policy, chosen, client=False))
+    lines.extend(lures)
     juveniles = [key for key, rows in sorted(chosen.items())
                  if any(r["sdk"].get("navigation") == "BABY_ESCAPE_DANGER" for r in rows)]
     if juveniles:
@@ -160,7 +208,7 @@ def scenario(package, policy, chosen=None):
              if any(r["sdk"].get("native") == "TryFindWater" for r in rows)]
     if water:
         lines.extend(water_checks(policy, water))
-    elif not count and not juveniles and not families:
+    elif not lures and not juveniles and not families:
         raise ValueError("no selected temptation, juvenile escape, parent or water goal to test")
     lines.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
     return ("\n".join(lines) + "\n").encode()

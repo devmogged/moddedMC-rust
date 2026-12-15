@@ -1,6 +1,7 @@
 """Join static release evidence and reviewed native outputs without building or writing a port."""
 
 from collections import Counter, defaultdict
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_books
@@ -168,7 +169,7 @@ def goal_report(row, port, gaps, outputs):
                 for kind in output.get("species", [])}
     draft = {kind: rule for kind, rule in row["suggestions"].items() if kind not in selected}
     result = dict(methods=len(row["classes"]), supported=supported, adapted=adapted, suggestions=draft, review=review,
-                  families=port_goal_bindings.families(review),
+                  families=port_goal_bindings.families(review), adapters=port_goal_bindings.drafts(review, owners),
                   controllers=row.get("controllers", {}))
     if "changes" in row:
         result["changes"] = row["changes"]
@@ -243,6 +244,32 @@ def build(data, native, entries):
     return dict(releases=releases, drift=drift, data=data["families"], registrations=native["gaps"],
                 goal_constructors=constructors, registry_sha256=hashes,
                 hooks={key: hooks[key] for key in ("totals", "candidates", "unmapped", "load_targets")})
+
+
+def shared_goals(report, patterns):
+    """Keep the input identity and outstanding drift with the selected helper drafts."""
+    rows, matched = [], set()
+    for release in report["releases"]:
+        for entry in release["goals"]["adapters"]:
+            draft = entry["draft"]
+            names = [draft["bind"], *draft["species"]]
+            hits = {pattern for pattern in patterns if any(fnmatchcase(name, pattern) for name in names)}
+            if patterns and not hits:
+                continue
+            matched.update(hits)
+            rows.append(dict(entry, port=release["port"], sha256=release["sha256"]))
+    if missing := set(patterns) - matched:
+        raise ValueError(f"no shared goal matched {min(missing)!r}")
+    return dict(drift=report["drift"], adapters=sorted(rows, key=lambda item: -len(item["calls"])))
+
+
+def shared_goal_summary(report, limit):
+    print("Shared goal candidates for review. Use --json for species, arguments and source hashes.")
+    for row in report["adapters"][:limit]:
+        draft = row["draft"]
+        print(f"{len(row['calls']):4}  {row['port']}  {draft['bind']} {draft['descriptor']}")
+    if report["drift"]:
+        print(f"{len(report['drift'])} existing outputs need review. Run the full --plan for details.")
 
 
 def summary(report, limit):

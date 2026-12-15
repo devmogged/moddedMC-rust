@@ -22,6 +22,18 @@ class PlanTest(JavaFixture):
             self.assertEqual(port_batch.main([str(path), "--plan", "--json", *args]), status)
         return json.loads(out.getvalue())
 
+    def test_shared_goal_filters_keep_all_callers_and_unrelated_drift(self):
+        helper = dict(draft=dict(bind="demo/Nest", species=["demo:bird", "demo:hen"]), calls=[{}, {}])
+        release = dict(port="birds", sha256="a" * 64, goals=dict(adapters=[helper]))
+        report = dict(releases=[release], drift=[dict(port="other", status="review")])
+        selected = port_plan.shared_goals(report, ["demo:hen", "*/Nest"])
+        entry, = selected["adapters"]
+        self.assertEqual(entry["draft"]["species"], ["demo:bird", "demo:hen"])
+        self.assertEqual(entry["sha256"], release["sha256"])
+        self.assertEqual(selected["drift"], report["drift"])
+        with self.assertRaisesRegex(ValueError, "no shared goal"):
+            port_plan.shared_goals(report, ["demo:hen", "unseen"])
+
     def test_prospective_port_and_edited_output(self):
         self.compile_fixture(SOURCES)
         jar = self.root / "demo.jar"
