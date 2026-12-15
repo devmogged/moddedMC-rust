@@ -206,6 +206,11 @@ pub static SPAWN_EGGS: abi::SpawnEggsV1 = abi::SpawnEggsV1 {
     bind: bind_spawn_egg,
     spawn: spawn_egg,
 };
+pub static BLOCK_SELECTION_SHAPE: abi::BlockSelectionShapeV1 = abi::BlockSelectionShapeV1 {
+    size: size_of::<abi::BlockSelectionShapeV1>(),
+    read: selection_shape,
+};
+
 pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     size: size_of::<abi::BlockWorldV1>(),
     read,
@@ -12558,11 +12563,32 @@ unsafe extern "C" fn face_sturdy(raw: WorldRef, pos: Pos, face: u8) -> bool {
         .is_some_and(|id| BlockState::from_id(id).is_side_solid(face))
 }
 
+unsafe extern "C" fn selection_shape(
+    raw: WorldRef,
+    pos: Pos,
+    out: *mut abi::CollisionBox,
+    capacity: usize,
+) -> i32 {
+    // SAFETY: the caller lends the world and room for capacity boxes.
+    unsafe { read_block_boxes(raw, pos, out, capacity, true) }
+}
+
 unsafe extern "C" fn collision_shape(
     raw: WorldRef,
     pos: Pos,
     out: *mut abi::CollisionBox,
     capacity: usize,
+) -> i32 {
+    // SAFETY: the caller lends the world and room for capacity boxes.
+    unsafe { read_block_boxes(raw, pos, out, capacity, false) }
+}
+
+unsafe fn read_block_boxes(
+    raw: WorldRef,
+    pos: Pos,
+    out: *mut abi::CollisionBox,
+    capacity: usize,
+    selection: bool,
 ) -> i32 {
     // SAFETY: the world is borrowed for this call.
     let Some(world) = (unsafe { world(raw) }) else {
@@ -12572,8 +12598,9 @@ unsafe extern "C" fn collision_shape(
     let Some(id) = world.get_block_state_id_if_loaded(&pos) else {
         return -1;
     };
+    let state = BlockState::from_id(id);
     let mut count = 0;
-    for shape in BlockState::from_id(id).get_block_collision_shapes_at(&pos) {
+    let mut write = |shape: pumpkin_util::math::boundingbox::BoundingBox| {
         if count < capacity && !out.is_null() {
             let (min, max) = (shape.min, shape.max);
             // SAFETY: `out` has room for `capacity` boxes and `count` is below it.
@@ -12585,6 +12612,15 @@ unsafe extern "C" fn collision_shape(
             }
         }
         count += 1;
+    };
+    if selection {
+        state
+            .get_block_selection_shapes_at(&pos)
+            .for_each(&mut write);
+    } else {
+        state
+            .get_block_collision_shapes_at(&pos)
+            .for_each(&mut write);
     }
     i32::try_from(count).unwrap_or(i32::MAX)
 }

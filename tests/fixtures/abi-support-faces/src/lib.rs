@@ -6,6 +6,7 @@ use moddedmc_api::{
 use std::sync::OnceLock;
 
 static API: OnceLock<Content> = OnceLock::new();
+static SHAPES: OnceLock<content::SelectionShape> = OnceLock::new();
 
 fn pos(x: i32) -> Pos {
     Pos { x, y: 150, z: 0 }
@@ -23,6 +24,7 @@ impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         let api = content::require()?;
         api.require_extension(WorldExtension::SupportFaces)?;
+        let _ = SHAPES.set(content::require_selection_shape()?);
         let _ = API.set(api);
         Ok(())
     }
@@ -148,7 +150,20 @@ impl Mod for Fixture {
             }
             passed &= ok;
         }
+        // A snow layer has no collision and a wet top slab has no selectable
+        // water box below it. The native farmland inherits its template.
+        let shapes = *SHAPES.get().unwrap();
+        let wet = Pos { x: 4, y: 149, z: 1 };
         let distant = pos(20_000);
+        passed &= shapes.read(world, distant).is_none()
+            && shapes.read(world, Pos { y: 151, ..pos(0) }) == Some(Vec::new())
+            && shapes.read(world, pos(2)) == Some(vec![cube(2. / 16.)])
+            && shapes.read(world, pos(4)) == Some(vec![cube(15. / 16.)])
+            && shapes.read(world, wet)
+                == Some(vec![CollisionBox {
+                    min: [0., 0.5, 0.],
+                    max: [1.; 3],
+                }]);
         passed &= world.center_support(distant, 1).is_none()
             && world.can_support_center(distant, 1).is_none()
             && world.support_face_shape(distant, 1).is_none()

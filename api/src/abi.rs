@@ -1409,6 +1409,25 @@ pub struct CollisionBox {
     pub max: [f64; 3],
 }
 
+pub const BLOCK_SELECTION_SHAPE: &str = "moddedmc:block_selection_shape";
+
+pub type ReadBlockShape = unsafe extern "C" fn(WorldRef, Pos, *mut CollisionBox, usize) -> i32;
+
+/// Loaded, block-local outline boxes for player selection without fluids.
+#[repr(C)]
+pub struct BlockSelectionShapeV1 {
+    pub size: usize,
+    /// Block-local selection boxes with position offsets, excluding fluids.
+    /// Writes up to capacity and returns the full count, or -1 when unavailable.
+    pub read: ReadBlockShape,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(BlockSelectionShapeV1, size) == 0);
+    assert!(std::mem::offset_of!(BlockSelectionShapeV1, read) == size_of::<usize>());
+    assert!(size_of::<BlockSelectionShapeV1>() == 2 * size_of::<usize>());
+};
+
 pub const LOADED_VOLUME: &str = "moddedmc:loaded_volume";
 
 /// Water in a world-space box, together with native block collision.
