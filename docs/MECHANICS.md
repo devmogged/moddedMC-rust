@@ -306,11 +306,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Packing Tape and Storage Tool
 - [x] Stack and filter upgrades
 - [x] [Upgrade conversion in both directions](../tests/scenarios/sophisticated-storage-backpack-recipes.txt) with Backpacks and [storage-only recipes](../tests/scenarios/sophisticated-storage-solo-recipes.txt) without it
-- [x] Tanks and fluid routing
+- [x] Tanks and fluid routing. The [tank menu](../tests/scenarios/sophisticated-storage-tank-upgrade-menu.txt) edits upgrade slots on the column root. A [refused bucket](../tests/client/sophisticated-storage-tank-config.txt) keeps the held fluid and leaves adjacent blocks dry.
 - [x] Sorting
 - [x] [Tank columns](../tests/scenarios/sophisticated-storage-tank-columns.txt) share capacity, upgrade together and split on mining. [Packed columns](../tests/client/sophisticated-storage-non-player-tank-tnt.txt) retain their fluids and joined models through destruction, pickup, restart and relocation.
 - [ ] Remaining upgrades and settings. [Generated defaults](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots) cover all 48 block variants. [Inventory](../tests/scenarios/sophisticated-storage-item-inventory-slots.txt) and [upgrade](../tests/scenarios/sophisticated-storage-item-upgrade-slots.txt) checks cover overrides and existing saves.
-- [ ] Full client screens
+- [ ] Full client screens. The stock tank menu shows the column amount and capacity. The original fluid-container queues and cursor interaction with the gauge remain open.
 
 ## Steam 'n' Rails
 - [x] Handcars

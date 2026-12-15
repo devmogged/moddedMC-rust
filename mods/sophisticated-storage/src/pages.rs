@@ -26,6 +26,7 @@ pub(crate) const MAX_MENU_SLOTS: usize = 54;
 // Two 180-slot cells with ten upgrades require nine pages.
 pub(crate) const PAIR_PAGE_OFFSET: u64 = 16;
 pub(crate) const ID_STRIDE: u64 = PAIR_PAGE_OFFSET * 2;
+pub(crate) const TANK_PAGE: u64 = ID_STRIDE - 1;
 const ITEMS_PER_PAGE: usize = 45;
 const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
 const SORT_TAG: u64 = 1 << 63;
@@ -238,7 +239,7 @@ pub(crate) fn control_stack(id: &str, label: &str) -> Option<Vec<u8>> {
 }
 
 // Minecraft's packed BlockPos layout: signed 26-bit X and Z, signed 12-bit Y.
-fn pack_position(p: Pos) -> u64 {
+pub(crate) fn pack_position(p: Pos) -> u64 {
     const HORIZONTAL: u64 = (1 << 26) - 1;
     const VERTICAL: u64 = (1 << 12) - 1;
     ((p.x as u64 & HORIZONTAL) << 38) | ((p.z as u64 & HORIZONTAL) << 12) | (p.y as u64 & VERTICAL)
@@ -338,6 +339,15 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             {
                 return;
             }
+            if current_id % ID_STRIDE == TANK_PAGE {
+                let pos = unpack_position(tag);
+                if crate::tanks::upgrade_view(world, pos)
+                    .is_some_and(|(view, ..)| view.menu_id() == current_id)
+                {
+                    filter_menu::open_from_tank(world, &player, pos);
+                }
+                return;
+            }
             let Some((container, page, action)) = target(world, tag, current_id) else {
                 return;
             };
@@ -430,6 +440,7 @@ pub(crate) fn schedule_refresh(world: World<'_>, position: Pos) {
 
 fn refresh(world: World<'_>, position: Pos) {
     let Some(container) = Container::load(world, position) else {
+        crate::tanks::menu::refresh(world, position);
         return;
     };
     let Some(inventory) = container.inventory() else {

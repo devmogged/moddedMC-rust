@@ -23,6 +23,7 @@ use moddedmc_api::{
 
 mod columns;
 pub(crate) mod held;
+pub(crate) mod menu;
 
 use crate::{
     API, View,
@@ -578,22 +579,22 @@ fn contained_filter_fluid(sample: &Compound, fluid: &str) -> bool {
 
 pub(crate) fn upgrade_view(world: World<'_>, pos: Pos) -> Option<(View, EntitySnapshot, Compound)> {
     let (pos, saved, tank) = columns::Column::load(world, pos)?.into_root();
-    Some((
-        View {
-            position: pos,
-            incarnation: saved.incarnation,
-            partner: 0,
-            page: u8::MAX,
-            reject_shulkers: false,
-            base_limit: 0,
-            upgrade_start: 0,
-            upgrade_slots: tank.tier.slots(&tank.data),
-            primary_slots: 0,
-            secondary_slots: 0,
-        },
-        saved,
-        tank.data,
-    ))
+    Some((view(pos, &saved, &tank), saved, tank.data))
+}
+
+fn view(pos: Pos, saved: &EntitySnapshot, tank: &Tank) -> View {
+    View {
+        position: pos,
+        incarnation: saved.incarnation,
+        partner: 0,
+        page: 0,
+        kind: crate::upgrade_limits::Kind::Tank,
+        base_limit: 0,
+        upgrade_start: 0,
+        upgrade_slots: tank.tier.slots(&tank.data),
+        primary_slots: 0,
+        secondary_slots: 0,
+    }
 }
 
 pub(crate) fn magnet_radius(world: World<'_>, pos: Pos) -> Option<f64> {
@@ -901,26 +902,53 @@ fn stack(id: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
+pub(crate) fn accepts_upgrade(item: &Compound) -> bool {
+    filters::item_id(item).is_some_and(|id| {
+        voiding::label(id).is_some() || magnets::label(id).is_some() || id == crate::xp_pump::ID
+    })
+}
+
+// The default block action runs only for the main hand. Leaving the gesture
+// unconsumed lets a following use-item packet pour a bucket into the world.
+fn default_action(event: &UseBlock<'_>) -> BlockUseResult {
+    if event.main_hand {
+        BlockUseResult::TryEmptyHand
+    } else {
+        BlockUseResult::Consume
+    }
+}
+
 pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if let Some(result) = held::transfer(event) {
         return Some(result);
     }
     tier_at(event.state)?;
     if !event.with_item {
-        let player = event.player?.as_player()?;
-        return filter_menu::open_from_tank(event.world, &player, event.position)
-            .then_some(BlockUseResult::Consume);
+        let entity = event.player?;
+        let player = entity.as_player()?;
+        let held = entity
+            .player_selected_slot()
+            .and_then(|slot| entity.player_inventory_stack(slot));
+        if held.is_some() || !filter_menu::open_from_tank(event.world, &player, event.position) {
+            let _ = menu::open(event.world, &player, event.position);
+        }
+        return Some(BlockUseResult::Consume);
     }
     let Some(before) = event.stack.read() else {
-        return Some(BlockUseResult::TryEmptyHand);
+        return Some(default_action(event));
     };
     let held = decode_stack(&before)?;
     let Value::String(id) = held.get("id")? else {
         return None;
     };
-    let (old, mut tank) = snapshot(event.world, event.position)?;
+    if tier(id).is_some() {
+        return Some(BlockUseResult::Pass);
+    }
+    let Some((old, mut tank)) = snapshot(event.world, event.position) else {
+        return Some(default_action(event));
+    };
     if old.state != event.state {
-        return Some(BlockUseResult::Fail);
+        return Some(BlockUseResult::Consume);
     }
     if let Some(result) = crate::group_packing::seal(event, &old) {
         return Some(result);
@@ -952,16 +980,16 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if let Some(state) = upgraded_state(id, tank.tier, old.state) {
         return Some(upgrade_tier(event, &before, &held, &old, tank, state));
     }
-    if voiding::label(id).is_some() || magnets::label(id).is_some() || id == crate::xp_pump::ID {
+    if accepts_upgrade(&held) {
         let (position, old, mut tank) =
             columns::Column::load(event.world, event.position)?.into_root();
         let mut upgrades =
             stack_upgrades::read_slots(&tank.data, usize::from(tank.tier.slots(&tank.data)))?;
         if crate::upgrade_limits::remaining("tank", &held, &upgrades) == 0 {
-            return Some(BlockUseResult::Fail);
+            return Some(default_action(event));
         }
         let Some(slot) = upgrades.iter_mut().find(|slot| slot.is_none()) else {
-            return Some(BlockUseResult::Fail);
+            return Some(default_action(event));
         };
         let Value::Int(count) = held.get("count")? else {
             return None;
@@ -1009,25 +1037,26 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
             magnets::changed(event.world, position);
             crate::xp_pump::changed(event.world, position);
             crate::upgrade_visual::refresh(event.world, position);
+            crate::pages::schedule_refresh(event.world, position);
             return Some(BlockUseResult::Success);
         }
-        return Some(BlockUseResult::Fail);
+        return Some(BlockUseResult::Consume);
     }
     let registry = fluid_world::require_registration().ok()?;
     let insert = id != EMPTY_BUCKET;
     let (fluid, next) = if insert {
         let Some(fluid) = bucket_fluid(registry, id) else {
-            return Some(BlockUseResult::TryEmptyHand);
+            return Some(default_action(event));
         };
         (fluid, stack(EMPTY_BUCKET)?)
     } else {
-        (
-            tank.fluid.clone(),
-            stack(&filled_bucket(registry, &tank.fluid)?)?,
-        )
+        let Some(bucket) = filled_bucket(registry, &tank.fluid) else {
+            return Some(default_action(event));
+        };
+        (tank.fluid.clone(), stack(&bucket)?)
     };
     if tank.exchange(&fluid, BUCKET, insert) != BUCKET {
-        return Some(BlockUseResult::Fail);
+        return Some(default_action(event));
     }
     let data = tank.encode()?;
     let success = if event.creative {
@@ -1048,7 +1077,7 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         bucket_effects(event, &fluid, insert);
         Some(BlockUseResult::Success)
     } else {
-        Some(BlockUseResult::Fail)
+        Some(BlockUseResult::Consume)
     }
 }
 
@@ -1645,6 +1674,17 @@ fn refresh(world: World<'_>, pos: Pos) {
     let column = columns::grouped(&tank.data)
         .then(|| columns::Column::load(world, pos))
         .flatten();
+    let (root, root_saved, root_tank) = column.as_ref().map_or((pos, &saved, &tank), |column| {
+        let (position, snapshot, tank) = column.root();
+        (*position, snapshot, tank)
+    });
+    if let Some(&menu) = crate::MENU.get()
+        && api
+            .menus
+            .is_open(world, menu, view(root, root_saved, root_tank).menu_id())
+    {
+        crate::pages::schedule_refresh(world, root);
+    }
     let (fluid_id, amount, capacity, height, index) = column
         .as_ref()
         .and_then(|column| column.render_cell(pos))

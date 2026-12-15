@@ -255,9 +255,15 @@ pub(crate) fn allows_menu(context: &[u8], slot: u8, stack: &[u8]) -> bool {
         return false;
     };
     if view.upgrade_range().contains(&usize::from(slot)) {
-        crate::stack_upgrades::accepts(stack)
+        if view.is_tank() {
+            crate::inventory::decode_stack(stack)
+                .as_ref()
+                .is_some_and(crate::tanks::accepts_upgrade)
+        } else {
+            crate::stack_upgrades::accepts(stack)
+        }
     } else {
-        !view.reject_shulkers || is_regular_stack(stack)
+        view.kind != crate::upgrade_limits::Kind::Shulker || is_regular_stack(stack)
     }
 }
 
