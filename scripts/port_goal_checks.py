@@ -3,21 +3,55 @@
 import json
 import re
 
+from port_goal_bindings import check_template
+from port_motion_checks import unique_eggs
+from port_spawns import resource
 
-def cases(policy, chosen, *, client=False):
+
+def cases(policy, chosen, *, client=False, eggs=None):
     """Keep just the reviewed goals that have an observable movement check."""
     result = {}
+    items = unique_eggs(eggs or {})
     for kind, rows in chosen.items():
         goals = []
         for row in rows:
             sdk = row["sdk"]
             if sdk.get("tempt") or not client and (
                     sdk.get("navigation") in {"BABY_ESCAPE_DANGER", "FOLLOW_PARENT"}
-                    or sdk.get("native") == "TryFindWater"):
+                    or sdk.get("native") == "TryFindWater" or "check" in sdk):
                 goals.append({"sdk": sdk})
         if goals:
             result[kind] = dict(carrier=policy[kind].get("carrier"), goals=goals)
+            if any("check" in row["sdk"] for row in goals):
+                result[kind]["egg"] = items.get(kind)
     return result
+
+
+def adapter_checks(policy, chosen):
+    """Only reviewed local templates may choose commands. Releases supply IDs and goal keys."""
+    groups = {}
+    for kind, rows in sorted(chosen.items()):
+        for row in rows:
+            sdk = row["sdk"]
+            if "check" in sdk:
+                groups.setdefault(sdk["check"], []).append((kind, sdk))
+    for name, members in groups.items():
+        path = check_template(name)
+        text = path.read_text(encoding="utf8")
+        before, body = text.split("# @each\n")
+        body, after = body.split("# @end\n")
+        if ("{{kind}}" not in body or "{{goal}}" not in body
+                or re.search(r"\{\{(?!(?:kind|pattern|goal|egg)\}\})", body)):
+            raise ValueError(f"{path}: invalid goal check template")
+        yield from before.splitlines()
+        for kind, sdk in members:
+            egg = policy[kind].get("egg")
+            if not resource(kind) or "{{egg}}" in body and not resource(egg):
+                raise ValueError(f"{kind}: {name} needs a unique release spawn egg")
+            key = str(int(sdk["sha256"][:16], 16))
+            yield from (body.replace("{{kind}}", kind).replace("{{pattern}}", re.escape(kind))
+                        .replace("{{goal}}", key).replace("{{egg}}", egg or "")).splitlines()
+        yield from after.splitlines()
 
 
 def water_checks(policy, kinds):
@@ -194,6 +228,8 @@ def scenario(package, policy, chosen=None):
              "await-cmd 30 ^Test passed$ && execute if loaded 8 152 11",
              "cmd fill 0 151 0 15 151 15 minecraft:stone", "cmd fill 0 152 0 15 166 15 minecraft:air",
              "cmd gamemode survival keeper"]
+    custom = list(adapter_checks(policy, chosen))
+    lines.extend(custom)
     lures = list(lure_checks(policy, chosen, client=False))
     lines.extend(lures)
     juveniles = [key for key, rows in sorted(chosen.items())
@@ -208,7 +244,7 @@ def scenario(package, policy, chosen=None):
              if any(r["sdk"].get("native") == "TryFindWater" for r in rows)]
     if water:
         lines.extend(water_checks(policy, water))
-    elif not lures and not juveniles and not families:
+    elif not lures and not juveniles and not families and not custom:
         raise ValueError("no selected temptation, juvenile escape, parent or water goal to test")
     lines.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
     return ("\n".join(lines) + "\n").encode()

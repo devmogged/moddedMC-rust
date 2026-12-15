@@ -715,13 +715,22 @@ def module(chosen, policy=None):
 
 
 def run(args):
-    release, classes, names, controllers = extract(args.jar)
+    client = getattr(args, "client_scenario", None)
+    scenario = getattr(args, "scenario", None) or client
+    eggs = {}
+    if scenario and not client:
+        # Collect the real spawn items in the same class-file pass as the AI.
+        row, = batch([dict(jar=str(args.jar))], with_sounds=True)["releases"]
+        classes, controllers = row["classes"], row["controllers"]
+        digest, draft, eggs = row["sha256"], row["suggestions"], row["entities"]["eggs"]
+    else:
+        release, classes, names, controllers = extract(args.jar)
+        digest, draft = release.sha256, suggestions(classes, names, controllers)
     policy = {} if args.goals is True else decode(args.goals.read_bytes(), args.goals)[0]
     chosen = {} if args.goals is True else select(classes, policy, controllers,
                                                  adapters=port_goal_bindings.adapters(args.goals, policy))
-    draft = suggestions(classes, names, controllers)
     if args.json:
-        print(json.dumps(dict(sha256=release.sha256, classes=classes, controllers=controllers,
+        print(json.dumps(dict(sha256=digest, classes=classes, controllers=controllers,
                               selected=chosen, suggestions=draft, families=port_goal_bindings.families(classes)),
                          indent=2, sort_keys=True))
     else:
@@ -743,8 +752,6 @@ def run(args):
             review = sum(("review" in c) + ("navigation_review" in c) for c in controllers.values())
             print(f"{found} supported swimming controllers and {navigators} navigators, {review} require review.")
         print("Check carrier goals, inherited behavior, priorities and custom goals before enabling.")
-    client = getattr(args, "client_scenario", None)
-    scenario = getattr(args, "scenario", None) or client
     if not (args.write or args.check or scenario):
         return 0
     if not chosen or not (args.port / "Cargo.toml").is_file():
@@ -762,7 +769,7 @@ def run(args):
     if scenario:
         if scenario.exists() or scenario.suffix != ".txt" or args.eat:
             raise ValueError("choose a new .txt movement scenario without --eat")
-        cases = port_goal_checks.cases(policy, chosen, client=bool(client))
+        cases = port_goal_checks.cases(policy, chosen, client=bool(client), eggs=eggs)
         if patterns := getattr(args, "select", None):
             import port_diet_checks
             matched = set()

@@ -827,6 +827,16 @@ It returns a typed tuple for the selected species. Only literal Java
 `int`, `float` and `double` operands within the reviewed limits qualify.
 Review parameter changes in the generated diff when updating the release.
 
+For a shared movement test, set `"check": "bottom-swimming"` on the
+adapter or add another [local template](../scripts/port_goals/bottom-swimming.txt.in).
+Both `--movement` and `--goals ... --scenario` run the setup once and expand
+the lines between `# @each` and `# @end` for each selected species. Use
+`{{kind}}` for its ID, `{{pattern}}` in a regular expression and `{{goal}}`
+for the native goal key derived from the reviewed class. A template that
+uses `{{egg}}` needs one unambiguous release egg per species. Use that egg
+for movement checks that depend on attributes. Putting a species tag on a
+vanilla carrier leaves it with the carrier's movement speed.
+
 Changing the helper bytes, fixed arguments, overload, selector or number of calls
 stops regeneration for that binding. New species need review. The goal
 module lock includes both files. Check the generated diff and play the

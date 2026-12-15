@@ -93,8 +93,9 @@ def generated(entries, patterns, support, family):
             goals = port_goals.select(row["classes"], policy, row.get("controllers"),
                                       adapters=port_goal_bindings.adapters(rules, policy))
         if family == "movement":
-            chosen = checks.cases(policy, goals)
-            examples = {k: case for k, case in chosen.items() if case.get("carrier")}
+            chosen = checks.cases(policy, goals, eggs=row["entities"]["eggs"])
+            examples = {k: case for k, case in chosen.items()
+                        if case.get("carrier") or all("check" in g["sdk"] for g in case["goals"])}
         else:
             chosen = handler.select(row[family], policy)
             examples = checks.load(port, row, chosen)

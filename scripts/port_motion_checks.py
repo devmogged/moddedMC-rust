@@ -7,11 +7,16 @@ from port_jar import decode, safe_path
 from port_spawns import resource
 
 
-def load(port, row, chosen):
+def unique_eggs(released):
     eggs = defaultdict(list)
-    for key, egg in row["entities"]["eggs"].items():
+    for key, egg in released.items():
         if resource(key):
             eggs[egg["entity"]].append(key)
+    return {kind: ids[0] for kind, ids in eggs.items() if len(ids) == 1}
+
+
+def load(port, row, chosen):
+    eggs = unique_eggs(row["entities"]["eggs"])
     path = safe_path(port / "motion-checks.json")
     effects = decode(path.read_bytes(), path)[0] if path.exists() else {}
     if not isinstance(effects, dict) or effects.keys() - chosen.keys():
@@ -27,8 +32,8 @@ def load(port, row, chosen):
                     or type(extra["after_y"]) not in (int, float) or not 0 < extra["after_y"] <= 1):
                 raise ValueError(f"{kind}: review the additional vertical drag in the entity tick")
             scale = extra["after_y"]
-        if len(eggs[kind]) == 1:
-            checks[kind] = dict(egg=eggs[kind][0], drag=profile["drag"][1], sink=profile["sink"],
+        if kind in eggs:
+            checks[kind] = dict(egg=eggs[kind], drag=profile["drag"][1], sink=profile["sink"],
                                 lava=profile["lava"], after_y=scale)
     return checks
 

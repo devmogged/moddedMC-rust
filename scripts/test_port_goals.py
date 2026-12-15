@@ -558,6 +558,25 @@ class GoalTest(JavaFixture):
         rust = goals.module(select()).decode()
         self.assertEqual(rust.count("stateful.add::<crate::layers::Nest>"), 2)
         self.assertIn("priority: 7, controls: goal_control::MOVE | goal_control::JUMP", rust)
+        spec["check"] = "../outside"
+        with self.assertRaisesRegex(ValueError, "invalid goal adapter"):
+            select()
+        spec["check"] = "unknown-template"
+        with self.assertRaisesRegex(ValueError, "missing goal adapter"):
+            select()
+        spec["check"] = "bottom-swimming"
+        eggs = {"demo:blue_egg": {"entity": "demo:a"}, "demo:red_egg": {"entity": "demo:b"}}
+        checks = port_goal_checks.cases(policy, select(), eggs=eggs)
+        script = port_goal_checks.scenario("demo", checks).decode()
+        self.assertEqual(script.count("minecraft:dispenser[facing=up]"), 2)
+        self.assertIn("container.0 with demo:red_egg", script)
+        self.assertIn(f'custom:{int(spec["sha256"][:16], 16)}', script)
+        self.assertNotIn("{{kind}}", script)
+        self.assertEqual(goals.module(select()).decode(), rust)
+        eggs["demo:other_egg"] = {"entity": "demo:a"}
+        with self.assertRaisesRegex(ValueError, "demo:a: .*unique release spawn egg"):
+            port_goal_checks.scenario("demo", port_goal_checks.cases(policy, select(), eggs=eggs))
+        del spec["check"]
         for field, invalid in (("arguments", ["INT 101", "DOUBLE 1.0"]), ("controls", ["TARGET"]),
                                ("descriptor", "(Ldemo/A;ID)V"), ("sha256", "b" * 64)):
             old, spec[field] = spec[field], invalid
