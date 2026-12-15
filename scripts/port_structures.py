@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+"""Trace Jigsaw sets into release templates, including connections inside NBT."""
+
+import argparse
+import fnmatch
+import hashlib
+import json
+import struct
+import sys
+import zipfile
+from collections import defaultdict
+from pathlib import Path
+
+from port_classfile import read_classes
+from port_registry import ASSETS
+from port_crafting import item
+from port_jar import CONDITIONS, Release, canonical, decode, local_data, safe_path, tag_member
+
+MAX_TEMPLATE = 8 << 20  # pack-mod.ps1 and the host's per-resource limit
+MAX_BATCH = 32 << 20
+VANILLA = ASSETS / "datapack/data"
+PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
+              "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
+SET = "worldgen/structure_set"
+STRUCTURE = "worldgen/structure"
+POOL = "worldgen/template_pool"
+PROCESSOR = "worldgen/processor_list"
+BIOME_TAG = "tags/worldgen/biome"
+BIOME = "worldgen/biome"
+FEATURE = "worldgen/placed_feature"
+LOOT = "loot_table"
+TEMPLATE = "structure"
+
+
+def key(value):
+    if not isinstance(value, str) or not value or len(value) > 256:
+        raise ValueError("invalid structure reference")
+    return item(value if ":" in value else "minecraft:" + value)
+
+
+def resource(kind, name):
+    ns, path = key(name).split(":")
+    return canonical(f"{ns}/{kind}/{path}" + (".nbt" if kind == TEMPLATE else ".json"))
+
+
+def indexed(release):
+    # Old releases used structures/. Never stage a non-data member or guess which alias won.
+    result = {}
+    for kind, path in release.hashes:
+        if kind != "other" or not path.startswith("data/") or not path.endswith(".nbt"):
+            continue
+        parts = path.split("/", 3)
+        if len(parts) != 4 or parts[2] not in {"structures", "structure"}:
+            continue
+        target = canonical(f"{parts[1]}/structure/{parts[3]}")
+        if target in result:
+            raise ValueError(f"duplicate structure template {target}")
+        result[target] = path
+    return result
+
+
+def inventory(release):
+    """Cheap discovery for pack plans. Full graph traversal is opt-in."""
+    sets, generators = [], defaultdict(list)
+    for path, (value, _) in release.data.items():
+        kind = path.split("/", 1)[1]
+        if kind.startswith(SET + "/"):
+            sets.append(path)
+        elif kind.startswith(STRUCTURE + "/"):
+            generator = value.get("type") if isinstance(value, dict) else None
+            generators[generator if isinstance(generator, str) else "unknown"].append(path)
+    if not sets:
+        return None
+    return dict(sets=sorted(sets), generators={k: sorted(v) for k, v in sorted(generators.items())},
+                templates=sum(kind == "other" and path.startswith("data/") and path.endswith(".nbt")
+                              and path.split("/", 3)[2:3] in (["structure"], ["structures"])
+                              for kind, path in release.hashes))
+
+
+def read_batch(names, frames):
+    """The same framed source-file runner used for class analysis also accepts NBT."""
+    rows = []
+    result = defaultdict(list)
+    for line in read_classes("ReadStructureRefs", frames):
+        if line == "=":
+            rows.append(dict(result))
+            result.clear()
+        else:
+            kind, value = line.split(" ", 1)
+            result[kind].append(value)
+    return dict(zip(names, rows, strict=True))
+
+
+def read_templates(release, archive, source, targets):
+    names, frames = [], bytearray()
+    result = {}
+    for path in sorted(targets):
+        if path not in source:
+            result[path] = {"review": ["missing template"]}
+            continue
+        info = archive.getinfo(source[path])
+        if not 0 < info.file_size <= MAX_TEMPLATE:
+            result[path] = {"review": ["empty template or above the 8 MiB host limit"]}
+            continue
+        if len(names) >= 512 or len(frames) + 4 + info.file_size > MAX_BATCH:
+            result.update(read_batch(names, frames))
+            names, frames = [], bytearray()
+        raw = archive.read(info)
+        if hashlib.sha256(raw).hexdigest() != release.hashes["other", source[path]]:
+            raise ValueError(f"template changed while reading {path}")
+        names.append(path)
+        frames.extend(struct.pack(">I", len(raw)))
+        frames.extend(raw)
+    if names:
+        result.update(read_batch(names, frames))
+    return result
+
+
+def entries(value):
+    if not isinstance(value, list):
+        raise ValueError("expected a list")
+    return value
+
+
+def obj(value):
+    if not isinstance(value, dict):
+        raise ValueError("expected an object")
+    if value.keys() & CONDITIONS:
+        raise ValueError("conditional data")
+    return value
+
+
+def weighted(rows, field):
+    for row in entries(rows):
+        weight = obj(row).get("weight", 1)
+        if type(weight) is not int or not 1 <= weight <= 150:
+            raise ValueError("invalid weight")
+        yield row.get(field)
+
+
+def processors(value):
+    if isinstance(value, str):
+        yield PROCESSOR, value
+        return
+    if isinstance(value, dict):
+        value = obj(value).get("processors")
+    for processor in entries(value):
+        while True:
+            kind = key(obj(processor).get("processor_type"))
+            if kind == "moddedmc:position_loot_seed":
+                break
+            if not kind.startswith("minecraft:") or kind[10:] not in PROCESSORS:
+                raise ValueError(f"custom processor {kind}")
+            if kind == "minecraft:rule":
+                for rule in entries(processor.get("rules")):
+                    if modifier := obj(rule).get("block_entity_modifier"):
+                        action = key(obj(modifier).get("type"))
+                        if action == "minecraft:append_loot":
+                            yield LOOT, modifier.get("loot_table")
+                        elif action not in {"minecraft:clear", "minecraft:passthrough"}:
+                            raise ValueError(f"review block entity modifier {action}")
+            if kind != "minecraft:capped":
+                break
+            processor = processor.get("delegate")
+
+
+def elements(row):
+    kind = key(obj(row).get("element_type"))
+    if kind == "minecraft:empty_pool_element":
+        return
+    if row.get("projection") not in ("rigid", "terrain_matching"):
+        raise ValueError("unsupported projection")
+    if kind == "minecraft:list_pool_element":
+        for child in entries(row.get("elements")):
+            yield from elements(child)
+    elif kind in {"minecraft:single_pool_element", "minecraft:legacy_single_pool_element"}:
+        yield TEMPLATE, row.get("location")
+        yield from processors(row.get("processors"))
+    elif kind == "minecraft:feature_pool_element":
+        if not key(row.get("feature")).startswith("minecraft:"):
+            raise ValueError(f"custom pool feature {row['feature']}")
+        yield FEATURE, row["feature"]
+    else:
+        raise ValueError(f"custom pool element {kind}")
+
+
+def nested_loot(value):
+    if isinstance(value, list):
+        for child in value:
+            yield from nested_loot(child)
+    elif isinstance(value, dict):
+        # Loot entries and functions legitimately have vanilla conditions.
+        if value.keys() & (CONDITIONS - {"conditions"}):
+            raise ValueError("conditional loot data")
+        if value.get("type") in ("minecraft:loot_table", "loot_table"):
+            target = value.get("value", value.get("name"))
+            if not isinstance(target, dict):
+                yield LOOT, target
+        for child in value.values():
+            yield from nested_loot(child)
+
+
+def children(kind, value):
+    if kind == PROCESSOR:
+        yield from processors(value)
+        return
+    obj(value)
+    if kind == SET:
+        placement = obj(value.get("placement"))
+        if not value.get("structures"):
+            raise ValueError("empty structure set")
+        for name in weighted(value["structures"], "structure"):
+            yield STRUCTURE, name
+        if key(placement.get("type")) != "minecraft:random_spread":
+            raise ValueError("custom structure placement")
+        if "exclusion_zone" in placement:
+            yield SET, obj(placement["exclusion_zone"]).get("other_set")
+    elif kind == STRUCTURE:
+        generator = key(value.get("type"))
+        if generator != "minecraft:jigsaw":
+            raise ValueError(f"custom structure {generator}")
+        yield POOL, value.get("start_pool")
+        if value.get("pool_aliases"):
+            raise ValueError("dynamic pool aliases")
+        biomes = value.get("biomes")
+        for biome in biomes if isinstance(biomes, list) else [biomes]:
+            name, _ = tag_member(biome)
+            if name.startswith("#"):
+                yield BIOME_TAG, name[1:]
+            else:
+                yield BIOME, name
+    elif kind == BIOME_TAG:
+        for member in entries(value.get("values")):
+            name, required = tag_member(member)
+            if not required:
+                continue
+            if name.startswith("#"):
+                yield BIOME_TAG, name[1:]
+            else:
+                yield BIOME, name
+    elif kind in {BIOME, FEATURE}:
+        raise ValueError(f"review {kind} definition")
+    elif kind == POOL:
+        yield POOL, value.get("fallback")
+        for entry in weighted(value.get("elements"), "element"):
+            yield from elements(entry)
+    elif kind == TEMPLATE:
+        for name in value.get("pool", ()):
+            yield POOL, name
+        for name in value.get("loot", ()):
+            yield LOOT, name
+    elif kind == LOOT:
+        if not isinstance(value.get("pools", []), list):
+            raise ValueError("invalid loot pools")
+        yield from nested_loot(value)
+
+
+def inspect(release, *, port=None, patterns=(), package=None):
+    """Bind the staged definitions (if supplied) to the exact upstream NBT bytes."""
+    local = local_data(port) if port else None
+    data = local if port else release.data
+    source = indexed(release)
+    roots = sorted(p for p in data if p.split("/", 1)[1].startswith(SET + "/"))
+    for pattern in patterns:
+        if not any(fnmatch.fnmatchcase(root, pattern) for root in roots):
+            raise ValueError(f"no structure set matched {pattern!r}")
+    roots = [p for p in roots if not patterns or any(fnmatch.fnmatchcase(p, pattern) for pattern in patterns)]
+    edges, issues, metadata, digests = {}, {}, {}, {}
+    files, builtins, engine_edges = {}, {}, defaultdict(set)
+    pending = {root: SET for root in roots}
+    with zipfile.ZipFile(release.source_path) as archive:
+        while pending:
+            # Some connections exist only inside a template's jigsaw block entities.
+            # Group the frontier across every root; shared or cyclic pools are read once.
+            targets = {p for p, kind in pending.items() if kind == TEMPLATE}
+            if targets:
+                metadata.update(read_templates(release, archive, source, targets))
+            batch, pending = pending, {}
+            for path, kind in sorted(batch.items()):
+                edges[path] = {}
+                try:
+                    if kind == TEMPLATE:
+                        value = metadata[path]
+                        if "review" in value:
+                            raise ValueError(value["review"][0])
+                        digests[path] = release.hashes["other", source[path]]
+                    else:
+                        if path not in data:
+                            raise ValueError("missing definition")
+                        if local is not None:
+                            raw = safe_path(local[path]).read_bytes()
+                            value, digest = decode(raw, path)
+                        else:
+                            if path in release.issues:
+                                raise ValueError(release.issues[path])
+                            value, raw = release.data[path]
+                            digest = release.hashes["data", path]
+                        files[path] = raw
+                        digests[path] = digest
+                    for child, name in children(kind, value):
+                        target = resource(child, name)
+                        if target.startswith("minecraft/") and target not in data and target not in source:
+                            if child in (POOL, PROCESSOR) and key(name) == "minecraft:empty":
+                                continue
+                            if target not in builtins:
+                                asset = VANILLA / target
+                                if not asset.is_file():
+                                    raise ValueError(f"unavailable engine resource {target}")
+                                builtins[target] = hashlib.sha256(asset.read_bytes()).hexdigest()
+                            engine_edges[path].add(target)
+                            continue
+                        edges[path][target] = child
+                        if target not in edges and target not in batch:
+                            pending[target] = child
+                except (ValueError, RecursionError) as error:
+                    issues[path] = str(error)
+    if package:
+        for path, digest in digests.items():
+            kind, name = ("other", "data/" + path) if path.endswith(".nbt") else ("data", path)
+            if (kind, name) not in package.hashes:
+                issues[path] = "missing from package"
+            elif package.hashes[kind, name] != digest or path in package.issues:
+                issues[path] = "package differs"
+
+    graph = []
+    for root in roots:
+        paths, stack = set(), [root]
+        while stack:
+            path = stack.pop()
+            if path not in paths:
+                paths.add(path)
+                stack.extend(edges[path])
+        row = dict(root=root, resources=sorted(paths), templates=sorted(paths & metadata.keys()),
+                   engine=sorted({target for p in paths for target in engine_edges.get(p, ())}))
+        problems = {p: issues[p] for p in sorted(paths & issues.keys())}
+        if not row["templates"] and not problems:
+            problems[root] = "no local templates"
+        if problems:
+            row["review"] = problems
+        graph.append(row)
+    report = dict(sha256=release.sha256, definitions="port" if port else "archive",
+                  sets=graph, templates=metadata, hashes=digests,
+                  engine_resources=builtins)
+    if package:
+        report["package_sha256"] = package.sha256
+    return report, files
+
+
+def templates(release, report):
+    if report["sha256"] != release.sha256 or not report["sets"] or any("review" in row for row in report["sets"]):
+        raise ValueError("select resolved structure sets before staging")
+    source = indexed(release)
+    with zipfile.ZipFile(release.source_path) as archive:
+        for path in sorted(report["templates"]):
+            member = archive.getinfo(source[path])
+            if not 0 < member.file_size <= MAX_TEMPLATE:
+                raise ValueError(f"oversized structure {path}")
+            raw = archive.read(member)
+            if hashlib.sha256(raw).hexdigest() != report["hashes"][path]:
+                raise ValueError(f"template changed before staging {path}")
+            yield "data/" + path, raw
+
+
+def stage(target, release, report, files):
+    """Create a new local ZIP. Never modify a release, native crate or existing archive."""
+    if target.suffix != ".zip" or safe_path(target).exists():
+        raise ValueError("choose a new local .zip output")
+    if not report["sets"] or any("review" in row for row in report["sets"]):
+        raise ValueError("unresolved structure sets")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("xb") as stream:
+        try:
+            with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as out:
+                if files:
+                    for path, raw in sorted(files.items()):
+                        out.writestr("data/" + path, raw)
+                for name, raw in templates(release, report):
+                    out.writestr(name, raw)
+        except BaseException:
+            stream.close()
+            target.unlink(missing_ok=True)
+            raise
+
+
+def snapshot(path):
+    if safe_path(path).stat().st_size > MAX_BATCH:
+        raise ValueError(f"{path}: oversized structure report")
+    source, _ = decode(path.read_bytes(), path)
+    if (not isinstance(source, dict) or source.get("definitions") not in ("archive", "port")
+            or not isinstance(source.get("sha256"), str) or not isinstance(source.get("sets"), list)
+            or not all(isinstance(source.get(k), dict) for k in ("hashes", "engine_resources"))):
+        raise ValueError(f"{path}: expected a structure report with engine dependencies")
+    roots = set()
+    for row in source["sets"]:
+        if (not isinstance(row, dict) or not isinstance(row.get("root"), str) or row["root"] in roots
+                or not all(isinstance(row.get(k), list) and all(isinstance(v, str) for v in row[k])
+                           for k in ("resources", "engine"))):
+            raise ValueError(f"{path}: invalid structure set")
+        roots.add(row["root"])
+    return source
+
+
+def changes(before, after):
+    if before["definitions"] != after["definitions"]:
+        raise ValueError("compare reports using the same source of JSON definitions")
+    old = {row["root"]: row for row in before["sets"]}
+    for row in after["sets"]:
+        prior = old.pop(row["root"], {})
+        for family, index, field in (("resources", "hashes", "changed"),
+                                     ("engine", "engine_resources", "engine_changed")):
+            left, right = set(prior.get(family, ())), set(row[family])
+            row[field] = sorted((left ^ right) | {
+                p for p in left & right if before[index].get(p) != after[index].get(p)})
+    after["retired"] = sorted(old)
+    after["against_sha256"] = before["sha256"]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("--port", type=Path, help="use the native port's JSON definitions to select release NBT")
+    parser.add_argument("--select", action="append", default=[], help="structure-set path glob below data/")
+    base = parser.add_mutually_exclusive_group()
+    base.add_argument("--against", type=Path, help="compare the dependency graph with an earlier archive")
+    base.add_argument("--against-report", type=Path, help="compare a saved report, including previous engine data")
+    parser.add_argument("--report", type=Path, help="save a new UTF-8 JSON report for the next update")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", type=Path, metavar="PACKAGE", help="verify the resources actually shipped in a .mmc")
+    mode.add_argument("--stage", type=Path, metavar="ZIP", help="write selected resources to a new local ZIP")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    if args.port and not (args.port / "Cargo.toml").is_file():
+        parser.error("expected an existing native port")
+    if args.stage and not (args.port or args.select):
+        parser.error("use --select or --port to choose the structure sets")
+    try:
+        release = Release(args.jar, normalize=False)
+        package = Release(args.check, normalize=False) if args.check else None
+        report, files = inspect(release, port=args.port, patterns=args.select, package=package)
+        if args.against or args.against_report:
+            prior = (snapshot(args.against_report) if args.against_report else
+                     inspect(Release(args.against, normalize=False), port=args.port)[0])
+            if args.select:
+                prior["sets"] = [row for row in prior["sets"]
+                                 if any(fnmatch.fnmatchcase(row["root"], p) for p in args.select)]
+            changes(prior, report)
+        rejected = [row for row in report["sets"] if "review" in row]
+        blocked = not report["sets"] or rejected or report.get("retired")
+        if args.report:
+            if args.report.suffix != ".json":
+                raise ValueError("choose a new .json report")
+            with safe_path(args.report).open("x", encoding="utf-8") as out:
+                json.dump(report, out, indent=2, sort_keys=True)
+                out.write("\n")
+        if args.stage and not blocked:
+            stage(args.stage, release, report, {} if args.port else files)
+        if args.json:
+            print(json.dumps(report, indent=2, sort_keys=True))
+        else:
+            print(f"{len(report['sets'])} sets, {len(report['templates'])} templates, {len(rejected)} need review.")
+            for row in report["sets"]:
+                print(f"{row['root']} {len(row['templates'])} templates", end="")
+                if "changed" in row:
+                    print(f", {len(row['changed'])} local and {len(row['engine_changed'])} engine changes", end="")
+                print()
+                for path, issue in row.get("review", {}).items():
+                    print(f"  {path}  {issue}")
+            for retired in report.get("retired", ()):
+                print(f"Retired {retired}")
+        return 1 if (args.stage or args.check) and blocked else 0
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
