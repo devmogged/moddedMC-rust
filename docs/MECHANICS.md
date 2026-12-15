@@ -175,8 +175,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Legendary Monsters
 - [x] Encounter block, equipment, recipes and tags
 - [x] Chest and creature loot
-- [x] Soul Candle
-- [ ] Encounter behaviour
+- [x] Soul Candle [stacking, waterlogging, restart and drops](../tests/scenarios/legendary-monsters-soul-candle.txt), [extinguishing](../tests/scenarios/legendary-monsters-soul-candle-extinguish-parity.txt) and [client model and selection checks](../tests/client/legendary-monsters-soul-candle.txt)
+- [ ] Encounter behaviour. The [local package](PORT-IMPORT.md#trace-jigsaw-structures-and-stage-local-templates) includes 17 templates for 11 sets. [Cloudy Temple](../tests/scenarios/legendary-monsters-cloudy-temple-mobs.txt) and [encounters in all three dimensions](../tests/scenarios/legendary-monsters-encounter-structures.txt) have server checks. Collapsed Kingdom and Space Station still need custom generation.
 - [ ] Missing mobs and their AI
 - [ ] Client parity
 

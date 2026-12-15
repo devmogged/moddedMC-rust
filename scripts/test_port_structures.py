@@ -1,0 +1,160 @@
+"""Structure-set closure through compressed templates, aliases and installed packages."""
+
+import gzip
+import json
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+import port_structures as structures
+from port_jar import Release
+
+
+def name(value):
+    return struct.pack(">H", len(value)) + value.encode("ascii")
+
+
+def string(k, v):
+    return b"\x08" + name(k) + name(v)
+
+
+def compounds(k, *values):
+    return b"\x09" + name(k) + struct.pack(">bi", 10, len(values)) + b"".join(v + b"\0" for v in values)
+
+
+def template(target, loot=None):
+    # A jigsaw block followed by its link. Also exercise nested lists and uninteresting NBT fields.
+    body = b"\x0a\0\0\x09" + name("size") + struct.pack(">biiii", 3, 3, 1, 1, 1)
+    body += compounds("palette", string("Name", "minecraft:jigsaw"))
+    data = string("id", "minecraft:jigsaw") + string("pool", target)
+    if loot:
+        data += string("LootTable", loot)
+    pos = b"\x09" + name("pos") + struct.pack(">biiii", 3, 3, 0, 0, 0)
+    state = b"\x03" + name("state") + bytes(4)
+    body += compounds("blocks", pos + state + b"\x0a" + name("nbt") + data + b"\0")
+    return gzip.compress(body + b"\0", mtime=0)
+
+
+def pool(target):
+    element = dict(element_type="minecraft:single_pool_element", location=target, projection="rigid",
+                   processors="demo:processors")
+    return dict(fallback="minecraft:empty", elements=[dict(weight=1, element=element)])
+
+
+def data():
+    return {
+        "worldgen/structure_set/town.json": dict(placement=dict(type="minecraft:random_spread", spacing=30,
+                                                                separation=8, salt=1),
+                                                structures=[dict(weight=1, structure="demo:town")]),
+        "worldgen/structure/town.json": dict(type="minecraft:jigsaw", start_pool="demo:square",
+                                             biomes="#demo:temperate"),
+        "tags/worldgen/biome/temperate.json": dict(values=["minecraft:plains"]),
+        "worldgen/template_pool/square.json": pool("demo:square"),
+        "worldgen/template_pool/inn.json": pool("demo:inn"),
+        "worldgen/processor_list/processors.json": dict(processors=[dict(processor_type="minecraft:nop")]),
+        "structures/square.nbt": template("demo:inn"),
+        "structure/inn.nbt": template("demo:square", "demo:chests/inn"),
+        "loot_tables/chests/inn.json": dict(type="minecraft:chest", pools=[]),
+        "structure/unused.nbt": b"unreachable",
+    }
+
+
+class TestStructures(unittest.TestCase):
+    def setUp(self):
+        if not shutil.which("javac") or not shutil.which("java"):
+            self.skipTest("JDK 25 not installed")
+        version = subprocess.check_output(["javac", "-version"], text=True).strip()
+        if int(version.split()[1].split(".")[0].split("-")[0]) < 25:
+            self.skipTest("requires JDK 25")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.enterContext(patch.object(structures, "VANILLA", self.root))
+        biome = self.root / "minecraft/worldgen/biome/plains.json"
+        biome.parent.mkdir(parents=True)
+        biome.write_bytes(b"{}")
+
+    def jar(self, name, rows):
+        path = self.root / name
+        with zipfile.ZipFile(path, "w") as out:
+            for key, value in rows.items():
+                out.writestr("data/demo/" + key, value if isinstance(value, bytes) else json.dumps(value))
+        return Release(path, normalize=False)
+
+    def test_cycle_loot_and_update_impact(self):
+        rows = data()
+        release = self.jar("old.jar", rows)
+        before, files = structures.inspect(release)
+        target = self.root / "staged.zip"
+        structures.stage(target, release, before, files)
+        with zipfile.ZipFile(target) as archive:
+            self.assertEqual(archive.read("data/demo/structure/square.nbt"), rows["structures/square.nbt"])
+            self.assertEqual(archive.read("data/demo/structure/inn.nbt"), rows["structure/inn.nbt"])
+            self.assertIn("data/demo/loot_table/chests/inn.json", archive.namelist())
+            self.assertNotIn("data/demo/structure/unused.nbt", archive.namelist())
+        rows["loot_tables/chests/inn.json"]["random_sequence"] = "demo:inn"
+        after, _ = structures.inspect(self.jar("new.jar", rows), package=Release(target))
+        structures.changes(before, after)
+        row, = after["sets"]
+        self.assertEqual(row["changed"], ["demo/loot_table/chests/inn.json"])
+        self.assertEqual(row["review"], {"demo/loot_table/chests/inn.json": "package differs"})
+
+    def test_builtin_references_and_processor_loot(self):
+        rows = data()
+        rows["worldgen/processor_list/processors.json"]["processors"] = [
+            dict(processor_type="minecraft:rule", rules=[
+                dict(block_entity_modifier=dict(type="minecraft:append_loot", loot_table="demo:extra"))])]
+        rows["loot_tables/extra.json"] = dict(pools=[dict(entries=[
+            dict(type="minecraft:loot_table", value="demo:missing")],
+            conditions=[dict(condition="minecraft:random_chance", chance=0.25)])])
+        rows["tags/worldgen/biome/temperate.json"]["values"].append("minecraft:unknown")
+        release = self.jar("missing.jar", rows)
+        self.assertEqual(structures.inventory(release)["templates"], 3)
+        report, _ = structures.inspect(release)
+        self.assertIn("minecraft/worldgen/biome/plains.json", report["engine_resources"])
+        row, = report["sets"]
+        self.assertIn("unavailable engine resource", row["review"]["demo/tags/worldgen/biome/temperate.json"])
+        self.assertEqual(row["review"]["demo/loot_table/missing.json"], "missing definition")
+
+    def test_minecraft_update_and_shared_dependency_reassignment(self):
+        rows = data()
+        rows["worldgen/structure_set/second.json"] = dict(
+            rows["worldgen/structure_set/town.json"], structures=[dict(structure="demo:second")])
+        rows["worldgen/structure/second.json"] = dict(rows["worldgen/structure/town.json"], biomes="minecraft:desert")
+        desert = self.root / "minecraft/worldgen/biome/desert.json"
+        desert.write_bytes(b"{}")
+        before, _ = structures.inspect(self.jar("old.jar", rows))
+        saved = self.root / "report.json"
+        saved.write_text(json.dumps(before), encoding="utf-8")
+        desert.write_bytes(b'{"changed":true}')
+        rows["worldgen/structure/second.json"]["biomes"] = ["minecraft:desert", "#demo:temperate"]
+        after, _ = structures.inspect(self.jar("new.jar", rows))
+        structures.changes(structures.snapshot(saved), after)
+        second, town = after["sets"]
+        self.assertIn("demo/tags/worldgen/biome/temperate.json", second["changed"])
+        self.assertEqual(second["engine_changed"], [
+            "minecraft/worldgen/biome/desert.json", "minecraft/worldgen/biome/plains.json"])
+        self.assertEqual(town["changed"], [])
+        self.assertEqual(town["engine_changed"], [])
+
+    def test_missing_invalid_or_conflicting_inputs_cannot_emit_an_archive(self):
+        rows = data()
+        rows["structure/inn.nbt"] = gzip.compress(b"\x0a\0\0\x09" + name("blocks") + b"\x0a\xff\xff\xff\xff")
+        rows["worldgen/processor_list/processors.json"]["processors"][0]["processor_type"] = "demo:custom"
+        release = self.jar("bad.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertIn("demo/structure/inn.nbt", row["review"])
+        self.assertIn("demo/worldgen/processor_list/processors.json", row["review"])
+        target = self.root / "blocked.zip"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            structures.stage(target, release, report, files)
+        self.assertFalse(target.exists())
+        rows["structure/square.nbt"] = template("demo:other")
+        with self.assertRaisesRegex(ValueError, "duplicate structure template"):
+            structures.inspect(self.jar("collision.jar", rows))

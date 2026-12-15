@@ -1077,6 +1077,34 @@ Supported placements use a count or rarity, in-square spread, a uniform absolute
 
 Test fresh chunks on a fixed seed. Check the target and a different dimension, then save and reload. The [End ore scenario](../tests/scenarios/legendary-monsters-end-ores.txt) compares each deposit's positions across restart. Existing generated chunks keep their terrain.
 
+## Trace Jigsaw structures and stage local templates
+
+Use the structure inventory in `port_batch.py --plan` to choose a release. For a full scan, the JDK 25+ reader follows references in raw and gzip NBT without loading any mod classes. Keep the engine submodule available so the scan can check references to built-in resources.
+
+```sh
+python scripts/port_structures.py cache/release.jar --json
+python scripts/port_structures.py cache/release.jar --report cache/before-minecraft-update.json
+python scripts/port_structures.py cache/release.jar --against-report cache/before-minecraft-update.json --json
+python scripts/port_structures.py cache/release.jar --against cache/old.jar --select "example/worldgen/structure_set/town.json" --json
+python scripts/port_structures.py cache/release.jar --select "example/worldgen/structure_set/town.json" --stage cache/town.zip
+python scripts/port_structures.py cache/release.jar --select "example/worldgen/structure_set/town.json" --check cache/town.zip
+```
+
+Each structure set lists its reachable definitions and templates. Look for `review` on the set and `changed` or `retired` on updates. This includes secondary pools named only inside a template, processor lists, required biome tags and loot tables. Local JSON comparisons ignore formatting. NBT comparisons use the original bytes. Before changing Minecraft versions, save a report. Repeat the same selection with `--against-report` afterwards. Each set's `engine_changed` lists direct built-in resources added, removed or changed since the snapshot. Both scans of `--against` use the current engine. Check palette blocks and placed entities against the native registrations separately.
+
+Staging writes a new local resource ZIP. Without `--port` it contains the selected JSON and templates. It has no mod library or pack metadata. With `--port` the reviewed native JSON selects the original NBT and only templates go into the ZIP. Package these with `pack-mod.ps1 -AssetPack ... -IncludeStructureTemplates`. Check the resulting package using the same `--port` and release. The check includes both the port's JSON and the release templates. With `--port --against` both scans use today's native definitions. Compare the original archives separately to catch changes in upstream JSON.
+
+Custom placement and generation, dynamic pool aliases, overridden biome or placed feature definitions and unavailable files stop staging for the affected set. A resource check cannot establish placement, valid block states, mob behavior, loot rolls or persistence. Test these in a fresh world. Respect the source licenses and keep restricted files and derived packages out of Git and public builds.
+
+For Legendary Monsters, supply the original 2.2.4 NeoForge release and the original 1.21.1 client JAR. The wrapper stages the licensed local resources and the templates used by the native definitions together.
+
+```powershell
+scripts/pack-legendary-monsters-release.ps1 -ReleaseJar cache/release.jar -ClientJar cache/client.jar -OutDir cache/local
+python scripts/port_structures.py cache/release.jar --port mods/legendary-monsters --check cache/local/legendary-monsters.mmc
+```
+
+Use seed 4267 for [Overworld, Nether and End encounters](../tests/scenarios/legendary-monsters-encounter-structures.txt), [Cloudy Temple](../tests/scenarios/legendary-monsters-cloudy-temple-mobs.txt) and [chest loot](../tests/scenarios/legendary-monsters-loot-catalog.txt). Keep Collapsed Kingdom and Space Station separate. Both use the release's own Jigsaw generator.
+
 ## Maintain related block variants
 
 When several blocks share one Rust implementation, record the audited naming rules once. For example, Quark's ordinary and trapped Lootr chests use the same material names and separate textures, tags and source blocks.
