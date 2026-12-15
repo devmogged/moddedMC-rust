@@ -208,6 +208,11 @@ public final class MobPresentation {
 
     /** The server's logical entity identity, even when the wire uses a vanilla carrier. */
     public static Identifier registryIdentity(Entity entity) {
+        if (entity instanceof MobIdentity.Holder holder && Companion.canUseMobIdentity()) {
+            var identity = holder.moddedmc$mobIdentity();
+            if (identity != null && !entity.isRemoved() && identity.matches(entity.getId(), entity.getUUID())
+                    && Minecraft.getInstance().level == entity.level()) return identity.kind();
+        }
         return registryIdentity(state(entity), BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
     }
 

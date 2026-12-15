@@ -16,6 +16,7 @@ const DISPLAY_VISIBILITY_TAGS: u32 = 256;
 const EXTENDED_ENTITY_LEASES: u32 = 512;
 // The engine interprets 0x0400, 0x0800 and 0x1000 as transport extensions.
 const LOGICAL_BLOCK_MODELS: u32 = 0x2000;
+pub const MOB_IDENTITY: u32 = 0x4000;
 const LEGACY_ENTITY_REFRESH_TICKS: u64 = 45;
 const EXTENDED_ENTITY_REFRESH_TICKS: u64 = 450;
 
@@ -62,7 +63,8 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
     }
     let mut reply = VERSION.to_be_bytes().to_vec();
     let requested = u32::from_be_bytes([a, b, c, d]);
-    let mut supported = requested & (PLAYER_ACTIONS | CUSTOM_EFFECTS | EXTENDED_ENTITY_LEASES);
+    let mut supported =
+        requested & (PLAYER_ACTIONS | CUSTOM_EFFECTS | EXTENDED_ENTITY_LEASES | MOB_IDENTITY);
     if crate::visibility_tags::enabled() {
         supported |= requested & DISPLAY_VISIBILITY_TAGS;
     }
@@ -130,7 +132,8 @@ mod tests {
 
     use super::{
         ASSETS, EXTENDED_ENTITY_LEASES, EXTENDED_ENTITY_REFRESH_TICKS, LEGACY_ENTITY_REFRESH_TICKS,
-        LOGICAL_BLOCK_MODELS, PLAYER_ACTIONS, VERSION, answer, should_refresh_entity_lease,
+        LOGICAL_BLOCK_MODELS, MOB_IDENTITY, PLAYER_ACTIONS, VERSION, answer,
+        should_refresh_entity_lease,
     };
 
     fn hello(flags: u32) -> [u8; 6] {
@@ -148,16 +151,20 @@ mod tests {
                 .try_into()
                 .map_err(|_| "legacy reply missing flag bytes")?,
         );
-        assert_eq!(legacy_flags & EXTENDED_ENTITY_LEASES, 0);
+        assert_eq!(legacy_flags & (EXTENDED_ENTITY_LEASES | MOB_IDENTITY), 0);
 
-        let extended_reply = answer(&hello(PLAYER_ACTIONS | EXTENDED_ENTITY_LEASES), None)
-            .ok_or("extended hello rejected")?;
+        let extended_reply = answer(
+            &hello(PLAYER_ACTIONS | EXTENDED_ENTITY_LEASES | MOB_IDENTITY),
+            None,
+        )
+        .ok_or("extended hello rejected")?;
         let extended_flags = u32::from_be_bytes(
             extended_reply[2..6]
                 .try_into()
                 .map_err(|_| "extended reply missing flag bytes")?,
         );
         assert_ne!(extended_flags & EXTENDED_ENTITY_LEASES, 0);
+        assert_ne!(extended_flags & MOB_IDENTITY, 0);
 
         // First-seen viewers always receive immediately regardless of capability.
         assert!(should_refresh_entity_lease(1, false, legacy_flags));

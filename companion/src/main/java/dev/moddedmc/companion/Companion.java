@@ -96,6 +96,7 @@ public final class Companion implements ClientModInitializer {
         LoopMusic.register();
         EntityAudio.register();
         CarrierDimensions.register();
+        MobIdentity.register();
         LogicalBlockShapes.register();
         MobPresentation.register();
         ActorUsePrediction.register();
@@ -191,6 +192,10 @@ public final class Companion implements ClientModInitializer {
 
     static boolean canUseLogicalBlockModels() {
         return negotiated && (capabilities & Protocol.LOGICAL_BLOCK_MODELS) != 0;
+    }
+
+    static boolean canUseMobIdentity() {
+        return negotiated && (capabilities & Protocol.MOB_IDENTITY) != 0;
     }
 
     static boolean canUseBlockDisplays() {
