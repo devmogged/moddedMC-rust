@@ -13,7 +13,7 @@ SCENARIO = "client-creative.txt"
 def files(port, report):
     """List generated registrations in declaration order within each group."""
     paths = defaultdict(list)
-    eggs = [species["egg"]["id"] for species in report.get("creatures", {}).values()]
+    eggs = [species["egg"]["id"] for species in report.get("creatures", {}).values() if "egg" in species]
     for key in [*report["blocks"], *report["items"], *eggs]:
         namespace, path = key.split(":", 1)
         if not identifier(namespace) or namespace == "minecraft":

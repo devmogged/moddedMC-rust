@@ -151,13 +151,14 @@ constructor by its holder and preserves the egg's carrier and rarity.
 An inline egg and a separate binding for the same mob conflict.
 Rules bind to the registered
 species and factory in the supplied releases. A directory named in a manifest
-does not authorize importing any code or policies. The live trial checks the
-egg constructor, species, carrier, attribute bases and declared fire immunity.
+does not authorize importing any code or policies. The live trial uses a dispenser
+for each reviewed egg. For other species it calls the registered factory with
+`summon`. Both paths check the species, carrier, attribute bases and declared fire immunity.
 Read `creature_goals` and `creature_sounds` in the evidence as registrations.
 Behavior and playback still need their own checks. The report separates
-species without testable eggs, handwritten callbacks, unavailable temptation
-items and custom audio. A generated project pins the carrier, factory and egg
-identity in its release lock to catch incompatible updates.
+handwritten callbacks, unavailable temptation items and custom audio.
+A generated project pins the carrier, factory and any selected egg in its
+release lock to catch incompatible updates.
 
 Each package keeps its own data. For additive tags the probe checks the union, preserving the strongest required membership. If a member fails, the importer checks the original declarations, sets aside the affected tag files and runs the remaining pack again. A missing optional entry in a different package can stay. An unattributed failure stops the run.
 
@@ -554,7 +555,12 @@ Keep the carrier choices in a JSON map. See [Alex's Caves](../mods/alexscaves/en
 
 For an existing port omit `--init`, declare `mod release_entities;`, call `release_entities::require()?` at startup and `release_entities::register(registry)?` before registering AI. On updates add `--against cache/old.jar` to `--write`. An edited output, missing definition or changed constructor stops the update.
 
-Run the generated scenario against the built package. Separate dispensers place each species in its own pen. Checks cover the logical ID, carrier, release attribute bases and declared fire immunity. Add a specific test for dynamic spawn changes or a species without an egg. Geometry, AI, natural spawning, custom actions and client visuals still need their own checks.
+Run the generated scenario against the built package. Each species gets a separate pen. A dispenser uses its reviewed egg if present. Otherwise the host summons the registered species directly. Checks cover the logical ID, carrier, release attribute bases and declared fire immunity. Geometry, AI, natural spawning, custom actions and client visuals still need their own checks.
+
+For installed ports, run `python scripts/port_batch.py cache/releases.json --verify-actions target/mods --entities`.
+This joins `entity-rules.json` with the port's separate `egg-rules.json` where present.
+Use `--select demo:owl` for a focused check. A changed release rechecks every selected
+species. The report records the server, package and scenario hashes for each run.
 
 ## Generate spawn eggs for existing mobs
 

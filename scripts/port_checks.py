@@ -60,14 +60,17 @@ def actions(row, selected):
 
 def families():
     import port_breeding
+    import port_creatures
     import port_diet_checks
     import port_diets
+    import port_entity_bindings
     import port_goal_checks
     import port_goals
     import port_motion
     import port_motion_checks
 
     return {
+        "entities": (port_creatures, port_entity_bindings, "entity", "spawns"),
         "diets": (port_diets, port_diet_checks, "diet", "feeding"),
         "motion": (port_motion, port_motion_checks, "motion", "swimming"),
         "movement": (port_goals, port_goal_checks, "goal", "movement"),
@@ -94,7 +97,9 @@ def generated(entries, patterns, support, family):
         if policy_name == "goal":
             goals = port_goals.select(row["classes"], policy, row.get("controllers"),
                                       adapters=port_goal_bindings.adapters(rules, policy))
-        if family == "movement":
+        if family == "entities":
+            chosen = examples = handler.spawn_checks(port, row, policy)
+        elif family == "movement":
             chosen = checks.cases(policy, goals, eggs=row["entities"]["eggs"])
             examples = {k: case for k, case in chosen.items() if case.get("carrier")
                         or not any(g["sdk"].get("navigation") == "FOLLOW_PARENT" for g in case["goals"])}
@@ -107,8 +112,8 @@ def generated(entries, patterns, support, family):
         releases.append(release)
         if "changes" in row:
             release.update(against_sha256=row["changes"]["previous_sha256"])
-            if family == "movement":
-                # A mod can change a helper or carrier outside the goal registration method.
+            if family in ("movement", "entities"):
+                # Spawns and movement can change through helpers outside the registration method.
                 release["recheck"] = sorted(chosen) if release["against_sha256"] != row["sha256"] else []
             else:
                 release["changed"] = row[family]["changed"]
