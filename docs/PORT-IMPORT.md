@@ -89,11 +89,14 @@ identity in its release lock to catch incompatible updates.
 
 Each package keeps its own data. For additive tags the probe checks the union, preserving the strongest required membership. If a member fails, the importer checks the original declarations, sets aside the affected tag files and runs the remaining pack again. A missing optional entry in a different package can stay. An unattributed failure stops the run.
 
+Before boot, `tag_preflight` groups missing definitions by provider path. It checks required nested tags and recipe slots where every alternative is an absent tag. The provider list comes from the selected packages, supplied native dependencies and the engine's built-in datapack. Without that datapack, Minecraft and conventional tags stay with the live probe. Each row lists affected files and any rejected declarations, including the first missing item. A warning changes no selection. Empty, conditional and partly registered tags still need the live checks. Compare the flagged paths to the actual discrepancies in `tag_comparison`.
+
 If two releases supply the same recipe or advancement path, both versions go to review. The importer also sets aside recipes with competing inputs for the same campfire or Create machine. A missing ingredient, wrong output or disputed default can exclude a recipe and trigger a new trial. The earlier attempt keeps the failing checks. A failed player scenario stops publication.
 
 Read the printed `cache/port-trials/joint-*` directory.
 
 - `summary.json` counts contributions and joint checks. `work.json` and `plan.json` identify the remaining work. Each release has an `evidence.json` in the final attempt.
+- `attempts.json` lists every trial in order, including the first failure, grouped reasons, package hashes and paths excluded on retry. Follow each directory to its original checks and release evidence. A passing reduced set can still leave work in earlier attempts.
 - `checks.json` records the pack-wide query results and unresolved alternatives. One server loads the disposable probes. The player run uses just the generated mods and supplied dependencies. The combined scenario checks selected inventory, placement, persistence, advancements and sampled workstations.
 - A successful verification writes the generated packages to `verified/mods/`. Keep these together with the dependencies identified by digest in `verified/pack.json`. Supply the original local assets separately. The checks cover a subset. Review exclusions, custom Java behavior, dependencies, client presentation and redistribution rights before sharing anything.
 

@@ -2,7 +2,6 @@
 """Generate a set of native ports and test their interactions in one server pack."""
 
 import argparse
-import hashlib
 import json
 import shutil
 import sys
@@ -185,6 +184,7 @@ def combine(directory, dependencies, reports, selected):
         grouped.steps.extend(machines(shared["cases"]))
     port_jar.write_files(grouped.files)
     trial = port_project.finish(directory, selected, dependencies, shared, grouped)
+    shared["tag_preflight"] = port_tags.preflight(shared, reports, dependencies.values())
     port_trial.workspace(directory, members=trial.packages)
     return shared, trial
 
@@ -265,39 +265,72 @@ def exclude_failed(directory, members, shared, issues, excluded):
 
 
 def assemble(root, releases, args):
-    excluded = {}
+    excluded, history = {}, []
     for _ in range(3):
         case = generate(root, releases, args.dependency, excluded, all_stations=args.all_stations,
                         creative=args.catalog)
         directory, reports, members, shared, trial = case
+        attempt = dict(directory=directory.name, status="generated" if trial else "review",
+                       releases={p: r["sha256"] for p, r in reports.items()},
+                       resources={p: len(data) for p, (_, data) in members.items()},
+                       excluded={p: sorted(paths) for p, paths in excluded.items()},
+                       dependencies=shared.get("dependencies", {}))
+        history.append(attempt)
+        port_tags.show_preflight(shared)
         save_attempt(directory, reports, shared)
+        port_suite.save(root / "attempts.json", history)
         if not trial or not args.verify:
-            return case
+            return case, history
         print(f"Verifying {len(members)} packages together in {directory.name}", flush=True)
-        port_suite.select_assets(args, shared, trial, members)
-        if args.local_server:
+        try:
+            port_suite.select_assets(args, shared, trial, members)
             shared["runtime"] = port_server.pin(args, members, shared)
-        issues = port_suite.checked_issues(directory, shared, trial, args, members=members)
-        shared["discrepancies"] = issues
-        save_attempt(directory, reports, shared)
-        if not issues:
-            return case
-        exclude_failed(directory, members, shared, issues, excluded)
+            if trial.checks:
+                shared["checks_sha256"] = port_server.digest(directory / "checks.txt")
+            issues = port_suite.checked_issues(directory, shared, trial, args, members=members)
+            shared["discrepancies"] = issues
+            shared["tag_comparison"] = port_tags.compare_preflight(shared["tag_preflight"], issues)
+            attempt["packages"] = port_server.played(directory / "scenario.log")
+            if not issues:
+                play = directory / (directory.name + "-play") if trial.checks else directory
+                shared["played"] = port_server.gameplay_packages(play, members, shared, attempt["packages"])
+                if (port_server.pin(args, members, shared) != shared["runtime"]
+                        or port_server.digest(directory / "gameplay.txt") != shared["gameplay_sha256"]
+                        or trial.checks and port_server.digest(directory / "checks.txt") != shared["checks_sha256"]):
+                    raise ValueError("runtime or scenarios changed during verification")
+                attempt["status"] = "verified subset"
+                return case, history
+            attempt["status"] = "discrepancies"
+            attempt["failures"] = dict(Counter(issues.values()))
+            first = next(iter(issues))
+            attempt["first"] = dict(path=first, reason=issues[first])
+            print(f"Failed paths in {directory.name}: {len(issues)}. First: {first} ({issues[first]})")
+            exclude_failed(directory, members, shared, issues, excluded)
+        except port_suite.ERRORS as error:
+            attempt.update(status="failed", error=str(error)[:1024])
+            raise
+        finally:
+            save_attempt(directory, reports, shared)
+            port_suite.save(root / "attempts.json", history)
     raise ValueError(f"{len(issues)} discrepancies remain in {directory.name}/checks.json")
 
 
 def artifacts(root, directory, members, shared):
     # Copy only generated libraries. Dependencies and release assets remain local inputs.
     records = {}
-    for name, (report, _) in members.items():
-        path = directory / "mods" / (name + ".mmc")
-        dest = root / "verified" / "mods" / path.name
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, dest)
-        with dest.open("rb") as file:
-            records[name] = dict(release=report["sha256"], sha256=hashlib.file_digest(file, "sha256").hexdigest())
-    port_suite.save(root / "verified" / "pack.json",
-                    dict(packages=records, dependencies=shared["dependencies"], gameplay=shared["gameplay_sha256"]))
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        target = Path(tmp) / "verified"
+        (target / "mods").mkdir(parents=True)
+        for name, (report, _) in members.items():
+            path = directory / "mods" / (name + ".mmc")
+            dest = target / "mods" / path.name
+            shutil.copyfile(path, dest)
+            if port_server.digest(dest) != shared["played"][name]:
+                raise ValueError(f"{name} differs from the gameplay package")
+            records[name] = dict(release=report["sha256"], sha256=shared["played"][name])
+        port_suite.save(target / "pack.json", dict(packages=records, dependencies=shared["dependencies"],
+                                                  gameplay=shared["gameplay_sha256"]))
+        target.rename(root / "verified")
 
 
 def run(args):
@@ -307,12 +340,13 @@ def run(args):
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="joint-", dir=parent))
     print(f"Output {root}", flush=True)
-    directory, reports, members, shared, trial = assemble(root, releases, args)
+    (directory, reports, members, shared, trial), history = assemble(root, releases, args)
     rows = []
     status = "verified subset" if args.verify else "generated"
     for name, report in reports.items():
         row = {k: report[k] for k in ("jar", "port", "against") if k in report}
-        row.update(attempts=[f"{directory.name}/{name}"], status=status if name in members else "review")
+        row.update(attempts=[f"{a['directory']}/{name}" for a in history],
+                   status=status if name in members else "review")
         port_suite.summarize(row, report)
         if name in members:
             owned = members[name][1]
@@ -346,7 +380,8 @@ def run(args):
             server = port_server.stage(root, directory, play, args, members, shared)
             print(f'Local server ready. Check it with python scripts/port_server.py "{server}"')
     port_suite.save(root / "summary.json", summary)
-    print(f"{len(members)} of {len(rows)} releases contributed native content. See summary.json and work.json.")
+    print(f"{len(members)} of {len(rows)} releases contributed native content. "
+          "See summary.json, work.json and attempts.json.")
     changed = any(p["changes"] for p in summary.get("projects", ()))
     return int(not trial or (not args.write and changed))
 

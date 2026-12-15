@@ -95,6 +95,12 @@ def modules(port, release, declarations, review):
     return files
 
 
+class MissingRegistration(ValueError):
+    def __init__(self, key):
+        self.key = key
+        super().__init__(f"requires registered items from {key.split(':')[0]}")
+
+
 def require_item(key, registered, dependencies):
     if key.startswith("#"):
         return  # Membership must be resolved by the running server.
@@ -103,7 +109,7 @@ def require_item(key, registered, dependencies):
         if stack_limits() and key not in stack_limits():
             raise ValueError(f"unknown vanilla item {key}")
     elif key not in registered and namespace not in dependencies:
-        raise ValueError(f"requires registered items from {namespace}")
+        raise MissingRegistration(key)
 
 
 def validate_fields(value):
@@ -186,7 +192,10 @@ def select(release, registered, dependencies, resources, review, excluded):
             else:
                 raise ValueError("no native check")
         except ValueError as error:
-            review.append(dict(kind=port_batch.family(path, value), path=path, reason=str(error)[:512]))
+            issue = dict(kind=port_batch.family(path, value), path=path, reason=str(error)[:512])
+            if isinstance(error, MissingRegistration):
+                issue["missing_item"] = error.key
+            review.append(issue)
     return groups, queries
 
 
@@ -460,4 +469,7 @@ def generate(directory, pair, dependency_paths, excluded=None, *, installed=None
     if not selection:
         return report, None
     port_jar.write_files(selection.files)
-    return report, finish(directory, [package], dependencies, report, selection)
+    trial = finish(directory, [package], dependencies, report, selection)
+    if native is None:
+        report["tag_preflight"] = port_tags.preflight(report, {package: report}, dependencies.values())
+    return report, trial

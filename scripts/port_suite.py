@@ -314,6 +314,7 @@ def attempt(root, row, pair, args):
                                               catalog=args.catalog)
         if "installed" in report:
             row["installed"] = report["installed"]
+        port_tags.show_preflight(report)
         save(directory / "evidence.json", report)
         summarize(row, report)
         if not trial:
@@ -327,6 +328,8 @@ def attempt(root, row, pair, args):
         row["optional_absent"] = sum(r.get("status") == "optional absent" for r in report.get("tags", ()))
         row["optional_variants_absent"] = sum(r.get("status") == "optional absent" for r in report.get("recipes", ()))
         report["discrepancies"] = issues
+        if "tag_preflight" in report:
+            report["tag_comparison"] = port_tags.compare_preflight(report["tag_preflight"], issues)
         save(directory / "evidence.json", report)
         if issues:
             if changed := issues.keys() & report["items"].keys():

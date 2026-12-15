@@ -31,9 +31,11 @@ def asset_paths(args, members, shared):
 def pin(args, members, shared):
     """Capture local inputs before verification. Preserve the host's asset search order."""
     server, bot = port_trial.binaries(args)
-    inputs = asset_paths(args, members, shared)
+    assets = [digest(p) for p in asset_paths(args, members, shared)]
+    if assets[:len(members)] != [report["sha256"] for report, _ in members.values()]:
+        raise ValueError("release archives changed during verification")
     return dict(platform=[sys.platform, platform.machine()], server=digest(server), bot=digest(bot),
-                assets=[report["sha256"] for report, _ in members.values()] + [digest(p) for p in inputs[len(members):]])
+                assets=assets)
 
 
 def played(log):
@@ -52,17 +54,27 @@ def played(log):
     return mods
 
 
-def stage(root, directory, play, args, members, shared):
-    """Publish only the final gameplay inputs, after all assertions passed without probes."""
-    destination = root / "server"
-    if destination.exists() or destination.is_symlink():
-        raise ValueError(f"{destination} already exists")
+def gameplay_packages(play, members, shared, checked=None):
+    """The disposable probes and the final player must have seen the same pack."""
     mods = played(play / "scenario.log")
     if mods.keys() != members.keys() | shared["dependencies"].keys():
         raise ValueError("gameplay log differs from the selected native package list")
     for name, expected in shared["dependencies"].items():
         if mods[name] != expected:
             raise ValueError(f"dependency {name} changed before gameplay")
+    if checked is not None:
+        for name, checksum in mods.items():
+            if checked.get(name) != checksum:
+                raise ValueError(f"{name} changed between probes and gameplay")
+    return mods
+
+
+def stage(root, directory, play, args, members, shared):
+    """Publish only the final gameplay inputs, after all assertions passed without probes."""
+    destination = root / "server"
+    if destination.exists() or destination.is_symlink():
+        raise ValueError(f"{destination} already exists")
+    mods = gameplay_packages(play, members, shared, shared.get("played"))
     lock = dict(format=1, runtime=shared["runtime"], mods=mods, gameplay=shared["gameplay_sha256"],
                 releases={k: report["sha256"] for k, (report, _) in members.items()})
     assets = asset_paths(args, members, shared)
