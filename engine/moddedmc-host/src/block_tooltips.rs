@@ -345,7 +345,7 @@ fn collect_frames<'a>(
     item: &str,
     worn: &[Uuid],
     has_sent: bool,
-) -> (Vec<(&'a std::sync::Arc<Player>, Option<Frame>)>, bool) {
+) -> (Vec<(&'a std::sync::Arc<Player>, Option<Vec<u8>>)>, bool) {
     let mut any_frame = false;
     let mut frames = Vec::new();
     if has_sent {
