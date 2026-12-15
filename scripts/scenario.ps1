@@ -49,7 +49,8 @@ param(
     [switch]$Benchmark,    # save process timings and one-second working-set samples as JSON lines
     [switch]$Vanilla,      # configure a clean vanilla Java server when benchmarking
     [switch]$FailFast,     # stop after the first failed step in an isolated gameplay check
-    [switch]$NoCache        # rerun even if this exact experiment already passed (see Get-ScenarioKey)
+    [switch]$NoCache,       # rerun even if this exact experiment already passed (see Get-ScenarioKey)
+    [long]$DefaultSeed      # deterministic fallback for trials without a fixture seed
 )
 $ErrorActionPreference = 'Stop'
 
@@ -97,6 +98,22 @@ $script:scenarioPath = if ([IO.Path]::IsPathRooted($Scenario)) {
     [IO.Path]::GetFullPath((Join-Path $root $Scenario))
 }
 $script:scenarioDirectory = Split-Path $script:scenarioPath -Parent
+# Resolve the world before computing the cache key. An explicit -Seed wins
+# over coordinate-based fixtures, which in turn win over the trial default.
+$hasSeed = $PSBoundParameters.ContainsKey('Seed')
+if (-not $hasSeed -and -not $Vanilla) {
+    foreach ($header in Get-Content -LiteralPath $script:scenarioPath) {
+        if ($header -match '^\s*#.*\s-Seed\s+(-?\d+)\b') {
+            $Seed = [long]$Matches[1]
+            $hasSeed = $true
+            break
+        }
+    }
+}
+if (-not $hasSeed -and $PSBoundParameters.ContainsKey('DefaultSeed')) {
+    $Seed = $DefaultSeed
+    $hasSeed = $true
+}
 $script:testsRoot = [IO.Path]::GetFullPath((Join-Path $root 'tests')).TrimEnd($sep) + $sep
 $RunDir = [IO.Path]::GetFullPath((Join-Path $root $RunDir))
 # The run folder is wiped (-Fresh) and removed on success, so it must stay inside run\.
@@ -162,7 +179,7 @@ function Get-ScenarioKey {
     $parts = [Collections.Generic.List[string]]::new()
     $fileHash = { param($p) if (Test-Path -LiteralPath $p -PathType Leaf) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash } else { 'missing' } }
     $repoPath = { param($p) if ([IO.Path]::IsPathRooted($p)) { $p } else { Join-Path $root $p } }
-    $parts.Add("exe $(& $fileHash (& $repoPath $Exe)) $ExeArgs seed $Seed")
+    $parts.Add("exe $(& $fileHash (& $repoPath $Exe)) $ExeArgs seed $hasSeed $Seed")
     $parts.Add("bot $(& $fileHash (& $repoPath $BotExe))")
     if ($Compression) { $parts.Add('Java packet compression enabled') }
     if ($ViewDistance -ne 4 -or $SimulationDistance) { $parts.Add("distance $ViewDistance $SimulationDistance") }
@@ -422,18 +439,6 @@ network-compression-threshold=$threshold
 max-players=$vanillaMaxPlayers
 "@)
 } elseif (-not (Test-Path $config)) {
-    # Coordinate-based scenarios document their required seed in the header.
-    # Preserve an explicit override, but use the fixture seed when omitted.
-    $hasSeed = $PSBoundParameters.ContainsKey('Seed')
-    if (-not $hasSeed) {
-        foreach ($header in Get-Content -LiteralPath $script:scenarioPath) {
-            if ($header -match '^\s*#.*\s-Seed\s+(-?\d+)\b') {
-                $Seed = [long]$Matches[1]
-                $hasSeed = $true
-                break
-            }
-        }
-    }
     $seedSetting = if ($hasSeed) { "seed = `"$Seed`"`n" } else { '' }
     $simulationSetting = if ($SimulationDistance) { "`nsimulation_distance = $SimulationDistance" } else { '' }
     $playerSetting = if ($MaxPlayers) { "`nmax_players = $MaxPlayers" } else { '' }
