@@ -207,6 +207,27 @@ pub struct SoundProfile<'a> {
 }
 
 impl BlockPhysics {
+    pub fn require_piston_motion(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, piston_motion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:block_physics.piston_motion",
+                version: 1,
+            })
+    }
+
+    /// A pushed or pulled block at its loaded destination. Progress runs from zero to one.
+    pub fn piston_motion(self, world: World<'_>, to: Pos) -> Option<abi::PistonMotion> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, piston_motion))?;
+        let mut motion = abi::PistonMotion::default();
+        // SAFETY: the checked field borrows the world and fills the stack output synchronously.
+        unsafe { ((&raw const (*table).piston_motion).read())(world.raw(), to, &raw mut motion) }
+            .then_some(motion)
+    }
+
     pub fn require_land(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::BlockPhysicsV1, on_land))
