@@ -4572,8 +4572,16 @@ another mod's inventory. Its `repr(C)` table contains a byte size, then
   exact before and after stack bytes, the caller's saved key and both images of
   its archive. The provider rechecks the slot and commits both registered
   archives with `SavedData::compare_transfer`. Both records must already be
-  durable. A stale image changes neither record. The caller must never write
+  durable. An empty expected stack means the index must be vacant. Only a
+  valid, nonempty stack within its native count limit can be inserted. Older
+  providers reject this operation. Plain accessory replacement still requires
+  an occupied slot. A stale image changes neither record. The caller must never write
   its replacement separately or retry with a weaker operation.
+
+The SDK helper `equip_first` visits the provider's slot types in order and
+tries the first vacant index of each. Every attempt uses the same caller
+archive preimage. Only one can consume it. A failed attempt leaves the
+source owned by the caller, subject to the same preimage check.
 
 All fields and callbacks are borrowed until return. Use
 `services::curios::storage::lookup()` after startup. If an older Curios provider
