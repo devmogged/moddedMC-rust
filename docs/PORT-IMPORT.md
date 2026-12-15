@@ -351,7 +351,7 @@ python scripts/port_batch.py cache/alexsmobs.jar --port-dir mods/alexs-mobs --ve
 
 Each distinct scenario runs once, with the named packages from its `mods` line and any explicit `--with-package` additions. The runner stops a failed scenario at its first failed step and continues the batch. Inspect `cache/port-trials/actions-*/results.json` for the inputs, tested package hashes, fresh or cached outcome, first failure, nearby replies and client checks still to run. An empty selection, an affected handler without a linked server check or a failed scenario returns a nonzero exit. Review the source warnings and nested archives separately. A server pass makes no claim about client presentation.
 
-The runner uses the existing scenario cache. Its key includes the runtime, packages, fixtures, checkout and asset archive contents, including fallback JARs. Use `--no-cache` for a new observation. Generated trials and probes still run fresh.
+The runner honors a fixture’s `# ... -Seed 20261120` comment and otherwise uses seed 12345. A direct `scenario.ps1 -Seed` overrides both. Its cache key includes the resolved seed, runtime, packages, fixtures, checkout and asset archive contents, including fallback JARs. Use `--no-cache` for a new observation. Generated trials and probes still run fresh.
 
 ## Check installed native packages
 

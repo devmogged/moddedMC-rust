@@ -121,7 +121,7 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     if run.exists():
         raise ValueError(f"trial directory already exists: {run}")
     params = ["-Scenario", recipe, "-Exe", server, "-BotExe", bot, "-ModsDirectory", mods,
-              "-Port", str(args.port_number), "-Compression", "-Seed", "12345", "-SimulationDistance", "4"]
+              "-Port", str(args.port_number), "-Compression", "-DefaultSeed", "12345", "-SimulationDistance", "4"]
     if not reuse or capture:
         params.append("-NoCache")
     if fail_fast:
