@@ -1,0 +1,54 @@
+# One Grid withdrawal, from a connected vanilla barrel into the player's inventory.
+name = "refinedstorage-grid-external"
+mods = ["refinedstorage"]
+prepare = '''
+cmd difficulty peaceful
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 0
+cmd fill 0 149 0 7 149 7 minecraft:stone
+cmd fill 0 150 0 7 156 7 minecraft:air
+cmd setblock 0 150 3 refinedstorage:grid
+cmd setblock 1 150 3 refinedstorage:creative_controller
+cmd setblock 2 150 3 refinedstorage:external_storage[facing=east]
+cmd setblock 3 150 3 minecraft:barrel
+cmd item replace block 3 150 3 container.0 with minecraft:diamond[minecraft:custom_data={Marker:47}] 7
+await-cmd 10 ^Test passed$ && execute if data block 3 150 3 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:47}}}]
+'''
+trigger = '''
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 0
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 1.5
+await 10 \[bot\] teleported to
+await-cmd 10 No items were found on player tester && clear tester minecraft:diamond 0
+bot use 0 150 3
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+bot inventory-click 0 shift-left
+'''
+success = '''
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 did: expect inventory-within 8 slot 0 minecraft:air 0
+await-cmd 10 Found 7 matching item\(s\) on player tester && clear tester minecraft:diamond 0
+bot quit
+'''
+before = '''
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 0
+await-cmd 10 ^Test passed$ && execute if data block 3 150 3 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:47}}}]
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 No items were found on player tester && clear tester minecraft:diamond 0
+bot quit
+'''
+after = '''
+cmd forceload add 0 0
+await-cmd 30 ^Test passed$ && execute if loaded 3 150 0
+await-cmd 10 has the following block data: \[\] && data get block 3 150 3 Items
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 Found 7 matching item\(s\) on player tester && clear tester minecraft:diamond 0
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Marker:47}}}]
+bot quit
+'''
