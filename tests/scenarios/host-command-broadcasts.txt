@@ -1,0 +1,9 @@
+# A console broadcast should be logged once even with no player in the world.
+start
+cmd execute if entity @a run say no-listener-negative
+cmd say no-listener-positive
+await 5 \[Not Secure\] \[Server\] no-listener-positive$
+cmd me waves
+await 5 \[Not Secure\] \* Server waves$
+stop
+reject-log no-listener-negative|(?i)panicked

@@ -40,7 +40,8 @@ cmd tp chandler 1026.0 105 1024.5 0 45
 await 10 \[bot\] teleported to .*1026.*1024\.5
 cmd item replace entity chandler hotbar.0 with minecraft:water_bucket
 await-cmd 5 candle-bucket-ready && execute if block 1026 105 1026 legendary_monsters:soul_candle[lit=true,waterlogged=false] if data entity chandler Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] run say candle-bucket-ready
-bot use 1026 105 1026 up main 0.5 0.625 0.5
+bot look-at 1026.5 105.45 1026.5
+bot use-item main
 await-cmd 5 soul-candle-water-extinguishes && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=true] if data entity chandler Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] run say soul-candle-water-extinguishes
 reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
 bot quit

@@ -565,6 +565,7 @@ impl Bot {
             verb,
             "move"
                 | "look"
+                | "look-at"
                 | "attack"
                 | "attack-dragon-part"
                 | "interact"
@@ -575,7 +576,7 @@ impl Bot {
         ) {
             if matches!(
                 verb,
-                "attack" | "attack-dragon-part" | "interact" | "inventory-click"
+                "look-at" | "attack" | "attack-dragon-part" | "interact" | "inventory-click"
             ) {
                 self.fence()?;
             }

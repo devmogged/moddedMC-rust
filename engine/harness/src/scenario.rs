@@ -458,7 +458,7 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
         }
         ("use-item", [which]) => hand(which),
         ("hotbar", [index]) => hotbar(index),
-        ("move", position) => coords(position),
+        ("move" | "look-at", position) => coords(position),
         ("look", [yaw, pitch]) => {
             yaw.parse::<f32>().is_ok_and(f32::is_finite)
                 && pitch

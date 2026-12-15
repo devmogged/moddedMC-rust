@@ -1,0 +1,21 @@
+# Use -Seed 1795226734524023654 -ViewDistance 3 -SimulationDistance 3.
+# All three chunks need generation updates on this seed. Loaded on the server
+# does not prove the client received them or that the extra neighbors unloaded.
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart viewer
+await 15 \[bot\] joined as viewer
+cmd gamemode creative viewer
+cmd tp viewer 4.5 149 -3.5
+await 5 Teleported viewer
+bot expect block-within 30 64 300 16 minecraft:air
+await 32 ^\[bot\] expect block ok 64 300 16 air$
+bot expect block-within 30 -64 300 16 minecraft:air
+await 32 ^\[bot\] expect block ok -64 300 16 air$
+bot expect block-within 30 -64 300 48 minecraft:air
+await 32 ^\[bot\] expect block ok -64 300 48 air$
+await-cmd 10 ^Storage moddedmc:border-helpers-gone has the following contents: && execute unless loaded 80 150 16 unless loaded -80 150 16 unless loaded -64 150 64 run data get storage moddedmc:border-helpers-gone
+bot quit
+await-cmd 15 ^Storage moddedmc:border-watched-gone has the following contents: && execute unless loaded 64 150 16 unless loaded -64 150 16 unless loaded -64 150 48 run data get storage moddedmc:border-watched-gone
+stop
+reject-log (?i)panicked|\[bot\] error

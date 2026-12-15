@@ -348,6 +348,24 @@ impl Player {
         self.world.block(below).unwrap_or(BlockStateId::AIR)
     }
 
+    fn eyes(&self) -> Vector3<f64> {
+        let eye_height = if self.swimming {
+            SWIMMING_SIZE.eye_height
+        } else if self.crouching {
+            CROUCHING_SIZE.eye_height
+        } else {
+            PLAYER_SIZE.eye_height
+        };
+        self.position + Vector3::new(0.0, f64::from(eye_height), 0.0)
+    }
+
+    pub fn angles_to(&self, target: Vector3<f64>) -> (f32, f32) {
+        let delta = target - self.eyes();
+        let yaw = (-delta.x).atan2(delta.z);
+        let pitch = (-delta.y).atan2(delta.x.hypot(delta.z));
+        (yaw.to_degrees() as f32, pitch.to_degrees() as f32)
+    }
+
     pub const fn look(&mut self, yaw: f32, pitch: f32) -> (bool, bool) {
         self.yaw = yaw;
         self.pitch = pitch;
@@ -504,18 +522,7 @@ impl Player {
         }
         self.entities.tick();
         let before = self.bounds();
-        let eye_height = if self.swimming {
-            SWIMMING_SIZE.eye_height
-        } else if self.crouching {
-            CROUCHING_SIZE.eye_height
-        } else {
-            PLAYER_SIZE.eye_height
-        };
-        let contact = Contact::sample(
-            &self.world,
-            before,
-            self.position + Vector3::new(0.0, f64::from(eye_height), 0.0),
-        );
+        let contact = Contact::sample(&self.world, before, self.eyes());
         let liquid = self.fluid_input(&mut speed, &contact);
         self.controls.update_sprint(
             self.horizontal_collision,
