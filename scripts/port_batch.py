@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import port_classfile
+import port_ores
 from port_jar import Release, decode, local_data, plan, reason
 
 
@@ -53,15 +54,20 @@ def inspect(entry, allowed, methods=None, *, allow_new=False):
                 continue
             status = release.issues.get(name) or reason(name, release.data[name][0], allowed) or "add"
             rows.append({"path": name, "status": status})
+    ores, _ = port_ores.compare(release, before, port)
+    # Configured features ship in the engine's feature directory. Don't
+    # report a missing legacy path when the corresponding native file matches.
+    matched = {source for ore in ores for target, source in ore.get("paths", {}).items()
+               if ore.get("status", {}).get(target) == "match"}
     candidates = []
     for row in rows:
-        if row["status"] in {"match", "absent"}:
+        if row["status"] in {"match", "absent"} or row["path"] in matched:
             continue
         name = row["path"]
         value = (release.data if name in release.data else before.data)[name][0]
         candidates.append(dict(row, family=family(name, value)))
     report = dict(entry, sha256=release.sha256, previous_sha256=before.sha256 if before else None,
-                  entries=dict(Counter(row["kind"] for row in changes)), candidates=candidates)
+                  entries=dict(Counter(row["kind"] for row in changes)), candidates=candidates, ores=ores)
     if methods and before:
         report["methods"] = methods.collect(entry["against"], entry["jar"], before, release, changes)
     return report

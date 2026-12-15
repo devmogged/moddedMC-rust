@@ -306,6 +306,11 @@ def summary(report, limit):
             print(f"    {len(refs['missing'])} native references need review against the engine registries.")
             for ref in refs["missing"][:limit]:
                 print(f"      {ref['path']}:{ref['line']}  {ref['method']}  {ref['id']} absent from {ref['registry']}")
+        ores = [g for g in row.get("ores", []) if "review" in g or set(g["status"].values()) != {"match"}]
+        if ores:
+            print(f"    {len(ores)} ore additions to check with port_ores.py.")
+            for graph in ores[:limit]:
+                print(f"      {graph['root']}  {graph.get('review') or ', '.join(graph['blocks'])}")
         if draft := row["goals"]["suggestions"]:
             print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")
         if sounds := row["sounds"]["suggestions"]:
