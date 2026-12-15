@@ -7318,6 +7318,18 @@ pub struct BlockPhysicsV1 {
     pub set_falling_with_entity: unsafe extern "C" fn(Reg, Str, bool, FallingLandingFn) -> i32,
     /// Observe a native landing before the supporting block applies fall damage.
     pub on_land: unsafe extern "C" fn(Reg, Str, BlockLandFn) -> i32,
+    /// Read the block in flight at a loaded destination, excluding piston heads and bases.
+    pub piston_motion: unsafe extern "C" fn(WorldRef, Pos, *mut PistonMotion) -> bool,
+}
+
+/// One piston payload travelling from its original cell to the queried destination.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct PistonMotion {
+    pub from: Pos,
+    pub state: u32,
+    pub previous_progress: f32,
+    pub progress: f32,
 }
 
 /// Called before a journaled falling block is placed. A successful commit
