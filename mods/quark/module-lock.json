@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "quark"
+  ],
+  "modules": {
+    "goal": {
+      "path": "src/release_goals.rs",
+      "rules": {
+        "goal-rules.json": "ef032cf11703a7f525cbf98f161b78d6c855b12d581ec0cedd4719da0466d568"
+      },
+      "sha256": "e958e61ecea5c4a88e99b09e78407a4ee2bcc45814c33d5a2a1e35ef6e0c4fda"
+    }
+  },
+  "package": "quark",
+  "sha256": "adb7445c1a7a0fdf27b5d5ab36e5b691303cbb477de274211935ab6cca912a29"
+}

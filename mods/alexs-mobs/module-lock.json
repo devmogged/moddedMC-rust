@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "mods": [
+    "alexsmobs"
+  ],
+  "modules": {
+    "colors": {
+      "path": "release-egg-colors.json",
+      "rules": {},
+      "sha256": "b8a6ffb5e49b13eb3823a9a6fe5da379b2b2268abc00f11dc53553a4d2642d8a"
+    },
+    "egg": {
+      "path": "src/release_eggs.rs",
+      "rules": {
+        "egg-rules.json": "128a03751de2a741687b949933ff5735ec27d52d0b08fff72f0b12e41b126522"
+      },
+      "sha256": "371e87fb752d1df0f79dca2f7492e79e802651958604d87c1b635938ca14b77d"
+    },
+    "goal": {
+      "path": "src/release_goals.rs",
+      "rules": {
+        "goal-rules.json": "79446d4ca716b162c7b07608dbc674d76cdf7ecd95346c0426788ad24d78510c"
+      },
+      "sha256": "ee86639c1813dfaea700131468715191d08ababf897d4688dd06659f852e139f"
+    }
+  },
+  "package": "alexs-mobs",
+  "sha256": "16bc5bcc19db9029c24f951346ec71098e6f5b0afef96e61894a2e9407aad37c"
+}

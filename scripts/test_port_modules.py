@@ -1,0 +1,140 @@
+"""Exercise adoption and release changes in real handwritten fixture ports."""
+
+import io
+import json
+import tempfile
+import unittest
+import zipfile
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import port_batch
+import port_modules
+import port_native
+
+
+class ModuleUpdates(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(port_modules, "ROOT", self.root))
+        self.old = self.jar("old", 2)
+        self.new = self.jar("new", 7)
+        self.port = self.project("demo")
+        self.output = self.port / "src/release_spawns.rs"
+        self.lock = self.port / port_modules.LOCK
+
+    def jar(self, name, weight, *, bay=True, mod="demo"):
+        jar = self.root / (name + ".jar")
+        with zipfile.ZipFile(jar, "w") as release:
+            release.writestr("fabric.mod.json", json.dumps(dict(id=mod)))
+            for biome in (["bay", "lake"] if bay else ["lake"]):
+                release.writestr(f"data/demo/worldgen/biome/{biome}.json", json.dumps(dict(
+                    spawners=dict(water_ambient=[dict(type="demo:eel", weight=weight, minCount=1, maxCount=2)]))))
+        return str(jar)
+
+    def project(self, name):
+        port = self.root / "mods" / name
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n')
+        (port / "src/lib.rs").write_text("mod release_spawns;\n")
+        rules = port / "spawn-rules.json"
+        rules.write_text('{"demo:eel":{"location":"in_water","carrier_rules":false}}')
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_native.main([self.old, "--port", str(port), "--spawns", str(rules), "--write"]), 0)
+        return port
+
+    def adopt(self, port, write=True):
+        return port_modules.refresh([dict(jar=self.old, port=str(port))], ["spawn"], write=write, explicit=True)
+
+    def update(self, *ports, jar=None, against=None, write=True):
+        entries = [dict(port=str(p), jar=jar or self.new, against=against or self.old) for p in ports]
+        return port_modules.refresh(entries, write=write)
+
+    def test_adoption_and_update_preserve_manual_code_and_resume_before_lock_publication(self):
+        args = [self.old, "--port-dir", str(self.port), "--modules", "--adopt", "spawn"]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_batch.main(args), 1)
+            self.assertFalse(self.lock.exists())
+            self.assertEqual(port_batch.main([*args, "--write"]), 0)
+            self.assertEqual(port_batch.main([self.old, "--port-dir", str(self.port), "--plan"]), 0)
+            self.assertEqual(port_batch.main([self.new, "--port-dir", str(self.port), "--plan"]), 1)
+        original = self.lock.read_bytes()
+        manual = self.port / "src/lib.rs"
+        manual.write_text("// keep this work\n")
+        with self.assertRaisesRegex(ValueError, "recorded release"):
+            self.update(self.port, against=self.new)
+        preview, = self.update(self.port, write=False)
+        self.assertEqual(preview["changes"], ["src/release_spawns.rs", "module-lock.json"])
+        self.assertIn("weight: 2,", self.output.read_text())
+        self.update(self.port)
+        self.assertIn("weight: 7,", self.output.read_text())
+        self.lock.write_bytes(original)
+        resumed, = self.update(self.port)
+        self.assertEqual(resumed["changes"], ["module-lock.json"])
+        replay, = self.update(self.port)
+        self.assertFalse(replay["changes"])
+        self.assertEqual(manual.read_text(), "// keep this work\n")
+        self.assertFalse((self.port / "release-lock.json").exists())
+
+    def test_guard_every_port_before_writing_any_of_them(self):
+        other = self.project("other")
+        self.adopt(self.port)
+        self.adopt(other)
+        source = other / "src/release_spawns.rs"
+        original = source.read_bytes()
+        source.write_text("// changed")
+        with self.assertRaisesRegex(ValueError, "locally edited"):
+            self.update(self.port, other)
+        self.assertIn("weight: 2,", self.output.read_text())
+        self.assertEqual(source.read_text(), "// changed")
+        source.unlink()
+        with self.assertRaisesRegex(ValueError, "missing reviewed file"):
+            self.update(other)
+        source.write_bytes(original)
+        policy = other / "spawn-rules.json"
+        policy.write_text(policy.read_text().replace("false", "true"))
+        with self.assertRaisesRegex(ValueError, "recorded policy"):
+            self.update(other)
+        policy.unlink()
+        with self.assertRaisesRegex(ValueError, "missing rules"):
+            self.update(other)
+        self.assertEqual(source.read_bytes(), original)
+
+    def test_require_review_for_retired_spawns_edits_and_tampered_paths(self):
+        data = self.output.read_bytes()
+        self.output.write_text("// manual")
+        with self.assertRaisesRegex(ValueError, "exact generated match"):
+            self.adopt(self.port)
+        self.assertFalse(self.lock.exists())
+        self.output.write_bytes(data)
+        self.adopt(self.port)
+        with self.assertRaisesRegex(ValueError, "retired spawn"):
+            self.update(self.port, jar=self.jar("removed", 4, bay=False))
+        with self.assertRaisesRegex(ValueError, "identity changed"):
+            self.update(self.port, jar=self.jar("changed", 4, mod="other"))
+        old = json.loads(self.lock.read_bytes())
+        old["modules"]["spawn"]["path"] = "../lib.rs"
+        self.lock.write_text(json.dumps(old))
+        with self.assertRaisesRegex(ValueError, "invalid spawn path"):
+            self.update(self.port)
+        with self.assertRaisesRegex(ValueError, "directly under mods"):
+            self.update(self.root)
+        self.assertEqual(self.output.read_bytes(), data)
+
+    def test_edit_during_another_ports_analysis_is_preserved(self):
+        second = self.project("second")
+        self.adopt(self.port)
+        self.adopt(second)
+        prepare = port_modules.prepare
+
+        def concurrent(port, *args):
+            if port == second:
+                self.output.write_text("// work in progress")
+            return prepare(port, *args)
+
+        with patch.object(port_modules, "prepare", side_effect=concurrent):
+            with self.assertRaisesRegex(ValueError, "inputs changed"):
+                self.update(self.port, second)
+        self.assertEqual(self.output.read_text(), "// work in progress")
+        self.assertIn("weight: 2,", (second / "src/release_spawns.rs").read_text())

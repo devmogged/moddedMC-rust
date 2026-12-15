@@ -9,24 +9,30 @@ import port_filters
 import port_goals
 import port_hooks
 import port_mob_sounds
+import port_modules
 import port_spawns
 from port_jar import Release, changed_files, decode, safe_path
 
 
-def generated(entry, goals):
+def generated(entry, goals, *, products=None):
     """Only an explicit policy owns a module. A matching file does not prove it is wired up."""
     port = Path(entry["port"])
     colors = port / port_egg_bindings.COLORS
     if colors.exists():
+        row = dict(path=str(colors), family="colors")
         try:
             release = Release(entry["jar"], normalize=False)
             if release.sha256 != entry["sha256"]:
                 raise ValueError("release changed during egg analysis")
             expected = port_egg_bindings.colors(release, goals["entities"])
             changes = changed_files({colors: expected}, {}, False)
-            yield dict(path=str(colors), status="differs" if changes else "matches", eggs=len(goals["entities"]["eggs"]))
+            row.update(status="differs" if changes else "matches", eggs=len(goals["entities"]["eggs"]),
+                       module=port_modules.describe(port, "colors", expected))
+            if products is not None:
+                products["colors"] = expected
         except (ValueError, OSError) as error:
-            yield dict(path=str(colors), status="review", reason=str(error))
+            row.update(status="review", reason=str(error))
+        yield row
     filters = port / port_filters.OUTPUT
     if filters.exists() and not (port / "release-lock.json").exists():
         row = dict(path=str(filters))
@@ -40,14 +46,14 @@ def generated(entry, goals):
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
-    for name in ("goal", "spawn", "sound", "entity", "egg"):
+    for name, relative in port_modules.RUST.items():
         rules = port / f"{name}-rules.json"
-        output = port / ("src/release_entities.rs" if name == "entity" else f"src/release_{name}s.rs")
+        output = port / relative
         if not rules.exists():
             if output.exists():
                 yield dict(path=str(output), status="missing rules", rules=str(rules))
             continue
-        row = dict(path=str(output), rules=str(rules))
+        row = dict(path=str(output), rules=str(rules), family=name)
         extra = {}
         try:
             safe_path(rules)
@@ -90,8 +96,14 @@ def generated(entry, goals):
                 pools, _ = port_spawns.extract(release, policy, goals["spawns"]["categories"])
                 expected = port_spawns.module(pools, policy)
                 row.update(species=sorted(policy), registrations=len(pools))
+                if products is not None:
+                    products["pools"] = set(pools)
             changes = changed_files({output: expected}, {}, False) | extra
             row["status"] = "matches" if not changes else "differs" if output.exists() else "missing"
+            if not extra:
+                row["module"] = port_modules.describe(port, name, expected)
+                if products is not None:
+                    products[name] = expected
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
@@ -131,6 +143,8 @@ def build(data, native, entries):
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
         outputs = list(generated(entry, ai))
+        if audit := port_modules.audit(entry, outputs):
+            outputs.append(audit)
         drift.extend(dict(row, port=port) for row in outputs if row["status"] != "matches")
         event_counts = Counter(hook["kind"] for hook in events["hooks"])
         event_counts.update(hook["phase"] for hook in events["hooks"] if "phase" in hook)

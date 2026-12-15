@@ -32,6 +32,23 @@ Follow the highest-impact gap that affects a real player action. The ranking cou
 
 For existing ports the plan checks `entity-rules.json`, `goal-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
 
+### Update generated modules inside a handwritten port
+
+Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `goal`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
+
+```sh
+python scripts/port_batch.py cache/old.jar --modules --port-dir mods/demo --adopt goal spawn
+python scripts/port_batch.py cache/new.jar --modules --port-dir mods/demo --against cache/old.jar
+python scripts/port_batch.py cache/changed.json --modules --write
+python scripts/port_batch.py cache/changed.json --plan
+```
+
+On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
+
+Local edits, missing files, changed rules and a generator that no longer reproduces the baseline require review. To approve a revised policy or generator, first reproduce and review its output on the recorded release, then run `--adopt` again for those families. Adoption requires a match and never overwrites the selected source files. Entry points, handwritten modules, assets and gameplay fixtures stay outside the lock. Whole-project `--projects` still refuses to adopt an existing handwritten port.
+
+The lock records source generation only. Repack the shipping crates, run the relevant native probes and play the affected scenarios. A matching file can still be unwired.
+
 ## Generate and test a batch of native projects
 
 ```sh

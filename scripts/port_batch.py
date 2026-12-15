@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rank shared work and test generated native ports without modifying existing ports."""
+"""Rank shared work, test generated ports and refresh explicitly reviewed modules."""
 
 import argparse
 import json
@@ -155,7 +155,11 @@ def main(argv=None):
     parser.add_argument("--methods", action="store_true", help="compare Java methods for entries with against (JDK 25+)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="plan native work and check reviewed AI and spawn outputs")
-    parser.add_argument("--port-dir", type=Path, help="existing or prospective Rust port for a single JAR with --plan")
+    parser.add_argument("--port-dir", type=Path, help="Rust port for a single JAR with --plan or --modules")
+    parser.add_argument("--against", type=Path, help="previous release for a single JAR with --port-dir")
+    mode.add_argument("--modules", action="store_true", help="check or refresh reviewed Rust modules in existing ports")
+    parser.add_argument("--adopt", nargs="+", metavar="FAMILY", help="record matching policy-generated modules")
+    parser.add_argument("--write", action="store_true", help="apply reviewed module changes after preflight")
     mode.add_argument("--goals", action="store_true", help="survey native AI goals and release changes (JDK 25+)")
     mode.add_argument("--hooks", action="store_true", help="rank Java injection and event targets (JDK 25+)")
     parser.add_argument("--corpus-cache", type=Path, help="use a frozen corpus TSV and cached JARs with --hooks")
@@ -204,21 +208,44 @@ def main(argv=None):
         parser.error("--bin-dir requires a trial or verification mode")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    if args.port_dir and not (args.plan and args.manifest.suffix.lower() == ".jar"):
-        parser.error("--port-dir requires --plan and a single JAR")
+    if args.port_dir and not ((args.plan or args.modules) and args.manifest.suffix.lower() == ".jar"):
+        parser.error("--port-dir requires --plan or --modules and a single JAR")
+    if (args.write or args.adopt) and not args.modules:
+        parser.error("--write and --adopt require --modules")
+    if args.against and not args.port_dir:
+        parser.error("--against requires a single JAR with --port-dir")
+    if args.adopt and (not args.port_dir or args.against):
+        parser.error("--adopt requires one reviewed release with --port-dir")
     if args.corpus_cache and not args.hooks:
         parser.error("--corpus-cache requires --hooks")
-    if (args.trial or verifying or args.native or args.hooks or args.goals) and (args.recipe_type or args.methods):
+    if (args.trial or verifying or args.native or args.hooks or args.goals or args.modules) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
     try:
-        if args.plan:
-            import port_plan
+        if args.plan or args.modules:
             if args.manifest.suffix.lower() == ".jar":
                 if not args.port_dir:
                     parser.error("provide the existing or prospective --port-dir for this JAR")
                 entries = [dict(port=str(args.port_dir), jar=str(args.manifest))]
+                if args.against:
+                    entries[0]["against"] = str(args.against)
             else:
                 entries, _ = decode(args.manifest.read_bytes(), args.manifest)
+            if args.modules:
+                import port_modules
+                if not isinstance(entries, list) or not entries:
+                    raise ValueError("expected a nonempty JSON array of releases")
+                for entry in entries:
+                    validate(entry)
+                rows = port_modules.refresh(entries, args.adopt or (), write=args.write, explicit=bool(args.port_dir))
+                if args.json:
+                    print(json.dumps(rows, sort_keys=True, indent=2))
+                else:
+                    for row in rows:
+                        state = "updated" if args.write else "pending"
+                        detail = state + " " + ", ".join(row["changes"]) if row["changes"] else "unchanged"
+                        print(f"{row['port']} ({', '.join(row['modules'])}) {detail}")
+                return int(not args.write and any(row["changes"] for row in rows))
+            import port_plan
             data = scan(entries, set(args.recipe_type), methods=True, allow_new=True)
             report = port_plan.build(data, native_report(entries), entries)
             if args.json:

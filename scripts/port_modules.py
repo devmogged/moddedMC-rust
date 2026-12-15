@@ -1,0 +1,183 @@
+"""Refresh reviewed Rust modules in existing ports. The generator owns no other files."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import port_goals
+import port_probe
+import port_sync
+from port_egg_bindings import COLORS
+from port_jar import decode, safe_path, write_files
+from port_trial import ROOT
+
+LOCK = "module-lock.json"
+RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
+            entity="src/release_entities.rs", egg="src/release_eggs.rs")
+OUTPUTS = dict(RUST, colors=COLORS)
+
+
+def policies(port, name):
+    if name in RUST:
+        yield port / f"{name}-rules.json"
+    if name == "egg":
+        # Entity registration can own immunity or the egg itself.
+        yield port / "entity-rules.json"
+
+
+def describe(port, name, raw):
+    rules = {p.name: port_sync.digest(port_sync.read(p)) for p in policies(port, name) if p.exists()}
+    return dict(path=OUTPUTS[name], sha256=port_sync.digest(raw), rules=rules)
+
+
+def read_lock(port):
+    path = safe_path(port / LOCK)
+    if not path.exists():
+        return None
+    old = decode(path.read_bytes(), path)[0]
+    if (not isinstance(old, dict) or old.keys() != {"format", "package", "mods", "sha256", "modules"}
+            or type(old["format"]) is not int or old["format"] != 1 or not isinstance(old["modules"], dict)
+            or not old["modules"] or not old["modules"].keys() <= OUTPUTS.keys()):
+        raise ValueError(f"invalid {path}")
+    for name, record in old["modules"].items():
+        if not isinstance(record, dict) or record.get("path") != OUTPUTS[name]:
+            raise ValueError(f"invalid {name} path in {path}")
+    return old
+
+
+def receipt(entry, outputs, names):
+    port = Path(entry["port"])
+    records = {o["family"]: o["module"] for o in outputs if "module" in o and o["family"] in names}
+    if missing := names - records.keys():
+        name = min(missing)
+        issue = next((o for o in outputs if o.get("family") == name), {})
+        reason = issue.get("reason", "review missing rules or supporting files")
+        raise ValueError(f"{port / OUTPUTS[name]}: {reason}")
+    return dict(format=1, package=port_probe.package_name(port), mods=sorted(port_probe.java_ids(entry["jar"])),
+                sha256=entry["sha256"], modules=records)
+
+
+def audit(entry, outputs):
+    port = Path(entry["port"])
+    row = dict(path=str(port / LOCK), status="matches")
+    try:
+        if old := read_lock(port):
+            expected = receipt(entry, outputs, old["modules"].keys())
+            if old != expected:
+                row.update(status="review", reason="release, policy or generator changed, check --modules")
+            return row
+    except (ValueError, OSError) as error:
+        return dict(row, status="review", reason=str(error))
+
+
+def snapshot(port, names):
+    paths = {port / "Cargo.toml", port / LOCK}
+    for name in names:
+        paths.add(port / OUTPUTS[name])
+        paths.update(policies(port, name))
+    return {p: port_sync.read(p) if safe_path(p).exists() else None for p in paths}
+
+
+def render(analysis, names):
+    import port_plan
+
+    products = {}
+    outputs = list(port_plan.generated(analysis, analysis, products=products))
+    if "colors" not in names and names & {"egg", "entity"} and any(
+            o.get("family") == "colors" and o["status"] != "matches" for o in outputs):
+        raise ValueError("review spawn egg colors before refreshing")
+    return receipt(analysis, outputs, names), products
+
+
+def prepare(port, current, previous, adopt):
+    record = port / LOCK
+    if safe_path(port / port_sync.LOCK).exists():
+        raise ValueError(f"{port}: refresh generated projects with --projects")
+    old = read_lock(port)
+    if not (old or adopt):
+        raise ValueError(f"{port}: first reproduce reviewed files with --adopt")
+    names = set(old["modules"] if old else ()) | set(adopt)
+    inputs = snapshot(port, names)
+    if old != (decode(inputs[record], record)[0] if inputs[record] is not None else None):
+        raise ValueError(f"{record} changed during module analysis")
+    if inputs[port / "Cargo.toml"] is None:
+        raise ValueError(f"{port}: expected an existing Rust port")
+    lock, products = render(current, names)
+    pending = {}
+    if old:
+        if old["mods"] != lock["mods"] or old["package"] != lock["package"]:
+            raise ValueError(f"{port}: upstream or package identity changed")
+        if old["sha256"] != current["sha256"]:
+            if adopt or not previous or previous["sha256"] != old["sha256"]:
+                raise ValueError(f"{port}: provide the recorded release as against ({old['sha256']})")
+            baseline, before = render(previous, names)
+            if baseline != old:
+                raise ValueError(f"{port}: cannot reproduce the recorded policy and generator outputs")
+            if "spawn" in names and (retired := before["pools"] - products["pools"]):
+                raise ValueError(f"{port}: review retired spawn {min(retired)}")
+            if names & {"egg", "entity", "colors"}:
+                eggs = current["entities"]["eggs"]
+                for key, row in previous["entities"]["eggs"].items():
+                    if eggs.get(key, {}).get("entity") != row["entity"]:
+                        raise ValueError(f"{port}: review renamed or retargeted egg {key}")
+        else:
+            for name, prior in old["modules"].items():
+                if name not in adopt and prior != lock["modules"][name]:
+                    raise ValueError(f"{port}: {name} policy or generator changed, review before adoption")
+
+    for name in sorted(names):
+        path = port / OUTPUTS[name]
+        if inputs[path] is None:
+            raise ValueError(f"missing reviewed file {path}")
+        found = port_sync.digest(inputs[path])
+        if found == lock["modules"][name]["sha256"]:
+            continue  # Also permits a retry interrupted before the receipt was written.
+        if name in adopt:
+            raise ValueError(f"{path}: adoption requires an exact generated match")
+        if found != old["modules"][name]["sha256"]:
+            raise ValueError(f"locally edited {path}")
+        pending[path] = products[name]
+    if lock != old:
+        pending[record] = (json.dumps(lock, sort_keys=True, indent=2) + "\n").encode()
+    return inputs, pending, lock
+
+
+def refresh(entries, adopt=(), *, write=False, explicit=False):
+    """Check every port before writing. Paths always come from the fixed family list."""
+    scans = []
+    ports = set()
+    for entry in entries:
+        port = Path(entry["port"])
+        if write and not explicit and (port.absolute() != ROOT / "mods" / port.name or not port.name):
+            raise ValueError("a batch may only write directly under mods/")
+        if port.absolute() in ports:
+            raise ValueError(f"duplicate destination {port}")
+        ports.add(port.absolute())
+        scans.extend(dict(port=str(port), jar=entry[key]) for key in ("jar", "against") if key in entry)
+    if set(adopt) - OUTPUTS.keys():
+        raise ValueError("choose reviewed families from " + ", ".join(OUTPUTS))
+    if adopt and (not explicit or len(scans) != 1):
+        raise ValueError("adoption needs one explicit port and its reviewed release")
+    analyzed = port_goals.batch(scans, with_sounds=True)["releases"]
+    releases = iter(analyzed)
+    changes, writes, baselines = [], {}, {}
+    for entry in entries:
+        port = Path(entry["port"])
+        current = next(releases)
+        previous = next(releases) if "against" in entry else None
+        inputs, files, lock = prepare(port, current, previous, adopt)
+        changes.append(dict(port=str(port), sha256=current["sha256"], modules=sorted(lock["modules"]),
+                            changes=[p.relative_to(port).as_posix() for p in files]))
+        baselines[port] = (inputs, lock)
+        writes.update(files)
+    if write and writes:
+        for release in analyzed:
+            with open(release["jar"], "rb") as jar:
+                if hashlib.file_digest(jar, "sha256").hexdigest() != release["sha256"]:
+                    raise ValueError(f"{release['jar']} changed during module analysis")
+        for port, (inputs, lock) in baselines.items():
+            if snapshot(port, lock["modules"]) != inputs:
+                raise ValueError(f"{port}: inputs changed during module analysis")
+        # A partial update leaves the old receipt intact until its last file is in place.
+        write_files(writes)
+    return changes
