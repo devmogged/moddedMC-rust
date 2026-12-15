@@ -93,6 +93,18 @@ export function checkTrackedFiles(paths) {
     .map(p => `${p}: game and mod jars stay in the ignored cache/, not in git`);
 }
 
+// Rust does not guarantee unique fn pointer addresses across codegen units (e.g. Linux pack builds without ICF).
+// Dispatch by id/key instead of gating registration with `fn_addr_eq` (see #3645).
+export function checkFnAddrEq(path, newText, addedLines) {
+  const lines = newText.split('\n');
+  return addedLines.flatMap(n => {
+    const line = (lines[n - 1] ?? '').replace(/\/\/.*$/, '');
+    return /\bfn_addr_eq\b/.test(line)
+      ? [`${path}:${n}: do not use fn_addr_eq in api/src; fn addresses are not unique across codegen units on Linux (#3645)`]
+      : [];
+  });
+}
+
 // Added lines that open unsafe code need a SAFETY comment on the line or the three lines above.
 export function checkUnsafe(path, newText, addedLines) {
   const lines = newText.split('\n');
@@ -163,6 +175,7 @@ function main(args) {
   const diff = git('diff', '--no-renames', '-U0', base, head, '--', ...['api', 'mods', 'recompiler', 'host', 'agent', 'packer']);
   for (const [path, lines] of addedLineNumbers(diff)) {
     if (ROOT_RUST.test(path)) errors.push(...checkUnsafe(path, show(head, path) ?? '', lines));
+    if (/^api\/src\/.*\.rs$/.test(path)) errors.push(...checkFnAddrEq(path, show(head, path) ?? '', lines));
   }
   errors.push(...checkTitle(process.env.PR_TITLE));
   errors.push(...checkAttribution('PR title', process.env.PR_TITLE));

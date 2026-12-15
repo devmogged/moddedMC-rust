@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addedLineNumbers, checkAbi, checkAttribution, checkDropIn, checkTitle, checkTrackedFiles, checkUnsafe } from './repo-rules.mjs';
+import { addedLineNumbers, checkAbi, checkAttribution, checkDropIn, checkFnAddrEq, checkTitle, checkTrackedFiles, checkUnsafe } from './repo-rules.mjs';
 
 const abi = fields => `#[repr(C)]\npub struct HostApi {\n${fields}\n}\npub const SCORE: &str = "moddedmc:scoreboard";\n`;
 
@@ -63,4 +63,10 @@ test('no agent attribution', () => {
   assert.deepEqual(checkAttribution('c', 'fix(quark): replant crops\n\nUses the release harvest rules.'), []);
   assert.equal(checkAttribution('c', 'feat: x\n\nCo-Authored-By: Someone <a@b.c>').length, 1);
   assert.equal(checkAttribution('c', '🤖 Generated with Claude Code').length, 1);
+});
+
+test('new fn_addr_eq checks are banned in api/src', () => {
+  const text = 'fn ok() {}\nfn bad() { let _ = std::ptr::fn_addr_eq(a, b); }\n// fn_addr_eq in comment\n';
+  assert.deepEqual(checkFnAddrEq('api/src/x.rs', text, [1, 3]), []);
+  assert.match(checkFnAddrEq('api/src/x.rs', text, [2]).join(), /x\.rs:2: do not use fn_addr_eq/);
 });
