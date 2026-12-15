@@ -103,7 +103,7 @@ class GoalTest(JavaFixture):
         self.assertIn("review", rows[-1])
         port = self.root / "fish"
         port.mkdir()
-        policy = {"demo:fish": {"class": "demo/Stranded", "carrier": "minecraft:cod",
+        policy = {"demo:fish": {"class": "demo/Stranded",
                                 "goals": ["TryFindWaterGoal"]}}
         (port / "goal-rules.json").write_text(json.dumps(policy))
         entry = dict(port=str(port), jar=str(jar))
@@ -111,7 +111,7 @@ class GoalTest(JavaFixture):
         movement = report["cases"][0]["movement"]
         script = port_goal_checks.scenario("fish", movement)
         self.assertEqual(script, port_goal_checks.scenario("fish", policy, goals.select(classes, policy)))
-        self.assertIn(b"cmd summon minecraft:cod", script)
+        self.assertIn(b"cmd summon demo:fish", script)
         self.assertIn(b"last=1029,149,1031", script)
         self.assertIn(b"moddedmc goals demo:fish", script)
         same = port_checks.generated([dict(entry, against=str(jar))], [], [], "movement")
@@ -165,12 +165,11 @@ class GoalTest(JavaFixture):
         _, classes, _, _ = goals.extract(jar)
         draft = goals.suggestions(classes, {"herd:calf", "herd:hatchling"})
         self.assertEqual(draft, {"herd:calf": {"class": "demo/Calf", "goals": ["demo/Flee"]}})
-        draft["herd:calf"]["carrier"] = "minecraft:cow"
         chosen = goals.select(classes, draft)
         generated = goals.module(chosen)
         self.assertIn(b"native_goal_kind::BABY_ESCAPE_DANGER, 3, 1.125", generated)
         check = port_goal_checks.scenario("herd", draft, chosen)
-        self.assertIn(b'Age:-24000,Tags:["calf"],data:{moddedmc:{mob:"herd:calf"}}', check)
+        self.assertIn(b'cmd summon herd:calf 8.5 152 8.5 {Age:-24000,Tags:["calf"]}', check)
         self.assertNotIn(b"herd:hatchling", check)
         draft["herd:calf"]["goals"] = ["demo/Adults"]
         with self.assertRaisesRegex(ValueError, "invalid goal selection"):
@@ -217,7 +216,9 @@ class GoalTest(JavaFixture):
         policy["demo:lamb"]["carrier"] = "minecraft:sheep"
         script = port_goal_checks.scenario("demo", policy, chosen)
         before, after = script.split(b"stop\nstart")
-        self.assertEqual(before.count(b"cmd summon minecraft:sheep"), 3)
+        self.assertEqual(before.count(b"cmd summon minecraft:sheep"), 1)
+        self.assertEqual(before.count(b"cmd summon demo:lamb"), 2)
+        self.assertIn(b"type=demo:lamb", after)
         self.assertIn(b"Age:-24000", before)
         self.assertIn(b"tag=decoy0", after)
         self.assertNotIn(b"cmd summon", after)

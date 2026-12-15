@@ -238,8 +238,9 @@ class DietTest(JavaFixture):
         self.assertEqual(case["packages"], ["demo", "helper"])
         self.assertEqual(case["feeding"]["demo:songbird"], dict(example, tag="demo:fruit"))
         commands = port_diet_checks.scenario("demo", case["feeding"]).decode()
-        self.assertIn('summon minecraft:chicken', commands)
-        self.assertIn('mob:"demo:songbird"', commands)
+        self.assertIn('summon demo:songbird', commands)
+        self.assertIn('type=demo:songbird', commands)
+        self.assertIn('bot expect entity-within 6 minecraft:chicken', commands)
         self.assertIn("No items were found && clear keeper #demo:fruit 0", commands)
         self.assertIn("Found 1 matching item && clear keeper minecraft:apple 0", commands)
         client = self.root / "client.txt"

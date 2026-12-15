@@ -55,7 +55,7 @@ def adapter_checks(policy, chosen):
         yield from after.splitlines()
 
 
-def water_checks(policy, kinds):
+def water_checks(kinds):
     # Grounded fish can flop before their next AI turn. Inspect the first
     # requested target while frozen, before the command can be overwritten.
     yield "cmd gamemode creative keeper"
@@ -71,11 +71,8 @@ def water_checks(policy, kinds):
         yield "cmd tick freeze"
         yield "await 10 The game is frozen"
         for kind, x, z in pens:
-            if not (carrier := policy[kind].get("carrier")):
-                raise ValueError(f"{kind}: supply a reviewed carrier for movement checks")
             yield f"cmd setblock {x-2} 149 {z} minecraft:water"
-            yield (f'cmd summon {carrier} {x}.5 150 {z}.5 {{OnGround:1b,PersistenceRequired:1b,'
-                   f'data:{{moddedmc:{{mob:"{kind}"}}}}}}')
+            yield f"cmd summon {kind} {x}.5 150 {z}.5 {{OnGround:1b,PersistenceRequired:1b}}"
         yield "cmd tick sprint 1t"
         yield r"await 180 commands\.tick\.sprint\.report|The sprint ended|The sprint finished|Finished sprinting"
         for kind, x, z in pens:
@@ -89,55 +86,52 @@ def family_checks(policy, families):
     # Keep every family for the restart so a first-tick-only goal cannot pass.
     yield "cmd clear keeper"
     yield "cmd gamemode creative keeper"
+    # A predator may otherwise eat its own decoy or one in a neighboring pen.
+    yield "cmd team add families"
     for i, kind in enumerate(families):
         if not (carrier := policy[kind].get("carrier")):
             raise ValueError(f"{kind}: supply a reviewed carrier for movement checks")
         x = 16 * (i + 1)
-        identity = f'data:{{moddedmc:{{mob:"{kind}"}}}}'
         yield from [
             f"# {kind} follows its own species.",
             f"cmd tp keeper {x+8}.5 152 1.5",
             f"await-cmd 45 ^Test passed && execute if loaded {x+8} 152 8",
             f"cmd fill {x} 151 0 {x+15} 151 15 minecraft:stone",
             f"cmd fill {x} 152 0 {x+15} 166 15 minecraft:air",
-            f'cmd summon {carrier} {x+14}.5 152 8.5 {{NoAI:1b,PersistenceRequired:1b,Tags:["parent{i}"],{identity}}}',
-            f'cmd summon {carrier} {x+3}.5 152 8.5 {{NoAI:1b,PersistenceRequired:1b,Tags:["decoy{i}"]}}',
-            f'cmd summon {carrier} {x+7}.5 152 8.5 {{Age:-24000,PersistenceRequired:1b,Tags:["young{i}"],{identity}}}',
-            f'await-cmd 5 ^Test passed && execute if entity @e[tag=parent{i},nbt={{{identity}}}] '
+            f'cmd summon {kind} {x+14}.5 152 8.5 {{NoAI:1b,PersistenceRequired:1b,Team:"families",Tags:["parent{i}"]}}',
+            f'cmd summon {carrier} {x+3}.5 152 8.5 {{NoAI:1b,PersistenceRequired:1b,Team:"families",Tags:["decoy{i}"]}}',
+            f'cmd summon {kind} {x+7}.5 152 8.5 {{Age:-24000,PersistenceRequired:1b,Team:"families",Tags:["young{i}"]}}',
+            f'await-cmd 5 ^Test passed && execute if entity @e[tag=parent{i},type={kind}] '
             f'if entity @e[tag=decoy{i}]',
-            f'await-cmd 10 ^Test passed && execute if entity @e[tag=young{i},nbt={{{identity}}},'
+            f'await-cmd 10 ^Test passed && execute if entity @e[tag=young{i},type={kind},'
             f'x={x+14}.5,y=152,z=8.5,distance=..3.5]',
         ]
     yield from ["cmd save-all flush", "await 20 Saved the game", "bot quit", "stop", "start",
                 "botstart keeper", r"await 30 \[bot\] joined as keeper", "cmd gamemode creative keeper"]
     for i, kind in enumerate(families):
         x = 16 * (i + 1)
-        identity = f'data:{{moddedmc:{{mob:"{kind}"}}}}'
         yield from [
             f"# {kind} follows in the opposite direction after reload.",
             f"cmd tp keeper {x+8}.5 152 1.5",
-            f"await-cmd 45 ^Test passed && execute if entity @e[tag=young{i},nbt={{{identity}}}] "
-            f"if entity @e[tag=parent{i},nbt={{{identity}}}] if entity @e[tag=decoy{i}]",
+            f"await-cmd 45 ^Test passed && execute if entity @e[tag=young{i},type={kind}] "
+            f"if entity @e[tag=parent{i},type={kind}] if entity @e[tag=decoy{i}]",
             f"cmd tp @e[tag=parent{i}] {x+1}.5 152 8.5",
             f"cmd tp @e[tag=decoy{i}] {x+12}.5 152 8.5",
             f"cmd tp @e[tag=young{i}] {x+8}.5 152 8.5",
-            f"await-cmd 10 ^Test passed && execute if entity @e[tag=young{i},nbt={{{identity}}},"
+            f"await-cmd 10 ^Test passed && execute if entity @e[tag=young{i},type={kind},"
             f"x={x+1}.5,y=152,z=8.5,distance=..3.5]",
         ]
 
 
-def juvenile_checks(policy, kinds):
+def juvenile_checks(kinds):
     # The host fixture isolates the adult boundary. A live species may also wander.
     yield "cmd clear keeper"
     yield "cmd gamemode creative keeper"
     for kind in kinds:
-        if not (carrier := policy[kind].get("carrier")):
-            raise ValueError(f"{kind}: supply a reviewed carrier for movement checks")
-        identity = f'data:{{moddedmc:{{mob:"{kind}"}}}}'
         yield from [
             f"# {kind} can flee as a juvenile.",
-            f'cmd summon {carrier} 8.5 152 8.5 {{Age:-24000,Tags:["calf"],{identity}}}',
-            f'await-cmd 5 ^Test passed && execute if entity @e[tag=calf,nbt={{{identity}}}]',
+            f'cmd summon {kind} 8.5 152 8.5 {{Age:-24000,Tags:["calf"]}}',
+            f'await-cmd 5 ^Test passed && execute if entity @e[tag=calf,type={kind}]',
             r"await-cmd 5 following entity data: -\d+$ && data get entity @e[tag=calf,limit=1] Age",
             "cmd damage @e[tag=calf,limit=1] 1 minecraft:in_fire",
             "await 5 Applied 1 damage",
@@ -154,11 +148,10 @@ def lure_checks(policy, chosen, *, client):
     for kind, rows in sorted(chosen.items()):
         for row in rows:
             for item in row["sdk"].get("tempt", []):
-                if not (carrier := policy[kind].get("carrier")):
+                if client and not (carrier := policy[kind].get("carrier")):
                     raise ValueError(f"{kind}: supply a reviewed carrier for movement checks")
                 hand, slot = ("offhand", -106) if count % 2 else ("mainhand", 0)
                 tag = f"tempt{count}"
-                identity = f'data:{{moddedmc:{{mob:"{kind}"}}}}'
                 number = 3500 + count
                 uuid = f"UUID:[I;0,0,0,{number}]," if client else ""
                 yield f"# {kind} approaches {item} in the {hand}."
@@ -173,8 +166,7 @@ def lure_checks(policy, chosen, *, client):
                     yield f"expect {held}"
                 else:
                     yield f"await-cmd 5 {held} && {inventory}"
-                yield (f'cmd summon {carrier} 8.5 152 11.5 '
-                       f'{{{uuid}PersistenceRequired:1b,Tags:["{tag}"],{identity}}}')
+                yield f'cmd summon {kind} 8.5 152 11.5 {{{uuid}PersistenceRequired:1b,Tags:["{tag}"]}}'
                 # Turning quickly scares some species. Otherwise require a
                 # second approach to distinguish pursuit from wandering.
                 for z in ([3.5] if row["sdk"]["can_scare"] else [3.5, 13.5]):
@@ -182,7 +174,7 @@ def lure_checks(policy, chosen, *, client):
                         yield ('client camera {"pos":[8.5,152,13.5],"yaw":180,"pitch":0}' if client
                                else "cmd tp keeper 8.5 152 13.5 180 0")
                     check = (f'execute if entity @e[tag={tag},x=8.5,y=152,z={z},'
-                             f'distance=..4.5,nbt={{{identity}}}]')
+                             f'distance=..4.5,type={kind}]')
                     if client:
                         yield 'client-step 100 wait_ticks {"ticks":100}'
                         yield f"cmd {check}"
@@ -236,7 +228,7 @@ def scenario(package, policy, chosen=None):
     juveniles = [key for key, rows in sorted(chosen.items())
                  if any(r["sdk"].get("navigation") == "BABY_ESCAPE_DANGER" for r in rows)]
     if juveniles:
-        lines.extend(juvenile_checks(policy, juveniles))
+        lines.extend(juvenile_checks(juveniles))
     families = [key for key, rows in sorted(chosen.items())
                 if any(r["sdk"].get("navigation") == "FOLLOW_PARENT" for r in rows)]
     if families:
@@ -244,7 +236,7 @@ def scenario(package, policy, chosen=None):
     water = [key for key, rows in sorted(chosen.items())
              if any(r["sdk"].get("native") == "TryFindWater" for r in rows)]
     if water:
-        lines.extend(water_checks(policy, water))
+        lines.extend(water_checks(water))
     elif not lures and not juveniles and not families and not custom:
         raise ValueError("no selected temptation, juvenile escape, parent or water goal to test")
     lines.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])

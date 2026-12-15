@@ -274,7 +274,7 @@ def module(chosen, rules):
     return ("\n".join(lines) + "\n").encode()
 
 
-def scenario(package, rules, chosen, *, client=False):
+def scenario(package, chosen, *, client=False):
     if not re.fullmatch("[a-z][a-z0-9_-]{0,62}", package):
         raise ValueError("invalid package name")
     lines = [f"mods target/mods/{package}.mmc", "start", "cmd difficulty normal",
@@ -293,12 +293,10 @@ def scenario(package, rules, chosen, *, client=False):
     for key, row in sorted(chosen.items()):
         if not row.get("hurt") and not row.get("death"):
             continue
-        if not (carrier := rules[key].get("carrier")):
-            raise ValueError(f"{key}: supply a reviewed carrier to generate a scenario")
         label = f"voice{count}"
-        lines.extend([f"# {key}", f'cmd summon {carrier} 4.5 152 5.5 '
-                      f'{{NoAI:1b,PersistenceRequired:1b,Tags:["{label}"],data:{{moddedmc:{{mob:"{key}"}}}}}}'])
-        verify = f'execute if entity @e[tag={label},nbt={{data:{{moddedmc:{{mob:"{key}"}}}}}}]'
+        lines.extend([f"# {key}", f'cmd summon {key} 4.5 152 5.5 '
+                      f'{{NoAI:1b,PersistenceRequired:1b,Tags:["{label}"]}}'])
+        verify = f'execute if entity @e[tag={label},type={key}]'
         if client:
             lines.extend(["tick 3", f"cmd {verify}", "expect ^Test passed"])
         else:
@@ -353,7 +351,7 @@ def run(args):
     if destination:
         if destination.exists() or destination.suffix != ".txt" or args.eat:
             raise ValueError("choose a new .txt sound scenario without --eat")
-        outputs[destination] = scenario(args.port.name, rules, chosen, client=bool(args.client_scenario))
+        outputs[destination] = scenario(args.port.name, chosen, client=bool(args.client_scenario))
     changes = changed_files(outputs, previous, not args.check) | additions
     if args.check:
         return int(bool(changes))

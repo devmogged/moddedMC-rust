@@ -99,18 +99,16 @@ def scenario(package, cases):
         # Keep prey outside a 32-block search even when the pens share a wall.
         y = 48 + (col % 3 + 3 * (line % 3)) * 32
         medium = "water" if carrier == "minecraft:cod" else "air"
-        identity = f'data:{{moddedmc:{{mob:"{kind}"}}}}'
-        match = f'type={carrier},nbt={{{identity}}}'
+        match = f"type={kind}"
         lines.extend([f"await-cmd 45 ^Test passed && execute if loaded {x} {y} {z}",
                       f"cmd fill {x-5} {y-1} {z-5} {x+5} {y+6} {z+5} minecraft:stone",
                       f"cmd fill {x-4} {y} {z-4} {x+4} {y+5} {z+4} minecraft:{medium}"])
         # Start in contact to isolate the birth from pathfinding and large hitboxes.
-        parents.extend([f'cmd summon {carrier} {x}.5 {y} {z}.5 '
-                        f'{{PersistenceRequired:1b,Tags:["adults"],Age:0,InLove:600,{identity}}}'] * 2)
+        parents.extend([f'cmd summon {kind} {x}.5 {y} {z}.5 '
+                        f'{{PersistenceRequired:1b,Tags:["adults"],Age:0,InLove:600}}'] * 2)
         births.extend([
             rf"await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[{match}]",
-            rf"await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[tag=adults,type={carrier},"
-            f"nbt={{{identity},InLove:0}}]",
+            rf"await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[tag=adults,{match},nbt={{InLove:0}}]",
         ])
         child = f"@e[tag=!adults,{match},limit=1]"
         births.append(f"await-cmd 5 following entity data: -23[0-9]{{3}}$ && data get entity {child} Age")

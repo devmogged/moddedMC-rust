@@ -172,9 +172,9 @@ class EntityTest(JavaFixture):
         report = port_checks.generated([dict(port=str(port), jar=jar)], ["demo:song*"], [], "breeding")
         case, = report["cases"]
         scenario = port_breeding.scenario("demo", case["births"]).decode()
-        self.assertEqual(scenario.count("cmd summon minecraft:parrot "), 2)
+        self.assertEqual(scenario.count("cmd summon demo:songbird "), 2)
         self.assertIn("cmd save-all flush", scenario)
-        self.assertIn('mob:"demo:songbird"', scenario.split("stop\nstart\n")[1])
+        self.assertIn('type=demo:songbird', scenario.split("stop\nstart\n")[1])
         old["classes"]["demo/Finch"][1]["sdk"]["speed"] = 1.2
         with self.assertRaisesRegex(ValueError, "conflicting breeding"):
             port_goals.select(old["classes"], policy)

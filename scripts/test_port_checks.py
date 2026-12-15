@@ -69,3 +69,9 @@ class GameplayChecks(unittest.TestCase):
                        '> await-cmd 5 goals demo:fish .* && moddedmc goals demo:fish\n  FAIL: no target\n')
         failure = port_checks.first_failure(log, "error", {"demo:slug": {}, "demo:fish": {}})
         self.assertEqual(failure["species"], "demo:fish")
+        log.write_text('> cmd summon demo:fish ~ ~ ~\n> cmd summon minecraft:cod ~ ~ ~\n  FAIL: no decoy\n')
+        self.assertEqual(port_checks.first_failure(log, "error", {"demo:fish": {}})["species"], "demo:fish")
+        log.write_text('> cmd summon demo:fish ~ ~ ~\n'
+                       '> await-cmd 5 ok && execute if entity @e[type=demo:small/slug]\n  FAIL: no child\n')
+        self.assertEqual(port_checks.first_failure(log, "error", {"demo:fish": {}, "demo:small/slug": {}})["species"],
+                         "demo:small/slug")
