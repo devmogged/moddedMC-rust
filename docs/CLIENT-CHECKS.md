@@ -2094,6 +2094,11 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
   inspect the two groups before and after injury. All eight distance and
   species assertions passed in the combined client run. The four captures show
   dispersal, but the client still renders the vanilla carrier models.
+- **[review]** Compare the [idle walking check](../tests/client/alexs-mobs-ranged-wander.txt)
+  with Alex's Mobs 1.22.9. Watch the two rows without feeding or hurting
+  them. The 26.3 run passed all 36 steps. Three roadrunners and four
+  leafcutter ants moved at least 1.25 blocks in 540 ticks. Compare the
+  paths and poses in the two captures. The check allows random idle time.
 
 ### Full-pack terrain carrier checks
 

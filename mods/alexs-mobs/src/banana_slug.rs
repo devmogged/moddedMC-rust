@@ -14,7 +14,6 @@ use moddedmc_api::{
 pub const KIND: &str = "alexsmobs:banana_slug";
 const LURE: super::release_diets::Tempt = super::release_diets::Tempt::BANANA_SLUG.calm();
 pub const TEMPT: u64 = 0x4241_4e01;
-pub const WANDER: u64 = 0x4241_4e02;
 const FOOD: &str = crate::release_diets::food::BANANA_SLUG;
 const SLIME: &str = "alexsmobs:banana_slug_slime";
 const BIOMES: &str = "minecraft:old_growth_pine_taiga|minecraft:old_growth_spruce_taiga|#minecraft:is_taiga&#forge:is_dense/overworld&#forge:is_rare|terralith:forested_highlands|terralith:shield|terralith:skylands_autumn|terralith:yosemite_lowlands|biomesoplenty:redwood_forest|biomesoplenty:coniferous_forest|biomesoplenty:fir_clearing|autumnity:maple_forest";
@@ -52,8 +51,6 @@ struct State {
     variant: u8,
     slime_time: u32,
     #[serde(default)]
-    destination: Option<[f64; 3]>,
-    #[serde(default)]
     tempt_cooldown: u8,
 }
 impl State {
@@ -61,7 +58,6 @@ impl State {
         Self {
             variant,
             slime_time: slime_delay(roll),
-            destination: None,
             tempt_cooldown: 0,
         }
     }
@@ -296,87 +292,35 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     s.save(mob);
 }
-pub fn owns(key: u64) -> bool {
-    matches!(key, TEMPT | WANDER)
-}
-fn wander(world: World<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
-    // Sample land destinations within Java's 10 horizontal and 7 vertical range.
-    for _ in 0..10 {
-        let p = pos([
-            at[0] + random(21) as f64 - 10.,
-            at[1] + random(15) as f64 - 7.,
-            at[2] + random(21) as f64 - 10.,
-        ]);
-        if world.face_sturdy(Pos { y: p.y - 1, ..p }, 1)
-            && block_id(world, p).is_some_and(|id| air(&id))
-        {
-            return Some([f64::from(p.x) + 0.5, f64::from(p.y), f64::from(p.z) + 0.5]);
-        }
-    }
-    None
-}
-fn wander_allowed(passengers: &[i32], ready: impl FnOnce() -> bool) -> bool {
-    passengers.is_empty() && ready()
-}
-pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
+pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
         return false;
     };
-    if key == TEMPT {
-        if phase == goal_phase::STOP {
-            ai.stop(mob);
-            let mut s = State::load(mob);
-            s.stop_temptation();
-            s.save(mob);
-            return false;
-        }
-        if phase == goal_phase::CAN_START && !State::load(mob).can_start_temptation() {
-            return false;
-        }
-        let at = items::nearest(world, mob, 10., |player| LURE.attracts(player)).map(|(_, at)| at);
-        if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
-            return at.is_some();
-        }
-        if phase == goal_phase::TICK
-            && let Some(at) = at
-        {
-            ai.look_at(mob, at);
-            if items::distance(v.position, at) < 2.5 {
-                ai.stop(mob);
-            } else {
-                ai.walk_to(mob, at, LURE.speed);
-            }
-        }
+    if phase == goal_phase::STOP {
+        ai.stop(mob);
+        let mut s = State::load(mob);
+        s.stop_temptation();
+        s.save(mob);
         return false;
     }
-    let Ok(m) = mobs::require() else {
+    if phase == goal_phase::CAN_START && !State::load(mob).can_start_temptation() {
         return false;
-    };
-    let mut s = State::load(mob);
-    match phase {
-        goal_phase::CAN_START => {
-            if !wander_allowed(&m.passengers(mob), || random(40) == 0) {
-                return false;
-            }
-            s.destination = wander(world, v.position);
-            s.save(mob);
-            s.destination.is_some()
-        }
-        goal_phase::START => {
-            if let Some(at) = s.destination {
-                ai.walk_to(mob, at, 1.);
-            }
-            false
-        }
-        goal_phase::CONTINUE => wander_allowed(&m.passengers(mob), || ai.navigating(mob)),
-        goal_phase::STOP => {
-            ai.stop(mob);
-            s.destination = None;
-            s.save(mob);
-            false
-        }
-        _ => false,
     }
+    let at = items::nearest(world, mob, 10., |player| LURE.attracts(player)).map(|(_, at)| at);
+    if matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) {
+        return at.is_some();
+    }
+    if phase == goal_phase::TICK
+        && let Some(at) = at
+    {
+        ai.look_at(mob, at);
+        if items::distance(v.position, at) < 2.5 {
+            ai.stop(mob);
+        } else {
+            ai.walk_to(mob, at, LURE.speed);
+        }
+    }
+    false
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let c = content::require()?;
@@ -442,24 +386,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
-    for (key, priority, controls) in [
-        (
-            TEMPT,
-            LURE.priority,
-            goal_control::MOVE | goal_control::LOOK,
-        ),
-        (WANDER, 4, goal_control::MOVE),
-    ] {
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind: KIND,
-                key,
-                priority,
-                controls,
-            },
-        )?;
-    }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: KIND,
+            key: TEMPT,
+            priority: LURE.priority,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )?;
     super::release_goals::register(reg, KIND)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     interaction::require()

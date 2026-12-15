@@ -73,6 +73,7 @@ def families():
 def generated(entries, patterns, support, family):
     """Select actions from reviewed rules, factoring in changes to upstream dependencies."""
     import port_diet_checks
+    import port_goal_bindings
     import port_goals
 
     handler, checks, policy_name, name = families()[family]
@@ -86,7 +87,8 @@ def generated(entries, patterns, support, family):
         rules = port_jar.safe_path(port / f"{policy_name}-rules.json")
         policy = port_jar.decode(rules.read_bytes(), rules)[0]
         if family == "breeding":
-            port_goals.select(row["classes"], policy, row.get("controllers"))
+            port_goals.select(row["classes"], policy, row.get("controllers"),
+                              adapters=port_goal_bindings.adapters(rules, policy))
         chosen = handler.select(row[family], policy)
         examples = checks.load(port, row, chosen)
         expected = {k for k, roles in chosen.items() if family != "diets" or "food" in roles}

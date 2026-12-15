@@ -331,7 +331,6 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             (n::SWIM, 1, 1., ""),
             (n::ESCAPE_DANGER, 2, 1.25, ""),
             (n::FOLLOW_PARENT, 6, 1.1, ""),
-            (n::WANDER, 7, 1., ""),
             (n::LOOK_AT_ENTITY, 8, 15., "minecraft:player"),
             (n::LOOK_AROUND, 8, 1., ""),
         ] {

@@ -18,7 +18,7 @@ const FOOD_TARGET: &str = "alexsmobs:pack3_food_target";
 const VARIANT_STATE: &str = "alexsmobs:pack3_variant";
 const ELEPHANT: &str = "alexsmobs:elephant";
 const GORILLA: &str = "alexsmobs:gorilla";
-const KANGAROO: &str = "alexsmobs:kangaroo";
+pub(super) const KANGAROO: &str = "alexsmobs:kangaroo";
 const EMU: &str = "alexsmobs:emu";
 const CAPUCHIN: &str = "alexsmobs:capuchin_monkey";
 pub const EAT: u64 = 17;
@@ -1347,6 +1347,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         goals.remove(mob, native::REVENGE, None);
         if kind == KANGAROO {
             goals.remove(mob, native::ESCAPE_DANGER, None);
+            goals.remove(mob, native::WANDER, None);
         }
         goals.add(
             mob,

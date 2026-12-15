@@ -505,6 +505,28 @@ class GoalTest(JavaFixture):
             with self.assertRaisesRegex(ValueError, "changed or ambiguous"):
                 select()
             spec[field] = old
+        exact = spec.copy()
+        del spec["arguments"]
+        policy["demo:c"] = {"class": "demo/C", "goals": []}
+        spec.update(ranges=[[1, 120], [0.1, 2.0]], species=list(policy))
+        chosen = select()
+        rust = goals.module(chosen).decode()
+        self.assertEqual(rust.count("fn release_parameters(kind: &str) -> Option<(i32, f64)>"), 1)
+        self.assertIn('"demo:a" => Some((100, 1.0))', rust)
+        self.assertIn('"demo:c" => Some((101, 1.0))', rust)
+        chosen["demo:c"][0]["sdk"]["parameters"].pop()
+        with self.assertRaisesRegex(ValueError, "ambiguous parameters"):
+            goals.module(chosen)
+        for limits, reason in (([1, 100], "outside reviewed"), ([True, 121], "finite bounds")):
+            spec["ranges"][0] = limits
+            with self.assertRaisesRegex(ValueError, reason):
+                select()
+        spec["ranges"][0] = [1, 120]
+        policy["demo:c"]["class"] = "demo/D"
+        with self.assertRaisesRegex(ValueError, "changed or ambiguous"):
+            select()
+        del policy["demo:c"]
+        spec = exact
         classes["demo/B"] *= 2
         with self.assertRaisesRegex(ValueError, "changed or ambiguous"):
             select()

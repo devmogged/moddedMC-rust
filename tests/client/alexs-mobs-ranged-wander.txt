@@ -1,0 +1,42 @@
+# Idle, separated roadrunners and leafcutter ants. No food, damage or herd movement.
+seed 12345
+area -20 148 -20 20 158 20
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd fill -20 149 -20 20 149 20 minecraft:stone
+cmd fill -20 150 -20 20 157 20 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":7}
+client wait_chunks {"timeout_ms":60000}
+cmd summon minecraft:chicken -7.5 150 1.5 {Tags:["road0"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}
+cmd summon minecraft:chicken -2.5 150 1.5 {Tags:["road1"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}
+cmd summon minecraft:chicken 2.5 150 1.5 {Tags:["road2"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}
+cmd summon minecraft:chicken 7.5 150 1.5 {Tags:["road3"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}
+cmd summon minecraft:rabbit -7.5 150 6.5 {Tags:["ant0"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}
+cmd summon minecraft:rabbit -2.5 150 6.5 {Tags:["ant1"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}
+cmd summon minecraft:rabbit 2.5 150 6.5 {Tags:["ant2"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}
+cmd summon minecraft:rabbit 7.5 150 6.5 {Tags:["ant3"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}
+client-step 3 wait_ticks {"ticks":3}
+client screenshot {"name":"before-wander","hide_hud":true}
+tick 540
+client screenshot {"name":"after-wander","hide_hud":true}
+cmd execute positioned -7.5 150 1.5 as @e[tag=road0,distance=1.25..,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}] run tag @s add moved_road
+cmd execute positioned -2.5 150 1.5 as @e[tag=road1,distance=1.25..,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}] run tag @s add moved_road
+cmd execute positioned 2.5 150 1.5 as @e[tag=road2,distance=1.25..,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}] run tag @s add moved_road
+cmd execute positioned 7.5 150 1.5 as @e[tag=road3,distance=1.25..,nbt={data:{moddedmc:{mob:"alexsmobs:roadrunner"}}}] run tag @s add moved_road
+cmd execute positioned -7.5 150 6.5 as @e[tag=ant0,distance=1.25..,nbt={data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}] run tag @s add moved_ant
+cmd execute positioned -2.5 150 6.5 as @e[tag=ant1,distance=1.25..,nbt={data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}] run tag @s add moved_ant
+cmd execute positioned 2.5 150 6.5 as @e[tag=ant2,distance=1.25..,nbt={data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}] run tag @s add moved_ant
+cmd execute positioned 7.5 150 6.5 as @e[tag=ant3,distance=1.25..,nbt={data:{moddedmc:{mob:"alexsmobs:leafcutter_ant"}}}] run tag @s add moved_ant
+cmd execute if entity @e[tag=moved_road]
+expect ^Test passed
+cmd execute if entity @e[tag=moved_ant]
+expect ^Test passed
+client assert_no_render_errors
+client disconnect
+stop

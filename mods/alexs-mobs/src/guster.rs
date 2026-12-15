@@ -5,7 +5,7 @@ use moddedmc_api::{
     content::{self, World},
     effects,
     entities::{self, Entity, EntityChange},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    mob_ai::{self, Goal, goal_phase, native_goal_kind},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     native_entity::{Event, Phase},
     tags,
@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:guster";
 pub const MELEE: u64 = 63051;
-pub const WANDER: u64 = 63052;
 const WIDTH: f64 = 1.42_f32 as f64;
 const RED: &str = "#alexsmobs:spawns_red_gusters";
 const SOUL: &str = "#alexsmobs:spawns_soul_gusters";
@@ -27,7 +26,6 @@ struct State {
     lifting: i32,
     max_lift: i32,
     shooting: u32,
-    destination: Option<[f64; 3]>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -38,7 +36,6 @@ impl Default for State {
             lifting: 0,
             max_lift: 40,
             shooting: 0,
-            destination: None,
         }
     }
 }
@@ -355,65 +352,30 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
 }
 
-pub fn owns(key: u64) -> bool {
-    matches!(key, MELEE | WANDER)
-}
-pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), mob.view()) else {
+pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    let (Ok(ai), Ok(es)) = (mob_ai::require(), entities::require()) else {
         return false;
     };
-    let mut s = State::load(mob);
+    let s = State::load(mob);
     if phase == goal_phase::STOP {
         ai.stop(mob);
-        if key == WANDER {
-            s.destination = None;
-            s.save(mob);
-        }
         return false;
     }
     let target = ai.target(mob);
-    if key == MELEE {
-        if phase == goal_phase::TICK
-            && let Some(id) = target
+    if phase == goal_phase::TICK
+        && let Some(id) = target
+    {
+        if current_lift(world, &s) == Some(id) {
+            ai.stop(mob);
+        } else if let Some(at) = es
+            .with_entity(world, id, |e| e.view().map(|v| v.position))
+            .flatten()
         {
-            if current_lift(world, &s) == Some(id) {
-                ai.stop(mob);
-            } else if let Some(at) = es
-                .with_entity(world, id, |e| e.view().map(|v| v.position))
-                .flatten()
-            {
-                ai.walk_to(mob, at, 1.25);
-            }
+            ai.walk_to(mob, at, 1.25);
         }
-        return target.is_some();
     }
-    if key != WANDER {
-        return false;
-    }
-    match phase {
-        goal_phase::CAN_START => {
-            if random(60) != 0 || mobs::require().is_ok_and(|m| !m.passengers(mob).is_empty()) {
-                return false;
-            }
-            s.destination = (0..10).find_map(|_| {
-                let p = pos([
-                    v.position[0] + random(21) as f64 - 10.,
-                    v.position[1] + random(15) as f64 - 7.,
-                    v.position[2] + random(21) as f64 - 10.,
-                ]);
-                (world.block_solid(Pos { y: p.y - 1, ..p }) == Some(true)
-                    && world.block_solid(p) == Some(false)
-                    && world.block_solid(Pos { y: p.y + 1, ..p }) == Some(false))
-                .then_some([p.x as f64 + 0.5, p.y as f64, p.z as f64 + 0.5])
-            });
-            s.save(mob) && s.destination.is_some()
-        }
-        goal_phase::START => s.destination.is_some_and(|p| ai.walk_to(mob, p, 1.)),
-        goal_phase::CONTINUE => ai.navigating(mob),
-        _ => true,
-    }
+    target.is_some()
 }
-
 pub(super) fn factory_payload() -> Option<Vec<u8>> {
     serde_json::to_vec(&Shot::default()).ok()
 }
@@ -713,17 +675,16 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.add_spawn(reg, &Spawn { kind: KIND, biomes: "minecraft:desert|#minecraft:is_badlands|terralith:ancient_sands|terralith:desert_canyon|terralith:desert_spires|terralith:ashen_savanna|terralith:cave/desert_caves", category: SpawnCategory::Monster, weight:35,min_count:1,max_count:2,location:SpawnLocation::OnGround,carrier_rules:false }, super::spawn_rule)?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
-    for (key, priority, controls) in [(MELEE, 0, 0), (WANDER, 1, goal_control::MOVE)] {
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind: KIND,
-                key,
-                priority,
-                controls,
-            },
-        )?;
-    }
+    super::release_goals::register(reg, KIND)?;
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: KIND,
+            key: MELEE,
+            priority: 0,
+            controls: 0,
+        },
+    )?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;

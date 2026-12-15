@@ -35,7 +35,6 @@ pub const AVOID_PLAYER: u64 = 659912;
 pub const AVOID_CAT: u64 = 659913;
 pub const AVOID_OCELOT: u64 = 659914;
 pub const AVOID_SNAKE: u64 = 659915;
-pub const WANDER: u64 = 659916;
 #[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct State {
@@ -128,7 +127,7 @@ fn visible_threat(flags: u32) -> bool {
 pub fn owns(key: u64) -> bool {
     matches!(
         key,
-        BEG | AVOID_PLAYER | AVOID_CAT | AVOID_OCELOT | AVOID_SNAKE | WANDER
+        BEG | AVOID_PLAYER | AVOID_CAT | AVOID_OCELOT | AVOID_SNAKE
     )
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -179,26 +178,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if s.sleeping {
         return false;
-    }
-    if key == WANDER {
-        return match phase {
-            goal_phase::CAN_START => super::random(20) == 0,
-            goal_phase::CONTINUE => ai.navigating(mob),
-            goal_phase::START => {
-                for _ in 0..10 {
-                    let at = [
-                        v.position[0] + super::random(21) as f64 - 10.,
-                        v.position[1] + super::random(15) as f64 - 7.,
-                        v.position[2] + super::random(21) as f64 - 10.,
-                    ];
-                    if ai.walk_to(mob, at, 1.) {
-                        break;
-                    }
-                }
-                false
-            }
-            _ => false,
-        };
     }
     let Some((kind, range)) = avoided(key, s.befriended) else {
         return false;
@@ -602,7 +581,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (AVOID_CAT, 4, goal_control::MOVE),
         (AVOID_OCELOT, 5, goal_control::MOVE),
         (AVOID_SNAKE, 6, goal_control::MOVE),
-        (WANDER, 8, goal_control::MOVE),
     ] {
         ai.add_goal(
             reg,
