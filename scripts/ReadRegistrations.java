@@ -126,6 +126,11 @@ class ReadRegistrations {
     static void goals(java.lang.classfile.ClassModel model, String owner, boolean behavior) throws IOException {
         boolean directGoal = model.superclass().map(c -> c.asInternalName().equals("net/minecraft/world/entity/ai/goal/Goal"))
                 .orElse(false);
+        boolean panic = model.superclass().map(c -> c.asInternalName().equals("net/minecraft/world/entity/ai/goal/PanicGoal"))
+                .orElse(false) && model.methods().size() == 2 && model.fields().size() == 1
+                && model.fields().getFirst().flags().has(java.lang.reflect.AccessFlag.PRIVATE)
+                && model.fields().getFirst().flags().has(java.lang.reflect.AccessFlag.FINAL)
+                && !model.fields().getFirst().flags().has(java.lang.reflect.AccessFlag.STATIC);
         boolean navigationFactory = model.methods().stream().anyMatch(m ->
                 m.methodName().equalsString("createNavigation") || m.methodName().equalsString("m_6037_"));
         boolean swimmer = behavior && model.methods().stream().flatMap(m -> m.code().stream())
@@ -145,6 +150,13 @@ class ReadRegistrations {
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String descriptor = symbol(method.methodType().stringValue());
+            if (panic) {
+                // The recognizer checks the complete subclass, including unexpected overrides.
+                tableMethod(owner, method, name, descriptor);
+                continue;
+            }
+            if ((name.equals("isBaby") || name.equals("m_6162_")) && descriptor.equals("()Z"))
+                emitGoal(new StringBuilder(owner).append("\t<customAge>\t").append(name));
             boolean constructor = swimmer && name.equals("<init>");
             boolean navigation = (name.equals("createNavigation") || name.equals("m_6037_"))
                     && descriptor.equals("(Lnet/minecraft/world/level/Level;)Lnet/minecraft/world/entity/ai/navigation/PathNavigation;");

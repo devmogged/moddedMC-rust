@@ -51,7 +51,7 @@ def families(classes):
     groups = {}
     for owner, rows in classes.items():
         for row in rows:
-            if not (args := row.get("literal")) or "sha256" not in args:
+            if "sdk" in row or not (args := row.get("literal")) or "sha256" not in args:
                 continue
             key = row["constructor"], row["selector"], args["descriptor"], tuple(args["arguments"])
             group = groups.setdefault(key, dict(bind=key[0], selector=key[1], **args, uses=[]))

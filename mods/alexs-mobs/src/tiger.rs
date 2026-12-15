@@ -824,16 +824,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             goals.add(mob, kind, priority, speed, "");
         }
         goals.add(mob, native::LOOK_AT_ENTITY, 8, 25., "minecraft:player");
-        if baby(mob) {
-            goals.add(mob, native::ESCAPE_DANGER, 2, 1.25, "");
-        }
-    }
-    if !baby(mob)
-        && mobs::require_lifecycle().ok().and_then(|l| l.age(mob)) == Some(0)
-        && mob.age().is_some_and(|a| a == 1 || a % 20 == 0)
-        && let Ok(goals) = mob_ai::require_goal_control()
-    {
-        goals.remove(mob, native::ESCAPE_DANGER, Some(2));
     }
     s.anger = s.anger.saturating_sub(1);
     // The native carrier's ambient interval is fixed. Use the source's

@@ -69,6 +69,65 @@ SOURCES = {
 
 
 class GoalTest(JavaFixture):
+    def test_only_an_exact_juvenile_guard_can_delegate_to_native_panic(self):
+        self.compile_fixture({
+            **SOURCES,
+            ENTITY + "animal/Animal": """public class Animal extends net.minecraft.world.entity.PathfinderMob {
+                public boolean isBaby() { return false; }
+            }""",
+            AI + "PanicGoal": """public class PanicGoal extends Goal {
+                public PanicGoal(net.minecraft.world.entity.PathfinderMob mob, double speed) {}
+                public boolean canUse() { return true; }
+            }""",
+            "demo/Calf": """
+                import net.minecraft.world.entity.animal.Animal;
+                import net.minecraft.world.entity.ai.goal.PanicGoal;
+                class Calf extends Animal {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(3, new Flee(this, 1.125));
+                        goalSelector.addGoal(4, new Adults(this, 1.0));
+                        goalSelector.addGoal(5, new Custom(this, 1.0));
+                    }
+                }
+                class Hatchling extends Animal {
+                    public boolean isBaby() { return false; }
+                    protected void registerGoals() { goalSelector.addGoal(1, new Flee(this, 1.0)); }
+                }
+                class Flee extends PanicGoal {
+                    private final Animal calf;
+                    Flee(Animal c, double s) { super(c, s); calf = c; }
+                    public boolean canUse() { return calf.isBaby() && super.canUse(); }
+                }
+                class Adults extends PanicGoal {
+                    private final Animal calf;
+                    Adults(Animal c, double s) { super(c, s); calf = c; }
+                    public boolean canUse() { return !calf.isBaby() && super.canUse(); }
+                }
+                class Custom extends PanicGoal {
+                    private final Animal calf;
+                    Custom(Animal c, double s) { super(c, s); calf = c; }
+                    public boolean canUse() { return calf.isBaby() && super.canUse(); }
+                    public void tick() {}
+                }""",
+        })
+        jar = self.root / "herd.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in (self.root / "demo").glob("*.class"):
+                archive.write(path, path.relative_to(self.root).as_posix())
+        _, classes, _, _ = goals.extract(jar)
+        draft = goals.suggestions(classes, {"herd:calf", "herd:hatchling"})
+        self.assertEqual(draft, {"herd:calf": {"class": "demo/Calf", "goals": ["demo/Flee"]}})
+        draft["herd:calf"]["carrier"] = "minecraft:cow"
+        chosen = goals.select(classes, draft)
+        generated = goals.module(chosen)
+        self.assertIn(b"native_goal_kind::BABY_ESCAPE_DANGER, 3, 1.125", generated)
+        check = port_goal_checks.scenario("herd", draft, chosen)
+        self.assertIn(b'Age:-24000,Tags:["calf"],data:{moddedmc:{mob:"herd:calf"}}', check)
+        self.assertNotIn(b"herd:hatchling", check)
+        draft["herd:calf"]["goals"] = ["demo/Adults"]
+        with self.assertRaisesRegex(ValueError, "invalid goal selection"):
+            goals.select(classes, draft)
+
     def test_follow_parent_uses_release_speed_and_tests_an_unrelated_adult_after_reload(self):
         self.compile_fixture({
             **SOURCES,

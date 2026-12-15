@@ -47,7 +47,9 @@ On updates, supply a single pair or the pack manifest with `against` for every c
 
 Local edits, missing files, changed rules and a generator that no longer reproduces the baseline require review. To approve a revised policy or generator, first reproduce and review its output on the recorded release, then run `--adopt` again for those families. Adoption requires a match and never overwrites the selected source files. Entry points, handwritten modules, assets and gameplay fixtures stay outside the lock. Whole-project `--projects` still refuses to adopt an existing handwritten port.
 
-The lock records source generation only. Repack the shipping crates, run the relevant native probes and play the affected scenarios. A matching file can still be unwired.
+Keep performance changes in handwritten Rust or in the generator that emits a reviewed file. For example, tune pathfinding in the shared Rust goal and leave the speed and priority in the generated registration. If the emitted code itself needs to change, update the generator and review the diff on the pinned release before adopting the output. This keeps that change reproducible on the next mod update.
+
+The lock records source generation only. Repack the shipping crates, run the relevant native probes and play the affected scenarios. A matching file can still be unwired. Repeat the checks after a Minecraft update even if the mod JAR is unchanged.
 
 ## Generate and test a batch of native projects
 
@@ -670,7 +672,9 @@ python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --
 python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --check
 ```
 
-The batch survey counts direct registrations, reports unsupported constructors and compares goal methods for release pairs. A JDK 25+ reads the class files without loading the mod. The single-release JSON includes `classes` with selector, priority, constructor and either an SDK operation or a reason to review it. The reader handles straight-line `registerGoals` and `m_8099_` methods. Branches, exception handlers, custom subclasses, predicates and nonliteral arguments need review. An absent method may be inherited or use another mapping.
+The batch survey counts direct registrations, reports unsupported constructors and compares goal methods for release pairs. A JDK 25+ reads the class files without loading the mod. The single-release JSON includes `classes` with selector, priority, constructor and either an SDK operation or a reason to review it. The reader handles straight-line `registerGoals` and `m_8099_` methods. Branches, exception handlers, unrecognized subclasses, predicates and nonliteral arguments need review. An absent method may be inherited or use another mapping.
+
+A direct `PanicGoal` subclass that only captures the animal and tests `animal.isBaby() && super.canUse()` can use `BABY_ESCAPE_DANGER`. Select the full internal class name from `suggestions` so an update must still match the same class. The reader checks both branches, the field, the speed passed to the parent and the absence of a custom age test. Extra overrides require review. The generated movement check exercises a juvenile after damage. The [host fixture](../tests/scenarios/host-juvenile-escape.txt) isolates the adult boundary after reload.
 
 For `TemptGoal`, the reader accepts a literal `Ingredient.of(ItemLike...)` containing recognized vanilla items, direct deferred item registrations and paired block and item registrations with the same key. A tag, unknown field, mutable holder or custom predicate leaves the whole goal for review. The host combines all options for one priority, speed and scare flag. The importer rejects separate goals that the host would accidentally combine.
 

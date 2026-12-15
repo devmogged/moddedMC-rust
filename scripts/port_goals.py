@@ -288,6 +288,38 @@ def swimming_controller(owner, methods):
     return result
 
 
+def baby_escape(owner, row, parents, details):
+    """Recognize a complete isBaby() && super.canUse() wrapper, including its captured receiver."""
+    goal = row["constructor"]
+    literal = row["literal"]
+    base = AI + "PanicGoal"
+    descriptor = f"({ANIMAL}D)V"
+    if (parents.get(goal) != base or not literal.get("sha256") or row["selector"] != "goals"
+            or literal["descriptor"] != descriptor or parents.get(owner) not in {ANIMAL[1:-1], TAME[1:-1]}
+            or any(name == "<customAge>" for name, _ in details.get(owner, {}))):
+        return None
+    methods = details.get(goal, {})
+    init = methods.get(("<init>", descriptor), [])
+    if len(methods) != 2 or len(init) != 9 or len(init[7]) != 4 or init[7][2] == "?":
+        return None
+    field = (goal, init[7][2], ANIMAL)
+    if init != [("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"),
+                ("INVOKESPECIAL", base, "<init>", f"({PATHFINDER}D)V"),
+                ("LOAD", "0"), ("LOAD", "1"), ("PUTFIELD", *field), ("RETURN",)]:
+        return None
+    speed = float(literal["arguments"][0].split()[1])
+    if speed <= 0:
+        return None
+    for start, age in (("canUse", "isBaby"), ("m_8036_", "m_6162_")):
+        if methods.get((start, "()Z")) == [
+                ("INSTANCE",), ("LOAD", "0"), ("GETFIELD", *field),
+                ("INVOKEVIRTUAL", ANIMAL[1:-1], age, "()Z"), ("IFEQ", "9"),
+                ("LOAD", "0"), ("INVOKESPECIAL", base, start, "()Z"), ("IFEQ", "9"),
+                ("INT", "1"), ("GOTO", "10"), ("INT", "0"), ("IRETURN",)]:
+            return dict(navigation="BABY_ESCAPE_DANGER", speed=speed)
+    return None
+
+
 def goal_classes(visitor, methods, hashes):
     classes, details = {}, {}
     parents = {owner: desc for owner, name, desc in methods if name == "<parent>"}
@@ -301,10 +333,13 @@ def goal_classes(visitor, methods, hashes):
         if owner not in visitor.paths or owner in classes:
             raise ValueError(f"ambiguous goal registration for {owner}")
         classes[owner] = analyze(owner, code, items)
-    for rows in classes.values():
+    for owner, rows in classes.items():
         for row in rows:
             if "literal" in row:
                 row["literal"].update(port_goal_bindings.lineage(row["constructor"], parents, hashes))
+                if sdk := baby_escape(owner, row, parents, details):
+                    row.pop("review")
+                    row["sdk"] = sdk
             if signature := row.pop("init", None):
                 name = row["constructor"]
                 digest = hashes.get(("class", name + ".class"))
@@ -356,7 +391,7 @@ def species_classes(classes, names, entities=None):
 def suggestions(classes, names, controllers=None, entities=None):
     draft = {}
     for key, owner in species_classes(classes, names, entities).items():
-        goals = [row["constructor"][len(AI):] for row in classes[owner] if "sdk" in row]
+        goals = [row["constructor"].removeprefix(AI) for row in classes[owner] if "sdk" in row]
         if goals:
             rule = {"class": owner, "goals": goals}
             try:
@@ -384,14 +419,18 @@ def select(classes, policy, controllers=None, *, baseline=False, adapters=None):
                 or type(rule.get("replace_carrier_goals", False)) is not bool
                 or rule.get("replace_carrier_goals") and kind.startswith("minecraft:")
                 or not isinstance(rule.get("class"), str) or type(rule.get("carrier_breeding", False)) is not bool
-                or not isinstance(rule.get("goals"), list) or not (rule["goals"] or shared)
-                or any(isinstance(name, str) and name not in SIGNATURES for name in rule["goals"])):
+                or not isinstance(rule.get("goals"), list) or not (rule["goals"] or shared)):
             raise ValueError(f"invalid goal selection for {kind}")
         owner = rule["class"].replace(".", "/")
         if owner not in classes:
             raise ValueError(f"no goal method for {owner}")
         wanted = rule["goals"]
-        names = [AI + name if isinstance(name, str) else port_goal_bindings.custom_name(name) for name in wanted]
+        # A translated subclass keeps its exact binary name through release updates.
+        wrappers = {r["constructor"] for r in classes[owner] if "literal" in r and "sdk" in r}
+        if any(isinstance(n, str) and n not in SIGNATURES and n not in wrappers for n in wanted):
+            raise ValueError(f"invalid goal selection for {kind}")
+        names = [(name if name in wrappers else AI + name) if isinstance(name, str)
+                 else port_goal_bindings.custom_name(name) for name in wanted]
         accepted = set(names)
         chosen = [row for row in classes[owner] if row.get("constructor") in accepted]
         if [row["constructor"] for row in chosen] != names:
@@ -540,7 +579,7 @@ def batch(entries, *, with_sounds=False):
         for declarations in classes.values():
             for declaration in declarations:
                 if "sdk" in declaration:
-                    support[declaration["constructor"][len(AI):]] += 1
+                    support[declaration["constructor"].removeprefix(AI)] += 1
                 else:
                     review[declaration.get("constructor") or declaration["review"]] += 1
         if not with_sounds:
@@ -680,7 +719,7 @@ def run(args):
                               selected=chosen, suggestions=draft, families=port_goal_bindings.families(classes)),
                          indent=2, sort_keys=True))
     else:
-        found = Counter(row["constructor"][len(AI):] for rows in classes.values() for row in rows if "sdk" in row)
+        found = Counter(row["constructor"].removeprefix(AI) for rows in classes.values() for row in rows if "sdk" in row)
         print(f"{len(classes)} goal methods, {found.total()} supported registrations. "
               f"Suggested {len(draft)} species. Selected {sum(map(len, chosen.values()))} "
               f"registrations for {len(chosen)} species.")

@@ -573,15 +573,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         ] {
             g.add(mob, kind, priority, speed, target);
         }
-        if baby(mob) {
-            g.add(mob, native::ESCAPE_DANGER, 3, 1.25, "");
-        }
-    }
-    if !baby(mob)
-        && mob.age().is_some_and(|a| a % 20 == 0)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.remove(mob, native::ESCAPE_DANGER, Some(3));
     }
     s.cooldown = s.cooldown.saturating_sub(1);
     s.advance_temptation();

@@ -945,15 +945,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         ] {
             g.add(mob, kind, priority, speed, target);
         }
-        if baby(mob) {
-            g.add(mob, native::ESCAPE_DANGER, 4, 1.25, "");
-        }
-    }
-    if !baby(mob)
-        && mob.age().is_some_and(|a| a % 20 == 0)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.remove(mob, native::ESCAPE_DANGER, Some(4));
     }
     let mut s = State::load(mob);
     sync_shoes(mob, &mut s);

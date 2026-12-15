@@ -767,18 +767,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             }
             goals.add(mob, native::LOOK_AT_ENTITY, 8, 15., "minecraft:player");
             goals.add(mob, native::LOOK_AROUND, 8, 1., "");
-            if baby(mob) {
-                goals.add(mob, native::ESCAPE_DANGER, 2, 1.25, "");
-            }
-        }
-    }
-    if !baby(mob)
-        && mobs::require_lifecycle().ok().and_then(|l| l.age(mob)) == Some(0)
-        && let Ok(goals) = mob_ai::require_goal_control()
-    {
-        // Remove the baby-only panic once, on the growth transition.
-        if mob.age() == Some(1) || mob.age().is_some_and(|a| a % 20 == 0) {
-            goals.remove(mob, native::ESCAPE_DANGER, Some(2));
         }
     }
     let water_contact = mob.water_contact();
