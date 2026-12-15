@@ -95,6 +95,34 @@ class GameplayChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid scenario"):
             port_checks.fixture("../outside")
 
+    def test_discovery_follows_loaded_packages_and_reports_unusable_cases_without_launching(self):
+        directory = self.fixture.parent
+        (directory / "demo-other.txt").write_text("mods target/mods/other.mmc\n")
+        (directory / "draft.notes.txt").write_text("not a scenario\n")
+        (directory / "old.txt").write_text("mods cache/previous/demo.mmc\n")
+        (directory / "working.txt").write_text("mods target/mods/demo.mmc\n")
+        (self.root / "demo.mmc").write_bytes(b"")
+        args = SimpleNamespace(scenario=["*", "work*", "working"], with_package=[], verify_actions=self.root,
+                               list_scenarios=True, json=True)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(port_checks.verify(self.entries, args), 1)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["counts"], {"pending": 1, "blocked": 2})
+        self.assertEqual([row["scenario"] for row in report["cases"]], ["old", "place", "working"])
+        old, missing, ready = report["cases"]
+        self.assertIn("cache/previous/demo.mmc", old["reason"])
+        self.assertEqual(missing["reason"], "missing packages: food")
+        self.assertEqual(ready["packages"], ["demo"])
+        ready["status"] = "passed"
+        self.assertEqual(port_checks.outcome(report), "review")
+        self.assertEqual(port_checks.inputs(dict(report, cases=[old, missing]), args), {})
+        args.scenario = ["work*", "demo*"]
+        with self.assertRaisesRegex(ValueError, "no subject scenario"):
+            port_checks.select(self.entries, args)
+        args.scenario = ["../*"]
+        with self.assertRaisesRegex(ValueError, "invalid scenario pattern"):
+            port_checks.select(self.entries, args)
+
     def test_cached_or_live_success_needs_the_exact_packages(self):
         log = self.root / "scenario.log"
         played = f"[mods] SHA256 {'A' * 64} demo.mmc\n"

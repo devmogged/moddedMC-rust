@@ -184,7 +184,10 @@ def main(argv=None):
                       help="run affected gameplay checks with trusted native packages")
     mode.add_argument("--verify-art", type=Path, metavar="MODS",
                       help="stage missing models on local package copies and check the served pack")
-    parser.add_argument("--scenario", action="append", default=[], help="use this local server scenario by name")
+    parser.add_argument("--scenario", action="append", default=[],
+                        help="run a local server scenario, or use * to discover fixtures loading a subject package")
+    parser.add_argument("--list-scenarios", action="store_true",
+                        help="list matching scenarios and missing packages without starting a server")
     generated = parser.add_mutually_exclusive_group()
     generated.add_argument("--entities", action="store_true", help="check species and reviewed eggs with --verify-actions")
     generated.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
@@ -225,6 +228,8 @@ def main(argv=None):
         parser.error("--scenario, --entities, --diets, --motion, --movement, --breeding and --no-cache require --verify-actions")
     if automatic and args.scenario:
         parser.error("choose generated checks or explicit scenarios")
+    if args.list_scenarios and not args.scenario:
+        parser.error("--list-scenarios requires --scenario")
     if args.scenario and (args.select or args.against):
         parser.error("choose explicit scenarios or handler selection, not both")
     if args.goal_adapters and not args.plan:

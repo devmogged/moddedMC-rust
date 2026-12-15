@@ -6,6 +6,7 @@ import re
 import tempfile
 import time
 from collections import Counter, defaultdict
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import port_actions
@@ -17,11 +18,12 @@ import port_server
 import port_trial
 
 COMMAND_SPECIES = re.compile(r'(?:moddedmc:\{mob:"|moddedmc goals |summon |type=)([\w.-]+:[\w./-]+)')
+SCENARIO = re.compile(r"[a-z0-9_-]+")
 
 
 def fixture(name):
     """Never take a filesystem path or an executable command from a release."""
-    if not re.fullmatch(r"[a-z0-9_-]+", name):
+    if not SCENARIO.fullmatch(name):
         raise ValueError(f"invalid scenario name {name!r}")
     path = port_jar.safe_path(port_actions.TESTS / "scenarios" / f"{name}.txt")
     if not path.is_file():
@@ -29,19 +31,42 @@ def fixture(name):
     return path
 
 
-def packages(path):
-    names = set()
+def declarations(path):
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         words = line.split()
-        if not words or words[0].lower() != "mods":
-            continue
-        for value in words[1:]:
-            match = re.fullmatch(r"target/mods/([a-z][a-z0-9_-]{0,62})\.mmc", value.replace("\\", "/"))
-            if not match or not port_jar.identifier(match[1]):
-                raise ValueError(f"{path.name}: expected named target/mods packages, got {value!r}")
-            names.add(match[1])
+        if words and words[0].lower() == "mods":
+            yield from (word.replace("\\", "/") for word in words[1:])
+
+
+def packages(path):
+    names = set()
+    for value in declarations(path):
+        match = re.fullmatch(r"target/mods/([a-z][a-z0-9_-]{0,62})\.mmc", value)
+        if not match or not port_jar.identifier(match[1]):
+            raise ValueError(f"{path.name}: expected named target/mods packages, got {value!r}")
+        names.add(match[1])
     if not names:
         raise ValueError(f"{path.name}: no explicit native packages")
+    return names
+
+
+def discover(patterns, subjects):
+    """Filter trusted fixtures by their package declarations, independent of their filenames."""
+    if not patterns:
+        return set()
+    if any(not re.fullmatch(r"[a-z0-9_*-]+", p) for p in patterns):
+        raise ValueError("invalid scenario pattern")
+    filenames = {name + ".mmc" for name in subjects}
+    names, matched = set(), set()
+    for path in (port_actions.TESTS / "scenarios").glob("*.txt"):
+        if not SCENARIO.fullmatch(path.stem):
+            continue
+        hits = {p for p in patterns if fnmatchcase(path.stem, p)}
+        if hits and any(v.rsplit("/", 1)[-1] in filenames for v in declarations(fixture(path.stem))):
+            names.add(path.stem)
+            matched.update(hits)
+    if missing := patterns - matched:
+        raise ValueError(f"no subject scenario matches {sorted(missing)}")
     return names
 
 
@@ -181,13 +206,21 @@ def select(entries, args):
                 clients.update(binding.get("client", []))
                 for scenario in binding.get("scenarios", []):
                     by_case[scenario].add(name)
-    for name in args.scenario:
-        by_case.setdefault(name, set())
     references = {row["package"] for row in releases}
+    patterns = {p for p in args.scenario if "*" in p}
+    explicit = set(args.scenario) - patterns
+    for name in explicit | discover(patterns, references):
+        by_case.setdefault(name, set())
     cases = []
     for name, owners in sorted(by_case.items()):
         path = fixture(name)
-        required = packages(path)
+        try:
+            required = packages(path)
+        except ValueError as error:
+            if name in explicit or owners:
+                raise
+            cases.append(dict(scenario=name, status="blocked", reason=str(error), packages=[]))
+            continue
         if not owners <= required or not required & references:
             raise ValueError(f"{name}: scenario does not load its subject package")
         cases.append(dict(scenario=name, sha256=port_server.digest(path),
@@ -283,7 +316,9 @@ def inputs(report, args):
     for release in report["releases"]:
         if port_server.digest(Path(release["jar"])) != release["sha256"]:
             raise ValueError(f"{release['jar']} changed during checks")
-    names = sorted({n for row in report["cases"] for n in row["packages"]})
+    names = sorted({n for row in report["cases"] if row["status"] != "blocked" for n in row["packages"]})
+    if not names:
+        return {}
     return dict(binaries={p.name: port_server.digest(p) for p in port_trial.binaries(args)},
                 harness=port_server.digest(port_trial.ROOT / "scripts/scenario.ps1"),
                 packages={n: port_server.digest(port_jar.safe_path(args.verify_actions / f"{n}.mmc")) for n in names})
@@ -291,6 +326,21 @@ def inputs(report, args):
 
 def verify(entries, args):
     report = select(entries, args)
+    if args.scenario:
+        for row in report["cases"]:
+            missing = [n for n in row["packages"] if not (args.verify_actions / f"{n}.mmc").is_file()]
+            if missing:
+                row.update(status="blocked", reason="missing packages: " + ", ".join(missing))
+    if args.list_scenarios:
+        report["status"] = "listed"
+        report["counts"] = dict(Counter(row["status"] for row in report["cases"]))
+        if args.json:
+            print(json.dumps(report, sort_keys=True))
+        else:
+            for row in report["cases"]:
+                print(row["scenario"], row.get("reason") or ", ".join(row["packages"]))
+            print(f"{report['counts'].get('pending', 0)} available, {report['counts'].get('blocked', 0)} blocked")
+        return int(any(row["status"] == "blocked" for row in report["cases"]))
     parent = port_trial.ROOT / "cache/port-trials"
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="actions-", dir=parent))
@@ -312,8 +362,9 @@ def verify(entries, args):
     pending = sum(not (action or {}).get("scenarios") for release in report["releases"]
                   for action in release.get("actions", {}).values())
     for row in report["cases"]:
-        run(root, row, args, report)
-        save()
+        if row["status"] != "blocked":
+            run(root, row, args, report)
+            save()
         show_case(row)
     if pending:
         print(f"{pending} selected handlers have no linked server check. Review results.json.")
@@ -349,6 +400,9 @@ def replay(args, report):
 
 
 def show_case(row):
+    if row["status"] == "blocked":
+        print(f"{row['scenario']} blocked ({row['reason']})")
+        return
     count = f" ({len(examples)} species)" if (examples := examples_for(row)) else ""
     totals = Counter(r["status"] for r in row.get("observations", ()))
     detail = ", ".join(f"{n} {k}" for k, n in sorted(totals.items()))
