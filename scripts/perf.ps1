@@ -81,17 +81,20 @@ function Get-TickWindows($lines, [bool]$vanilla) {
     $active = $false
     $firstRustWindow = $false
     foreach ($line in $lines) {
-        if ($line -eq '[perf] window start') { $window++; $active = $true; $firstRustWindow = $true }
+        if ($line -eq '[perf] window start') { $window++; $active = $true; $firstRustWindow = $true; $javaMean = $null }
         if ($line -eq '[perf] window end') { $active = $false }
         if (-not $active) { continue }
         if ((-not $vanilla) -and $line -match 'tick-stats ticks=(\d+) mean_ms=([\d.]+) p50_ms=([\d.]+) p95_ms=([\d.]+) p99_ms=([\d.]+) max_ms=([\d.]+)') {
             if ($firstRustWindow) { $firstRustWindow = $false; continue }
             @{ window = $window; ticks = [int]$Matches[1]; mean_ms = [double]$Matches[2]; p50_ms = [double]$Matches[3]; p95_ms = [double]$Matches[4]; p99_ms = [double]$Matches[5]; max_ms = [double]$Matches[6] }
+        } elseif ($vanilla -and $line -match 'Average time per tick: ([\d.]+)ms') {
+            $javaMean = [double]$Matches[1]
         } elseif ($vanilla -and $line -match 'Percentiles: P50: ([\d.]+)ms P95: ([\d.]+)ms P99: ([\d.]+)ms\. Sample: (\d+)') {
             $p99 = [double]$Matches[3]
             $ticks = [int]$Matches[4]
             # Vanilla indexes sorted samples at floor(0.99 * n), which is the last sample when n <= 100.
-            @{ window = $window; ticks = $ticks; p50_ms = [double]$Matches[1]; p95_ms = [double]$Matches[2]; p99_ms = $p99; max_ms = $(if ($ticks -le 100) { $p99 }) }
+            @{ window = $window; ticks = $ticks; mean_ms = $javaMean; p50_ms = [double]$Matches[1]; p95_ms = [double]$Matches[2]; p99_ms = $p99; max_ms = $(if ($ticks -le 100) { $p99 }) }
+            $javaMean = $null
         }
     }
 }
@@ -212,7 +215,9 @@ $lines = Get-Content -LiteralPath (Join-Path $directory 'scenario.log')
 if ($lines -match '^\[bot\] error:') { throw "A bot reported an error. See $directory" }
 $loadedMods = @($lines | ForEach-Object { if ($_ -match 'moddedmc: loaded (\d+) mods in ') { [int]$Matches[1] } })
 if ($manifest.mods.Count -gt 0 -and (-not $loadedMods -or ($loadedMods | Where-Object { $_ -ne $manifest.mods.Count }))) {
-    throw "Expected every staged mod to load ($($manifest.mods.Count) archives, reports: $($loadedMods -join ', ')). See $directory"
+    $failed = @($lines | ForEach-Object { if ($_ -match 'moddedmc: ([a-z0-9_.-]+) failed to register') { $Matches[1] } } | Sort-Object -Unique)
+    $reason = if ($failed) { " Registration failed for $($failed -join ', ')." }
+    throw "Expected every staged mod to load ($($manifest.mods.Count) archives, reports: $($loadedMods -join ', ')).$reason See $directory"
 }
 $samples = @(Get-Content -LiteralPath (Join-Path $directory 'measurements.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
 $clock = @($lines | ForEach-Object { if ($_ -match 'The game time is (\d+) tick') { [long]$Matches[1] } })
