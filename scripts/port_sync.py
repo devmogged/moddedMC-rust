@@ -56,9 +56,11 @@ def snapshot(directory, report):
     if report.get("creatures"):
         lock["creatures"] = {}
         for key, row in report["creatures"].items():
-            binding = dict(carrier=row["carrier"], egg=row["egg"]["id"], factory=row["class"])
-            if (carrier := row["egg"].get("carrier", "minecraft:pig_spawn_egg")) != "minecraft:pig_spawn_egg":
-                binding["egg_carrier"] = carrier
+            binding = dict(carrier=row["carrier"], factory=row["class"])
+            if egg := row.get("egg"):
+                binding["egg"] = egg["id"]
+                if (carrier := egg.get("carrier", "minecraft:pig_spawn_egg")) != "minecraft:pig_spawn_egg":
+                    binding["egg_carrier"] = carrier
             lock["creatures"][key] = binding
     return files, lock
 

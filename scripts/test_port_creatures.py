@@ -3,15 +3,17 @@
 import json
 import zipfile
 
+import port_checks
 import port_creatures
 import port_pack
 import port_sync
 from port_test_fixture import JavaFixture
 from test_port_eggs import SOURCES_WITH_EGGS
+from test_port_entities import SOURCES
 
 
 class CreaturePackTest(JavaFixture):
-    def test_separate_egg_policy_preserves_rarity_and_limits_species(self):
+    def test_separate_egg_policy_preserves_rarity_and_summons_the_other_species(self):
         self.compile_fixture(SOURCES_WITH_EGGS)
         jar = self.root / "birds.jar"
         with zipfile.ZipFile(jar, "w") as archive:
@@ -28,8 +30,7 @@ class CreaturePackTest(JavaFixture):
         releases = port_pack.catalog(entries, None, [self.root])
         directory, reports, _, shared, _ = port_pack.generate(self.root, releases, [], {})
         report = reports["generated-demo"]
-        self.assertEqual(set(shared["creatures"]), {"demo:songbird"})
-        self.assertTrue(any(issue["path"] == "demo:rare" for issue in report["review"]))
+        self.assertEqual(set(shared["creatures"]), {"demo:songbird", "demo:rare"})
         crate = directory / "crates/generated-demo"
         self.assertIn("fastnbt", (crate / "Cargo.toml").read_text())
         self.assertIn("release_eggs::bind", (crate / "src/lib.rs").read_text())
@@ -37,13 +38,50 @@ class CreaturePackTest(JavaFixture):
         self.assertIn('rarity: "epic"', egg_module)
         self.assertNotIn("set_fire_immune", egg_module)
         self.assertIn("set_fire_immune", (crate / "src/release_entities.rs").read_text())
-        self.assertNotIn("demo:rare", (crate / "entity-rules.json").read_text())
+        self.assertIn("demo:rare", (crate / "entity-rules.json").read_text())
+        script = (directory / "gameplay.txt").read_text()
+        self.assertIn("container.0 with demo:bird_egg", script)
+        self.assertIn("cmd summon demo:rare ", script)
+        self.assertNotIn("cmd summon demo:songbird ", script)
         report["gameplay_sha256"] = shared["gameplay_sha256"]
         _, lock = port_sync.snapshot(directory, report)
         self.assertEqual(lock["creatures"]["demo:songbird"]["egg_carrier"], "minecraft:parrot_spawn_egg")
+        self.assertNotIn("egg", lock["creatures"]["demo:rare"])
+        plan = port_checks.generated([dict(port=str(self.root), jar=str(jar))], [], [], "entities")
+        case, = plan["cases"]
+        self.assertEqual(case["spawns"]["demo:songbird"]["egg"]["id"], "demo:bird_egg")
+        self.assertNotIn("egg", case["spawns"]["demo:rare"])
         policy.write_text(json.dumps({"demo:songbird": dict(rule, egg="demo:second")}))
         with self.assertRaisesRegex(ValueError, "registered for demo:rare"):
             port_pack.catalog(entries, None, [self.root])
+
+    def test_mob_only_release_keeps_its_factory_and_checks_without_any_egg_class(self):
+        self.compile_fixture(SOURCES)
+        jar = self.root / "mob.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"demo"}')
+            for entry in (self.root / "demo").glob("*.class"):
+                archive.write(entry, "demo/" + entry.name)
+        policy = self.root / "entity-rules.json"
+        rule = {"class": "demo/Finch", "carrier": "minecraft:parrot"}
+        policy.write_text(json.dumps({"demo:songbird": rule}))
+        releases = port_pack.catalog([dict(jar=str(jar))], None, [policy])
+        directory, reports, _, shared, _ = port_pack.generate(self.root, releases, [], {}, creative=True)
+        report = reports["generated-demo"]
+        self.assertEqual(report["catalogs"], {})
+        crate = directory / "crates/generated-demo"
+        self.assertFalse((crate / "release-egg-colors.json").exists())
+        self.assertIn("release_entities::register", (crate / "src/lib.rs").read_text())
+        script = (directory / "gameplay.txt").read_text()
+        self.assertIn("cmd summon demo:songbird ", script)
+        self.assertIn('id:"minecraft:max_health",base:12.0d', script)
+        self.assertIn("minecraft:in_fire", script)
+        self.assertNotIn("dispenser", script)
+        report["gameplay_sha256"] = shared["gameplay_sha256"]
+        _, lock = port_sync.snapshot(directory, report)
+        self.assertEqual(lock["creatures"]["demo:songbird"], dict(carrier="minecraft:parrot", factory="demo/Finch"))
+        with self.assertRaisesRegex(ValueError, "creature binding"):
+            port_sync.compatible(lock, dict(lock, creatures={}), None)
 
     def test_policy_binds_real_release_and_supplies_cross_mod_ingredient(self):
         self.compile_fixture(SOURCES_WITH_EGGS)

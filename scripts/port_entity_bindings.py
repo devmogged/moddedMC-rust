@@ -146,26 +146,28 @@ def module(chosen):
 
 
 def scenario(package, chosen):
-    """Spawn through real dispenser eggs, avoiding the NBT summon shortcut around mob creation."""
+    """Exercise each reviewed egg, or use the registered species factory directly."""
     if not re.fullmatch("[a-z][a-z0-9_-]{0,62}", package):
         raise ValueError("invalid package name")
-    eggs = [(key, row) for key, row in chosen.items() if "egg" in row]
-    if not 1 <= len(eggs) <= 256:
-        raise ValueError("choose between one and 256 reviewed spawn eggs for a scenario")
-    width = math.ceil(math.sqrt(len(eggs)))
+    if not 1 <= len(chosen) <= 256:
+        raise ValueError("choose between one and 256 reviewed species for a scenario")
+    width = math.ceil(math.sqrt(len(chosen)))
     corner = 1024 + 16 * width - 1
     lines = [f"mods target/mods/{package}.mmc", "start", "cmd difficulty normal",
              "cmd gamerule minecraft:spawn_mobs false", "cmd time set midnight",
              f"cmd forceload add 1024 1024 {corner} {corner}"]
-    power, checks = [], []
-    for i, (key, row) in enumerate(eggs):
+    spawns, checks = [], []
+    for i, (key, row) in enumerate(chosen.items()):
         x, z = 1031 + 16 * (i % width), 1032 + 16 * (i // width)
         lines.extend([f"await-cmd 45 ^Test passed && execute if loaded {x} 152 {z}",
                       f"cmd fill {x-5} 151 {z-6} {x+7} 151 {z+6} minecraft:stone",
-                      f"cmd fill {x-5} 152 {z-6} {x+7} 171 {z+6} minecraft:air",
-                      f"cmd setblock {x} 152 {z} minecraft:dispenser[facing=up]",
-                      f'cmd item replace block {x} 152 {z} container.0 with {row["egg"]["id"]}'])
-        power.append(f"cmd setblock {x-1} 152 {z} minecraft:redstone_block")
+                      f"cmd fill {x-5} 152 {z-6} {x+7} 171 {z+6} minecraft:air"])
+        if egg := row.get("egg"):
+            lines.extend([f"cmd setblock {x} 152 {z} minecraft:dispenser[facing=up]",
+                          f'cmd item replace block {x} 152 {z} container.0 with {egg["id"]}'])
+            spawns.append(f"cmd setblock {x-1} 152 {z} minecraft:redstone_block")
+        else:
+            spawns.append(f"cmd summon {key} {x}.5 152 {z}.5")
         # Handwritten carrier adjustments such as the size of a slime colony may
         # already be changing by its first tick. Assert all upstream overrides.
         attrs = ",".join(f'{{id:"{name}",base:{float(value)!r}d}}'
@@ -178,7 +180,7 @@ def scenario(package, chosen):
         if row["fire_immune"]:
             checks.extend([f"cmd damage @e[{mob},limit=1] 5 minecraft:in_fire",
                            "await 5 ^Target is invulnerable to the given damage type"])
-    lines.extend(["cmd tick freeze", "await 10 The game is frozen", *power, "cmd tick step 5",
+    lines.extend(["cmd tick freeze", "await 10 The game is frozen", *spawns, "cmd tick step 5",
                   *checks, "cmd tick unfreeze",
                   r"reject (?i)panicked|trapped|failed to register", "stop", ""])
     return "\n".join(lines).encode()

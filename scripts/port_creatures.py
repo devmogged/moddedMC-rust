@@ -18,7 +18,7 @@ class Creatures:
     rules: dict
     goals: dict
     sounds: dict
-    palette: bytes
+    palette: bytes | None
     review: list
 
     def available(self, check_item, review):
@@ -37,7 +37,7 @@ class Creatures:
         return replace(self, rules=rules, goals=usable)
 
     def files(self, port):
-        files = {port / port_egg_bindings.COLORS: self.palette}
+        files = {port / port_egg_bindings.COLORS: self.palette} if self.palette else {}
         entities = dict(self.species)
         if self.rules.get("egg"):
             separate = {k: self.species[k] for k in self.rules["egg"]}
@@ -90,29 +90,38 @@ def policies(paths):
     return rules
 
 
-def select(row, rules):
+def bindings(row, entities, egg_rules):
     catalog = row["entities"]
-    entities = rules["entity"]
     selected = port_entity_bindings.select(row["jar"], row["release"], catalog["supported"],
                                            entities, catalog["eggs"])
-    if rules.get("egg"):
-        eggs = port_egg_bindings.select(row["jar"], row["release"], catalog, rules["egg"])
+    if egg_rules:
+        eggs = port_egg_bindings.select(row["jar"], row["release"], catalog, egg_rules)
         for key, binding in eggs.items():
             if "egg" in selected[key]:
                 raise ValueError(f"{key}: egg already registered through entity rules")
             selected[key]["egg"] = binding["egg"]
-    review = []
-    for key, spec in list(selected.items()):
-        if "egg" not in spec:
-            review.append(dict(kind="entity", path=key, reason="no egg for a live spawn check"))
-            del selected[key]
-            for group in rules.values():
-                group.pop(key, None)
-            continue
-        egg = spec["egg"]["id"]
-        if egg not in catalog["eggs"]:
-            raise ValueError(f"{key}: no verified constructor for {egg}")
+    for key, spec in selected.items():
+        if "egg" in spec and spec["egg"]["id"] not in catalog["eggs"]:
+            raise ValueError(f"{key}: no verified constructor for {spec['egg']['id']}")
         spec["class"] = entities[key]["class"]
+    return selected
+
+
+def spawn_checks(port, row, policy):
+    release = port_jar.Release(row["jar"], normalize=False)
+    if release.sha256 != row["sha256"]:
+        raise ValueError("release changed during spawn analysis")
+    # An existing port can also have egg bindings for handwritten species.
+    path = port_jar.safe_path(port / "egg-rules.json")
+    eggs = read(path, str) if path.exists() else {}
+    return bindings(dict(row, release=release), policy, {k: v for k, v in eggs.items() if k in policy})
+
+
+def select(row, rules):
+    catalog = row["entities"]
+    selected = bindings(row, rules["entity"], rules.get("egg"))
+    review = []
+    for key, spec in selected.items():
         for name in ("goal", "sound"):
             rule = rules[name].get(key)
             if rule is None:
@@ -129,7 +138,8 @@ def select(row, rules):
                 del rules[name][key]
     goals = (port_goals.select(row["classes"], rules["goal"], row["controllers"]) if rules["goal"] else {})
     sounds = (port_mob_sounds.select(row["sounds"]["classes"], rules["sound"]) if rules["sound"] else {})
-    return Creatures(selected, rules, goals, sounds, port_egg_bindings.colors(row["release"], catalog), review)
+    palette = port_egg_bindings.colors(row["release"], catalog) if catalog["eggs"] else None
+    return Creatures(selected, rules, goals, sounds, palette, review)
 
 
 def bind(entries, paths):
@@ -164,4 +174,4 @@ def attach(pair, selected):
 
 def eggs(declarations):
     mobs = declarations.get("creatures")
-    return {s["egg"]["id"] for s in mobs.species.values()} if mobs else set()
+    return {s["egg"]["id"] for s in mobs.species.values() if "egg" in s} if mobs else set()

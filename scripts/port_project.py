@@ -78,10 +78,10 @@ def modules(port, release, declarations, review):
         raise ValueError(f"both an item and a block item claim {min(conflict)}")
     if conflict := eggs & (items.keys() | blocks.keys()):
         raise ValueError(f"duplicate egg item {min(conflict)}")
-    if items or blocks or eggs:
-        rare = bool(mobs and any(s["egg"].get("rarity", "common") != "common" for s in mobs.species.values()))
+    if items or blocks or mobs:
+        rare = bool(mobs and any(s.get("egg", {}).get("rarity", "common") != "common" for s in mobs.species.values()))
         files = port_native.crate(port, f"Generated registrations for {port.name}",
-                                  blocks=bool(blocks), with_items=bool(items), entities=bool(eggs), egg_defaults=rare)
+                                  blocks=bool(blocks), with_items=bool(items), entities=bool(mobs), egg_defaults=rare)
     else:
         files = port_jar.scaffold(port)
     if mobs:
@@ -302,8 +302,8 @@ def scenario(packages, items, blocks, checks, steps, creatures=None):
         commands.append("stop")
     if creatures:
         # Reuse the live world, after player and inventory checks have finished.
-        eggs = port_entity_bindings.scenario(packages[0], creatures).decode().splitlines()
-        commands[-1:] = eggs[2:]
+        spawns = port_entity_bindings.scenario(packages[0], creatures).decode().splitlines()
+        commands[-1:] = spawns[2:]
     return ("\n".join([*prefix, "await-all 30 " + " && ".join(loaded), *commands]) + "\n").encode()
 
 

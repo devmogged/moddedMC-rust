@@ -174,6 +174,7 @@ def main(argv=None):
                       help="run affected gameplay checks with trusted native packages")
     parser.add_argument("--scenario", action="append", default=[], help="use this local server scenario by name")
     generated = parser.add_mutually_exclusive_group()
+    generated.add_argument("--entities", action="store_true", help="check species and reviewed eggs with --verify-actions")
     generated.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
     generated.add_argument("--motion", action="store_true", help="exercise reviewed swimming with --verify-actions")
     generated.add_argument("--movement", action="store_true", help="exercise reviewed movement goals with --verify-actions")
@@ -207,9 +208,9 @@ def main(argv=None):
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_items or args.verify_mobs or args.verify_materials
                  or args.verify_tags or args.verify_recipes or args.verify_filters)
-    automatic = args.diets or args.motion or args.movement or args.breeding
+    automatic = args.entities or args.diets or args.motion or args.movement or args.breeding
     if (args.scenario or args.no_cache or automatic) and not args.verify_actions:
-        parser.error("--scenario, --diets, --motion, --movement, --breeding and --no-cache require --verify-actions")
+        parser.error("--scenario, --entities, --diets, --motion, --movement, --breeding and --no-cache require --verify-actions")
     if automatic and args.scenario:
         parser.error("choose generated checks or explicit scenarios")
     if args.scenario and (args.select or args.against):
