@@ -3548,6 +3548,20 @@ has a stack. The action ABI prefix is unchanged. The SDK reads the click kind
 only during the host callback. Commit ingredients and the delivered result
 through the inventory journal.
 
+The route filter suffix appends `restrict_routes(player, kind, inventory, filter)`
+at offset 240 on 64-bit hosts (248 bytes total). Call
+`inventory_menu::require_route_filters()` before world load, register one
+pure filter per mod, and enable it after each applicable managed open.
+The host invokes the filter once per player-to-menu shift-click, after checking
+the live view and before trying any insertions. It borrows the original menu
+context, source stack and one saved stack per slot, including empty slots and
+exact wide counts. The returned mask intersects the ordinary route for every
+insertion in that click. It cannot enable a destination the route excluded
+or change the player-inventory fallback policy. A zero mask disables all
+menu destinations for this gesture. The filter runs under the view lock.
+Keep it read-only and recheck all limits at commit, including for drag,
+number-key swap and regular click paths. Earlier hosts refuse the extension.
+
 The table then appends `accept_cursor` (88), `cursor` (96) and
 `replace_cursor` (104), for 112 bytes. `inventory_menu::require_cursor()`
 checks them. They act on the player's open view of a registered kind and

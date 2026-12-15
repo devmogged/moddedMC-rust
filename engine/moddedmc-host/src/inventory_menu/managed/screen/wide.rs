@@ -167,7 +167,7 @@ impl TrialScreen {
             return;
         }
         let original = stack.item_count;
-        let route = (self.route)(&stack);
+        let route = (self.route)(&stack) & self.route_mask;
         // Matching destinations before empty slots, as for native quick moves.
         for empty in [false, true] {
             for i in 0..wide.slots.len() {

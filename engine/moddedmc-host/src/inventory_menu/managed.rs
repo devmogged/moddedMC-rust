@@ -130,6 +130,59 @@ pub(super) fn allow_result_actions(
         .is_some_and(|screen| screen.allow_result_actions(slots))
 }
 
+pub(super) unsafe extern "C" fn restrict_routes(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    filter: abi::InventoryMenuRouteFilter,
+) -> bool {
+    let Some(player) = super::open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    let mut handler = lock(&handler);
+    if !is_open_view(&*handler, id) {
+        return false;
+    }
+    let Some(screen) = handler.as_any_mut().downcast_mut::<ManagedScreen>() else {
+        return false;
+    };
+    screen.route_filter = Some(filter);
+    true
+}
+
+fn filtered_routes(
+    filter: abi::InventoryMenuRouteFilter,
+    context: &[u8],
+    source: &ItemStack,
+    state: &State,
+) -> u64 {
+    let Some(source) = stack_bytes(source) else {
+        return 0;
+    };
+    let Some(bytes) = state
+        .wide
+        .as_ref()
+        .map_or_else(|| encode(&state.stacks), |wide| encode_wide(&wide.slots))
+    else {
+        return 0;
+    };
+    let slots: Vec<_> = bytes
+        .iter()
+        .map(|bytes| bytes.as_deref().map_or(Str::EMPTY, Str::new))
+        .collect();
+    // SAFETY: the serialized slots, context and source live through the pure callback.
+    invoke_callback(|| unsafe {
+        filter(
+            Str::new(context),
+            Str::new(&source),
+            slots.as_ptr(),
+            slots.len(),
+        )
+    })
+}
+
 fn view(id: InventoryId) -> View {
     let mut views = lock(&VIEWS);
     views.retain(|_, view| view.strong_count() != 0);

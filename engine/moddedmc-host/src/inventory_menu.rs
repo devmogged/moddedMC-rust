@@ -113,8 +113,7 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
                                     base: abi::InventoryMenuV1Validity {
                                         base: abi::InventoryMenuV1Actions {
                                             base: abi::InventoryMenuV1 {
-                                                size: size_of::<abi::InventoryMenuV1ResultActions>(
-                                                ),
+                                                size: size_of::<abi::InventoryMenuV1RouteFilter>(),
                                                 register: stage_kind,
                                                 open,
                                                 restore_matching,
@@ -150,7 +149,7 @@ const GHOST_MENU: abi::InventoryMenuV1Ghost = abi::InventoryMenuV1Ghost {
     open_ghost,
 };
 
-pub static INVENTORY_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMenuV1ResultActions {
+const RESULT_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMenuV1ResultActions {
     base: abi::InventoryMenuV1ComponentTitle {
         base: abi::InventoryMenuV1ManagedView {
             base: abi::InventoryMenuV1Catalogue {
@@ -167,6 +166,11 @@ pub static INVENTORY_MENU: abi::InventoryMenuV1ResultActions = abi::InventoryMen
     },
     allow_result_actions,
     action_quick_move,
+};
+
+pub static INVENTORY_MENU: abi::InventoryMenuV1RouteFilter = abi::InventoryMenuV1RouteFilter {
+    base: RESULT_MENU,
+    restrict_routes: managed::restrict_routes,
 };
 
 pub static MANAGED_CATALOGUE: abi::InventoryMenuManagedCatalogueV1 =
