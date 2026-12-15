@@ -1,7 +1,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use moddedmc_api::{
-    Command, InterfaceUnavailable, Mod, RegistrationError, Registry,
+    Command, InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
+    block_path::{self, Passage, PathType},
     content::{self, World},
     entities::{self, Entity},
     equipment::{self, Slot, SpawnRandom, vanilla_spawn_reason},
@@ -82,6 +83,7 @@ struct Fixture;
 
 impl Mod for Fixture {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
+        block_path::require()?;
         content::require()?;
         entities::require()?;
         let equipment = equipment::require()?;
@@ -255,6 +257,7 @@ impl Mod for Fixture {
         )?;
         mobs.on_spawned(reg, LOGICAL, group_member)?;
         reg.add_command("abi_vanilla_spawn", "Verify scoped spawn callbacks", 0)?;
+        reg.add_command("abi_block_path", "Inspect the pathfinding test cells", 2)?;
         reg.add_command(
             "abi_patrol_spawn",
             "Spawn a native and a logical patrol member",
@@ -263,6 +266,11 @@ impl Mod for Fixture {
     }
 
     fn command(&self, tag: u64, command: Command<'_>) -> i32 {
+        if tag == 2 {
+            let passed = check_paths(&command).unwrap_or(false);
+            moddedmc_api::info(&format!("abi block path passed={passed}"));
+            return i32::from(passed);
+        }
         if tag == 1 {
             return i32::from(spawn_patrol(&command).unwrap_or(false));
         }
@@ -410,6 +418,48 @@ fn goal(phase: u32, _: u64, _: World<'_>, _: Entity<'_>) -> bool {
         GOAL_TICKS.fetch_add(1, Relaxed);
     }
     true
+}
+
+fn check_paths(command: &Command<'_>) -> Option<bool> {
+    use moddedmc_api::abi::MobNavigator::{BreachingSwimmer, Swimming};
+
+    let world = content::require().ok()?.command_world(command)?;
+    let paths = block_path::require().ok()?;
+    let read = |x, mode| paths.inspect(world, Pos { x, y: 180, z: 1030 }, mode);
+    for (x, mode, pathfindable, water) in [
+        (1025, PathType::Land, true, false),
+        (1025, PathType::Air, true, false),
+        (1025, PathType::Water, false, false),
+        (1026, PathType::Land, false, false),
+        (1027, PathType::Water, true, true),
+        (1029, PathType::Water, false, true),
+        (1031, PathType::Water, true, true),
+        (1031, PathType::Air, false, true),
+    ] {
+        let observed = read(x, mode)?;
+        if observed
+            != (Passage {
+                pathfindable,
+                water,
+            })
+        {
+            moddedmc_api::error(&format!("unexpected path at x={x}: {observed:?}"));
+            return Some(false);
+        }
+    }
+    if read(1_000_000, PathType::Water).is_some() {
+        return Some(false);
+    }
+    let ai = mob_ai::require().ok()?;
+    let id = mobs::require()
+        .ok()?
+        .spawn(world, SWIMMER, [1035.5, 180., 1035.5])?;
+    entities::require().ok()?.with_entity(world, id, |mob| {
+        // The only candidate is submerged. A land penalty rejects it even in open water.
+        [Swimming, BreachingSwimmer].into_iter().all(|mode| {
+            ai.set_navigator(mob, mode) && ai.random_ground_position(mob, 0, 0, false).is_some()
+        })
+    })
 }
 
 fn check(command: &Command<'_>) -> Option<bool> {

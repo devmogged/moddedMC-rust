@@ -6876,6 +6876,33 @@ pub struct BlockLightV1 {
     pub set_emission: unsafe extern "C" fn(Reg, Str, u8) -> i32,
 }
 
+pub const BLOCK_PATH: &str = "moddedmc:block_path";
+
+pub mod block_path {
+    pub const LAND: u8 = 0;
+    pub const WATER: u8 = 1;
+    pub const AIR: u8 = 2;
+    pub const PATHFINDABLE: i32 = 1;
+    pub const WATER_FLUID: i32 = 2;
+}
+
+/// Read a loaded block's pathfinding and fluid flags in one query.
+#[repr(C)]
+pub struct BlockPathV1 {
+    pub size: usize,
+    /// Return the path and fluid flags for a loaded block, or -1 if unavailable.
+    pub inspect: unsafe extern "C" fn(WorldRef, Pos, u8) -> i32,
+}
+
+#[test]
+fn block_path_v1_layout() {
+    use std::mem::offset_of;
+    let word = size_of::<usize>();
+    assert_eq!(offset_of!(BlockPathV1, size), 0);
+    assert_eq!(offset_of!(BlockPathV1, inspect), word);
+    assert_eq!(size_of::<BlockPathV1>(), 2 * word);
+}
+
 pub const BLOCK_FIRE: &str = "moddedmc:block_fire";
 
 /// Bounded snapshots and horizontal transformations for editable structures.

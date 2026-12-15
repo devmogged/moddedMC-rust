@@ -22,7 +22,7 @@ use pumpkin_core::{
         ai::{
             goal::{Controls, Goal, GoalReach, breed::BreedGoal, tempt::TemptGoal},
             pathfinder::{
-                Navigator, NavigatorGoal, PathNavigationTrait, path::Path,
+                Navigator, NavigatorGoal, PathNavigationTrait, node::PathType, path::Path,
                 pathfinding_context::PathfindingContext,
             },
             util::default_random_pos,
@@ -3022,8 +3022,13 @@ fn native_navigator(profile: abi::MobNavigator) -> Navigator {
     match profile {
         Ground => Navigator::ground(),
         Flying => Navigator::flying(),
-        Swimming => Navigator::water_bound(false),
-        BreachingSwimmer => Navigator::water_bound(true),
+        Swimming | BreachingSwimmer => {
+            // WaterAnimal sets this on the mob. Replacing a carrier navigator
+            // would otherwise restore the land penalty and reject water samples.
+            let mut navigator = Navigator::water_bound(matches!(profile, BreachingSwimmer));
+            navigator.set_pathfinding_malus(PathType::Water, 0.0);
+            navigator
+        }
         Amphibious => Navigator::amphibious(true),
         LiquidBreachingSwimmer => Navigator::liquid_breaching(),
         LiquidGround => Navigator::liquid_ground(),

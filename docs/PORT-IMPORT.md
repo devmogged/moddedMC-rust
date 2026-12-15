@@ -722,7 +722,9 @@ separate pursuit, obstacle and reload checks with normal steering enabled.
 Use `moddedmc goals demo:river_fish` in the server console to inspect up to 16 loaded
 members of one registered species in the Overworld. Each line gives the entity ID,
 block position, last move-control target, whether the control still wants that
-target, running goals, ground contact and whether the navigator has a path.
+target, running goals, ground contact and navigation status. The navigator's
+destination may be many waypoints away from the current move-control target.
+It reads `none` when idle or before the path has a target.
 If a generated distance check times out, the importer asks for the species
 snapshot before stopping the server. This can show a running lure goal on
 an airborne mob whose ground navigator never started. `running` includes common native goals
