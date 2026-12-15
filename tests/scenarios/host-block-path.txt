@@ -11,6 +11,7 @@ cmd setblock 1027 180 1030 minecraft:water
 cmd setblock 1029 180 1030 minecraft:stone_stairs[waterlogged=true]
 cmd setblock 1031 180 1030 minecraft:stone_slab[waterlogged=true]
 cmd fill 1033 178 1033 1037 182 1037 minecraft:water
+cmd fill 1033 185 1033 1037 189 1037 minecraft:air
 cmd abi_block_path
 await 5 abi block path passed=true
 reject (?i)panicked|trapped|failed to register|unexpected path

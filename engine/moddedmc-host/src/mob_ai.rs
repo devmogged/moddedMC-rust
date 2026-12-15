@@ -3016,8 +3016,8 @@ fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
 
 fn native_navigator(profile: abi::MobNavigator) -> Navigator {
     use abi::MobNavigator::{
-        Amphibious, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer, LiquidGround,
-        RegisteredFluidSwimmer, Swimming,
+        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer,
+        LiquidGround, RegisteredFluidSwimmer, Swimming,
     };
     match profile {
         Ground => Navigator::ground(),
@@ -3033,13 +3033,14 @@ fn native_navigator(profile: abi::MobNavigator) -> Navigator {
         LiquidBreachingSwimmer => Navigator::liquid_breaching(),
         LiquidGround => Navigator::liquid_ground(),
         RegisteredFluidSwimmer => Navigator::registered_fluid_swimmer(),
+        AmphibiousSwimmer => Navigator::amphibious_swimmer(),
     }
 }
 
 const fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
     use abi::MobNavigator::{
-        Amphibious, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer, LiquidGround,
-        RegisteredFluidSwimmer, Swimming,
+        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer,
+        LiquidGround, RegisteredFluidSwimmer, Swimming,
     };
     Some(match profile {
         0 => Ground,
@@ -3050,6 +3051,7 @@ const fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
         5 => LiquidBreachingSwimmer,
         6 => LiquidGround,
         7 => RegisteredFluidSwimmer,
+        8 => AmphibiousSwimmer,
         _ => return None,
     })
 }

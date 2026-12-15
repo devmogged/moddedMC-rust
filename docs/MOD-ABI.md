@@ -1677,6 +1677,12 @@ The same host supports `MobNavigator::RegisteredFluidSwimmer` (7) in
 breaching and collision-free registered fluids with `can_swim` enabled.
 Lava is blocked. Existing profiles retain their original fluid rules.
 
+`MobNavigator::AmphibiousSwimmer` (8) follows swimming waypoints on a
+shallow-preferring amphibious path. It accepts random destinations above
+non-air blocks, including open water, and has zero water path penalty.
+Pass it to `configure_navigator` at registration before using it with
+`set_navigator`. Older hosts reject the unknown profile.
+
 ### Per-instance goals for registered mobs (`moddedmc:mob_goals` v3)
 
 Use `mob_ai::require_stateful_goals()?.add::<G>(reg, &goal)` during registration,
@@ -5598,6 +5604,11 @@ extension. A registered travel override receives native input at the ordinary
 travel stage. Returning true completes that stage with mod-owned movement.
 Native block contacts, pushing and subsequent lifecycle work still run.
 Returning false allows the existing input substitution and carrier travel.
+Passing `carrier_behavior::WATER_TRAVEL` (64) to `MobLifecycle::configure`
+uses ordinary living water movement when that fallback reaches the water
+step. This skips a fish or other carrier's specific water drag while keeping
+gravity, collisions and the post-fluid hook. It leaves air, lava and complete
+travel overrides alone. Older hosts reject the flag at registration.
 Native pose, movement collision, yaw-relative acceleration and loaded block
 slipperiness are available independently of the travel callback. The appended
 `travel_state` query returns the native movement-control speed and jump flag

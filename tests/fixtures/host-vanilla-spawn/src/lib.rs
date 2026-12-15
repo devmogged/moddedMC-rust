@@ -21,6 +21,8 @@ const PONY: &str = "host-vanilla-spawn-fixture:pony";
 const HERD: &str = "host-vanilla-spawn-fixture:herd";
 const STRANDED: &str = "host-vanilla-spawn-fixture:stranded";
 const SWIMMER: &str = "host-vanilla-spawn-fixture:swimmer";
+const FISH: &str = "host-vanilla-spawn-fixture:fish";
+const WATER_MOB: &str = "host-vanilla-spawn-fixture:water_mob";
 const WALKER: &str = "host-vanilla-spawn-fixture:walker";
 const LOGICAL: &str = "host-vanilla-spawn-fixture:mob";
 
@@ -189,6 +191,8 @@ impl Mod for Fixture {
             (HERD, "minecraft:cow"),
             (STRANDED, "minecraft:pig"),
             (SWIMMER, "minecraft:pig"),
+            (FISH, "minecraft:cod"),
+            (WATER_MOB, "minecraft:cod"),
             (WALKER, "minecraft:phantom"),
         ] {
             mobs.add_mob(
@@ -297,6 +301,18 @@ fn register_swimmer(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         }
     }
     aquatic.register(reg, SWIMMER, 1., 3., false)?;
+    for kind in [FISH, WATER_MOB] {
+        aquatic.register(reg, kind, 1., 3., false)?;
+    }
+    mobs::require_lifecycle()
+        .map_err(|_| InvalidDefinition)?
+        .configure(
+            reg,
+            WATER_MOB,
+            mobs::carrier_behavior::WATER_TRAVEL,
+            None,
+            None,
+        )?;
     let other = mob_ai::SmoothSwimming {
         max_turn_x: 85,
         max_turn_y: 10,
@@ -426,7 +442,9 @@ fn goal(phase: u32, _: u64, _: World<'_>, _: Entity<'_>) -> bool {
 }
 
 fn check_paths(command: &Command<'_>) -> Option<bool> {
-    use moddedmc_api::abi::MobNavigator::{BreachingSwimmer, Swimming};
+    use moddedmc_api::abi::MobNavigator::{
+        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Swimming,
+    };
 
     let world = content::require().ok()?.command_world(command)?;
     let paths = block_path::require().ok()?;
@@ -456,15 +474,29 @@ fn check_paths(command: &Command<'_>) -> Option<bool> {
         return Some(false);
     }
     let ai = mob_ai::require().ok()?;
-    let id = mobs::require()
-        .ok()?
-        .spawn(world, SWIMMER, [1035.5, 180., 1035.5])?;
-    entities::require().ok()?.with_entity(world, id, |mob| {
-        // The only candidate is submerged. A land penalty rejects it even in open water.
-        [Swimming, BreachingSwimmer].into_iter().all(|mode| {
-            ai.set_navigator(mob, mode) && ai.random_ground_position(mob, 0, 0, false).is_some()
-        })
-    })
+    // A zero-radius sample has exactly one candidate. The amphibious swimmer
+    // accepts water underneath, but rejects unsupported air above the pool.
+    for (y, submerged) in [(180., true), (187., false)] {
+        let id = mobs::require()
+            .ok()?
+            .spawn(world, SWIMMER, [1035.5, y, 1035.5])?;
+        if !entities::require().ok()?.with_entity(world, id, |mob| {
+            [
+                (Swimming, true),
+                (BreachingSwimmer, true),
+                (Amphibious, false),
+                (AmphibiousSwimmer, submerged),
+            ]
+            .into_iter()
+            .all(|(mode, expected)| {
+                ai.set_navigator(mob, mode)
+                    && ai.random_ground_position(mob, 0, 0, false).is_some() == expected
+            })
+        })? {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 fn check(command: &Command<'_>) -> Option<bool> {
