@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Questions, Setup Help & Mod Requests
+    url: https://github.com/devmogged/moddedMC-rust/discussions
+    about: Ask questions, share server setups, or discuss mod ports in GitHub Discussions.
