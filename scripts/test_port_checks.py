@@ -65,3 +65,7 @@ class GameplayChecks(unittest.TestCase):
         log.write_text('> cmd summon minecraft:pig ~ ~ ~ {data:{moddedmc:{mob:"demo:slug"}}}\n'
                        '> cmd item replace entity keeper hotbar.0 with minecraft:carrot 2\n  FAIL: wrong count\n')
         self.assertEqual(port_checks.first_failure(log, "error", {"demo:slug": {}})["species"], "demo:slug")
+        log.write_text('> cmd summon minecraft:pig ~ ~ ~ {data:{moddedmc:{mob:"demo:slug"}}}\n'
+                       '> await-cmd 5 goals demo:fish .* && moddedmc goals demo:fish\n  FAIL: no target\n')
+        failure = port_checks.first_failure(log, "error", {"demo:slug": {}, "demo:fish": {}})
+        self.assertEqual(failure["species"], "demo:fish")

@@ -2,6 +2,10 @@
 
 Run these checks with the isolated real Minecraft 26.3 client and the server resource pack.
 
+### Alex's Mobs swimming
+
+- **[review]** Watch a catfish approach a sea lantern and a fish stranded beside a shallow pool. Compare the approach and flop with 1.22.9. The [client check](../tests/client/alexs-mobs-catfish-swimming.txt) follows the catfish to the lantern. The generated water check verifies the first target, which cannot guarantee that a fish reaches the water.
+
 ### Release sounds on 26.3
 
 - **[review]** Polish Rose Quartz with a Deployer, hatch a dinosaur egg on Fern Thatch and tie a ship to a fence. Compare the sound, volume and distance with the original mods. The [client check](../tests/client/release-sound-ids.txt) heard the sanding, cracking and hatching events and verified the polished item and seated hatchling. The [mooring scenario](../tests/scenarios/w1-small-ships-shear-mooring.txt) checks the lead sound.

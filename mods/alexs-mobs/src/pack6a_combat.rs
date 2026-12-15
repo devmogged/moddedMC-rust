@@ -30,7 +30,6 @@ pub fn owns(key: u64) -> bool {
 
 pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    ai.replace_goals(reg, SHARK)?;
     for (kind, key, priority, controls) in [
         (SHARK, TARGET, 1, goal_control::TARGET),
         (LOBSTER, TARGET, 1, goal_control::TARGET),
@@ -172,7 +171,6 @@ pub(super) fn shark_tick(mob: Entity<'_>) {
     if mob.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
     {
-        g.add(mob, native_goal_kind::RANDOM_SWIMMING, 4, 0.6, "");
         g.add(mob, native_goal_kind::LOOK_AROUND, 4, 1., "");
     }
 }

@@ -2140,11 +2140,6 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
         return;
     };
     let kind = mobs.kind(mob);
-    if mob.age() == Some(1)
-        && let Some(kind) = kind
-    {
-        super::release_motion::install(mob, kind);
-    }
     match kind {
         Some(super::desert::ROADRUNNER) => super::desert::roadrunner_tick(mob),
         Some(super::desert::RATTLESNAKE) => {

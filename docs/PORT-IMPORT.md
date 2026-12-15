@@ -96,7 +96,9 @@ python scripts/port_batch.py cache/changed.json --plan
 
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
-Local edits, missing files, changed rules and a generator that no longer reproduces the baseline require review. To approve a revised policy or generator, first reproduce and review its output on the recorded release, then run `--adopt` again for those families. Adoption requires a match and never overwrites the selected source files. Entry points, handwritten modules, assets and gameplay fixtures stay outside the lock. Whole-project `--projects` still refuses to adopt an existing handwritten port.
+For a shared generator change, keep each port on its recorded release with unchanged rules. Preview the affected files with `python scripts/port_batch.py cache/releases.json --modules --regenerate motion`. Add `--write` to refresh just the named families and their locks. The manifest can include ports without that family. Run release comparisons separately. Every port must pass the local edit check before any files are written. Review the Rust diff, adapt handwritten callers if needed and rerun the affected gameplay checks.
+
+Local edits, missing files and changed rules still require review. To approve a revised policy, first reproduce and review its output on the recorded release, then run `--adopt` again for those families. Adoption requires a match and never overwrites the selected source files. Entry points, handwritten modules, assets and gameplay fixtures stay outside the lock. Whole-project `--projects` still refuses to adopt an existing handwritten port.
 
 Keep performance changes in handwritten Rust or in the generator that emits a reviewed file. For example, tune pathfinding in the shared Rust goal and leave the speed and priority in the generated registration. If the emitted code itself needs to change, update the generator and review the diff on the pinned release before adopting the output. This keeps that change reproducible on the next mod update.
 
@@ -698,10 +700,11 @@ step, idle sink and fallback. It refuses changed controller code, extra actions
 and dynamic controller replacements. Review other tick effects and navigation
 separately. The helper digest only covers that class.
 
-Require mob physics, lifecycle, entity movement, water contact and the aquatic
-control extension. Include `mod release_motion;` and configure its `KINDS` with
-the port's shared physics callback. Call `release_motion::install(mob, kind)` on
-the first tick after spawn or load and `release_motion::travel(kind, mob, input)`
+Require mob physics, lifecycle, entity movement, water contact and
+`mob_ai::require_aquatic_steering()?`. Include `mod release_motion;` and call
+`release_motion::register(reg, travel_override)?` after registering the species.
+This sets up the controller before any goals run on spawn or reload. Remove
+the old first-tick installation. Call `release_motion::travel(kind, mob, input)`
 from that callback. Returning false leaves movement to the carrier. For a clean
 update use `--write --against cache/old.jar` with the original selection, adding
 `--against-motion cache/old-motion-rules.json` when the selection changed.
@@ -731,9 +734,14 @@ python scripts/port_batch.py cache/releases.json --goals
 python scripts/port_native.py cache/new.jar --goals --json
 python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --write
 python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --check
+python scripts/port_batch.py cache/new.jar --port-dir mods/demo --verify-actions target/mods --movement
 ```
 
 The batch survey counts direct registrations, reports unsupported constructors and compares goal methods for release pairs. A JDK 25+ reads the class files without loading the mod. The single-release JSON includes `classes` with selector, priority, constructor and either an SDK operation or a reason to review it. The reader handles straight-line `registerGoals` and `m_8099_` methods. Branches, exception handlers, unrecognized subclasses, predicates and nonliteral arguments need review. An absent method may be inherited or use another mapping.
+
+An older `TryFindWaterGoal(this)` and a 26.3 `TryFindLiquidGoal(this, FluidTags.WATER)` both use the native water search. Other fluid tags need review. The goal sets a movement target once, without reserving movement controls or starting navigation. The [host fixture](../tests/scenarios/host-find-water.txt) checks scan order, range and reload. Check the carrier before replacing its goals. For example, a dolphin can also supply breathing and its own fluid search.
+
+Use `--movement` on a built package to check reviewed species with temptation, juvenile escape, parent following or water search. The water check summons each grounded carrier beside a pool, advances one tick and checks the running goal and exact requested position. It cannot establish that a stranded fish will reach the pool. Use `--motion` separately for swimming physics. A changed release rechecks all selected movement cases because helpers outside the registration method can affect them. Use `--select 'namespace:species'` for a focused run.
 
 A direct `PanicGoal` subclass that only captures the animal and tests `animal.isBaby() && super.canUse()` can use `BABY_ESCAPE_DANGER`. Select the full internal class name from `suggestions` so an update must still match the same class. The reader checks both branches, the field, the speed passed to the parent and the absence of a custom age test. Extra overrides require review. The generated movement check exercises a juvenile after damage. The [host fixture](../tests/scenarios/host-juvenile-escape.txt) isolates the adult boundary after reload.
 

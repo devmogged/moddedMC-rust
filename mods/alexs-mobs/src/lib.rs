@@ -1281,6 +1281,7 @@ impl Mod for AlexsMobs {
         mobs.require_extension(MobsExtension::LogicalBreeding)?;
         mobs::require_lifecycle()?;
         mobs::require_physics()?;
+        mob_ai::require_aquatic_steering()?;
         mob_ai::require_goal_control()?;
         moddedmc_api::world_points::require()?;
         moddedmc_api::interaction::require()?
@@ -1546,9 +1547,8 @@ impl Mod for AlexsMobs {
         comb_jelly::register(reg)?;
         blobfish::register(reg)?;
         flying_fish::register(reg)?;
-        for &kind in release_motion::KINDS {
-            physics.configure(reg, kind, travel_override)?;
-        }
+        release_goals::register_replacements(reg)?;
+        release_motion::register(reg, travel_override)?;
         use moddedmc_api::abi::MobNavigator;
         for kind in [
             blobfish::KIND,

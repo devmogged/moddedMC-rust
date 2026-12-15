@@ -12,6 +12,7 @@ from unittest.mock import patch
 import port_batch
 import port_modules
 import port_native
+import port_spawns
 
 
 class ModuleUpdates(unittest.TestCase):
@@ -100,6 +101,48 @@ class ModuleUpdates(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing rules"):
             self.update(other)
         self.assertEqual(source.read_bytes(), original)
+
+    def test_generator_refresh_is_scoped_to_unchanged_reviewed_inputs(self):
+        other = self.project("second")
+        for port in (self.port, other):
+            self.adopt(port)
+        entries = [dict(port=str(port), jar=self.old) for port in (self.port, other)]
+        manifest = self.root / "ports.json"
+        manifest.write_text(json.dumps(entries))
+        args = [str(manifest), "--modules", "--regenerate", "spawn"]
+        old = self.output.read_bytes()
+        lock = self.lock.read_bytes()
+        manual = self.port / "src/lib.rs"
+        manual.write_text("// optimized by hand")
+        source = other / "src/release_spawns.rs"
+        policy = other / "spawn-rules.json"
+        rules = policy.read_bytes()
+        optimized = b"// reviewed generator change\n" + old
+        with patch.object(port_spawns, "module", return_value=optimized), redirect_stdout(io.StringIO()):
+            self.assertEqual(port_batch.main(args), 1)
+            with self.assertRaisesRegex(ValueError, "generator changed"):
+                port_modules.refresh(entries, write=True)
+            with self.assertRaisesRegex(ValueError, "recorded release"):
+                port_modules.refresh([dict(entries[0], jar=self.new)], regenerate=["spawn"], write=True)
+            source.write_text("// local tuning")
+            with self.assertRaisesRegex(ValueError, "locally edited"):
+                port_modules.refresh(entries, regenerate=["spawn"], write=True)
+            self.assertEqual(source.read_text(), "// local tuning")
+            source.write_bytes(old)
+            policy.write_bytes(rules.replace(b"false", b"true"))
+            with self.assertRaisesRegex(ValueError, "policy changed"):
+                port_modules.refresh(entries, regenerate=["spawn"], write=True)
+            policy.write_bytes(rules)
+            with self.assertRaisesRegex(ValueError, "no reviewed output"):
+                port_modules.refresh(entries, regenerate=["spawn", "motion"], write=True)
+            self.assertEqual(self.output.read_bytes(), old)
+            self.assertEqual(self.lock.read_bytes(), lock)
+            self.assertEqual(port_batch.main([*args, "--write"]), 0)
+            self.assertEqual(port_batch.main(args), 0)
+        self.assertEqual(self.output.read_text(), optimized.decode().replace("\r\n", "\n"))
+        self.assertEqual(source.read_bytes(), self.output.read_bytes())
+        self.assertNotEqual(self.lock.read_bytes(), lock)
+        self.assertEqual(manual.read_text(), "// optimized by hand")
 
     def test_require_review_for_retired_spawns_edits_and_tampered_paths(self):
         data = self.output.read_bytes()

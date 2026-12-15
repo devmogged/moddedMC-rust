@@ -6,14 +6,13 @@ use moddedmc_api::{
     entities::{self, Entity},
     interaction::{self, UseMob, UseOnBlock, UseResult},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks, tags,
 };
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:catfish";
-pub const WATER: u64 = 0x4341_5401;
 pub const FOOD: u64 = 0x4341_5402;
 pub const LANTERN: u64 = 0x4341_5404;
 pub const BOTTOM: u64 = 0x4341_5405;
@@ -55,7 +54,6 @@ struct State {
     food: Option<i32>,
     lantern: Option<[i32; 3]>,
     wander: Option<[f64; 3]>,
-    water: Option<[f64; 3]>,
     bucket_health: Option<f32>,
 }
 impl Default for State {
@@ -74,7 +72,6 @@ impl Default for State {
             food: None,
             lantern: None,
             wander: None,
-            water: None,
             bucket_health: None,
         }
     }
@@ -323,9 +320,6 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
     }
     if e.age() == Some(1) {
         refresh_dimensions(e, s.size);
-        if let Ok(g) = mob_ai::require_goal_control() {
-            g.add(e, native_goal_kind::ESCAPE_DANGER, 2, 1., "");
-        }
     }
     s.timers();
     if s.occupied() {
@@ -571,7 +565,7 @@ fn find_lantern(world: World<'_>, e: Entity<'_>, p: Pos) -> Option<[i32; 3]> {
     None
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | FOOD | LANTERN | BOTTOM)
+    matches!(key, FOOD | LANTERN | BOTTOM)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), e.view()) else {
@@ -683,29 +677,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             ai.stop(e);
             false
         }
-        (WATER, goal_phase::CAN_START) => {
-            s.water = if !in_water && v.on_ground {
-                (-2..=2)
-                    .flat_map(|y| {
-                        (-2..=2).flat_map(move |x| {
-                            (-2..=2).map(move |z| Pos {
-                                x: p.x + x,
-                                y: p.y + y,
-                                z: p.z + z,
-                            })
-                        })
-                    })
-                    .filter(|q| water(world, *q))
-                    .min_by(|a, b| {
-                        distance(v.position, center(*a))
-                            .total_cmp(&distance(v.position, center(*b)))
-                    })
-                    .map(center)
-            } else {
-                None
-            };
-            s.water.is_some()
-        }
         (BOTTOM, goal_phase::CAN_START) => {
             s.wander = if in_water && random(7) == 0 {
                 random_water(world, p, 10, 7).map(|q| bottom(world, q))
@@ -714,20 +685,15 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             };
             s.wander.is_some()
         }
-        (WATER, goal_phase::CONTINUE) => !in_water && s.water.is_some() && ai.navigating(e),
         (BOTTOM, goal_phase::CONTINUE) => in_water && s.wander.is_some() && ai.navigating(e),
-        (WATER | BOTTOM, goal_phase::START) => {
-            if let Some(at) = if key == WATER { s.water } else { s.wander } {
+        (BOTTOM, goal_phase::START) => {
+            if let Some(at) = s.wander {
                 ai.walk_to(e, at, 1.);
             }
             false
         }
-        (WATER | BOTTOM, goal_phase::STOP) => {
-            if key == WATER {
-                s.water = None;
-            } else {
-                s.wander = None;
-            }
+        (BOTTOM, goal_phase::STOP) => {
+            s.wander = None;
             ai.stop(e);
             false
         }
@@ -940,7 +906,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
     mobs::require_lifecycle()?;
-    mob_ai::require_goal_control()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_game_events()?;
     tags::require()?;
@@ -984,9 +949,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.on_spawn_context(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
-        (WATER, 1, goal_control::MOVE),
         (FOOD, 3, goal_control::MOVE),
         (
             super::food::TEMPT,

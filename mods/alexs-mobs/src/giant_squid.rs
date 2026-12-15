@@ -4,14 +4,13 @@ use moddedmc_api::{
     content::World,
     effects,
     entities::{self, Entity, EntityChange},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:giant_squid";
-pub const WATER: u64 = 650901;
 pub const AVOID: u64 = 650902;
 pub const MELEE: u64 = 650903;
 pub const DEEP: u64 = 650904;
@@ -128,10 +127,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, KIND)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     for (key, priority, controls) in [
-        (WATER, 1, goal_control::MOVE),
         (AVOID, 1, goal_control::MOVE),
         (MELEE, 2, 0),
         (DEEP, 3, goal_control::MOVE),
@@ -284,11 +281,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let mut s = State::load(mob);
     let p = pos(v.position);
     let wet = water(world, p);
-    if mob.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(mob, native_goal_kind::LOOK_AROUND, 5, 1., "");
-    }
     if let Ok(m) = mobs::require() {
         m.set_no_gravity(mob, wet);
         if mob.age().is_some_and(|a| a % 100 == 0) {
@@ -399,23 +391,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     s.save(mob);
 }
-fn find_water(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
-    for dx in -2..=2 {
-        for dy in -2..=2 {
-            for dz in -2..=2 {
-                let q = Pos {
-                    x: p.x + dx,
-                    y: p.y + dy,
-                    z: p.z + dz,
-                };
-                if water(world, q) {
-                    return Some(center(q));
-                }
-            }
-        }
-    }
-    None
-}
 fn deep_y(original: i32, floor: i32, surface: i32, roll: u64) -> i32 {
     let depth = surface - floor;
     if depth < 10 {
@@ -482,7 +457,7 @@ fn can_start_avoid(wet: bool, horizontal_collision: bool) -> bool {
     wet && !horizontal_collision
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | AVOID | MELEE | DEEP)
+    matches!(key, AVOID | MELEE | DEEP)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
@@ -561,15 +536,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             _ => {}
         },
-        WATER | DEEP => match phase {
+        DEEP => match phase {
             goal_phase::CAN_START => {
-                s.destination = if key == WATER && !wet {
-                    find_water(world, p)
-                } else if key == DEEP
-                    && (wet
-                        || world.fluid_id(p).is_some_and(|f| {
-                            matches!(f.as_str(), "minecraft:lava" | "minecraft:flowing_lava")
-                        }))
+                s.destination = if (wet
+                    || world.fluid_id(p).is_some_and(|f| {
+                        matches!(f.as_str(), "minecraft:lava" | "minecraft:flowing_lava")
+                    }))
                     && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
                     && (target(world, mob).is_none() || s.grab)
                     && (!ai.navigating(mob) || super::random(30) == 0)
@@ -581,18 +553,12 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.save(mob);
                 return s.destination.is_some();
             }
-            goal_phase::CONTINUE => return key == WATER && !wet && ai.navigating(mob),
             goal_phase::START => {
                 if let Some(at) = s.destination {
                     ai.walk_to(mob, at, 1.);
                 }
             }
-            goal_phase::STOP => {
-                s.destination = None;
-                if key == WATER {
-                    ai.stop(mob);
-                }
-            }
+            goal_phase::STOP => s.destination = None,
             _ => {}
         },
         _ => return false,

@@ -94,7 +94,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-def prepare(port, current, previous, adopt):
+def prepare(port, current, previous, adopt, regenerate=()):
     record = port / LOCK
     if safe_path(port / port_sync.LOCK).exists():
         raise ValueError(f"{port}: refresh generated projects with --projects")
@@ -113,6 +113,8 @@ def prepare(port, current, previous, adopt):
         if old["mods"] != lock["mods"] or old["package"] != lock["package"]:
             raise ValueError(f"{port}: upstream or package identity changed")
         if old["sha256"] != current["sha256"]:
+            if regenerate:
+                raise ValueError(f"{port}: regenerate only on the recorded release")
             if adopt or not previous or previous["sha256"] != old["sha256"]:
                 raise ValueError(f"{port}: provide the recorded release as against ({old['sha256']})")
             baseline, before = render(previous, names)
@@ -131,7 +133,13 @@ def prepare(port, current, previous, adopt):
                         raise ValueError(f"{port}: review renamed or retargeted egg {key}")
         else:
             for name, prior in old["modules"].items():
-                if name not in adopt and prior != lock["modules"][name]:
+                expected = lock["modules"][name]
+                if name in regenerate:
+                    if prior.get("rules") != expected["rules"]:
+                        raise ValueError(f"{port}: {name} policy changed, review before adoption")
+                    # Only the generator output may change. Check the on-disk bytes below.
+                    continue
+                if name not in adopt and prior != expected:
                     raise ValueError(f"{port}: {name} policy or generator changed, review before adoption")
 
     for name in sorted(names):
@@ -143,7 +151,7 @@ def prepare(port, current, previous, adopt):
             continue  # Also permits a retry interrupted before the receipt was written.
         if name in adopt:
             raise ValueError(f"{path}: adoption requires an exact generated match")
-        if found != old["modules"][name]["sha256"]:
+        if found != old["modules"][name].get("sha256"):
             raise ValueError(f"locally edited {path}")
         pending[path] = products[name]
     if lock != old:
@@ -151,7 +159,7 @@ def prepare(port, current, previous, adopt):
     return inputs, pending, lock
 
 
-def refresh(entries, adopt=(), *, write=False, explicit=False):
+def refresh(entries, adopt=(), *, regenerate=(), write=False, explicit=False):
     """Check every port before writing. Paths always come from the fixed family list."""
     scans = []
     ports = set()
@@ -163,22 +171,28 @@ def refresh(entries, adopt=(), *, write=False, explicit=False):
             raise ValueError(f"duplicate destination {port}")
         ports.add(port.absolute())
         scans.extend(dict(port=str(port), jar=entry[key]) for key in ("jar", "against") if key in entry)
-    if set(adopt) - OUTPUTS.keys():
+    if (set(adopt) | set(regenerate)) - OUTPUTS.keys():
         raise ValueError("choose reviewed families from " + ", ".join(OUTPUTS))
+    if regenerate and (adopt or len(scans) != len(entries)):
+        raise ValueError("regenerate separately from adoption and release comparisons")
     if adopt and (not explicit or len(scans) != 1):
         raise ValueError("adoption needs one explicit port and its reviewed release")
     analyzed = port_goals.batch(scans, with_sounds=True)["releases"]
     releases = iter(analyzed)
     changes, writes, baselines = [], {}, {}
+    unused = set(regenerate)
     for entry in entries:
         port = Path(entry["port"])
         current = next(releases)
         previous = next(releases) if "against" in entry else None
-        inputs, files, lock = prepare(port, current, previous, adopt)
+        inputs, files, lock = prepare(port, current, previous, adopt, regenerate)
+        unused.difference_update(lock["modules"])
         changes.append(dict(port=str(port), sha256=current["sha256"], modules=sorted(lock["modules"]),
                             changes=[p.relative_to(port).as_posix() for p in files]))
         baselines[port] = (inputs, lock)
         writes.update(files)
+    if unused:
+        raise ValueError("no reviewed output for " + ", ".join(sorted(unused)))
     if write and writes:
         for release in analyzed:
             with open(release["jar"], "rb") as jar:

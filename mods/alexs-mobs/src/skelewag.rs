@@ -10,7 +10,6 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:skelewag";
-pub const WATER: u64 = 0x534b_0001;
 pub const ATTACK: u64 = 0x534b_0002;
 pub const SWIM: u64 = 0x534b_0003;
 const HURT: &str = "alexsmobs:skelewag_hurt";
@@ -452,7 +451,7 @@ fn swim_destination(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
         .map(center)
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | ATTACK | SWIM)
+    matches!(key, ATTACK | SWIM)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(ai), Ok(m), Some(v)) = (mob_ai::require(), mobs::require(), e.view()) else {
@@ -482,23 +481,16 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     }
     let p = pos(v.position);
     let in_water = wet(world, e);
-    let eligible = match key {
-        WATER => !in_water && v.on_ground,
-        SWIM => in_water && enemy.is_none() && m.passengers(e).is_empty(),
-        _ => false,
-    };
+    let eligible = key == SWIM && in_water && enemy.is_none() && m.passengers(e).is_empty();
     match phase {
         goal_phase::CAN_START => {
             if !eligible {
                 return false;
             }
-            s.destination = match key {
-                WATER => (0..10)
-                    .map(|_| sample(p, 2, 2))
-                    .find(|&q| water(world, q))
-                    .map(center),
-                SWIM if super::random(12) == 0 => swim_destination(world, p),
-                _ => None,
+            s.destination = if super::random(12) == 0 {
+                swim_destination(world, p)
+            } else {
+                None
             };
             s.save(e);
             s.destination.is_some()
@@ -575,8 +567,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.on_spawned(reg, KIND, spawned)?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, KIND)?;
-    for (key, priority) in [(WATER, 1), (ATTACK, 2), (SWIM, 3)] {
+    for (key, priority) in [(ATTACK, 2), (SWIM, 3)] {
         ai.add_goal(
             reg,
             &Goal {

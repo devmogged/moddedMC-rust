@@ -5,7 +5,7 @@ use moddedmc_api::{
     effects,
     entities::{self, Entity, EntityChange},
     items::{self, Item},
-    mob_ai::{self, Goal, MobAiExtension, goal_control, goal_phase, native_goal_kind},
+    mob_ai::{self, Goal, MobAiExtension, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks,
 };
@@ -127,8 +127,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .map_err(missing)?
         .bind(reg, BUCKET, KIND)?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, KIND)?;
-    for (key, priority) in [(WATER, 1), (MELEE, 2), (BOTTOM, 3), (SWIM, 4)] {
+    for (key, priority) in [(MELEE, 2), (BOTTOM, 3)] {
         ai.add_goal(
             reg,
             &Goal {
@@ -166,7 +165,7 @@ struct State {
     attack: Option<u8>,
     last_hurt: Option<i32>,
     depressurized: bool,
-    destinations: [Option<[f64; 3]>; 3],
+    bottom_destination: Option<[f64; 3]>,
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
@@ -185,10 +184,8 @@ impl State {
 }
 
 pub(super) const BLEED: &str = "alexsmobs:exsanguination";
-pub const WATER: u64 = 63941;
 pub const MELEE: u64 = 63942;
 pub const BOTTOM: u64 = 63943;
-pub const SWIM: u64 = 63944;
 
 fn squid(kind: &str) -> bool {
     matches!(kind, "minecraft:squid" | "minecraft:glow_squid")
@@ -353,11 +350,6 @@ fn kaiju(name: &str) -> bool {
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some(v) = mob.view() else { return };
     let mut s = State::load(mob);
-    if mob.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(mob, native_goal_kind::LOOK_AROUND, 5, 1., "");
-    }
     choose_target(world, mob, &mut s);
     let p = pos(v.position);
     let wet = water(world, p);
@@ -399,7 +391,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
 fn center(p: Pos) -> [f64; 3] {
     p.center()
 }
-fn wander(world: World<'_>, p: Pos, bottom: bool) -> Option<[f64; 3]> {
+fn bottom_destination(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
     for _ in 0..10 {
         let offset = |r: i32| super::random((r * 2 + 1) as u64) as i32 - r;
         let mut q = Pos {
@@ -410,38 +402,19 @@ fn wander(world: World<'_>, p: Pos, bottom: bool) -> Option<[f64; 3]> {
         if !water(world, q) {
             continue;
         }
-        if bottom {
-            while q.y > 1 && water(world, q) {
-                q.y -= 1;
+        while q.y > 1 && water(world, q) {
+            q.y -= 1;
+        }
+        q.y += 1;
+        for _ in 0..(1 + super::random(3)) {
+            let up = Pos { y: q.y + 1, ..q };
+            if !water(world, up) {
+                break;
             }
-            q.y += 1;
-            for _ in 0..(1 + super::random(3)) {
-                let up = Pos { y: q.y + 1, ..q };
-                if !water(world, up) {
-                    break;
-                }
-                q = up;
-            }
+            q = up;
         }
         if water(world, q) {
             return Some(center(q));
-        }
-    }
-    None
-}
-fn find_water(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
-    for dx in -2..=2 {
-        for dy in -2..=2 {
-            for dz in -2..=2 {
-                let q = Pos {
-                    x: p.x + dx,
-                    y: p.y + dy,
-                    z: p.z + dz,
-                };
-                if water(world, q) {
-                    return Some(center(q));
-                }
-            }
         }
     }
     None
@@ -468,7 +441,7 @@ fn suction_particle_origin(position: [f64; 3], body_yaw: f32) -> [f64; 3] {
 }
 
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | MELEE | BOTTOM | SWIM)
+    matches!(key, MELEE | BOTTOM)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
@@ -523,41 +496,32 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => {}
         }
     } else {
-        let index = match key {
-            WATER => 0,
-            BOTTOM => 1,
-            SWIM => 2,
-            _ => return false,
-        };
         match phase {
             goal_phase::CAN_START => {
-                let dest = match key {
-                    WATER if !wet => find_water(world, p),
-                    BOTTOM if wet && super::random(7) == 0 => wander(world, p, true),
-                    SWIM if wet && super::random(3) == 0 => wander(world, p, false),
-                    _ => None,
+                let dest = if wet && super::random(7) == 0 {
+                    bottom_destination(world, p)
+                } else {
+                    None
                 };
                 if let Some(at) = dest {
-                    s.destinations[index] = Some(at);
+                    s.bottom_destination = Some(at);
                     s.save(mob);
                     return true;
                 }
                 return false;
             }
             goal_phase::CONTINUE => {
-                return s.destinations[index].is_some_and(|at| {
-                    (key != WATER || !wet)
-                        && super::pack2_items::distance(v.position, at) > 0.6
-                        && ai.navigating(mob)
+                return s.bottom_destination.is_some_and(|at| {
+                    super::pack2_items::distance(v.position, at) > 0.6 && ai.navigating(mob)
                 });
             }
             goal_phase::START => {
-                if let Some(at) = s.destinations[index] {
-                    ai.walk_to(mob, at, if key == WATER { 1. } else { 0.8 });
+                if let Some(at) = s.bottom_destination {
+                    ai.walk_to(mob, at, 0.8);
                 }
             }
             goal_phase::STOP => {
-                s.destinations[index] = None;
+                s.bottom_destination = None;
                 ai.stop(mob);
             }
             _ => {}
