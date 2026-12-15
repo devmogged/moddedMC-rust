@@ -2133,6 +2133,7 @@ pub struct RegisteredState {
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
     outline_shape: Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>>,
     collision_callback: Option<abi::ContentCollisionShape>,
+    landing: Option<LandingScales>,
     collision_envelope: Option<pumpkin_util::math::boundingbox::BoundingBox>,
     pub(crate) visual: content_pack::StateAssets,
 }
@@ -2591,6 +2592,7 @@ struct Runtime {
     blocks: RuntimeBlockTable,
     active_entity_tick_types: HashSet<String>,
     collision_callbacks: HashMap<u32, abi::ContentCollisionShape>,
+    landings: HashMap<u32, LandingScales>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
     non_player_break_outputs: BTreeMap<usize, abi::NonPlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
@@ -3300,6 +3302,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             shape,
             outline_shape: None,
             collision_callback: None,
+            landing: None,
             collision_envelope: None,
             visual: content_pack::StateAssets {
                 model: model.into(),
@@ -3853,6 +3856,36 @@ unsafe extern "C" fn set_comparator_output(reg: Reg, id: Str, strength: u8) -> i
         return code::DUPLICATE_ID;
     }
     state.comparator_output = Some(strength);
+    code::OK
+}
+
+pub static STATE_LANDING: abi::StateLandingV1 = abi::StateLandingV1 {
+    size: size_of::<abi::StateLandingV1>(),
+    set: set_state_landing,
+};
+
+#[derive(Clone, Copy)]
+struct LandingScales {
+    distance: f32,
+    damage: f32,
+}
+
+unsafe extern "C" fn set_state_landing(reg: Reg, id: Str, distance: f32, damage: f32) -> i32 {
+    if ![distance, damage]
+        .iter()
+        .all(|x| x.is_finite() && *x >= 0.0)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the caller lends its staging area and exact state selector.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(state) = staged_exact_state(staging, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.landing.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.landing = Some(LandingScales { distance, damage });
     code::OK
 }
 
@@ -8205,6 +8238,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         blocks: RuntimeBlockTable::default(),
         active_entity_tick_types: HashSet::new(),
         collision_callbacks: HashMap::new(),
+        landings: HashMap::new(),
         player_break_outputs,
         non_player_break_outputs,
         protected_breaks,
@@ -8249,6 +8283,9 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             .block(&block.id)
             .ok_or_else(|| io::Error::other("custom block missing after registration"))?;
         for (state, definition) in entry.states.iter().zip(&block.states) {
+            if let Some(scales) = definition.landing {
+                runtime.landings.insert(state.id.as_u32(), scales);
+            }
             if let Some(callback) = definition.collision_callback {
                 runtime
                     .collision_callbacks
@@ -9153,6 +9190,17 @@ impl BlockBehaviour for Behaviour {
                     args.fall_distance,
                 );
             }
+        }
+        if let Some(scales) = RUNTIME
+            .get()
+            .and_then(|runtime| runtime.landings.get(&args.state_id.as_u32()))
+        {
+            args.entity.cause_fall_damage(
+                args.entity,
+                args.fall_distance * f64::from(scales.distance),
+                scales.damage,
+            );
+            return;
         }
         let multiplier = block.and_then(|block| {
             let cb = block.callbacks()?;
@@ -13927,6 +13975,7 @@ mod carrier_tests {
                     shape: Vec::new(),
                     outline_shape: None,
                     collision_callback: None,
+                    landing: None,
                     collision_envelope: None,
                     visual: content_pack::StateAssets {
                         model: format!("{id}_{i}"),

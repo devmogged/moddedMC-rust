@@ -81,6 +81,31 @@ unsafe extern "C" fn piston_block_entity_policy(state: u32) -> bool {
 #[derive(Clone, Copy)]
 pub struct BlockPhysics(InterfacePrefix<abi::BlockPhysicsV1>);
 
+#[derive(Clone, Copy)]
+pub struct StateLanding(&'static abi::StateLandingV1);
+
+pub fn require_state_landing() -> Result<StateLanding, InterfaceUnavailable> {
+    // SAFETY: this is the complete v1 table.
+    unsafe { crate::require_interface(abi::STATE_LANDING, 1) }.map(StateLanding)
+}
+
+impl StateLanding {
+    /// Override one state's fall distance before, and damage after, the safe-fall threshold.
+    /// Sneaking suppresses any rebound independently of these scales.
+    pub fn set(
+        self,
+        registry: &mut Registry<'_>,
+        state: &str,
+        distance: f32,
+        damage: f32,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registry and selector are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.set)(registry.reg, s(state), distance, damage)
+        })
+    }
+}
+
 pub fn require() -> Result<BlockPhysics, InterfaceUnavailable> {
     // SAFETY: the original version-one prefix ends before the appended landing field.
     unsafe {
