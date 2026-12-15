@@ -36,6 +36,42 @@ cmd gamemode survival explorer
 wait 0.5
 bot use 805 12 599 north
 await-cmd 10 CaveBiome: "alexscaves:abyssal_chasm".*alexscaves:cave_tablet && data get block 805 12 599 Items
+# This cabin supplies both ingredients. Translate its own tablet at its own table.
+bot inventory-click 3 left
+bot inventory-click 54 left
+bot inventory-click 7 left
+bot inventory-click 55 left
+await-cmd 6 Found 1 matching item && clear explorer alexscaves:cave_tablet 0
+await-cmd 6 Found 1 matching item && clear explorer minecraft:paper 0
 bot inventory-close
+bot hotbar 3
+wait 0.4
+bot use 801 12 596 east
+wait 0.6
+bot inventory-click 36 shift-left
+bot inventory-click 37 shift-left
+await-cmd 8 No items were found && clear explorer alexscaves:cave_tablet 0
+await-cmd 8 No items were found && clear explorer minecraft:paper 0
+# The companion reports a successful translation through this control.
+bot inventory-click 3 left
+wait 0.5
+bot inventory-click 2 left
+bot inventory-click 36 left
+bot inventory-close
+await-cmd 8 Found 1 matching item && clear explorer alexscaves:cave_codex 0
+await-cmd 8 "alexscaves:abyssal_chasm"$ && data get entity explorer Inventory[{Slot:0b,id:"alexscaves:cave_codex"}].components."minecraft:custom_data".CaveBiome
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+botstart explorer
+await 30 \[bot\] joined as explorer
+bot hotbar 0
+bot use-item main
+await 8 item.alexscaves.cave_book.general
+await-cmd 5 No items were found && clear explorer alexscaves:cave_codex 0
 reject (?i)Unknown cabin|panicked|trapped|failed to register|\[bot\] error
+bot quit
 stop

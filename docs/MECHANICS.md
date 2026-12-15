@@ -9,7 +9,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Cave Maps charting their cave biome
 - [x] Ferrocave location and generation
 - [x] Construction blocks, stairs, slabs and walls for all six caves
-- [ ] Cave Codex acquisition
+- [x] [Cave Codex acquisition](../tests/scenarios/alexscaves-underground-cabins.txt) from a cabin tablet and paper, translation and biome research after restart
+- [x] Breeding for seven dinosaur species, six regular clutches and [hatchling commands](../tests/scenarios/alexscaves-dinosaur-pet.txt) (#3600)
 - [ ] Primordial Caves generation and creatures
 - [x] Radiation and the Hazmat suit
 - [ ] Toxic Caves generation and nuclear machines
