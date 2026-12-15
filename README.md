@@ -35,6 +35,8 @@ On the same Windows PC, **moddedMC started in 97 ms versus 10.05 s for vanilla J
 
 [![Latest paired CI benchmark comparing the base and candidate builds](https://devmogged.github.io/moddedMC-rust/perf-latest.svg)](https://devmogged.github.io/moddedMC-rust/#performance)
 
+With all 33 ported mods, a restart reached ready in 2.4 s on 2026-12-15, down from 14.3 s that morning. The [full sweep](docs/perf/STATUS.md#2026-12-15-full-sweep) has every scenario, each mod alone and the open regressions.
+
 [CI drops 10,000 items and 1,000 XP orbs](tests/bench/ci-perf-gate.txt) to compare two server builds. [Explore runs and hardware](https://devmogged.github.io/moddedMC-rust/#performance) or see [modded exploration and factory results](docs/perf/BASELINE.md#post-join-network-and-ram-32-buja-archives-companion-flags-4095).
 
 ## Build from source

@@ -1652,6 +1652,1014 @@
         ["0a6f5d7ee, isolated", 109, 123.2, 46.47, 21.93, 0.115],
         ["87ca12337, isolated", 122, 135, 47.07, 22.16, 0.115]
       ]
+    },
+    {
+      "id": "sweep-no-mods",
+      "title": "Full sweep, no mods",
+      "date": "2026-12-15 (morning)",
+      "commit": "6c7abb448",
+      "setup": "Windows 11, Intel Core i7-12700H (20 logical), 16 GB RAM, pack profile, seed 20261126, view/simulation distance 10, scripts/perf-suite.ps1, one run per scenario. Other desktop apps used 3-6 cores in the background in both sweeps (more in the evening), so treat differences under ~15% and the multi-player rows as noisy. The CI Perf Suite history on this page is the clean reference.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/3644",
+      "columns": [
+        "Scenario",
+        "Boot fresh (s)",
+        "Restart (s)",
+        "Tick mean (ms)",
+        "Tick p99 (ms)",
+        "Tick max (ms)",
+        "CPU (% of a core)",
+        "Steady RSS (MB)",
+        "Peak RSS (MB)",
+        "Wire (KiB/min per player)"
+      ],
+      "rows": [
+        [
+          "Boot",
+          0.75,
+          0.06,
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          34.44,
+          "\u2014"
+        ],
+        [
+          "Idle, no players",
+          0.07,
+          "\u2014",
+          0.2,
+          0.7,
+          1.01,
+          1.8,
+          37.55,
+          37.57,
+          "\u2014"
+        ],
+        [
+          "1 idle player",
+          0.07,
+          "\u2014",
+          2.97,
+          5.52,
+          7.19,
+          7.99,
+          135.42,
+          144.61,
+          447.82
+        ],
+        [
+          "1 explorer",
+          0.06,
+          "\u2014",
+          3.15,
+          10.79,
+          34.69,
+          30.8,
+          166.08,
+          181.95,
+          3505.81
+        ],
+        [
+          "5 explorers",
+          0.06,
+          "\u2014",
+          21.9,
+          57.57,
+          92.7,
+          233.04,
+          396.64,
+          437.39,
+          5031.86
+        ],
+        [
+          "10 explorers",
+          "\u2014",
+          "\u2014",
+          43.75,
+          100.1,
+          130.66,
+          338.6,
+          631.8,
+          "\u2014",
+          "\u2014"
+        ],
+        [
+          "Lag: item flood",
+          0.18,
+          "\u2014",
+          1.26,
+          2.81,
+          11.69,
+          6.66,
+          173.48,
+          178.55,
+          138.97
+        ],
+        [
+          "Lag: mob farm",
+          0.1,
+          "\u2014",
+          5.35,
+          9.68,
+          29.85,
+          11.72,
+          142.6,
+          165.27,
+          441.48
+        ],
+        [
+          "Lag: redstone clocks",
+          0.2,
+          "\u2014",
+          2.72,
+          4.58,
+          6.16,
+          8.38,
+          149.66,
+          202.92,
+          1963.01
+        ],
+        [
+          "Lag: pistons",
+          0.18,
+          "\u2014",
+          2.99,
+          4.56,
+          5.7,
+          9.66,
+          139.73,
+          173.73,
+          820.89
+        ],
+        [
+          "Lag: villagers",
+          0.13,
+          "\u2014",
+          3.91,
+          9.57,
+          37.76,
+          10.39,
+          142.14,
+          169.48,
+          571.91
+        ]
+      ]
+    },
+    {
+      "id": "sweep-no-mods",
+      "title": "Full sweep, no mods",
+      "date": "2026-12-15 (evening)",
+      "commit": "bc9d9b845",
+      "setup": "Windows 11, Intel Core i7-12700H (20 logical), 16 GB RAM, pack profile, seed 20261126, view/simulation distance 10, scripts/perf-suite.ps1, one run per scenario. Other desktop apps used 3-6 cores in the background in both sweeps (more in the evening), so treat differences under ~15% and the multi-player rows as noisy. The CI Perf Suite history on this page is the clean reference.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/3644",
+      "columns": [
+        "Scenario",
+        "Boot fresh (s)",
+        "Restart (s)",
+        "Tick mean (ms)",
+        "Tick p99 (ms)",
+        "Tick max (ms)",
+        "CPU (% of a core)",
+        "Steady RSS (MB)",
+        "Peak RSS (MB)",
+        "Wire (KiB/min per player)"
+      ],
+      "rows": [
+        [
+          "Boot",
+          0.79,
+          0.04,
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          33.32,
+          "\u2014"
+        ],
+        [
+          "Idle, no players",
+          0.05,
+          "\u2014",
+          0.18,
+          0.53,
+          1.05,
+          1.12,
+          37.25,
+          37.27,
+          "\u2014"
+        ],
+        [
+          "1 idle player",
+          0.07,
+          "\u2014",
+          2.6,
+          4.93,
+          10.92,
+          7.76,
+          126.34,
+          139.86,
+          1468.91
+        ],
+        [
+          "1 explorer",
+          0.08,
+          "\u2014",
+          2.77,
+          8.02,
+          18.54,
+          33.79,
+          159.02,
+          179.35,
+          3094.07
+        ],
+        [
+          "5 explorers",
+          0.06,
+          "\u2014",
+          18.92,
+          49.28,
+          112.22,
+          188.61,
+          348.82,
+          383.8,
+          3260.79
+        ],
+        [
+          "10 explorers",
+          0.08,
+          "\u2014",
+          33.44,
+          53.58,
+          213.55,
+          262.86,
+          443.75,
+          591.57,
+          3043.37
+        ],
+        [
+          "Lag: item flood",
+          0.2,
+          "\u2014",
+          1.36,
+          2.38,
+          11.86,
+          8.28,
+          162.97,
+          173.71,
+          1632.73
+        ],
+        [
+          "Lag: redstone clocks",
+          0.18,
+          "\u2014",
+          2.49,
+          3.95,
+          5.49,
+          11.01,
+          135.57,
+          197.41,
+          3270.85
+        ],
+        [
+          "Lag: pistons",
+          0.14,
+          "\u2014",
+          3.86,
+          7.61,
+          73.65,
+          9.63,
+          135.53,
+          170.05,
+          2050.36
+        ],
+        [
+          "Lag: villagers",
+          0.16,
+          "\u2014",
+          4.58,
+          13.79,
+          35.21,
+          13.88,
+          135.15,
+          161.45,
+          1925.07
+        ]
+      ]
+    },
+    {
+      "id": "sweep-all-mods",
+      "title": "Full sweep, all 33 mods",
+      "date": "2026-12-15 (morning)",
+      "commit": "6c7abb448",
+      "setup": "Windows 11, Intel Core i7-12700H (20 logical), 16 GB RAM, pack profile, seed 20261126, view/simulation distance 10, scripts/perf-suite.ps1, one run per scenario. Other desktop apps used 3-6 cores in the background in both sweeps (more in the evening), so treat differences under ~15% and the multi-player rows as noisy. The CI Perf Suite history on this page is the clean reference.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/3644",
+      "columns": [
+        "Scenario",
+        "Boot fresh (s)",
+        "Restart (s)",
+        "Tick mean (ms)",
+        "Tick p99 (ms)",
+        "Tick max (ms)",
+        "CPU (% of a core)",
+        "Steady RSS (MB)",
+        "Peak RSS (MB)",
+        "Wire (KiB/min per player)"
+      ],
+      "rows": [
+        [
+          "Boot",
+          45.35,
+          14.31,
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          462.63,
+          "\u2014"
+        ],
+        [
+          "Idle, no players",
+          47.04,
+          "\u2014",
+          0.57,
+          1.14,
+          1.88,
+          1.72,
+          221.85,
+          465.55,
+          "\u2014"
+        ],
+        [
+          "1 idle player",
+          48.8,
+          "\u2014",
+          16.79,
+          29.27,
+          34.78,
+          34.57,
+          317.76,
+          463.45,
+          1656.52
+        ],
+        [
+          "1 explorer",
+          79.03,
+          "\u2014",
+          12.39,
+          49.26,
+          82.84,
+          75.14,
+          364.91,
+          458.78,
+          5046.3
+        ],
+        [
+          "5 explorers",
+          54.44,
+          "\u2014",
+          41.28,
+          120.13,
+          205.89,
+          371.75,
+          663.43,
+          716.95,
+          8648.43
+        ],
+        [
+          "10 explorers",
+          "\u2014",
+          "\u2014",
+          69.81,
+          149.16,
+          740.09,
+          478.4,
+          958.1,
+          "\u2014",
+          "\u2014"
+        ]
+      ]
+    },
+    {
+      "id": "sweep-all-mods",
+      "title": "Full sweep, all 33 mods",
+      "date": "2026-12-15 (evening)",
+      "commit": "bc9d9b845",
+      "setup": "Windows 11, Intel Core i7-12700H (20 logical), 16 GB RAM, pack profile, seed 20261126, view/simulation distance 10, scripts/perf-suite.ps1, one run per scenario. Other desktop apps used 3-6 cores in the background in both sweeps (more in the evening), so treat differences under ~15% and the multi-player rows as noisy. The CI Perf Suite history on this page is the clean reference.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/3644",
+      "columns": [
+        "Scenario",
+        "Boot fresh (s)",
+        "Restart (s)",
+        "Tick mean (ms)",
+        "Tick p99 (ms)",
+        "Tick max (ms)",
+        "CPU (% of a core)",
+        "Steady RSS (MB)",
+        "Peak RSS (MB)",
+        "Wire (KiB/min per player)"
+      ],
+      "rows": [
+        [
+          "Boot",
+          56.88,
+          2.42,
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          "\u2014",
+          463.68,
+          "\u2014"
+        ],
+        [
+          "Idle, no players",
+          43.33,
+          "\u2014",
+          0.47,
+          1.08,
+          3.12,
+          1.87,
+          227.84,
+          464.59,
+          "\u2014"
+        ],
+        [
+          "1 idle player",
+          42.35,
+          "\u2014",
+          18.69,
+          31.44,
+          385.5,
+          33.55,
+          319.77,
+          465.16,
+          1738.48
+        ],
+        [
+          "1 explorer",
+          89.28,
+          "\u2014",
+          12.23,
+          44.95,
+          73.42,
+          77.11,
+          359.56,
+          465.85,
+          3358.95
+        ],
+        [
+          "5 explorers",
+          77.62,
+          "\u2014",
+          48.91,
+          128.01,
+          382.88,
+          308.96,
+          553.95,
+          598.65,
+          3501.97
+        ],
+        [
+          "10 explorers",
+          58.4,
+          "\u2014",
+          107.18,
+          284.77,
+          391.95,
+          301.21,
+          674.53,
+          794.16,
+          2307.38
+        ]
+      ]
+    },
+    {
+      "id": "sweep-per-mod",
+      "title": "Each mod alone",
+      "date": "2026-12-15 (morning)",
+      "commit": "6c7abb448",
+      "setup": "Windows 11, Intel Core i7-12700H (20 logical), 16 GB RAM, pack profile, seed 20261126, view/simulation distance 10, scripts/perf-suite.ps1 with one .mmc staged (perf-boot + suite/idle-player), one run per scenario. Other desktop apps used 3-6 cores in the background in both sweeps (more in the evening), so treat differences under ~15% and the multi-player rows as noisy. The CI Perf Suite history on this page is the clean reference. No-mod idle player: 2.97 ms (morning), 2.60 ms (evening). The six Create add-ons need Create and are only in the all-mods sweep.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/3644",
+      "columns": [
+        "Mod (staged alone)",
+        "Boot fresh (s)",
+        "Restart (s)",
+        "Idle-player tick mean (ms)",
+        "Tick p99 (ms)",
+        "Steady RSS (MB)",
+        "Wire (KiB/min)"
+      ],
+      "rows": [
+        [
+          "alexs-mobs",
+          0.99,
+          0.12,
+          11.25,
+          20.82,
+          146.53,
+          724.29
+        ],
+        [
+          "alexscaves",
+          3.07,
+          0.95,
+          5.28,
+          10.04,
+          162.12,
+          429.48
+        ],
+        [
+          "compasses",
+          0.24,
+          0.09,
+          3.91,
+          6.42,
+          136.53,
+          495.35
+        ],
+        [
+          "corpse",
+          0.26,
+          0.07,
+          4.34,
+          7.07,
+          131.25,
+          541.68
+        ],
+        [
+          "create-copper-zinc",
+          0.17,
+          0.07,
+          5.04,
+          8.29,
+          134.95,
+          512.13
+        ],
+        [
+          "create-recycle",
+          0.45,
+          0.09,
+          4.11,
+          6.81,
+          133.59,
+          402.79
+        ],
+        [
+          "create-ultimate-factory",
+          0.23,
+          0.12,
+          4.23,
+          6.8,
+          135.38,
+          429.92
+        ],
+        [
+          "create",
+          5.49,
+          0.34,
+          4.22,
+          7.06,
+          167.48,
+          455.82
+        ],
+        [
+          "curios",
+          0.27,
+          0.08,
+          4.5,
+          7.81,
+          136.32,
+          571.55
+        ],
+        [
+          "easy-villagers",
+          0.21,
+          0.09,
+          4.41,
+          7.62,
+          134.19,
+          477.4
+        ],
+        [
+          "epic-knights",
+          0.26,
+          0.11,
+          3.97,
+          6.74,
+          132.56,
+          443.01
+        ],
+        [
+          "farmersdelight",
+          2.41,
+          0.14,
+          3.36,
+          6.3,
+          141.5,
+          518.15
+        ],
+        [
+          "legendary-monsters",
+          0.56,
+          0.1,
+          3.5,
+          6.74,
+          139.21,
+          409.26
+        ],
+        [
+          "lootr",
+          0.39,
+          0.07,
+          3.8,
+          6.8,
+          136.46,
+          583.58
+        ],
+        [
+          "musketmod",
+          0.3,
+          0.08,
+          3.41,
+          6.3,
+          137.06,
+          442.99
+        ],
+        [
+          "polymorph",
+          0.14,
+          0.06,
+          3.59,
+          6.11,
+          129.99,
+          493.98
+        ],
+        [
+          "port-chunky",
+          0.17,
+          0.06,
+          3.67,
+          6.23,
+          132.13,
+          434.91
+        ],
+        [
+          "quark",
+          8.04,
+          4.22,
+          3.17,
+          4.88,
+          188.35,
+          1071.03
+        ],
+        [
+          "recruits",
+          0.22,
+          0.07,
+          4.04,
+          7.4,
+          136.67,
+          466.82
+        ],
+        [
+          "refinedstorage",
+          1.76,
+          0.1,
+          3.79,
+          6.87,
+          142.45,
+          471.31
+        ],
+        [
+          "saints-dragons",
+          0.73,
+          0.1,
+          3.38,
+          5.97,
+          137.72,
+          402.8
+        ],
+        [
+          "siege-weapons",
+          0.22,
+          0.07,
+          3.62,
+          6.65,
+          135.21,
+          552.57
+        ],
+        [
+          "small-ships",
+          0.32,
+          0.06,
+          3.33,
+          5.86,
+          135.57,
+          531.51
+        ],
+        [
+          "sophisticated-backpacks",
+          0.32,
+          0.07,
+          3.29,
+          6.27,
+          133.24,
+          437.82
+        ],
+        [
+          "sophisticated-storage",
+          1.26,
+          0.36,
+          3.35,
+          5.71,
+          138.66,
+          332.44
+        ],
+        [
+          "storagenetwork",
+          0.8,
+          0.08,
+          3.19,
+          5.78,
+          135.68,
+          505.48
+        ],
+        [
+          "wayshrine",
+          0.12,
+          0.06,
+          3.03,
+          5.34,
+          133.43,
+          540.42
+        ]
+      ]
+    },
+    {
+      "id": "sweep-per-mod",
+      "title": "Each mod alone",
+      "date": "2026-12-15 (evening)",
+      "commit": "bc9d9b845",
+      "setup": "Windows 11, Intel Core i7-12700H (20 logical), 16 GB RAM, pack profile, seed 20261126, view/simulation distance 10, scripts/perf-suite.ps1 with one .mmc staged (perf-boot + suite/idle-player), one run per scenario. Other desktop apps used 3-6 cores in the background in both sweeps (more in the evening), so treat differences under ~15% and the multi-player rows as noisy. The CI Perf Suite history on this page is the clean reference. No-mod idle player: 2.97 ms (morning), 2.60 ms (evening). The six Create add-ons need Create and are only in the all-mods sweep.",
+      "source": "https://github.com/devmogged/moddedMC-rust/issues/3646",
+      "columns": [
+        "Mod (staged alone)",
+        "Boot fresh (s)",
+        "Restart (s)",
+        "Idle-player tick mean (ms)",
+        "Tick p99 (ms)",
+        "Steady RSS (MB)",
+        "Wire (KiB/min)"
+      ],
+      "rows": [
+        [
+          "alexs-mobs",
+          1.23,
+          0.21,
+          27.95,
+          100.95,
+          142.92,
+          1953.63
+        ],
+        [
+          "alexscaves",
+          2.69,
+          0.84,
+          9.82,
+          55.75,
+          152.33,
+          1146.09
+        ],
+        [
+          "compasses",
+          0.55,
+          0.64,
+          5.97,
+          14.6,
+          123.91,
+          1490.09
+        ],
+        [
+          "corpse",
+          0.43,
+          0.08,
+          3.68,
+          9.7,
+          126.2,
+          1591.75
+        ],
+        [
+          "create-copper-zinc",
+          0.56,
+          0.18,
+          5.04,
+          19.86,
+          127.66,
+          1346.25
+        ],
+        [
+          "create-recycle",
+          0.25,
+          0.05,
+          2.31,
+          4.64,
+          131.8,
+          1631.5
+        ],
+        [
+          "create-ultimate-factory",
+          0.11,
+          0.04,
+          3.24,
+          5.71,
+          127.39,
+          1654.73
+        ],
+        [
+          "create",
+          4.33,
+          0.21,
+          4.84,
+          7.22,
+          155.21,
+          1490.68
+        ],
+        [
+          "curios",
+          0.25,
+          0.08,
+          2.91,
+          5.97,
+          131.81,
+          1505.23
+        ],
+        [
+          "easy-villagers",
+          0.16,
+          0.06,
+          2.33,
+          4.25,
+          129.71,
+          1602.78
+        ],
+        [
+          "epic-knights",
+          0.17,
+          0.06,
+          2.67,
+          5.15,
+          130.92,
+          1527.7
+        ],
+        [
+          "farmersdelight",
+          1.68,
+          0.1,
+          2.8,
+          6.3,
+          134.95,
+          1353.02
+        ],
+        [
+          "legendary-monsters",
+          0.45,
+          0.07,
+          2.46,
+          4.83,
+          136.27,
+          1421.51
+        ],
+        [
+          "lootr",
+          0.39,
+          0.06,
+          2.81,
+          5.5,
+          132.78,
+          1841.81
+        ],
+        [
+          "musketmod",
+          0.2,
+          0.05,
+          2.28,
+          4.0,
+          129.72,
+          1583.58
+        ],
+        [
+          "polymorph",
+          0.09,
+          0.04,
+          2.79,
+          5.39,
+          127.2,
+          1690.02
+        ],
+        [
+          "port-chunky",
+          0.14,
+          0.05,
+          2.96,
+          6.11,
+          126.27,
+          1546.29
+        ],
+        [
+          "quark",
+          5.62,
+          0.86,
+          3.09,
+          5.96,
+          184.59,
+          1287.4
+        ],
+        [
+          "recruits",
+          0.26,
+          0.09,
+          4.66,
+          9.93,
+          131.97,
+          1434.88
+        ],
+        [
+          "refinedstorage",
+          1.62,
+          0.11,
+          3.17,
+          5.99,
+          132.21,
+          1381.4
+        ],
+        [
+          "saints-dragons",
+          0.53,
+          0.08,
+          3.6,
+          11.89,
+          137.85,
+          1957.24
+        ],
+        [
+          "siege-weapons",
+          0.24,
+          0.08,
+          2.94,
+          6.55,
+          127.92,
+          1567.69
+        ],
+        [
+          "small-ships",
+          0.72,
+          0.09,
+          4.16,
+          7.75,
+          127.47,
+          1595.49
+        ],
+        [
+          "sophisticated-backpacks",
+          0.43,
+          0.08,
+          4.22,
+          6.96,
+          127.08,
+          1966.12
+        ],
+        [
+          "sophisticated-storage",
+          1.3,
+          0.13,
+          2.47,
+          4.37,
+          128.73,
+          1319.42
+        ],
+        [
+          "storagenetwork",
+          0.61,
+          0.07,
+          2.42,
+          4.34,
+          132.87,
+          1605.36
+        ],
+        [
+          "wayshrine",
+          0.12,
+          0.05,
+          2.61,
+          5.32,
+          126.02,
+          1641.72
+        ]
+      ]
     }
   ]
 }
