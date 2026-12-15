@@ -952,7 +952,7 @@ fn mosquito_ambient(world: World<'_>, mob: Entity<'_>, flying: bool, flight: &mu
         if flight.sound_tick == 0
             && let (Some(v), Ok(fx)) = (mob.view(), effects::require())
         {
-            fx.emit_game_event(world, "minecraft:entity_roar", v.position, Some(mob.id()));
+            fx.emit_game_event(world, "minecraft:entity_action", v.position, Some(mob.id()));
             super::desert::mob_sound(world, mob, "alexsmobs:mosquito_loop", 1.);
         }
         flight.sound_tick = (flight.sound_tick + 1) % 101;

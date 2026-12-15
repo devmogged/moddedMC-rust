@@ -928,7 +928,7 @@ fn rattle_tick(world: World<'_>, mob: Entity<'_>, state: &mut State) {
         if let (Ok(api), Some(view)) = (effects::require(), mob.view()) {
             api.emit_game_event(
                 world,
-                "minecraft:entity_roar",
+                "minecraft:entity_action",
                 view.position,
                 Some(mob.id()),
             );

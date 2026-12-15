@@ -179,7 +179,7 @@ fn quake(world: World<'_>, mob: Entity<'_>, v: abi::EntityView, body: abi::Entit
         }
     }
     if affected {
-        fx.emit_game_event(world, "minecraft:entity_roar", v.position, Some(mob.id()));
+        fx.emit_game_event(world, "minecraft:entity_action", v.position, Some(mob.id()));
         fx.play_sound(
             world,
             v.position,

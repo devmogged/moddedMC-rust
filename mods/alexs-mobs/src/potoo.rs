@@ -513,7 +513,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         s.open(30);
         if let Ok(fx) = effects::require() {
             fx.play_sound(world, v.position, "alexsmobs:potoo_call", 5, 1., 1.);
-            fx.emit_game_event(world, "minecraft:entity_roar", v.position, Some(mob.id()));
+            fx.emit_game_event(world, "minecraft:entity_action", v.position, Some(mob.id()));
         }
     }
     if let Ok(p) = mobs::require_presentation() {

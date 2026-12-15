@@ -314,7 +314,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         if let Some((key, volume)) = sound(s.clap_tick) {
             fx.play_sound(world, v.position, key, 5, volume, 1.);
             if s.clap_tick.is_multiple_of(8) {
-                fx.emit_game_event(world, "minecraft:entity_roar", v.position, Some(mob.id()));
+                fx.emit_game_event(world, "minecraft:entity_action", v.position, Some(mob.id()));
                 for id in wardens(
                     world,
                     mob,

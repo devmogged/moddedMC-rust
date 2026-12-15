@@ -775,7 +775,7 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
                         super::config::cachalot_volume(),
                         1.,
                     );
-                    fx.emit_game_event(world, "minecraft:entity_roar", from, Some(e.id()));
+                    fx.emit_game_event(world, "minecraft:entity_action", from, Some(e.id()));
                 }
             }
             s.echo_timer = s.echo_timer.wrapping_add(1);
