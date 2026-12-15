@@ -232,10 +232,9 @@ async fn main() -> Result<(), String> {
                     Err(error) => Err(error),
                 }
             }
-            "look" | "hotbar" | "attack" | "attack-dragon-part" | "interact" | "use-entity"
-            | "inventory-click" | "inventory-close" | "stonecut" | "respawn" | "use-display" => {
-                actions::perform(&actions, &player, &writer, verb, rest).await
-            }
+            "look" | "look-at" | "hotbar" | "attack" | "attack-dragon-part" | "interact"
+            | "use-entity" | "inventory-click" | "inventory-close" | "stonecut" | "respawn"
+            | "use-display" => actions::perform(&actions, &player, &writer, verb, rest).await,
             "move" if harness => actions::perform(&actions, &player, &writer, verb, rest).await,
             "physics" if harness && rest == "on" => {
                 Err("use physics manual in a frozen harness scenario".into())
@@ -307,6 +306,13 @@ async fn main() -> Result<(), String> {
                 .entities
                 .check(entity)
                 .map(|count| println!("[bot] expect entity ok {entity} ({count} visible)")),
+            "expect" if let Some(assertion) = rest.strip_prefix("block-within ") => {
+                expect_within(assertion, "block", async |check| {
+                    player.lock().await.check_block(check)
+                })
+                .await
+                .map(|(_, actual)| println!("[bot] expect block ok {actual}"))
+            }
             "expect" if let Some(block) = rest.strip_prefix("block ") => player
                 .lock()
                 .await

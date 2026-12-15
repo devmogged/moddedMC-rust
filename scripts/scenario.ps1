@@ -19,6 +19,7 @@
 #   await-all [seconds] <regex> && <regex>  wait for every pattern in any order
 #   await-cmd <seconds> <regex> && <query>  retry a read-only console query until acknowledged
 #   reject <regex>           fail if any log line since the previous expect/start matches
+#   reject-log <regex>       fail on any match since the first start, including previous boots
 #   stop                     send stop and wait for exit
 #   crash                    terminate the scenario server without a graceful shutdown
 #   botstart <name>          join with moddedmc-bot (its output goes into the log)
@@ -101,12 +102,23 @@ $script:scenarioDirectory = Split-Path $script:scenarioPath -Parent
 # Resolve the world before computing the cache key. An explicit -Seed wins
 # over coordinate-based fixtures, which in turn win over the trial default.
 $hasSeed = $PSBoundParameters.ContainsKey('Seed')
-if (-not $hasSeed -and -not $Vanilla) {
+if (-not $Vanilla) {
+    $inHeader = $true
     foreach ($header in Get-Content -LiteralPath $script:scenarioPath) {
-        if ($header -match '^\s*#.*\s-Seed\s+(-?\d+)\b') {
+        if ($header -notmatch '^\s*#') {
+            if ($header.Trim()) { $inHeader = $false }
+            continue
+        }
+        if (-not $hasSeed -and $header -match '\s-Seed\s+(-?\d+)\b') {
             $Seed = [long]$Matches[1]
             $hasSeed = $true
-            break
+        }
+        if (-not $inHeader) { continue }
+        if (-not $PSBoundParameters.ContainsKey('ViewDistance') -and $header -match '\s-ViewDistance\s+(\d+)\b') {
+            $ViewDistance = [int]$Matches[1]
+        }
+        if (-not $PSBoundParameters.ContainsKey('SimulationDistance') -and $header -match '\s-SimulationDistance\s+(\d+)\b') {
+            $SimulationDistance = [int]$Matches[1]
         }
     }
 }
@@ -719,9 +731,11 @@ try {
                 # Keep later log lines for the next check.
                 $script:cursor += $consumed
             }
-            'reject' {
-                $hits = @(Get-NewLines | Where-Object { $_ -match $arg })
-                if ($hits) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
+            { $_ -in 'reject', 'reject-log' } {
+                $lines = @(Get-NewLines)
+                if ($verb -eq 'reject-log') { $lines = $script:all }
+                $hits = @($lines -match $arg)
+                if ($hits.Count) { Write-Host "  FAIL: $($hits[0])" -ForegroundColor Red; $failures++ }
                 else { Write-Host "  ok: none" -ForegroundColor Green }
             }
             { $_ -in 'crash', 'await-crash' } {

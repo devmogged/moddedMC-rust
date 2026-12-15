@@ -67,9 +67,13 @@ cmd item replace entity chandler hotbar.0 with minecraft:flint_and_steel
 wait 0.5
 bot use 1024 105 1026 up main 0.5 0.625 0.5
 await-cmd 8 soul-candle-second-lit && execute if block 1024 105 1026 legendary_monsters:soul_candle[candles=1,lit=true,waterlogged=false] run say soul-candle-second-lit
+# A bucket ray must clear the stone rim of the basin.
+cmd tp chandler 1024.5 106 1025.5
+await 10 \[bot\] teleported to .*1024\.5.*1025\.5
 cmd item replace entity chandler hotbar.0 with minecraft:water_bucket
-wait 0.5
-bot use 1024 105 1026 up main 0.5 0.625 0.5
+bot expect inventory-within 5 slot 36 minecraft:water_bucket 1
+bot look-at 1024.5 105.45 1026.5
+bot use-item main
 await-cmd 8 soul-candle-waterlogged && execute if block 1024 105 1026 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=true] if data entity chandler Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] run say soul-candle-waterlogged
 cmd item replace entity chandler hotbar.0 with minecraft:flint_and_steel
 wait 0.5
@@ -89,8 +93,9 @@ await 10 \[bot\] teleported to .*1025\.5.*1023\.5
 await-cmd 15 soul-candle-restored && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=4,lit=true,waterlogged=false] if block 1024 105 1026 legendary_monsters:soul_candle[candles=1,lit=false,waterlogged=true] run say soul-candle-restored
 bot hotbar 0
 cmd item replace entity chandler hotbar.0 with minecraft:water_bucket
-wait 0.5
-bot use 1026 105 1026 up main 0.5 0.625 0.5
+bot expect inventory-within 5 slot 36 minecraft:water_bucket 1
+bot look-at 1026.5 105.45 1026.5
+bot use-item main
 await-cmd 8 soul-candle-extinguished && execute if block 1026 105 1026 legendary_monsters:soul_candle[candles=4,lit=false,waterlogged=true] run say soul-candle-extinguished
 # The source table drops exactly one Soul Candle from a four-candle block.
 cmd clear chandler
