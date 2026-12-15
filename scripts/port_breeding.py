@@ -100,20 +100,24 @@ def scenario(package, cases):
         y = 48 + (col % 3 + 3 * (line % 3)) * 32
         medium = "water" if carrier == "minecraft:cod" else "air"
         match = f"type={kind}"
-        lines.extend([f"await-cmd 45 ^Test passed && execute if loaded {x} {y} {z}",
+        lines.extend([f"# @case {kind} birth setup", f"await-cmd 45 ^Test passed && execute if loaded {x} {y} {z}",
                       f"cmd fill {x-5} {y-1} {z-5} {x+5} {y+6} {z+5} minecraft:stone",
                       f"cmd fill {x-4} {y} {z-4} {x+4} {y+5} {z+4} minecraft:{medium}"])
         # Start in contact to isolate the birth from pathfinding and large hitboxes.
+        parents.append(f"# @case {kind} birth setup")
         parents.extend([f'cmd summon {kind} {x}.5 {y} {z}.5 '
                         f'{{PersistenceRequired:1b,Tags:["adults"],Age:0,InLove:600}}'] * 2)
         births.extend([
+            f"# @case {kind} birth check",
             rf"await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[{match}]",
             rf"await-cmd 5 ^Test passed\. Count: 2$ && execute if entity @e[tag=adults,{match},nbt={{InLove:0}}]",
         ])
         child = f"@e[tag=!adults,{match},limit=1]"
         births.append(f"await-cmd 5 following entity data: -23[0-9]{{3}}$ && data get entity {child} Age")
-        saved.append(f"await-cmd 30 following entity data: -23[0-9]{{3}}$ && data get entity {child} Age")
-    lines.extend(["cmd tick freeze", "await 10 The game is frozen", *parents, "cmd tick step 100", *births,
-                  "cmd save-all flush", "await 30 Saved the game", "stop", "start", f"cmd forceload add {area}",
-                  *saved, "reject (?i)panicked|trapped|failed to register", "stop"])
+        saved.extend([f"# @case {kind} birth reload",
+                      f"await-cmd 30 following entity data: -23[0-9]{{3}}$ && data get entity {child} Age"])
+    lines.extend(["# @shared setup", "cmd tick freeze", "await 10 The game is frozen", *parents,
+                  "# @shared check", "cmd tick step 100", *births, "# @shared reload", "cmd save-all flush",
+                  "await 30 Saved the game", "stop", "start", f"cmd forceload add {area}",
+                  *saved, "# @shared cleanup", "reject (?i)panicked|trapped|failed to register", "stop"])
     return ("\n".join(lines) + "\n").encode()

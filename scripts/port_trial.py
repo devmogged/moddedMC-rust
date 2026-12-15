@@ -12,6 +12,7 @@ from port_jar import write_files
 from port_native import crate, evidence, outputs, release_pairs, scenario
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SEED = 12345
 
 
 def workspace(directory, *, members=None):
@@ -121,7 +122,7 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     if run.exists():
         raise ValueError(f"trial directory already exists: {run}")
     params = ["-Scenario", recipe, "-Exe", server, "-BotExe", bot, "-ModsDirectory", mods,
-              "-Port", str(args.port_number), "-Compression", "-DefaultSeed", "12345", "-SimulationDistance", "4"]
+              "-Port", str(args.port_number), "-Compression", "-DefaultSeed", str(DEFAULT_SEED), "-SimulationDistance", "4"]
     if not reuse or capture:
         params.append("-NoCache")
     if fail_fast:

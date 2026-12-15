@@ -159,9 +159,11 @@ def scenario(package, chosen):
     spawns, checks = [], []
     for i, (key, row) in enumerate(chosen.items()):
         x, z = 1031 + 16 * (i % width), 1032 + 16 * (i // width)
-        lines.extend([f"await-cmd 45 ^Test passed && execute if loaded {x} 152 {z}",
+        lines.extend([f"# @case {key} spawn setup",
+                      f"await-cmd 45 ^Test passed && execute if loaded {x} 152 {z}",
                       f"cmd fill {x-5} 151 {z-6} {x+7} 151 {z+6} minecraft:stone",
                       f"cmd fill {x-5} 152 {z-6} {x+7} 171 {z+6} minecraft:air"])
+        spawns.append(f"# @case {key} spawn setup")
         if egg := row.get("egg"):
             lines.extend([f"cmd setblock {x} 152 {z} minecraft:dispenser[facing=up]",
                           f'cmd item replace block {x} 152 {z} container.0 with {egg["id"]}'])
@@ -176,12 +178,12 @@ def scenario(package, chosen):
         carrier = f'type={row["carrier"]},' if "carrier" in row else ""
         mob = (f'{carrier}x={x}.5,y=153,z={z}.5,distance=..5,'
                f'nbt={{data:{{moddedmc:{{mob:"{key}"}}}}{attributes}}}')
-        checks.append(f"await-cmd 5 ^Test passed && execute if entity @e[{mob}]")
+        checks.extend([f"# @case {key} spawn check", f"await-cmd 5 ^Test passed && execute if entity @e[{mob}]"])
         if row["fire_immune"]:
             checks.extend([f"cmd damage @e[{mob},limit=1] 5 minecraft:in_fire",
                            "await 5 ^Target is invulnerable to the given damage type"])
-    lines.extend(["cmd tick freeze", "await 10 The game is frozen", *spawns, "cmd tick step 5",
-                  *checks, "cmd tick unfreeze",
+    lines.extend(["# @shared setup", "cmd tick freeze", "await 10 The game is frozen", *spawns,
+                  "# @shared setup", "cmd tick step 5", *checks, "# @shared cleanup", "cmd tick unfreeze",
                   r"reject (?i)panicked|trapped|failed to register", "stop", ""])
     return "\n".join(lines).encode()
 

@@ -8,6 +8,19 @@ from port_motion_checks import unique_eggs
 from port_spawns import resource
 
 
+def actions(sdk):
+    """One movement obligation per goal or lure item."""
+    if sdk.get("tempt"):
+        return [f"lure/{item}" for item in sdk["tempt"]]
+    if "check" in sdk:
+        return [sdk["check"]]
+    if sdk.get("native") == "TryFindWater":
+        return ["find-water"]
+    if sdk.get("navigation") in {"BABY_ESCAPE_DANGER", "FOLLOW_PARENT"}:
+        return [sdk["navigation"].lower()]
+    return []
+
+
 def cases(policy, chosen, *, client=False, eggs=None):
     """Keep just the reviewed goals that have an observable movement check."""
     result = {}
@@ -16,9 +29,7 @@ def cases(policy, chosen, *, client=False, eggs=None):
         goals = []
         for row in rows:
             sdk = row["sdk"]
-            if sdk.get("tempt") or not client and (
-                    sdk.get("navigation") in {"BABY_ESCAPE_DANGER", "FOLLOW_PARENT"}
-                    or sdk.get("native") == "TryFindWater" or "check" in sdk):
+            if sdk.get("tempt") or not client and actions(sdk):
                 goals.append({"sdk": sdk})
         if goals:
             result[kind] = dict(carrier=policy[kind].get("carrier"), goals=goals)
@@ -50,8 +61,10 @@ def adapter_checks(policy, chosen):
             if not resource(kind) or "{{egg}}" in body and not resource(egg):
                 raise ValueError(f"{kind}: {name} needs a unique release spawn egg")
             key = str(int(sdk["sha256"][:16], 16))
+            yield f"# @case {kind} {name} check"
             yield from (body.replace("{{kind}}", kind).replace("{{pattern}}", re.escape(kind))
                         .replace("{{goal}}", key).replace("{{egg}}", egg or "")).splitlines()
+        yield "# @shared cleanup"
         yield from after.splitlines()
 
 
@@ -63,27 +76,34 @@ def water_checks(kinds):
         base = 1024 + start * 4
         pens = [(kind, base + 7 + i % 4 * 16, 1031 + i // 4 * 16)
                 for i, kind in enumerate(kinds[start:start+16])]
+        yield "# @shared setup"
         yield f"cmd tp keeper {base+32}.5 151 1056.5"
-        for _, x, z in pens:
-            yield f"await-cmd 45 ^Test passed && execute if loaded {x} 149 {z}"
+        # The fills cover 16 chunks even when there are only a few fish.
+        loaded = " ".join(f"if loaded {base+dx} 149 {1024+dz}" for dx in range(0, 64, 16) for dz in range(0, 64, 16))
+        yield f"await-cmd 45 ^Test passed && execute {loaded}"
         yield f"cmd fill {base} 148 1024 {base+63} 149 1087 minecraft:stone"
         yield f"cmd fill {base} 150 1024 {base+63} 156 1087 minecraft:air"
         yield "cmd tick freeze"
         yield "await 10 The game is frozen"
         for kind, x, z in pens:
+            yield f"# @case {kind} find-water setup"
             yield f"cmd setblock {x-2} 149 {z} minecraft:water"
             yield f"cmd summon {kind} {x}.5 150 {z}.5 {{OnGround:1b,PersistenceRequired:1b}}"
+        yield "# @shared check"
         yield "cmd tick sprint 1t"
         yield r"await 180 commands\.tick\.sprint\.report|The sprint ended|The sprint finished|Finished sprinting"
         for kind, x, z in pens:
+            yield f"# @case {kind} find-water check"
             yield (rf"await-cmd 5 goals {re.escape(kind)} .*last={x-2},149,{z} "
                    rf".*running=\[(?:[^,\]]+,)*find_water[,\]] && moddedmc goals {kind}")
+        yield "# @shared cleanup"
         yield "cmd tick unfreeze"
 
 
 def family_checks(policy, families):
     # A nearer adult of the same carrier must lose to the actual species.
     # Keep every family for the restart so a first-tick-only goal cannot pass.
+    yield "# @shared setup"
     yield "cmd clear keeper"
     yield "cmd gamemode creative keeper"
     # A predator may otherwise eat its own decoy or one in a neighboring pen.
@@ -94,6 +114,7 @@ def family_checks(policy, families):
         x = 16 * (i + 1)
         yield from [
             f"# {kind} follows its own species.",
+            f"# @case {kind} follow_parent setup",
             f"cmd tp keeper {x+8}.5 152 1.5",
             f"await-cmd 45 ^Test passed && execute if loaded {x+8} 152 8",
             f"cmd fill {x} 151 0 {x+15} 151 15 minecraft:stone",
@@ -103,15 +124,17 @@ def family_checks(policy, families):
             f'cmd summon {kind} {x+7}.5 152 8.5 {{Age:-24000,PersistenceRequired:1b,Team:"families",Tags:["young{i}"]}}',
             f'await-cmd 5 ^Test passed && execute if entity @e[tag=parent{i},type={kind}] '
             f'if entity @e[tag=decoy{i}]',
+            f"# @case {kind} follow_parent check",
             f'await-cmd 10 ^Test passed && execute if entity @e[tag=young{i},type={kind},'
             f'x={x+14}.5,y=152,z=8.5,distance=..3.5]',
         ]
-    yield from ["cmd save-all flush", "await 20 Saved the game", "bot quit", "stop", "start",
+    yield from ["# @shared reload", "cmd save-all flush", "await 20 Saved the game", "bot quit", "stop", "start",
                 "botstart keeper", r"await 30 \[bot\] joined as keeper", "cmd gamemode creative keeper"]
     for i, kind in enumerate(families):
         x = 16 * (i + 1)
         yield from [
             f"# {kind} follows in the opposite direction after reload.",
+            f"# @case {kind} follow_parent reload",
             f"cmd tp keeper {x+8}.5 152 1.5",
             f"await-cmd 45 ^Test passed && execute if entity @e[tag=young{i},type={kind}] "
             f"if entity @e[tag=parent{i},type={kind}] if entity @e[tag=decoy{i}]",
@@ -125,17 +148,21 @@ def family_checks(policy, families):
 
 def juvenile_checks(kinds):
     # The host fixture isolates the adult boundary. A live species may also wander.
+    yield "# @shared setup"
     yield "cmd clear keeper"
     yield "cmd gamemode creative keeper"
     for kind in kinds:
         yield from [
             f"# {kind} can flee as a juvenile.",
+            f"# @case {kind} baby_escape_danger setup",
             f'cmd summon {kind} 8.5 152 8.5 {{Age:-24000,Tags:["calf"]}}',
             f'await-cmd 5 ^Test passed && execute if entity @e[tag=calf,type={kind}]',
             r"await-cmd 5 following entity data: -\d+$ && data get entity @e[tag=calf,limit=1] Age",
+            f"# @case {kind} baby_escape_danger check",
             "cmd damage @e[tag=calf,limit=1] 1 minecraft:in_fire",
             "await 5 Applied 1 damage",
             "await-cmd 6 ^Test passed && execute positioned 8.5 152 8.5 if entity @e[tag=calf,distance=1.5..]",
+            f"# @case {kind} baby_escape_danger cleanup",
             "cmd kill @e[tag=calf]",
             "await-cmd 5 ^Test passed && execute unless entity @e[tag=calf]",
         ]
@@ -155,6 +182,8 @@ def lure_checks(policy, chosen, *, client):
                 number = 3500 + count
                 uuid = f"UUID:[I;0,0,0,{number}]," if client else ""
                 yield f"# {kind} approaches {item} in the {hand}."
+                if not client:
+                    yield f"# @case {kind} lure/{item} setup"
                 yield f"cmd clear {player}"
                 yield ('client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":0}' if client
                        else "cmd tp keeper 8.5 152 3.5 0 0")
@@ -167,6 +196,8 @@ def lure_checks(policy, chosen, *, client):
                 else:
                     yield f"await-cmd 5 {held} && {inventory}"
                 yield f'cmd summon {kind} 8.5 152 11.5 {{{uuid}PersistenceRequired:1b,Tags:["{tag}"]}}'
+                if not client:
+                    yield f"# @case {kind} lure/{item} check"
                 # Turning quickly scares some species. Otherwise require a
                 # second approach to distinguish pursuit from wandering.
                 for z in ([3.5] if row["sdk"]["can_scare"] else [3.5, 13.5]):
@@ -184,6 +215,8 @@ def lure_checks(policy, chosen, *, client):
                         yield "client entity_bounds " + json.dumps(bounds, separators=(",", ":"))
                     else:
                         yield f"await-cmd 10 ^Test passed && {check}"
+                if not client:
+                    yield f"# @case {kind} lure/{item} cleanup"
                 yield f"cmd kill @e[tag={tag}]"
                 if client:
                     yield 'client-step 24 wait_ticks {"ticks":24}'
@@ -239,5 +272,5 @@ def scenario(package, policy, chosen=None):
         lines.extend(water_checks(water))
     elif not lures and not juveniles and not families and not custom:
         raise ValueError("no selected temptation, juvenile escape, parent or water goal to test")
-    lines.extend([r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
+    lines.extend(["# @shared cleanup", r"reject (?i)panicked|trapped|failed to register|\[bot\] error", "bot quit", "stop"])
     return ("\n".join(lines) + "\n").encode()

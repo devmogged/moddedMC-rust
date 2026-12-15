@@ -154,6 +154,7 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, default=20, help="maximum number of summary rows")
     parser.add_argument("--methods", action="store_true", help="compare Java methods for entries with against (JDK 25+)")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--results", action="store_true", help="summarize a saved action results.json without a server")
     mode.add_argument("--plan", action="store_true", help="plan native work and check reviewed AI and spawn outputs")
     parser.add_argument("--goal-adapters", action="store_true",
                         help="show shared constructor drafts from --plan, filtered with --select")
@@ -244,6 +245,9 @@ def main(argv=None):
     if (args.trial or verifying or args.native or args.hooks or args.goals or args.modules) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
     try:
+        if args.results:
+            import port_checks
+            return port_checks.inspect(args.manifest, args.limit, args.json)
         if args.plan or args.modules or args.verify_actions:
             if args.manifest.suffix.lower() == ".jar":
                 if not args.port_dir:

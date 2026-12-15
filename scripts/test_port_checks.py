@@ -1,14 +1,19 @@
 """Scope gameplay evidence to source bindings, trusted fixtures and the packages actually run."""
 
+import io
+import json
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import port_actions
+import port_check_steps
 import port_checks
+import port_motion_checks
 
 
 class GameplayChecks(unittest.TestCase):
@@ -22,6 +27,50 @@ class GameplayChecks(unittest.TestCase):
         with zipfile.ZipFile(self.jar, "w") as release:
             release.writestr("fabric.mod.json", '{"id":"demo"}')
         self.entries = [dict(port=str(self.root / "demo"), jar=str(self.jar))]
+
+    def test_requested_subject_without_fixture_blocks_only_its_own_selection(self):
+        expected = {"demo:cod": {}, "demo:eel": {}}
+        examples = {"demo:cod": {"egg": "demo:cod_egg"}}
+        release = dict(package="demo")
+        report = dict(releases=[release], cases=[dict(status="cached", scenario="feed")],
+                      client=[], status="server checks passed")
+        self.assertEqual(port_checks.scope(release, expected, examples, [], set()), examples)
+        self.assertEqual(release["untested"], ["demo:eel"])
+        self.assertEqual(port_checks.outcome(report), "review")
+        saved = self.root / "results.json"
+        saved.write_text(json.dumps(report))
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(port_checks.inspect(saved, 1, False), 1)
+        self.assertIn("demo:eel", output.getvalue())
+        self.assertEqual(json.loads(saved.read_text()), report)
+        release["changed"] = ["demo:cod"]
+        port_checks.scope(release, expected, examples, [], set())
+        self.assertEqual(release["excluded"], ["demo:eel"])
+        self.assertEqual(port_checks.outcome(report), "server checks passed")
+        matched = set()
+        self.assertEqual(port_checks.scope(release, expected, examples, ["*:eel"], matched), {})
+        self.assertEqual(matched, {"*:eel"})
+        self.assertEqual(release["untested"], ["demo:eel"])
+        self.assertEqual(port_checks.outcome(report), "review")
+
+    def test_shared_failure_has_no_inherited_species_and_variants_require_assertions(self):
+        cases = {"demo:eel": dict(egg="demo:eel_egg", drag=0.7, sink=0, after_y=1, lava=True)}
+        raw = port_motion_checks.scenario("demo", cases)
+        steps = port_check_steps.index(raw, "motion", cases)
+        log = self.root / "scenario.log"
+        position = next(i for i, s in enumerate(steps) if s.get("action") == "lava" and s["phase"] == "check")
+        for stop in (position - 1, position):
+            log.write_text("".join(f"> {s['text']}\n" for s in steps[:stop+1]) + "  FAIL: timeout\n")
+            first = port_checks.first_failure(log, "error", steps=steps)
+            self.assertEqual(first["line"], steps[stop]["line"])
+            if stop < position:
+                self.assertNotIn("species", first)
+            else:
+                self.assertEqual(first["action"], "lava")
+                water, lava = port_check_steps.observations(dict(status="failed", first=first), steps)
+                self.assertEqual((water["status"], lava["status"]), ("incomplete", "failed"))
+        with self.assertRaisesRegex(ValueError, "missing lava check"):
+            port_check_steps.index(raw.replace(b"lava check", b"lava setup"), "motion", cases)
 
     def test_change_impact_uses_exact_handlers_and_keeps_unmapped_work_visible(self):
         use, other = "demo/Events.use()V", "demo/Events.use(I)V"

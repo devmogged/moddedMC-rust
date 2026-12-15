@@ -407,6 +407,26 @@ python scripts/port_batch.py cache/alexsmobs.jar --port-dir mods/alexs-mobs --ve
 
 Each distinct scenario runs once, with the named packages from its `mods` line and any explicit `--with-package` additions. The runner stops a failed scenario at its first failed step and continues the batch. Inspect `cache/port-trials/actions-*/results.json` for the inputs, tested package hashes, fresh or cached outcome, first failure, nearby replies and client checks still to run. An empty selection, an affected handler without a linked server check or a failed scenario returns a nonzero exit. Review the source warnings and nested archives separately. A server pass makes no claim about client presentation.
 
+For generated checks, selection applies to the reviewed family before filtering out missing fixtures.
+A missing check inside the request returns `review` even if the other cases pass.
+`--select` runs the requested species independently of the upstream diff.
+The report separates requested, excluded and untested species. Movement covers lure items, juvenile escape,
+parent following, water search and adapters with a check template. Other goals need separate evidence.
+
+Read an earlier run without scanning the JARs or starting the server.
+
+```sh
+python scripts/port_batch.py --results cache/port-trials/actions-EXAMPLE/results.json
+```
+
+The summary lists failures first. Add `--json` for the recorded evidence and assessment.
+Older reports with untested species need review because their original scope is unknown.
+This reads historical evidence only. Compare hashes before relying on it for the current build.
+Generated cases keep a `steps.json` beside each fixture. On failure inspect the phase, line,
+species and action. A shared setup failure blocks dependent checks. An interrupted batch
+cannot certify even the actions it reached. Reproduce one species with `--select`, then run
+the full selection fresh using the recorded `replay` arguments and the same artifacts.
+
 The runner honors a fixture’s `# ... -Seed 20261120` comment and otherwise uses seed 12345. A direct `scenario.ps1 -Seed` overrides both. Its cache key includes the resolved seed, runtime, packages, fixtures, checkout and asset archive contents, including fallback JARs. Use `--no-cache` for a new observation. Generated trials and probes still run fresh.
 
 ## Check installed native packages

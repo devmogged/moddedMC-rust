@@ -5,10 +5,11 @@ import json
 import re
 import tempfile
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import port_actions
+import port_check_steps
 import port_hooks
 import port_jar
 import port_probe
@@ -78,9 +79,23 @@ def families():
     }
 
 
+def scope(release, expected, examples, patterns, matched):
+    """Select against policy before removing missing fixtures."""
+    import port_diet_checks
+
+    if patterns:
+        requested = port_diet_checks.filter_cases(expected, patterns, matched)
+    else:
+        affected = set(release.get("recheck", release.get("changed", expected)))
+        requested = {k: v for k, v in expected.items() if k in affected}
+    selected = {k: v for k, v in examples.items() if k in requested}
+    release.update(requested=sorted(requested), excluded=sorted(expected.keys() - requested.keys()),
+                   untested=sorted(requested.keys() - selected.keys()))
+    return selected
+
+
 def generated(entries, patterns, support, family):
     """Select actions from reviewed rules, factoring in changes to upstream dependencies."""
-    import port_diet_checks
     import port_goal_bindings
     import port_goals
 
@@ -106,9 +121,8 @@ def generated(entries, patterns, support, family):
         else:
             chosen = handler.select(row[family], policy)
             examples = checks.load(port, row, chosen)
-        expected = {k for k, roles in chosen.items() if family != "diets" or "food" in roles}
-        release = dict(package=package, jar=row["jar"], sha256=row["sha256"],
-                       untested=sorted(expected - examples.keys()))
+        expected = {k: v for k, v in chosen.items() if family != "diets" or "food" in v}
+        release = dict(package=package, jar=row["jar"], sha256=row["sha256"])
         releases.append(release)
         if "changes" in row:
             release.update(against_sha256=row["changes"]["previous_sha256"])
@@ -117,11 +131,7 @@ def generated(entries, patterns, support, family):
                 release["recheck"] = sorted(chosen) if release["against_sha256"] != row["sha256"] else []
             else:
                 release["changed"] = row[family]["changed"]
-        if patterns:
-            selected = port_diet_checks.filter_cases(examples, patterns, matched)
-        else:
-            affected = set(release.get("recheck", release.get("changed", examples)))
-            selected = {k: v for k, v in examples.items() if k in affected}
+        selected = scope(release, expected, examples, patterns, matched)
         if selected:
             raw = checks.scenario(package, selected)
             cases.append(dict(scenario=f"{name}-{package}", sha256=hashlib.sha256(raw).hexdigest(),
@@ -129,7 +139,7 @@ def generated(entries, patterns, support, family):
                               **{name: selected}))
     if missing := set(patterns) - matched:
         raise ValueError(f"no reviewed {name} check matched {min(missing)!r}")
-    return dict(releases=releases, cases=cases, client=[])
+    return dict(family=family, releases=releases, cases=cases, client=[])
 
 
 def select(entries, args):
@@ -185,16 +195,22 @@ def select(entries, args):
     return dict(releases=releases, cases=cases, client=sorted(clients))
 
 
-def first_failure(log, error, species=None):
+def first_failure(log, error, species=None, *, steps=None):
     previous = step = ""
     replies = []
     context = {}
+    position = 0
     if log.exists():
         with log.open(encoding="utf-8", errors="replace") as lines:
             for line in lines:
                 if line.startswith("> "):
                     previous, step = step, line[2:].strip()[:240]
-                    if species:
+                    if steps is not None:
+                        context = {}
+                        if position < len(steps) and steps[position]["text"] == line[2:].strip():
+                            context = {k: v for k, v in steps[position].items() if k != "text"}
+                        position += 1
+                    elif species:
                         for kind in COMMAND_SPECIES.findall(line):
                             if kind in species:
                                 context["species"] = kind
@@ -225,29 +241,35 @@ def run(root, row, args, report):
     (directory / "mods").mkdir()
     log = directory / "scenario.log"
     row.update(directory=directory.name, hashes={})
+    steps = None
     start = time.monotonic()
     try:
+        if family := report.get("family"):
+            _, module, _, key = families()[family]
+            scenario = directory / f"{key}.txt"
+            raw = module.scenario(row["subject"], row[key])
+            scenario.write_bytes(raw)
+            steps = port_check_steps.index(raw, family, row[key])
+            (directory / "steps.json").write_text(json.dumps(steps, indent=2) + "\n", encoding="utf-8")
+        else:
+            scenario = fixture(row["scenario"])
         for name in row["packages"]:
             row["hashes"][name] = port_probe.stage_package(name, directory, args.verify_actions, None)
             if row["hashes"][name] != report["runtime"]["packages"][name]:
                 raise ValueError(f"{name} changed before {row['scenario']}")
-        for _, module, _, key in families().values():
-            if key not in row:
-                continue
-            scenario = directory / f"{key}.txt"
-            scenario.write_bytes(module.scenario(row["subject"], row[key]))
-            break
-        else:
-            scenario = fixture(row["scenario"])
         if port_server.digest(scenario) != row["sha256"] or packages(scenario) - row["hashes"].keys():
             raise ValueError(f"{scenario.name} changed during selection")
+        seed = re.search(r"^[ \t]*#.*[ \t]-Seed[ \t]+(-?\d+)\b", scenario.read_text(encoding="utf-8-sig"), re.M | re.I)
+        row["seed"] = int(seed[1]) if seed else port_trial.DEFAULT_SEED
         jars = [r["jar"] for r in report["releases"]]
         port_trial.build_and_run(directory, [], scenario, args, jars, reuse=not args.no_cache, fail_fast=True)
         if port_server.digest(scenario) != row["sha256"]:
             raise ValueError(f"{scenario.name} changed during check")
         row.update(result(log, row["hashes"]))
     except (OSError, ValueError, RuntimeError) as error:
-        row.update(status="failed", first=first_failure(log, error, examples_for(row)))
+        row.update(status="failed", first=first_failure(log, error, steps=steps))
+    if steps:
+        row["observations"] = port_check_steps.observations(row, steps)
     row["seconds"] = round(time.monotonic() - start, 2)
 
 
@@ -273,7 +295,7 @@ def verify(entries, args):
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="actions-", dir=parent))
     path = root / "results.json"
-    report.update(runtime=inputs(report, args), status="pending")
+    report.update(runtime=inputs(report, args), status="pending", replay=replay(args, report))
 
     def save():
         path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -286,21 +308,13 @@ def verify(entries, args):
                    else "movement goals lack a reviewed carrier" if getattr(args, "movement", False)
                    else "breeding goals lack a reviewed carrier" if getattr(args, "breeding", False)
                    else "selected food predicates lack an adult feeding check")
-            print(f"{release['package']}: {len(untested)} {why}.")
+            print(f"{release['package']}: {len(untested)} {why}. First missing: {untested[0]}")
     pending = sum(not (action or {}).get("scenarios") for release in report["releases"]
                   for action in release.get("actions", {}).values())
     for row in report["cases"]:
         run(root, row, args, report)
         save()
-        examples = examples_for(row)
-        count = f" ({len(examples)} species)" if examples else ""
-        print(f"{row['scenario']}{count} {row['status']} ({row['seconds']}s)", flush=True)
-        if failure := row.get("first"):
-            if kind := failure.get("species"):
-                print(f"  {kind} (retry with --select {kind})", flush=True)
-            print(f"  {failure['step']}   {failure['reason']}", flush=True)
-            for reply in dict.fromkeys(failure.get("replies", ())):
-                print(f"  observed {reply}")
+        show_case(row)
     if pending:
         print(f"{pending} selected handlers have no linked server check. Review results.json.")
     if not report["cases"]:
@@ -314,8 +328,80 @@ def verify(entries, args):
         report.update(status="invalidated", reason=str(error))
         save()
         raise
-    report["status"] = ("failed" if any(c["status"] == "failed" for c in report["cases"])
-                        else "review" if pending or not report["cases"] else "server checks passed")
+    report["status"] = outcome(report)
     save()
     print(report["status"])
     return int(report["status"] != "server checks passed")
+
+
+def replay(args, report):
+    """Record arguments as data. Never execute a command from saved results."""
+    command = ["python", "-B", "scripts/port_batch.py", str(args.manifest),
+               "--verify-actions", str(args.verify_actions), "--port-number", str(args.port_number), "--no-cache"]
+    if family := report.get("family"):
+        command.append("--" + family)
+    for flag in ("bin_dir", "port_dir", "against", "select", "scenario", "with_package"):
+        value = getattr(args, flag, None)
+        for item in value if isinstance(value, list) else [value]:
+            if item is not None:
+                command.extend(["--" + flag.replace("_", "-"), str(item)])
+    return command
+
+
+def show_case(row):
+    count = f" ({len(examples)} species)" if (examples := examples_for(row)) else ""
+    totals = Counter(r["status"] for r in row.get("observations", ()))
+    detail = ", ".join(f"{n} {k}" for k, n in sorted(totals.items()))
+    suffix = f", actions: {detail}" if detail else ""
+    print(f"{row['scenario']}{count} {row['status']} ({row.get('seconds', 0)}s){suffix}", flush=True)
+    if failure := row.get("first"):
+        if line := failure.get("line"):
+            print(f"  {row['directory']} line {line}  {failure['phase']}  {failure.get('action', 'shared')}")
+        if kind := failure.get("species"):
+            print(f"  {kind} (isolate with --select {kind})")
+        print(f"  {failure['step']}   {failure['reason']}", flush=True)
+        for reply in dict.fromkeys(failure.get("replies", ())):
+            print(f"  observed {reply}")
+
+
+def inspect(path, limit, as_json):
+    """Review existing evidence offline, including results written before scoped selection."""
+    report = port_jar.decode(path.read_bytes(), path)[0]
+    try:
+        status = report["status"]
+        if status == "server checks passed":
+            status = outcome(report)
+        if as_json:
+            print(json.dumps(dict(report, assessment=status), indent=2, sort_keys=True))
+        else:
+            print(f"Recorded {report['status']}. Assessment: {status}.")
+            if report.get("reason"):
+                print(report["reason"])
+            for release in report["releases"]:
+                if "requested" in release:
+                    print(f"{release['package']}  {len(release['requested'])} requested, "
+                          f"{len(release['excluded'])} outside scope")
+                if missing := release.get("untested"):
+                    print(f"{release['package']}  {len(missing)} untested: {', '.join(missing[:limit])}")
+            rows = sorted(report["cases"], key=lambda r: r["status"] in ("cached", "passed"))
+            for row in rows[:limit]:
+                show_case(row)
+            if report["client"]:
+                print("Separate client checks:", ", ".join(report["client"][:limit]))
+            if report.get("replay") and status != "server checks passed":
+                print("Fresh replay arguments:", json.dumps(report["replay"]))
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"{path}: expected action results") from error
+    return int(status != "server checks passed")
+
+
+def outcome(report):
+    """A green scenario is evidence only for its own selection."""
+    if any(c["status"] == "failed" for c in report["cases"]):
+        return "failed"
+    if not report["cases"] or any(c["status"] not in ("passed", "cached") for c in report["cases"]):
+        return "review"
+    for release in report["releases"]:
+        if release.get("untested") or any(not (a or {}).get("scenarios") for a in release.get("actions", {}).values()):
+            return "review"
+    return "server checks passed"
