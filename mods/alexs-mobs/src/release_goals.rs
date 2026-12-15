@@ -8,6 +8,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::mob_ai::require_goals()?;
     moddedmc_api::mob_ai::require()?.require_extension(moddedmc_api::mob_ai::MobAiExtension::NavigationGoals)?;
     moddedmc_api::mobs::require()?.require_extension(moddedmc_api::mobs::MobsExtension::LogicalBreeding)?;
+    moddedmc_api::mobs::require()?.require_extension(moddedmc_api::mobs::MobsExtension::CarrierBreeding)?;
     Ok(())
 }
 
@@ -18,11 +19,39 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
     let ai = moddedmc_api::mob_ai::require().map_err(missing)?;
     let mobs = moddedmc_api::mobs::require().map_err(missing)?;
     match kind {
+        "alexsmobs:alligator_snapping_turtle" | "alexsmobs:banana_slug" | "alexsmobs:froststalker" | "alexsmobs:kangaroo" | "alexsmobs:rhinoceros" | "alexsmobs:seagull" | "alexsmobs:toucan" => {
+            mobs.add_breeding_goal(registry, kind, 3, 1.0)?;
+        }
         "alexsmobs:anaconda" => {
             ai.add_navigation_goal(registry, kind, native_goal_kind::FOLLOW_PARENT, 6, 1.1)?;
         }
+        "alexsmobs:anteater" | "alexsmobs:bison" | "alexsmobs:flutter" | "alexsmobs:tasmanian_devil" => {
+            mobs.add_breeding_goal(registry, kind, 4, 1.0)?;
+        }
+        "alexsmobs:bald_eagle" | "alexsmobs:gelada_monkey" | "alexsmobs:gorilla" | "alexsmobs:moose" | "alexsmobs:snow_leopard" | "alexsmobs:tiger" | "alexsmobs:tusklin" => {
+            mobs.add_breeding_goal(registry, kind, 5, 1.0)?;
+        }
+        "alexsmobs:blue_jay" | "alexsmobs:laviathan" => {
+            mobs.add_breeding_goal(registry, kind, 1, 1.0)?;
+        }
+        "alexsmobs:capuchin_monkey" => {
+            mobs.add_breeding_goal(registry, kind, 7, 1.0)?;
+        }
+        "alexsmobs:cockroach" | "alexsmobs:jerboa" | "alexsmobs:maned_wolf" | "alexsmobs:potoo" | "alexsmobs:rattlesnake" | "alexsmobs:roadrunner" | "alexsmobs:skunk" => {
+            mobs.add_breeding_goal(registry, kind, 2, 1.0)?;
+        }
+        "alexsmobs:cosmaw" => {
+            mobs.add_breeding_goal(registry, kind, 5, 1.2)?;
+        }
+        "alexsmobs:crow" => {
+            mobs.add_carrier_breeding_goal(registry, kind, 5, 1.0)?;
+        }
         "alexsmobs:elephant" => {
+            mobs.add_breeding_goal(registry, kind, 3, 1.0)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::FOLLOW_PARENT, 6, 1.0)?;
+        }
+        "alexsmobs:fly" | "alexsmobs:hummingbird" => {
+            mobs.add_carrier_breeding_goal(registry, kind, 1, 1.0)?;
         }
         "alexsmobs:gazelle" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
@@ -34,14 +63,34 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         "alexsmobs:grizzly_bear" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::FOLLOW_PARENT, 5, 1.25)?;
+            mobs.add_breeding_goal(registry, kind, 6, 1.0)?;
             goals.add(registry, kind, 8, NativeGoal::LookAt { target: "minecraft:player", range: 6.0 })?;
             goals.add(registry, kind, 8, NativeGoal::LookAround)?;
         }
+        "alexsmobs:mantis_shrimp" => {
+            mobs.add_breeding_goal(registry, kind, 5, 0.8)?;
+        }
+        "alexsmobs:mimic_octopus" => {
+            mobs.add_carrier_breeding_goal(registry, kind, 7, 0.8)?;
+        }
+        "alexsmobs:mudskipper" => {
+            mobs.add_carrier_breeding_goal(registry, kind, 5, 0.8)?;
+        }
+        "alexsmobs:mungus" => {
+            mobs.add_breeding_goal(registry, kind, 0, 1.0)?;
+        }
         "alexsmobs:raccoon" => {
+            mobs.add_breeding_goal(registry, kind, 1, 1.0)?;
             goals.add(registry, kind, 4, NativeGoal::Swim)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::FOLLOW_PARENT, 8, 1.1)?;
             goals.add(registry, kind, 15, NativeGoal::LookAt { target: "minecraft:player", range: 15.0 })?;
             goals.add(registry, kind, 15, NativeGoal::LookAround)?;
+        }
+        "alexsmobs:rain_frog" | "alexsmobs:seal" => {
+            mobs.add_carrier_breeding_goal(registry, kind, 2, 1.0)?;
+        }
+        "alexsmobs:warped_toad" => {
+            mobs.add_carrier_breeding_goal(registry, kind, 3, 0.8)?;
         }
         _ => return Err(RegistrationError::InvalidDefinition),
     }

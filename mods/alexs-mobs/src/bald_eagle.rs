@@ -1161,7 +1161,6 @@ fn install_native_goals(mob: Entity<'_>) {
 fn register_behavior(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let ai = mob_ai::require().map_err(missing)?;
-    let m = mobs::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
         (SIT, 1, goal_control::MOVE | goal_control::JUMP),
@@ -1184,7 +1183,7 @@ fn register_behavior(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    m.add_breeding_goal(reg, KIND, 5, 1.)?;
+    super::release_goals::register(reg, KIND)?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;

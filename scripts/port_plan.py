@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import port_breeding
 import port_diets
 import port_egg_bindings
 import port_entity_bindings
@@ -75,6 +76,9 @@ def generated(entry, goals, *, products=None):
             elif name == "goal":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_goals.select(goals["classes"], policy, goals.get("controllers"))
+                if breeding := goals.get("breeding"):
+                    known = {k: v for k, v in policy.items() if k in breeding["species"]}
+                    row["births"] = port_breeding.select(breeding, known)
                 expected = port_goals.module(chosen, policy)
                 row.update(species=sorted(chosen), registrations=sum(map(len, chosen.values())))
             elif name == "motion":
@@ -195,6 +199,7 @@ def build(data, native, entries):
                 for kind in output.get("species", []):
                     motion["candidates"].pop(kind, None)
         releases.append(dict(entry, port=port, sounds=sounds, spawns=spawns, diets=diets, motion=motion,
+                             breeding=ai["breeding"],
                              existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
                              items=declarations["items"], blocks=declarations["blocks"], generated=outputs,
                              goals=goal_report(ai, port, gaps, outputs), entities=ai["entities"], hooks=event_counts,
@@ -233,6 +238,8 @@ def summary(report, limit):
             print(f"    {len(swimmers)} swimming profiles to review with --motion. Examples: {', '.join(list(swimmers)[:3])}")
         if affected := row["diets"].get("changed"):
             print(f"    {len(affected)} changed diet records. See --json for tag and method evidence.")
+        if affected := row["breeding"].get("changed"):
+            print(f"    {len(affected)} changed breeding records. Check births with --verify-actions and --breeding.")
         if "methods" in row:
             changed = sum(method["status"] != "normalized" for method in row["methods"].values())
             print(f"    {changed} changed or unverified classes. See --json for method changes.")

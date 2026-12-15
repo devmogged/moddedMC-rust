@@ -726,6 +726,5 @@ pub(super) fn register(
         .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?;
     items::register_lifecycle(reg, RACCOON)?;
     let mobs = mobs::require().map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?;
-    mobs.add_breeding_goal(reg, RACCOON, 1, 1.)?;
     mobs.on_death(reg, RACCOON, drop_carpet)
 }

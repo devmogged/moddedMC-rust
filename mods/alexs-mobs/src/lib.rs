@@ -841,7 +841,6 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             | pack5::KOMODO_SIT
             | pack5::KOMODO_FOLLOW
             | pack5::TOAD_LEAP
-            | pack5::TOAD_BREED
             | pack5::TOAD_SIT
             | pack5::TOAD_FOLLOW
             | pack5::HAWK_SIT
@@ -1665,7 +1664,14 @@ impl Mod for AlexsMobs {
             },
         )?;
         ai.replace_goals(reg, GAZELLE)?;
-        for kind in [GAZELLE, pack2::BEAR, pack2::RACCOON, pack5::ANACONDA] {
+        for kind in [
+            GAZELLE,
+            pack2::BEAR,
+            pack2::RACCOON,
+            pack2::CROW,
+            pack2::OCTOPUS,
+            pack5::ANACONDA,
+        ] {
             release_goals::register(reg, kind)?;
         }
         ai.add_goal(

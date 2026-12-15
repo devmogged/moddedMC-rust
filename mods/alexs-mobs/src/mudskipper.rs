@@ -1121,7 +1121,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    m.add_breeding_goal(reg, KIND, 5, 0.8)?;
+    super::release_goals::register(reg, KIND)?;
     m.on_death(reg, KIND, death)?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,

@@ -180,7 +180,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .map_err(missing)?
             .mob_sounds(reg, kind, ambient, hurt, hurt, step)?;
         ai.replace_goals(reg, kind)?;
-        mobs.add_breeding_goal(reg, kind, 2, 1.)?;
+        super::release_goals::register(reg, kind)?;
         interaction::require()
             .map_err(missing)?
             .on_use_mob(reg, kind, super::pack2::use_mob)?;

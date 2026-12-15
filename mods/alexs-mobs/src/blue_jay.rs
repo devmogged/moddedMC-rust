@@ -922,7 +922,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    m.add_breeding_goal(reg, KIND, 1, 1.)?;
+    super::release_goals::register(reg, KIND)?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;

@@ -681,6 +681,22 @@ Call `release_goals::require()?` at startup and `release_goals::register(registr
 
 Check missing goals, priority ties with custom code, navigation, spawning and reloading in live gameplay. For updates, add `--against cache/old.jar` to `--write`. If the selection changed, include `--against-goals cache/old-goal-rules.json` too. The importer verifies the existing generated file against the previous release and rules before changing it.
 
+### Check births and persistence
+
+Use `--plan --json` to inspect `breeding.species`. The importer joins vanilla `BreedGoal` calls to the registered entity class, exact offspring method and registry holder. A direct return of the same registered type qualifies for a draft. A null return, a different holder, inherited behavior or custom initialization stays out of the breeding draft. The same class can serve two different species. Always compare the holder.
+
+`--verify-mobs` adds the observed carrier to the goal draft even when pose-dependent geometry needs review. A bat, cod, frog or parrot needs `"carrier_breeding": true` for logical age and growth. Check other carriers against the target engine when upgrading. Keep every occurrence of `BreedGoal` in release order. A second identical search with strictly lower priority uses the first goal. Other duplicates require review.
+
+For an existing port, select only reviewed goals in `goal-rules.json`. Keep custom initialization in the port's `on_bred` callback. After rebuilding the native package, run the following checks.
+
+```sh
+python scripts/port_batch.py cache/new.jar --port-dir mods/demo --verify-actions target/mods --breeding
+python scripts/port_batch.py cache/new.jar --port-dir mods/demo --verify-actions target/mods --breeding --select demo:bird
+python scripts/port_batch.py cache/new.jar --port-dir mods/demo --verify-actions target/mods --breeding --against cache/old.jar
+```
+
+Each run tests up to 64 pairs together. Adults start in contact and in love. The test requires two parents leaving love mode, one same-species baby and a juvenile after a server restart. A `review` factory with a manually selected goal tests the port's promise of a same-species birth. Its variant, inheritance or other custom behavior still needs separate evidence. Check feeding with `--diets` and test mate pursuit and special conditions separately. The [Seal client scenario](../tests/client/alexs-mobs-seal-pup.txt) covers both Survival interactions and the birth.
+
 ## Generate mob sounds and playback checks
 
 ```sh

@@ -38,6 +38,7 @@ class GoalMethods:
                         or b"(Lnet/minecraft/world/phys/Vec3;)V" in raw and (b"travel" in raw or b"m_7023_" in raw)
                         or b"/registries/DeferredRegister" in raw or b"isFood" in raw or b"m_6898_" in raw
                         or b"canTargetItem" in raw or b"onGetItem" in raw
+                        or b"getBreedOffspring" in raw or b"m_142606_" in raw
                         or b"(Ljava/lang/String;)Lnet/minecraft/tags/TagKey;" in raw
                         or b"Lnet/minecraft/tags/TagKey;" in raw and b"<clinit>" in raw)):
             return
@@ -393,8 +394,16 @@ def select(classes, policy, controllers=None, *, baseline=False):
                   for row, spec in zip(chosen, wanted, strict=True)]
         if any("sdk" not in row for row in chosen):
             raise ValueError(f"{kind}: missing, unsupported or reordered goals for {owner}")
-        if wanted.count("BreedGoal") > 1 or ("carrier_breeding" in rule and "BreedGoal" not in wanted):
-            raise ValueError(f"{kind}: expected a single breeding goal")
+        breeders = [row for row in chosen if "breeding" in row["sdk"]]
+        if len(breeders) > 1:
+            # The SDK installs one goal. A later identical MOVE/LOOK search at
+            # lower priority cannot win when the first search can start.
+            first, *rest = breeders
+            if any(row["sdk"] != first["sdk"] or row["priority"] <= first["priority"] for row in rest):
+                raise ValueError(f"{kind}: conflicting breeding goals")
+            chosen = [row for row in chosen if "breeding" not in row["sdk"] or row is first]
+        if "carrier_breeding" in rule and not breeders:
+            raise ValueError(f"{kind}: expected a breeding goal")
         # The host installs breeding, temptations, native goals, navigation and
         # custom goals in this order. Multiple ingredients coalesce into one goal.
         phases = {}
@@ -439,6 +448,7 @@ def batch(entries, *, with_sounds=False):
     factory, mode = GoalMethods, "--goals"
     if with_sounds:
         from functools import partial
+        import port_breeding
         import port_diets
         import port_entities
         import port_mob_sounds
@@ -458,6 +468,7 @@ def batch(entries, *, with_sounds=False):
                 if with_sounds:
                     row["entities"] = port_entities.catalog(methods)
                     entities = row["entities"]["supported"]
+                    row["breeding"] = port_breeding.analyze(methods, release.hashes, classes, entities)
                     row["diets"] = port_diets.analyze(release, methods, classes, entities)
                     row["motion"] = port_motion.analyze(methods, release.hashes, entities)
                     placements = port_placements.analyze(release, methods, entities)
@@ -466,6 +477,17 @@ def batch(entries, *, with_sounds=False):
                     row["sounds"] = dict(classes=profiles,
                                          suggestions=port_mob_sounds.suggestions(profiles, visitor.names, entities))
                 row["suggestions"] = suggestions(classes, visitor.names, controllers, entities)
+                if with_sounds:
+                    # A conflicting selector order elsewhere need not hide a safe single goal.
+                    for kind, info in row["breeding"]["species"].items():
+                        if kind in row["suggestions"] or info["factory"] != "same":
+                            continue
+                        rule = {"class": info["class"], "goals": ["BreedGoal"] * len(info["goals"])}
+                        try:
+                            select(classes, {kind: rule}, controllers)
+                        except ValueError:
+                            continue
+                        row["suggestions"][kind] = rule
                 yield row
 
     results = scan()
@@ -490,9 +512,10 @@ def batch(entries, *, with_sounds=False):
                 row["spawns"]["changed"] = sorted(k for k in old_rules.keys() | new_rules.keys()
                                                   if old_rules.get(k) != new_rules.get(k))
                 row["diets"]["changed"] = port_diets.changes(old["diets"], row["diets"])
-                prior_motion, motion = old["motion"]["species"], row["motion"]["species"]
-                row["motion"]["changed"] = sorted(k for k in prior_motion.keys() | motion.keys()
-                                                  if prior_motion.get(k) != motion.get(k))
+                for family in ("motion", "breeding"):
+                    before, after = old[family]["species"], row[family]["species"]
+                    row[family]["changed"] = sorted(k for k in before.keys() | after.keys()
+                                                    if before.get(k) != after.get(k))
             before = old["classes"]
             row["changes"] = dict(previous_sha256=old["sha256"], added=sorted(classes.keys() - before.keys()),
                                   removed=sorted(before.keys() - classes.keys()),

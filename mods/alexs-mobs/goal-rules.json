@@ -1,47 +1,46 @@
 {
-  "alexsmobs:anaconda": {
-    "class": "com/github/alexthe666/alexsmobs/entity/EntityAnaconda",
-    "carrier": "minecraft:ocelot",
-    "goals": [
-      "FollowParentGoal"
-    ]
-  },
-  "alexsmobs:elephant": {
-    "class": "com/github/alexthe666/alexsmobs/entity/EntityElephant",
-    "carrier": "minecraft:cow",
-    "goals": [
-      "FollowParentGoal"
-    ]
-  },
-  "alexsmobs:gazelle": {
-    "class": "com/github/alexthe666/alexsmobs/entity/EntityGazelle",
-    "carrier": "minecraft:sheep",
-    "goals": [
-      "FloatGoal",
-      "BreedGoal",
-      "FollowParentGoal",
-      "LookAtPlayerGoal",
-      "RandomLookAroundGoal"
-    ]
-  },
-  "alexsmobs:grizzly_bear": {
-    "class": "com/github/alexthe666/alexsmobs/entity/EntityGrizzlyBear",
-    "carrier": "minecraft:polar_bear",
-    "goals": [
-      "FloatGoal",
-      "FollowParentGoal",
-      "LookAtPlayerGoal",
-      "RandomLookAroundGoal"
-    ]
-  },
-  "alexsmobs:raccoon": {
-    "class": "com/github/alexthe666/alexsmobs/entity/EntityRaccoon",
-    "carrier": "minecraft:fox",
-    "goals": [
-      "FloatGoal",
-      "FollowParentGoal",
-      "LookAtPlayerGoal",
-      "RandomLookAroundGoal"
-    ]
-  }
+  "alexsmobs:alligator_snapping_turtle": {"class": "com/github/alexthe666/alexsmobs/entity/EntityAlligatorSnappingTurtle", "carrier": "minecraft:turtle", "goals": ["BreedGoal"]},
+  "alexsmobs:anaconda": {"class": "com/github/alexthe666/alexsmobs/entity/EntityAnaconda", "carrier": "minecraft:ocelot", "goals": ["FollowParentGoal"]},
+  "alexsmobs:anteater": {"class": "com/github/alexthe666/alexsmobs/entity/EntityAnteater", "carrier": "minecraft:pig", "goals": ["BreedGoal"]},
+  "alexsmobs:bald_eagle": {"class": "com/github/alexthe666/alexsmobs/entity/EntityBaldEagle", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
+  "alexsmobs:banana_slug": {"class": "com/github/alexthe666/alexsmobs/entity/EntityBananaSlug", "carrier": "minecraft:pig", "goals": ["BreedGoal"]},
+  "alexsmobs:bison": {"class": "com/github/alexthe666/alexsmobs/entity/EntityBison", "carrier": "minecraft:cow", "goals": ["BreedGoal"]},
+  "alexsmobs:blue_jay": {"class": "com/github/alexthe666/alexsmobs/entity/EntityBlueJay", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
+  "alexsmobs:capuchin_monkey": {"class": "com/github/alexthe666/alexsmobs/entity/EntityCapuchinMonkey", "carrier": "minecraft:wolf", "goals": ["BreedGoal"]},
+  "alexsmobs:cockroach": {"class": "com/github/alexthe666/alexsmobs/entity/EntityCockroach", "carrier": "minecraft:rabbit", "goals": ["BreedGoal"]},
+  "alexsmobs:cosmaw": {"class": "com/github/alexthe666/alexsmobs/entity/EntityCosmaw", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
+  "alexsmobs:crow": {"class": "com/github/alexthe666/alexsmobs/entity/EntityCrow", "carrier": "minecraft:parrot", "goals": ["BreedGoal"], "carrier_breeding": true},
+  "alexsmobs:elephant": {"class": "com/github/alexthe666/alexsmobs/entity/EntityElephant", "carrier": "minecraft:cow", "goals": ["BreedGoal", "FollowParentGoal"]},
+  "alexsmobs:flutter": {"class": "com/github/alexthe666/alexsmobs/entity/EntityFlutter", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
+  "alexsmobs:fly": {"class": "com/github/alexthe666/alexsmobs/entity/EntityFly", "carrier": "minecraft:bat", "goals": ["BreedGoal"], "carrier_breeding": true},
+  "alexsmobs:froststalker": {"class": "com/github/alexthe666/alexsmobs/entity/EntityFroststalker", "carrier": "minecraft:wolf", "goals": ["BreedGoal"]},
+  "alexsmobs:gazelle": {"class": "com/github/alexthe666/alexsmobs/entity/EntityGazelle", "carrier": "minecraft:sheep", "goals": ["FloatGoal", "BreedGoal", "FollowParentGoal", "LookAtPlayerGoal", "RandomLookAroundGoal"]},
+  "alexsmobs:gelada_monkey": {"class": "com/github/alexthe666/alexsmobs/entity/EntityGeladaMonkey", "carrier": "minecraft:pig", "goals": ["BreedGoal"]},
+  "alexsmobs:gorilla": {"class": "com/github/alexthe666/alexsmobs/entity/EntityGorilla", "carrier": "minecraft:polar_bear", "goals": ["BreedGoal"]},
+  "alexsmobs:grizzly_bear": {"class": "com/github/alexthe666/alexsmobs/entity/EntityGrizzlyBear", "carrier": "minecraft:polar_bear", "goals": ["FloatGoal", "FollowParentGoal", "BreedGoal", "LookAtPlayerGoal", "RandomLookAroundGoal"]},
+  "alexsmobs:hummingbird": {"class": "com/github/alexthe666/alexsmobs/entity/EntityHummingbird", "carrier": "minecraft:parrot", "goals": ["BreedGoal"], "carrier_breeding": true},
+  "alexsmobs:jerboa": {"class": "com/github/alexthe666/alexsmobs/entity/EntityJerboa", "carrier": "minecraft:rabbit", "goals": ["BreedGoal"]},
+  "alexsmobs:kangaroo": {"class": "com/github/alexthe666/alexsmobs/entity/EntityKangaroo", "carrier": "minecraft:horse", "goals": ["BreedGoal"]},
+  "alexsmobs:laviathan": {"class": "com/github/alexthe666/alexsmobs/entity/EntityLaviathan", "carrier": "minecraft:strider", "goals": ["BreedGoal"]},
+  "alexsmobs:maned_wolf": {"class": "com/github/alexthe666/alexsmobs/entity/EntityManedWolf", "carrier": "minecraft:sheep", "goals": ["BreedGoal"]},
+  "alexsmobs:mantis_shrimp": {"class": "com/github/alexthe666/alexsmobs/entity/EntityMantisShrimp", "carrier": "minecraft:axolotl", "goals": ["BreedGoal"]},
+  "alexsmobs:mimic_octopus": {"class": "com/github/alexthe666/alexsmobs/entity/EntityMimicOctopus", "carrier": "minecraft:cod", "goals": ["BreedGoal", "BreedGoal"], "carrier_breeding": true},
+  "alexsmobs:moose": {"class": "com/github/alexthe666/alexsmobs/entity/EntityMoose", "carrier": "minecraft:cow", "goals": ["BreedGoal"]},
+  "alexsmobs:mudskipper": {"class": "com/github/alexthe666/alexsmobs/entity/EntityMudskipper", "carrier": "minecraft:frog", "goals": ["BreedGoal"], "carrier_breeding": true},
+  "alexsmobs:mungus": {"class": "com/github/alexthe666/alexsmobs/entity/EntityMungus", "carrier": "minecraft:cow", "goals": ["BreedGoal"]},
+  "alexsmobs:potoo": {"class": "com/github/alexthe666/alexsmobs/entity/EntityPotoo", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
+  "alexsmobs:raccoon": {"class": "com/github/alexthe666/alexsmobs/entity/EntityRaccoon", "carrier": "minecraft:fox", "goals": ["BreedGoal", "FloatGoal", "FollowParentGoal", "LookAtPlayerGoal", "RandomLookAroundGoal"]},
+  "alexsmobs:rain_frog": {"class": "com/github/alexthe666/alexsmobs/entity/EntityRainFrog", "carrier": "minecraft:frog", "goals": ["BreedGoal"], "carrier_breeding": true},
+  "alexsmobs:rattlesnake": {"class": "com/github/alexthe666/alexsmobs/entity/EntityRattlesnake", "carrier": "minecraft:rabbit", "goals": ["BreedGoal"]},
+  "alexsmobs:rhinoceros": {"class": "com/github/alexthe666/alexsmobs/entity/EntityRhinoceros", "carrier": "minecraft:cow", "goals": ["BreedGoal"]},
+  "alexsmobs:roadrunner": {"class": "com/github/alexthe666/alexsmobs/entity/EntityRoadrunner", "carrier": "minecraft:chicken", "goals": ["BreedGoal"]},
+  "alexsmobs:seagull": {"class": "com/github/alexthe666/alexsmobs/entity/EntitySeagull", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
+  "alexsmobs:seal": {"class": "com/github/alexthe666/alexsmobs/entity/EntitySeal", "carrier": "minecraft:frog", "goals": ["BreedGoal"], "carrier_breeding": true},
+  "alexsmobs:skunk": {"class": "com/github/alexthe666/alexsmobs/entity/EntitySkunk", "carrier": "minecraft:sheep", "goals": ["BreedGoal"]},
+  "alexsmobs:snow_leopard": {"class": "com/github/alexthe666/alexsmobs/entity/EntitySnowLeopard", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
+  "alexsmobs:tasmanian_devil": {"class": "com/github/alexthe666/alexsmobs/entity/EntityTasmanianDevil", "carrier": "minecraft:wolf", "goals": ["BreedGoal"]},
+  "alexsmobs:tiger": {"class": "com/github/alexthe666/alexsmobs/entity/EntityTiger", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
+  "alexsmobs:toucan": {"class": "com/github/alexthe666/alexsmobs/entity/EntityToucan", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
+  "alexsmobs:tusklin": {"class": "com/github/alexthe666/alexsmobs/entity/EntityTusklin", "carrier": "minecraft:pig", "goals": ["BreedGoal"]},
+  "alexsmobs:warped_toad": {"class": "com/github/alexthe666/alexsmobs/entity/EntityWarpedToad", "carrier": "minecraft:frog", "goals": ["BreedGoal"], "carrier_breeding": true}
 }

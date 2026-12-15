@@ -112,7 +112,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
-    m.add_breeding_goal(reg, KIND, 5, 1.)?;
+    super::release_goals::register(reg, KIND)?;
     m.on_bred(reg, KIND, bred)?;
     m.on_death(reg, KIND, death)?;
     interaction::require()

@@ -162,8 +162,12 @@ class ReadRegistrations {
                 default -> false;
             };
             if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
-            if (behavior && (name.equals("travel") || name.equals("m_7023_"))
-                    && descriptor.equals("(Lnet/minecraft/world/phys/Vec3;)V")) {
+            boolean travel = (name.equals("travel") || name.equals("m_7023_"))
+                    && descriptor.equals("(Lnet/minecraft/world/phys/Vec3;)V");
+            boolean offspring = (name.equals("getBreedOffspring") || name.equals("m_142606_"))
+                    && descriptor.equals("(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/AgeableMob;)"
+                            + "Lnet/minecraft/world/entity/AgeableMob;");
+            if (behavior && (travel || offspring)) {
                 tableMethod(owner, method, name, descriptor);
                 continue;
             }

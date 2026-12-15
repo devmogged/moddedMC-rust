@@ -105,6 +105,16 @@ def declarations(methods):
             yield key, field[1:], supplier
 
 
+def entity_holder(field, get, cast):
+    """A static Forge or NeoForge holder dereferenced as an EntityType."""
+    if field[0] == "GETSTATIC":
+        owner = field[3][1:-1]
+        invoke = "INVOKEINTERFACE" if owner == JAVA_SUPPLIER else "INVOKEVIRTUAL"
+        if (owner in {*HOLDERS.values(), JAVA_SUPPLIER} and field[3] == f"L{owner};"
+                and get == (invoke, owner, "get", "()Ljava/lang/Object;") and cast == ("CHECKCAST", TYPE)):
+            return field[1:]
+
+
 def attribute_events(methods):
     """Join an attribute builder to the exact registered holder passed to the loader event."""
     events = defaultdict(list)
@@ -115,17 +125,12 @@ def attribute_events(methods):
                     or op[2:] != ("put", f"(L{TYPE};L{SUPPLIER};)V")):
                 continue
             event, field, get, cast, create, build = code[i-6:i]
-            if event != ("ALOAD_0",) or field[0] != "GETSTATIC":
-                continue
-            owner = field[3][1:-1]
-            invoke = "INVOKEINTERFACE" if owner == JAVA_SUPPLIER else "INVOKEVIRTUAL"
-            if (owner not in {*HOLDERS.values(), JAVA_SUPPLIER}
-                    or get != (invoke, owner, "get", "()Ljava/lang/Object;") or cast != ("CHECKCAST", TYPE)
+            if (event != ("ALOAD_0",) or not (holder := entity_holder(field, get, cast))
                     or create[0] != "INVOKESTATIC" or create[3] != CREATE
                     or build[:2] != ("INVOKEVIRTUAL", ATTR_BUILDER) or build[2] not in {"build", "m_22265_"}
                     or build[3] != f"()L{SUPPLIER};"):
                 continue
-            events[field[1:]].append(create[1:])
+            events[holder].append(create[1:])
     return events
 
 

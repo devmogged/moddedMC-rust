@@ -6,6 +6,8 @@ import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 
+import port_breeding
+import port_checks
 import port_entities as entities
 import port_entity_bindings as bindings
 import port_goals
@@ -115,6 +117,67 @@ class EntityTest(JavaFixture):
             archive.writestr("assets/demo/lang/en_us.json", '{"item.demo.bird_egg":"Finch Egg"}')
             archive.writestr("assets/demo/models/item/bird_egg.json", '{"parent":"minecraft:item/template_spawn_egg"}')
         return jar
+
+    def test_breeding_follows_the_registered_factory_and_rejects_a_null_update(self):
+        from test_port_goals import AI, SOURCES as goals
+
+        code = dict(SOURCES)
+        code[ENTITY + "Entity"] = "public class Entity {}"
+        code[ENTITY + "Mob"] = code[ENTITY + "Mob"].replace(
+            "class Mob {", "class Mob extends Entity { public net.minecraft.world.entity.ai.goal.GoalSelector goalSelector;")
+        code[ENTITY + "AgeableMob"] = "public class AgeableMob extends Mob {}"
+        code[ENTITY + "animal/Animal"] = "public class Animal extends net.minecraft.world.entity.AgeableMob {}"
+        code["net/minecraft/server/level/ServerLevel"] = "public class ServerLevel extends net.minecraft.world.level.Level {}"
+        code[ENTITY + "EntityType"] = code[ENTITY + "EntityType"].replace(
+            "class EntityType {", "class EntityType { public Entity create(Level level) { return null; }")
+        for name in ("GoalSelector", "Goal"):
+            code[AI + name] = goals[AI + name]
+        code[AI + "BreedGoal"] = """public class BreedGoal extends Goal {
+            public BreedGoal(net.minecraft.world.entity.animal.Animal a, double speed) {}
+        }"""
+        create = "(AgeableMob) Release.FIRST.get().create(level)"
+        code["demo/Release"] = code["demo/Release"].replace("class Finch extends Mob {", """
+            class Finch extends net.minecraft.world.entity.animal.Animal {
+                protected void registerGoals() {
+                    goalSelector.addGoal(7, new net.minecraft.world.entity.ai.goal.BreedGoal(this, 0.8));
+                    goalSelector.addGoal(9, new net.minecraft.world.entity.ai.goal.BreedGoal(this, 0.8));
+                }
+                public AgeableMob getBreedOffspring(net.minecraft.server.level.ServerLevel level, AgeableMob mate) {
+                    return (AgeableMob) Release.FIRST.get().create(level);
+                }""")
+        jar = str(self.jar("birth", code))
+        code["demo/Release"] = code["demo/Release"].replace(create, "null")
+        update = str(self.jar("no-child", code))
+        old, new = port_goals.batch([dict(jar=jar), dict(jar=update, against=jar)], with_sounds=True)["releases"]
+        kind = "demo:songbird"
+        source = old["breeding"]["species"]
+        self.assertEqual(source[kind]["factory"], "same")
+        self.assertEqual(source["demo:rare"]["factory"], "other")
+        self.assertIn(kind, new["breeding"]["changed"])
+        rule = old["suggestions"][kind]
+        reviewed = port_breeding.draft(rule, "minecraft:parrot", source[kind])
+        self.assertTrue(reviewed["carrier_breeding"])
+        self.assertIsNone(port_breeding.draft(rule, "minecraft:parrot", source["demo:rare"]))
+        with self.assertRaisesRegex(ValueError, "requires carrier_breeding"):
+            port_breeding.select(old["breeding"], {kind: dict(rule, carrier="minecraft:parrot")})
+        policy = {kind: reviewed}
+        with self.assertRaisesRegex(ValueError, "does not return this species"):
+            port_breeding.select(new["breeding"], policy)
+        chosen = port_goals.select(old["classes"], policy)
+        self.assertEqual([port_goals.call(r) for r in chosen[kind]],
+                         ["mobs.add_carrier_breeding_goal(registry, kind, 7, 0.8)?;"])
+        port = self.root / "demo"
+        (port / "Cargo.toml").write_text('[package]\nname = "demo"\n')
+        (port / "goal-rules.json").write_text(json.dumps(policy))
+        report = port_checks.generated([dict(port=str(port), jar=jar)], ["demo:song*"], [], "breeding")
+        case, = report["cases"]
+        scenario = port_breeding.scenario("demo", case["births"]).decode()
+        self.assertEqual(scenario.count("cmd summon minecraft:parrot "), 2)
+        self.assertIn("cmd save-all flush", scenario)
+        self.assertIn('mob:"demo:songbird"', scenario.split("stop\nstart\n")[1])
+        old["classes"]["demo/Finch"][1]["sdk"]["speed"] = 1.2
+        with self.assertRaisesRegex(ValueError, "conflicting breeding"):
+            port_goals.select(old["classes"], policy)
 
     def test_factories_join_event_holders_and_decline_dynamic_declarations(self):
         jar = self.jar()
