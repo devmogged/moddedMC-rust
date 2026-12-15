@@ -43,6 +43,21 @@ const CREATIVE_CATALOG: &str = "assets/moddedmc/moddedmc/creative-v1.bin";
 const MAX_CREATIVE_BYTES: usize = 512 * 1024;
 const MAX_CREATIVE_ENTRIES: usize = 4096;
 const MAX_ASSET: u64 = 8 * 1024 * 1024;
+const MAX_CATALOG_FILES: usize = 120_000;
+const MAX_CATALOG_MANIFEST: usize = 24 * 1024 * 1024;
+
+static SNAPSHOT_SAVE: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+
+/// Wait for any in-flight resource pack snapshot write to finish before server exit.
+pub fn flush_snapshot() {
+    let handle = SNAPSHOT_SAVE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    if let Some(handle) = handle {
+        let _ = handle.join();
+    }
+}
 const MAX_ITEM_DEFINITION_BYTES: usize = 16 * 1024;
 const MAX_ITEM_DEFINITION_DEPTH: usize = 8;
 const MAX_ITEM_DEFINITION_NODES: usize = 80;
@@ -1167,7 +1182,7 @@ fn build_and_snapshot(
         let display_models = Arc::clone(&display_models);
         let visibility_tags = visibility_tags.clone();
         let catalog = catalog.clone();
-        if let Err(err) = std::thread::Builder::new()
+        match std::thread::Builder::new()
             .name("pack-snapshot-save".into())
             .spawn(move || {
                 snapshot::save(
@@ -1179,9 +1194,19 @@ fn build_and_snapshot(
                     catalog.as_ref(),
                     &warnings,
                 );
-            })
-        {
-            tracing::warn!("moddedmc: cannot spawn resource pack snapshot thread: {err}");
+            }) {
+            Ok(handle) => {
+                let previous = SNAPSHOT_SAVE
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .replace(handle);
+                if let Some(previous) = previous {
+                    let _ = previous.join();
+                }
+            }
+            Err(err) => {
+                tracing::warn!("moddedmc: cannot spawn resource pack snapshot thread: {err}");
+            }
         }
     }
     Ok(Some(PackOutput {
@@ -1602,6 +1627,13 @@ fn build_pack(
     pack.visited = HashSet::new();
     pack.model_scale_prefixes = HashMap::new();
     pack.half_size_models = HashSet::new();
+    if !pack.missing_optional_assets.is_empty() {
+        let total: usize = pack.missing_optional_assets.values().sum();
+        let namespaces = pack.missing_optional_assets.len();
+        tracing::info!(
+            "moddedmc: skipped {total} optional release-jar asset(s) across {namespaces} namespace(s) without local asset jars"
+        );
+    }
     if pack.missing {
         tracing::warn!("moddedmc: some content pack assets are missing; using a placeholder");
     }
@@ -2066,6 +2098,7 @@ struct Pack {
     jars: HashMap<String, Option<AssetJar>>,
     jar_namespaces: HashMap<PathBuf, HashSet<String>>,
     missing: bool,
+    missing_optional_assets: BTreeMap<String, usize>,
     visited: HashSet<String>,
     model_scale_prefixes: HashMap<String, Vec<String>>,
     half_size_models: HashSet<String>,
@@ -3007,7 +3040,10 @@ impl Pack {
                     return true;
                 }
                 let Some(data) = self.read_asset(source, &key) else {
-                    tracing::warn!("moddedmc: missing mob texture {key}");
+                    self.record_missing_optional(
+                        source,
+                        &format!("moddedmc: missing mob texture {key}"),
+                    );
                     return false;
                 };
                 assets.push((key, data));
@@ -3089,7 +3125,10 @@ impl Pack {
                 let key = format!("assets/{source}/{prefix}{name}{suffix}");
                 if !self.files.contains_key(&key) {
                     let Some(data) = self.read_asset(source, &key) else {
-                        tracing::warn!("moddedmc: missing armor asset {key}");
+                        self.record_missing_optional(
+                            source,
+                            &format!("moddedmc: missing armor asset {key}"),
+                        );
                         return false;
                     };
                     assets.push((key, data));
@@ -3148,7 +3187,10 @@ impl Pack {
                     self.files.insert(key, bytes);
                     true
                 } else {
-                    tracing::warn!("moddedmc: missing screen texture {key}");
+                    self.record_missing_optional(
+                        namespace,
+                        &format!("moddedmc: missing screen texture {key}"),
+                    );
                     false
                 }
             })
@@ -3189,7 +3231,10 @@ impl Pack {
         }
         let key = format!("assets/{namespace}/{texture}");
         let Some(texture) = self.read_asset(namespace, &key) else {
-            tracing::warn!("moddedmc: missing gliding indicator texture {key}");
+            self.record_missing_optional(
+                namespace,
+                &format!("moddedmc: missing gliding indicator texture {key}"),
+            );
             return;
         };
         self.files.insert(key, texture);
@@ -3665,8 +3710,16 @@ impl Pack {
                         format!("assets/{namespace}/moddedmc/meshes/moddedmc/parts/{name}.json");
                     self.mesh_bytes(descriptor, mesh);
                 } else {
-                    tracing::warn!("moddedmc: invalid or missing display OBJ {obj}");
-                    self.missing = true;
+                    let source = obj.split_once(':').map_or(namespace, |(ns, _)| ns);
+                    if self.has_jar(source) {
+                        tracing::warn!("moddedmc: invalid or missing display OBJ {obj}");
+                        self.missing = true;
+                    } else {
+                        self.record_missing_optional(
+                            source,
+                            &format!("moddedmc: invalid or missing display OBJ {obj}"),
+                        );
+                    }
                 }
                 self.item(&item_path, EMPTY_MODEL)?;
             } else if part.get("model").is_some_and(Value::is_object) {
@@ -3737,7 +3790,11 @@ impl Pack {
         };
         for model in models {
             if self.model(model) != model {
-                tracing::warn!("moddedmc: missing item definition model {model} in {descriptor}");
+                let source = model.split_once(':').map_or(namespace, |(ns, _)| ns);
+                self.record_missing_optional(
+                    source,
+                    &format!("moddedmc: missing item definition model {model} in {descriptor}"),
+                );
                 return Ok(false);
             }
         }
@@ -3775,7 +3832,11 @@ impl Pack {
             let path =
                 format!("assets/{namespace}/items/moddedmc/measurement/{item}/{distance}.json");
             if self.model(&model) != model {
-                tracing::warn!("moddedmc: missing measurement tool model {model}");
+                let source = model.split_once(':').map_or(namespace, |(ns, _)| ns);
+                self.record_missing_optional(
+                    source,
+                    &format!("moddedmc: missing measurement tool model {model}"),
+                );
                 return Ok(());
             }
             self.item(&path, &model)?;
@@ -4962,6 +5023,22 @@ impl Pack {
         }
     }
 
+    fn has_jar(&mut self, namespace: &str) -> bool {
+        self.jar(namespace).is_some()
+    }
+
+    fn record_missing_optional(&mut self, namespace: &str, message: &str) {
+        if self.has_jar(namespace) {
+            tracing::warn!("{message}");
+        } else {
+            *self
+                .missing_optional_assets
+                .entry(namespace.to_owned())
+                .or_default() += 1;
+            tracing::debug!("{message}");
+        }
+    }
+
     fn jar(&mut self, namespace: &str) -> Option<&mut AssetJar> {
         self.jars
             .entry(namespace.to_owned())
@@ -5018,7 +5095,7 @@ impl Pack {
             assets: Vec<AssetEntry<'a>>,
         }
 
-        if self.files.len() > 10_000
+        if self.files.len() > MAX_CATALOG_FILES
             || self
                 .files
                 .values()
@@ -5057,7 +5134,7 @@ impl Pack {
             pack_version: version,
             assets,
         })?;
-        if manifest.len() > 2 * 1024 * 1024 {
+        if manifest.len() > MAX_CATALOG_MANIFEST {
             tracing::warn!("moddedmc: asset catalog exceeds companion limits");
             return Ok(None);
         }

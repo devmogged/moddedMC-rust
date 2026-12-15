@@ -317,7 +317,7 @@ pub(super) fn key(
         }
     }
     let mut variables: Vec<_> = std::env::vars_os()
-        .filter(|(name, _)| name.to_string_lossy().starts_with("MODDEDMC_"))
+        .filter(|(name, _)| is_pack_env_var(&name.to_string_lossy()))
         .collect();
     variables.sort();
     for (name, value) in &variables {
@@ -348,6 +348,23 @@ pub(super) fn key(
     }
     tree(&mut digest, Path::new("config"));
     hex(&digest.0.finalize())
+}
+
+fn is_pack_env_var(name: &str) -> bool {
+    if !name.starts_with("MODDEDMC_") {
+        return false;
+    }
+    !matches!(
+        name,
+        "MODDEDMC_PACK_BIND"
+            | "MODDEDMC_PACK_URL"
+            | "MODDEDMC_PACK_PORT"
+            | "MODDEDMC_TICK_STATS"
+            | "MODDEDMC_ALLOC_STATS"
+            | "MODDEDMC_HOST_STATS"
+            | "MODDEDMC_LOG"
+    ) && !name.starts_with("MODDEDMC_BOT_")
+        && !name.starts_with("MODDEDMC_HARNESS_")
 }
 
 struct BufHasher<'a>(&'a mut Vec<u8>);

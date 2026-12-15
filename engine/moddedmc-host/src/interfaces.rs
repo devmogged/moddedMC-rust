@@ -2184,6 +2184,7 @@ pub fn watch_shutdown(server: &Arc<Server>) {
         }
         lock(&TICKETS).clear();
         crate::saved_data::flush_all();
+        crate::content_pack::flush_snapshot();
     });
 }
 

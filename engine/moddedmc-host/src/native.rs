@@ -256,6 +256,11 @@ fn prune_cache(cache: &Path, live: &HashSet<std::ffi::OsString>, jar_stems: &Has
             .strip_suffix(EXT)
             .and_then(|key| key.strip_suffix('.'))
             .unwrap_or(name);
+        if let Some((base, _)) = key.rsplit_once("-filtered-v1-")
+            && live.contains(std::ffi::OsStr::new(base))
+        {
+            continue;
+        }
         let Some((stem, hash)) = key.rsplit_once('-') else {
             continue;
         };
@@ -1238,6 +1243,10 @@ fn prune_cache_keeps_live_jars_and_other_files() -> std::io::Result<()> {
         fs::create_dir(cache.join(name))?;
         fs::write(cache.join(format!("{name}.{EXT}")), b"lib")?;
     }
+    let old_filtered = format!("{old}-filtered-v1-0123456789abcdef");
+    let new_filtered = format!("{new}-filtered-v1-fedcba9876543210");
+    fs::create_dir(cache.join(&old_filtered))?;
+    fs::create_dir(cache.join(&new_filtered))?;
     fs::write(cache.join(format!("{jar}.{EXT}")), b"lib")?;
     fs::write(cache.join(PACKAGE_KEYS_FILE), b"{}")?;
     fs::write(cache.join("notes-0123"), b"x")?;
@@ -1254,6 +1263,7 @@ fn prune_cache_keeps_live_jars_and_other_files() -> std::io::Result<()> {
     left.sort();
     let mut want = vec![
         new.to_owned(),
+        new_filtered,
         format!("{new}.{EXT}"),
         format!("{jar}.{EXT}"),
         PACKAGE_KEYS_FILE.to_owned(),

@@ -20,6 +20,10 @@ const MAX_BLOCKS: usize = 64 * 64 * 32;
 const MAX_STEPS: usize = 4096;
 
 /// Compiles every loaded mod's storyboards into the pack.
+#[expect(
+    clippy::too_many_lines,
+    reason = "compiles all ponder scenes, navigation, tags, and translations in one pass"
+)]
 pub(super) fn compile(
     pack: &mut Pack,
     namespaces: &BTreeSet<String>,
@@ -94,7 +98,12 @@ pub(super) fn compile(
                         index.entry(item).or_default().push((order, id.clone()));
                     }
                 }
-                Err(reason) => tracing::warn!("moddedmc: skipped Ponder scene {path}: {reason}"),
+                Err(reason) => {
+                    pack.record_missing_optional(
+                        namespace,
+                        &format!("moddedmc: skipped Ponder scene {path}: {reason}"),
+                    );
+                }
             }
         }
         if !keys.is_empty() {
