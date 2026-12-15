@@ -232,6 +232,21 @@ fn store(
     let (Some(entity), Some(kind)) = (live_entity(world, pos), kind(world, pos)) else {
         return false;
     };
+    if *crate::content_pack::REPORT_MODELS
+        && let Some(json) = data.as_deref()
+        && let Ok(snapshot) = serde_json::from_str::<Value>(json)
+        && let Some(sign) = snapshot.get("sign")
+    {
+        // Only the public appearance, never the sign text or other entity data.
+        let report = serde_json::json!({
+            "id": kind.as_ref(),
+            "pos": [pos.0.x, pos.0.y, pos.0.z],
+            "sprite": sign.get("sprite"),
+            "editor": sign.get("editor"),
+            "text_brightness": sign.get("text_brightness"),
+        });
+        tracing::info!("moddedmc: sign appearance {report}");
+    }
     let entity = Arc::downgrade(&entity);
     let mut active = crate::lock(&ACTIVE);
     HAS_ACTIVE.store(true, Ordering::Release);
