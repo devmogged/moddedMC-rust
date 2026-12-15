@@ -647,8 +647,16 @@ action separately. Adopt the reviewed module only after wiring and testing it.
 
 Run `--verify-mobs` against the packaged mod. Its drafts directory includes
 `diet-rules.json` and, where the probe found a carrier and an unconditional
-food example, `diet-checks.json`. Review both. A feeding check means an
-adult accepts the item immediately and spends one to enter love mode.
+food example, `diet-checks.json`. A nested vanilla tag can supply examples
+from the target game's datapack. Release additions count alongside those
+examples. A replacement or conditional tag requires review. The server
+checks the actual tag with the positive and negative items.
+
+By default an adult spends one item to enter love mode. If the first food
+befriends the animal, add `"feed_twice": true`. For a species that eats but
+only enters love mode with a disguised player, use `"helmet": "demo:mask"`
+instead. Both checks spend one item without entering love mode, then feed
+the same animal again. The helmet goes on between interactions.
 For a tame-only predicate the scenario first feeds a wild adult, checks that
 it stays out of love mode, then sets a different owner's UUID and repeats.
 This checks the gate independently of the species' taming mechanic.
