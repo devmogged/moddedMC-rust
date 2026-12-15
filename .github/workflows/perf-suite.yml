@@ -150,14 +150,16 @@ jobs:
           name: perf-suite-record
           path: record.json
           retention-days: 90
-      - name: Keep the run folders of failed scenarios
+      - name: Keep the logs, inputs and samples for every comparison
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: perf-suite-failures
+          name: perf-suite-evidence
           path: |
             run/perf/*/scenario.log
             run/perf/*/inputs.json
+            run/perf/*/measurements.jsonl
+            run/perf/*/summary.json
           if-no-files-found: ignore
           retention-days: 14
 

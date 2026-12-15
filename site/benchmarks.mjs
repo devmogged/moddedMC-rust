@@ -1,4 +1,4 @@
-// Pages and the README must select the same completed comparison.
+// Formatting and the separate two-build measurements for individual pull requests.
 export const escapeText = (value) => String(value ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -6,9 +6,9 @@ export const number = (v) => v.toLocaleString("en-US", { maximumFractionDigits: 
 export const percent = (value, base) => {
   if (!base) return "—";
   const delta = (value - base) * 100 / base;
+  if (Math.abs(delta) < 0.05) return "0.0%";
   return `${delta > 0 ? "+" : ""}${delta.toFixed(1)}%`;
 };
-export const width = (value, other) => 100 * value / (Math.max(value, other) || 1);
 const validDate = (v) => typeof v === "string" && Number.isFinite(Date.parse(v));
 const sha = (v) => typeof v === "string" && /^[0-9a-f]{7,40}$/i.test(v);
 const list = (v) => Array.isArray(v) ? v : [];
