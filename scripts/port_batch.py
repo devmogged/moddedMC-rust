@@ -11,6 +11,7 @@ from pathlib import Path
 
 import port_classfile
 import port_ores
+import port_structures
 from port_jar import Release, decode, local_data, plan, reason
 
 
@@ -67,7 +68,8 @@ def inspect(entry, allowed, methods=None, *, allow_new=False):
         value = (release.data if name in release.data else before.data)[name][0]
         candidates.append(dict(row, family=family(name, value)))
     report = dict(entry, sha256=release.sha256, previous_sha256=before.sha256 if before else None,
-                  entries=dict(Counter(row["kind"] for row in changes)), candidates=candidates, ores=ores)
+                  entries=dict(Counter(row["kind"] for row in changes)), candidates=candidates, ores=ores,
+                  structures=port_structures.inventory(release))
     if methods and before:
         report["methods"] = methods.collect(entry["against"], entry["jar"], before, release, changes)
     return report

@@ -1,6 +1,6 @@
 """Stage Legendary Monsters 2.2.4 and the original 1.21.1 egg layers locally.
 
-Pass the output to scripts/pack-mod.ps1 -Crate legendary-monsters -AssetPack.
+Use scripts/pack-legendary-monsters-release.ps1 to include the server templates.
 Neither this zip nor a package built with it may be redistributed.
 """
 
@@ -11,6 +11,8 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from legacy_spawn_eggs import egg_assets, release_colors
+from port_jar import Release
+import port_structures
 
 
 CLIENT_SHA1 = "30c73b1c5da787909b2f73340419fdf13b9def88"
@@ -22,6 +24,12 @@ def stage(release, client, output):
     with client.open("rb") as source:
         if hashlib.file_digest(source, "sha1").hexdigest() != CLIENT_SHA1:
             raise ValueError("Expected the original Minecraft 1.21.1 client JAR")
+    source = Release(release, normalize=False)
+    port = Path(__file__).resolve().parents[1] / "mods/legendary-monsters"
+    report, _ = port_structures.inspect(source, port=port)
+    for row in report["sets"]:
+        if "review" in row:
+            raise ValueError(f"{row['root']}: {row['review']}")
     with ZipFile(release) as reference:
         egg_models = {
             Path(name).stem for name in reference.namelist()
@@ -38,6 +46,8 @@ def stage(release, client, output):
                 if name.startswith(PREFIX) and re.fullmatch(r"[a-z0-9_./-]+\.(json|mcmeta|ogg|png)", name):
                     pack.writestr(name, reference.read(entry))
             for name, data in sorted(eggs.items()):
+                pack.writestr(name, data)
+            for name, data in port_structures.templates(source, report):
                 pack.writestr(name, data)
 
 

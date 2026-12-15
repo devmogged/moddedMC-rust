@@ -323,6 +323,11 @@ def summary(report, limit):
             print(f"    {len(ores)} ore additions to check with port_ores.py.")
             for graph in ores[:limit]:
                 print(f"      {graph['root']}  {graph.get('review') or ', '.join(graph['blocks'])}")
+        if structures := row.get("structures"):
+            print(f"    {len(structures['sets'])} structure sets, {structures['templates']} NBT templates. "
+                  "Follow dependencies with port_structures.py.")
+            for generator, paths in list(structures["generators"].items())[:limit]:
+                print(f"      {generator}  {len(paths)} definitions")
         if draft := row["goals"]["suggestions"]:
             print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")
         if sounds := row["sounds"]["suggestions"]:
