@@ -105,6 +105,67 @@ class DietTest(JavaFixture):
             jar.writestr("assets/demo/lang/en_us.json", '{"entity.demo.unsafe":"Unsafe"}')
         return str(path)
 
+    def test_taming_roll_precedes_feeding_and_requires_the_complete_branch(self):
+        action = """
+            InteractionResult mobInteract(Player player, InteractionHand hand) {
+                var held = player.getItemInHand(hand);
+                if (held.is(Items.BONE) && !isTame()) {
+                    usePlayerItem(player, hand, held);
+                    if (getRandom().nextInt(5) == 0) {
+                        tame(player);
+                        level().broadcastEntityEvent(this, (byte) 7);
+                    } else level().broadcastEntityEvent(this, (byte) 6);
+                    return InteractionResult.SUCCESS;
+                }
+                return InteractionResult.PASS;
+            }
+        """
+        self.compile_fixture({
+            **SOURCES,
+            "net/minecraft/world/InteractionHand": "public class InteractionHand {}",
+            "net/minecraft/world/InteractionResult": "public enum InteractionResult { SUCCESS, PASS }",
+            "net/minecraft/util/RandomSource": "public interface RandomSource { int nextInt(int bound); }",
+            "net/minecraft/world/level/Level": """public class Level {
+                public void broadcastEntityEvent(net.minecraft.world.entity.Entity e, byte b) {}
+            }""",
+            ENTITY + "Entity": "public interface Entity {}",
+            ENTITY + "player/Player": """public class Player {
+                public net.minecraft.world.item.ItemStack getItemInHand(net.minecraft.world.InteractionHand h) { return null; }
+            }""",
+            ENTITY + "TamableAnimal": """import net.minecraft.world.entity.player.Player;
+                public class TamableAnimal extends PathfinderMob implements Entity {
+                    public boolean isTame() { return false; }
+                    public void usePlayerItem(Player p, net.minecraft.world.InteractionHand h, net.minecraft.world.item.ItemStack s) {}
+                    public void tame(Player p) {}
+                    public net.minecraft.util.RandomSource getRandom() { return null; }
+                    public net.minecraft.world.level.Level level() { return null; }
+                }""",
+            port_diets.STACK: """public class ItemStack {
+                public boolean is(net.minecraft.tags.TagKey t) { return false; }
+                public boolean is(Item i) { return false; }
+            }""",
+            "demo/Release": SOURCES["demo/Release"].replace("import net.minecraft.world.item.ItemStack;", """
+                import net.minecraft.world.*;
+                import net.minecraft.world.entity.player.Player;
+                import net.minecraft.world.item.*;
+                class Reverse extends TamableAnimal { """ + action.replace("== 0", "!= 0") + """ }
+                class Custom extends TamableAnimal { public void tame(Player p) {} """ + action + " }")
+                .replace("class Finch extends PathfinderMob {", "class Finch extends TamableAnimal {" + action)
+                .replace("return s.is(Tags.FOOD);", "return s.is(Items.BONE);"),
+        })
+        jar = self.jar("pet")
+        row, = port_goals.batch([dict(jar=jar)], with_sounds=True)["releases"]
+        report = row["diets"]
+        for name in ("Reverse", "Custom"):
+            self.assertIn("review", report["unbound"]["demo/" + name]["taming"])
+        chosen = port_diets.select(report, {"demo:songbird": {"class": "demo/Finch", "use": ["food", "taming"]}})
+        self.assertIn(b'("demo:songbird", "minecraft:bone") => Some(5)', port_diets.module(chosen))
+        example = dict(carrier="minecraft:cat", feed="minecraft:bone", reject="minecraft:paper")
+        cases = port_diet_checks.select({"demo:songbird": example}, chosen, port_jar.Release(jar))
+        commands = port_diet_checks.scenario("demo", cases).decode()
+        self.assertLess(commands.index("Found 1 matching item"), commands.index("{Owner:"))
+        self.assertLess(commands.index("{Owner:"), commands.index("[1-6][0-9][0-9]"))
+
     def test_short_circuit_food_requires_exact_branch_targets_and_vanilla_taming(self):
         self.compile_fixture({
             **SOURCES,

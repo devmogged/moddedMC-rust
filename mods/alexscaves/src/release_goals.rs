@@ -13,6 +13,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::mob_ai::require()?.require_extension(moddedmc_api::mob_ai::MobAiExtension::NavigationGoals)?;
     moddedmc_api::mob_ai::require()?.require_extension(moddedmc_api::mob_ai::MobAiExtension::NavigatorSelection)?;
     moddedmc_api::mob_ai::require()?.require_extension(moddedmc_api::mob_ai::MobAiExtension::VanillaTempt)?;
+    moddedmc_api::mobs::require()?.require_extension(moddedmc_api::mobs::MobsExtension::LogicalBreeding)?;
     moddedmc_api::mob_ai::require()?;
     Ok(())
 }
@@ -46,6 +47,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
     let goals = moddedmc_api::mob_ai::require_goals().map_err(missing)?;
     let timed = moddedmc_api::mob_ai::require_timed_goals().map_err(missing)?;
     let ai = moddedmc_api::mob_ai::require().map_err(missing)?;
+    let mobs = moddedmc_api::mobs::require().map_err(missing)?;
     match kind {
         "alexscaves:atlatitan" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
@@ -56,6 +58,9 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexscaves:candicorn" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
+            goals.add(registry, kind, 1, NativeGoal::SitWhenOrderedTo)?;
+            stateful.add::<crate::pet_commands::Follow>(registry, &Goal { kind, key: 0x2f17_a01a_42fd_fab2, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            mobs.add_breeding_goal(registry, kind, 5, 1.0)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::FOLLOW_PARENT, 6, 1.0)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::WATER_AVOIDING_WANDER, 7, 1.0)?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:caramel_apple", 8, 1.1, false)?;
@@ -87,6 +92,8 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
             goals.add(registry, kind, 1, NativeGoal::SitWhenOrderedTo)?;
             ai.add_vanilla_tempt(registry, kind, "minecraft:cod", 2, 1.0, false)?;
+            stateful.add::<crate::pet_commands::Follow>(registry, &Goal { kind, key: 0x20e2_635e_ff20_ee33, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            mobs.add_breeding_goal(registry, kind, 7, 0.8)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::WATER_AVOIDING_WANDER, 8, 0.8)?;
             goals.add(registry, kind, 9, NativeGoal::LookAt { target: "minecraft:player", range: 15.0 })?;
             goals.add(registry, kind, 10, NativeGoal::LookAround)?;
@@ -110,7 +117,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         "alexscaves:subterranodon" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
             goals.add(registry, kind, 1, NativeGoal::SitWhenOrderedTo)?;
-            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0x8785_0956_d1ef_2c2b, priority: 3, controls: goal_control::MOVE | goal_control::LOOK })?;
+            stateful.add::<crate::pet_commands::Follow>(registry, &Goal { kind, key: 0x8785_0956_d1ef_2c2b, priority: 3, controls: goal_control::MOVE | goal_control::LOOK })?;
             stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 5, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             ai.add_vanilla_tempt(registry, kind, "minecraft:cod", 6, 1.1, false)?;
             ai.add_vanilla_tempt(registry, kind, "minecraft:cooked_cod", 6, 1.1, false)?;
@@ -129,7 +136,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         "alexscaves:tremorsaurus" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
             goals.add(registry, kind, 1, NativeGoal::SitWhenOrderedTo)?;
-            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0xe9e0_2a61_8a11_0a30, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::pet_commands::Follow>(registry, &Goal { kind, key: 0xe9e0_2a61_8a11_0a30, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 4, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 5, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:cooked_dinosaur_chop", 6, 1.1, false)?;
@@ -140,7 +147,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexscaves:tremorzilla" => {
             goals.add(registry, kind, 0, NativeGoal::SitWhenOrderedTo)?;
-            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0xdc46_5b07_7822_87f5, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::pet_commands::Follow>(registry, &Goal { kind, key: 0xdc46_5b07_7822_87f5, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 4, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:waste_drum", 5, 1.1, false)?;
@@ -158,7 +165,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         "alexscaves:vallumraptor" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
             goals.add(registry, kind, 1, NativeGoal::SitWhenOrderedTo)?;
-            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0xf354_81ba_57cf_a3d0, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::pet_commands::Follow>(registry, &Goal { kind, key: 0xf354_81ba_57cf_a3d0, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 4, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:dinosaur_nugget", 7, 1.1, false)?;

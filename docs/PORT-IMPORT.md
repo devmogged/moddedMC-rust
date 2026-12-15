@@ -562,6 +562,14 @@ operands and nested tag contributions, including absent providers.
 `--plan --against` lists changed species under `diets.changed`, even when only
 a nested tag in the release changed. External providers still need live checks.
 
+Select `taming` for an unconditional wild-only branch at the start of
+`mobInteract`. The importer checks the held item, consumption call, bounded
+random draw, owner assignment, both entity events and the success return.
+`taming_bound(kind, item)` gives the denominator of the one-in-N roll.
+Check the rest of the interaction and any `consume_override` before wiring
+it. For example, a Raycat also plays a sound. The importer records the
+override's method and digest so a release update can flag changes.
+
 Select `pickup` for a separate `canTargetItem(ItemStack)` tag test and
 `pickup_heal` for an `onGetItem(ItemEntity)` that only heals a positive
 constant amount. Either can be used independently. Check inherited behavior,
@@ -572,7 +580,7 @@ keep a copy of the previous rules and use `--write --against cache/old.jar
 
 Use `src/release_diets.rs` from the existing callbacks. Unguarded tags are in
 `food::for_kind`. Literal items and tame-only predicates use
-`matches_food(kind, item, tamed)`, as in [Alex's Caves](../mods/alexscaves/src/dinosaur_breeding.rs).
+`matches_food(kind, item, tamed)`, as in [Alex's Caves](../mods/alexscaves/src/pet_commands.rs).
 Supply the actual tame state, including for another player's pet. Keep original goal order,
 query current item tags at use time and retain special movement or taming guards.
 Never pass a tag to the literal-item goal API. A food predicate alone says nothing
@@ -589,6 +597,11 @@ adult accepts the item immediately and spends one to enter love mode.
 For a tame-only predicate the scenario first feeds a wild adult, checks that
 it stays out of love mode, then sets a different owner's UUID and repeats.
 This checks the gate independently of the species' taming mechanic.
+When the same item tames and feeds, the first interaction must spend one
+item without entering love mode. For a separate taming item and an
+unconditional diet the test feeds first, clears love mode and tries the
+treat. These checks cover consumption and ordering. Exercise successful
+ownership and commands separately, as in the [pet scenario](../tests/scenarios/alexscaves-pet-commands.txt).
 Remove cases that also need healing, private tame state or other setup. Use an unrelated
 carrier food for the negative example where possible. Some items have
 separate uses, such as wheat gaining the trust of a rhinoceros.

@@ -32,6 +32,7 @@ class ReadRegistrations {
     static final String LIGHT = "(Lnet/minecraft/world/level/block/state/BlockState;)I";
     static final String LOCATION = "Lnet/minecraft/resources/ResourceLocation;";
     static final String ITEM_FOOD = "(Lnet/minecraft/world/item/ItemStack;)Z";
+    static final String INTERACT = "(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;";
     static final String TAG_KEY = "Lnet/minecraft/tags/TagKey;";
     static final String INGREDIENT = "Lnet/minecraft/world/item/crafting/Ingredient;";
     static final String PUZZLES = "Lfuzs/puzzleslib/api/init/v3/registry/RegistryManager;";
@@ -77,11 +78,14 @@ class ReadRegistrations {
                         && (d.type().equalsString("(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;")
                             || d.type().equalsString("(" + FORGE_HOLDER + ")Ljava/util/function/Supplier;")
                             || d.type().equalsString("(" + DEFERRED_BLOCK + ")Ljava/util/function/Supplier;"));
+                boolean edible = typed && d.name().equalsString("get")
+                        && d.type().equalsString("(" + FORGE_HOLDER
+                            + "Lnet/minecraft/world/food/FoodProperties;)Ljava/util/function/Supplier;");
                 boolean factory = d.name().equalsString("apply")
                         && (d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullFunction;")
                             || d.type().equalsString("()Lcom/tterrag/registrate/util/nullness/NonNullUnaryOperator;")
                             || d.type().equalsString("()Ljava/util/function/Function;"));
-                if ((!supplier && !factory && !captured && !pathSupplier && !entityFactory && !egg && !light)
+                if ((!supplier && !factory && !captured && !edible && !pathSupplier && !entityFactory && !egg && !light)
                         || !d.bootstrapMethod().owner().descriptorString().equals("Ljava/lang/invoke/LambdaMetafactory;")
                         || !d.bootstrapMethod().methodName().equals("metafactory")
                         || d.bootstrapArgs().size() != 3
@@ -92,7 +96,8 @@ class ReadRegistrations {
                         && !(factory && handle.kind() == DirectMethodHandleDesc.Kind.CONSTRUCTOR)) yield "?";
                 var owner = handle.owner().descriptorString();
                 String kind = entityFactory ? "ENTITY_FACTORY " : egg ? "EGG_SUPPLIER " : pathSupplier ? "PATH_SUPPLIER "
-                        : supplier ? "SUPPLIER " : captured ? "CAPTURE " : light ? "LIGHT " : "FACTORY ";
+                        : supplier ? "SUPPLIER " : captured ? "CAPTURE " : edible ? "EDIBLE_CAPTURE "
+                        : light ? "LIGHT " : "FACTORY ";
                 yield kind + symbol(owner.substring(1, owner.length() - 1))
                         + " " + symbol(handle.methodName()) + " " + symbol(handle.lookupDescriptor());
             }
@@ -282,7 +287,9 @@ class ReadRegistrations {
                         tagFields.remove(field.name().stringValue(), field.type().stringValue());
                 }
             }
-            if (ai && descriptor.equals("()Z") && (name.equals("isTame") || name.equals("m_21824_"))) {
+            if (ai && ((descriptor.equals("()Z") && (name.equals("isTame") || name.equals("m_21824_")))
+                    || (descriptor.equals("(Lnet/minecraft/world/entity/player/Player;)V")
+                        && (name.equals("tame") || name.equals("m_21828_"))))) {
                 emitGoal(new StringBuilder(owner).append("\t<tameOverride>\t").append(name));
             }
             if (entities && (descriptor.endsWith("/event/entity/SpawnPlacementRegisterEvent;)V")
@@ -315,8 +322,11 @@ class ReadRegistrations {
                             || descriptor.equals("(Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;")
                             || descriptor.equals("(Ljava/lang/String;)Lnet/minecraft/sounds/SoundEvent;"))))
                     straightMethod(owner, method, false, true, true);
-            } else if (ai && descriptor.equals(ITEM_FOOD) && (name.equals("isFood") || name.equals("m_6898_"))) {
-                // Food alternatives short-circuit. Keep the exact jump targets for the predicate reader.
+            } else if (ai && ((descriptor.equals(ITEM_FOOD) && (name.equals("isFood") || name.equals("m_6898_")))
+                    || ((name.equals("usePlayerItem") || name.equals("m_142075_"))
+                        && descriptor.equals("(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;)V"))
+                    || (descriptor.equals(INTERACT) && (name.equals("mobInteract") || name.equals("m_6071_"))))) {
+                // Food alternatives and taming actions short-circuit. Keep the exact jump targets.
                 tableMethod(owner, method, name, descriptor);
             } else if (ai && descriptor.equals(ITEM_FOOD) && name.equals("canTargetItem")) {
                 straightMethod(owner, method, true, false, true);

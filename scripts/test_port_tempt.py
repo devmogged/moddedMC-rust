@@ -14,6 +14,7 @@ SOURCES_TEMPT = {
     port_tempt.ITEM_LIKE: "public interface ItemLike {}",
     port_tempt.ITEM: "public class Item implements net.minecraft.world.level.ItemLike {}",
     port_tempt.ITEM + "s": "public class Items { public static Item BONE, f_42526_, UNKNOWN; }",
+    port_tempt.FOOD[1:-1]: "public class FoodProperties {}",
     port_tempt.INGREDIENT: """public class Ingredient {
         public static Ingredient of(net.minecraft.world.level.ItemLike... items) { return null; }
     }""",
@@ -35,6 +36,7 @@ SOURCES_TEMPT = {
         import net.minecraft.world.item.crafting.Ingredient;
         import net.minecraftforge.registries.*;
         import java.util.function.Supplier;
+        import net.minecraft.world.food.FoodProperties;
 
         class Food {
             static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "demo");
@@ -43,6 +45,20 @@ SOURCES_TEMPT = {
             static RegistryObject<Item> MUTABLE = ITEMS.register("test", () -> new Item());
             static final RegistryObject<Item> NO_ITEM = BLOCKS.register("leaf", () -> new Item());
             static final RegistryObject<Item> TREAT = paired("fern", () -> new Item(), 4);
+            static final FoodProperties SNACK = new FoodProperties();
+            static final RegistryObject<Item> EDIBLE = edible("fruit", () -> new Item(), SNACK);
+            static final RegistryObject<Item> SPLIT = split("branch", () -> new Item(), SNACK);
+            static RegistryObject<Item> edible(String key, Supplier<Item> factory, FoodProperties food) {
+                RegistryObject<Item> block = BLOCKS.register(key, factory);
+                ITEMS.register(key, () -> snack(block, food));
+                return block;
+            }
+            static RegistryObject<Item> split(String key, Supplier<Item> factory, FoodProperties food) {
+                RegistryObject<Item> block = BLOCKS.register(key, factory);
+                ITEMS.register("unrelated", () -> snack(block, food));
+                return block;
+            }
+            static Item snack(RegistryObject<Item> block, FoodProperties food) { throw new AssertionError(); }
             static RegistryObject<Item> paired(String key, Supplier<Item> factory, int variant) {
                 RegistryObject<Item> block = BLOCKS.register(key, factory);
                 ITEMS.register(key, item(variant, block));
@@ -53,7 +69,7 @@ SOURCES_TEMPT = {
         class FoxEntity extends PathfinderMob {
             protected void registerGoals() {
                 goalSelector.addGoal(4, new TemptGoal(this, 1.1,
-                    Ingredient.of(Items.BONE, Food.BAIT.get(), Items.f_42526_, Food.TREAT.get()), true));
+                    Ingredient.of(Items.BONE, Food.BAIT.get(), Items.f_42526_, Food.TREAT.get(), Food.EDIBLE.get()), true));
             }
         }
         class Unknown extends PathfinderMob {
@@ -61,6 +77,7 @@ SOURCES_TEMPT = {
                 goalSelector.addGoal(1, new TemptGoal(this, 1, Ingredient.of(Items.BONE, Items.UNKNOWN), false));
                 goalSelector.addGoal(2, new TemptGoal(this, 1, Ingredient.of(Food.MUTABLE.get()), false));
                 goalSelector.addGoal(3, new TemptGoal(this, 1, Ingredient.of(Food.NO_ITEM.get()), false));
+                goalSelector.addGoal(4, new TemptGoal(this, 1, Ingredient.of(Food.SPLIT.get()), false));
             }
         }""",
 }
@@ -77,13 +94,13 @@ class TemptTest(JavaFixture):
         _, classes, names, _ = goals.extract(jar)
         batch, = goals.batch([{"jar": str(jar)}], with_sounds=True)["releases"]
         self.assertEqual(classes, batch["classes"])
-        self.assertEqual(len(classes["demo/Unknown"]), 3)
+        self.assertEqual(len(classes["demo/Unknown"]), 4)
         self.assertTrue(all("review" in row for row in classes["demo/Unknown"]))
         policy = goals.suggestions(classes, names)
         chosen = goals.select(classes, policy)
         row, = chosen["demo:fox"]
         self.assertEqual(row, {"priority": 4, "sdk": {
-            "tempt": ["minecraft:bone", "demo:morsel", "minecraft:cod", "demo:fern"],
+            "tempt": ["minecraft:bone", "demo:morsel", "minecraft:cod", "demo:fern", "demo:fruit"],
             "speed": 1.1, "can_scare": True}})
         rust = goals.module(chosen)
         self.assertIn(b'ai.add_vanilla_tempt(registry, kind, "demo:morsel", 4, 1.1, true)?;', rust)
@@ -95,7 +112,7 @@ class TemptTest(JavaFixture):
         policy["demo:fox"]["carrier"] = "minecraft:fox"
         scenario = port_goal_checks.scenario("demo", policy, chosen)
         self.assertIn(b"weapon.offhand with demo:morsel", scenario)
-        self.assertEqual(scenario.count(b"distance=..4.5"), 4)
+        self.assertEqual(scenario.count(b"distance=..4.5"), 5)
         classes["demo/FoxEntity"] *= 2
         policy["demo:fox"]["goals"] *= 2
         with self.assertRaisesRegex(ValueError, "distinct temptation"):

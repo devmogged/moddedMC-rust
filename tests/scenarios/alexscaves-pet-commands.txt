@@ -1,0 +1,55 @@
+# Different command gestures on the same owner. Taming and food checks come from --diets.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1031 150 1031 if loaded 1047 150 1031
+cmd fill 1025 149 1026 1054 154 1036 minecraft:stone
+cmd fill 1026 150 1027 1053 153 1035 minecraft:air
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd tp keeper 1031.5 150 1029.5
+await 15 \[bot\] teleported to .*1031\.5.*1029\.5
+cmd gamemode survival keeper
+# Owner is keeper's offline UUID. Freeze movement until both have followed a command.
+cmd summon minecraft:cat 1030.5 150 1031.5 {PersistenceRequired:1b,NoAI:1b,Tags:["raycat"],Owner:[I;-1261719165,-973326754,-1588483595,1320720137],data:{moddedmc:{mob:"alexscaves:raycat"}}}
+cmd summon minecraft:horse 1032.5 150 1031.5 {PersistenceRequired:1b,NoAI:1b,Tags:["candicorn"],Tame:1b,Owner:[I;-1261719165,-973326754,-1588483595,1320720137],data:{moddedmc:{mob:"alexscaves:candicorn"}}}
+bot expect entity-within 6 minecraft:cat near 1030.5 150 1031.5 within 0.2 count 1
+bot expect entity-within 6 minecraft:horse near 1032.5 150 1031.5 within 0.2 count 1
+await 8 \[bot\] did: expect entity-within 6 minecraft:horse
+bot input sneak
+bot interact cat 1030.5 150 1031.5 main
+bot input none
+bot interact horse 1032.5 150 1031.5 main
+bot interact cat 1030.5 150 1031.5 main
+await 6 Raycat is staying
+bot input sneak
+bot interact horse 1032.5 150 1031.5 main
+await 6 Candicorn is staying
+await-cmd 5 ^Test passed && execute if entity @e[tag=raycat,nbt={Sitting:1b}] if entity @e[tag=candicorn,nbt={"moddedmc:PetSitting":1b}]
+bot interact horse 1032.5 150 1031.5 main
+await 6 Candicorn is following
+bot input none
+bot interact cat 1030.5 150 1031.5 main
+await 6 Raycat is following
+cmd data merge entity @e[tag=raycat,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=candicorn,limit=1] {NoAI:0b}
+cmd tp keeper 1049.5 150 1031.5
+await-cmd 12 ^Test passed && execute positioned 1049.5 150 1031.5 if entity @e[tag=raycat,distance=..4.3] if entity @e[tag=candicorn,distance=..4.3]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+await-cmd 10 following entity data: 2b$ && data get entity @e[tag=raycat,limit=1] data."alexscaves:dinosaur_command"[0]
+await-cmd 10 following entity data: 2b$ && data get entity @e[tag=candicorn,limit=1] data."alexscaves:dinosaur_command"[0]
+cmd tp keeper 1030.5 150 1031.5
+await-cmd 12 ^Test passed && execute positioned 1030.5 150 1031.5 if entity @e[tag=raycat,distance=..4.3] if entity @e[tag=candicorn,distance=..4.3]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

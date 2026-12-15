@@ -55,8 +55,15 @@ def select(policy, chosen, release):
         if row["feed"] not in items or row["reject"] in items:
             raise ValueError(f"{kind}: check the food and control against the release predicate")
         cases[kind] = dict(row, tag=rule["tags"][0] if "tags" in rule else None)
+        taming = chosen[kind].get("taming", {})
+        if taming.get("item") == row["reject"]:
+            raise ValueError(f"{kind}: control is a taming item")
         if rule.get("tamed_only"):
             cases[kind]["tamed_only"] = True
+        if taming.get("item") == row["feed"]:
+            cases[kind]["tames_first"] = True
+        elif taming and not rule.get("tamed_only"):
+            cases[kind]["treat"] = taming["item"]
     return cases
 
 
@@ -80,7 +87,8 @@ def filter_cases(checks, patterns, matched):
 
 def owner_field(carrier):
     # A different owner isolates feeding from owner-only commands.
-    return "Owner" if carrier in ("minecraft:cat", "minecraft:parrot", "minecraft:wolf") else '"moddedmc:PetOwner"'
+    native = ("minecraft:cat", "minecraft:parrot", "minecraft:wolf", "minecraft:horse")
+    return "Owner" if carrier in native else '"moddedmc:PetOwner"'
 
 
 def client_scenario(cases):
@@ -106,10 +114,11 @@ def client_scenario(cases):
             f'cmd item replace entity TestClient hotbar.0 with {row["feed"]} 2',
             'client wait_ticks {"ticks":10}', 'client assert_pick {"expected":{"type":"entity"}}',
         ])
-        if row.get("tamed_only"):
+        if row.get("tamed_only") or row.get("tames_first"):
             lines.extend([
                 'client use {"ticks":1}', 'client wait_ticks {"ticks":14}',
                 f"cmd data get entity {target} InLove", "expect following entity data: 0$",
+                *([f'cmd clear TestClient {row["feed"]} 0', "expect Found 1 matching"] if row.get("tames_first") else []),
                 f'cmd data merge entity {target} {{{owner_field(row["carrier"])}:[I;1,2,3,4]}}',
                 f'cmd item replace entity TestClient hotbar.0 with {row["feed"]} 2',
                 'client wait_ticks {"ticks":10}', 'client assert_pick {"expected":{"type":"entity"}}',
@@ -119,6 +128,17 @@ def client_scenario(cases):
             f'cmd clear TestClient {row["feed"]} 0', "expect Found 1 matching",
             f"cmd data get entity {target} InLove", "expect following entity data: [1-6][0-9][0-9]$",
             "freeze", f'client screenshot {{"name":"{name}-fed","hide_hud":true}}',
+        ])
+        if treat := row.get("treat"):
+            lines.extend([
+                f"cmd data merge entity {target} {{InLove:0}}",
+                f"cmd item replace entity TestClient hotbar.0 with {treat} 2",
+                'client-step 12 wait_ticks {"ticks":12}', "live 15000",
+                'client assert_pick {"expected":{"type":"entity"}}', 'client use {"ticks":1}',
+                'client wait_ticks {"ticks":14}', f'cmd clear TestClient {treat} 0', "expect Found 1 matching",
+                f"cmd data get entity {target} InLove", "expect following entity data: 0$", "freeze",
+            ])
+        lines.extend([
             f"cmd tp {target} 5.5 150 5.5", f"cmd kill {target}",
         ])
     lines.extend(["client assert_no_render_errors", "client disconnect", "stop"])
@@ -159,11 +179,12 @@ def scenario(package, cases):
             f"cmd item replace entity keeper hotbar.0 with {food} 2",
             f"await-cmd 5 Found 2 matching item && clear keeper {'#' + tag if tag else food} 0",
         ])
-        if row.get("tamed_only"):
+        if row.get("tamed_only") or row.get("tames_first"):
             field = owner_field(carrier)
             lines.extend([
                 use, rf"await 5 \[bot\] did: interact {carrier.split(':')[1]} ", "wait 0.35",
                 f"await-cmd 5 following entity data: 0$ && data get entity {entity} InLove",
+                *([f"await-cmd 5 Found 1 matching item && clear keeper {food} 0"] if row.get("tames_first") else []),
                 f"cmd data merge entity {entity} {{{field}:[I;1,2,3,4]}}",
                 f"await-cmd 5 following entity data: 4$ && data get entity {entity} {field}[3]",
                 f"cmd item replace entity keeper hotbar.0 with {food} 2",
@@ -173,6 +194,16 @@ def scenario(package, cases):
             use,
             f"await-cmd 5 following entity data: [1-6][0-9][0-9]$ && data get entity {entity} InLove",
             f"await-cmd 5 Found 1 matching item && clear keeper {food} 0",
+        ])
+        if treat := row.get("treat"):
+            lines.extend([
+                f"cmd data merge entity {entity} {{InLove:0}}",
+                f"cmd item replace entity keeper hotbar.0 with {treat} 2",
+                f"await-cmd 5 Found 2 matching item && clear keeper {treat} 0",
+                use, f"await-cmd 5 Found 1 matching item && clear keeper {treat} 0",
+                f"await-cmd 5 following entity data: 0$ && data get entity {entity} InLove",
+            ])
+        lines.extend([
             f"cmd tp {entity} 1036.5 185 1036.5",
             f"cmd kill {entity}",
             f"await-cmd 5 ^Test passed && execute unless entity @e[tag={name}]",

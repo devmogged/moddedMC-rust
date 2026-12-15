@@ -1,14 +1,16 @@
-//! Owner commands from DinosaurEntity and its four follow goals.
+//! Feeding, taming and owner commands for Alex's Caves animals.
 
 use moddedmc_api::{
-    Pos, abi,
+    Pos, RegistrationError, Registry, abi,
     content::World,
+    effects,
     entities::{self, Entity},
+    interaction::{self, UseMob, UseResult},
     mob_ai::{self, StatefulGoal},
     mobs::{self, Mobs},
 };
 
-use crate::dinosaur_breeding::distance;
+use crate::{cave_eggs, dinosaur_breeding::distance, release_diets};
 
 const COMMAND: &str = "alexscaves:dinosaur_command";
 const STAY: u8 = 1;
@@ -20,7 +22,96 @@ fn current(mob: Entity<'_>) -> u8 {
         .unwrap_or_default()
 }
 
-pub(crate) fn command(
+pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let hook = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for kind in cave_eggs::species().chain(["alexscaves:raycat", "alexscaves:candicorn"]) {
+        hook.on_use_mob(registry, kind, crate::mob_catalog::interact)?;
+    }
+    Ok(())
+}
+
+#[derive(serde::Deserialize)]
+struct Held {
+    id: String,
+}
+
+pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
+    let (Ok(mobs), Some(mob), Some(player)) = (mobs::require(), ctx.mob, ctx.player) else {
+        return UseResult::Pass;
+    };
+    let Some(kind) = mobs.kind(mob) else {
+        return UseResult::Pass;
+    };
+    let item = ctx
+        .stack
+        .read()
+        .and_then(|s| fastnbt::from_bytes::<Held>(&s).ok());
+    let id = item.as_ref().map_or("", |item| item.id.as_str());
+    let owner = mobs.pet_owner(mob);
+    // Wild raycats tame on the same fish that tamed ones use to breed.
+    let taming = match (kind, id) {
+        (
+            "alexscaves:subterranodon",
+            "alexscaves:trilocaris_tail" | "alexscaves:cooked_trilocaris_tail",
+        ) => Some(3),
+        _ => release_diets::taming_bound(kind, id),
+    };
+    if owner.is_none()
+        && let Some(bound) = taming
+        && let Some(uuid) = mobs.uuid(player)
+    {
+        if !ctx.creative {
+            ctx.stack.shrink(1);
+        }
+        eat_sound(ctx.world, mob, kind);
+        let tame =
+            ctx.world.random_int(bound) == Some(0) && mobs.update_native_pet(mob, uuid, false);
+        if tame || kind == "alexscaves:subterranodon" {
+            mobs.make_persistent(mob);
+        }
+        mobs.tame_effect(ctx.world, mob, tame);
+        return UseResult::Success;
+    }
+    if release_diets::matches_food(kind, id, owner.is_some()) {
+        if mobs.feed_breeding(mob, player, &mut ctx.stack) {
+            eat_sound(ctx.world, mob, kind);
+            mobs.make_persistent(mob);
+            return UseResult::Success;
+        }
+        return UseResult::Fail;
+    }
+    if let Some(owner) = owner
+        && mobs.uuid(player) == Some(owner)
+        && command(mobs, mob, player, owner, ctx.sneaking)
+    {
+        return UseResult::Success;
+    }
+    // Do not let a carrier tame, feed, mount or change sitting state independently.
+    if matches!(
+        kind,
+        "alexscaves:vallumraptor" | "alexscaves:raycat" | "alexscaves:candicorn"
+    ) {
+        return UseResult::Fail;
+    }
+    UseResult::Pass
+}
+
+fn eat_sound(world: World<'_>, mob: Entity<'_>, kind: &str) {
+    if kind == "alexscaves:raycat"
+        && let (Ok(fx), Some(view)) = (effects::require(), mob.view())
+    {
+        fx.play_sound(
+            world,
+            view.position,
+            "alexscaves:raycat_eat",
+            effects::SOUND_NEUTRAL,
+            1.,
+            1.,
+        );
+    }
+}
+
+fn command(
     mobs: Mobs,
     mob: Entity<'_>,
     player: Entity<'_>,
@@ -28,6 +119,8 @@ pub(crate) fn command(
     sneaking: bool,
 ) -> bool {
     let name = match mobs.kind(mob) {
+        Some("alexscaves:raycat") if !sneaking => "Raycat",
+        Some("alexscaves:candicorn") if sneaking => "Candicorn",
         Some("alexscaves:vallumraptor") => "Vallumraptor",
         Some("alexscaves:subterranodon") if sneaking => "Subterranodon",
         Some("alexscaves:tremorsaurus") if sneaking => "Tremorsaurus",
@@ -68,6 +161,8 @@ struct Owner {
     flying: bool,
     giant: bool,
     speed: f64,
+    start_distance: f64,
+    stop_distance: f64,
 }
 
 impl Owner {
@@ -101,10 +196,13 @@ impl Owner {
         {
             return None;
         }
-        let speed = if flying || kind == "alexscaves:tremorsaurus" {
-            1.2
-        } else {
-            1.
+        let (speed, start_distance, stop_distance) = match kind {
+            "alexscaves:tremorzilla" => (1., 14., 6.),
+            "alexscaves:candicorn" => (1., 8., f64::from(1.4_f32)),
+            "alexscaves:raycat" | "alexscaves:subterranodon" | "alexscaves:tremorsaurus" => {
+                (1.2, 5., 2.)
+            }
+            _ => (1., 5., 2.),
         };
         Some(Self {
             position,
@@ -113,6 +211,8 @@ impl Owner {
             flying,
             giant,
             speed,
+            start_distance,
+            stop_distance,
         })
     }
 
@@ -191,12 +291,12 @@ impl Follow {
 
 impl StatefulGoal for Follow {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
-        Owner::find(world, mob).is_some_and(|o| o.distance >= if o.giant { 14. } else { 5. })
+        Owner::find(world, mob).is_some_and(|o| o.distance >= o.start_distance)
     }
 
     fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
         Owner::find(world, mob).is_some_and(|o| {
-            o.distance > if o.giant { 6. } else { 2. }
+            o.distance > o.stop_distance
                 && (o.flying || mob_ai::require().is_ok_and(|ai| ai.navigating(mob)))
         })
     }
