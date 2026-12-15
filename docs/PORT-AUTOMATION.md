@@ -89,6 +89,12 @@ The first replay replaced handwritten defaults with two reviewed module policies
 
 Both BUJA updates changed only the module receipts. The configuration test checks persisted slot counts. It does not measure fluid capacity, every upgrade effect or the cost of porting a whole mod.
 
+### Accessory release checks
+
+Curios 17.0.2+26.3 and the 26.4 preview have the same two [menu defaults](../mods/curios/settings-rules.json). The update dry run proposed only a new module receipt. Only the 26.3 build was run. The previous menu failed the new page test at the first arrow. The new package passed the [52-step client check](../tests/client/curios-pages.txt), including both pages and item identity after restart. The [server test](../tests/scenarios/curios-pages.txt) also removes the slot type and retrieves both saved items once.
+
+The [joint test](PORT-IMPORT.md#test-accessory-layouts-across-releases) replaces a single-slot generator that rejected multi-slot layouts. Simple Storage Network 26.1.2-1.13.2 adds two charm slots to the preset. With only its tag and assignment, the second remote stayed in the player's inventory. Importing the missing slot addition let the same test wear three remotes, Create 6.0.10 goggles and a Sophisticated Backpacks 3.26.29.2294 bag together through restart. All 11 distinct items passed across the three add-ons. This checks routing and recovery. Each accessory's effect still needs a separate test.
+
 ### Repeat the Java release trial
 
 This fixed set of 15 NeoForge 1.21.1 releases exercises different registration styles in food, building and creature mods. The importer has been adapted using these releases. Keep a fresh sample separate when measuring how well a change generalizes.
