@@ -28,6 +28,58 @@ class GameplayChecks(unittest.TestCase):
             release.writestr("fabric.mod.json", '{"id":"demo"}')
         self.entries = [dict(port=str(self.root / "demo"), jar=str(self.jar))]
 
+    def package(self, name, **manifest):
+        with zipfile.ZipFile(self.root / f"{name}.mmc", "w") as archive:
+            archive.writestr("mod.json", json.dumps({"id": name, **manifest}))
+
+    def test_boot_preflight_only_uses_explicit_providers_and_replays_the_same_set(self):
+        self.package("demo", dependencies=["storage"])
+        self.package("storage")
+        (self.root / "unrelated.mmc").write_bytes(b"invalid")
+        args = SimpleNamespace(scenario=[], pack_boot=True, with_package=[], verify_actions=self.root,
+                               list_scenarios=True, json=True, manifest=self.jar, port_dir="demo", port_number=25584)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(port_checks.verify(self.entries, args), 1)
+        case, = json.loads(output.getvalue())["cases"]
+        self.assertEqual(case["reason"], "missing native dependencies: storage by demo")
+        args.with_package.append("storage")
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(port_checks.verify(self.entries, args), 0)
+        report = json.loads(output.getvalue())
+        case, = report["cases"]
+        self.assertEqual(case["dependencies"], {"demo": ["storage"], "storage": []})
+        command = port_checks.replay(args, report)
+        self.assertIn("--pack-boot", command)
+        self.assertEqual(command[-2:], ["--with-package", "storage"])
+        self.fixture.write_bytes(port_checks.boot_scenario(case["packages"]))
+        self.assertEqual(port_checks.packages(self.fixture), {"demo", "storage"})
+        self.assertEqual(port_checks.port_server.digest(self.fixture), case["sha256"])
+        with self.assertRaisesRegex(ValueError, "native packages"):
+            port_checks.boot_scenario(["demo\nstart"])
+
+    def test_boot_rejects_bad_graphs_and_mislabelled_packages_before_launch(self):
+        for deps in (["demo"], ["a", "a"], [None], "a", ["../other"], [f"p{i}" for i in range(33)]):
+            self.package("demo", dependencies=deps)
+            with self.assertRaisesRegex(ValueError, "invalid native dependencies"):
+                port_checks.boot_dependencies(self.root, ["demo"])
+        self.package("demo", dependencies=["storage"])
+        self.package("storage", dependencies=["demo"])
+        with self.assertRaisesRegex(ValueError, "dependency cycle"):
+            port_checks.boot_dependencies(self.root, ["demo", "storage"])
+        self.package("demo", id="other")
+        with self.assertRaisesRegex(ValueError, "named after"):
+            port_checks.boot_dependencies(self.root, ["demo"])
+        self.package("demo", dependencies=["unselected"])
+        args = SimpleNamespace(scenario=[], pack_boot=True, with_package=[], verify_actions=self.root,
+                               list_scenarios=False, manifest=self.jar, port_number=25584)
+        with patch.object(port_checks.port_trial, "ROOT", self.root), redirect_stdout(io.StringIO()):
+            self.assertEqual(port_checks.verify(self.entries, args), 1)
+        path, = self.root.glob("cache/port-trials/actions-*/results.json")
+        report = json.loads(path.read_text())
+        self.assertEqual(report["runtime"], {})
+        self.assertEqual(report["cases"][0]["status"], "blocked")
+        self.assertEqual(report["status"], "review")
+
     def test_requested_subject_without_fixture_blocks_only_its_own_selection(self):
         expected = {"demo:cod": {}, "demo:eel": {}}
         examples = {"demo:cod": {"egg": "demo:cod_egg"}}

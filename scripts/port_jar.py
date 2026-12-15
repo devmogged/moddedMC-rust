@@ -71,6 +71,20 @@ def decode(raw, path, pairs=unique):
         raise ValueError(f"{path}: {error}") from error
 
 
+def native_manifest(path):
+    """Read the identity of a local .mmc without unpacking a library."""
+    with zipfile.ZipFile(path) as archive:
+        entries = [e for e in archive.infolist() if e.filename == "mod.json"]
+        if not entries:
+            raise ValueError(f"missing mod.json in {path}")
+        if len(entries) != 1 or entries[0].file_size > MAX_MEMBER:
+            raise ValueError(f"duplicate or oversized mod.json in {path}")
+        metadata, _ = decode(archive.read(entries[0]), path)
+    if not isinstance(metadata, dict) or metadata.get("id") != path.stem:
+        raise ValueError(f"{path} must be named after its package ID")
+    return metadata
+
+
 AMBIGUOUS = object()
 
 

@@ -189,6 +189,8 @@ def main(argv=None):
     parser.add_argument("--list-scenarios", action="store_true",
                         help="list matching scenarios and missing packages without starting a server")
     generated = parser.add_mutually_exclusive_group()
+    generated.add_argument("--pack-boot", action="store_true",
+                           help="verify all selected native packages together through login, save and restart")
     generated.add_argument("--entities", action="store_true", help="check species and reviewed eggs with --verify-actions")
     generated.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
     generated.add_argument("--motion", action="store_true", help="exercise reviewed swimming with --verify-actions")
@@ -223,15 +225,15 @@ def main(argv=None):
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_art or args.verify_items or args.verify_mobs or args.verify_materials
                  or args.verify_tags or args.verify_recipes or args.verify_filters)
-    automatic = args.entities or args.diets or args.motion or args.movement or args.breeding
+    automatic = args.pack_boot or args.entities or args.diets or args.motion or args.movement or args.breeding
     if (args.scenario or args.no_cache or automatic) and not args.verify_actions:
-        parser.error("--scenario, --entities, --diets, --motion, --movement, --breeding and --no-cache require --verify-actions")
+        parser.error("generated checks, --scenario and --no-cache require --verify-actions")
     if automatic and args.scenario:
         parser.error("choose generated checks or explicit scenarios")
-    if args.list_scenarios and not args.scenario:
-        parser.error("--list-scenarios requires --scenario")
-    if args.scenario and (args.select or args.against):
-        parser.error("choose explicit scenarios or handler selection, not both")
+    if args.list_scenarios and not (args.scenario or args.pack_boot):
+        parser.error("--list-scenarios requires --scenario or --pack-boot")
+    if (args.scenario or args.pack_boot) and (args.select or args.against):
+        parser.error("use current releases without handler selection for explicit scenarios or --pack-boot")
     if args.goal_adapters and not args.plan:
         parser.error("--goal-adapters requires --plan")
     if args.select and not (verifying or args.hooks or args.goal_adapters):

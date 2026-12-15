@@ -1,10 +1,12 @@
 """Select reviewed gameplay checks and run them against explicit native packages."""
 
+import graphlib
 import hashlib
 import json
 import re
 import tempfile
 import time
+import zipfile
 from collections import Counter, defaultdict
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -19,6 +21,11 @@ import port_trial
 
 COMMAND_SPECIES = re.compile(r'(?:moddedmc:\{mob:"|moddedmc goals |summon |type=)([\w.-]+:[\w./-]+)')
 SCENARIO = re.compile(r"[a-z0-9_-]+")
+
+
+def valid_package(name):
+    return (isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", name)
+            and port_jar.identifier(name))
 
 
 def fixture(name):
@@ -48,6 +55,44 @@ def packages(path):
     if not names:
         raise ValueError(f"{path.name}: no explicit native packages")
     return names
+
+
+def boot_dependencies(directory, names):
+    """Mirror native load_order without loading any unselected library."""
+    graph = {}
+    for name in names:
+        path = port_jar.safe_path(directory / f"{name}.mmc")
+        deps = port_jar.native_manifest(path).get("dependencies", [])
+        if (not isinstance(deps, list) or len(deps) > 32 or not all(map(valid_package, deps))
+                or len(deps) != len(set(deps)) or name in deps):
+            raise ValueError(f"{name}: invalid native dependencies")
+        graph[name] = deps
+    if missing := {dep for deps in graph.values() for dep in deps if dep not in graph}:
+        needed = [f"{dep} by {', '.join(n for n, deps in graph.items() if dep in deps)}"
+                  for dep in sorted(missing)]
+        raise ValueError("missing native dependencies: " + "; ".join(needed))
+    try:
+        graphlib.TopologicalSorter(graph).prepare()
+    except graphlib.CycleError as error:
+        raise ValueError("native dependency cycle: " + " -> ".join(error.args[1])) from error
+    return graph
+
+
+def boot_scenario(names):
+    """Join twice with the same identity and prove the first world's inventory survived."""
+    if not names or not all(map(valid_package, names)):
+        raise ValueError("expected named native packages for the boot check")
+    start = ["start", "await-all 30 " + port_probe.loaded_packages(names),
+             "botstart packtest", r"await 30 \[bot\] joined as packtest"]
+    marker = "minecraft:emerald[minecraft:custom_data={port_boot:1b}]"
+    check = f"await-cmd 10 Found 3 matching item && clear packtest {marker} 0"
+    lines = ["mods " + " ".join(f"target/mods/{name}.mmc" for name in names),
+             *start, "cmd gamemode creative packtest", f"cmd item replace entity packtest hotbar.0 with {marker} 3",
+             check, "bot quit", "stop", *start, check,
+             "bot expect inventory-within 10 slot 36 minecraft:emerald 3",
+             "await 12 expect inventory ok slot 36 emerald 3", "bot quit", "stop",
+             r"reject-log (?i)panicked|\[bot\] error|moddedmc: .*failed to register|registration failed, dependents skipped"]
+    return ("\n".join(lines) + "\n").encode()
 
 
 def discover(patterns, subjects):
@@ -169,16 +214,17 @@ def generated(entries, patterns, support, family):
 
 def select(entries, args):
     for package in args.with_package:
-        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", package) or not port_jar.identifier(package):
+        if not valid_package(package):
             raise ValueError(f"invalid support package {package!r}")
     for family in families():
         if getattr(args, family, False):
             return generated(entries, args.select, args.with_package, family)
     by_case = defaultdict(set)
     releases, clients = [], set()
-    if args.scenario:
+    boot = getattr(args, "pack_boot", False)
+    if args.scenario or boot:
         if any("against" in e for e in entries):
-            raise ValueError("use current releases for explicit --scenario checks")
+            raise ValueError("use current releases for explicit scenarios or --pack-boot")
         rows = [dict(e, sha256=port_jar.Release(e["jar"], normalize=False).sha256) for e in entries]
     else:
         comparisons = None
@@ -195,7 +241,7 @@ def select(entries, args):
         name = port_probe.package_name(Path(row["port"]))
         release = dict(package=name, jar=row["jar"], sha256=row["sha256"])
         releases.append(release)
-        if args.scenario:
+        if args.scenario or boot:
             continue
         release["actions"] = actions(row, bool(args.select))
         if "changes" in row:
@@ -207,6 +253,12 @@ def select(entries, args):
                 for scenario in binding.get("scenarios", []):
                     by_case[scenario].add(name)
     references = {row["package"] for row in releases}
+    if boot:
+        names = sorted(references | set(args.with_package))
+        raw = boot_scenario(names)
+        case = dict(scenario="pack-boot", sha256=hashlib.sha256(raw).hexdigest(),
+                    packages=names, status="pending")
+        return dict(releases=releases, cases=[case], client=[], pack_boot=True)
     patterns = {p for p in args.scenario if "*" in p}
     explicit = set(args.scenario) - patterns
     for name in explicit | discover(patterns, references):
@@ -277,7 +329,10 @@ def run(root, row, args, report):
     steps = None
     start = time.monotonic()
     try:
-        if family := report.get("family"):
+        if report.get("pack_boot"):
+            scenario = directory / "pack-boot.txt"
+            scenario.write_bytes(boot_scenario(row["packages"]))
+        elif family := report.get("family"):
             _, module, _, key = families()[family]
             scenario = directory / f"{key}.txt"
             raw = module.scenario(row["subject"], row[key])
@@ -290,6 +345,8 @@ def run(root, row, args, report):
             row["hashes"][name] = port_probe.stage_package(name, directory, args.verify_actions, None)
             if row["hashes"][name] != report["runtime"]["packages"][name]:
                 raise ValueError(f"{name} changed before {row['scenario']}")
+        if report.get("pack_boot") and row["dependencies"] != boot_dependencies(directory / "mods", row["packages"]):
+            raise ValueError("native dependencies changed after preflight")
         if port_server.digest(scenario) != row["sha256"] or packages(scenario) - row["hashes"].keys():
             raise ValueError(f"{scenario.name} changed during selection")
         seed = re.search(r"^[ \t]*#.*[ \t]-Seed[ \t]+(-?\d+)\b", scenario.read_text(encoding="utf-8-sig"), re.M | re.I)
@@ -299,7 +356,7 @@ def run(root, row, args, report):
         if port_server.digest(scenario) != row["sha256"]:
             raise ValueError(f"{scenario.name} changed during check")
         row.update(result(log, row["hashes"]))
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
         row.update(status="failed", first=first_failure(log, error, steps=steps))
     if steps:
         row["observations"] = port_check_steps.observations(row, steps)
@@ -326,11 +383,16 @@ def inputs(report, args):
 
 def verify(entries, args):
     report = select(entries, args)
-    if args.scenario:
+    if args.scenario or report.get("pack_boot"):
         for row in report["cases"]:
             missing = [n for n in row["packages"] if not (args.verify_actions / f"{n}.mmc").is_file()]
             if missing:
                 row.update(status="blocked", reason="missing packages: " + ", ".join(missing))
+            elif report.get("pack_boot"):
+                try:
+                    row["dependencies"] = boot_dependencies(args.verify_actions, row["packages"])
+                except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:
+                    row.update(status="blocked", reason=str(error))
     if args.list_scenarios:
         report["status"] = "listed"
         report["counts"] = dict(Counter(row["status"] for row in report["cases"]))
@@ -391,6 +453,8 @@ def replay(args, report):
                "--verify-actions", str(args.verify_actions), "--port-number", str(args.port_number), "--no-cache"]
     if family := report.get("family"):
         command.append("--" + family)
+    if report.get("pack_boot"):
+        command.append("--pack-boot")
     for flag in ("bin_dir", "port_dir", "against", "select", "scenario", "with_package"):
         value = getattr(args, flag, None)
         for item in value if isinstance(value, list) else [value]:
