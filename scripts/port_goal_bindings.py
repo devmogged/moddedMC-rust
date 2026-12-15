@@ -11,18 +11,39 @@ CADENCE = {"requiresUpdateEveryTick", "m_183429_"}
 ADAPTERS = "goal-adapters.json"
 
 
-def literal(owner, code):
+def literal(owner, code, caller):
     """The caller already checked new, dup, aload_0. Never infer a custom goal's behavior."""
     if code[-1][:3] != ("INVOKESPECIAL", owner, "<init>"):
         return None
     descriptor = code[-1][3]
-    signature = re.fullmatch(r"\(L[A-Za-z0-9_$/]+;([IFDZ]*)\)V", descriptor)
+    outer = ""
+    arguments = []
+    if code[0] == ("ALOAD_0",) and owner.startswith(caller + "$"):
+        # An anonymous inner goal can capture its enclosing mob and pass it to super.
+        outer = "L" + re.escape(caller) + ";"
+        arguments.append("THIS")
+        code = code[1:]
+    signature = re.fullmatch(r"\(" + outer + r"L[A-Za-z0-9_$/]+;([IFDZ]*)\)V", descriptor)
     kinds = {"I": "INT", "F": "FLOAT", "D": "DOUBLE", "Z": "INT"}
     if not signature or [op[0] for op in code[:-1]] != [kinds[c] for c in signature[1]]:
         return None
     if any(c == "Z" and op[1] not in {"0", "1"} for c, op in zip(signature[1], code)):
         return None
-    return dict(descriptor=descriptor, arguments=[" ".join(op) for op in code[:-1]])
+    return dict(descriptor=descriptor, arguments=arguments + [" ".join(op) for op in code[:-1]])
+
+
+def lineage(owner, parents, hashes):
+    """Bind local superclasses too. A tiny anonymous override may inherit the entire goal."""
+    sources = {}
+    while digest := hashes.get(("class", owner + ".class")):
+        if owner in sources or owner not in parents or len(sources) >= 64:
+            return {}
+        sources[owner] = digest
+        owner = parents[owner]
+    if not sources or owner == "?":
+        return {}
+    digest = sources.pop(next(iter(sources)))
+    return dict(sha256=digest, **({"parents": sources} if sources else {}))
 
 
 def families(classes):
@@ -48,7 +69,7 @@ def adapters(path, policy):
         raise ValueError(f"{path}: expected a list of reviewed goal adapters")
     result = {}
     for spec in specs:
-        if not isinstance(spec, dict) or spec.keys() != {
+        if not isinstance(spec, dict) or spec.keys() - {"parents"} != {
                 "bind", "sha256", "descriptor", "arguments", "rust", "controls", "species"}:
             raise ValueError(f"{path}: invalid goal adapter")
         name = custom_name({k: spec[k] for k in ("bind", "sha256", "rust")})
@@ -78,7 +99,8 @@ def apply(kind, rows, specs, baseline):
         spec = specs[name]
         contract = row.get("literal")
         if (not contract or not contract.get("sha256") or name in seen
-                or not baseline and contract["sha256"] != spec["sha256"]
+                or not baseline and (contract["sha256"] != spec["sha256"]
+                                     or contract.get("parents") != spec.get("parents"))
                 or any(contract[key] != spec[key] for key in ("descriptor", "arguments"))
                 or "binding" in row and set(row["binding"]["controls"]) != set(spec["controls"])
                 or ("TARGET" in spec["controls"]) != (row["selector"] == "targets")):

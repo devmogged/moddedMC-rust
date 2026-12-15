@@ -33,7 +33,7 @@ class GoalMethods:
                 if isinstance(value, str) and key.startswith(prefix):
                     self.names.add(namespace + ":" + key[len(prefix):])
         if (kind != "class" or name.startswith("META-INF/")
-                or not (b"registerGoals" in raw or b"m_8099_" in raw or b"/ai/goal/Goal" in raw
+                or not (b"Goal" in raw or b"m_8099_" in raw
                         or b"Lnet/minecraft/world/entity/ai/control/MoveControl;" in raw
                         or b"(Lnet/minecraft/world/phys/Vec3;)V" in raw and (b"travel" in raw or b"m_7023_" in raw)
                         or b"/registries/DeferredRegister" in raw or b"isFood" in raw or b"m_6898_" in raw
@@ -175,7 +175,7 @@ def registration(owner, code, items):
     row["priority"] = int(code[2][1])
     name = new.removeprefix(AI)
     if not new.startswith(AI) or name not in SIGNATURES:
-        if not new.startswith(AI) and (args := port_goal_bindings.literal(new, code[6:-1])):
+        if not new.startswith(AI) and (args := port_goal_bindings.literal(new, code[6:-1], owner)):
             row["literal"] = args
         # Keep the constructor descriptor only for calls passing the mob itself,
         # including the implicit outer instance of a non-static member class.
@@ -290,6 +290,7 @@ def swimming_controller(owner, methods):
 
 def goal_classes(visitor, methods, hashes):
     classes, details = {}, {}
+    parents = {owner: desc for owner, name, desc in methods if name == "<parent>"}
     items = port_tempt.aliases(methods)
     for (owner, name, descriptor), code in methods.items():
         if name == "<parent>":
@@ -302,8 +303,8 @@ def goal_classes(visitor, methods, hashes):
         classes[owner] = analyze(owner, code, items)
     for rows in classes.values():
         for row in rows:
-            if "literal" in row and (sha := hashes.get(("class", row["constructor"] + ".class"))):
-                row["literal"]["sha256"] = sha
+            if "literal" in row:
+                row["literal"].update(port_goal_bindings.lineage(row["constructor"], parents, hashes))
             if signature := row.pop("init", None):
                 name = row["constructor"]
                 digest = hashes.get(("class", name + ".class"))

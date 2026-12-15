@@ -228,6 +228,10 @@ class ReadRegistrations {
     static void declarations(java.lang.classfile.ClassModel model, String owner, boolean voices, boolean ai,
                              boolean entities) throws IOException {
         boolean eggs = false;
+        if (ai && !entities) {
+            String parent = model.superclass().map(c -> symbol(c.asInternalName())).orElse("?");
+            emitGoal(new StringBuilder(owner).append("\t<parent>\t").append(parent));
+        }
         if (entities) {
             // A subclass may inherit pose-dependent geometry from a modded parent.
             String parent = model.superclass().map(c -> symbol(c.asInternalName())).orElse("?");

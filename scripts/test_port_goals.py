@@ -400,15 +400,30 @@ class GoalTest(JavaFixture):
                 class D extends Mob {
                     int ticks;
                     protected void registerGoals() { goalSelector.addGoal(2, new Nest(this, ticks, 1.0)); }
+                }
+                class SharedGoal extends FloatGoal {
+                    SharedGoal(Mob owner, boolean enabled) { super(owner); }
+                    boolean follows() { return false; }
+                }
+                class E extends Mob {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(4, new SharedGoal(this, true) {
+                            boolean follows() { return E.this != null; }
+                        });
+                    }
                 }""",
         })
         jar = self.root / "nest.jar"
         with zipfile.ZipFile(jar, "w") as archive:
-            for name in ("A", "B", "C", "D", "Nest"):
+            for name in ("A", "B", "C", "D", "Nest", "E", "E$1", "SharedGoal"):
                 path = f"demo/{name}.class"
                 archive.write(self.root / path, path)
         _, classes, _, _ = goals.extract(jar)
-        common, single = port_goal_bindings.families(classes)
+        groups = port_goal_bindings.families(classes)
+        common, single = [g for g in groups if g["bind"] == "demo/Nest"]
+        anonymous, = [g for g in groups if g["bind"] != "demo/Nest"]
+        self.assertEqual(anonymous["arguments"], ["THIS", "INT 1"])
+        self.assertEqual(list(anonymous["parents"]), ["demo/SharedGoal"])
         self.assertEqual(common["arguments"], ["INT 100", "DOUBLE 1.0"])
         self.assertEqual([use["priority"] for use in common["uses"]], [2, 7])
         self.assertEqual(single["arguments"][0], "INT 101")
@@ -436,6 +451,13 @@ class GoalTest(JavaFixture):
             select()
         classes["demo/B"] = []
         with self.assertRaisesRegex(ValueError, "missing custom"):
+            select()
+        policy = {"demo:e": {"class": "demo/E", "goals": []}}
+        spec = {k: anonymous[k] for k in ("bind", "sha256", "descriptor", "arguments", "parents")}
+        spec.update(controls=["MOVE"], rust="crate::pets::Follow", species=list(policy))
+        self.assertIn("crate::pets::Follow", goals.module(select()).decode())
+        spec["parents"] = {"demo/SharedGoal": "a" * 64}
+        with self.assertRaisesRegex(ValueError, "changed or ambiguous"):
             select()
 
     def test_equal_priority_order_across_host_phases(self):

@@ -687,7 +687,9 @@ controls, tick cadence and called methods once. Implement the shared
 
 Put the reviewed groups in a JSON array in `goal-adapters.json` beside
 `goal-rules.json`. Copy `bind`, `sha256`, `descriptor` and `arguments` from
-each group. Add the `rust` type path, `controls` array and an explicit
+each group. Copy `parents` when present to pin inherited behavior from the
+same release. `THIS` means the enclosing mob is passed again to the constructor.
+Add the `rust` type path, `controls` array and an explicit
 `species` list of IDs already in the goal rules. Include `REDUCED_TICK`
 for alternate ticks and `TARGET` for the target selector. Leave these
 constructors out of the individual goal lists. The generator inserts them
