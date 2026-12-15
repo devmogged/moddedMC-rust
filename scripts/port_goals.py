@@ -34,7 +34,9 @@ class GoalMethods:
                     self.names.add(namespace + ":" + key[len(prefix):])
         if (kind != "class" or name.startswith("META-INF/")
                 or not (b"registerGoals" in raw or b"m_8099_" in raw or b"/ai/goal/Goal" in raw
-                        or b"/registries/DeferredRegister" in raw)):
+                        or b"/registries/DeferredRegister" in raw or b"isFood" in raw or b"m_6898_" in raw
+                        or b"(Ljava/lang/String;)Lnet/minecraft/tags/TagKey;" in raw
+                        or b"Lnet/minecraft/tags/TagKey;" in raw and b"<clinit>" in raw)):
             return
         if len(self.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
             raise ValueError("goal classes exceed 64 MiB")
@@ -193,6 +195,11 @@ def registration(owner, code, items):
     signature = next((s for s in signatures if body and body[-1] == ("INVOKESPECIAL", new, "<init>", f"({s})V")), None)
     if signature is None:
         return dict(row, review="nonstandard constructor or chained calls")
+    if (name == "TemptGoal" and signature == PATHFINDER + "D" + port_tempt.INGREDIENT_TYPE + "Z"
+            and len(body) >= 4 and positive(body[0], "DOUBLE") and body[-2] in BOOL
+            and (fields := port_tempt.tag_fields(body[1:-2]))):
+        return dict(row, tag_goal=dict(fields=fields, speed=float(body[0][1]), can_scare=BOOL[body[-2]]),
+                    review="symbolic ingredient needs a tag-aware callback")
     sdk = arguments(name, body[:-1], alert, signature, items)
     if not sdk:
         return dict(row, review="nonliteral or unsupported goal arguments")
@@ -429,6 +436,7 @@ def batch(entries, *, with_sounds=False):
     factory, mode = GoalMethods, "--goals"
     if with_sounds:
         from functools import partial
+        import port_diets
         import port_entities
         import port_mob_sounds
         import port_placements
@@ -446,6 +454,7 @@ def batch(entries, *, with_sounds=False):
                 if with_sounds:
                     row["entities"] = port_entities.catalog(methods)
                     entities = row["entities"]["supported"]
+                    row["diets"] = port_diets.analyze(release, methods, classes, entities)
                     placements = port_placements.analyze(release, methods, entities)
                     row["spawns"] = port_spawns.candidates(release, placements)
                     profiles = port_mob_sounds.analyze(visitor, release, methods)
@@ -475,6 +484,7 @@ def batch(entries, *, with_sounds=False):
                 old_rules, new_rules = old["spawns"]["placements"], row["spawns"]["placements"]
                 row["spawns"]["changed"] = sorted(k for k in old_rules.keys() | new_rules.keys()
                                                   if old_rules.get(k) != new_rules.get(k))
+                row["diets"]["changed"] = port_diets.changes(old["diets"], row["diets"])
             before = old["classes"]
             row["changes"] = dict(previous_sha256=old["sha256"], added=sorted(classes.keys() - before.keys()),
                                   removed=sorted(before.keys() - classes.keys()),

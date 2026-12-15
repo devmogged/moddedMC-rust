@@ -439,6 +439,8 @@ def main(argv=None):
                     help="inspect spawn placements or generate selected biome spawns")
     ai.add_argument("--goals", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="survey Java mob goals or generate a reviewed selection (JDK 25+)")
+    ai.add_argument("--diets", type=Path, nargs="?", const=True, metavar="POLICY",
+                    help="read symbolic food tests and temptation goals for native callbacks (JDK 25+)")
     ai.add_argument("--mob-sounds", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="survey or generate reviewed mob sound events (JDK 25+)")
     ai.add_argument("--entities", type=Path, nargs="?", const=True, metavar="POLICY",
@@ -474,20 +476,25 @@ def main(argv=None):
         parser.error("--check is read-only")
     if args.eat and (not args.scenario or args.blocks):
         parser.error("--eat requires an item scenario")
-    if (args.spawns or args.goals or args.mob_sounds or args.entities or args.eggs) and (
+    if (args.spawns or args.goals or args.diets or args.mob_sounds or args.entities or args.eggs) and (
             args.blocks or args.select or args.partial):
         parser.error("mob policies select their own species")
-    if (args.spawns or args.goals or args.mob_sounds or args.eggs) and args.init:
+    if (args.spawns or args.goals or args.diets or args.mob_sounds or args.eggs) and args.init:
         parser.error("behavior policies need an existing port for writes")
     if args.against_goals and (not args.against or not args.goals or args.goals is True):
         parser.error("--against-goals requires --goals POLICY, --against and --write")
     if args.spawns and args.scenario:
         parser.error("spawn policies do not generate scenarios")
+    if args.diets and args.scenario:
+        parser.error("diet policies do not generate scenarios")
     if args.spawns is True and (args.check or args.write):
         parser.error("provide --spawns POLICY to write or check a module")
     if args.against_spawns and not (args.against and args.spawns and args.spawns is not True):
         parser.error("--against-spawns requires --spawns POLICY, --against and --write")
     try:
+        if args.diets:
+            import port_diets
+            return port_diets.run(args)
         if args.eggs:
             import port_egg_bindings
             return port_egg_bindings.run(args)

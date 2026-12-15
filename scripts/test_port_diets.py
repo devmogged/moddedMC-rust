@@ -1,0 +1,160 @@
+"""Exercise actual class files, tag ownership and the guarded module updater."""
+
+import io
+import json
+import zipfile
+from contextlib import redirect_stdout
+
+import port_diets
+import port_entity_bindings
+import port_goals
+import port_modules
+import port_native
+import port_plan
+import port_tempt
+from port_test_fixture import JavaFixture
+from test_port_entities import SOURCES as ENTITY_SOURCES, ENTITY
+from test_port_tempt import SOURCES_TEMPT
+
+REGISTRY = "net/minecraft/core/registries/Registries"
+RESOURCE = "net/minecraft/resources/ResourceLocation"
+BLOCK = "net/minecraft/world/level/block/Block"
+SOURCES = {
+    **{k: v for k, v in SOURCES_TEMPT.items() if not k.startswith("demo/")},
+    **ENTITY_SOURCES,
+    ENTITY + "Mob": ENTITY_SOURCES[ENTITY + "Mob"].replace("public class Mob {", """public class Mob {
+        public net.minecraft.world.entity.ai.goal.GoalSelector goalSelector;
+    """),
+    ENTITY + "EntityType": ENTITY_SOURCES[ENTITY + "EntityType"].replace("public Builder fireImmune",
+        "public Builder immuneTo(net.minecraft.world.level.block.Block... blocks) { return this; } public Builder fireImmune"),
+    BLOCK: "public class Block {}",
+    BLOCK + "s": "public class Blocks { public static Block SNOW; }",
+    REGISTRY: ENTITY_SOURCES[REGISTRY].replace("ENTITY_TYPE,", "ITEM, BLOCK, ENTITY_TYPE,"),
+    RESOURCE: "public class ResourceLocation { public ResourceLocation(String ns, String path) {} }",
+    "net/minecraft/tags/TagKey": """import net.minecraft.resources.*;
+        public class TagKey { public static TagKey create(ResourceKey key, ResourceLocation id) { return null; } }""",
+    port_diets.STACK: "public class ItemStack { public boolean is(net.minecraft.tags.TagKey t) { return false; } }",
+    port_tempt.INGREDIENT: """import net.minecraft.tags.TagKey;
+        public class Ingredient {
+            public static class TagValue { public TagValue(TagKey t) {} }
+            public static Ingredient of(TagKey tag) { return null; }
+            public static Ingredient of(net.minecraft.world.level.ItemLike... items) { return null; }
+            public static Ingredient fromValues(java.util.stream.Stream<TagValue> entries) { return null; }
+        }""",
+    "demo/Tags": """import net.minecraft.tags.TagKey;
+        import net.minecraft.resources.ResourceLocation;
+        import net.minecraft.core.registries.Registries;
+        import net.minecraft.world.item.crafting.Ingredient;
+        class Tags {
+            static final TagKey FOOD = item("fruit"), OTHER = item("nectar"), WRONG = block("fruit");
+            static TagKey MUTABLE = item("fruit");
+            static TagKey item(String path) {
+                return TagKey.create(Registries.ITEM, new ResourceLocation("demo", path));
+            }
+            static TagKey block(String path) {
+                return TagKey.create(Registries.BLOCK, new ResourceLocation("demo", path));
+            }
+            static final Ingredient BAIT = Ingredient.fromValues(java.util.stream.Stream.of(
+                new Ingredient.TagValue(OTHER), new Ingredient.TagValue(FOOD)));
+        }""",
+    "demo/Release": ENTITY_SOURCES["demo/Release"].replace("class Finch extends Mob {", """
+        import net.minecraft.world.entity.ai.goal.*;
+        import net.minecraft.world.item.crafting.Ingredient;
+        import net.minecraft.world.item.ItemStack;
+        class Unsafe extends PathfinderMob {
+            boolean isFood(ItemStack s) { return s.is(Tags.WRONG); }
+            void registerGoals() {
+                goalSelector.addGoal(4, new TemptGoal(this, 1, Ingredient.of(Tags.FOOD), true));
+                goalSelector.addGoal(5, new TemptGoal(this, 1, Ingredient.of(Tags.OTHER), false));
+            }
+        }
+        class Guarded extends PathfinderMob {
+            boolean isFood(ItemStack s) { return s != null && s.is(Tags.FOOD); }
+            void registerGoals() {
+                goalSelector.addGoal(1, new TemptGoal(this, 1, Ingredient.of(Tags.MUTABLE), true));
+            }
+        }
+        class Finch extends PathfinderMob {
+            boolean isFood(ItemStack s) { return s.is(Tags.FOOD); }
+            void registerGoals() {
+                goalSelector.addGoal(3, new TemptGoal(this, 1.25, Tags.BAIT, false));
+            }
+        """).replace('.build("rare")', '.immuneTo(net.minecraft.world.level.block.Blocks.SNOW).build("rare")'),
+}
+
+
+class DietTest(JavaFixture):
+    def jar(self, name, member="apple"):
+        path = self.root / (name + ".jar")
+        with zipfile.ZipFile(path, "w") as jar:
+            for file in (self.root / "demo").glob("*.class"):
+                jar.write(file, "demo/" + file.name)
+            jar.writestr("fabric.mod.json", '{"id":"demo"}')
+            jar.writestr("data/demo/tags/items/fruit.json", '{"values":["#demo:local"]}')
+            jar.writestr("data/demo/tags/items/local.json", json.dumps({"values": ["minecraft:" + member]}))
+            jar.writestr("assets/demo/lang/en_us.json", '{"entity.demo.unsafe":"Unsafe"}')
+        return str(path)
+
+    def test_binding_exact_registry_guards_and_safe_adoption(self):
+        self.compile_fixture(SOURCES)
+        jar = self.jar("first")
+        row, = port_goals.batch([dict(jar=jar)], with_sounds=True)["releases"]
+        diets = row["diets"]
+        bird = diets["species"]["demo:songbird"]
+        self.assertEqual(bird["food"]["tags"], ["demo:fruit"])
+        self.assertEqual(bird["tempt"]["tags"], ["demo:nectar", "demo:fruit"])
+        self.assertEqual(bird["tempt"]["ingredient"][1], "BAIT")
+        self.assertIsNone(bird["tempt"]["resources"]["demo:nectar"])
+        self.assertEqual(set(bird["food"]["resources"]), {"demo:fruit", "demo:local"})
+        self.assertEqual(bird["food"]["bindings"][0]["helper"][1], "item")
+        self.assertNotIn("sdk", row["classes"]["demo/Finch"][0])
+        self.assertNotIn("demo:unsafe", diets["suggestions"])
+        refused = diets["unbound"]
+        self.assertIn("conditional", refused["demo/Guarded"]["food"]["review"])
+        self.assertIn("static final", refused["demo/Guarded"]["tempt"]["review"])
+        self.assertIn("item tag", refused["demo/Unsafe"]["food"]["review"])
+        self.assertIn("multiple", refused["demo/Unsafe"]["tempt"]["review"])
+        self.assertEqual(diets["species"]["demo:rare"]["class"], "demo/Finch")
+        with self.assertRaisesRegex(ValueError, "block immunity"):
+            port_entity_bindings.select(jar, None, row["entities"]["supported"], {
+                "demo:rare": {"class": "demo/Finch", "carrier": "minecraft:chicken"}})
+
+        port = self.root / "demo"
+        row["port"] = str(port)
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n')
+        rules = port / "diet-rules.json"
+        rules.write_text(json.dumps({"demo:songbird": diets["suggestions"]["demo:songbird"]}))
+        args = [jar, "--diets", str(rules), "--port", str(port)]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_native.main([*args, "--write"]), 0)
+        output = port / "src/release_diets.rs"
+        rust = output.read_text()
+        self.assertIn('const SONGBIRD: &str = "demo:fruit"', rust)
+        self.assertIn('priority: 3, speed: 1.25, can_scare: false, tags: &["demo:nectar", "demo:fruit"]', rust)
+        self.assertNotIn("minecraft:apple", rust)
+        generated, = port_plan.generated(row, row)
+        self.assertEqual(generated["status"], "matches")
+        port_modules.refresh([dict(port=str(port), jar=jar)], ["diet"], explicit=True, write=True)
+        output.write_text(rust + "// edited")
+        with self.assertRaisesRegex(ValueError, "locally edited"):
+            port_modules.refresh([dict(port=str(port), jar=jar)], explicit=True, write=True)
+
+    def test_nested_tag_and_helper_change_invalidate_unchanged_callbacks(self):
+        self.compile_fixture(SOURCES)
+        first, nested = self.jar("first"), self.jar("nested", "carrot")
+        self.compile_fixture({**SOURCES, "demo/Tags": SOURCES["demo/Tags"].replace('"demo"', '"other"')})
+        renamed = self.jar("renamed")
+        rows = port_goals.batch([dict(jar=jar, against=first) for jar in (first, nested, renamed)],
+                                with_sounds=True)["releases"]
+        original, data, helper = [row["diets"] for row in rows]
+        self.assertEqual(original["changed"], [])
+        for report in (data, helper):
+            self.assertEqual(report["changed"], ["demo:rare", "demo:songbird"])
+            self.assertEqual(report["sources"]["demo/Finch"], original["sources"]["demo/Finch"])
+        self.assertEqual(helper["species"]["demo:songbird"]["food"]["tags"], ["other:fruit"])
+        policy = original["suggestions"]
+        a, b = (port_diets.module(port_diets.select(report, policy)) for report in (original, data))
+        self.assertEqual(a, b)
+        policy["demo:rare"]["class"] = "demo/Unsafe"
+        with self.assertRaisesRegex(ValueError, "factory"):
+            port_diets.select(original, policy)

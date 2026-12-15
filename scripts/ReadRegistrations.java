@@ -31,6 +31,9 @@ class ReadRegistrations {
     static final String MATERIAL = "Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;";
     static final String LIGHT = "(Lnet/minecraft/world/level/block/state/BlockState;)I";
     static final String LOCATION = "Lnet/minecraft/resources/ResourceLocation;";
+    static final String ITEM_FOOD = "(Lnet/minecraft/world/item/ItemStack;)Z";
+    static final String TAG_KEY = "Lnet/minecraft/tags/TagKey;";
+    static final String INGREDIENT = "Lnet/minecraft/world/item/crafting/Ingredient;";
     static final String PUZZLES = "Lfuzs/puzzleslib/api/init/v3/registry/RegistryManager;";
     static final String ENTITY = "Lnet/minecraft/world/entity/EntityType";
     static final String ATTRIBUTE_BUILDER = "Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;";
@@ -236,11 +239,14 @@ class ReadRegistrations {
                 }
             }
         }
+        var tagFields = new java.util.TreeMap<String, String>();
         for (var field : model.fields()) {
             if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC) || !field.flags().has(java.lang.reflect.AccessFlag.FINAL))
                 continue;
             String type = field.fieldType().stringValue();
             String fieldName = symbol(field.fieldName().stringValue());
+            if (ai && (type.equals(TAG_KEY) || type.equals(INGREDIENT)) && !fieldName.equals("?"))
+                tagFields.put(fieldName, type);
             if (entities && type.equals("Ljava/util/function/Supplier;")
                     || type.equals("Lnet/minecraftforge/registries/RegistryObject;")
                     || type.equals("Lnet/neoforged/neoforge/registries/DeferredHolder;"))
@@ -253,6 +259,13 @@ class ReadRegistrations {
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String descriptor = symbol(method.methodType().stringValue());
+            if (!tagFields.isEmpty() && !name.equals("<clinit>") && method.code().isPresent()) {
+                for (var element : method.code().get()) {
+                    if (element instanceof FieldInstruction field && field.opcode() == java.lang.classfile.Opcode.PUTSTATIC
+                            && field.owner().asInternalName().equals(owner))
+                        tagFields.remove(field.name().stringValue(), field.type().stringValue());
+                }
+            }
             if (entities && (descriptor.endsWith("/event/entity/SpawnPlacementRegisterEvent;)V")
                     || descriptor.endsWith("/event/entity/RegisterSpawnPlacementsEvent;)V")
                     || descriptor.startsWith("(" + ENTITY + ";Lnet/minecraft/world/level/")
@@ -266,6 +279,7 @@ class ReadRegistrations {
                     continue;
                 }
                 if (name.equals("<clinit>")
+                        || (ai && descriptor.equals("(Ljava/lang/String;)" + TAG_KEY))
                         || (eggs && (descriptor.equals("()Lnet/minecraft/world/item/Item;")
                             || descriptor.equals("()Lnet/minecraft/world/item/SpawnEggItem;")
                             || descriptor.equals("()Lnet/minecraftforge/common/ForgeSpawnEggItem;")
@@ -282,6 +296,8 @@ class ReadRegistrations {
                             || descriptor.equals("(Ljava/lang/String;)Lnet/neoforged/neoforge/registries/DeferredHolder;")
                             || descriptor.equals("(Ljava/lang/String;)Lnet/minecraft/sounds/SoundEvent;"))))
                     straightMethod(owner, method, false, true, true);
+            } else if (ai && descriptor.equals(ITEM_FOOD) && (name.equals("isFood") || name.equals("m_6898_"))) {
+                straightMethod(owner, method, true, false, true);
             } else if (voices && switch (name) {
                 case "getAmbientSound", "getHurtSound", "getDeathSound", "getSoundVolume",
                      "m_7515_", "m_7975_", "m_5592_", "m_6121_" -> true;
@@ -289,6 +305,10 @@ class ReadRegistrations {
             }) {
                 straightMethod(owner, method, true, true, true);
             }
+        }
+        for (var entry : tagFields.entrySet()) {
+            String marker = entry.getValue().equals(TAG_KEY) ? "<tag>" : "<ingredient>";
+            emitGoal(new StringBuilder(owner).append('\t').append(marker).append('\t').append(entry.getKey()));
         }
     }
 
