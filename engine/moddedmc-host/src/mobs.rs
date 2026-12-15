@@ -2516,40 +2516,43 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1Environment = abi::MobLifecycleV1Environment {
-    base: abi::MobLifecycleV1Policies {
-        base: abi::MobLifecycleV1Control {
-            base: abi::MobLifecycleV1MonsterCategory {
-                base: abi::MobLifecycleV1Classification {
-                    base: abi::MobLifecycleV1Physics {
-                        base: abi::MobLifecycleV1 {
-                            size: size_of::<abi::MobLifecycleV1Environment>(),
-                            configure: configure_lifecycle,
-                            age: native_age,
-                            name: native_name,
-                            attribute_base: native_attribute_base,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1Push = abi::MobLifecycleV1Push {
+    base: abi::MobLifecycleV1Environment {
+        base: abi::MobLifecycleV1Policies {
+            base: abi::MobLifecycleV1Control {
+                base: abi::MobLifecycleV1MonsterCategory {
+                    base: abi::MobLifecycleV1Classification {
+                        base: abi::MobLifecycleV1Physics {
+                            base: abi::MobLifecycleV1 {
+                                size: size_of::<abi::MobLifecycleV1Push>(),
+                                configure: configure_lifecycle,
+                                age: native_age,
+                                name: native_name,
+                                attribute_base: native_attribute_base,
+                            },
+                            configure_physics,
+                            set_pose: set_mob_pose,
+                            set_no_physics: set_mob_no_physics,
+                            move_relative: move_mob_relative,
+                            block_slipperiness,
+                            travel_state: mob_travel_state,
                         },
-                        configure_physics,
-                        set_pose: set_mob_pose,
-                        set_no_physics: set_mob_no_physics,
-                        move_relative: move_mob_relative,
-                        block_slipperiness,
-                        travel_state: mob_travel_state,
+                        no_ai: native_no_ai,
+                        monster_class: native_monster_class,
                     },
-                    no_ai: native_no_ai,
-                    monster_class: native_monster_class,
+                    monster_category: native_monster_category,
                 },
-                monster_category: native_monster_category,
+                configure_move_control,
+                set_experience_reward,
             },
-            configure_move_control,
-            set_experience_reward,
+            set_daylight_burning,
+            set_base_experience_reward,
         },
-        set_daylight_burning,
-        set_base_experience_reward,
+        add_standing_fluid,
+        set_pushed_by_fluids,
+        set_fire_immune,
     },
-    add_standing_fluid,
-    set_pushed_by_fluids,
-    set_fire_immune,
+    exclude_push_pair,
 };
 
 unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
@@ -2817,6 +2820,39 @@ unsafe extern "C" fn set_fire_immune(reg: Reg, kind: Str) -> i32 {
     code::OK
 }
 
+unsafe extern "C" fn exclude_push_pair(reg: Reg, first: Str, second: Str) -> i32 {
+    // SAFETY: both identifiers and the staging area are borrowed for this registration.
+    let (staging, first, second) = unsafe { (native::staging(reg), first.str(), second.str()) };
+    let mobs = &mut staging.mobs;
+    let find = |kind: &str| mobs.iter().position(|mob| mob.id == kind);
+    let (Some(a), Some(b)) = (find(first), find(second)) else {
+        return code::INVALID_DEFINITION;
+    };
+    let (first, second) = (mobs[a].id, mobs[b].id);
+    if mobs[a].push_exclusions.contains(&second) {
+        return code::DUPLICATE_ID;
+    }
+    mobs[a].push_exclusions.push(second);
+    mobs[a].lifecycle.get_or_insert_default();
+    if a != b {
+        mobs[b].push_exclusions.push(first);
+        mobs[b].lifecycle.get_or_insert_default();
+    }
+    code::OK
+}
+
+pub fn allows_push(
+    entity: &pumpkin_core::entity::Entity,
+    other: &pumpkin_core::entity::Entity,
+) -> bool {
+    let (Some(kind), Some(other)) = (selector_kind(entity), selector_kind(other)) else {
+        return true;
+    };
+    types()
+        .get(kind)
+        .is_none_or(|mob| !mob.push_exclusions.contains(&other))
+}
+
 pub fn restore_lifecycle(base: &dyn EntityBase, kind: &str) {
     let Some(mob) = base.get_mob() else { return };
     let profile = profile_for_kind(kind);
@@ -2848,11 +2884,13 @@ pub fn mob_profile(entity: &pumpkin_core::entity::Entity) -> Option<EmbeddedMobP
 
 fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     use pumpkin_core::entity::mob::carrier_behavior as native_flags;
-    let (config, standing_fluids) = {
+    let (config, standing_fluids, filter_push) = {
         let types = types();
-        let config = types.get(kind)?.lifecycle?;
+        let mob = types.get(kind)?;
+        let filter_push = !mob.push_exclusions.is_empty();
+        let config = mob.lifecycle?;
         if let Some(standing_fluids) = config.standing_resolved {
-            (config, standing_fluids)
+            (config, standing_fluids, filter_push)
         } else {
             drop(types);
             let mut types = types_mut();
@@ -2867,11 +2905,12 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
                         .collect::<Box<[_]>>(),
                 )
             });
-            (*config, standing_fluids)
+            (*config, standing_fluids, filter_push)
         }
     };
     let mut flags = 0;
     for (enabled, native) in [
+        (filter_push, native_flags::PUSH_FILTER),
         (
             config.suppress & abi::carrier_behavior::EGG_LAYING != 0,
             native_flags::EGG_LAYING,
@@ -3154,6 +3193,7 @@ pub struct Registration {
     egg_lay_table: Option<String>,
     killer_looting_bonus: Option<u32>,
     lifecycle: Option<Lifecycle>,
+    push_exclusions: Vec<&'static str>,
     sounds: Option<Arc<MobSoundOverrides>>,
     fish_air: Option<FishAir>,
 }
@@ -3650,6 +3690,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         sounds: None,
         fish_air: None,
         lifecycle: None,
+        push_exclusions: Vec::new(),
         egg_lay_table: None,
         killer_looting_bonus: None,
     });

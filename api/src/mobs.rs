@@ -239,6 +239,30 @@ impl MobEnvironment {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobPush(&'static abi::MobLifecycleV1Push);
+
+pub fn require_push() -> Result<MobPush, InterfaceUnavailable> {
+    // SAFETY: require_interface checks the size of the extended lifecycle table.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobPush)
+}
+
+impl MobPush {
+    /// Exclude both kinds from one another's living push and cramming candidates.
+    /// Both must already be staged by this mod. Repeat a kind to exclude its peers.
+    pub fn exclude_pair(
+        self,
+        reg: &mut Registry<'_>,
+        first: &str,
+        second: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: both identifiers and the registration are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.exclude_push_pair)(reg.reg, s(first), s(second))
+        })
+    }
+}
+
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob lifecycle tick", (), || {
         if let (Some(callback), Some(world), Some(mob)) = (

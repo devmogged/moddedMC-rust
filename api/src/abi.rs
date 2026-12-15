@@ -8895,6 +8895,18 @@ pub struct MobLifecycleV1Environment {
     pub set_fire_immune: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
+/// Append-only lifecycle extension for multipart mobs' push exclusions.
+#[repr(C)]
+pub struct MobLifecycleV1Push {
+    pub base: MobLifecycleV1Environment,
+    pub exclude_push_pair: unsafe extern "C" fn(Reg, Str, Str) -> i32,
+}
+
+const _: () = assert!(
+    std::mem::offset_of!(MobLifecycleV1Push, exclude_push_pair)
+        == size_of::<MobLifecycleV1Environment>()
+);
+
 const _: () = assert!(
     std::mem::offset_of!(MobLifecycleV1MonsterCategory, monster_category)
         == size_of::<MobLifecycleV1Classification>()

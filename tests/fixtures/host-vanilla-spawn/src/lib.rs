@@ -99,6 +99,7 @@ impl Mod for Fixture {
         mob_ai::require()?.require_extension(mob_ai::MobAiExtension::VanillaTempt)?;
         mob_ai::require_timed_goals()?;
         mob_ai::require_stateful_goals()?;
+        mobs::require_push()?;
         mob_ai::require_target_veto()?.require_active_filter()?;
         for ext in [
             MobsExtension::SpawnContext,
@@ -210,6 +211,17 @@ impl Mod for Fixture {
         goals.add(reg, SWIMMER, 1, NativeGoal::TryFindWater)?;
         register_swimmer(reg)?;
         register_walker(reg)?;
+        let push = mobs::require_push().map_err(|_| RegistrationError::InvalidDefinition)?;
+        push.exclude_pair(reg, HERD, STRANDED)?;
+        push.exclude_pair(reg, STRANDED, STRANDED)?;
+        if push.exclude_pair(reg, STRANDED, HERD) != Err(RegistrationError::DuplicateId)
+            || push.exclude_pair(reg, HERD, "minecraft:pig")
+                != Err(RegistrationError::InvalidDefinition)
+            || push.exclude_pair(reg, "missing:mob", HERD)
+                != Err(RegistrationError::InvalidDefinition)
+        {
+            return Err(RegistrationError::InvalidDefinition);
+        }
         ai.add_vanilla_tempt(reg, WALKER, "minecraft:cod", 1, 1.1, false)?;
         veto.register_active_filter(reg, HUNTER, can_target)?;
         let timed =
