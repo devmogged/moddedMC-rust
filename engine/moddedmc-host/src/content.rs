@@ -2680,12 +2680,14 @@ pub struct Hooks {
 #[derive(Default)]
 struct Pending {
     blocks: Vec<(usize, Registration)>,
+    block_ids: BTreeSet<String>,
     player_break_outputs: BTreeMap<usize, abi::PlayerBreakOutputFn>,
     non_player_break_outputs: BTreeMap<usize, abi::NonPlayerBreakOutputFn>,
     protected_breaks: BTreeMap<usize, ProtectedBreakHook>,
     piston_block_entity_policies: Vec<abi::PistonBlockEntityPolicyFn>,
     piston_connection_policies: Vec<abi::PistonConnectionPolicyFn>,
     items: Vec<(usize, ItemRegistration)>,
+    item_ids: BTreeSet<String>,
     ticks: BTreeMap<usize, abi::ContentTick>,
     external_nbt_ticks: BTreeSet<usize>,
     replaced: BTreeMap<usize, abi::ContentReplaced>,
@@ -2714,14 +2716,34 @@ struct Pending {
     player_destroyed: BTreeMap<usize, abi::PlayerWillDestroyFn>,
     redstone: BTreeMap<usize, (abi::RedstoneSignalFn, abi::RedstoneConnectsFn)>,
 }
+
+impl Pending {
+    fn extend_definitions(
+        &mut self,
+        owner: usize,
+        definitions: Vec<Registration>,
+        items: Vec<ItemRegistration>,
+    ) {
+        self.block_ids
+            .extend(definitions.iter().map(|def| def.id.clone()));
+        self.item_ids
+            .extend(items.iter().map(|item| item.id.clone()));
+        self.blocks
+            .extend(definitions.into_iter().map(|def| (owner, def)));
+        self.items
+            .extend(items.into_iter().map(|item| (owner, item)));
+    }
+}
 static PENDING: Mutex<Pending> = Mutex::new(Pending {
     blocks: Vec::new(),
+    block_ids: BTreeSet::new(),
     player_break_outputs: BTreeMap::new(),
     non_player_break_outputs: BTreeMap::new(),
     protected_breaks: BTreeMap::new(),
     piston_block_entity_policies: Vec::new(),
     piston_connection_policies: Vec::new(),
     items: Vec::new(),
+    item_ids: BTreeSet::new(),
     ticks: BTreeMap::new(),
     external_nbt_ticks: BTreeSet::new(),
     replaced: BTreeMap::new(),
@@ -2753,8 +2775,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 
 pub fn staged_item(reg: &crate::Staging<'_>, id: &str) -> bool {
-    reg.content.iter().any(|entry| entry.id == id)
-        || reg.content_items.iter().any(|entry| entry.id == id)
+    reg.content_index.contains_key(id) || reg.content_item_index.contains_key(id)
 }
 
 pub fn known_item(reg: &crate::Staging<'_>, id: &str) -> bool {
@@ -2762,8 +2783,23 @@ pub fn known_item(reg: &crate::Staging<'_>, id: &str) -> bool {
         return true;
     }
     let pending = lock(&PENDING);
-    pending.blocks.iter().any(|(_, entry)| entry.id == id)
-        || pending.items.iter().any(|(_, entry)| entry.id == id)
+    pending.block_ids.contains(id) || pending.item_ids.contains(id)
+}
+
+fn staging_block_mut<'a>(
+    staging: &'a mut crate::Staging<'_>,
+    id: &str,
+) -> Option<&'a mut Registration> {
+    let &index = staging.content_index.get(id)?;
+    staging.content.get_mut(index)
+}
+
+fn staging_item_mut<'a>(
+    staging: &'a mut crate::Staging<'_>,
+    id: &str,
+) -> Option<&'a mut ItemRegistration> {
+    let &index = staging.content_item_index.get(id)?;
+    staging.content_items.get_mut(index)
 }
 static HAS_PENDING_WORK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static WORLDS: LazyLock<Mutex<HashMap<Uuid, WorldState>>> = LazyLock::new(Mutex::default);
@@ -3062,10 +3098,10 @@ fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
     let pending = lock(&PENDING);
     staging.blocks.iter().any(|b| b.id == id)
         || staging.registry.block(id).is_some()
-        || staging.content.iter().any(|b| b.id == id)
-        || staging.content_items.iter().any(|i| i.id == id)
-        || pending.blocks.iter().any(|(_, b)| b.id == id)
-        || pending.items.iter().any(|(_, i)| i.id == id)
+        || staging.content_index.contains_key(id)
+        || staging.content_item_index.contains_key(id)
+        || pending.block_ids.contains(id)
+        || pending.item_ids.contains(id)
 }
 
 const MAX_NATIVE_SHAPE_BOXES: usize = 32;
@@ -3393,7 +3429,7 @@ unsafe extern "C" fn add_item_input(reg: Reg, block: Str, receive: abi::ItemInpu
     }
     // SAFETY: registration and the id are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), block.str()) };
-    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_input.is_some() {
@@ -3414,7 +3450,7 @@ unsafe extern "C" fn add_item_output(
     }
     // SAFETY: registration and the id are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), block.str()) };
-    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_output.is_some() {
@@ -3434,7 +3470,7 @@ pub unsafe extern "C" fn add_item_insert_plan(
     }
     // SAFETY: registration and the id are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), block.str()) };
-    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_insert_plan.is_some() {
@@ -3457,7 +3493,7 @@ pub unsafe extern "C" fn add_item_extract_plan(
     }
     // SAFETY: registration and the id are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), block.str()) };
-    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_extract_plan.is_some() {
@@ -3480,7 +3516,7 @@ unsafe extern "C" fn add_item_output_candidates(
     }
     // SAFETY: registration and the id are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), block.str()) };
-    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_output.is_none() {
@@ -3504,7 +3540,7 @@ unsafe extern "C" fn add_item_output_view(
     }
     // SAFETY: registration and block id are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), block.str()) };
-    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_output_candidates.is_none() {
@@ -3528,7 +3564,7 @@ unsafe extern "C" fn add_stack_access(
     }
     // SAFETY: registration and block id are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), block.str()) };
-    let Some(block) = staging.content.iter_mut().find(|entry| entry.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_output_view.is_none() {
@@ -3551,7 +3587,7 @@ unsafe extern "C" fn add_hopper_transfer(
     }
     // SAFETY: registry and identifier are borrowed during startup.
     let (staging, block) = unsafe { (native::staging(reg), block.str()) };
-    let Some(definition) = staging.content.iter_mut().find(|entry| entry.id == block) else {
+    let Some(definition) = staging_block_mut(staging, block) else {
         return code::INVALID_DEFINITION;
     };
     if definition.hopper_transfer.is_some() {
@@ -3650,7 +3686,7 @@ unsafe extern "C" fn add_hopper_entity_output(
     }
     // SAFETY: registry and identifier are borrowed during startup.
     let (staging, block) = unsafe { (native::staging(reg), block.str()) };
-    let Some(definition) = staging.content.iter_mut().find(|entry| entry.id == block) else {
+    let Some(definition) = staging_block_mut(staging, block) else {
         return code::INVALID_DEFINITION;
     };
     if definition.hopper_entity_output.is_some() {
@@ -3744,7 +3780,7 @@ unsafe extern "C" fn on_active_entity_tick_end(
     }
     // SAFETY: the staging handle and block ID are borrowed during registration.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.entity.is_empty() {
@@ -3763,7 +3799,7 @@ unsafe extern "C" fn on_random_tick(reg: Reg, block: Str, callback: abi::Content
     }
     // SAFETY: the staging handle and names are borrowed for registration.
     let (staging, name) = unsafe { (native::staging(reg), block.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == name) else {
+    let Some(block) = staging_block_mut(staging, name) else {
         return code::INVALID_DEFINITION;
     };
     if block.random_tick.is_some() || block.copper_stage.is_some() {
@@ -3783,7 +3819,7 @@ unsafe extern "C" fn on_comparator_output(
     }
     // SAFETY: staging and the block name are borrowed for this registration.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.comparator_output.is_some()
@@ -3839,7 +3875,7 @@ unsafe extern "C" fn set_comparator_output(reg: Reg, id: Str, strength: u8) -> i
     let Some((name, props)) = selector(id) else {
         return code::INVALID_DEFINITION;
     };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == name) else {
+    let Some(block) = staging_block_mut(staging, name) else {
         return code::INVALID_DEFINITION;
     };
     if block.comparator_output.is_some() {
@@ -3912,7 +3948,7 @@ unsafe extern "C" fn on_step(reg: Reg, id: Str, callback: abi::BlockStepFn) -> i
     }
     // SAFETY: registration and the ID are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.step.is_some() {
@@ -3928,7 +3964,7 @@ unsafe extern "C" fn on_land(reg: Reg, id: Str, callback: abi::BlockLandFn) -> i
     }
     // SAFETY: registration and the ID are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.land.is_some() {
@@ -3941,7 +3977,7 @@ unsafe extern "C" fn on_land(reg: Reg, id: Str, callback: abi::BlockLandFn) -> i
 unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
     // SAFETY: this call borrows the active mod registration and identifier.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.falling || block.falling_landing.is_some() {
@@ -3962,7 +3998,7 @@ unsafe extern "C" fn set_falling_with_entity(
 ) -> i32 {
     // SAFETY: registration and the identifier are borrowed for the call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.entity.is_empty() || (enabled && block.scheduled_tick.is_some()) {
@@ -3995,7 +4031,7 @@ unsafe extern "C" fn set_mining_experience(reg: Reg, id: Str, min: u16, max: u16
     }
     // SAFETY: the host owns staging and the identifier is borrowed for the call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.mining_experience.is_some() {
@@ -4080,7 +4116,7 @@ unsafe extern "C" fn set_sound_profile(
     };
     // SAFETY: the registration and block identifier are borrowed for the call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.sound_profile.is_some() {
@@ -4200,7 +4236,7 @@ unsafe extern "C" fn set_landing_damage_multiplier(reg: Reg, id: Str, multiplier
     }
     // SAFETY: registration and the ID are borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     register_landing_multiplier(&mut block.landing_damage_multiplier, multiplier)
@@ -4296,7 +4332,7 @@ unsafe extern "C" fn set_native_placement(
     }
     // SAFETY: registration and identifier are borrowed for the call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.placement.is_some() || block.native_placement.is_some() {
@@ -4380,7 +4416,7 @@ unsafe extern "C" fn set_block_fire(
     }
     // SAFETY: registration and identifier are borrowed for the call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.fire.is_some() {
@@ -4450,7 +4486,7 @@ unsafe extern "C" fn set_block_physics(
     if !properties.valid() {
         return code::INVALID_DEFINITION;
     }
-    let Some(block) = staging.content.iter_mut().find(|b| b.id == name) else {
+    let Some(block) = staging_block_mut(staging, name) else {
         return code::INVALID_DEFINITION;
     };
     if block.physics.is_some() {
@@ -4495,7 +4531,7 @@ unsafe extern "C" fn set_block_material(
     if hardness.is_some_and(|value| !value.is_finite() || value < 0.0 && value != -1.0) {
         return code::INVALID_DEFINITION;
     }
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.material.is_some() {
@@ -4540,7 +4576,7 @@ unsafe extern "C" fn set_sign_pair(reg: Reg, sign: Str, wall: Str) -> i32 {
     {
         return code::INVALID_DEFINITION;
     }
-    let Some(sign_block) = staging.content.iter_mut().find(|block| block.id == sign) else {
+    let Some(sign_block) = staging_block_mut(staging, sign) else {
         return code::INVALID_DEFINITION;
     };
     if sign_block.entity != entity
@@ -4562,7 +4598,7 @@ unsafe extern "C" fn set_sign_text_color(reg: Reg, id: Str, front: bool, dye: St
     let Some(dye) = DyeColor::by_name(dye) else {
         return code::INVALID_DEFINITION;
     };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if !matches!(
@@ -4624,7 +4660,7 @@ unsafe extern "C" fn register_scheduled_block_tick(
     }
     // SAFETY: the host owns staging and the ID is borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.scheduled_tick.is_some() {
@@ -4704,7 +4740,7 @@ unsafe extern "C" fn set_multipart_model(reg: Reg, id: Str) -> i32 {
     }
     // SAFETY: the registrar holds the mutable staging buffer and a borrowed identifier.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.states.iter().any(|state| state.visual.multipart) {
@@ -4729,7 +4765,7 @@ unsafe extern "C" fn set_block_entityless(reg: Reg, id: Str) -> i32 {
     }
     // SAFETY: the host owns staging and the ID is borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if !block.default_entity {
@@ -4835,7 +4871,7 @@ unsafe extern "C" fn set_axe_stripped(reg: Reg, source: Str, stripped: Str) -> i
     if source == stripped || !crate::valid_id(stripped) {
         return code::INVALID_DEFINITION;
     }
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == source) else {
+    let Some(block) = staging_block_mut(staging, source) else {
         return code::INVALID_DEFINITION;
     };
     if block.stripped_to.is_some() {
@@ -4988,7 +5024,7 @@ unsafe extern "C" fn set_glass_render(reg: Reg, id: Str, layer: u8) -> i32 {
     }
     // SAFETY: the host owns staging and the id is borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.states.iter().any(|state| {
@@ -5030,7 +5066,7 @@ unsafe extern "C" fn allow_sneak_use(reg: Reg, id: Str) -> i32 {
     }
     // SAFETY: the host owns staging and the id is borrowed for this call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     block.allows_sneak_use = true;
@@ -5100,15 +5136,17 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         return code::INVALID_DEFINITION;
     }
     let pending = lock(&PENDING);
-    if staging.content.iter().any(|b| b.id == id)
-        || staging.content_items.iter().any(|i| i.id == id)
+    if staging.content_index.contains_key(id)
+        || staging.content_item_index.contains_key(id)
         || staging.registry.block(id).is_some()
-        || pending.blocks.iter().any(|(_, b)| b.id == id)
-        || pending.items.iter().any(|(_, i)| i.id == id)
+        || pending.block_ids.contains(id)
+        || pending.item_ids.contains(id)
     {
         return code::DUPLICATE_ID;
     }
     drop(pending);
+    let item_index = staging.content_items.len();
+    staging.content_item_index.insert(id.into(), item_index);
     staging.content_items.push(ItemRegistration {
         id: id.into(),
         name: name.into(),
@@ -5422,7 +5460,7 @@ unsafe extern "C" fn crafting_remainder(reg: Reg, item: Str, remainder: Str) -> 
     if !remainder.contains(':') || !known_item(staging, remainder) {
         return code::INVALID_DEFINITION;
     }
-    let Some(definition) = staging.content_items.iter_mut().find(|i| i.id == item) else {
+    let Some(definition) = staging_item_mut(staging, item) else {
         return code::INVALID_DEFINITION;
     };
     if definition.crafting_remainder.is_some() {
@@ -6594,7 +6632,7 @@ unsafe extern "C" fn set_block_item_defaults(reg: Reg, id: Str, defaults: Str) -
     }
     // SAFETY: the registration handle and identifier are borrowed for the call.
     let (staging, id) = unsafe { (native::staging(reg), id.str()) };
-    let Some(block) = staging.content.iter_mut().find(|block| block.id == id) else {
+    let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
     if block.item_alias.is_some() {
@@ -6844,12 +6882,7 @@ pub fn register(
     if let Some(callback) = hooks.protected_break {
         pending.protected_breaks.insert(owner, callback);
     }
-    pending
-        .blocks
-        .extend(definitions.into_iter().map(|def| (owner, def)));
-    pending
-        .items
-        .extend(items.into_iter().map(|item| (owner, item)));
+    pending.extend_definitions(owner, definitions, items);
     if let Some(tick) = hooks.tick {
         pending.ticks.insert(owner, tick);
         if hooks.external_nbt_tick {
@@ -8075,12 +8108,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     crate::world_mods::check_and_record(path, crate::LOADED_MODS.get().unwrap_or(&HashSet::new()))?;
     let Pending {
         mut blocks,
+        block_ids: _,
         player_break_outputs,
         non_player_break_outputs,
         protected_breaks,
         piston_block_entity_policies,
         piston_connection_policies,
         mut items,
+        item_ids: _,
         ticks,
         external_nbt_ticks,
         replaced,

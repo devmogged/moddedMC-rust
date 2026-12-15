@@ -27,7 +27,8 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 public final class PackCache {
-    private static final int MAX_MANIFEST = 2 * 1024 * 1024;
+    private static final int MAX_MANIFEST = 24 * 1024 * 1024;
+    private static final int MAX_ASSETS = 120_000;
     private static final int MAX_ASSET = 8 * 1024 * 1024;
     private static final long MAX_PACK = 256L * 1024 * 1024;
     private static final long MAX_CACHE = 512L * 1024 * 1024;
@@ -265,7 +266,7 @@ public final class PackCache {
             throw new IOException("Invalid pack manifest", e);
         }
         if (manifest == null || !validHash(manifest.pack_version()) || manifest.assets() == null
-                || manifest.assets().size() > 10_000) {
+                || manifest.assets().size() > MAX_ASSETS) {
             throw new IOException("Invalid pack manifest");
         }
         var paths = new HashSet<String>();
