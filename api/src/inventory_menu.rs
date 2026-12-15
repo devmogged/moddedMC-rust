@@ -121,6 +121,36 @@ impl ResultActions {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct MenuKind(pub(crate) u64);
 
+/// A pure filter over the full saved slots, evaluated once per shift-click.
+/// Return a subset of the normal destinations. The commit must still validate the edit.
+pub type RouteFilter = fn(&[u8], &[u8], &[Option<&[u8]>]) -> u64;
+static ROUTE_FILTER: OnceLock<RouteFilter> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+pub struct RouteFilters(&'static abi::InventoryMenuV1RouteFilter);
+
+pub fn require_route_filters() -> Result<RouteFilters, InterfaceUnavailable> {
+    // SAFETY: the checked prefix includes restrict_routes.
+    unsafe { require_interface(abi::INVENTORY_MENU, 1) }.map(RouteFilters)
+}
+
+impl RouteFilters {
+    pub fn register(self, filter: RouteFilter) -> Result<(), RegistrationError> {
+        ROUTE_FILTER
+            .set(filter)
+            .map_err(|_| RegistrationError::DuplicateId)
+    }
+
+    /// Enable the registered filter after each managed open that needs it.
+    pub fn enable(self, player: &Player<'_>, kind: MenuKind, inventory: u64) -> bool {
+        // SAFETY: the player is borrowed and the callback is static.
+        ROUTE_FILTER.get().is_some()
+            && unsafe {
+                (self.0.restrict_routes)(player.raw, kind.0, inventory, dispatch_route_filter)
+            }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Access {
     pub take: bool,
@@ -2072,5 +2102,32 @@ unsafe extern "C" fn dispatch_route(context: abi::Str, stack: abi::Str) -> u64 {
         ON_ROUTE.get().map_or(0, |callback| unsafe {
             callback(context.bytes(), stack.bytes())
         })
+    })
+}
+
+unsafe extern "C" fn dispatch_route_filter(
+    context: abi::Str,
+    stack: abi::Str,
+    slots: *const abi::Str,
+    count: usize,
+) -> u64 {
+    guard("inventory menu route filter", 0, || {
+        let Some(filter) = ROUTE_FILTER.get() else {
+            return 0;
+        };
+        if slots.is_null() || !(9..=54).contains(&count) {
+            return 0;
+        }
+        // SAFETY: the host lends count descriptors and their stack bytes for this call.
+        let slots = unsafe { std::slice::from_raw_parts(slots, count) };
+        let slots = slots
+            .iter()
+            .map(|slot| {
+                // SAFETY: each nonempty slot points to a live saved stack.
+                (slot.len != 0).then(|| unsafe { slot.bytes() })
+            })
+            .collect::<Vec<_>>();
+        // SAFETY: the context and source live as long as the slot descriptors.
+        unsafe { filter(context.bytes(), stack.bytes(), &slots) }
     })
 }

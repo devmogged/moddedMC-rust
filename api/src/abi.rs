@@ -10130,6 +10130,25 @@ pub struct InventoryMenuV1ResultActions {
     pub action_quick_move: unsafe extern "C" fn(*const InventoryMenuAction) -> bool,
 }
 
+/// Restrict one player quick move using the menu contents before the gesture.
+/// The context, source stack and slot descriptors are borrowed for the callback.
+pub type InventoryMenuRouteFilter = unsafe extern "C" fn(Str, Str, *const Str, usize) -> u64;
+
+/// Optional managed-menu extension for filtering quick-move destinations per gesture.
+#[repr(C)]
+pub struct InventoryMenuV1RouteFilter {
+    pub base: InventoryMenuV1ResultActions,
+    pub restrict_routes:
+        unsafe extern "C" fn(PlayerRef, u64, u64, InventoryMenuRouteFilter) -> bool,
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(InventoryMenuV1RouteFilter, restrict_routes)
+            == std::mem::size_of::<InventoryMenuV1ResultActions>()
+    );
+};
+
 pub const INVENTORY_MENU_MANAGED_CATALOGUE: &str = "moddedmc:inventory_menu_managed_catalogue";
 
 /// Read-only catalogue controls alongside real slots on an existing managed view.
