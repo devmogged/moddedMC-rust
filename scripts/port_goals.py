@@ -743,7 +743,8 @@ def run(args):
             review = sum(("review" in c) + ("navigation_review" in c) for c in controllers.values())
             print(f"{found} supported swimming controllers and {navigators} navigators, {review} require review.")
         print("Check carrier goals, inherited behavior, priorities and custom goals before enabling.")
-    scenario = getattr(args, "scenario", None)
+    client = getattr(args, "client_scenario", None)
+    scenario = getattr(args, "scenario", None) or client
     if not (args.write or args.check or scenario):
         return 0
     if not chosen or not (args.port / "Cargo.toml").is_file():
@@ -761,7 +762,15 @@ def run(args):
     if scenario:
         if scenario.exists() or scenario.suffix != ".txt" or args.eat:
             raise ValueError("choose a new .txt movement scenario without --eat")
-        outputs[scenario] = port_goal_checks.scenario(args.port.name, policy, chosen)
+        cases = port_goal_checks.cases(policy, chosen, client=bool(client))
+        if patterns := getattr(args, "select", None):
+            import port_diet_checks
+            matched = set()
+            cases = port_diet_checks.filter_cases(cases, patterns, matched)
+            if missing := set(patterns) - matched:
+                raise ValueError(f"no reviewed movement check matched {min(missing)!r}")
+        outputs[scenario] = (port_goal_checks.client_scenario(cases) if client
+                             else port_goal_checks.scenario(args.port.name, cases))
     changes = changed_files(outputs, previous, not args.check)
     if args.check:
         return int(bool(changes))

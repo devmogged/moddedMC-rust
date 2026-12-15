@@ -298,6 +298,28 @@ function Get-NewLines {
     $script:all.GetRange($script:cursor, $script:all.Count - $script:cursor)
 }
 
+function Write-FailedGoalState([string]$Query) {
+    # A failed distance check alone cannot distinguish a missing goal from a stuck navigator.
+    if ($Vanilla -or $Benchmark -or $script:p.HasExited) { return }
+    $species = [regex]::Match($Query, 'moddedmc:\{mob:"([a-z0-9_.-]+:[a-z0-9_./-]+)"')
+    if (-not $species.Success) { return }
+    $kind = $species.Groups[1].Value
+    $first = $script:all.Count
+    try {
+        $script:p.StandardInput.WriteLine("moddedmc goals $kind")
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            Start-Sleep -Milliseconds 25
+            Get-NewLines | Out-Null
+            $lines = $script:all.GetRange($first, $script:all.Count - $first)
+            $found = @($lines | Where-Object { $_.Contains("goals $kind ") })
+        } while (-not $found.Count -and -not $script:p.HasExited -and $timer.ElapsedMilliseconds -lt 1000)
+        foreach ($line in $found | Select-Object -First 3) { Write-Host "  observed: $line" }
+    } catch [System.IO.IOException], [System.InvalidOperationException] {
+        # If the server exited, preserve the original failure.
+    }
+}
+
 function Resolve-RepoPath([string]$Path) {
     if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 }
@@ -689,6 +711,7 @@ try {
                                 Write-Host "  observed: $($reply.Substring(0, [Math]::Min(240, $reply.Length)))"
                             }
                         }
+                        if ($FailFast -and $verb -eq 'await-cmd') { Write-FailedGoalState $probe }
                         Write-Host "  FAIL: no line matches /$pattern/" -ForegroundColor Red
                         $failures++
                     }

@@ -722,7 +722,10 @@ separate pursuit, obstacle and reload checks with normal steering enabled.
 Use `moddedmc goals demo:river_fish` in the server console to inspect up to 16 loaded
 members of one registered species in the Overworld. Each line gives the entity ID,
 block position, last move-control target, whether the control still wants that
-target and a snapshot of running goals. `running` includes common native goals
+target, running goals, ground contact and whether the navigator has a path.
+If a generated distance check times out, the importer asks for the species
+snapshot before stopping the server. This can show a running lure goal on
+an airborne mob whose ground navigator never started. `running` includes common native goals
 and `custom:<key>` for callbacks that expose a debug key. An empty list does
 not prove that a goal is absent. The selector may be idle or the goal may have
 no diagnostic name. Use a controlled setup and check the gameplay outcome as
@@ -735,6 +738,7 @@ python scripts/port_native.py cache/new.jar --goals --json
 python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --write
 python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --check
 python scripts/port_batch.py cache/new.jar --port-dir mods/demo --verify-actions target/mods --movement
+python scripts/port_native.py cache/new.jar --goals mods/demo/goal-rules.json --port mods/demo --client-scenario cache/fox.txt --select demo:fox
 ```
 
 The batch survey counts direct registrations, reports unsupported constructors and compares goal methods for release pairs. A JDK 25+ reads the class files without loading the mod. The single-release JSON includes `classes` with selector, priority, constructor and either an SDK operation or a reason to review it. The reader handles straight-line `registerGoals` and `m_8099_` methods. Branches, exception handlers, unrecognized subclasses, predicates and nonliteral arguments need review. An absent method may be inherited or use another mapping.
@@ -742,6 +746,13 @@ The batch survey counts direct registrations, reports unsupported constructors a
 An older `TryFindWaterGoal(this)` and a 26.3 `TryFindLiquidGoal(this, FluidTags.WATER)` both use the native water search. Other fluid tags need review. The goal sets a movement target once, without reserving movement controls or starting navigation. The [host fixture](../tests/scenarios/host-find-water.txt) checks scan order, range and reload. Check the carrier before replacing its goals. For example, a dolphin can also supply breathing and its own fluid search.
 
 Use `--movement` on a built package to check reviewed species with temptation, juvenile escape, parent following or water search. The water check summons each grounded carrier beside a pool, advances one tick and checks the running goal and exact requested position. It cannot establish that a stranded fish will reach the pool. Use `--motion` separately for swimming physics. A changed release rechecks all selected movement cases because helpers outside the registration method can affect them. Use `--select 'namespace:species'` for a focused run.
+
+The goal policy can generate a server `--scenario` or a real `--client-scenario`
+for an existing port. The client check covers temptation only. It tries every
+selected food in Survival, alternating hands, and checks the logical species
+and carrier seen by the companion. Animals that tolerate a sudden turn must
+also follow the player back. Use a fresh output path. Selection filters apply
+to checks only and cannot narrow a module write.
 
 A direct `PanicGoal` subclass that only captures the animal and tests `animal.isBaby() && super.canUse()` can use `BABY_ESCAPE_DANGER`. Select the full internal class name from `suggestions` so an update must still match the same class. The reader checks both branches, the field, the speed passed to the parent and the absence of a custom age test. Extra overrides require review. The generated movement check exercises a juvenile after damage. The [host fixture](../tests/scenarios/host-juvenile-escape.txt) isolates the adult boundary after reload.
 
@@ -773,6 +784,21 @@ For a custom goal with a `binding` in the report, implement `mob_ai::StatefulGoa
 The class digest binds the reviewed Rust behavior to the exact Java class. A changed class prevents generation until you check the changes and update its digest. Recheck the parent entity, called helpers and mixins separately. With `--against`, the old class reconstructs the expected existing Rust file. A changed type path or list of selected constructors needs a manual migration.
 
 ### Share a custom goal across species
+
+List helpers shared by several species, then select one by its Java name or a species ID.
+
+```sh
+python scripts/port_batch.py cache/releases.json --plan --goal-adapters
+python scripts/port_batch.py cache/releases.json --plan --goal-adapters --select '*AnimalAISwimBottom' --json
+```
+
+The compact report keeps the release hash, all callers of each match, their priorities
+and operands, and any outstanding plan drift. The `draft` is a starting point for one
+entry in `goal-adapters.json`. Check its species against the port, then supply the
+reviewed Rust implementation and controls. The report groups varying numeric literals
+by overload and selector. Its ranges are observed extremes. Review which combinations
+are safe before accepting them. Non-numeric arguments must match exactly.
+Callers with ambiguous identities or repeated uses of the helper need individual review.
 
 Read `families` from `--goals --json` or `goals.families` from the batch plan.
 Each group lists callers and priorities for one helper, selector, constructor
