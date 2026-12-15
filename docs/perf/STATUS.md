@@ -15,6 +15,15 @@
 
 The Wave 5 candidate results above are recorded with exact artifact hashes, run identifiers and client-check scope in [BASELINE.md](BASELINE.md#wave-5-measurements-intel-core-i9-13900hx-32-logical-cpus). The implementation merged in [mmc-engine#127](https://github.com/devmogged/mmc-engine/pull/127); these are recorded measurements, not a fresh rerun of the current pack. The full-pack warm startup candidate reached about 1.3–1.4 s ([#2507](https://github.com/devmogged/moddedMC-rust/issues/2507)); the published restart figures are 1.5 s with 32 mods and 95 ms without mods. Wave 5 also measured 8,192 active hoppers at 2.44–3.20 ms/tick and 10,000 TNT at a 247.94 ms worst tick (previously 13,003 ms).
 
+## 2026-12-15 full sweep
+
+On 2026-12-15, `main` was swept with no mods, each mod alone and all 33 mods: in the morning at `6c7abb448`, and again in the evening at `bc9d9b845` after the first Neon performance PRs (#3601, #3602, #3607, #3624 and engine [#428](https://github.com/devmogged/mmc-engine/pull/428), [#432](https://github.com/devmogged/mmc-engine/pull/432)). The tables are in [BASELINE.md](BASELINE.md#2026-12-15-full-sweep-no-mods-each-mod-alone-all-33-mods) and on the [performance page](https://devmogged.github.io/moddedMC-rust/#performance).
+
+- **All 33 mods, local i7-12700H:** restart boot 14.31 → **2.42 s**; boot WARN lines 179 → 11, and the `saintsdragons` jigsaw ERROR is gone. Fresh boot was 45.4 s in the morning and 56.9 s in the evening, a noisy single run. One idle player: 16.8 → 18.7 ms mean tick, 318 → 320 MB, 1.66 → 1.74 MB/min. Five explorers: 663 → 554 MB, wire 8.6 → 3.5 MB/min per player. Ten explorers: 9.15 TPS in the evening (107 ms mean tick, 794 MB peak).
+- **No mods, CI 4-vCPU, 2026-12-14 → 12-15:** tick mean down 5–29% in the idle-player, explore and lag scenarios, except item flood (+21%) and the idle server (flat). Ten explorers: 37.8 → 29.7 ms, 475 → 441 MB, exploring wire 5.3 → 3.3 MB/min. Stationary wire **rose 2–10x** (idle player 521 → 1,613 KiB/min, item flood 161 → 1,649) because chunks are resent to players who are not moving: [#3644](https://github.com/devmogged/moddedMC-rust/issues/3644).
+- **Each mod alone:** most mods' idle tick fell 15–47%. alexs-mobs rose from 11.25 to 27.95 ms ([#3646](https://github.com/devmogged/moddedMC-rust/issues/3646)), and alexscaves from 5.28 to 9.82 ms. Quark's restart boot fell from 4.22 to 0.86 s.
+- **CI all-mods results are missing** because Quark fails to register on Linux: [#3645](https://github.com/devmogged/moddedMC-rust/issues/3645).
+
 ## Lag-machine capacity baselines (#2508)
 
 Measured on Windows 11, Intel Core i7-12700H (14C/20T), seed `20261126`, view and simulation distance 10, 60-second window with one stationary bot (`pack-dev` commit `2c7189c5d`, engine `082231936`, no mods vs Vanilla 26.3 on Temurin 25.0.5 `-Xmx4G`). Limit is the highest scale holding 20 TPS with median window p99 below 50 ms.
