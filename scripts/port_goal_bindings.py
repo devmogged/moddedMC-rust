@@ -4,6 +4,7 @@ import json
 import math
 import re
 from collections import Counter
+from pathlib import Path
 
 from port_jar import decode, safe_path
 
@@ -112,6 +113,15 @@ def drafts(classes, owners):
     return sorted(proposals, key=lambda p: (-len(p["calls"]), p["draft"]["bind"], p["draft"]["descriptor"]))
 
 
+def check_template(name):
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
+        raise ValueError("invalid goal adapter check name")
+    path = safe_path(Path(__file__).parent / "port_goals" / f"{name}.txt.in")
+    if not path.is_file():
+        raise ValueError(f"missing goal adapter check {path}")
+    return path
+
+
 def adapters(path, policy):
     """Only explicitly listed species may use an implementation shared by the port."""
     path = safe_path(path.with_name(ADAPTERS))
@@ -122,10 +132,12 @@ def adapters(path, policy):
         raise ValueError(f"{path}: expected a list of reviewed goal adapters")
     result = {}
     for spec in specs:
-        if (not isinstance(spec, dict) or spec.keys() - {"parents", "arguments", "ranges"} != {
+        if (not isinstance(spec, dict) or spec.keys() - {"parents", "arguments", "ranges", "check"} != {
                 "bind", "sha256", "descriptor", "rust", "controls", "species"}
                 or ("arguments" in spec) == ("ranges" in spec)):
             raise ValueError(f"{path}: invalid goal adapter")
+        if "check" in spec:
+            check_template(spec["check"])
         name = custom_name({k: spec[k] for k in ("bind", "sha256", "rust")})
         controls, species = spec["controls"], spec["species"]
         if (not isinstance(controls, list) or not all(isinstance(c, str) for c in controls)
@@ -208,6 +220,8 @@ def apply(kind, rows, specs, baseline):
             raise ValueError(f"{kind}: changed or ambiguous custom constructor {name}")
         seen.add(name)
         sdk = dict(stateful=spec["rust"], controls=spec["controls"], sha256=contract["sha256"])
+        if "check" in spec:
+            sdk["check"] = spec["check"]
         if "ranges" in spec:
             sdk["parameters"] = parameters(contract, spec["ranges"])
         chosen.append(dict(row, sdk=sdk))
