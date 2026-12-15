@@ -188,7 +188,7 @@ pub(crate) fn use_actor(ctx: &mut UseMob<'_>) -> UseResult {
     if !ctx.creative {
         ctx.stack.shrink(1);
     }
-    sound(api, ctx.world, ship, "minecraft:entity.leash_knot.place");
+    sound(api, ctx.world, ship, "minecraft:item.lead.tied");
     UseResult::Success
 }
 
@@ -339,7 +339,7 @@ pub(crate) fn use_fence(ctx: &PreUseRay<'_>) -> bool {
                         Some((KEY, &record)),
                     ) {
                         knot = Some(id);
-                        sound(api, world, ship, "minecraft:entity.leash_knot.place");
+                        sound(api, world, ship, "minecraft:item.lead.tied");
                     }
                 });
             }
@@ -490,7 +490,7 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) -> (boo
             Rope::Snap => {
                 let detached = detach(api, ship, observed, true);
                 if detached {
-                    sound(api, world, ship, "minecraft:entity.leash_knot.break");
+                    sound(api, world, ship, "minecraft:item.lead.break");
                 }
                 (!detached, [0.; 3])
             }
@@ -509,7 +509,7 @@ pub(crate) fn tick(api: &Interfaces, world: World<'_>, ship: Entity<'_>) -> (boo
                 detach(api, ship, observed, true)
             };
             if detached {
-                sound(api, world, ship, "minecraft:entity.leash_knot.break");
+                sound(api, world, ship, "minecraft:item.lead.break");
             }
             return (!detached, [0.; 3]);
         }

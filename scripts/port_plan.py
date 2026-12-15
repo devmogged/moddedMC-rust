@@ -15,6 +15,7 @@ import port_hooks
 import port_mob_sounds
 import port_modules
 import port_motion
+import port_registry
 import port_spawns
 from port_jar import Release, changed_files, decode, safe_path
 
@@ -175,6 +176,7 @@ def goal_report(row, port, gaps, outputs):
 
 
 def build(data, native, entries):
+    registries, hashes = port_registry.registries()
     goals = port_goals.batch(entries, with_sounds=True)
     hooks = port_hooks.report(entries, comparisons=data["releases"])
     gaps = defaultdict(lambda: defaultdict(set))
@@ -225,7 +227,9 @@ def build(data, native, entries):
             if output.get("family") == "motion":
                 for kind in output.get("species", []):
                     motion["candidates"].pop(kind, None)
+        references = port_registry.inspect(Path(port), registries) if registries else None
         releases.append(dict(entry, port=port, sounds=sounds, spawns=spawns, diets=diets, motion=motion,
+                             registry_references=references,
                              breeding=ai["breeding"],
                              existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
                              items=declarations["items"], blocks=declarations["blocks"], generated=outputs,
@@ -237,12 +241,14 @@ def build(data, native, entries):
                     for name, ports in gaps.items()]
     constructors.sort(key=lambda row: (-len(row["ports"]), -row["classes"], row["constructor"]))
     return dict(releases=releases, drift=drift, data=data["families"], registrations=native["gaps"],
-                goal_constructors=constructors,
+                goal_constructors=constructors, registry_sha256=hashes,
                 hooks={key: hooks[key] for key in ("totals", "candidates", "unmapped", "load_targets")})
 
 
 def summary(report, limit):
     print("Read-only release plan. Counts are candidates, not verified gameplay.")
+    if not report["registry_sha256"]:
+        print("Skipped native ID checks. Engine registry assets are unavailable.")
     print("Items Blocks Mobs Eggs Goals Data+ Review  Release")
     outputs = []
     for row in report["releases"]:
@@ -253,6 +259,11 @@ def summary(report, limit):
         print(f"{len(row['items']['supported']):5} {len(row['blocks']['supported']):6} "
               f"{len(row['entities']['supported']):4} {len(row['entities']['eggs']):4} {row['goals']['supported']:5} "
               f"{ready:5} {data.total()-ready:6}  {source} -> {port}")
+        refs = row["registry_references"]
+        if refs and refs["missing"]:
+            print(f"    {len(refs['missing'])} native references need review against the engine registries.")
+            for ref in refs["missing"][:limit]:
+                print(f"      {ref['path']}:{ref['line']}  {ref['method']}  {ref['id']} absent from {ref['registry']}")
         if draft := row["goals"]["suggestions"]:
             print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")
         if sounds := row["sounds"]["suggestions"]:

@@ -1,0 +1,47 @@
+# Confirm the 26.3 client hears release sounds for successful polishing and hatching.
+seed 20261126
+area 1 147 1 16 157 16
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill 1 150 1 15 156 15 minecraft:air
+cmd fill 1 150 1 15 150 15 minecraft:smooth_stone
+cmd setblock 7 153 8 create:creative_motor[facing=east]
+cmd setblock 8 153 8 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 8 154 8 minecraft:redstone_block
+tick 10
+cmd kinetics 7 153 8 128
+expect Speed=128
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[8.5,151,8.5],"yaw":0,"pitch":-90}
+client look_at {"pos":[8.5,153.25,8.5]}
+cmd item replace entity TestClient weapon.mainhand with create:red_sand_paper[minecraft:damage=6]
+client-step 8 use {"ticks":1}
+tick 10
+cmd data get block 8 153 8 Deployer.HeldItem.id
+expect data: "create:red_sand_paper"$
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":12}
+cmd setblock 8 151 8 create:depot
+cmd summon minecraft:item 8.5 152.2 8.5 {Item:{id:"create:rose_quartz",count:1},PickupDelay:32767s}
+cmd setblock 8 154 8 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+cmd data get block 8 151 8 HeldItem.Item.id
+expect block data: "create:polished_rose_quartz"$
+client assert_sound {"id":"create:sanding_short","since_tick":0}
+cmd setblock 10 150 8 alexscaves:fern_thatch
+cmd setblock 10 151 8 alexscaves:vallumraptor_egg[eggs=1,hatch=1,needs_player=true]
+cmd gamerule minecraft:random_tick_speed 4096
+client-step 180 wait_ticks {"ticks":180,"timeout_ms":30000}
+cmd gamerule minecraft:random_tick_speed 0
+client assert_sound {"id":"minecraft:entity.turtle.egg_crack","since_tick":0}
+client assert_sound {"id":"minecraft:entity.turtle.egg_hatch","since_tick":0}
+cmd execute if block 10 151 8 minecraft:air if entity @e[type=minecraft:wolf,nbt={Sitting:1b}]
+expect ^Test passed
+client assert_no_render_errors
+client disconnect
+stop

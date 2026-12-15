@@ -309,7 +309,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             mob,
             "alexsmobs:tasmanian_devil_roar",
             2.,
-            "minecraft:entity_roar",
+            "minecraft:entity_action",
         ),
         _ => {}
     }

@@ -156,7 +156,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "",
         "alexsmobs:tiger_hurt",
         "alexsmobs:tiger_hurt",
-        "minecraft:entity.cat.step",
+        moddedmc_api::abi::BLOCK_STEP_SOUND,
     )
 }
 

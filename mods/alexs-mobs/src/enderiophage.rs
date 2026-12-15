@@ -540,7 +540,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
                         if let Some(v) = mob.view() {
                             fx.emit_game_event(
                                 world,
-                                "minecraft:entity_roar",
+                                "minecraft:entity_action",
                                 v.position,
                                 Some(mob.id()),
                             );

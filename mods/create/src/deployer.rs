@@ -975,9 +975,9 @@ pub fn process(
             effects.play_sound(
                 world,
                 [pos.x, pos.y, pos.z].map(|coordinate| f64::from(coordinate) + 0.5),
-                "minecraft:item.brush.brushing_generic",
+                "create:sanding_short",
                 SOUND_BLOCKS,
-                0.35,
+                0.25,
                 1.0,
             );
         }

@@ -315,7 +315,7 @@ pub(crate) fn random_tick(world: World<'_>, pos: Pos, state: u32) -> bool {
             && world.compare_state(pos, state, state_next)
         {
             world.emit_game_event("minecraft:block_destroy", center(pos), None);
-            sound(world, pos, "minecraft:block.turtle_egg.crack", 0.7);
+            sound(world, pos, "minecraft:entity.turtle.egg_crack", 0.7);
         }
     } else {
         hatch(world, pos, state, &egg, nearest);
@@ -353,7 +353,7 @@ fn hatch(world: World<'_>, pos: Pos, state: u32, egg: &Clutch, nearest: Option<(
     ) {
         return;
     }
-    sound(world, pos, "minecraft:block.turtle_egg.hatch", 0.7);
+    sound(world, pos, "minecraft:entity.turtle.egg_hatch", 0.7);
     if let Ok(effects) = effects::require() {
         effects.particles_with_options(
             world,

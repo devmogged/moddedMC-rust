@@ -1148,13 +1148,7 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
             && world.compare_state(p, state, next)
         {
             world.emit_game_event("minecraft:block_destroy", center(p), None);
-            sound(
-                world,
-                center(p),
-                "minecraft:block.turtle_egg.crack",
-                0.7,
-                1.,
-            );
+            super::caiman::egg_sound(world, p, "minecraft:entity.turtle.egg_crack");
         }
     } else if let Some(air) = c.state("minecraft:air") {
         let parents = if let Some(snapshot) = world.entity_snapshot(p) {
@@ -1170,13 +1164,7 @@ pub(super) fn hatch(world: World<'_>, p: Pos, state: u32) {
         };
         world.emit_game_event("minecraft:block_destroy", center(p), None);
         super::caiman::egg_fragments(world, p, state, eggs);
-        sound(
-            world,
-            center(p),
-            "minecraft:block.turtle_egg.hatch",
-            0.7,
-            1.,
-        );
+        super::caiman::egg_sound(world, p, "minecraft:entity.turtle.egg_hatch");
         for j in 0..eggs {
             if let Some(id) = m.spawn(
                 world,

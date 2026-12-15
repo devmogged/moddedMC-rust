@@ -2,6 +2,10 @@
 
 Run these checks with the isolated real Minecraft 26.3 client and the server resource pack.
 
+### Release sounds on 26.3
+
+- **[review]** Polish Rose Quartz with a Deployer, hatch a dinosaur egg on Fern Thatch and tie a ship to a fence. Compare the sound, volume and distance with the original mods. The [client check](../tests/client/release-sound-ids.txt) heard the sanding, cracking and hatching events and verified the polished item and seated hatchling. The [mooring scenario](../tests/scenarios/w1-small-ships-shear-mooring.txt) checks the lead sound.
+
 ### Simple Storage Network Receiver (#47)
 
 - **[review]** Bind a Receiver to a master and place it in the Nether. Compare the binding tooltip, dimension and coordinates, upgrade slot and active or dormant indication with 26.1.2-1.13.2 at small GUI scales. The [client check](../tests/client/storagenetwork-receiver.txt) verifies the model, both states, upgrade return and a withdrawal after reconnect.

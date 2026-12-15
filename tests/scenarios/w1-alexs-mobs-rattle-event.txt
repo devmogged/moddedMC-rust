@@ -1,0 +1,25 @@
+# The 1.20.1 release emits ENTITY_ROAR. In 26.3 Ravager.roar emits ENTITY_ACTION.
+# Observe the source directly so this also checks servers without a sculk block listener.
+mods target/mods/alexs-mobs.mmc target/fixtures/host_entity_observer_fixture.dll
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if loaded 1024 149 1024
+cmd fill 1024 149 1024 1039 149 1039 minecraft:sandstone
+cmd fill 1024 150 1024 1039 154 1039 minecraft:air
+cmd fill 1028 150 1028 1030 152 1030 minecraft:sandstone hollow
+cmd fill 1029 150 1029 1029 151 1029 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 1025.5 150 1029.5
+await 15 \[bot\] teleported to .*1025\.5.*150\.0.*1029\.5
+cmd alexsmobs rattlesnake 1029 150 1029
+await 10 Rattlesnake spawned:
+cmd abi_observe @e[nbt={data:{moddedmc:{mob:"alexsmobs:rattlesnake"}}},limit=1]
+await 10 abi observing alexsmobs:rattlesnake
+cmd gamemode survival tester
+await-all 15 abi event alexsmobs:rattlesnake entity_action$ && \[bot\] sound: alexsmobs:rattlesnake_loop
+reject (?i)panic|trapped|failed to register|\[bot\] error
+bot quit
+stop

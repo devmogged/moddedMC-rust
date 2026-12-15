@@ -32,6 +32,20 @@ Follow the highest-impact gap that affects a real player action. The ranking cou
 
 For existing ports the plan checks `book-rules.json`, `entity-rules.json`, `goal-rules.json`, `diet-rules.json`, `motion-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
 
+Run the same plan after a Minecraft upgrade, even with unchanged mod JARs.
+It checks literal `minecraft:` IDs in native calls for game events, sounds,
+particles, attributes and status effects. It follows one level of simple
+local functions that pass an `&str` directly to the SDK. For example, a
+1.20.1 call to `minecraft:entity_roar` needs review against the 26.3
+registry. Compare the same vanilla behavior in both releases before
+choosing a replacement. Verify the result with a listener or client.
+
+The JSON report includes `registry_sha256` for the engine inputs and
+`registry_references` per port, with counts and file locations for missing
+IDs. A null report means the engine assets were unavailable. This check is
+advisory. It matches call shapes without resolving Rust types. Constants,
+computed values, macros and custom namespaces need separate checks.
+
 ### Import a guide
 
 Use [entity buttons](../mods/alexs-mobs/book-rules.json) for a separate index

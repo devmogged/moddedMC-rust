@@ -513,7 +513,7 @@ fn attack_goal(phase: u32, world: World<'_>, e: Entity<'_>, s: &mut State) -> bo
                         if let Ok(fx) = effects::require() {
                             fx.emit_game_event(
                                 world,
-                                "minecraft:entity_roar",
+                                "minecraft:entity_action",
                                 v.position,
                                 Some(e.id()),
                             );

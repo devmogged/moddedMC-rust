@@ -5,11 +5,13 @@ import json
 import unittest
 import zipfile
 from contextlib import redirect_stdout
+from unittest.mock import patch
 
 import port_batch
 import port_goals
 import port_native
 import port_plan
+import port_registry
 from port_test_fixture import JavaFixture
 from test_port_goals import SOURCES
 
@@ -59,6 +61,47 @@ class PlanTest(JavaFixture):
         drift, = self.plan(manifest, status=1)["drift"]
         self.assertEqual(drift["status"], "differs")
         self.assertEqual(output.read_text(), "// custom")
+
+    def test_engine_update_rechecks_calls_even_with_identical_release(self):
+        jar = self.root / "events.jar"
+        with zipfile.ZipFile(jar, "w") as release:
+            release.writestr("data/demo/tags/items/fish.json", '{"values":["minecraft:cod"]}')
+        port = self.root / "demo"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").touch()
+        source = port / "src/lib.rs"
+        source.write_text('''fn rattle(world: World, id: &str, event: &str) {
+    fx.play_sound(world, center(x, z), id, 5, 1., 1.);
+    fx.emit_game_event(world, event, pos, Some(mob.id()));
+}
+fn play() {
+    /* /* nested */ world.emit_game_event("minecraft:stale", pos, None); */
+    let _ = r#"fx.play_sound(world, pos, "minecraft:stale", 5, 1., 1.);"#;
+    rattle(world, "minecraft:entity.cat.step", "minecraft:entity_roar");
+    world.emit_game_event("minecraft:eat", [0., 1., 2.], None);
+    fx.particles(world, "demo:puff", pos, [0.; 3], 1., 2);
+    mob.add_effect("minecraft:speed", 2, 0, false, true);
+    mob.attribute_value(lookup("minecraft:unknown"));
+    // mob.remove_effect("minecraft:stale");
+}
+''')
+        files = {"sounds": ["entity.cat.step"], "game_event": [{"name": "eat"}, {"name": "entity_roar"}],
+                 "particles": [], "effect": {"speed": {}}, "attributes": {}}
+        args = ("--port-dir", str(port), "--against", str(jar))
+        with patch.object(port_registry, "ASSETS", self.root):
+            for name, values in files.items():
+                (self.root / (name + ".json")).write_text(json.dumps(values))
+            before = self.plan(jar, *args)
+            old = before["releases"][0]["registry_references"]
+            self.assertEqual(old, dict(checked={"sounds": 1, "game_event": 2, "effect": 1}, missing=[]))
+            (self.root / "game_event.json").write_text('[{"name":"eat"},{"name":"entity_action"}]')
+            after = self.plan(jar, *args)
+            (self.root / "game_event.json").unlink()
+            self.assertIsNone(self.plan(jar, *args)["releases"][0]["registry_references"])
+        self.assertNotEqual(before["registry_sha256"]["game_event"], after["registry_sha256"]["game_event"])
+        self.assertEqual(after["releases"][0]["registry_references"]["missing"], [
+            dict(path=str(source), line=8, method="rattle -> emit_game_event", registry="game_event",
+                 id="minecraft:entity_roar")])
 
     def test_rule_errors_do_not_hide_other_outputs(self):
         jar = self.root / "demo.jar"

@@ -703,6 +703,13 @@ fn can_grow(ticks: i64, roll: u64) -> bool {
     (angle > 0.65 && angle < 0.8) || roll == 0
 }
 
+pub(super) fn egg_sound(world: World<'_>, pos: Pos, sound: &str) {
+    if let Ok(fx) = effects::require() {
+        let pitch = 0.9 + world.random_float().unwrap_or(0.5) * 0.2;
+        fx.play_sound(world, center(pos), sound, effects::SOUND_BLOCKS, 0.7, pitch);
+    }
+}
+
 pub(super) fn step_on_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, _: bool) {
     trample_egg(w, p, state, trampler, 100);
 }
@@ -768,18 +775,8 @@ fn trample_egg(w: World<'_>, p: Pos, state: u32, trampler: Entity<'_>, chance: i
         return;
     }
     let at = center(p);
-    if let Ok(fx) = effects::require() {
-        let pitch = 0.9 + w.random_double().unwrap_or(0.5) as f32 * 0.2;
-        fx.play_sound(
-            w,
-            at,
-            "minecraft:block.turtle_egg.break",
-            effects::SOUND_BLOCKS,
-            0.7,
-            pitch,
-        );
-        fx.emit_game_event(w, "minecraft:block_destroy", at, None);
-    }
+    egg_sound(w, p, "minecraft:entity.turtle.egg_break");
+    w.emit_game_event("minecraft:block_destroy", at, None);
     egg_fragments(w, p, state, 1);
     if species == super::terrapin::KIND {
         return;
@@ -907,10 +904,10 @@ pub(super) fn hatch_reptile(
     }
     w.emit_game_event("minecraft:block_destroy", center(p), None);
     if hatch < 2 {
-        sound(w, center(p), "minecraft:block.turtle_egg.crack", 0.7);
+        egg_sound(w, p, "minecraft:entity.turtle.egg_crack");
         return;
     }
-    sound(w, center(p), "minecraft:block.turtle_egg.hatch", 0.7);
+    egg_sound(w, p, "minecraft:entity.turtle.egg_hatch");
     egg_fragments(w, p, state, eggs);
     let at = center(p);
     let owner = es
