@@ -374,7 +374,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     interaction::require()
         .map_err(missing)?
-        .on_use_mob(reg, ENDERGRADE, super::pack5::use_pet)?;
+        .on_use_mob(reg, ENDERGRADE, super::pack2::use_mob)?;
     let effects = effects::require().map_err(missing)?;
     effects.register_custom_effect(reg, OILED, EffectCategory::Beneficial, 0xffe89c, &[], oiled)?;
     items::require_defaults().map_err(missing)?.add_item(
@@ -940,23 +940,18 @@ pub(super) fn use_endergrade(
         return UseResult::Success;
     }
     if super::pack2_items::tagged(crate::release_diets::food::ENDERGRADE, item) {
-        let fed = if grade.remove_effect("alexsmobs:ender_flu") == Some(true) {
+        if grade.remove_effect("alexsmobs:ender_flu") == Some(true) {
             mobs.heal(grade, 8.);
-            true
-        } else {
-            match mobs.age(grade) {
-                Some(age) if age < 0 => mobs.set_age(grade, super::pack5::fed_baby_age(age)),
-                Some(0) if mobs.is_in_love(grade) == Some(false) => mobs.set_love_ticks(grade, 600),
-                _ => false,
-            }
-        };
-        if fed {
             if !click.creative {
                 click.stack.shrink(1);
             }
             return UseResult::Success;
         }
-        return UseResult::Consume;
+        return if mobs.feed_breeding(grade, player, &mut click.stack) {
+            UseResult::Success
+        } else {
+            UseResult::Consume
+        };
     }
     if !click.sneaking && saddled(grade) && mobs.passengers(grade).is_empty() {
         if let Some(body) = grade.body() {

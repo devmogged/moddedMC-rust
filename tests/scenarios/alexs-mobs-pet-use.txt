@@ -1,0 +1,60 @@
+# The shared mob-use callback must dispatch all three kinds, including persisted pet state.
+mods target/mods/alexs-mobs.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 20 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 193 1039 minecraft:air
+cmd summon minecraft:frog 1026.5 185 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["toad"],data:{moddedmc:{mob:"alexsmobs:warped_toad"}}}
+cmd summon minecraft:bee 1028.5 185 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["hawk"],data:{moddedmc:{mob:"alexsmobs:tarantula_hawk"}}}
+cmd summon minecraft:pig 1030.5 185 1028.5 {NoAI:1b,PersistenceRequired:1b,Tags:["grade"],data:{moddedmc:{mob:"alexsmobs:endergrade"}}}
+await-cmd 8 ^Test passed && execute if entity @e[tag=toad] if entity @e[tag=hawk] if entity @e[tag=grade]
+cmd gamemode survival keeper
+bot hotbar 0
+# The toad takes one larva whether or not the tame roll succeeds.
+cmd item replace entity keeper hotbar.0 with alexsmobs:mosquito_larva 2
+await-cmd 5 Found 2 matching item && clear keeper #alexsmobs:warped_toad_tameables 0
+bot interact frog 1026.5 185 1028.5 main
+await-cmd 5 Found 1 matching item && clear keeper alexsmobs:mosquito_larva 0
+cmd item replace entity keeper hotbar.0 with minecraft:saddle
+await-cmd 5 Found 1 matching item && clear keeper minecraft:saddle 0
+bot interact pig 1030.5 185 1028.5 main
+await-cmd 5 No items were found && clear keeper minecraft:saddle 0
+cmd item replace entity keeper hotbar.0 with minecraft:spider_eye 2
+await-cmd 5 Found 2 matching item && clear keeper #alexsmobs:tarantula_hawk_tameables 0
+bot interact bee 1028.5 185 1029.5 main
+await-cmd 5 Found 1 matching item && clear keeper minecraft:spider_eye 0
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:hawk_feedings".Bytes[0]
+cmd data get entity @e[tag=hawk,limit=1] data."alexsmobs:pack5_pet"
+await 5 Found no elements
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 25 \[bot\] joined as keeper
+await-cmd 20 following entity data: 1b$ && data get entity @e[tag=grade,limit=1] data."alexsmobs:endergrade_saddled"[0]
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:hawk_feedings".Bytes[0]
+# The 26th feeding always tames the hawk, independent of earlier rolls.
+cmd data merge entity @e[tag=hawk,limit=1] {data:{"alexsmobs:hawk_feedings":{Bytes:[B;25b,0b,0b,0b]}}}
+await-cmd 5 following entity data: 25b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:hawk_feedings".Bytes[0]
+bot hotbar 0
+cmd item replace entity keeper hotbar.0 with minecraft:spider_eye 2
+await-cmd 5 Found 2 matching item && clear keeper minecraft:spider_eye 0
+bot interact bee 1028.5 185 1029.5 main
+await-cmd 5 Found 1 matching item && clear keeper minecraft:spider_eye 0
+await-cmd 5 following entity data: 26b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:hawk_feedings".Bytes[0]
+await-cmd 5 following entity data: 0b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:pack5_pet".Bytes[16]
+bot interact bee 1028.5 185 1029.5 main
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=hawk,limit=1] data."alexsmobs:pack5_pet".Bytes[16]
+reject (?i)panicked|\[bot\] error
+bot quit
+stop

@@ -119,7 +119,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for kind in [FLY, BIRD, ROACH, MOSQUITO, ANT] {
         interaction::require()
             .map_err(missing)?
-            .on_use_mob(reg, kind, interact)?;
+            .on_use_mob(reg, kind, super::pack2::use_mob)?;
     }
     let ai = mob_ai::require().map_err(missing)?;
     for kind in [ANT, FLY, BIRD, MOSQUITO] {
