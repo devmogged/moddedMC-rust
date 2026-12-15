@@ -32,27 +32,64 @@ def number(value):
     return round(value, 4)
 
 
+def revision(value):
+    if not re.fullmatch("[0-9a-f]{40}", value):
+        raise ValueError("invalid revision")
+    return value
+
+
+def comparison(raw):
+    ref = raw["reference"]
+    if ref["main"] != raw["commit"] or ref["commit"] == raw["commit"]:
+        raise ValueError("reference does not belong to the measured main")
+    merges = [dict(pr=m["pr"], commit=revision(m["commit"])) for m in ref["merges"]]
+    if (len(merges) != 10 or any(type(m["pr"]) is not int or m["pr"] < 1 for m in merges)
+            or len({m["pr"] for m in merges}) != 10 or len({m["commit"] for m in merges}) != 10
+            or ref["commit"] in {m["commit"] for m in merges}):
+        raise ValueError("expected ten distinct merged performance PRs")
+    if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", raw["java_version"]):
+        raise ValueError("invalid Java server version")
+    hashes = {name: raw["artifacts"][name] for name in ("main", "previous", "java", "bot")}
+    if not all(re.fullmatch("[0-9a-f]{64}", v) for v in hashes.values()):
+        raise ValueError("invalid artifact digest")
+    return dict(reference=dict(commit=revision(ref["commit"]), merges=merges),
+                java_version=raw["java_version"], previous_mod_count=int(raw["previous_mod_count"]),
+                artifacts=hashes)
+
+
 def record(raw):
     # The branch is written by CI, but treat it as data: keep known fields only and check every value.
-    if raw["schema"] != 1 or not re.fullmatch("[0-9a-f]{40}", raw["commit"]):
+    if raw["schema"] not in (1, 2):
         raise ValueError("unknown record")
+    extra = comparison(raw) if raw["schema"] == 2 else {}
     date = datetime.datetime.fromisoformat(raw["date"].replace("Z", "+00:00")).astimezone(datetime.timezone.utc)
     url = raw.get("run_url", "")
     if url and not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/actions/runs/\d+", url):
         raise ValueError("invalid run URL")
     runner = raw["runner"]
     results = []
+    seen = set()
     for result in raw["results"]:
-        if result["set"] not in SETS or not re.fullmatch(r"[a-z0-9-]+(/[a-z0-9-]+)?", result["scenario"]):
+        subject = result["subject"] if extra else "main"
+        key = (subject, result["set"], result["scenario"])
+        if (subject not in ("java", "main", "previous") or key in seen
+                or (subject == "java" and result["set"] != "none")
+                or (result["set"] not in SETS and not re.fullmatch(r"mod/[a-z0-9_.-]+", result["set"]))
+                or not re.fullmatch(r"[a-z0-9-]+(/[a-z0-9-]+)?", result["scenario"])):
             raise ValueError("invalid scenario")
-        entry = dict(set=result["set"], scenario=result["scenario"], ok=result["ok"] is True)
+        seen.add(key)
+        entry = dict(subject=subject, set=result["set"], scenario=result["scenario"], ok=result["ok"] is True)
+        if result.get("mods"):
+            entry["mods"] = [m for m in result["mods"] if re.fullmatch("[a-z0-9_.-]+", m)]
         if entry["ok"]:
-            entry["metrics"] = {key: number(value) for key, value in result.get("metrics", {}).items() if key in METRICS}
+            entry["metrics"] = {key: number(value) for key, value in result.get("metrics", {}).items()
+                                if key in METRICS and value is not None}
             entry["notes"] = [str(note)[:200] for note in result.get("log_notes", [])[:8]]
         else:
-            entry["error"] = str(result.get("error", ""))[:300]
+            entry["error"] = str(result.get("error", "")).split(" See ")[0][:300]
         results.append(entry)
-    return dict(commit=raw["commit"], date=date.isoformat(), url=url,
+    settings = {key: int(raw["settings"][key]) for key in ("seed", "view_distance", "simulation_distance")}
+    return dict(commit=revision(raw["commit"]), date=date.isoformat(), url=url, settings=settings, **extra,
                 runner=dict(cpu=str(runner["cpu"])[:120], cores=int(runner["logical_processors"])),
                 mods={key: int(raw["mod_sets"][key]) for key in SETS}, results=results)
 
@@ -64,7 +101,7 @@ def build(text):
             continue
         try:
             records.append(record(json.loads(line)))
-        except (KeyError, ValueError, TypeError, AttributeError) as error:
+        except (KeyError, ValueError, TypeError, AttributeError, OverflowError) as error:
             print(f"Skipping an unreadable suite record ({type(error).__name__})", file=sys.stderr)
     return records[-MAX_RECORDS:]
 

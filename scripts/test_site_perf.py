@@ -6,6 +6,8 @@ import unittest
 import zipfile
 
 import site_perf
+import perf_reference
+import site_perf_history
 
 
 def sample_zip(name="perf-sample.json", **overrides):
@@ -53,6 +55,67 @@ class SitePerf(unittest.TestCase):
 
     def test_no_history_before_first_run(self):
         self.assertEqual(site_perf.collect("owner/project", lambda _: '{"artifacts":[]}'), [])
+
+
+class PerformanceComparison(unittest.TestCase):
+    @staticmethod
+    def fixture():
+        return dict(schema=2, date="2026-12-15T13:12:31Z", commit="a" * 40,
+                    runner=dict(cpu="Example", logical_processors=4),
+                    mod_sets=dict(none=0, create=1, full=33), previous_mod_count=32,
+                    settings=dict(seed=42, view_distance=10, simulation_distance=10),
+                    reference=dict(main="a" * 40, commit="b" * 40,
+                                   merges=[dict(pr=i, commit=f"{i:040x}") for i in range(1, 11)]),
+                    java_version="26.3", artifacts=dict.fromkeys(["java", "main", "previous", "bot"], "a" * 64),
+                    results=[dict(subject=role, set="none", scenario="perf-boot", ok=True,
+                                  metrics=dict(boot_fresh_s=seconds, warn_lines=0, join_s=None))
+                             for role, seconds in zip(("java", "main", "previous"), (10, 0.02, 0.03))])
+
+    def test_reference_counts_merged_labelled_prs_on_this_first_parent_chain(self):
+        chain = [f"{i:040x}" for i in range(30)]
+
+        def pull(i):
+            return dict(number=i, updatedAt="2026-12-15", mergedAt=f"2026-12-{30-i:02}",
+                        mergeCommit=dict(oid=chain[i]))
+
+        batches = [[pull(25), dict(pull(1), mergeCommit=dict(oid="f" * 40)), pull(2), pull(2)],
+                   [pull(i) for i in range(20, 2, -2)]]
+        result = perf_reference.reference(chain, batches)
+        self.assertEqual([m["pr"] for m in result["merges"]], list(range(2, 21, 2)))
+        self.assertEqual(result["commit"], chain[21])
+        with self.assertRaisesRegex(ValueError, "need 10"):
+            perf_reference.reference(chain, batches[:1])
+
+    def test_preserve_subjects_zero_missing_metrics_and_rejected_pack(self):
+        raw = self.fixture()
+        raw["results"].append(dict(subject="main", set="full", scenario="perf-boot", ok=False,
+                                   error="32 of 33 loaded. See /tmp/private", metrics=dict(boot_restart_s=0)))
+        run = site_perf_history.record(raw)
+        self.assertEqual(run["reference"]["commit"], "b" * 40)
+        self.assertEqual([r["subject"] for r in run["results"]], ["java", "main", "previous", "main"])
+        self.assertEqual(run["results"][1]["metrics"], dict(boot_fresh_s=0.02, warn_lines=0))
+        self.assertEqual(run["results"][-1]["error"], "32 of 33 loaded.")
+        self.assertNotIn("metrics", run["results"][-1])
+
+    def test_legacy_record_never_becomes_a_reference(self):
+        raw = self.fixture()
+        raw.update(schema=1, results=raw["results"][1:2])
+        del raw["results"][0]["subject"]
+        run = site_perf_history.record(raw)
+        self.assertNotIn("reference", run)
+        self.assertEqual(run["results"][0]["subject"], "main")
+
+    def test_reject_ambiguous_or_unrelated_data(self):
+        for corrupt in [lambda r: r["reference"].update(main="c" * 40),
+                        lambda r: r["reference"]["merges"].pop(),
+                        lambda r: r["reference"]["merges"][0].update(pr=2),
+                        lambda r: r["results"][0].update(set="full"),
+                        lambda r: r["results"].append(r["results"][0]),
+                        lambda r: r["results"][0]["metrics"].update(tps=float("nan"))]:
+            raw = self.fixture()
+            corrupt(raw)
+            with self.assertRaises(ValueError):
+                site_perf_history.record(raw)
 
 
 if __name__ == "__main__":
