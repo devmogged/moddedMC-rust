@@ -105,8 +105,14 @@ pub(crate) fn register(
         let variants = if plant.ground.has_stage() {
             Vec::from([0, 1].map(|stage| {
                 let properties = format!("stage={stage}");
-                whole_block(plant.path, &format!("{}[{properties}]", plant.physical))
-                    .with_properties(properties)
+                // CaveSaplingBlock uses a full upper face. An oak carrier would also
+                // run vanilla sapling soil checks during placement and neighbor updates.
+                let carrier = if matches!(plant.ground, Ground::CaveSapling) {
+                    "minecraft:dead_bush".to_owned()
+                } else {
+                    format!("{}[{properties}]", plant.physical)
+                };
+                whole_block(plant.path, &carrier).with_properties(properties)
             }))
         } else {
             vec![whole_block(plant.path, plant.physical)]

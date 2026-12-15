@@ -9,6 +9,8 @@ await-cmd 30 Test passed && execute if loaded 1020 104 1020 if loaded 1031 104 1
 cmd fill 1020 104 1020 1031 104 1031 minecraft:dirt
 cmd fill 1020 105 1020 1031 109 1031 minecraft:air
 cmd setblock 1022 106 1026 minecraft:stone
+cmd setblock 1022 104 1025 minecraft:stone
+cmd setblock 1023 104 1025 minecraft:stone_slab[type=bottom]
 cmd setblock 1023 105 1027 minecraft:flower_pot
 cmd setblock 1026 105 1026 alexscaves:pewen_log[axis=y]
 cmd setblock 1024 105 1023 minecraft:crafting_table
@@ -23,6 +25,8 @@ cmd item replace entity gardener hotbar.1 with alexscaves:cycad 2
 cmd item replace entity gardener hotbar.2 with alexscaves:ancient_leaves
 cmd item replace entity gardener hotbar.3 with minecraft:shears
 cmd item replace entity gardener hotbar.4 with alexscaves:thornwood_sapling
+cmd item replace entity gardener hotbar.5 with alexscaves:licoroot_sprout 2
+cmd item replace entity gardener hotbar.6 with alexscaves:pewen_sapling
 bot hotbar 0
 bot use 1023 105 1027 north
 await-cmd 10 Test passed && execute if block 1023 105 1027 alexscaves:potted_curly_fern
@@ -44,11 +48,29 @@ await-cmd 10 Test passed && execute if block 1026 105 1025 alexscaves:ancient_le
 bot hotbar 4
 bot use 1022 106 1026 up
 await-cmd 10 Test passed && execute if block 1022 107 1026 alexscaves:thornwood_sapling[stage=0]
+# Pewen still needs soil. Both cave plants use a sturdy upper face.
+bot hotbar 6
+bot use 1022 104 1025 up
+bot hotbar 5
+bot use 1023 104 1025 up
+bot use 1022 104 1025 up
+await-cmd 10 ^Test passed && execute if block 1022 105 1025 alexscaves:licoroot_sprout[stage=0] if block 1023 105 1025 minecraft:air
+await-cmd 5 Found 1 matching item && clear gardener alexscaves:pewen_sapling 0
+await-cmd 5 Found 1 matching item && clear gardener alexscaves:licoroot_sprout 0
+cmd setblock 1021 105 1025 minecraft:stone
+await-cmd 5 ^Test passed && execute if block 1022 105 1025 alexscaves:licoroot_sprout[stage=0]
+cmd setblock 1022 104 1025 minecraft:air
+await-cmd 5 ^Test passed && execute if block 1022 105 1025 minecraft:air
+cmd setblock 1024 105 1026 minecraft:stone
+await-cmd 5 ^Test passed && execute if block 1025 105 1026 alexscaves:cycad[top=false]
 bot quit
 stop
 
 start
 await-cmd 30 Test passed && execute if block 1023 105 1027 alexscaves:potted_curly_fern if block 1026 105 1025 alexscaves:ancient_leaves[distance=1,persistent=true] if block 1022 107 1026 alexscaves:thornwood_sapling[stage=0]
+await-cmd 5 ^Test passed && execute if block 1025 105 1026 alexscaves:cycad[top=false] if block 1025 106 1026 alexscaves:cycad[top=true]
+cmd setblock 1025 106 1026 minecraft:air
+await-cmd 5 ^Test passed && execute if block 1025 105 1026 alexscaves:cycad[top=true]
 botstart gardener
 await 30 \[bot\] joined as gardener
 bot physics manual
