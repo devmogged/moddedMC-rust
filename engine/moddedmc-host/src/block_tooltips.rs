@@ -339,13 +339,15 @@ unsafe extern "C" fn update_worn(raw: WorldRef, tick: u64, item: Str, wearers: S
     unsafe { refresh(raw, tick, item, &worn) }
 }
 
+type CollectedFrames<'a> = (Vec<(&'a std::sync::Arc<Player>, Option<Vec<u8>>)>, bool);
+
 fn collect_frames<'a>(
     world: &World,
     players: &'a [std::sync::Arc<Player>],
     item: &str,
     worn: &[Uuid],
     has_sent: bool,
-) -> (Vec<(&'a std::sync::Arc<Player>, Option<Vec<u8>>)>, bool) {
+) -> CollectedFrames<'a> {
     let mut any_frame = false;
     let mut frames = Vec::new();
     if has_sent {
