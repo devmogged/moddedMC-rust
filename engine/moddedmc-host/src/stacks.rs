@@ -2145,16 +2145,34 @@ unsafe extern "C" fn update_item_interpolated(
     duration: i32,
 ) -> bool {
     // SAFETY: the world and transform are borrowed for this call.
-    let (Some(world), Some(entity), Some((position, shown))) =
-        (unsafe { world(raw) }, live(id), display(shown))
-    else {
+    let (Some(world), Some((position, shown))) = (unsafe { world(raw) }, display(shown)) else {
         return false;
     };
-    if !(0..=1200).contains(&duration)
-        || !std::ptr::eq(world, entity.display.entity.world.load().as_ref())
-    {
+    if !(0..=1200).contains(&duration) {
         return false;
     }
+    let Some(entity) = ({
+        let mut displays = crate::lock(&DISPLAYS);
+        let Some(entry) = displays.get_mut(&id) else {
+            return false;
+        };
+        let Some(entity) = entry
+            .entity
+            .upgrade()
+            .filter(|e| !e.display.entity.removed.load(Ordering::Relaxed))
+        else {
+            displays.remove(&id);
+            return false;
+        };
+        if !std::ptr::eq(world, entity.display.entity.world.load().as_ref()) {
+            return false;
+        }
+        entry.last_position = position;
+        entry.last_display = Some(shown);
+        Some(entity)
+    }) else {
+        return false;
+    };
     apply(&entity, &shown);
     entity.display.set_interpolation_duration(duration);
     entity.display.restart_interpolation();

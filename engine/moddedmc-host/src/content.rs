@@ -10200,6 +10200,7 @@ fn prune_stale_pending_block_entities(chunk: &pumpkin_world::chunk::ChunkData) -
     dropped
 }
 
+#[allow(clippy::too_many_lines)]
 fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
     if !loaded {
         if let Some(state) = lock(&WORLDS).get_mut(&world.uuid) {
@@ -10231,7 +10232,9 @@ fn observe_chunk(world: &World, chunk_pos: Vector2<i32>, loaded: bool) {
                 || runtime
                     .blocks
                     .get(state.to_block().id.as_u16())
-                    .is_some_and(RuntimeBlock::registered_door)
+                    .is_some_and(|block| {
+                        block.registered_door() || runtime.ticks.contains_key(&block.owner())
+                    })
         };
         let sections = chunk
             .section

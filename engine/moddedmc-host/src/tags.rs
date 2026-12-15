@@ -1,6 +1,8 @@
 //! `moddedmc:tags` v1: vanilla and datapack tags by id string.
 
-use std::collections::BTreeSet;
+use std::borrow::Cow;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use moddedmc_api::abi::{self, Sink, Str};
 use pumpkin_core::data::datapack::DatapackManager;
@@ -22,6 +24,29 @@ fn full_id(id: &str) -> String {
     } else {
         format!("minecraft:{id}")
     }
+}
+
+fn full_id_cow(id: &str) -> Cow<'_, str> {
+    if id.contains(':') {
+        Cow::Borrowed(id)
+    } else {
+        Cow::Owned(format!("minecraft:{id}"))
+    }
+}
+
+type TagMap = HashMap<String, HashMap<String, Option<Arc<BTreeSet<String>>>>>;
+
+struct TagCache {
+    manager_ptr: usize,
+    generation: u64,
+    resolved: TagMap,
+    memberships: TagMap,
+}
+
+static TAG_CACHE: RwLock<Option<TagCache>> = RwLock::new(None);
+
+fn cache_key(manager: &DatapackManager) -> (usize, u64) {
+    (std::ptr::from_ref(manager) as usize, manager.generation())
 }
 
 fn resolved_block_tag(tag: &str) -> Option<BTreeSet<String>> {
@@ -104,10 +129,10 @@ fn collect(
 }
 
 /// The flattened tag, `None` for an unknown registry or tag.
-pub fn resolve(registry: Str, tag: Str) -> Option<BTreeSet<String>> {
+pub fn resolve(registry: Str, tag: Str) -> Option<Arc<BTreeSet<String>>> {
     // SAFETY: the caller borrows both strings for this call.
     let (registry, tag) = unsafe { (registry.str(), tag.str()) };
-    resolve_with_manager(&SERVER.get()?.datapack_manager, registry, tag)
+    resolve_cached_with_manager(&SERVER.get()?.datapack_manager, registry, tag)
 }
 
 fn tag_registry(registry: &str) -> Option<(Option<RegistryKey>, &str)> {
@@ -119,27 +144,74 @@ fn tag_registry(registry: &str) -> Option<(Option<RegistryKey>, &str)> {
     Some((key, registry))
 }
 
+fn resolve_uncached_with_manager(
+    manager: &DatapackManager,
+    key: Option<RegistryKey>,
+    registry: &str,
+    tag: &str,
+) -> Option<BTreeSet<String>> {
+    if key == Some(RegistryKey::Block)
+        && let Some(members) = resolved_block_tag(tag)
+    {
+        return Some(members);
+    }
+    let mut out = BTreeSet::new();
+    collect(manager, (key, registry), tag, 0, &mut out).then_some(out)
+}
+
 pub fn resolve_with_manager(
     manager: &DatapackManager,
     registry: &str,
     tag: &str,
 ) -> Option<BTreeSet<String>> {
     let (key, registry) = tag_registry(registry)?;
-    let tag = full_id(tag.strip_prefix('#').unwrap_or(tag));
-    if key == Some(RegistryKey::Block)
-        && let Some(members) = resolved_block_tag(&tag)
+    let tag = full_id_cow(tag.strip_prefix('#').unwrap_or(tag));
+    resolve_uncached_with_manager(manager, key, registry, tag.as_ref())
+}
+
+fn resolve_cached_with_manager(
+    manager: &DatapackManager,
+    registry: &str,
+    tag: &str,
+) -> Option<Arc<BTreeSet<String>>> {
+    let (key, registry) = tag_registry(registry)?;
+    let tag = full_id_cow(tag.strip_prefix('#').unwrap_or(tag));
+    let (manager_ptr, generation) = cache_key(manager);
+    if let Some(cached) = TAG_CACHE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|cache| cache.manager_ptr == manager_ptr && cache.generation == generation)
+        .and_then(|cache| cache.resolved.get(registry)?.get(tag.as_ref()))
     {
-        return Some(members);
+        return cached.clone();
     }
-    let mut out = BTreeSet::new();
-    collect(manager, (key, registry), &tag, 0, &mut out).then_some(out)
+    let computed =
+        resolve_uncached_with_manager(manager, key, registry, tag.as_ref()).map(Arc::new);
+    let mut guard = TAG_CACHE.write().unwrap_or_else(PoisonError::into_inner);
+    let cache = match guard.as_mut() {
+        Some(cache) if cache.manager_ptr == manager_ptr && cache.generation == generation => cache,
+        _ => guard.insert(TagCache {
+            manager_ptr,
+            generation,
+            resolved: HashMap::new(),
+            memberships: HashMap::new(),
+        }),
+    };
+    cache
+        .resolved
+        .entry(registry.to_owned())
+        .or_default()
+        .entry(tag.into_owned())
+        .or_insert_with(|| computed.clone());
+    computed
 }
 
 unsafe extern "C" fn values(registry: Str, tag: Str, out: Sink) -> bool {
     let Some(values) = resolve(registry, tag) else {
         return false;
     };
-    for value in &values {
+    for value in values.iter() {
         // SAFETY: the id is live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(value.as_bytes())) };
     }
@@ -148,8 +220,8 @@ unsafe extern "C" fn values(registry: Str, tag: Str, out: Sink) -> bool {
 
 unsafe extern "C" fn contains(registry: Str, tag: Str, id: Str) -> bool {
     // SAFETY: the caller borrows the id for this call.
-    let id = full_id(unsafe { id.str() });
-    resolve(registry, tag).is_some_and(|values| values.contains(&id))
+    let id = full_id_cow(unsafe { id.str() });
+    resolve(registry, tag).is_some_and(|values| values.contains(id.as_ref()))
 }
 
 fn tags_containing(
@@ -174,17 +246,48 @@ fn tags_containing(
         names
             .into_iter()
             .filter(|tag| {
-                if key == Some(RegistryKey::Block)
-                    && let Some(members) = resolved_block_tag(tag)
-                {
-                    return members.contains(&entry);
-                }
-                let mut members = BTreeSet::new();
-                collect(manager, (key, registry), tag, 0, &mut members);
-                members.contains(&entry)
+                resolve_cached_with_manager(manager, registry, tag)
+                    .is_some_and(|members| members.contains(&entry))
             })
             .collect(),
     )
+}
+
+fn tags_containing_cached(
+    manager: &DatapackManager,
+    registry: &str,
+    entry: &str,
+) -> Option<Arc<BTreeSet<String>>> {
+    let (_, registry) = tag_registry(registry)?;
+    let entry = full_id_cow(entry);
+    let (manager_ptr, generation) = cache_key(manager);
+    if let Some(cached) = TAG_CACHE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|cache| cache.manager_ptr == manager_ptr && cache.generation == generation)
+        .and_then(|cache| cache.memberships.get(registry)?.get(entry.as_ref()))
+    {
+        return cached.clone();
+    }
+    let computed = tags_containing(manager, registry, entry.as_ref()).map(Arc::new);
+    let mut guard = TAG_CACHE.write().unwrap_or_else(PoisonError::into_inner);
+    let cache = match guard.as_mut() {
+        Some(cache) if cache.manager_ptr == manager_ptr && cache.generation == generation => cache,
+        _ => guard.insert(TagCache {
+            manager_ptr,
+            generation,
+            resolved: HashMap::new(),
+            memberships: HashMap::new(),
+        }),
+    };
+    cache
+        .memberships
+        .entry(registry.to_owned())
+        .or_default()
+        .entry(entry.into_owned())
+        .or_insert_with(|| computed.clone());
+    computed
 }
 
 unsafe extern "C" fn memberships(registry: Str, entry: Str, out: Sink) -> bool {
@@ -193,10 +296,10 @@ unsafe extern "C" fn memberships(registry: Str, entry: Str, out: Sink) -> bool {
     let Some(server) = SERVER.get() else {
         return false;
     };
-    let Some(tags) = tags_containing(&server.datapack_manager, registry, entry) else {
+    let Some(tags) = tags_containing_cached(&server.datapack_manager, registry, entry) else {
         return false;
     };
-    for tag in tags {
+    for tag in tags.iter() {
         // SAFETY: the tag is live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(tag.as_bytes())) };
     }

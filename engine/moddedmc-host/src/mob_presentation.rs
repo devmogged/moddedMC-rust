@@ -63,8 +63,6 @@ struct Presentation {
     variant: String,
     overlay: String,
     parts: Parts,
-    parts_dirty: bool,
-    last_parts_tick: u64,
     scatter: Option<ScatterSample>,
     since: Option<u64>,
     viewers: HashSet<Uuid>,
@@ -237,7 +235,7 @@ unsafe extern "C" fn set_parts(
         }
         if state.parts != parts {
             state.parts = parts;
-            state.parts_dirty = true;
+            state.viewers.clear();
         }
     })
 }
@@ -474,11 +472,6 @@ pub fn tick(server: &Server, time: u64) {
             return false;
         }
         let since = *entry.since.get_or_insert(time);
-        if entry.parts_dirty && time.saturating_sub(entry.last_parts_tick) >= 4 {
-            entry.viewers.clear();
-            entry.parts_dirty = false;
-            entry.last_parts_tick = time;
-        }
         let tracked = world.entity_tracker.get_tracked_entity(entry.entity);
         let players = world.players.load();
         current.clear();
