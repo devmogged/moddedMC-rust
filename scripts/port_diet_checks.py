@@ -1,9 +1,7 @@
 """Turn reviewed release food predicates into Survival interactions, never into breeding authority."""
 
 import fnmatch
-import hashlib
 import re
-from pathlib import Path
 
 from port_jar import Release, decode, reason, safe_path, tag_member
 from port_spawns import resource
@@ -68,42 +66,6 @@ def filter_cases(checks, patterns, matched):
             matched.add(pattern)
             selected.update(found)
     return {k: v for k, v in checks.items() if k in selected}
-
-
-def plan(entries, patterns, support):
-    """One shared arena per package. Each row records exactly which adult interactions ran."""
-    import port_diets
-    import port_goals
-    import port_probe
-
-    seen, matched, cases, releases = set(), set(), [], []
-    for row in port_goals.batch(entries, with_sounds=True)["releases"]:
-        port = Path(row["port"])
-        package = port_probe.package_name(port)
-        if package in seen:
-            raise ValueError(f"expected a single release for {package}")
-        seen.add(package)
-        rules = safe_path(port / "diet-rules.json")
-        policy = decode(rules.read_bytes(), rules)[0]
-        chosen = port_diets.select(row["diets"], policy)
-        checks = load(port, row, chosen)
-        release = dict(package=package, jar=row["jar"], sha256=row["sha256"],
-                       untested=sorted(k for k, roles in chosen.items() if "food" in roles and k not in checks))
-        releases.append(release)
-        if "changes" in row:
-            release.update(against_sha256=row["changes"]["previous_sha256"], changed=row["diets"]["changed"])
-        if patterns:
-            feeding = filter_cases(checks, patterns, matched)
-        else:
-            selected = set(release.get("changed", checks))
-            feeding = {k: v for k, v in checks.items() if k in selected}
-        if feeding:
-            raw = scenario(package, feeding)
-            cases.append(dict(scenario=f"feeding-{package}", sha256=hashlib.sha256(raw).hexdigest(),
-                              packages=sorted({package, *support}), status="pending", feeding=feeding, subject=package))
-    if missing := set(patterns) - matched:
-        raise ValueError(f"no reviewed feeding check matched {min(missing)!r}")
-    return dict(releases=releases, cases=cases, client=[])
 
 
 def client_scenario(cases):

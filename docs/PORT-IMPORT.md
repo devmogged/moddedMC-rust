@@ -30,11 +30,11 @@ Use JDK 25+ and either a local JAR with an existing or prospective port path, or
 
 Follow the highest-impact gap that affects a real player action. The ranking counts distinct port paths and classes or methods, so a mob with many copies of a goal counts once for that constructor. SDK matches need a check of event timing and return values. Use `--json` for exact data paths, skipped declarations, suggested species and unresolved goals. Narrow a hook with [the hook survey](#find-shared-gameplay-hooks).
 
-For existing ports the plan checks `entity-rules.json`, `goal-rules.json`, `diet-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
+For existing ports the plan checks `entity-rules.json`, `goal-rules.json`, `diet-rules.json`, `motion-rules.json`, `sound-rules.json` and `spawn-rules.json` against their Rust outputs. It exits 1 for a changed or missing output, missing policy for those modules or invalid selection. Inspect the drift before regenerating. A clean exit only describes these static checks. It cannot verify that the module runs or that other handwritten code matches. Run [native probes](#check-installed-native-packages) and a scenario for the player action. See [the automation plan](PORT-AUTOMATION.md) for the remaining work and the evidence to keep.
 
 ### Update generated modules inside a handwritten port
 
-Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `goal`, `diet`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
+Start with the release used to generate the existing files. Choose only the families you have reviewed. The available names are `goal`, `diet`, `motion`, `spawn`, `sound`, `entity`, `egg` and `colors` (the spawn egg palette). The first command previews the adoption. Repeat it with `--write` to record the matching files in `module-lock.json`.
 
 ```sh
 python scripts/port_batch.py cache/old.jar --modules --port-dir mods/demo --adopt goal spawn
@@ -603,6 +603,41 @@ Use `--scenario` to save the server script or `--client-scenario` to exercise
 real clicks and capture the result with the client harness. Both use stationary
 adults in a dry arena. Use separate checks for moving targets, offspring and
 species with special environments.
+
+## Generate aquatic travel and check swimming
+
+```sh
+python scripts/port_native.py cache/mod.jar --motion --json
+python scripts/port_native.py cache/mod.jar --motion mods/demo/motion-rules.json --port mods/demo --write
+python scripts/port_batch.py cache/mod.jar --port-dir mods/demo --modules --adopt motion --write
+python scripts/port_batch.py cache/mod.jar --port-dir mods/demo --verify-actions target/mods --motion
+```
+
+Review `motion.species` in a pack plan or the standalone report. A candidate
+has an exact conditional travel method and an unambiguous controller assignment.
+Compare the actual controller with the native aquatic controller. Check its water
+buoyancy, steering, special cases and default yaw. Bind its class digest and
+select the verified species as in [Alex's Mobs](../mods/alexs-mobs/motion-rules.json).
+The importer checks every constructor and the branch targets, drag, collision
+step, idle sink and fallback. It refuses changed controller code, extra actions
+and dynamic controller replacements. Review other tick effects and navigation
+separately. The helper digest only covers that class.
+
+Require mob physics, lifecycle, entity movement, water contact and the aquatic
+control extension. Include `mod release_motion;` and configure its `KINDS` with
+the port's shared physics callback. Call `release_motion::install(mob, kind)` on
+the first tick after spawn or load and `release_motion::travel(kind, mob, input)`
+from that callback. Returning false leaves movement to the carrier. For a clean
+update use `--write --against cache/old.jar` with the original selection, adding
+`--against-motion cache/old-motion-rules.json` when the selection changed.
+
+The action check uses a dispenser and a real spawn egg for each selected species.
+It sets movement speed to zero to isolate one tick of buoyancy, drag and sinking
+in water and, where supported, lava. A reviewed extra vertical multiplier in the
+entity tick needs a class digest in [motion-checks.json](../mods/alexs-mobs/motion-checks.json).
+The report lists missing or ambiguous eggs. Use `--select demo:fish` for one
+species or `--against cache/old.jar` for changed species and controllers. Run
+separate pursuit, obstacle and reload checks with normal steering enabled.
 
 ## Generate native mob goals
 

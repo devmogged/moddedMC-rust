@@ -441,6 +441,8 @@ def main(argv=None):
                     help="survey Java mob goals or generate a reviewed selection (JDK 25+)")
     ai.add_argument("--diets", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="read symbolic food tests and temptation goals for native callbacks (JDK 25+)")
+    ai.add_argument("--motion", type=Path, nargs="?", const=True, metavar="POLICY",
+                    help="inspect aquatic travel or generate reviewed steering and travel profiles (JDK 25+)")
     ai.add_argument("--mob-sounds", type=Path, nargs="?", const=True, metavar="POLICY",
                     help="survey or generate reviewed mob sound events (JDK 25+)")
     ai.add_argument("--entities", type=Path, nargs="?", const=True, metavar="POLICY",
@@ -449,6 +451,8 @@ def main(argv=None):
                     help="extract egg colors and optionally generate eggs for existing native mobs (JDK 25+)")
     parser.add_argument("--against-spawns", type=Path, metavar="OLD_POLICY",
                         help="previous spawn selection when changing the policy")
+    parser.add_argument("--against-motion", type=Path, metavar="OLD_POLICY",
+                        help="previous steering bindings when changing the selected profiles")
     parser.add_argument("--against-goals", type=Path, metavar="OLD_POLICY",
                         help="check the previous goal module against its original rules when changing selections")
     parser.add_argument("--against-diets", type=Path, metavar="OLD_POLICY",
@@ -479,6 +483,10 @@ def main(argv=None):
     if args.eat and (not args.scenario or args.blocks):
         parser.error("--eat requires an item scenario")
     diet_check = args.diets and (args.scenario or args.client_scenario)
+    if args.motion and (args.init or args.scenario or args.blocks or args.select or args.partial):
+        parser.error("--motion uses reviewed species in an existing port")
+    if args.against_motion and not (args.against and args.motion and args.motion is not True):
+        parser.error("--against-motion requires --motion POLICY, --against and --write")
     if (args.spawns or args.goals or args.diets or args.mob_sounds or args.entities or args.eggs) and (
             args.blocks or (args.select and not (diet_check and not args.write)) or args.partial):
         parser.error("mob policies select their own species")
@@ -497,6 +505,9 @@ def main(argv=None):
     if args.against_spawns and not (args.against and args.spawns and args.spawns is not True):
         parser.error("--against-spawns requires --spawns POLICY, --against and --write")
     try:
+        if args.motion:
+            import port_motion
+            return port_motion.run(args)
         if args.diets:
             import port_diets
             return port_diets.run(args)

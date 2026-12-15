@@ -7,7 +7,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, World},
     effects,
-    entities::{self, Entity, EntityChange},
+    entities::{self, Entity},
     mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
     mobs, stacks, tags,
 };
@@ -168,14 +168,6 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 
-fn shark_motion(motion: [f64; 3], hunting: bool) -> [f64; 3] {
-    let mut motion = motion.map(|v| v * 0.9);
-    if !hunting {
-        motion[1] -= 0.005;
-    }
-    motion
-}
-
 pub(super) fn shark_tick(mob: Entity<'_>) {
     if mob.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
@@ -186,32 +178,6 @@ pub(super) fn shark_tick(mob: Entity<'_>) {
 }
 
 // EntityHammerheadShark.java:65–75: accelerate, move, then drag and idle sinking.
-pub(super) fn shark_travel(mob: Entity<'_>, input: [f64; 3]) -> bool {
-    let (Ok(physics), Ok(ai)) = (mobs::require_physics(), mob_ai::require()) else {
-        return false;
-    };
-    if !mob.water_contact().is_some_and(|(wet, _, _)| wet) {
-        return false;
-    }
-    let Some(state) = physics.travel_state(mob) else {
-        return false;
-    };
-    if !physics.move_relative(mob, input, f64::from(state.speed)) {
-        return false;
-    }
-    if let Some(view) = mob.view() {
-        mob.move_by(view.motion);
-    }
-    if let Some(view) = mob.view() {
-        mob.change(&EntityChange {
-            mask: entities::SET_MOTION,
-            motion: shark_motion(view.motion, ai.target(mob).is_some()),
-            ..Default::default()
-        });
-    }
-    true
-}
-
 fn shark_avoid(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(ai), Some(view)) = (mob_ai::require(), mob.view()) else {
         return false;

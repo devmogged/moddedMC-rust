@@ -1,0 +1,33 @@
+# A Catfish swims from the far end of the tank toward a lantern held by a player.
+seed 12345
+area -7 146 -8 7 158 8
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -5 149 -6 5 153 6 minecraft:glass
+cmd fill -4 150 -5 4 152 5 minecraft:water
+cmd fill -5 153 -6 5 157 6 minecraft:air
+cmd setblock 0 149 3 minecraft:dispenser[facing=up]
+cmd item replace block 0 149 3 container.0 with alexsmobs:spawn_egg_catfish
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":18}
+client wait_chunks {"timeout_ms":60000}
+cmd item replace entity TestClient weapon.offhand with minecraft:sea_lantern
+cmd setblock -1 149 3 minecraft:redstone_block
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if entity @e[x=0.5,y=150,z=3.5,distance=..2,nbt={data:{moddedmc:{mob:"alexsmobs:catfish"}}}]
+expect ^Test passed
+live 30000
+client wait_ticks {"ticks":76}
+client wait_ticks {"ticks":76}
+client wait_ticks {"ticks":76}
+cmd execute at TestClient if entity @e[distance=..3.5,nbt={data:{moddedmc:{mob:"alexsmobs:catfish"}}}]
+expect ^Test passed
+freeze
+client screenshot {"name":"catfish-at-lantern","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

@@ -1,11 +1,5 @@
 //! Shared release movement for the AquaticMoveController species.
-use moddedmc_api::{
-    Pos,
-    abi::MobNavigator,
-    content::World,
-    entities::{self, Entity, EntityChange},
-    mob_ai, mobs,
-};
+use moddedmc_api::{Pos, abi::MobNavigator, content::World, entities::Entity, mob_ai};
 
 const NAVIGATION: &str = "alexsmobs:aquatic_navigation";
 
@@ -34,46 +28,7 @@ pub(super) fn travel(
     stopped: bool,
     lava: bool,
 ) -> bool {
-    let (Ok(ai), Ok(physics), Ok(lifecycle)) = (
-        mob_ai::require(),
-        mobs::require_physics(),
-        mobs::require_lifecycle(),
-    ) else {
-        return false;
-    };
-    if sitting
-        || lifecycle.no_ai(mob) != Some(false)
-        || !mob
-            .water_contact()
-            .is_some_and(|(water, _, hot)| water || (lava && hot))
-    {
-        return false;
-    }
-    let Some(state) = physics.travel_state(mob) else {
-        return false;
-    };
-    if !stopped && !physics.move_relative(mob, input, f64::from(state.speed)) {
-        return false;
-    }
-    if let Some(view) = mob.view() {
-        mob.move_by(view.motion);
-    }
-    if let Some(view) = mob.view() {
-        mob.change(&EntityChange {
-            mask: entities::SET_MOTION,
-            motion: drag(view.motion, ai.target(mob).is_some()),
-            ..Default::default()
-        });
-    }
-    true
-}
-
-fn drag(motion: [f64; 3], has_target: bool) -> [f64; 3] {
-    let mut result = motion.map(|v| v * 0.9);
-    if !has_target {
-        result[1] -= 0.005;
-    }
-    result
+    !sitting && super::release_motion::swim(mob, input, stopped, lava, [0.9; 3], -0.005)
 }
 
 pub(super) fn water(world: World<'_>, p: Pos) -> bool {
