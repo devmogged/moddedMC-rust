@@ -25,6 +25,7 @@ mod pies;
 mod pot;
 mod pot_unpack;
 mod prepared_foods;
+mod release_item_maps;
 mod rope_fence;
 mod rotten_tomato;
 mod safety_net;
@@ -297,6 +298,7 @@ impl Mod for FarmersDelight {
         items.require_crafting_remainder()?;
         let _ = ITEMS.set(items);
         let _ = ITEM_DEFAULTS.set(items::require_defaults()?);
+        release_item_maps::start()?;
         knives::start()?;
         crops::start(content)?;
         rope_fence::start(content)?;
@@ -333,22 +335,30 @@ impl Mod for FarmersDelight {
         config::configure_pack(registry)?;
         let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
         let items = ITEMS.get().ok_or(RegistrationError::InvalidDefinition)?;
-        for (name, display_name) in INGREDIENTS {
-            let id = format!("farmersdelight:{name}");
-            let model = format!("farmersdelight:item/{name}");
-            items.add_item(
-                registry,
-                &Item {
-                    id: &id,
-                    display_name,
-                    carrier: "minecraft:iron_ingot",
-                    model: &model,
-                },
-            )?;
-        }
         let defaults = *ITEM_DEFAULTS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
+        for (name, display_name) in INGREDIENTS {
+            let id = format!("farmersdelight:{name}");
+            let model = format!("farmersdelight:item/{name}");
+            let item = Item {
+                id: &id,
+                display_name,
+                carrier: "minecraft:iron_ingot",
+                model: &model,
+            };
+            if let Some(ticks) = release_item_maps::item_fuel(&id) {
+                let data = fastnbt::nbt!({
+                    "id": item.carrier,
+                    "components": {"minecraft:cooking_fuel": {"burn_time": ticks}}
+                });
+                let bytes =
+                    fastnbt::to_bytes(&data).map_err(|_| RegistrationError::InvalidDefinition)?;
+                defaults.add_item(registry, &item, &bytes)?;
+            } else {
+                items.add_item(registry, &item)?;
+            }
+        }
         for (name, display_name, profile) in [
             ("cabbage", "Cabbage", "CABBAGE"),
             ("tomato", "Tomato", "TOMATO"),
@@ -485,6 +495,7 @@ impl Mod for FarmersDelight {
         safety_net::register(*content, registry)?;
         trades::register(registry)?;
         rotten_tomato::register(registry)?;
+        release_item_maps::register(registry)?;
         advancements::register(registry)
     }
 }

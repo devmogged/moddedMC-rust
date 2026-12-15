@@ -76,6 +76,38 @@ class SuiteTest(unittest.TestCase):
         self.assertIn("minecraft:campfire", gameplay)
         self.assertIn("tick sprint 9t", gameplay)
 
+    def test_item_maps_reach_the_generated_package_and_trials_without_claiming_custom_items(self):
+        jar = self.archive("map.jar", {
+            "fabric.mod.json": {"id": "demo"},
+            "data/neoforge/data_maps/item/compostables.json": {"values": {
+                "demo:apple": {"chance": 0.65}, "demo:custom": 1.0,
+                "demo:other": {"chance": 0.5, "can_villager_compost": True},
+            }},
+            "data/neoforge/data_maps/item/furnace_fuels.json": {"values": {
+                "demo:apple": {"burn_time": 160}, "demo:other": 2147483647,
+            }},
+        })
+        (_, pair), = port_suite.analyze([dict(jar=str(jar))])
+        original = pair[2]["items"][0]
+        for key in ("apple", "other"):
+            original["demo:" + key] = dict(label=key.title(), model=f"demo:item/{key}", components={})
+        report, trial = port_project.generate(self.directory, pair, [])
+        row = {}
+        port_suite.summarize(row, report)
+        self.assertEqual((row["fuels"], row["compostables"]), (1, 1))
+        self.assertEqual({r["item"] for r in report["review"]}, {"demo:custom", "demo:other"})
+        self.assertEqual(len(report["review"]), 3)
+        self.assertEqual(original["demo:apple"]["components"], {})
+        self.assertFalse(trial.resources)
+        rust = self.directory / "crates/generated-demo/src"
+        code = (rust / "lib.rs").read_text()
+        self.assertLess(code.index("release_items::register("), code.index("release_item_maps::register("))
+        self.assertIn('("demo:apple", 0.65)', (rust / "release_item_maps.rs").read_text())
+        self.assertIn('"minecraft:cooking_fuel": {"burn_time": 160}', (rust / "release_items.rs").read_text())
+        script = (self.directory / "gameplay.txt").read_text()
+        self.assertIn("minecraft:composter[level=1]", script)
+        self.assertIn("lit_total_time:160s", script)
+
     def test_ingredient_alternatives_are_extra_checks_not_extra_recipes(self):
         jar = self.archive("choices.jar", {
             "data/demo/recipe/parts.json": dict(CRAFT, ingredients=[["stick", "coal"], "#demo:pieces"]),

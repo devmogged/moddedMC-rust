@@ -53,6 +53,8 @@ def snapshot(directory, report):
                 dependencies=report["dependencies"], items=sorted(report["items"]),
                 blocks={k: v["kind"] for k, v in report["blocks"].items()},
                 files={name: digest(raw) for name, raw in files.items()})
+    if maps := report.get("item_maps"):
+        lock["item_maps"] = sorted(f"{kind}/{key}" for kind, values in maps.items() for key in values)
     if report.get("effect_providers"):
         lock["effect_providers"] = report["effect_providers"]
     if report.get("creatures"):
@@ -68,8 +70,10 @@ def snapshot(directory, report):
 
 
 def compatible(old, new, against):
-    optional = {"creatures", "effect_providers"}
+    optional = {"creatures", "effect_providers", "item_maps"}
     if (not isinstance(old, dict) or old.keys() - optional != new.keys() - optional or old["format"] != 1
+            or not isinstance(old.get("item_maps", []), list)
+            or not all(isinstance(key, str) for key in old.get("item_maps", []))
             or not isinstance(old.get("effect_providers", []), list)
             or not isinstance(old.get("creatures", {}), dict)
             or not isinstance(old["items"], list) or not all(isinstance(k, str) for k in old["items"])
@@ -82,6 +86,8 @@ def compatible(old, new, against):
         raise ValueError(f"provide the recorded release as against ({old['sha256']})")
     if removed := set(old["items"]) - set(new["items"]):
         raise ValueError(f"review removed item {min(removed)} before updating saved worlds")
+    if retired := set(old.get("item_maps", [])) - set(new.get("item_maps", [])):
+        raise ValueError(f"review retired item map entry {min(retired)}")
     for effect in old.get("effect_providers", []):
         # A rebuilt provider may change its digest. Rebinding a released field to
         # different gameplay needs review even when the consuming JAR is unchanged.

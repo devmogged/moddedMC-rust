@@ -1,0 +1,241 @@
+"""Compile owned NeoForge composting and furnace data maps and exercise the resulting items."""
+
+import argparse
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+from port_cooking import sprint
+from port_crafting import item, opening
+from port_jar import Release, decode, safe_path, write_files
+
+OUTPUT = "src/release_item_maps.rs"
+COMPOST = "neoforge/data_maps/item/compostables.json"
+FUEL = "neoforge/data_maps/item/furnace_fuels.json"
+
+
+def scalar(path, value):
+    if path == COMPOST:
+        if isinstance(value, dict):
+            if value.keys() - {"chance", "can_villager_compost"} or value.get("can_villager_compost", False) is not False:
+                raise ValueError("review villager or extended composting")
+            value = value.get("chance")
+        if type(value) not in (int, float) or not 0 < value <= 1:
+            raise ValueError("expected a positive composting probability")
+        return float(value)
+    if isinstance(value, dict) and value.keys() == {"burn_time"}:
+        value = value["burn_time"]
+    if type(value) is not int or not 1 <= value <= 32767:
+        raise ValueError("expected a positive burn time that fits a saved furnace")
+    return value
+
+
+def entries(release, path, tags):
+    if path in release.issues:
+        raise ValueError(release.issues[path])
+    data = release.data[path][0]
+    if (not isinstance(data, dict) or data.keys() - {"values", "remove", "replace"}
+            or data.get("replace", False) is not False or not isinstance(data.get("values"), dict)
+            or not isinstance(data.get("remove", []), list)):
+        raise ValueError("review conditional or replacing data map")
+    values = {}
+    for key, raw in data["values"].items():
+        if key.startswith("#"):
+            tag = item(key[1:])
+            if tag not in tags:
+                raise ValueError(f"review members of {key}")
+            ns, name = tag.split(":")
+            source = f"{ns}/tags/item/{name}.json"
+            value = release.data.get(source, (None,))[0]
+            if (source in release.issues or not isinstance(value, dict) or value.keys() != {"values"}
+                    or not isinstance(value["values"], list) or not value["values"]):
+                raise ValueError(f"expected a local, nonempty item tag for {key}")
+            keys = value["values"]
+        else:
+            keys = [key]
+        for key in keys:
+            key = item(key)
+            if key in values:
+                raise ValueError(f"ambiguous data map entry {key}")
+            values[key] = raw
+    # NeoForge applies removals after expanding the additions in this file.
+    removed = []
+    for key in data.get("remove", []):
+        if item(key) not in values:
+            raise ValueError(f"review removal outside this map: {key}")
+        del values[key]
+        removed.append(key)
+    return values, sorted(removed)
+
+
+def collect(release, items, blocks, review, *, policy=None):
+    """In projects take only generated subjects. In a reviewed port take the whole owned map."""
+    tags = set()
+    if policy is not None:
+        if (not isinstance(policy, dict) or policy.keys() - {"namespace", "tags", "item_fuels"}
+                or not isinstance(policy.get("namespace"), str)
+                or not all(isinstance(policy.get(k, []), list) for k in ("tags", "item_fuels"))):
+            raise ValueError("expected a namespace and optional lists of tags and item_fuels")
+        namespace = policy["namespace"]
+        item(namespace + ":check")
+        if namespace == "minecraft":
+            raise ValueError("expected a mod-owned namespace")
+        tags = {item(tag) for tag in policy.get("tags", [])}
+        items = {item(key) for key in policy.get("item_fuels", [])}
+        if any(not name.startswith(namespace + ":") for name in tags | items):
+            raise ValueError("expected owned tags and item fuels")
+    result = dict(compost={}, item_fuels={}, block_fuels={}, excluded=[])
+    for path in (COMPOST, FUEL):
+        if path not in release.data:
+            continue
+        try:
+            values, removed = entries(release, path, tags)
+            if path == COMPOST and removed:
+                raise ValueError("review removed composting entries")
+            if policy is None and removed:
+                raise ValueError("review removed fuels")
+            if policy is not None and any(not key.startswith(namespace + ":") for key in removed):
+                raise ValueError("review foreign removals")
+            result["excluded"] = removed
+        except ValueError as error:
+            review.append(dict(kind="item_map", path=path, reason=str(error)))
+            continue
+        for key, raw in sorted(values.items()):
+            try:
+                if policy is not None:
+                    if not key.startswith(namespace + ":"):
+                        raise ValueError("foreign item")
+                elif key not in items and key not in blocks:
+                    raise ValueError("no generated item or block")
+                value = scalar(path, raw)
+                if path == COMPOST:
+                    result["compost"][key] = value
+                elif key in items:
+                    result["item_fuels"][key] = value
+                else:
+                    owner, name = key.split(":")
+                    if policy is not None and ("assets", f"assets/{owner}/blockstates/{name}.json") not in release.hashes:
+                        raise ValueError("review standalone fuel or missing block state")
+                    result["block_fuels"][key] = value
+            except ValueError as error:
+                review.append(dict(kind="item_map", path=path, item=key, reason=str(error)))
+    if policy is not None and items - result["item_fuels"].keys():
+        raise ValueError("review missing standalone fuels")
+    return result
+
+
+def reviewed(release, policy):
+    review = []
+    maps = collect(release, (), (), review, policy=policy)
+    if review:
+        first = review[0]
+        raise ValueError(f"{first.get('item', first['path'])}: {first['reason']}")
+    if not any(maps.values()):
+        raise ValueError("no supported item maps")
+    return maps
+
+
+def module(maps, *, standalone=False):
+    # Generated projects attach standalone fuel directly to their item profiles.
+    rows = ["// Generated by scripts/port_item_maps.py from the release data maps."]
+    if standalone and maps["item_fuels"]:
+        rows += ["#[rustfmt::skip]", "pub fn item_fuel(id: &str) -> Option<i32> {", "    match id {"]
+        rows.extend(f'        "{key}" => Some({ticks}),' for key, ticks in maps["item_fuels"].items())
+        rows += ["        _ => None,", "    }", "}"]
+    needs, body = [], []
+    for field, interface in (("compost", "compostability"), ("block_fuels", "block_defaults")):
+        if not maps[field]:
+            continue
+        needs.append(f"    items::require_{interface}()?;")
+        body += [f"    let api = items::require_{interface}().map_err(|_| RegistrationError::InvalidDefinition)?;",
+                 "    for (key, value) in ["]
+        body.extend(f'        ("{key}", {value}),' for key, value in maps[field].items())
+        body.append("    ] {")
+        if field == "compost":
+            body.append("        api.register(registry, key, value)?;")
+        else:
+            body.extend(['        let data = fastnbt::nbt!({"id": "minecraft:paper", "count": 1,',
+                         '            "components": {"minecraft:cooking_fuel": {"burn_time": value}}});',
+                         "        let bytes = fastnbt::to_bytes(&data).map_err(|_| RegistrationError::InvalidDefinition)?;",
+                         "        api.set(registry, key, &bytes)?;"])
+        body.append("    }")
+    if needs:
+        rows += ["use moddedmc_api::{InterfaceUnavailable, RegistrationError, Registry, items};",
+                 "", "pub fn start() -> Result<(), InterfaceUnavailable> {", *needs, "    Ok(())", "}", "",
+                 "#[rustfmt::skip]", "pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {",
+                 *body, "    Ok(())", "}"]
+    return ("\n".join(rows) + "\n").encode()
+
+
+def steps(maps):
+    jobs = [("compost", key, value) for key, value in maps["compost"].items()]
+    jobs.extend(("fuel", key, ticks) for group in ("item_fuels", "block_fuels") for key, ticks in maps[group].items())
+    jobs.extend(("excluded", key, 0) for key in maps["excluded"])
+    if not jobs:
+        return
+    yield "cmd tick freeze"
+    yield "await 10 The game is frozen"
+    yield "cmd fill 0 151 5 15 151 15 minecraft:stone"
+    for start in range(0, len(jobs), 64):
+        yield "cmd fill 0 152 5 15 154 15 minecraft:air"
+        checks = []
+        for index, (kind, key, value) in enumerate(jobs[start:start + 64]):
+            x, z = index % 8 * 2, 6 + index // 8
+            pos = f"{x} 152 {z}"
+            label = f"# {kind} {item(key)}"
+            yield label
+            if kind == "compost":
+                # A valid item always raises level zero. Only guaranteed successes can be stacked.
+                count = 3 if value == 1 else 1
+                yield f"cmd setblock {pos} minecraft:composter[level=0]"
+                yield (f'cmd setblock {x} 153 {z} minecraft:hopper[facing=down]'
+                       f'{{Items:[{{Slot:0b,id:"{key}",count:{count}}}]}}')
+                condition = (f"if block {pos} minecraft:composter[level={count}] "
+                             f"unless data block {x} 153 {z} Items[0]")
+            else:
+                yield (f'cmd setblock {pos} minecraft:furnace{{Items:[{{Slot:0b,id:"minecraft:raw_iron",count:1}},'
+                       f'{{Slot:1b,id:"{key}",count:1}}]}}')
+                if kind == "excluded":
+                    condition = f'if block {pos} minecraft:furnace[lit=false] if data block {pos} Items[{{Slot:1b,id:"{key}"}}]'
+                else:
+                    condition = f"if data block {pos} {{lit_total_time:{value}s}} unless data block {pos} Items[{{Slot:1b}}]"
+            checks.extend([label, f"await-cmd 3 ^Test passed$ && execute {condition}"])
+        yield from sprint(24)
+        yield from checks
+    yield "cmd fill 0 152 5 15 154 15 minecraft:air"
+    yield "cmd kill @e[type=minecraft:item,x=0,y=151,z=5,dx=15,dy=4,dz=10]"
+    yield "cmd tick unfreeze"
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("--port", required=True, type=Path)
+    parser.add_argument("--scenario", type=Path)
+    parser.add_argument("--write", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        port = args.port
+        if not (port / "Cargo.toml").is_file():
+            raise ValueError("expected an existing native port")
+        policy = safe_path(port / "maps-rules.json")
+        maps = reviewed(Release(args.jar), decode(policy.read_bytes(), policy)[0])
+        output = safe_path(port / OUTPUT)
+        expected = module(maps, standalone=True)
+        if args.write and output.exists() and output.read_bytes().replace(b"\r\n", b"\n") != expected:
+            raise ValueError("existing item maps differ, use --modules to refresh reviewed files")
+        pending = {output: expected} if args.write and not output.exists() else {}
+        if args.scenario:
+            if args.scenario.exists() or args.scenario.suffix != ".txt":
+                raise ValueError("choose a new .txt scenario")
+            lines = opening([port.name]) + list(steps(maps)) + ["bot quit", "stop"]
+            pending[args.scenario] = ("\n".join(lines) + "\n").encode()
+        write_files(pending)
+        print(json.dumps(maps, indent=2))
+    except (ValueError, OSError, zipfile.BadZipFile) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

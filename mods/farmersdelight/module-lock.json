@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "farmersdelight"
+  ],
+  "modules": {
+    "maps": {
+      "path": "src/release_item_maps.rs",
+      "rules": {
+        "maps-rules.json": "54bb2cfcd89e8541d00aa6c567f3511140b334d6674ac84fc1f6d925bdd75d62"
+      },
+      "sha256": "a9106c81ee0cbeb3f7e697597ed29a4c24d6b84bd95814579e5c500e73bb05aa"
+    }
+  },
+  "package": "farmersdelight",
+  "sha256": "139ad7696462c89c03eea463f805abffa552526c5dadaadae221dd9624cb197c"
+}
