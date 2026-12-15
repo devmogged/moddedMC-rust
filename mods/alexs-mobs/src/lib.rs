@@ -106,6 +106,7 @@ mod rainbow_glass;
 mod release_diets;
 mod release_eggs;
 mod release_goals;
+mod release_motion;
 mod rhinoceros;
 mod rocky_roller;
 mod sculk_boomer;
@@ -1568,12 +1569,10 @@ impl Mod for AlexsMobs {
         let physics = mobs::require_physics().map_err(missing)?;
         for kind in [
             pack6a::SUNBIRD,
-            pack6a::SHARK,
             alligator_snapping_turtle::KIND,
             pack5::SERPENT,
             pack2::CROCODILE,
             caiman::KIND,
-            catfish::KIND,
             pack5::TOAD,
         ] {
             physics.configure(reg, kind, travel_override)?;
@@ -1587,6 +1586,9 @@ impl Mod for AlexsMobs {
         comb_jelly::register(reg)?;
         blobfish::register(reg)?;
         flying_fish::register(reg)?;
+        for &kind in release_motion::KINDS {
+            physics.configure(reg, kind, travel_override)?;
+        }
         use moddedmc_api::abi::MobNavigator;
         for kind in [
             blobfish::KIND,
@@ -1603,11 +1605,14 @@ impl Mod for AlexsMobs {
             alligator_snapping_turtle::KIND,
             pack5::ANACONDA,
             pack6a::SHARK,
+            skelewag::KIND,
         ] {
             ai.configure_navigator(reg, kind, MobNavigator::Amphibious)?;
         }
         ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;
+        ai.configure_navigator(reg, flying_fish::KIND, MobNavigator::BreachingSwimmer)?;
         ai.configure_navigator(reg, pack5::SERPENT, MobNavigator::LiquidBreachingSwimmer)?;
+        ai.configure_navigator(reg, stradpole::KIND, MobNavigator::LiquidBreachingSwimmer)?;
         ai.configure_navigator(reg, "alexsmobs:hummingbird", MobNavigator::Flying)?;
         ai.configure_navigator(reg, insects::FLY, MobNavigator::Flying)?;
         void_worm::register(reg)?;
@@ -1811,14 +1816,13 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
     };
     match mobs.kind(mob) {
         Some(pack6a::SUNBIRD) => sunbird::travel(world, mob, input),
-        Some(pack6a::SHARK) => pack6a_combat::shark_travel(mob, input),
         Some(alligator_snapping_turtle::KIND) => alligator_snapping_turtle::travel(mob, input),
         Some(pack5::SERPENT) => bone_serpent::travel(mob),
         Some(pack2::CROCODILE) => crocodile::water_travel(mob, input),
         Some(caiman::KIND) => caiman::water_travel(mob, input),
-        Some(catfish::KIND) => semi_aquatic::travel(mob, input, false, false, false),
         Some(pack5::TOAD) => pack5::toad_water_travel(mob, input),
-        _ => false,
+        Some(kind) => release_motion::travel(kind, mob, input),
+        None => false,
     }
 }
 

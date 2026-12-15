@@ -7,7 +7,7 @@ use moddedmc_api::{
     entities::{self, Entity, EntityChange, MotionHit},
     interaction::{self, UseMob, UseResult},
     items::{self, Item},
-    mob_ai::{self, native_goal_kind},
+    mob_ai::{self, Goal, StatefulGoal, goal_control, native_goal_kind},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     tags,
 };
@@ -148,20 +148,19 @@ fn bounce_axis(face: u8) -> usize {
         _ => 1,
     }
 }
-fn swim_motion(mut v: [f64; 3], has_target: bool) -> [f64; 3] {
-    v = v.map(|x| x * 0.9);
-    if !has_target {
-        v[1] -= 0.05;
-    }
-    v
-}
-fn swim_target(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
-    if random(10) < 3 {
-        let mut top = p;
-        while top.y < p.y + 64 && liquid(world, top) {
+fn swim_target(world: World<'_>, mob: Entity<'_>) -> Option<[f64; 3]> {
+    if world.random_float()? < 0.3 {
+        let mut top = pos(mob.view()?.position);
+        while liquid(world, top) {
             top.y += 1;
         }
-        if air(world, top)
+        let surface = Pos {
+            y: top.y - 1,
+            ..top
+        };
+        if (lava(world, surface)
+            || (world.is_water(surface) && world.block_solid(surface) == Some(false)))
+            && air(world, top)
             && air(
                 world,
                 Pos {
@@ -170,23 +169,65 @@ fn swim_target(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
                 },
             )
         {
-            return Some([top.x as f64 + 0.5, top.y as f64 - 1., top.z as f64 + 0.5]);
+            return Some([
+                f64::from(top.x as f32 + 0.5),
+                f64::from(top.y as f32 - 1.),
+                f64::from(top.z as f32 + 0.5),
+            ]);
         }
     }
-    for i in 0..16 {
-        let (h, v) = if i == 0 { (7, 3) } else { (10, 7) };
-        let offset = |r: i32| random((2 * r + 1) as u64) as i32 - r;
-        let q = Pos {
-            x: p.x + offset(h),
-            y: p.y + offset(v),
-            z: p.z + offset(h),
-        };
-        if liquid(world, q) {
-            return Some([q.x as f64 + 0.5, q.y as f64 + 0.5, q.z as f64 + 0.5]);
+    let ai = mob_ai::require().ok()?;
+    let mut at = ai.sample_land_pos(mob, 7, 3, None)?;
+    // The Java goal returns the last candidate even when it exhausted the retries.
+    for _ in 0..15 {
+        let p = pos(at);
+        if lava(world, p) || (world.is_water(p) && world.block_solid(p) == Some(false)) {
+            break;
         }
+        at = ai.sample_land_pos(mob, 10, 7, None)?;
     }
-    None
+    Some(at)
 }
+
+#[derive(Default)]
+struct SwimGoal([f64; 3]);
+
+impl StatefulGoal for SwimGoal {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        if !mob
+            .water_contact()
+            .is_some_and(|(water, _, lava)| water || lava)
+            || mob.vehicle().is_some()
+            || !mob_ai::require().is_ok_and(|ai| ai.target(mob).is_none())
+            || world.random_int(10) != Some(0)
+        {
+            return false;
+        }
+        let Some(at) = swim_target(world, mob) else {
+            return false;
+        };
+        self.0 = at;
+        true
+    }
+
+    fn should_continue(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
+        mob_ai::require().is_ok_and(|ai| ai.navigating(mob))
+            && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+    }
+
+    fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
+        if let Ok(ai) = mob_ai::require() {
+            ai.walk_to(mob, self.0, 1.);
+        }
+    }
+
+    fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(mob);
+        }
+    }
+}
+
 pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
     let (Ok(m), Ok(es), Ok(ai), Some(v)) = (
         mobs::require(),
@@ -281,17 +322,6 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             }
             _ => {}
         }
-    } else if wet
-        && random(10) == 0
-        && let Some(target) = swim_target(world, pos(v.position))
-    {
-        let delta: [f64; 3] = std::array::from_fn(|i| target[i] - v.position[i]);
-        let len = delta.iter().map(|d| d * d).sum::<f64>().sqrt().max(0.001);
-        motion = delta.map(|d| d / len * 0.3_f32 as f64 * 1.4_f32 as f64);
-        ai.look_at(e, target);
-    }
-    if wet {
-        motion = swim_motion(motion, ai.target(e).is_some());
     }
     if !wet && v.on_ground {
         let offset = || (random(10000) as f64 / 5000. - 1.) * 0.2;
@@ -354,6 +384,8 @@ fn death(_: World<'_>, e: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    mob_ai::require_stateful_goals()?;
+    content::require()?.require_extension(content::WorldExtension::RandomDistributions)?;
     let es = entities::require()?;
     es.require_extension(entities::EntitiesExtension::WaterContact)?;
     es.require_extension(entities::EntitiesExtension::MotionTrace)?;
@@ -399,6 +431,17 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
+    mob_ai::require_stateful_goals()
+        .map_err(missing)?
+        .add::<SwimGoal>(
+            reg,
+            &Goal {
+                kind: KIND,
+                key: 0x7374_7261_6473_776d,
+                priority: 1,
+                controls: goal_control::MOVE | goal_control::REDUCED_TICK,
+            },
+        )?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     m.on_death(reg, KIND, death)?;
     effects::require().map_err(missing)?.mob_sounds(

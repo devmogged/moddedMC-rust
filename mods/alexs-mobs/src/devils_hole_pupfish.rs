@@ -254,7 +254,7 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
     if s.feed_time == 0 {
         e.set_pitch(-(v.motion[1] as f32 * 2.2).to_degrees());
     }
-    // The cod carrier supplies native out-of-water flop and swimming physics.
+    // The cod carrier supplies the out-of-water flop. Wet travel uses the release profile.
     s.save(e);
 }
 fn partner(w: World<'_>, m: mobs::Mobs, e: Entity<'_>, s: &State) -> Option<i32> {

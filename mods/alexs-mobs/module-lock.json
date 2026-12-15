@@ -29,6 +29,13 @@
         "goal-rules.json": "79446d4ca716b162c7b07608dbc674d76cdf7ecd95346c0426788ad24d78510c"
       },
       "sha256": "ee86639c1813dfaea700131468715191d08ababf897d4688dd06659f852e139f"
+    },
+    "motion": {
+      "path": "src/release_motion.rs",
+      "rules": {
+        "motion-rules.json": "713aa7fc43961a6ed1d260e6466a6f958e7de8b491ce75d4aa370362efb80d47"
+      },
+      "sha256": "b10665fd45ec670ed00ac64002f5fa9bc8089f027b381f0f550430883f8f4a02"
     }
   },
   "package": "alexs-mobs",

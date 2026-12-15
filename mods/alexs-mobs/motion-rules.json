@@ -1,0 +1,18 @@
+{
+  "controllers": {
+    "com/github/alexthe666/alexsmobs/entity/ai/AquaticMoveController": {
+      "sha256": "c359428486b181d6606537497717fa633d5cc398f47412a856012b5fad518c2f",
+      "default_yaw": 3.0
+    }
+  },
+  "species": {
+    "alexsmobs:blobfish": "com/github/alexthe666/alexsmobs/entity/EntityBlobfish",
+    "alexsmobs:catfish": "com/github/alexthe666/alexsmobs/entity/EntityCatfish",
+    "alexsmobs:devils_hole_pupfish": "com/github/alexthe666/alexsmobs/entity/EntityDevilsHolePupfish",
+    "alexsmobs:flying_fish": "com/github/alexthe666/alexsmobs/entity/EntityFlyingFish",
+    "alexsmobs:frilled_shark": "com/github/alexthe666/alexsmobs/entity/EntityFrilledShark",
+    "alexsmobs:hammerhead_shark": "com/github/alexthe666/alexsmobs/entity/EntityHammerheadShark",
+    "alexsmobs:skelewag": "com/github/alexthe666/alexsmobs/entity/EntitySkelewag",
+    "alexsmobs:stradpole": "com/github/alexthe666/alexsmobs/entity/EntityStradpole"
+  }
+}

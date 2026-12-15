@@ -323,9 +323,6 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
     }
     if e.age() == Some(1) {
         refresh_dimensions(e, s.size);
-        if let Ok(ai) = mob_ai::require() {
-            ai.set_aquatic_control(e, 1., 15., false);
-        }
         if let Ok(g) = mob_ai::require_goal_control() {
             g.add(e, native_goal_kind::ESCAPE_DANGER, 2, 1., "");
         }
