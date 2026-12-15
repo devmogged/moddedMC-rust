@@ -1,0 +1,37 @@
+# Fresh terrain, -Seed 12345. Keep a filtered copy of each deposit above the island for restart.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart miner
+await 40 \[bot\] joined as miner
+cmd gamemode spectator miner
+cmd forceload add -32 -32 -1 -1
+await-cmd 60 ^Test passed && execute if loaded -32 48 -32 if loaded -1 48 -32 if loaded -1 48 -1 if loaded -32 48 -1
+cmd clone -32 32 -32 -1 63 -1 -32 128 -32 filtered legendary_monsters:enderitium_ore
+await 10 ^No blocks were cloned
+cmd clone -32 32 -32 -1 63 -1 -32 168 -32 filtered legendary_monsters:enderstone
+await 10 ^No blocks were cloned
+cmd execute in minecraft:the_end run tp miner -16 100 -16
+cmd execute in minecraft:the_end run forceload add -32 -32 -1 -1
+await-cmd 60 ^Test passed && execute in minecraft:the_end if loaded -32 48 -32 if loaded -1 48 -32 if loaded -1 48 -1 if loaded -32 48 -1
+cmd execute in minecraft:the_end run clone -32 32 -32 -1 63 -1 -32 128 -32 filtered legendary_monsters:enderitium_ore
+await 10 ^Successfully cloned [1-9][0-9]* block
+cmd execute in minecraft:the_end run clone -32 32 -32 -1 63 -1 -32 168 -32 filtered legendary_monsters:enderstone
+await 10 ^Successfully cloned [1-9][0-9]* block
+cmd save-all flush
+bot quit
+stop
+
+start
+botstart miner
+await 40 \[bot\] joined as miner
+cmd execute in minecraft:the_end run forceload add -32 -32 -1 -1
+await-cmd 60 ^Test passed && execute in minecraft:the_end if loaded -32 48 -32 if loaded -1 48 -32 if loaded -1 48 -1 if loaded -32 48 -1
+cmd execute in minecraft:the_end if blocks -32 128 -32 -1 159 -1 -32 32 -32 masked
+await 10 ^Test passed\. Count: [1-9][0-9]*$
+cmd execute in minecraft:the_end if blocks -32 168 -32 -1 199 -1 -32 32 -32 masked
+await 10 ^Test passed\. Count: [1-9][0-9]*$
+reject (?i)panicked|trapped|invalid definition|\[bot\] error
+bot quit
+stop

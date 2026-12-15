@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Follow NeoForge ore additions to their placements and configured features for native ports."""
+
+import argparse
+import fnmatch
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+from port_crafting import item
+from port_jar import Release, canonical, decode, local_data, safe_path, write_files
+
+ROOT = "neoforge/biome_modifier/"
+BIOMES = {"#minecraft:is_overworld", "#minecraft:is_nether", "#minecraft:is_end"}
+
+
+def fields(value, *names):
+    if not isinstance(value, dict) or value.keys() != set(names):
+        raise ValueError(f"expected only {', '.join(names)}")
+
+
+def path_for(namespace, registry, key):
+    ns, path = item(key).split(":")
+    if ns != namespace:
+        raise ValueError(f"external {registry} reference {key}")
+    return canonical(f"{ns}/worldgen/{registry}/{path}.json")
+
+
+def read(release, path):
+    if path in release.issues:
+        raise ValueError(release.issues[path])
+    if path not in release.data:
+        raise ValueError(f"missing {path}")
+    return release.data[path][0]
+
+
+def state_ids(feature, namespace, release):
+    fields(feature, "type", "config")
+    if feature["type"] not in ("minecraft:ore", "minecraft:scattered_ore"):
+        raise ValueError("requires a custom configured feature")
+    config = feature["config"]
+    fields(config, "size", "discard_chance_on_air_exposure", "targets")
+    chance = config["discard_chance_on_air_exposure"]
+    if (type(config["size"]) is not int or not 1 <= config["size"] <= 64
+            or type(chance) not in (float, int) or not 0 <= chance <= 1):
+        raise ValueError("invalid ore size or exposure probability")
+    targets = config["targets"]
+    if not isinstance(targets, list) or not 1 <= len(targets) <= 64:
+        raise ValueError("expected one to 64 ore targets")
+    for row in targets:
+        fields(row, "target", "state")
+        test = row["target"]
+        kind = test.get("predicate_type") if isinstance(test, dict) else None
+        if kind not in ("minecraft:block_match", "minecraft:tag_match"):
+            raise ValueError("unsupported ore target")
+        key = "block" if kind == "minecraft:block_match" else "tag"
+        fields(test, "predicate_type", key)
+        if not item(test[key]).startswith("minecraft:"):
+            raise ValueError("review non-vanilla ore substrate")
+        fields(row["state"], "Name")
+        block = item(row["state"]["Name"])
+        owner, path = block.split(":")
+        if owner != namespace or ("assets", f"assets/{owner}/blockstates/{path}.json") not in release.hashes:
+            raise ValueError(f"review ore output {block} without local block states")
+        yield block
+
+
+def placement(value, filters):
+    fields(value, "feature", "placement")
+    steps = value["placement"]
+    if not isinstance(steps, list) or len(steps) != 4 or not all(isinstance(s, dict) for s in steps):
+        raise ValueError("review ore placement sequence")
+    count, square, height, last = steps
+    if count.get("type") not in ("minecraft:count", "minecraft:rarity_filter"):
+        raise ValueError("review ore placement frequency")
+    key = "count" if count["type"] == "minecraft:count" else "chance"
+    fields(count, "type", key)
+    # The engine bounds count at 4096. Rarity takes a positive integer.
+    maximum = 4096 if key == "count" else 2**31 - 1
+    if type(count[key]) is not int or not 1 <= count[key] <= maximum:
+        raise ValueError("invalid ore frequency")
+    if square != {"type": "minecraft:in_square"}:
+        raise ValueError("review ore spread")
+    fields(height, "type", "height")
+    interval = height["height"]
+    fields(interval, "type", "min_inclusive", "max_inclusive")
+    if height["type"] != "minecraft:height_range" or interval["type"] != "minecraft:uniform":
+        raise ValueError("review ore height distribution")
+    bounds = []
+    for key in ("min_inclusive", "max_inclusive"):
+        fields(interval[key], "absolute")
+        y = interval[key]["absolute"]
+        # YOffset::Absolute is an i16. Save the height verbatim, including negative Y.
+        if type(y) is not int or not -(2**15) <= y < 2**15:
+            raise ValueError("invalid absolute height")
+        bounds.append(y)
+    if bounds[0] > bounds[1]:
+        raise ValueError("inverted ore height range")
+    fields(last, "type")
+    if last["type"] != "minecraft:biome" and item(last["type"]) not in filters:
+        raise ValueError(f"review placement filter {last['type']}")
+    return bounds
+
+
+def roots(release):
+    for path, (value, _) in sorted(release.data.items()):
+        if not path.partition("/")[2].startswith(ROOT):
+            continue
+        # A broken modifier must not silently disappear from a wildcard selection.
+        if (path in release.issues or not isinstance(value, dict) or "type" not in value
+                or value["type"] == "neoforge:add_features" and value.get("step") in (None, "underground_ores")):
+            yield path
+
+
+def resolve(release, root, filters=()):
+    namespace = root.split("/")[0]
+    modifier = read(release, root)
+    fields(modifier, "type", "biomes", "features", "step")
+    if (modifier["type"] != "neoforge:add_features" or modifier["step"] != "underground_ores"
+            or not isinstance(modifier["biomes"], str) or modifier["biomes"] not in BIOMES):
+        raise ValueError("review biome selector or generation step")
+    placed = path_for(namespace, "placed_feature", modifier["features"])
+    placement_data = read(release, placed)
+    bounds = placement(placement_data, filters)
+    key = placement_data["feature"]
+    old, target = (path_for(namespace, folder, key) for folder in ("configured_feature", "feature"))
+    if old in release.data and target in release.data:
+        raise ValueError(f"conflicting feature aliases for {key}")
+    source = old if old in release.data else target
+    blocks = list(dict.fromkeys(state_ids(read(release, source), namespace, release)))
+    return dict(root=root, biomes=modifier["biomes"], heights=bounds, blocks=blocks,
+                paths={root: root, placed: placed, target: source})
+
+
+def inspect(release, filters=()):
+    for root in roots(release):
+        try:
+            yield resolve(release, root, filters)
+        except ValueError as exc:
+            yield dict(root=root, review=str(exc))
+
+
+def compare(after, before, port, patterns=(), filters=()):
+    # Compare the entire three-file chain even when only the leaf changed.
+    # Retired members can still affect existing worlds and need a decision.
+    graphs = {g["root"]: g for g in inspect(after, filters)}
+    old = {g["root"]: g for g in inspect(before, filters)} if before else {}
+    for root in old.keys() - graphs.keys():
+        graphs[root] = dict(root=root, review="review retired ore addition")
+    for pattern in patterns:
+        if not any(fnmatch.fnmatchcase(root, pattern) for root in graphs):
+            raise ValueError(f"no ore addition matched {pattern!r}")
+    selected = [graphs[root] for root in sorted(graphs)
+                if not patterns or any(fnmatch.fnmatchcase(root, p) for p in patterns)]
+    pending = {}
+    if not selected:
+        return selected, pending
+    local = local_data(port)
+    omitted = graphs.keys() - {row["root"] for row in selected}
+    shared = {target for root in omitted for target in graphs[root].get("paths", {})}
+    for row in selected:
+        if "review" in row:
+            continue
+        previous = old.get(row["root"])
+        if previous and ("review" in previous or previous["paths"].keys() != row["paths"].keys()
+                         or set(previous["blocks"]) != set(row["blocks"])):
+            row["review"] = "review changed ore references or outputs"
+            continue
+        status = row["status"] = {}
+        for target, source in row["paths"].items():
+            path = safe_path(local.get(target, port / "resources/data" / target))
+            value = after.data[source][0]
+            digest = after.hashes["data", source]
+            prior = before.hashes["data", previous["paths"][target]] if previous else None
+            try:
+                current = decode(path.read_bytes(), target)[1] if path.exists() else None
+            except ValueError as exc:
+                status[target] = "invalid"
+                row["review"] = str(exc)
+                continue
+            if current == digest:
+                status[target] = "match"
+            elif target in shared:
+                status[target] = "shared"
+                row["review"] = f"select all ore additions using {target}"
+            elif current != prior:
+                status[target] = "local edit" if current else "local omission"
+                row["review"] = f"review {target} before replacing this feature"
+            else:
+                status[target] = "update" if current else "add"
+                pending[path] = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
+    return selected, pending
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("--against", type=Path)
+    parser.add_argument("--port", type=Path, required=True)
+    parser.add_argument("--select", action="append", default=[], help="glob matching a biome modifier below data/")
+    parser.add_argument("--placement-filter", action="append", default=[], help="reviewed native filter ID")
+    parser.add_argument("--json", action="store_true")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--write", action="store_true")
+    action.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    if args.write and not args.select:
+        parser.error("choose ore additions with --select before writing")
+    if not (args.port / "Cargo.toml").is_file():
+        parser.error("expected an existing native port")
+    try:
+        after = Release(args.jar, normalize=False)
+        before = Release(args.against, normalize=False) if args.against else None
+        filters = {item(key) for key in args.placement_filter}
+        selected, pending = compare(after, before, args.port, args.select, filters)
+        blocked = not selected or any("review" in row for row in selected)
+        if args.json:
+            print(json.dumps(dict(sha256=after.sha256, against=before.sha256 if before else None,
+                                  ores=selected, pending=len(pending)), indent=2))
+        else:
+            for row in selected:
+                print(row["root"], row.get("review") or ", ".join(row["blocks"]))
+            print(f"{len(selected)} ore additions, {len(pending)} pending files. "
+                  "Check native block IDs and fresh terrain.")
+        if args.write and not blocked:
+            write_files(pending)
+        return int(blocked and (args.write or args.check) or args.check and bool(pending))
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
