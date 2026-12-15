@@ -115,6 +115,8 @@ Select the owner in `settings-rules.json`. For scalar fields, specify a native t
 
 This adapter handles direct literal assignments through a config builder. A profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
 
+Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.
+
 For blocks, map the label tokens to release blockstates and identify the saved byte or integer fields in the optional `blocks` section. The generator refuses missing and duplicate block IDs. After building the native package, exercise the fields in a fresh world.
 
 ```powershell

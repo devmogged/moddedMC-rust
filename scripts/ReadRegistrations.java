@@ -419,7 +419,10 @@ class ReadRegistrations {
     static void read(byte[] bytes, String mode) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
-        if (owner.equals("?")) return;
+        if (owner.equals("?")) {
+            if (mode.equals("--settings")) throw new IOException("Unsupported settings class name");
+            return;
+        }
         if (mode.equals("--tables") || mode.equals("--settings")) {
             tables(model, owner, mode.equals("--settings"));
             return;
@@ -591,6 +594,32 @@ class ReadRegistrations {
         }
     }
 
+    // Count writes even in helpers, other constructors and methods with exception handlers.
+    // A constant-pool setter can write a field without emitting PUTFIELD in this class.
+    static void settingWrites(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        var writes = new StringBuilder(owner).append("\t<writes>\t-");
+        for (var method : model.methods()) {
+            if (method.code().isEmpty()) continue;
+            for (var element : method.code().get()) {
+                if (element instanceof FieldInstruction field
+                        && field.opcode() == java.lang.classfile.Opcode.PUTFIELD) {
+                    writes.append('\t').append(describe(field, true));
+                    if (writes.length() > 4 * 1024 * 1024) throw new IOException("Oversized settings writes");
+                }
+            }
+        }
+        for (var entry : model.constantPool()) {
+            if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle
+                    && handle.kind() == java.lang.invoke.MethodHandleInfo.REF_putField) {
+                var ref = handle.reference();
+                writes.append("\tSETTER ").append(symbol(ref.owner().asInternalName())).append(' ')
+                        .append(symbol(ref.name().stringValue())).append(' ').append(symbol(ref.type().stringValue()));
+                if (writes.length() > 4 * 1024 * 1024) throw new IOException("Oversized settings writes");
+            }
+        }
+        emitGoal(writes);
+    }
+
     // A separate index for finite registry tables. Never expose branches as
     // straight-line facts to the ordinary constructor readers.
     static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings) throws IOException {
@@ -611,13 +640,16 @@ class ReadRegistrations {
         emitGoal(info);
         var fields = new StringBuilder(owner).append("\t<fields>\t-");
         for (var field : model.fields()) {
-            if (!field.flags().has(java.lang.reflect.AccessFlag.FINAL)) continue;
-            fields.append(field.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC " : "\tINSTANCE ")
+            boolean isStatic = field.flags().has(java.lang.reflect.AccessFlag.STATIC);
+            boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
+            if (!isFinal && (!settings || isStatic)) continue;
+            fields.append(isStatic ? "\tSTATIC " : isFinal ? "\tINSTANCE " : "\tMUTABLE ")
                     .append(symbol(field.fieldName().stringValue())).append(' ')
                     .append(symbol(field.fieldType().stringValue()));
             if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized registry field table");
         }
         emitGoal(fields);
+        if (settings) settingWrites(model, owner);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
