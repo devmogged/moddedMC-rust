@@ -4,6 +4,34 @@ use moddedmc_api::mob_ai::native_goal_kind;
 use moddedmc_api::mob_ai::{Goal, goal_control};
 use moddedmc_api::{InterfaceUnavailable, RegistrationError, Registry};
 
+type GoalPredicate =
+    fn(moddedmc_api::content::World<'_>, moddedmc_api::entities::Entity<'_>) -> bool;
+
+#[rustfmt::skip]
+impl crate::semi_aquatic::FindWater {
+    pub(crate) fn release_parameters(kind: &str) -> Option<(i32, GoalPredicate)> {
+        match kind {
+            "alexsmobs:alligator_snapping_turtle" => Some((10, |_, _| true)),
+            "alexsmobs:anaconda" => Some((12, crate::anaconda_water::enter)),
+            "alexsmobs:terrapin" => Some((10, crate::terrapin::enter)),
+            _ => None,
+        }
+    }
+}
+
+#[rustfmt::skip]
+impl crate::semi_aquatic::LeaveWater {
+    pub(crate) fn release_parameters(kind: &str) -> Option<(GoalPredicate,)> {
+        match kind {
+            "alexsmobs:alligator_snapping_turtle" => Some((|_, _| false,)),
+            "alexsmobs:anaconda" => Some((crate::anaconda_water::leave,)),
+            "alexsmobs:murmur" => Some((|_, _| true,)),
+            "alexsmobs:terrapin" => Some((crate::terrapin::leave,)),
+            _ => None,
+        }
+    }
+}
+
 #[rustfmt::skip]
 impl crate::wander::Bottom {
     pub(crate) fn release_parameters(kind: &str) -> Option<(f64, i32)> {
@@ -92,11 +120,15 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
     let ai = moddedmc_api::mob_ai::require().map_err(missing)?;
     let mobs = moddedmc_api::mobs::require().map_err(missing)?;
     match kind {
-        "alexsmobs:alligator_snapping_turtle" | "alexsmobs:seagull" | "alexsmobs:toucan" => {
+        "alexsmobs:alligator_snapping_turtle" => {
+            stateful.add::<crate::semi_aquatic::FindWater>(registry, &Goal { kind, key: 0x870e_f646_b6a2_2229, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::semi_aquatic::LeaveWater>(registry, &Goal { kind, key: 0x8aae_65bb_f43d_ccf8, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             mobs.add_breeding_goal(registry, kind, 3, 1.0)?;
         }
         "alexsmobs:anaconda" => {
             ai.add_navigation_goal(registry, kind, native_goal_kind::BABY_ESCAPE_DANGER, 1, 1.25)?;
+            stateful.add::<crate::semi_aquatic::FindWater>(registry, &Goal { kind, key: 0x870e_f646_b6a2_2229, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::semi_aquatic::LeaveWater>(registry, &Goal { kind, key: 0x8aae_65bb_f43d_ccf8, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::FOLLOW_PARENT, 6, 1.1)?;
             stateful.add::<crate::wander::Ranged>(registry, &Goal { kind, key: 0x3379_7569_8c4a_b130, priority: 7, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
         }
@@ -231,6 +263,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
             stateful.add::<crate::wander::Ranged>(registry, &Goal { kind, key: 0x3379_7569_8c4a_b130, priority: 7, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
         }
         "alexsmobs:murmur" => {
+            stateful.add::<crate::semi_aquatic::LeaveWater>(registry, &Goal { kind, key: 0x8aae_65bb_f43d_ccf8, priority: 1, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::wander::Ranged>(registry, &Goal { kind, key: 0x3379_7569_8c4a_b130, priority: 2, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
         }
         "alexsmobs:raccoon" => {
@@ -260,6 +293,9 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
             stateful.add::<crate::wander::Bottom>(registry, &Goal { kind, key: 0x5ac8_12fb_648a_1f7f, priority: 4, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
             ai.configure_navigator(registry, kind, moddedmc_api::abi::MobNavigator::AmphibiousSwimmer)?;
         }
+        "alexsmobs:seagull" | "alexsmobs:toucan" => {
+            mobs.add_breeding_goal(registry, kind, 3, 1.0)?;
+        }
         "alexsmobs:seal" => {
             mobs.add_carrier_breeding_goal(registry, kind, 2, 1.0)?;
         }
@@ -273,6 +309,10 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexsmobs:sugar_glider" => {
             stateful.add::<crate::wander::Ranged>(registry, &Goal { kind, key: 0x3379_7569_8c4a_b130, priority: 7, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
+        }
+        "alexsmobs:terrapin" => {
+            stateful.add::<crate::semi_aquatic::FindWater>(registry, &Goal { kind, key: 0x870e_f646_b6a2_2229, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::semi_aquatic::LeaveWater>(registry, &Goal { kind, key: 0x8aae_65bb_f43d_ccf8, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
         }
         "alexsmobs:tiger" => {
             ai.add_navigation_goal(registry, kind, native_goal_kind::BABY_ESCAPE_DANGER, 2, 1.25)?;

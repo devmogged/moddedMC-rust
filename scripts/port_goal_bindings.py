@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
+import port_goal_dispatch
 from port_jar import decode, safe_path
 
 GOAL = "net/minecraft/world/entity/ai/goal/Goal"
@@ -99,9 +100,13 @@ def drafts(classes, owners):
         for kind, owner, row in sorted(uses, key=lambda use: use[0]):
             calls.append(dict(species=kind, owner=owner, priority=row["priority"],
                               arguments=row["literal"]["arguments"]))
+            if "dispatch" in row:
+                calls[-1]["dispatch"] = row["dispatch"]
         draft = dict(bind=name, descriptor=descriptor, sha256=sha256, species=[c["species"] for c in calls])
         if parents:
             draft["parents"] = dict(parents)
+        if slots := port_goal_dispatch.draft(calls):
+            draft["dispatch"] = slots
         if all(c["arguments"] == calls[0]["arguments"] for c in calls):
             draft["arguments"] = calls[0]["arguments"]
         else:
@@ -139,13 +144,20 @@ def adapters(path, policy):
                     or not isinstance(spec["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", spec["sha256"])):
                 raise ValueError(f"{path}: invalid navigator adapter")
             name = spec["bind"]
-        elif (not isinstance(spec, dict) or spec.keys() - {"parents", "arguments", "ranges", "check"} != {
+        elif (not isinstance(spec, dict) or spec.keys() - {"parents", "arguments", "ranges", "check", "dispatch"} != {
                 "bind", "sha256", "descriptor", "rust", "controls", "species"}
                 or ("arguments" in spec) == ("ranges" in spec)):
             raise ValueError(f"{path}: invalid goal adapter")
         else:
             if "check" in spec:
-                check_template(spec["check"])
+                check = spec["check"]
+                if isinstance(check, dict):
+                    if not check or not isinstance(spec["species"], list) or any(k not in spec["species"] for k in check):
+                        raise ValueError("goal checks must target a selected species")
+                    for name in check.values():
+                        check_template(name)
+                else:
+                    check_template(check)
             name = custom_name({k: spec[k] for k in ("bind", "sha256", "rust")})
         controls, species = spec.get("controls", []), spec["species"]
         if (not isinstance(controls, list) or not all(isinstance(c, str) for c in controls)
@@ -153,6 +165,7 @@ def adapters(path, policy):
                 or not isinstance(species, list) or not species or not isinstance(policy, dict)
                 or any(not isinstance(k, str) or k not in policy for k in species)):
             raise ValueError(f"{name}: invalid controls or unknown species")
+        port_goal_dispatch.check(spec)
         for kind in species:
             group = result.setdefault(kind, {})
             if name in group:
@@ -203,6 +216,8 @@ def parameter_tables(chosen):
             if types:
                 lookup[kind] = ", ".join(v for _, v in sdk["parameters"])
     lines = []
+    if any("GoalPredicate" in types for types, _ in tables.values()):
+        lines.extend(["type GoalPredicate =", f"    {port_goal_dispatch.PREDICATE};", ""])
     for rust, (types, lookup) in sorted(tables.items()):
         if lookup:
             comma = "," if len(types) == 1 else ""
@@ -235,10 +250,15 @@ def apply(kind, rows, specs, baseline):
             raise ValueError(f"{kind}: changed or ambiguous custom constructor {name}")
         seen.add(name)
         sdk = dict(stateful=spec["rust"], controls=spec["controls"], sha256=contract["sha256"])
-        if "check" in spec:
-            sdk["check"] = spec["check"]
+        check = spec.get("check")
+        if isinstance(check, dict):
+            check = check.get(kind)
+        if check:
+            sdk["check"] = check
         if "ranges" in spec:
             sdk["parameters"] = parameters(contract, spec["ranges"])
+        if values := port_goal_dispatch.parameters(kind, row, spec):
+            sdk.setdefault("parameters", []).extend(values)
         chosen.append(dict(row, sdk=sdk))
     if missing := specs.keys() - seen:
         raise ValueError(f"{kind}: missing custom constructor {min(missing)}")

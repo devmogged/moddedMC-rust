@@ -54,6 +54,7 @@
   "alexsmobs:snow_leopard": {"class": "com/github/alexthe666/alexsmobs/entity/EntitySnowLeopard", "carrier": "minecraft:cat", "goals": ["com/github/alexthe666/alexsmobs/entity/ai/AnimalAIPanicBaby", "BreedGoal"]},
   "alexsmobs:sugar_glider": {"class": "com/github/alexthe666/alexsmobs/entity/EntitySugarGlider", "carrier": "minecraft:cat", "goals": []},
   "alexsmobs:tasmanian_devil": {"class": "com/github/alexthe666/alexsmobs/entity/EntityTasmanianDevil", "carrier": "minecraft:wolf", "goals": ["BreedGoal"]},
+  "alexsmobs:terrapin": {"class": "com/github/alexthe666/alexsmobs/entity/EntityTerrapin", "carrier": "minecraft:turtle", "goals": []},
   "alexsmobs:tiger": {"class": "com/github/alexthe666/alexsmobs/entity/EntityTiger", "carrier": "minecraft:cat", "goals": ["com/github/alexthe666/alexsmobs/entity/ai/AnimalAIPanicBaby", "BreedGoal"]},
   "alexsmobs:toucan": {"class": "com/github/alexthe666/alexsmobs/entity/EntityToucan", "carrier": "minecraft:cat", "goals": ["BreedGoal"]},
   "alexsmobs:triops": {"class": "com/github/alexthe666/alexsmobs/entity/EntityTriops", "carrier": "minecraft:cod", "goals": ["TryFindWaterGoal", "PanicGoal"], "replace_carrier_goals": true},

@@ -4,7 +4,7 @@ Run these checks with the isolated real Minecraft 26.3 client and the server res
 
 ### Alex's Mobs swimming
 
-- **[review]** In a deep tank, summon a Sea Bear, Hammerhead Shark and Skelewag in turn. Check that each swims underwater with its own appearance and bounds. The [swimming check](../tests/client/alexs-mobs-swimming.txt) checks logical types, carriers and render errors. Watch the Sea Bear descend toward the bottom.
+- **[review]** In a deep tank, summon a Sea Bear, Hammerhead Shark and Skelewag in turn. Check that each swims underwater with its own appearance and bounds. The [swimming check](../tests/client/alexs-mobs-swimming.txt) checks logical types, carriers and render errors. Watch the Sea Bear descend toward the bottom. In a tank with a shallow bank, check the Anaconda, Alligator Snapping Turtle, Terrapin and Murmur for smooth movement and connected body segments as they approach the shore.
 
 - **[review]** Watch a catfish approach a sea lantern and a fish stranded beside a shallow pool. Compare the approach and flop with 1.22.9. The [client check](../tests/client/alexs-mobs-catfish-swimming.txt) follows the catfish to the lantern. The generated water check verifies the first target, which cannot guarantee that a fish reaches the water.
 

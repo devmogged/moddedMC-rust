@@ -22,7 +22,6 @@ pub const BUCKET: &str = "alexsmobs:terrapin_bucket";
 pub const EGG: &str = "alexsmobs:terrapin_egg";
 const BREED: &str = crate::release_diets::food::TERRAPIN;
 const EGG_PARENTS: &str = "alexsmobs:terrapin_parents";
-pub const WATER: u64 = 0x5445_0001;
 const LURE: super::release_diets::Tempt = super::release_diets::Tempt::TERRAPIN.calm();
 pub const TEMPT: u64 = 0x5445_0002;
 pub const WANDER: u64 = 0x5445_0003;
@@ -251,7 +250,6 @@ struct State {
     partner: Option<Genes>,
     from_bucket: bool,
     courtship: u32,
-    destination: Option<[f64; 3]>,
     #[serde(default)]
     swim_progress: u8,
     #[serde(default)]
@@ -282,7 +280,6 @@ impl Default for State {
             partner: None,
             from_bucket: false,
             courtship: 0,
-            destination: None,
             swim_progress: 0,
             lay_destination: None,
             wander_destination: None,
@@ -327,10 +324,10 @@ impl State {
         self.hide > 0 || self.limit > 0 || self.roll > 0
     }
     fn destination(&mut self, key: u64) -> &mut Option<[f64; 3]> {
-        match key {
-            WANDER => &mut self.wander_destination,
-            LAND_WANDER => &mut self.land_destination,
-            _ => &mut self.destination,
+        if key == WANDER {
+            &mut self.wander_destination
+        } else {
+            &mut self.land_destination
         }
     }
     fn stomp(&mut self, player: i32, yaw: f32, duration: u64, retreated: bool) {
@@ -611,16 +608,25 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             },
         );
     }
-    // shortcut: the carrier keeps its native swimming navigation and travel; the
-    // release switches between separate land and semi-aquatic move controllers.
+    super::semi_aquatic::switch_sink(e, wet);
     s.save(m, e);
 }
 
+pub(super) fn stopped(m: mobs::Mobs, mob: Entity<'_>) -> bool {
+    State::load(m, mob).stopped()
+}
+
+pub(crate) fn enter(_: World<'_>, e: Entity<'_>) -> bool {
+    mob_ai::require().is_ok_and(|ai| ai.target(e).is_none())
+        && mobs::require().is_ok_and(|m| State::load(m, e).enter())
+}
+
+pub(crate) fn leave(_: World<'_>, e: Entity<'_>) -> bool {
+    mobs::require().is_ok_and(|m| State::load(m, e).leave())
+}
+
 pub fn owns(key: u64) -> bool {
-    matches!(
-        key,
-        WATER | TEMPT | WANDER | MATE | LAY_EGG | LAND_WANDER | BREATHE
-    )
+    matches!(key, TEMPT | WANDER | MATE | LAY_EGG | LAND_WANDER | BREATHE)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
@@ -726,9 +732,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             _ => false,
         }
     } else {
-        let in_water_block = water(world, p);
-        let wants_water = !in_water_block && s.enter() && v.on_ground && ai.target(e).is_none();
-        let wants_land = in_water_block && s.leave();
         if key == LAY_EGG {
             let result = match phase {
                 goal_phase::CAN_START => {
@@ -787,43 +790,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
         }
         match phase {
             goal_phase::CAN_START => {
-                let site = if key == WATER && wants_water && random(30) == 0 {
-                    // AnimalAIFindWater samples offsets -5 through 4 and scans down from y+3.
-                    let mut site = None;
-                    for _ in 0..15 {
-                        let mut q = Pos {
-                            x: p.x + random(10) as i32 - 5,
-                            y: p.y + 3,
-                            z: p.z + random(10) as i32 - 5,
-                        };
-                        while q.y > 1 && air(world, q) {
-                            q.y -= 1;
-                        }
-                        if water(world, q) {
-                            site = Some(q);
-                        }
-                    }
-                    site
-                } else if key == WATER && wants_land && random(30) == 0 {
-                    seek(p, 23, 7, |q| {
-                        air(world, q)
-                            && world.block_solid(Pos { y: q.y - 1, ..q }) == Some(true)
-                            && (-2..=2).all(|dx| {
-                                (-2..=2).all(|dz| {
-                                    (-1..=0).all(|dy| {
-                                        !water(
-                                            world,
-                                            Pos {
-                                                x: q.x + dx,
-                                                y: q.y + dy,
-                                                z: q.z + dz,
-                                            },
-                                        )
-                                    })
-                                })
-                            })
-                    })
-                } else if key == WANDER
+                let site = if key == WANDER
                     && (wet || s.enter())
                     && ai.target(e).is_none()
                     && m.passengers(e).is_empty()
@@ -860,36 +827,14 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                 } else {
                     None
                 };
-                *s.destination(key) = site.map(|p| {
-                    if key == WATER {
-                        [p.x as f64, p.y as f64, p.z as f64]
-                    } else {
-                        center(p)
-                    }
-                });
+                *s.destination(key) = site.map(center);
                 s.save(m, e);
                 s.destination(key).is_some()
             }
-            goal_phase::CONTINUE => {
-                s.destination(key).is_some()
-                    && ai.navigating(e)
-                    && (key != WATER || wants_water || wants_land)
-            }
+            goal_phase::CONTINUE => s.destination(key).is_some() && ai.navigating(e),
             goal_phase::START | goal_phase::TICK => {
                 if let Some(at) = *s.destination(key) {
                     ai.walk_to(e, at, 1.);
-                    if key == WATER && wants_land && wet && m.movement_collided(e) == Some(true) {
-                        let yaw = f64::from(v.yaw).to_radians();
-                        e.change(&abi::EntityChange {
-                            mask: abi::SET_MOTION,
-                            motion: [
-                                v.motion[0] - yaw.sin() * 0.2,
-                                v.motion[1] + 0.1,
-                                v.motion[2] + yaw.cos() * 0.2,
-                            ],
-                            ..Default::default()
-                        });
-                    }
                 }
                 false
             }
@@ -922,7 +867,6 @@ fn bucket_bytes(s: &State) -> Option<Vec<u8>> {
     stored.bounce = 0;
     stored.launcher = None;
     stored.swim = -1000;
-    stored.destination = None;
     stored.lay_destination = None;
     stored.wander_destination = None;
     stored.land_destination = None;
@@ -1262,7 +1206,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             LURE.priority,
             goal_control::MOVE | goal_control::LOOK,
         ),
-        (WATER, 3, goal_control::MOVE | goal_control::LOOK),
         (WANDER, 4, goal_control::MOVE),
         (LAND_WANDER, 7, goal_control::MOVE),
     ] {
@@ -1276,6 +1219,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    super::release_goals::register(reg, KIND)?;
     m.on_death(reg, KIND, death)?;
     effects::require().map_err(missing)?.mob_sounds(
         reg,

@@ -1,4 +1,4 @@
-# The three direct SemiAquaticPathNavigator users in Alex's Mobs 1.22.9.
+# Reviewed swimming and shore-seeking goal families in Alex’s Mobs 1.22.9.
 seed 12345
 area 0 148 0 15 164 15
 properties gamemode=creative
@@ -42,6 +42,46 @@ client entity_bounds {"entity":"00000000-0000-0000-0000-000000001003","expected"
 client assert_no_render_errors
 cmd kill @e[tag=swimmer]
 client-step 24 wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=swimmer]
+expect ^Test passed
+cmd summon alexsmobs:anaconda 8.5 154 10.5 {UUID:[I;0,0,0,4100],PersistenceRequired:1b,Tags:["swimmer"]}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=swimmer,type=alexsmobs:anaconda]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000001004","expected":{"logical_type":"alexsmobs:anaconda","carrier_type":"minecraft:ocelot"}}
+client assert_no_render_errors
+cmd kill @e[tag=swimmer]
+client-step 36 wait_ticks {"ticks":36}
+cmd execute unless entity @e[tag=swimmer]
+expect ^Test passed
+cmd summon alexsmobs:alligator_snapping_turtle 8.5 154 10.5 {UUID:[I;0,0,0,4101],PersistenceRequired:1b,Tags:["swimmer"]}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=swimmer,type=alexsmobs:alligator_snapping_turtle]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000001005","expected":{"logical_type":"alexsmobs:alligator_snapping_turtle","carrier_type":"minecraft:turtle"}}
+client assert_no_render_errors
+cmd kill @e[tag=swimmer]
+client-step 36 wait_ticks {"ticks":36}
+cmd execute unless entity @e[tag=swimmer]
+expect ^Test passed
+cmd summon alexsmobs:murmur 8.5 154 10.5 {UUID:[I;0,0,0,4102],PersistenceRequired:1b,Tags:["swimmer"]}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=swimmer,type=alexsmobs:murmur]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000001006","expected":{"logical_type":"alexsmobs:murmur","carrier_type":"minecraft:husk"}}
+client assert_no_render_errors
+cmd kill @e[tag=swimmer]
+client-step 36 wait_ticks {"ticks":36}
+cmd execute unless entity @e[tag=swimmer]
+expect ^Test passed
+cmd summon alexsmobs:terrapin 8.5 154 10.5 {UUID:[I;0,0,0,4103],PersistenceRequired:1b,Tags:["swimmer"]}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=swimmer,type=alexsmobs:terrapin]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000001007","expected":{"logical_type":"alexsmobs:terrapin","carrier_type":"minecraft:turtle"}}
+client assert_no_render_errors
+cmd kill @e[tag=swimmer]
+client-step 36 wait_ticks {"ticks":36}
 cmd execute unless entity @e[tag=swimmer]
 expect ^Test passed
 client assert_no_render_errors

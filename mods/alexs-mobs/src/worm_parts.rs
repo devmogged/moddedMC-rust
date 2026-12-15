@@ -177,13 +177,13 @@ fn follow_bone_parent(
     true
 }
 
-fn bone_parent_pose(
+fn linked_parent_pose(
     current: [f64; 3],
     yaw: f32,
     previous: [f64; 3],
     previous_yaw: f32,
 ) -> ([f64; 3], f32) {
-    // A moved entity can still expose its old-world position before its first destination tick.
+    // Before the parent's first tick after load or transfer its old pose can be in another chunk.
     if (0..3).any(|axis| (current[axis] - previous[axis]).abs() > 16.) {
         (current, yaw)
     } else {
@@ -432,12 +432,16 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             }
             let view = parent.view()?;
             let previous = parent.previous_position().unwrap_or(view.position);
-            let (position, yaw) = if bone {
-                bone_parent_pose(
+            let (position, yaw) = if bone || kind == ANACONDA {
+                linked_parent_pose(
                     view.position,
                     view.yaw,
                     previous,
-                    parent.previous_yaw().unwrap_or(view.yaw),
+                    if bone {
+                        parent.previous_yaw().unwrap_or(view.yaw)
+                    } else {
+                        view.yaw
+                    },
                 )
             } else {
                 (previous, view.yaw)
@@ -625,5 +629,9 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             Some(super::pack5::lifecycle_travel),
         )?;
     }
+    // EntityAnaconda and EntityAnacondaPart both filter their own segments in pushEntities.
+    let push = mobs::require_push().map_err(missing)?;
+    push.exclude_pair(reg, super::pack5::ANACONDA, ANACONDA)?;
+    push.exclude_pair(reg, ANACONDA, ANACONDA)?;
     Ok(())
 }

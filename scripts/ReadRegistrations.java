@@ -123,9 +123,61 @@ class ReadRegistrations {
         System.out.println(row);
     }
 
+    // A reviewed goal may ask its owning mob for a scalar decision. Keep the
+    // call sites separate from the implementations until the factory is known.
+    static void goalDecisions(java.lang.classfile.ClassModel model, String owner, boolean directGoal)
+            throws IOException {
+        boolean participant = !model.interfaces().isEmpty() && model.methods().stream().anyMatch(m ->
+                (m.methodName().equalsString("registerGoals") || m.methodName().equalsString("m_8099_"))
+                        && m.methodType().equalsString("()V"));
+        if (participant) {
+            for (var type : model.interfaces()) {
+                String iface = symbol(type.asInternalName());
+                if (!iface.equals("?")) emitGoal(new StringBuilder(owner).append("\t<implementsGoal>\t").append(iface));
+            }
+        }
+        if (!participant && !directGoal) return;
+        for (var method : model.methods()) {
+            String name = symbol(method.methodName().stringValue());
+            String type = symbol(method.methodType().stringValue());
+            if (name.equals("?") || type.equals("?") || method.code().isEmpty()) continue;
+            var code = method.code().get();
+            if (directGoal) {
+                var calls = new java.util.TreeSet<String>();
+                for (var element : code) {
+                    if (element instanceof InvokeInstruction i && i.opcode() == java.lang.classfile.Opcode.INVOKEINTERFACE
+                            && (i.type().equalsString("()Z") || i.type().equalsString("()I")))
+                        calls.add(describe(i));
+                }
+                if (!calls.isEmpty())
+                    emitGoal(new StringBuilder(owner).append("\t<goalCalls>\t").append(name).append(type)
+                            .append('\t').append(String.join("\t", calls)));
+            }
+            if (!participant || !(type.equals("()Z") || type.equals("()I"))) continue;
+            var row = new StringBuilder(owner).append("\t<goalDecision>\t").append(name).append(type);
+            var flags = method.flags();
+            if (flags.has(java.lang.reflect.AccessFlag.PUBLIC)
+                    && flags.flags().stream().allMatch(flag -> flag == java.lang.reflect.AccessFlag.PUBLIC
+                            || flag == java.lang.reflect.AccessFlag.FINAL)
+                    && method.attributes().stream().allMatch(CodeModel.class::isInstance)
+                    && code.exceptionHandlers().isEmpty()) {
+                var ops = code.elementStream().filter(Instruction.class::isInstance).limit(3).toList();
+                if (ops.size() == 2 && ops.getFirst() instanceof ConstantInstruction c
+                        && c.constantValue() instanceof Integer n
+                        && ops.getLast() instanceof Instruction ret && ret.opcode() == java.lang.classfile.Opcode.IRETURN
+                        && (type.equals("()I") || n == 0 || n == 1)) {
+                    emitGoal(row.append("\tINT ").append(n));
+                    continue;
+                }
+            }
+            emitGoal(row.append("\tREVIEW"));
+        }
+    }
+
     static void goals(java.lang.classfile.ClassModel model, String owner, boolean behavior) throws IOException {
         boolean directGoal = model.superclass().map(c -> c.asInternalName().equals("net/minecraft/world/entity/ai/goal/Goal"))
                 .orElse(false);
+        goalDecisions(model, owner, directGoal);
         boolean panic = model.superclass().map(c -> c.asInternalName().equals("net/minecraft/world/entity/ai/goal/PanicGoal"))
                 .orElse(false) && model.methods().size() == 2 && model.fields().size() == 1
                 && model.fields().getFirst().flags().has(java.lang.reflect.AccessFlag.PRIVATE)

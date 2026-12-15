@@ -64,5 +64,70 @@
     "sha256": "c72fbc386010c9b27ccf2c425ec59cf2492211bb3ae9425498d609b715d33d57",
     "navigator": "AmphibiousSwimmer",
     "species": ["alexsmobs:hammerhead_shark", "alexsmobs:sea_bear", "alexsmobs:skelewag"]
+  },
+  {
+    "bind": "com/github/alexthe666/alexsmobs/entity/ai/AnimalAIFindWater",
+    "sha256": "870ef646b6a22229853693648d53b17c6d9a60e5ddf10cc6be092b4bd0b30487",
+    "descriptor": "(Lnet/minecraft/world/entity/PathfinderMob;)V",
+    "arguments": [],
+    "dispatch": [
+      {
+        "call": "com/github/alexthe666/alexsmobs/entity/ISemiAquatic.getWaterSearchRange()I",
+        "range": [5, 32]
+      },
+      {
+        "call": "com/github/alexthe666/alexsmobs/entity/ISemiAquatic.shouldEnterWater()Z",
+        "callbacks": {
+          "alexsmobs:anaconda": {
+            "sha256": "d792642546461ab83fc74adec4463cbd50e1a8730784fb07caa5caaeebda5f8c",
+            "rust": "crate::anaconda_water::enter"
+          },
+          "alexsmobs:terrapin": {
+            "sha256": "dde73e57ace9516258f1251a0531d9a917f81d853339fab75836e1556a872745",
+            "rust": "crate::terrapin::enter"
+          }
+        }
+      }
+    ],
+    "rust": "crate::semi_aquatic::FindWater",
+    "check": "seek-water",
+    "controls": ["MOVE", "LOOK", "REDUCED_TICK"],
+    "species": [
+      "alexsmobs:alligator_snapping_turtle",
+      "alexsmobs:anaconda",
+      "alexsmobs:terrapin"
+    ]
+  },
+  {
+    "bind": "com/github/alexthe666/alexsmobs/entity/ai/AnimalAILeaveWater",
+    "sha256": "8aae65bbf43dccf87a07b766feefff5226952be6397c0a2899594af226ad27b5",
+    "descriptor": "(Lnet/minecraft/world/entity/PathfinderMob;)V",
+    "arguments": [],
+    "dispatch": [
+      {
+        "call": "com/github/alexthe666/alexsmobs/entity/ISemiAquatic.shouldLeaveWater()Z",
+        "callbacks": {
+          "alexsmobs:anaconda": {
+            "sha256": "d792642546461ab83fc74adec4463cbd50e1a8730784fb07caa5caaeebda5f8c",
+            "rust": "crate::anaconda_water::leave"
+          },
+          "alexsmobs:terrapin": {
+            "sha256": "dde73e57ace9516258f1251a0531d9a917f81d853339fab75836e1556a872745",
+            "rust": "crate::terrapin::leave"
+          }
+        }
+      }
+    ],
+    "rust": "crate::semi_aquatic::LeaveWater",
+    "check": {
+      "alexsmobs:murmur": "leave-water"
+    },
+    "controls": ["MOVE", "LOOK", "REDUCED_TICK"],
+    "species": [
+      "alexsmobs:alligator_snapping_turtle",
+      "alexsmobs:anaconda",
+      "alexsmobs:murmur",
+      "alexsmobs:terrapin"
+    ]
   }
 ]

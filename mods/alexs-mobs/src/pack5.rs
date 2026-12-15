@@ -1727,6 +1727,11 @@ fn toad_leap(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
+pub(super) fn strangling(mobs: mobs::Mobs, mob: Entity<'_>) -> bool {
+    mobs.state(mob)
+        .is_some_and(|bytes| AttackState::decode(&bytes).victim.is_some())
+}
+
 fn anaconda_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(mobs), Ok(ai), Ok(entities)) =
         (mobs::require(), mob_ai::require(), entities::require())
@@ -2152,6 +2157,7 @@ pub(super) fn lifecycle_tick(world: World<'_>, mob: Entity<'_>) {
                 && let Ok(goals) = mob_ai::require_goal_control()
             {
                 goals.remove(mob, mob_ai::native_goal_kind::WANDER, None);
+                goals.remove(mob, mob_ai::native_goal_kind::SWIM, None);
             }
             super::worm_parts::ensure_anaconda(world, mob);
             super::anaconda_digestion::tick(world, mob);
@@ -2320,11 +2326,7 @@ pub(super) fn lifecycle_travel(
         super::worm_parts::VOID | super::worm_parts::BONE | super::worm_parts::ANACONDA => {
             Some([0.; 3])
         }
-        ANACONDA
-            if mobs
-                .state(mob)
-                .is_some_and(|bytes| AttackState::decode(&bytes).victim.is_some()) =>
-        {
+        ANACONDA if strangling(mobs, mob) => {
             if let Ok(ai) = mob_ai::require() {
                 ai.stop(mob);
             }
@@ -2761,16 +2763,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         // the independent shore goal when the target is on dry land.
         (ANACONDA_MELEE, 2, 0),
         (ANACONDA_BREED, 5, goal_control::MOVE | goal_control::LOOK),
-        (
-            super::anaconda_water::FIND_WATER,
-            3,
-            goal_control::MOVE | goal_control::LOOK,
-        ),
-        (
-            super::anaconda_water::LEAVE_WATER,
-            3,
-            goal_control::MOVE | goal_control::LOOK,
-        ),
         (ANACONDA_PREY, 1, goal_control::TARGET),
         (ANACONDA_PLAYER, 2, goal_control::TARGET),
         (ANACONDA_RETALIATION, 3, goal_control::TARGET),

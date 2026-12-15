@@ -7,6 +7,7 @@ from collections import Counter
 
 import port_goal_bindings
 import port_goal_checks
+import port_goal_dispatch
 import port_tempt
 from port_items import MAX_REGISTRATION_BYTES, method_groups
 from port_jar import Release, changed_files, decode, lang, write_files
@@ -332,7 +333,7 @@ def goal_classes(visitor, methods, hashes):
     parents = {owner: desc for owner, name, desc in methods if name == "<parent>"}
     items = port_tempt.aliases(methods)
     for (owner, name, descriptor), code in methods.items():
-        if name == "<parent>":
+        if name == "<parent>" or name in port_goal_dispatch.MARKERS:
             continue
         if name not in ("registerGoals", "m_8099_"):
             details.setdefault(owner, {})[name, descriptor] = code
@@ -371,6 +372,7 @@ def goal_classes(visitor, methods, hashes):
                 entry["navigation_review"] = "review water navigation overrides before choosing a host profile"
             else:
                 entry["navigation_review"] = "custom, conditional or replaced navigator"
+    port_goal_dispatch.attach(classes, methods, hashes)
     return dict(sorted(classes.items())), controllers
 
 
