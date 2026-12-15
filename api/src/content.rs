@@ -611,6 +611,22 @@ pub fn require() -> Result<Content, InterfaceUnavailable> {
     Ok(Content(content, world))
 }
 
+#[derive(Clone, Copy)]
+pub struct SelectionShape(&'static abi::BlockSelectionShapeV1);
+
+pub fn require_selection_shape() -> Result<SelectionShape, InterfaceUnavailable> {
+    // SAFETY: this is the full v1 table.
+    unsafe { crate::require_interface(abi::BLOCK_SELECTION_SHAPE, 1) }.map(SelectionShape)
+}
+
+impl SelectionShape {
+    /// Empty-context block outline, including positional offsets but no fluid.
+    /// Returns an empty list for air and None for an unavailable position.
+    pub fn read(self, world: World<'_>, pos: Pos) -> Option<Vec<CollisionBox>> {
+        world.read_shape(pos, self.0.read)
+    }
+}
+
 unsafe extern "C" fn place(args: *const abi::Placement) -> u32 {
     guard("content placement", UNLOADED_STATE, || {
         let Some((&api, callback)) = WORLD_TABLE.get().zip(PLACE.get()) else {
@@ -2343,25 +2359,24 @@ impl World<'_> {
         if !WorldExtension::CollisionShape.available(self.api) {
             return None;
         }
+        // SAFETY: the size check covers the appended field.
+        self.read_shape(pos, unsafe {
+            (&raw const (*self.api.ptr).collision_shape).read()
+        })
+    }
+
+    fn read_shape(self, pos: Pos, read: abi::ReadBlockShape) -> Option<Vec<CollisionBox>> {
         let mut boxes = Vec::new();
         loop {
-            // SAFETY: the size check covers the appended field; `boxes` has room for its
-            // capacity and the world is borrowed for this call.
-            let count = unsafe {
-                ((&raw const (*self.api.ptr).collision_shape).read())(
-                    self.raw,
-                    pos,
-                    boxes.as_mut_ptr(),
-                    boxes.capacity(),
-                )
-            };
+            // SAFETY: both host queries write at most capacity into the borrowed buffer.
+            let count = unsafe { read(self.raw, pos, boxes.as_mut_ptr(), boxes.capacity()) };
             let count = usize::try_from(count).ok()?;
             if count <= boxes.capacity() {
                 // SAFETY: the host wrote `count` boxes, within the capacity.
                 unsafe { boxes.set_len(count) };
                 return Some(boxes);
             }
-            boxes.reserve_exact(count);
+            boxes.try_reserve_exact(count).ok()?;
         }
     }
 

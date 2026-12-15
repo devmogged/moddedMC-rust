@@ -11,6 +11,9 @@ cmd setblock 1 150 0 minecraft:farmland[moisture=0]
 cmd setblock 2 150 0 minecraft:snow[layers=1]
 cmd setblock 3 150 0 minecraft:stone_slab[type=bottom]
 cmd setblock 4 150 0 abi_support:farmland
+cmd setblock 4 148 1 minecraft:stone
+cmd setblock 4 149 1 minecraft:stone_slab[type=top,waterlogged=true]
+cmd setblock 0 151 0 minecraft:air
 cmd setblock 6 150 0 minecraft:oak_fence_gate[facing=north,in_wall=false,open=false,powered=false]
 cmd abi_support_check
 await 5 abi_support checks passed=true
