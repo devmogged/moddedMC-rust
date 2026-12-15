@@ -1,0 +1,27 @@
+# A missing chunk is neither air nor a successful negative test.
+start
+cmd execute unless loaded 160000 191 160000
+await 5 ^Test passed$
+cmd execute if block 160000 191 160000 minecraft:air
+await 5 ^That position is not loaded$
+cmd execute unless block 160000 191 160000 minecraft:stone
+await 5 ^That position is not loaded$
+cmd execute if biome 160000 191 160000 minecraft:plains
+await 5 ^That position is not loaded$
+cmd execute unless biome 160000 191 160000 minecraft:plains
+await 5 ^That position is not loaded$
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 300 1024
+cmd execute if blocks 1024 300 1024 1024 300 1024 160000 191 160000 all
+await 5 ^That position is not loaded$
+cmd execute unless blocks 160000 191 160000 160000 191 160000 1024 300 1024 masked
+await 5 ^That position is not loaded$
+cmd setblock 1024 300 1024 minecraft:gold_block
+await 5 Changed the block at 1024, 300, 1024
+cmd execute if block 1024 300 1024 minecraft:gold_block unless block 1024 300 1024 minecraft:air
+await 5 ^Test passed$
+cmd execute if blocks 1024 300 1024 1024 300 1024 1024 300 1024 all
+await 5 ^Test passed
+cmd execute unless loaded 160000 191 160000
+await 5 ^Test passed$
+stop
