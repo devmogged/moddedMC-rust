@@ -8,6 +8,7 @@ import port_books
 import port_goal_bindings
 import port_goals
 import port_item_maps
+import port_layouts
 import port_probe
 import port_settings
 import port_sync
@@ -18,7 +19,7 @@ from port_trial import ROOT
 LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
-            settings=port_settings.OUTPUT,
+            settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT,
             entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 
@@ -129,6 +130,8 @@ def prepare(port, current, previous, adopt, regenerate=()):
                 raise ValueError(f"{port}: review retired or reclassified data map entry {min(retired)}")
             if "settings" in names:
                 port_settings.check_update(before["settings_fields"], products["settings_fields"])
+            if "layouts" in names:
+                port_layouts.check_update(before["layouts_source"], products["layouts_source"])
             if "book" in names:
                 for key, gate in before["book_gates"].items():
                     if products["book_gates"].get(key) != gate:
