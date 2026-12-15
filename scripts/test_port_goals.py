@@ -69,6 +69,38 @@ SOURCES = {
 
 
 class GoalTest(JavaFixture):
+    def test_stranded_mobs_use_only_the_vanilla_water_tag(self):
+        self.compile_fixture({
+            **SOURCES,
+            "net/minecraft/tags/TagKey": "public class TagKey {}",
+            "net/minecraft/tags/FluidTags": "public class FluidTags { public static TagKey WATER, LAVA; }",
+            AI + "TryFindWaterGoal": """public class TryFindWaterGoal extends Goal {
+                public TryFindWaterGoal(net.minecraft.world.entity.PathfinderMob mob) {}
+            }""",
+            AI + "TryFindLiquidGoal": """public class TryFindLiquidGoal extends Goal {
+                public TryFindLiquidGoal(net.minecraft.world.entity.PathfinderMob mob, net.minecraft.tags.TagKey tag) {}
+            }""",
+            "demo/Stranded": """
+                import net.minecraft.world.entity.PathfinderMob;
+                import net.minecraft.world.entity.ai.goal.*;
+                import net.minecraft.tags.FluidTags;
+                class Stranded extends PathfinderMob {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(1, new TryFindWaterGoal(this));
+                        goalSelector.addGoal(2, new TryFindLiquidGoal(this, FluidTags.WATER));
+                        goalSelector.addGoal(3, new TryFindLiquidGoal(this, FluidTags.LAVA));
+                    }
+                }""",
+        })
+        jar = self.root / "stranded.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.write(self.root / "demo/Stranded.class", "demo/Stranded.class")
+        _, classes, _, _ = goals.extract(jar)
+        rows = classes["demo/Stranded"]
+        calls = [goals.call(row) for row in rows if "sdk" in row]
+        self.assertEqual(calls, [f"goals.add(registry, kind, {p}, NativeGoal::TryFindWater)?;" for p in (1, 2)])
+        self.assertIn("review", rows[-1])
+
     def test_only_an_exact_juvenile_guard_can_delegate_to_native_panic(self):
         self.compile_fixture({
             **SOURCES,

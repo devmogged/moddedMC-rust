@@ -8,7 +8,7 @@ use moddedmc_api::{
     equipment,
     interaction::{self, UseMob, UseResult},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks,
 };
@@ -21,7 +21,6 @@ use std::{
 pub const KIND: &str = "alexsmobs:triops";
 const BUCKET: &str = "alexsmobs:triops_bucket";
 pub const BREED: u64 = 0x5452_1001;
-pub const WATER: u64 = 0x5452_1002;
 pub const BOTTOM: u64 = 0x5452_1003;
 pub const FOOD: u64 = 0x5452_1004;
 pub const LAY: u64 = 0x5452_1005;
@@ -331,11 +330,6 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
         return;
     };
     let mut s = State::load(m, e);
-    if e.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(e, native_goal_kind::ESCAPE_DANGER, 3, 1., "");
-    }
     s.cooldown = s.cooldown.saturating_sub(1);
     if s.baby_age < 0 {
         s.baby_age += 1;
@@ -374,14 +368,12 @@ fn site(w: World<'_>, p: Pos, key: u64) -> Option<[f64; 3]> {
                 return Some([q.x as f64 + 0.5, q.y as f64, q.z as f64 + 0.5]);
             }
         } else if water(w, q) {
-            if key == BOTTOM {
-                while q.y > 1 && water(w, Pos { y: q.y - 1, ..q }) {
-                    q.y -= 1;
-                }
-                for _ in 0..1 + random(3) {
-                    if water(w, Pos { y: q.y + 1, ..q }) {
-                        q.y += 1;
-                    }
+            while q.y > 1 && water(w, Pos { y: q.y - 1, ..q }) {
+                q.y -= 1;
+            }
+            for _ in 0..1 + random(3) {
+                if water(w, Pos { y: q.y + 1, ..q }) {
+                    q.y += 1;
                 }
             }
             return Some(center(q));
@@ -390,7 +382,7 @@ fn site(w: World<'_>, p: Pos, key: u64) -> Option<[f64; 3]> {
     None
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, BREED | WATER | BOTTOM | FOOD | LAY)
+    matches!(key, BREED | BOTTOM | FOOD | LAY)
 }
 pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
@@ -435,10 +427,6 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                 }
             }
             LAY if s.pregnant && random(30) == 0 => {
-                s.destination = site(w, pos(v.position), key);
-                s.destination.is_some()
-            }
-            WATER if !wet(w, e) => {
                 s.destination = site(w, pos(v.position), key);
                 s.destination.is_some()
             }
@@ -497,7 +485,6 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
                         })
             }
             LAY => s.pregnant && s.destination.is_some_and(|p| air(w, pos(p))),
-            WATER => !wet(w, e) && s.destination.is_some(),
             BOTTOM => {
                 wet(w, e)
                     && s.destination.is_some_and(|p| dist(p, v.position) > 0.5)
@@ -650,7 +637,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_lifecycle()?;
     mobs::require_health()?.require_attributes()?;
     mobs::require_fish_buckets()?;
-    mob_ai::require_goal_control()?;
     stacks::require()?.require_pickup()?;
     stacks::require_inspection()?;
     equipment::require()?.require_living_hands()?;
@@ -700,11 +686,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         )?;
     }
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
         (BREED, 0, goal_control::MOVE),
         (LAY, 1, goal_control::MOVE),
-        (WATER, 2, goal_control::MOVE),
         (FOOD, 1, goal_control::TARGET),
         (BOTTOM, 4, goal_control::MOVE),
     ] {

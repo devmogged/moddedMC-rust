@@ -34,9 +34,9 @@
       "path": "src/release_goals.rs",
       "rules": {
         "goal-adapters.json": "c32bf8180a929c9ce66892cb6d02b052e0e6f41e1420e6002e9f575d33fa8719",
-        "goal-rules.json": "57671e84b1fef36653bfb12fc8f196a94b328aaa1cd10100953ea68138f8e58d"
+        "goal-rules.json": "cb789ab7fd964c2b8f48f5c16c9d4c6451ebbd6e0bae78f87fd054e3dd4e53b2"
       },
-      "sha256": "0b95e9776fb8a5bde593ece4aca6eeca07de4f7f91778ddfa9a476904d26aa9a"
+      "sha256": "6a395a84b24bd8afd5df2bccdf83f55ae38bf347b80b1ad0a11231881c7dc747"
     },
     "motion": {
       "path": "src/release_motion.rs",

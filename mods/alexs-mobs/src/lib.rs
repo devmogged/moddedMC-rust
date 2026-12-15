@@ -1546,6 +1546,7 @@ impl Mod for AlexsMobs {
         comb_jelly::register(reg)?;
         blobfish::register(reg)?;
         flying_fish::register(reg)?;
+        release_goals::register_replacements(reg)?;
         for &kind in release_motion::KINDS {
             physics.configure(reg, kind, travel_override)?;
         }

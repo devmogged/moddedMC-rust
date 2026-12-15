@@ -5,7 +5,7 @@ use moddedmc_api::{
     effects,
     entities::{self, Entity, EntityChange},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 use serde::{Deserialize, Serialize};
@@ -13,7 +13,6 @@ use std::{collections::BTreeMap, sync::Mutex};
 
 pub const KIND: &str = "alexsmobs:flying_fish";
 const BUCKET: &str = "alexsmobs:flying_fish_bucket";
-pub const WATER: u64 = 0x4646_0101;
 pub const GLIDE: u64 = 0x4646_0102;
 pub const SWIM: u64 = 0x4646_0103;
 const BIOMES: &str = "minecraft:ocean|minecraft:lukewarm_ocean";
@@ -27,7 +26,6 @@ struct State {
     gliding: bool,
     surface: Option<[f64; 3]>,
     glide: Option<[f64; 3]>,
-    water_target: Option<[f64; 3]>,
     swim_target: Option<[f64; 3]>,
 }
 
@@ -39,7 +37,6 @@ impl Default for State {
             gliding: false,
             surface: None,
             glide: None,
-            water_target: None,
             swim_target: None,
         }
     }
@@ -184,24 +181,6 @@ fn pitch_step(pitch: f32, motion_y: f64, gliding: bool) -> f32 {
     let target = (-motion_y * 3.).to_degrees() as f32 * if gliding { -1. } else { 1. };
     pitch + ((target - pitch + 180.).rem_euclid(360.) - 180.).clamp(-9., 9.)
 }
-fn water_target(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
-    // TryFindWaterGoal searches the immediate 5x3x5 box.
-    for x in -2..=2 {
-        for y in -1..=1 {
-            for z in -2..=2 {
-                let q = Pos {
-                    x: p.x + x,
-                    y: p.y + y,
-                    z: p.z + z,
-                };
-                if water(world, q) {
-                    return Some(center(q));
-                }
-            }
-        }
-    }
-    None
-}
 fn swim_target(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
     if super::random(10) < 3
         && let Some(s) = surface(world, p)
@@ -222,7 +201,7 @@ fn swim_target(world: World<'_>, p: Pos) -> Option<[f64; 3]> {
     })
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | GLIDE | SWIM)
+    matches!(key, GLIDE | SWIM)
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
@@ -286,16 +265,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
         s.save(e);
         return result;
     }
-    let target = if key == WATER {
-        &mut s.water_target
-    } else {
-        &mut s.swim_target
-    };
+    let target = &mut s.swim_target;
     let result = match phase {
         goal_phase::CAN_START => {
-            *target = if key == WATER && !wet && v.on_ground {
-                water_target(world, pos(v.position))
-            } else if key == SWIM
+            *target = if key == SWIM
                 && wet
                 && e.vehicle().is_none()
                 && ai.target(e).is_none()
@@ -313,7 +286,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             }
             false
         }
-        goal_phase::CONTINUE => target.is_some() && (key != WATER || !wet) && ai.navigating(e),
+        goal_phase::CONTINUE => target.is_some() && ai.navigating(e),
         goal_phase::STOP => {
             *target = None;
             ai.stop(e);
@@ -329,11 +302,6 @@ pub fn tick(world: World<'_>, e: Entity<'_>) {
     let (Ok(m), Some(v)) = (mobs::require(), e.view()) else {
         return;
     };
-    if e.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(e, native_goal_kind::ESCAPE_DANGER, 3, 1., "");
-    }
     let mut s = State::load(e);
     let wet = wet(e);
     s.cooldown = s.cooldown.saturating_sub(1);
@@ -475,7 +443,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
-    mob_ai::require_goal_control()?;
     effects::require()?.require_mob_sounds()?;
     Ok(())
 }
@@ -515,9 +482,8 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     m.on_death(reg, KIND, death)?;
     es.on_damage_accepted(reg, KIND, super::hurt)?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, KIND)?;
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
-    for (key, priority) in [(WATER, 1), (GLIDE, 2), (SWIM, 4)] {
+    for (key, priority) in [(GLIDE, 2), (SWIM, 4)] {
         ai.add_goal(
             reg,
             &Goal {

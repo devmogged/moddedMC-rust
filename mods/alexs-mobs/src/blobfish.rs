@@ -6,14 +6,13 @@ use moddedmc_api::{
     entities::{self, Entity},
     interaction::{self, UseMob, UseResult},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:blobfish";
 const BUCKET: &str = "alexsmobs:blobfish_bucket";
-pub const WATER: u64 = 0x424c_4601;
 pub const BOTTOM: u64 = 0x424c_4602;
 
 #[derive(Serialize, Deserialize)]
@@ -22,7 +21,6 @@ struct State {
     slimed: bool,
     depressurized: bool,
     air: i32,
-    water_destination: Option<[f64; 3]>,
     bottom_destination: Option<[f64; 3]>,
 }
 
@@ -34,7 +32,6 @@ impl Default for State {
             slimed: false,
             depressurized: false,
             air: 300,
-            water_destination: None,
             bottom_destination: None,
         }
     }
@@ -107,25 +104,6 @@ pub fn spawn_rule(w: World<'_>, check: &SpawnCheck<'_>) -> bool {
         && super::config::spawn_allowed(KIND)
 }
 
-fn water_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
-    // TryFindWaterGoal: search a 5 x 3 x 5 box while stranded on land.
-    for x in -2..=2 {
-        for y in -1..=1 {
-            for z in -2..=2 {
-                let q = Pos {
-                    x: p.x + x,
-                    y: p.y + y,
-                    z: p.z + z,
-                };
-                if water(w, q) {
-                    return Some(center(q));
-                }
-            }
-        }
-    }
-    None
-}
-
 fn bottom_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
     // AnimalAISwimBottom.java:20–39. Shortcut: the host exposes water and
     // solidity, not Java's DefaultRandomPos scoring or WATER path predicate.
@@ -176,7 +154,7 @@ fn bottom_destination(mut q: Pos, rise: u64, mut swimmable: impl FnMut(Pos) -> b
 }
 
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | BOTTOM)
+    key == BOTTOM
 }
 
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -184,16 +162,10 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut s = State::load(mob);
-    let destination = if key == WATER {
-        &mut s.water_destination
-    } else {
-        &mut s.bottom_destination
-    };
+    let destination = &mut s.bottom_destination;
     let result = match phase {
         goal_phase::CAN_START => {
-            let target = if key == WATER && !wet(mob) && v.on_ground {
-                water_site(world, pos(v.position))
-            } else if key == BOTTOM
+            let target = if key == BOTTOM
                 && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
                 && super::random(7) == 0
             {
@@ -212,7 +184,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             }
             false
         }
-        goal_phase::CONTINUE => ai.navigating(mob) && (key != WATER || !wet(mob)),
+        goal_phase::CONTINUE => ai.navigating(mob),
         goal_phase::STOP => {
             *destination = None;
             ai.stop(mob);
@@ -228,11 +200,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(m), Some(v)) = (mobs::require(), mob.view()) else {
         return;
     };
-    if mob.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(mob, native_goal_kind::ESCAPE_DANGER, 2, 1., "");
-    }
     let mut s = State::load(mob);
     if mob
         .attribute_value("minecraft:scale")
@@ -374,7 +341,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_particle_options()?;
-    mob_ai::require_goal_control()?;
     content::require()?;
     Ok(())
 }
@@ -421,18 +387,15 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     )?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, KIND)?;
-    for (key, priority) in [(WATER, 1), (BOTTOM, 3)] {
-        ai.add_goal(
-            reg,
-            &Goal {
-                kind: KIND,
-                key,
-                priority,
-                controls: goal_control::MOVE,
-            },
-        )?;
-    }
+    ai.add_goal(
+        reg,
+        &Goal {
+            kind: KIND,
+            key: BOTTOM,
+            priority: 3,
+            controls: goal_control::MOVE,
+        },
+    )?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;

@@ -7,7 +7,7 @@ use moddedmc_api::{
     effects,
     entities::{self, Entity, EntityChange},
     interaction::{self, UseMob, UseResult},
-    mob_ai::{self, native_goal_kind},
+    mob_ai,
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks, tags,
 };
@@ -583,18 +583,6 @@ pub(super) fn tick(world: World<'_>, e: Entity<'_>) {
             m.make_persistent(e);
         }
     }
-    if e.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(e, native_goal_kind::LOOK_AROUND, 5, 1., "");
-        g.add(
-            e,
-            native_goal_kind::LOOK_AT_ENTITY,
-            6,
-            20.,
-            "minecraft:player",
-        );
-    }
     let p = pos(v.position);
     let wet = water(world, p);
     let baby = m.age(e).is_some_and(|age| age < 0);
@@ -999,9 +987,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         super::spawn_rule,
     )?;
     m.on_death(reg, KIND, death)?;
-    mob_ai::require()
-        .map_err(missing)?
-        .replace_goals(reg, KIND)?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;

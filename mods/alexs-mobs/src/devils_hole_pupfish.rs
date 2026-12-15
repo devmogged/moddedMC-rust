@@ -6,7 +6,7 @@ use moddedmc_api::{
     effects,
     entities::{self, Entity},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_control, goal_phase, native_goal_kind},
+    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
     stacks, tags,
 };
@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:devils_hole_pupfish";
 const BUCKET: &str = "alexsmobs:devils_hole_pupfish_bucket";
-pub const WATER: u64 = 0x5055_5001;
 pub const MOSS: u64 = 0x5055_5002;
 pub const CHASE: u64 = 0x5055_5003;
 pub const SWIM: u64 = 0x5055_5004;
@@ -33,7 +32,6 @@ struct State {
     feed_time: u32,
     feed_limit: u32,
     destination: Option<[i32; 3]>,
-    water_destination: Option<[i32; 3]>,
     swim_destination: Option<[i32; 3]>,
     air: i32,
 }
@@ -52,7 +50,6 @@ impl Default for State {
             feed_time: 0,
             feed_limit: 0,
             destination: None,
-            water_destination: None,
             swim_destination: None,
             air: 600,
         }
@@ -229,11 +226,6 @@ pub fn tick(w: World<'_>, e: Entity<'_>) {
         return;
     };
     let mut s = State::load(e);
-    if e.age() == Some(1)
-        && let Ok(g) = mob_ai::require_goal_control()
-    {
-        g.add(e, native_goal_kind::ESCAPE_DANGER, 4, 1., "");
-    }
     if e.attribute_value("minecraft:scale")
         .is_some_and(|value| (value - f64::from(s.scale)).abs() > 1e-6)
         && let Ok(health) = mobs::require_health()
@@ -289,7 +281,7 @@ fn find_partner(w: World<'_>, m: mobs::Mobs, e: Entity<'_>, at: [f64; 3]) -> Opt
         .map(|(id, _)| id)
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | MOSS | CHASE | SWIM)
+    matches!(key, MOSS | CHASE | SWIM)
 }
 pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(m), Ok(ai), Ok(es), Some(v)) = (
@@ -455,47 +447,27 @@ pub fn goal(phase: u32, key: u64, w: World<'_>, e: Entity<'_>) -> bool {
             ai.stop(e);
             false
         }
-        (WATER | SWIM, goal_phase::CAN_START) => {
-            let should = if key == WATER {
-                !in_water && v.on_ground
-            } else {
-                in_water && random(12) == 0
-            };
-            if should {
-                let site = swim_site(w, p).map(array);
-                if key == WATER {
-                    s.water_destination = site;
-                } else {
-                    s.swim_destination = site;
-                }
-                site.is_some()
+        (SWIM, goal_phase::CAN_START) => {
+            if in_water && random(12) == 0 {
+                s.swim_destination = swim_site(w, p).map(array);
+                s.swim_destination.is_some()
             } else {
                 false
             }
         }
-        (WATER | SWIM, goal_phase::START) => {
-            if let Some(d) = if key == WATER {
-                s.water_destination
-            } else {
-                s.swim_destination
-            } {
+        (SWIM, goal_phase::START) => {
+            if let Some(d) = s.swim_destination {
                 ai.walk_to(e, center(point(d)), 1.);
             }
             false
         }
-        (WATER | SWIM, goal_phase::CONTINUE) => {
-            (if key == WATER {
-                s.water_destination.is_some() && !in_water
-            } else {
-                s.swim_destination.is_some() && in_water
-            }) && e.navigation_state().is_some_and(|n| !n.done)
+        (SWIM, goal_phase::CONTINUE) => {
+            s.swim_destination.is_some()
+                && in_water
+                && e.navigation_state().is_some_and(|n| !n.done)
         }
-        (WATER | SWIM, goal_phase::STOP) => {
-            if key == WATER {
-                s.water_destination = None;
-            } else {
-                s.swim_destination = None;
-            }
+        (SWIM, goal_phase::STOP) => {
+            s.swim_destination = None;
             ai.stop(e);
             false
         }
@@ -523,7 +495,6 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     tags::require()?;
     effects::require()?.require_mob_sounds()?;
     effects::require()?.require_particle_options()?;
-    mob_ai::require_goal_control()?;
     entities::require()?.require_extension(entities::EntitiesExtension::WaterContact)?;
     content::require()?.require_extension(WorldExtension::Raycast)?;
     Ok(())
@@ -564,8 +535,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         super::spawn_rule,
     )?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, KIND)?;
-    for (key, priority) in [(WATER, 1), (MOSS, 2), (CHASE, 3), (SWIM, 5)] {
+    for (key, priority) in [(MOSS, 2), (CHASE, 3), (SWIM, 5)] {
         ai.add_goal(
             reg,
             &Goal {

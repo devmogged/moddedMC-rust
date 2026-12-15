@@ -68,8 +68,11 @@ TARGETS = {
     "L" + ENTITY + "monster/Husk;": "minecraft:husk",
 }
 BOOL = {("INT", "0"): False, ("INT", "1"): True}
+TAG_KEY = "Lnet/minecraft/tags/TagKey;"
 SIGNATURES = {
     "FloatGoal": MOB,
+    "TryFindWaterGoal": PATHFINDER,
+    "TryFindLiquidGoal": PATHFINDER + TAG_KEY,
     "RandomLookAroundGoal": MOB,
     "LookAtPlayerGoal": MOB + CLASS + "F",
     "SitWhenOrderedToGoal": TAME,
@@ -89,7 +92,7 @@ SIGNATURES = {
     "BreedGoal": ANIMAL + "D",
     "TemptGoal": tuple(PATHFINDER + "D" + ty + "Z" for ty in (port_tempt.INGREDIENT_TYPE, PREDICATE)),
 }
-SIMPLE = {"FloatGoal": "Swim", "RandomLookAroundGoal": "LookAround",
+SIMPLE = {"FloatGoal": "Swim", "TryFindWaterGoal": "TryFindWater", "RandomLookAroundGoal": "LookAround",
           "SitWhenOrderedToGoal": "SitWhenOrderedTo", "target/OwnerHurtByTargetGoal": "OwnerHurtByTarget",
           "target/OwnerHurtTargetGoal": "OwnerHurtTarget"}
 NAVIGATION = {"PanicGoal": "ESCAPE_DANGER", "WaterAvoidingRandomStrollGoal": "WATER_AVOIDING_WANDER",
@@ -133,6 +136,8 @@ def arguments(name, args, alert, signature, items):
         return nearest(args, signature)
     if name in SIMPLE and not args:
         return dict(native=SIMPLE[name])
+    if name == "TryFindLiquidGoal" and args == [("GETSTATIC", "net/minecraft/tags/FluidTags", "WATER", TAG_KEY)]:
+        return dict(native="TryFindWater")
     if name == "LookAtPlayerGoal" and len(args) == 2 and args[0] == ("CLASS", PLAYER) and positive(args[1], "FLOAT"):
         return dict(native="LookAt", target="minecraft:player", range=float(args[1][1]))
     if name == "LeapAtTargetGoal" and len(args) == 1 and positive(args[0], "FLOAT"):

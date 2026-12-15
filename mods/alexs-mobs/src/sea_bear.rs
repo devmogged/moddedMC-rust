@@ -11,7 +11,6 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:sea_bear";
-pub const WATER: u64 = 651801;
 pub const ATTACK: u64 = 651802;
 pub const AVOID: u64 = 651803;
 pub const BOTTOM: u64 = 651804;
@@ -272,7 +271,7 @@ pub(super) fn travel(e: Entity<'_>) -> Option<[f64; 3]> {
 }
 
 pub fn owns(key: u64) -> bool {
-    matches!(key, WATER | ATTACK | AVOID | BOTTOM)
+    matches!(key, ATTACK | AVOID | BOTTOM)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(ai), Some(v)) = (mob_ai::require(), e.view()) else {
@@ -367,36 +366,29 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
             _ => false,
         };
     }
-    let (eligible, slot) = match key {
-        WATER => (v.on_ground && !wet(world, e), 0),
-        BOTTOM => (s.animation == Animation::None, 2),
-        _ => return false,
-    };
+    let eligible = key == BOTTOM && s.animation == Animation::None;
     match phase {
         goal_phase::CAN_START => {
             if !eligible {
                 return false;
             }
-            s.destinations[slot] = match key {
-                WATER => (0..10)
-                    .map(|_| sample(p, 2, 2))
-                    .find(|&q| water(world, q))
-                    .map(center),
-                BOTTOM if super::random(7) == 0 => bottom(world, p),
-                _ => None,
+            s.destinations[2] = if super::random(7) == 0 {
+                bottom(world, p)
+            } else {
+                None
             };
             s.save(e);
-            s.destinations[slot].is_some()
+            s.destinations[2].is_some()
         }
-        goal_phase::CONTINUE => eligible && s.destinations[slot].is_some() && ai.navigating(e),
+        goal_phase::CONTINUE => eligible && s.destinations[2].is_some() && ai.navigating(e),
         goal_phase::START | goal_phase::TICK => {
-            if let Some(at) = s.destinations[slot] {
+            if let Some(at) = s.destinations[2] {
                 ai.walk_to(e, at, 1.);
             }
             false
         }
         goal_phase::STOP => {
-            s.destinations[slot] = None;
+            s.destinations[2] = None;
             s.save(e);
             ai.stop(e);
             false
@@ -523,8 +515,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .mob_geometry(reg, KIND, [2.4, 1.99, 1.6915], true, "")?;
     m.on_death(reg, KIND, death)?;
     let ai = mob_ai::require().map_err(missing)?;
-    ai.replace_goals(reg, KIND)?;
-    for (key, priority) in [(WATER, 1), (ATTACK, 2), (AVOID, 3), (BOTTOM, 4)] {
+    for (key, priority) in [(ATTACK, 2), (AVOID, 3), (BOTTOM, 4)] {
         ai.add_goal(
             reg,
             &Goal {
