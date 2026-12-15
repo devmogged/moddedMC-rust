@@ -5,6 +5,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{self, ContentEvent},
+    block_physics,
     content::{Content, EntitySnapshot, World, WorldExtension},
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{self, Access, Managed, ManagedChange, ManagedSlots, MenuKind, Validity},
@@ -31,6 +32,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         return Ok(());
     }
     content.require_active_entity_tick_end()?;
+    block_physics::require_state_landing()?;
     content.require_dynamic_comparator_output()?;
     content.require_replaced()?;
     for extension in [
@@ -50,6 +52,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     animals::register(reg)?;
+    block_physics::require_state_landing()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .set(reg, "quark:feeding_trough[full=true]", 1.0, 0.2)?;
     let menu =
         inventory_menu::require_managed().map_err(|_| RegistrationError::InvalidDefinition)?;
     let kind = menu.register(

@@ -11,7 +11,18 @@
     "review": "Check shearing and the disabled module through vanilla_use_on_block."
   },
   "org/violetmoon/quark/content/building/module/StoolsModule.itemUsed(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
-    "review": "Check the temporary full stool shape when sneaking with a block above it. Existing furniture states alone do not handle this click."
+    "rust": "src/furniture/stools.rs",
+    "scenarios": [
+      "quark-stool-shape",
+      "quark-stools",
+      "quark-stool-landing",
+      "quark-stools-disabled",
+      "quark-furniture-and-discs"
+    ],
+    "client": [
+      "quark-stools"
+    ],
+    "review": "Check temporary top support, failed placement, waterlogging, single occupancy, comparator release, landing and the disabled module."
   },
   "org/violetmoon/quark/content/tweaks/module/DyeableItemFramesModule.onUse(Lorg/violetmoon/zeta/event/play/entity/player/ZRightClickBlock;)V": {
     "review": "Review dyed frame placement, block-use precedence and transfer of the dye to the hanging entity."

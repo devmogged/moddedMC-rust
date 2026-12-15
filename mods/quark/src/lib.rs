@@ -766,6 +766,8 @@ impl Mod for Quark {
             .on_use_block(registry, |event| {
                 if let Some(result) = metal_buttons::use_block(event) {
                     result
+                } else if let Some(result) = furniture::stools::use_block(event) {
+                    result
                 } else if trough::is_trough(event.state) {
                     trough::use_block(event)
                 } else if rope::is_rope(event.state) {
@@ -873,6 +875,7 @@ impl Mod for Quark {
         bookshelves::register(content, physics, registry)?;
         bamboo_mats::register(content, physics, registry)?;
         let tick: content::Tick = |world, tick, events| {
+            furniture::stools::events(world, events);
             monster_box::forget_removed(world, events);
             mob_catalogue::clean_up(world, tick);
             mob_catalogue::soul_bead::tick(world);
@@ -936,6 +939,7 @@ impl Mod for Quark {
         moddedmc_api::interaction::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_pre_use_ray(registry, |ray| {
+                furniture::stools::click(ray);
                 ladders::click(ray)
                     || petals::click(ray)
                     || double_doors::click(ray)

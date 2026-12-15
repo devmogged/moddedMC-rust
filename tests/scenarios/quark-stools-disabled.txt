@@ -1,0 +1,25 @@
+# Disabled stools must leave ordinary block interactions alone.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-thatch/disabled.json quark/stools.json
+start
+reject registered content block quark:[a-z_]+_stool
+cmd difficulty peaceful
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 136 149 136 minecraft:stone
+cmd fill 128 150 128 136 155 136 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 25
+cmd item replace entity tester hotbar.0 with minecraft:torch 2
+bot expect inventory-within 8 slot 36 minecraft:torch 2
+await 10 \[bot\] expect inventory ok
+bot input sneak
+wait 0.3
+bot place 132 149 132 up
+await-cmd 6 ^Test passed$ && execute if block 132 150 132 minecraft:torch
+await-cmd 5 Found 1 matching && clear tester minecraft:torch 0
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

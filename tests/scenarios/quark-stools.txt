@@ -1,0 +1,68 @@
+# StoolBlock.useWithoutItem and Stool.tick. One rider owns the seat until dismount.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 139 149 138 minecraft:stone
+cmd fill 128 150 128 139 156 138 minecraft:air
+cmd setblock 132 150 132 quark:red_stool
+cmd setblock 132 150 133 minecraft:comparator[facing=north]
+cmd setblock 132 150 134 minecraft:redstone_wire
+cmd setblock 134 150 132 quark:purple_stool
+botstart alice
+await 25 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 132.5 150 129.5 0 22
+cmd clear alice
+wait 0.5
+await-cmd 8 ^Test passed$ && execute if block 132 150 134 minecraft:redstone_wire[power=0]
+bot use 132 150 132 north main 0.5 0.4 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute as alice on vehicle if entity @s[type=minecraft:item_display,x=132.5,y=150.6,z=132.5,distance=..0.01,nbt={data:{"quark:stool":{}}}]
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:red_stool[big=false,sat_in=true,waterlogged=false] if block 132 150 134 minecraft:redstone_wire[power=15]
+bot expect riding minecraft:item_display
+botstart bob
+await 25 \[bot\] joined as bob
+botselect bob
+cmd gamemode survival bob
+cmd tp bob 130.5 150 132.5 -90 30
+cmd clear bob
+wait 0.5
+bot use 132 150 132 west main 0 0.4 0.5
+wait 0.4
+bot expect riding none
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={data:{"quark:stool":{}}}]
+cmd ride alice dismount
+await-cmd 8 ^Test passed$ && execute if block 132 150 132 quark:red_stool[sat_in=false] if block 132 150 134 minecraft:redstone_wire[power=0] unless entity @e[type=minecraft:item_display,nbt={data:{"quark:stool":{}}}]
+cmd tp alice 129.5 150 129.5
+# Even a top slab that leaves the stool small prevents seating.
+cmd setblock 132 151 132 minecraft:stone_slab[type=top]
+await-cmd 5 ^Test passed$ && execute if block 132 151 132 minecraft:stone_slab[type=top]
+bot use 132 150 132 west main 0 0.4 0.5
+wait 0.4
+bot expect riding none
+await-cmd 6 ^Test passed$ && execute if block 132 150 132 quark:red_stool[big=false,sat_in=false]
+cmd setblock 132 151 132 minecraft:air
+cmd item replace entity bob hotbar.0 with minecraft:apple
+bot expect inventory-within 8 slot 36 minecraft:apple 1
+await 10 \[bot\] expect inventory ok
+bot use 132 150 132 west main 0 0.4 0.5
+await-cmd 6 ^Test passed$ && execute if block 132 150 132 quark:red_stool[sat_in=true]
+bot expect riding minecraft:item_display
+cmd setblock 132 150 132 minecraft:air
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,nbt={data:{"quark:stool":{}}}]
+bot expect riding none
+bot quit
+botselect alice
+cmd tp alice 134.5 150 129.5 0 22
+wait 0.5
+bot use 134 150 132 north main 0.5 0.4 0
+await-cmd 6 ^Test passed$ && execute if block 134 150 132 quark:purple_stool[sat_in=true]
+bot quit
+await-cmd 8 ^Test passed$ && execute if block 134 150 132 quark:purple_stool[sat_in=false] unless entity @e[type=minecraft:item_display,nbt={data:{"quark:stool":{}}}]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 134 150 132 quark:purple_stool[sat_in=false] unless entity @e[type=minecraft:item_display,nbt={data:{"quark:stool":{}}}]
+stop

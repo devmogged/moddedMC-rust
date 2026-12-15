@@ -1,0 +1,71 @@
+# StoolsModule.itemUsed temporarily fills the upper face for block placement.
+mods target/mods/quark.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 132 150 132
+cmd fill 128 149 128 139 149 138 minecraft:stone
+cmd fill 128 150 128 139 156 138 minecraft:air
+cmd setblock 132 150 132 quark:red_stool
+cmd setblock 134 151 132 minecraft:stone_slab[type=bottom]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 132.5 150 129.5 0 22
+cmd clear tester
+cmd item replace entity tester hotbar.0 with minecraft:stone 3
+bot hotbar 0
+bot expect inventory-within 8 slot 36 minecraft:stone 3
+await 10 \[bot\] expect inventory ok
+bot input sneak
+wait 0.3
+bot use 132 150 132 up main 0.5 0.5625 0.5
+await-cmd 8 ^Test passed$ && execute if block 132 151 132 minecraft:stone if block 132 150 132 quark:red_stool[big=true,sat_in=false,waterlogged=false]
+await-cmd 5 Found 2 matching && clear tester minecraft:stone 0
+cmd setblock 132 151 132 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 132 150 132 quark:red_stool[big=false]
+# A torch needs a full supporting face before its own placement is attempted.
+cmd item replace entity tester hotbar.0 with minecraft:torch 2
+bot expect inventory-within 8 slot 36 minecraft:torch 2
+await 10 \[bot\] expect inventory ok
+bot use 132 150 132 up main 0.5 0.5625 0.5
+await-cmd 6 ^Test passed$ && execute if block 132 151 132 minecraft:torch if block 132 150 132 quark:red_stool[big=true]
+await-cmd 5 Found 1 matching && clear tester minecraft:torch 0
+cmd setblock 132 151 132 minecraft:air
+await-cmd 5 ^Test passed$ && execute if block 132 150 132 quark:red_stool[big=false]
+# A support-dependent crop cannot grow here, so the temporary state must expire.
+cmd item replace entity tester hotbar.0 with minecraft:wheat_seeds
+bot expect inventory-within 8 slot 36 minecraft:wheat_seeds 1
+await 10 \[bot\] expect inventory ok
+bot use 132 150 132 up main 0.5 0.5625 0.5
+wait 0.5
+await-cmd 6 ^Test passed$ && execute if block 132 151 132 minecraft:air if block 132 150 132 quark:red_stool[big=false,sat_in=false]
+await-cmd 5 Found 1 matching && clear tester minecraft:wheat_seeds 0
+bot input none
+cmd item replace entity tester hotbar.0 with quark:green_stool
+bot expect inventory-within 8 slot 36 quark:green_stool 1
+await 10 \[bot\] expect inventory ok
+bot place 134 149 132 up
+await-cmd 6 ^Test passed$ && execute if block 134 150 132 quark:green_stool[big=true,sat_in=false,waterlogged=false]
+cmd setblock 134 151 132 minecraft:stone_slab[type=top]
+await-cmd 6 ^Test passed$ && execute if block 134 150 132 quark:green_stool[big=false]
+cmd setblock 134 151 132 minecraft:stone_slab[type=bottom]
+await-cmd 6 ^Test passed$ && execute if block 134 150 132 quark:green_stool[big=true]
+cmd fill 129 150 131 131 150 133 minecraft:stone
+cmd setblock 130 150 132 minecraft:water
+cmd item replace entity tester hotbar.0 with quark:blue_stool
+bot expect inventory-within 8 slot 36 quark:blue_stool 1
+await 10 \[bot\] expect inventory ok
+bot place 130 149 132 up
+await-cmd 6 ^Test passed$ && execute if block 130 150 132 quark:blue_stool[big=false,sat_in=false,waterlogged=true]
+cmd setblock 130 151 132 minecraft:stone
+await-cmd 6 ^Test passed$ && execute if block 130 150 132 quark:blue_stool[big=true,sat_in=false,waterlogged=true]
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if block 130 150 132 quark:blue_stool[big=true,sat_in=false,waterlogged=true] if block 134 150 132 quark:green_stool[big=true]
+cmd setblock 130 151 132 minecraft:air
+await-cmd 6 ^Test passed$ && execute if block 130 150 132 quark:blue_stool[big=false,sat_in=false,waterlogged=true]
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+stop
