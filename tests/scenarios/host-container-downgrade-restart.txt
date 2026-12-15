@@ -1,0 +1,21 @@
+# A lost ticket hides the chunk before the next world save. Keep both inventory
+# changes without an explicit flush or another ticket masking the downgrade.
+start
+cmd forceload add 1600 1600
+await-cmd 30 ^Test passed$ && execute if loaded 1600 150 1600
+cmd setblock 1600 150 1600 minecraft:chest
+cmd setblock 1602 150 1600 minecraft:barrel
+cmd item replace block 1600 150 1600 container.0 with minecraft:bread 3
+cmd item replace block 1602 150 1600 container.0 with minecraft:bread 5
+await-cmd 5 ^Test passed$ && execute if data block 1600 150 1600 Items[{Slot:0b,id:"minecraft:bread",count:3}] if data block 1602 150 1600 Items[{Slot:0b,id:"minecraft:bread",count:5}]
+cmd forceload remove 1600 1600
+await-cmd 30 ^Test passed$ && execute unless loaded 1600 150 1600
+stop
+start
+cmd forceload add 1600 1600
+await-cmd 30 ^Test passed$ && execute if loaded 1600 150 1600
+cmd data get block 1600 150 1600
+cmd data get block 1602 150 1600
+await-cmd 5 ^Test passed$ && execute if data block 1600 150 1600 Items[{Slot:0b,id:"minecraft:bread",count:3}] if data block 1602 150 1600 Items[{Slot:0b,id:"minecraft:bread",count:5}]
+reject (?i)panic|failed to save|failed flushing
+stop
