@@ -117,5 +117,5 @@ def scenario(package, release, names, extra=()):
                 lines.extend([f"bot inventory-click {case['index']} shift-left",
                               f"await-cmd 5 Found 1 matching item && clear crafter {case['item']} 0"])
             lines.extend(["bot inventory-close", "cmd clear crafter"])
-    lines.extend(["bot quit", "stop", r"reject-log (?i)panicked|trapped|failed to register|\[bot\] error"])
+    lines.extend(["bot quit", "stop", r"reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error"])
     return "\n".join(lines) + "\n", [case for cases in rounds for case in cases]

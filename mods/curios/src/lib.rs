@@ -111,6 +111,7 @@ struct Curios;
 impl Mod for Curios {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         config::get();
+        stacks::require()?;
         let menus = inventory_menu::require_managed()?;
         inventory_menu::require_before_slots()?;
         let _ = INTERFACES.set(Interfaces {
@@ -526,7 +527,18 @@ fn replace_checked(
     let Some(definition) = player_slots(runtime).into_iter().find(|s| s.id == slot) else {
         return false;
     };
-    if index >= definition.size as usize || expected.is_empty() {
+    if index >= definition.size as usize {
+        return false;
+    }
+    // Only a two-archive transaction may restore an item to a vacant slot.
+    if expected.is_empty()
+        && (other.is_none()
+            || index >= moddedmc_api::abi::MAX_SAVED_DATA_BYTES / size_of::<i32>()
+            || !stacks::require()
+                .ok()
+                .and_then(|api| api.info(replacement))
+                .is_some_and(|info| info.count > 0 && info.count <= info.max_count))
+    {
         return false;
     }
     if other.is_some()
@@ -545,7 +557,7 @@ fn replace_checked(
     let held = current
         .stacks(player, slot)
         .and_then(|stacks| stacks.get(index));
-    if held.map(bytes_u8).as_deref() != Some(expected) {
+    if held.map(bytes_u8).as_deref().unwrap_or_default() != expected {
         return false;
     }
     current.set(
