@@ -11,7 +11,7 @@ use moddedmc_api::{
     tags,
 };
 
-use crate::{CONTENT, cave_eggs, dinosaur_chops};
+use crate::{CONTENT, cave_eggs, release_diets};
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::BlockSolid)?;
@@ -50,21 +50,6 @@ struct Held {
     id: String,
 }
 
-fn food(kind: &str, item: &str, tame: bool) -> bool {
-    match kind {
-        "alexscaves:atlatitan" | "alexscaves:relicheirus" | "alexscaves:grottoceratops" => {
-            item == "alexscaves:tree_star"
-        }
-        "alexscaves:subterranodon" => matches!(item, "minecraft:cod" | "minecraft:cooked_cod"),
-        "alexscaves:tremorsaurus" => {
-            tame && matches!(item, dinosaur_chops::RAW | dinosaur_chops::COOKED)
-        }
-        "alexscaves:vallumraptor" => tame && item == "alexscaves:dinosaur_nugget",
-        "alexscaves:tremorzilla" => item == "alexscaves:nuclear_bomb",
-        _ => false,
-    }
-}
-
 pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
     let (Ok(mobs), Some(mob), Some(player)) = (mobs::require(), ctx.mob, ctx.player) else {
         return UseResult::Pass;
@@ -78,7 +63,7 @@ pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
         .and_then(|s| fastnbt::from_bytes::<Held>(&s).ok());
     let id = item.as_ref().map_or("", |item| item.id.as_str());
     let owner = mobs.pet_owner(mob);
-    if food(kind, id, owner.is_some()) {
+    if release_diets::matches_food(kind, id, owner.is_some()) {
         if mobs.feed_breeding(mob, player, &mut ctx.stack) {
             mobs.make_persistent(mob);
             return UseResult::Success;

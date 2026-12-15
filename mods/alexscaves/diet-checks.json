@@ -1,0 +1,37 @@
+{
+  "alexscaves:atlatitan": {
+    "carrier": "minecraft:ravager",
+    "feed": "alexscaves:tree_star",
+    "reject": "minecraft:paper"
+  },
+  "alexscaves:grottoceratops": {
+    "carrier": "minecraft:ravager",
+    "feed": "alexscaves:tree_star",
+    "reject": "minecraft:paper"
+  },
+  "alexscaves:relicheirus": {
+    "carrier": "minecraft:ravager",
+    "feed": "alexscaves:tree_star",
+    "reject": "minecraft:paper"
+  },
+  "alexscaves:subterranodon": {
+    "carrier": "minecraft:phantom",
+    "feed": "minecraft:cod",
+    "reject": "minecraft:paper"
+  },
+  "alexscaves:tremorsaurus": {
+    "carrier": "minecraft:ravager",
+    "feed": "alexscaves:cooked_dinosaur_chop",
+    "reject": "minecraft:paper"
+  },
+  "alexscaves:tremorzilla": {
+    "carrier": "minecraft:ravager",
+    "feed": "alexscaves:nuclear_bomb",
+    "reject": "minecraft:paper"
+  },
+  "alexscaves:vallumraptor": {
+    "carrier": "minecraft:wolf",
+    "feed": "alexscaves:dinosaur_nugget",
+    "reject": "minecraft:paper"
+  }
+}

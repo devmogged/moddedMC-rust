@@ -1,0 +1,44 @@
+{
+  "alexscaves:atlatitan": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/AtlatitanEntity",
+    "use": [
+      "food"
+    ]
+  },
+  "alexscaves:grottoceratops": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GrottoceratopsEntity",
+    "use": [
+      "food"
+    ]
+  },
+  "alexscaves:relicheirus": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/RelicheirusEntity",
+    "use": [
+      "food"
+    ]
+  },
+  "alexscaves:subterranodon": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/SubterranodonEntity",
+    "use": [
+      "food"
+    ]
+  },
+  "alexscaves:tremorsaurus": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TremorsaurusEntity",
+    "use": [
+      "food"
+    ]
+  },
+  "alexscaves:tremorzilla": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/TremorzillaEntity",
+    "use": [
+      "food"
+    ]
+  },
+  "alexscaves:vallumraptor": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/VallumraptorEntity",
+    "use": [
+      "food"
+    ]
+  }
+}

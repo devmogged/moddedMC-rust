@@ -553,8 +553,11 @@ identify a factory for this purpose while still requiring manual entity and plac
 The reader follows an exact `ItemStack.is(TagKey)` test or a vanilla
 `TemptGoal` ingredient through static final fields to the item registry,
 namespace and literal path. It preserves alternative tags within one ingredient.
-Branches, other registries, mutable fields, unknown helpers and multiple
-temptation goals need review. The report retains source hashes, descriptors,
+It also verifies direct item comparisons, short-circuit alternatives and a
+vanilla `isTame()` guard on the complete predicate. The reader checks the
+branch targets and refuses overrides or a path that bypasses the guard.
+Other branches, mutable fields, unknown helpers and multiple temptation
+goals need review. The report retains source hashes, descriptors,
 operands and nested tag contributions, including absent providers.
 `--plan --against` lists changed species under `diets.changed`, even when only
 a nested tag in the release changed. External providers still need live checks.
@@ -567,7 +570,10 @@ A pickup rule does not authorize hand feeding or taming. To change the selection
 keep a copy of the previous rules and use `--write --against cache/old.jar
 --against-diets cache/old-diet-rules.json`. The old output must still match.
 
-Use `src/release_diets.rs` from the existing callbacks. Keep original goal order,
+Use `src/release_diets.rs` from the existing callbacks. Unguarded tags are in
+`food::for_kind`. Literal items and tame-only predicates use
+`matches_food(kind, item, tamed)`, as in [Alex's Caves](../mods/alexscaves/src/dinosaur_breeding.rs).
+Supply the actual tame state, including for another player's pet. Keep original goal order,
 query current item tags at use time and retain special movement or taming guards.
 Never pass a tag to the literal-item goal API. A food predicate alone says nothing
 about whether an interaction consumes food or produces offspring. Exercise the
@@ -580,7 +586,10 @@ Run `--verify-mobs` against the packaged mod. Its drafts directory includes
 `diet-rules.json` and, where the probe found a carrier and an unconditional
 food example, `diet-checks.json`. Review both. A feeding check means an
 adult accepts the item immediately and spends one to enter love mode.
-Remove cases that need taming, healing or other setup. Use an unrelated
+For a tame-only predicate the scenario first feeds a wild adult, checks that
+it stays out of love mode, then sets a different owner's UUID and repeats.
+This checks the gate independently of the species' taming mechanic.
+Remove cases that also need healing, private tame state or other setup. Use an unrelated
 carrier food for the negative example where possible. Some items have
 separate uses, such as wheat gaining the trust of a rhinoceros.
 

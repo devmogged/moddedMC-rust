@@ -60,9 +60,10 @@ def prepare(entries, directory, packages, patterns):
             if rule and rule["class"] == spec["class"]:
                 record["diet"] = rule
                 if "food" in rule["use"]:
-                    tag, = row["diets"]["species"][key]["food"]["tags"]
-                    example = next(port_diet_checks.members(release, tag), None)
-                    if example and example not in ("minecraft:air", "minecraft:paper"):
+                    food = row["diets"]["species"][key]["food"]
+                    choices = list(port_diet_checks.foods(release, food))
+                    example = next((item for item in choices if item != "minecraft:air"), None)
+                    if example and "minecraft:paper" not in choices:
                         record["feeding"] = dict(feed=example, reject="minecraft:paper")
             for prop in ("ancestors", "geometry_methods", "default_eyes"):
                 if prop in spec:

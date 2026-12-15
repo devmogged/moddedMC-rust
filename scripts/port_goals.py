@@ -37,7 +37,7 @@ class GoalMethods:
                         or b"Lnet/minecraft/world/entity/ai/control/MoveControl;" in raw
                         or b"(Lnet/minecraft/world/phys/Vec3;)V" in raw and (b"travel" in raw or b"m_7023_" in raw)
                         or b"/registries/DeferredRegister" in raw or b"isFood" in raw or b"m_6898_" in raw
-                        or b"canTargetItem" in raw or b"onGetItem" in raw
+                        or b"canTargetItem" in raw or b"onGetItem" in raw or b"TamableAnimal" in raw
                         or b"getBreedOffspring" in raw or b"m_142606_" in raw
                         or b"(Ljava/lang/String;)Lnet/minecraft/tags/TagKey;" in raw
                         or b"Lnet/minecraft/tags/TagKey;" in raw and b"<clinit>" in raw)):

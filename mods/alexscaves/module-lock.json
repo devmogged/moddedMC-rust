@@ -9,6 +9,13 @@
       "rules": {},
       "sha256": "bd44db177cfea9a72bb30a5478384c1e58c871c2ebdb646df9966d0c5a6e02f0"
     },
+    "diet": {
+      "path": "src/release_diets.rs",
+      "rules": {
+        "diet-rules.json": "de8d6229aca945cdc7fbe05adfcaf8f393790023c21b95da8807c8074d644104"
+      },
+      "sha256": "bcf40552784a01f573e0b3a6df6beb06c95d4ff6b0b439558f070a242c728b6d"
+    },
     "entity": {
       "path": "src/release_entities.rs",
       "rules": {

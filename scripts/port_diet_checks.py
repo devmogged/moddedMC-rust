@@ -31,6 +31,14 @@ def members(release, tag):
                 yield item
 
 
+def foods(release, rule):
+    if "items" in rule:
+        yield from rule["items"]
+    else:
+        tag, = rule["tags"]
+        yield from members(release, tag)
+
+
 def select(policy, chosen, release):
     if not isinstance(policy, dict) or not policy:
         raise ValueError("expected a nonempty map of adult feeding checks")
@@ -42,11 +50,13 @@ def select(policy, chosen, release):
             raise ValueError(f"{kind}: expected a vanilla carrier, food and negative control")
         if "food" not in chosen.get(kind, {}):
             raise ValueError(f"{kind}: no selected release food predicate")
-        tag, = chosen[kind]["food"]["tags"]
-        items = set(members(release, tag))
+        rule = chosen[kind]["food"]
+        items = set(foods(release, rule))
         if row["feed"] not in items or row["reject"] in items:
-            raise ValueError(f"{kind}: check the food and control against #{tag}")
-        cases[kind] = dict(row, tag=tag)
+            raise ValueError(f"{kind}: check the food and control against the release predicate")
+        cases[kind] = dict(row, tag=rule["tags"][0] if "tags" in rule else None)
+        if rule.get("tamed_only"):
+            cases[kind]["tamed_only"] = True
     return cases
 
 
@@ -68,9 +78,14 @@ def filter_cases(checks, patterns, matched):
     return {k: v for k, v in checks.items() if k in selected}
 
 
+def owner_field(carrier):
+    # A different owner isolates feeding from owner-only commands.
+    return "Owner" if carrier in ("minecraft:cat", "minecraft:parrot", "minecraft:wolf") else '"moddedmc:PetOwner"'
+
+
 def client_scenario(cases):
     lines = ["seed 12345", "area -6 145 -6 6 160 6", "properties gamemode=survival",
-             "gamerules deterministic", "start", "cmd difficulty peaceful", "cmd time set noon",
+             "gamerules deterministic", "start", "cmd difficulty normal", "cmd time set noon",
              "cmd fill -6 149 -6 6 149 6 minecraft:stone", "cmd fill -6 150 -6 6 157 6 minecraft:air",
              "client join", 'client wait_resource_pack {"required":true,"timeout_ms":60000}',
              'client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":34}', 'client wait_chunks {"timeout_ms":60000}']
@@ -90,6 +105,16 @@ def client_scenario(cases):
             f"cmd data get entity {target} InLove", "expect following entity data: 0$",
             f'cmd item replace entity TestClient hotbar.0 with {row["feed"]} 2',
             'client wait_ticks {"ticks":10}', 'client assert_pick {"expected":{"type":"entity"}}',
+        ])
+        if row.get("tamed_only"):
+            lines.extend([
+                'client use {"ticks":1}', 'client wait_ticks {"ticks":14}',
+                f"cmd data get entity {target} InLove", "expect following entity data: 0$",
+                f'cmd data merge entity {target} {{{owner_field(row["carrier"])}:[I;1,2,3,4]}}',
+                f'cmd item replace entity TestClient hotbar.0 with {row["feed"]} 2',
+                'client wait_ticks {"ticks":10}', 'client assert_pick {"expected":{"type":"entity"}}',
+            ])
+        lines.extend([
             'client use {"ticks":1}', 'client wait_ticks {"ticks":14}',
             f'cmd clear TestClient {row["feed"]} 0', "expect Found 1 matching",
             f"cmd data get entity {target} InLove", "expect following entity data: [1-6][0-9][0-9]$",
@@ -118,19 +143,33 @@ def scenario(package, cases):
         entity = f"@e[tag={name},limit=1]"
         use = f"bot interact {carrier.removeprefix('minecraft:')} 1028.5 185 1029.5 main"
         lines.extend([
-            f"# {kind} rejects {wrong} and enters love mode on {food} from #{tag}.",
+            f"# {kind} rejects {wrong} and enters love mode on {food}.",
             "cmd clear keeper",
             f'cmd summon {carrier} 1028.5 185 1029.5 '
             f'{{PersistenceRequired:1b,NoAI:1b,Tags:["{name}"],{identity}}}',
             f"await-cmd 6 ^Test passed && execute if entity @e[tag={name},type={carrier},nbt={{{identity}}}]",
+            f"bot expect entity-within 6 {carrier} near 1028.5 185 1029.5 within 0.2 count 1",
+            r"await 8 \[bot\] did: expect entity-within",
             f"cmd item replace entity keeper hotbar.0 with {wrong} 2",
             f"await-cmd 5 Found 2 matching item && clear keeper {wrong} 0",
-            f"await-cmd 5 No items were found && clear keeper #{tag} 0",
+            *([f"await-cmd 5 No items were found && clear keeper #{tag} 0"] if tag else []),
             use, rf"await 5 \[bot\] did: interact {carrier.split(':')[1]} ", "wait 0.35",
             f"await-cmd 5 Found 2 matching item && clear keeper {wrong} 0",
             f"await-cmd 5 following entity data: 0$ && data get entity {entity} InLove",
             f"cmd item replace entity keeper hotbar.0 with {food} 2",
-            f"await-cmd 5 Found 2 matching item && clear keeper #{tag} 0",
+            f"await-cmd 5 Found 2 matching item && clear keeper {'#' + tag if tag else food} 0",
+        ])
+        if row.get("tamed_only"):
+            field = owner_field(carrier)
+            lines.extend([
+                use, rf"await 5 \[bot\] did: interact {carrier.split(':')[1]} ", "wait 0.35",
+                f"await-cmd 5 following entity data: 0$ && data get entity {entity} InLove",
+                f"cmd data merge entity {entity} {{{field}:[I;1,2,3,4]}}",
+                f"await-cmd 5 following entity data: 4$ && data get entity {entity} {field}[3]",
+                f"cmd item replace entity keeper hotbar.0 with {food} 2",
+                f"await-cmd 5 Found 2 matching item && clear keeper {food} 0",
+            ])
+        lines.extend([
             use,
             f"await-cmd 5 following entity data: [1-6][0-9][0-9]$ && data get entity {entity} InLove",
             f"await-cmd 5 Found 1 matching item && clear keeper {food} 0",
