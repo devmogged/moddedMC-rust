@@ -6,7 +6,7 @@ use std::{
     io::{self, Read, Seek, Write},
     net::{SocketAddr, TcpListener},
     path::{Path as FilePath, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -31,6 +31,7 @@ mod advancements;
 mod archive;
 mod download;
 mod jukebox;
+mod legacy_signs;
 mod obj_mesh;
 mod ponder;
 mod snapshot;
@@ -838,6 +839,10 @@ struct PackOutput {
     archive: Duration,
 }
 
+pub static REPORT_MODELS: LazyLock<bool> = LazyLock::new(|| {
+    std::env::var_os("MODDEDMC_HARNESS_MODEL_REPORT").is_some_and(|value| value == "1")
+});
+
 // Preserve registration names before the pack builder substitutes missing models.
 // Only the local importer reads this file. It is never added to the client pack.
 fn write_model_report(
@@ -852,15 +857,19 @@ fn write_model_report(
     let mut defaults = BTreeMap::new();
     for block in blocks {
         let mut roots = BTreeSet::new();
-        if let Some(registered) = Block::from_name(&block.id)
-            && pumpkin_core::block::blocks::chests::registered_chest_template(registered).is_some()
-        {
-            let ids: Vec<_> = registered
-                .states
-                .iter()
-                .map(|state| state.id.as_u32())
-                .collect();
-            chests.insert(&block.id, ids);
+        if let Some(registered) = Block::from_name(&block.id) {
+            if let Some(kind) = crate::content::sign_kind(registered) {
+                special.insert(&block.id, kind);
+            } else if pumpkin_core::block::blocks::chests::registered_chest_template(registered)
+                .is_some()
+            {
+                let ids: Vec<_> = registered
+                    .states
+                    .iter()
+                    .map(|state| state.id.as_u32())
+                    .collect();
+                chests.insert(&block.id, ids);
+            }
         }
         if let Some(first) = block.states.first() {
             if first.multipart {
@@ -942,7 +951,7 @@ pub fn configure(
     let zip_sha1 = resource.sha1;
     let hash = hex(&zip_sha1);
     let zip_path = resource.path(cache);
-    if std::env::var_os("MODDEDMC_HARNESS_MODEL_REPORT").is_some_and(|value| value == "1") {
+    if *REPORT_MODELS {
         write_model_report(cache, &resource.sha256, blocks, items)?;
     }
 
@@ -2159,6 +2168,7 @@ fn stock_carrier_model(block: &Block, state: pumpkin_data::BlockStateId, variant
 struct LocalAssets {
     textures: BTreeSet<String>,
     texture_aliases: BTreeMap<String, String>,
+    legacy_signs: BTreeSet<String>,
     atlas_sprites: BTreeMap<String, BTreeSet<String>>,
     translations: BTreeSet<String>,
     item_translations: bool,
@@ -3324,6 +3334,7 @@ impl Pack {
         let Ok(LocalAssets {
             textures,
             texture_aliases,
+            legacy_signs,
             atlas_sprites,
             mut translations,
             item_translations,
@@ -3343,6 +3354,10 @@ impl Pack {
         };
         if textures.len() > 2048
             || texture_aliases.len() > 256
+            || legacy_signs.len() > 64
+            || legacy_signs
+                .iter()
+                .any(|wood| !valid_model(&format!("{namespace}:{wood}")))
             || translations.len() > 256
             || word_lists.len() > 256
             || word_lists
@@ -3389,19 +3404,7 @@ impl Pack {
                 return;
             }
         }
-        for texture in textures {
-            let key = format!("assets/{namespace}/{texture}");
-            if let Some(bytes) = self.read_asset(namespace, &key) {
-                self.files.insert(key, bytes);
-            }
-        }
-        for (target, source) in texture_aliases {
-            let key = format!("assets/{namespace}/{source}");
-            if let Some(bytes) = self.read_asset(namespace, &key) {
-                self.files
-                    .insert(format!("assets/{namespace}/{target}"), bytes);
-            }
-        }
+        self.local_textures(namespace, &textures, &texture_aliases, &legacy_signs);
         self.local_word_lists(namespace, word_lists);
         self.local_atlas_sprites(namespace, atlas_sprites);
         if equipment_overlays {
@@ -3418,6 +3421,26 @@ impl Pack {
             &translations.iter().map(String::as_str).collect(),
             true,
         );
+    }
+
+    fn local_textures(
+        &mut self,
+        namespace: &str,
+        textures: &BTreeSet<String>,
+        aliases: &BTreeMap<String, String>,
+        legacy_signs: &BTreeSet<String>,
+    ) {
+        let direct = textures.iter().map(|name| (name, name));
+        for (target, source) in direct.chain(aliases) {
+            let key = format!("assets/{namespace}/{source}");
+            if let Some(bytes) = self.read_asset(namespace, &key) {
+                self.files
+                    .insert(format!("assets/{namespace}/{target}"), bytes);
+            }
+        }
+        for wood in legacy_signs {
+            self.legacy_signs(namespace, wood);
+        }
     }
 
     fn local_word_lists(&mut self, namespace: &str, word_lists: BTreeSet<String>) {

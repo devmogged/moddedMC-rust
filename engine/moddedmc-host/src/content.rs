@@ -9202,11 +9202,16 @@ fn land_on_content(args: OnLandedUponArgs<'_>, multiplier: Option<f32>) {
 }
 
 fn is_sign(block: &Block) -> bool {
+    sign_kind(block).is_some()
+}
+
+pub fn sign_kind(block: &Block) -> Option<&'static str> {
     // Match the engine-backed entity kind, while retaining the registered block ID.
-    matches!(
-        content::state(block.default_state.id.as_u32()).and_then(|state| state.entity),
-        Some("minecraft:sign" | "minecraft:hanging_sign")
-    )
+    match content::state(block.default_state.id.as_u32())?.entity? {
+        "minecraft:sign" => Some("sign"),
+        "minecraft:hanging_sign" => Some("hanging_sign"),
+        _ => None,
+    }
 }
 
 fn initialize_sign_text(world: &World, position: &BlockPos, colors: [Option<DyeColor>; 2]) {

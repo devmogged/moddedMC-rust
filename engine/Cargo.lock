@@ -2159,6 +2159,7 @@ dependencies = [
  "flate2",
  "libloading",
  "moddedmc-api",
+ "png",
  "pumpkin-config",
  "pumpkin-core",
  "pumpkin-data",

@@ -65,6 +65,15 @@ declared `textures/<path>.png`. The host adds sources for available PNGs
 and merges them with other registered sources in the same atlas. Shipped
 resources take precedence over the matching local release JAR.
 
+For older sign art, list the wood paths in `legacy_signs` (up to 64).
+From `textures/entity/signs/<wood>.png` the host builds the 26.3 block
+sprite at `textures/block/sign/standing/<wood>.png` and an editor background
+at `textures/gui/signs/<wood>.png`. The sheet in `textures/entity/signs/hanging/`
+supplies the hanging sprite at `textures/block/sign/hanging/<wood>.png`.
+Both inputs must be static 64×32 PNGs or integer multiples up to 8×.
+List the existing hanging editor background under `textures` as usual.
+Use these paths in the [sign appearance](MOD-ABI.md) sent for each placement.
+
 A negotiated custom effect can opt into a heart overlay by supplying
 `assets/<namespace>/textures/mob_effect/heart_overlay/<effect-path>.png`.
 The 32×32 texture uses 9×9 tiles: full at (0, 0), half at (9, 0), and
