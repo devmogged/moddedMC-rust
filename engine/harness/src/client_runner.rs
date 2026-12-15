@@ -490,7 +490,21 @@ fn teleport_command(args: &Value, camera: bool) -> Result<String, String> {
         .iter()
         .map(|value| number(value, "invalid teleport coordinate"))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut command = format!("tp {USERNAME} {} {} {}", pos[0], pos[1], pos[2]);
+    // Minecraft centers bare integer X and Z arguments on a block. Client
+    // assertions expect the exact coordinates, even at a block boundary.
+    let horizontal = |n: f64| {
+        if n.fract() == 0.0 {
+            format!("{n:.1}")
+        } else {
+            n.to_string()
+        }
+    };
+    let mut command = format!(
+        "tp {USERNAME} {} {} {}",
+        horizontal(pos[0]),
+        pos[1],
+        horizontal(pos[2])
+    );
     if camera {
         let yaw = number(&args["yaw"], "camera requires a finite yaw")?;
         let pitch = number(&args["pitch"], "camera requires a finite pitch")?;
@@ -500,6 +514,15 @@ fn teleport_command(args: &Value, camera: bool) -> Result<String, String> {
         command = format!("{command} {yaw} {pitch}");
     }
     Ok(command)
+}
+
+#[test]
+fn teleport_keeps_exact_horizontal_boundaries() {
+    let target = serde_json::json!({"pos": [0, 150, -2.0], "yaw": 30, "pitch": 0});
+    assert_eq!(
+        teleport_command(&target, true),
+        Ok(format!("tp {USERNAME} 0.0 150 -2.0 30 0"))
+    );
 }
 
 fn advance(server: &mut Server, elapsed: &mut u64, count: u32) -> Result<(), String> {
