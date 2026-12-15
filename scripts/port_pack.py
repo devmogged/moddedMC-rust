@@ -45,7 +45,7 @@ def catalog(entries, basin_bucket, rules=(), effects=None):
     count = size = 0
     libraries = set()
     creatures = port_creatures.bind(entries, rules)
-    for pair in port_native.release_pairs(entries, ("items", "blocks"), basin_bucket=basin_bucket, providers=effects):
+    for pair in port_native.release_pairs(entries, ("items", "blocks", "crops"), basin_bucket=basin_bucket, providers=effects):
         entry, release, _, _ = pair
         port_creatures.attach(pair, creatures)
         count += len(release.hashes)
@@ -159,13 +159,14 @@ def machines(cases):
 
 def combine(directory, dependencies, reports, selected):
     grouped = port_project.Selection({}, {}, [], {})
-    shared = dict(items={}, blocks={}, creatures={}, unlocks=[], cases=[], filters=[], materials=[],
+    shared = dict(items={}, blocks={}, crops={}, creatures={}, unlocks=[], cases=[], filters=[], materials=[],
                   dependencies={k: v.sha256 for k, v in dependencies.items()})
     for package, selection in selected.items():
         report = reports[package]
         grouped.files.update(selection.files)
         shared["items"].update(report["items"])
         shared["blocks"].update(report["blocks"])
+        shared["crops"].update(report.get("crops", {}))
         shared["materials"].extend(report.get("materials", ()))
         shared["creatures"].update(report.get("creatures", {}))
         shared["unlocks"].extend(report["unlocks"])
@@ -363,12 +364,12 @@ def run(args):
                 row[field] = sum(r["path"] in owned for r in shared.get(key, []))
         rows.append(row)
         print(f"{row['status']}: {name} items={row['items']} blocks={row['blocks']} recipes={row['recipes']} "
-              f"mobs={row['mobs']} compostables={row['compostables']} fuels={row['fuels']} "
+              f"mobs={row['mobs']} crops={row['crops']} compostables={row['compostables']} fuels={row['fuels']} "
               f"java_files={row['java_files']} review={row['review']}")
     port_suite.follow_up(root, rows)
     summary = dict(releases=rows, selected=len(members), verified=len(members) if args.verify else 0,
                    checks={k: len(shared.get(k, [])) for k in
-                           ("recipes", "tags", "filters", "unlocks", "creatures", "materials", "item_checks")},
+                           ("recipes", "tags", "filters", "unlocks", "creatures", "crops", "materials", "item_checks")},
                    seconds=round(time.monotonic() - start, 2))
     if args.verify and trial:
         summary["recipe_status"] = dict(Counter(check["status"] for check in shared.get("recipes", [])))

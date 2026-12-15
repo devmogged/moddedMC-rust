@@ -163,6 +163,7 @@ pub fn start(content: Content) -> Result<(), InterfaceUnavailable> {
     ropes::start()?;
     let interaction = interaction::require()?;
     interaction.require_extension(InteractionExtension::VanillaItemUse)?;
+    interaction.require_extension(InteractionExtension::Bonemeal)?;
     interaction.require_extension(InteractionExtension::BlockUse)?;
     interaction.require_extension(InteractionExtension::PlaceHeldBlock)?;
     interaction.require_extension(InteractionExtension::PlayerDestroyed)?;
@@ -279,7 +280,15 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
     interaction.on_use_block(registry, harvest)?;
     interaction.on_player_destroyed(registry, ropes::player_destroyed)?;
     interaction.on_vanilla_use_on_block(registry, |args| {
-        crate::pies::place_pumpkin_pie(args).unwrap_or_else(|| bonemeal(args))
+        crate::pies::place_pumpkin_pie(args)
+            .or_else(|| crate::soil::till(args))
+            .unwrap_or(UseResult::Pass)
+    })?;
+    // Both players and dispensers enter here. The host handles consumption and feedback.
+    interaction.on_bonemeal(registry, |world, _, pos, state| {
+        crate::soil::bonemeal(world, pos, state)
+            .or_else(|| crate::wild::bonemeal(world, pos, state))
+            .unwrap_or_else(|| boost(world, pos, state))
     })
 }
 
@@ -532,28 +541,6 @@ pub(super) fn boost(world: World<'_>, pos: Pos, state: u32) -> bool {
         _ => rand::rng().random_range(2..=5),
     };
     grow(world, pos, crop, amount, ids) || crop.kind == RICE
-}
-
-fn bonemeal(args: &mut UseOnBlock<'_>) -> UseResult {
-    if let Some(result) = crate::soil::till(args) {
-        return result;
-    }
-    // Pumpkin exposes vanilla item keys without the default namespace.
-    if !matches!(args.item, "bone_meal" | "minecraft:bone_meal") {
-        return UseResult::Pass;
-    }
-    let accepted = at(args.world, args.position).is_some_and(|state| {
-        crate::soil::bonemeal(args.world, args.position, state)
-            .or_else(|| crate::wild::bonemeal(args.world, args.position, state))
-            .unwrap_or_else(|| boost(args.world, args.position, state))
-    });
-    if !accepted {
-        return UseResult::Pass;
-    }
-    if !args.creative {
-        args.stack.shrink(1);
-    }
-    UseResult::Success
 }
 
 fn harvest(args: &mut UseBlock<'_>) -> BlockUseResult {

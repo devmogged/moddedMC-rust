@@ -53,6 +53,8 @@ def snapshot(directory, report):
                 dependencies=report["dependencies"], items=sorted(report["items"]),
                 blocks={k: v["kind"] for k, v in report["blocks"].items()},
                 files={name: digest(raw) for name, raw in files.items()})
+    if crops := report.get("crops"):
+        lock["crops"] = {key: [spec["seed"], spec["max_age"]] for key, spec in crops.items()}
     if maps := report.get("item_maps"):
         lock["item_maps"] = sorted(f"{kind}/{key}" for kind, values in maps.items() for key in values)
     if report.get("effect_providers"):
@@ -70,11 +72,12 @@ def snapshot(directory, report):
 
 
 def compatible(old, new, against):
-    optional = {"creatures", "effect_providers", "item_maps"}
+    optional = {"creatures", "effect_providers", "item_maps", "crops"}
     if (not isinstance(old, dict) or old.keys() - optional != new.keys() - optional or old["format"] != 1
             or not isinstance(old.get("item_maps", []), list)
             or not all(isinstance(key, str) for key in old.get("item_maps", []))
             or not isinstance(old.get("effect_providers", []), list)
+            or not isinstance(old.get("crops", {}), dict)
             or not isinstance(old.get("creatures", {}), dict)
             or not isinstance(old["items"], list) or not all(isinstance(k, str) for k in old["items"])
             or not isinstance(old["blocks"], dict) or not isinstance(old["files"], dict)
@@ -99,6 +102,9 @@ def compatible(old, new, against):
     for key, binding in old.get("creatures", {}).items():
         if key not in new.get("creatures", {}) or binding != new["creatures"][key]:
             raise ValueError(f"review removed or changed creature binding {key} before updating saved worlds")
+    for key, binding in old.get("crops", {}).items():
+        if key not in new.get("crops", {}) or binding != new["crops"][key]:
+            raise ValueError(f"review removed or changed crop states or seed for {key} before updating saved worlds")
     for key, kind in old["blocks"].items():
         if key not in new["blocks"] or new["blocks"][key] != kind:
             raise ValueError(f"review removed or changed block states for {key} before updating saved worlds")

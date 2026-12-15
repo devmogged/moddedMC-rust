@@ -548,6 +548,14 @@ Use a verified loader JAR with the release's base item tags. Review the old and 
 
 The command refuses unknown predicates, missing or optional tag members, cycles and incompatible local tag definitions. If any selected replacement needs review it writes nothing. Narrow the selection and rerun. Repack, run the live checker, and test both an original input and an alternative in Survival.
 
+## Generate age-based crops
+
+`port_batch.py --plan`, `port_suite.py` and `port_pack.py` pair a direct `CropBlock` subclass with its `ItemNameBlockItem`. The seed must name the same registered block that refers back to the seed. The importer checks every method, each age model and the original loot pools. It can read a fixed age property, inherited wheat shapes or full-width per-age outlines. Custom harvesting, additional state, ambiguous references and missing produce stay in review. The project lock protects both saved age states and the seed binding on updates.
+
+Look for `crops` in the release evidence. These blocks have no separate block item. Their seeds are among `items`, including food components when a seed is edible. The generated Rust handles planting, light and farmland checks, crowding, random growth, player and dispenser bone meal, and support loss. Loot still comes from the release table. The shared project trial checks planting and debit in Survival, rejects stone, tests a bone meal increment and maturity, reads both immature and mature loot and fires a dispenser. It checks the bounds of a harvest. It does not measure the distribution of bonus drops, mob interactions or third-party soil extensions.
+
+An installed port keeps its own crop code. Run `port_suite.py --verify-installed` against the release and installed packages to exercise the same checks. Farmer's Delight also has a [dispenser and restart test](../tests/scenarios/farmersdelight-dispenser-crops.txt). The reader recognizes onions and cabbages. Rice support and trellised tomatoes still use their own rules.
+
 ## Generate composting and fuel rules
 
 The project and pack suites read NeoForge's `compostables` and `furnace_fuels` item data maps. They attach the supported entries to the owning generated items and block items. See `item_maps` and `review` in the evidence and `compostables` and `fuels` in the summary. Villager-only behavior, conditional values, unregistered items and fuel times outside the saved furnace range need review.

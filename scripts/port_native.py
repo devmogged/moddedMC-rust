@@ -13,6 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 import port_blocks
+import port_crops
 import port_effects
 import port_spawns
 from port_items import MAX_REGISTRATION_BYTES, Registrations, analyze, method_groups
@@ -126,7 +127,8 @@ def crate(port, description, blocks=False, *, with_items=False, entities=False, 
     return files
 
 
-def library(items, blocks, *, filters=False, entities=False, eggs=False, goals=None, sounds=False, maps=False):
+def library(items, blocks, *, filters=False, entities=False, eggs=False, goals=None, sounds=False, maps=False,
+            crops=False):
     starts, modules, calls = [], [], []
     if filters:
         modules.append("mod release_conditions;")
@@ -140,6 +142,10 @@ def library(items, blocks, *, filters=False, entities=False, eggs=False, goals=N
         modules.append("mod release_blocks;")
         starts.append("release_blocks::start()")
         calls.append("release_blocks::register(registry, release_blocks::place)")
+    if crops:
+        modules.append("mod release_crops;")
+        starts.append("release_crops::start()")
+        calls.append("release_crops::register(registry)")
     if maps:
         modules.append("mod release_item_maps;")
         starts.append("release_item_maps::start()")
@@ -226,15 +232,20 @@ def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=N
 
 def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
     """Share the registration index across checks. Only opaque registry loops need a second pass."""
+    if "crops" in kinds and not {"items", "blocks"}.issubset(kinds):
+        raise ValueError("crop generation needs both item and block declarations")
     for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket):
         groups = method_groups([reg for _, reg in batch])
         for (release, reg), methods in zip(batch, groups, strict=True):
             result = {}
+            holders = None
             if "items" in kinds:
                 holders = port_effects.bindings(providers, release) if providers else None
                 result["items"] = analyze(reg, methods, holders)
             if "blocks" in kinds:
                 result["blocks"] = port_blocks.analyze(reg, methods, release)
+            if "crops" in kinds:
+                port_crops.attach(reg, methods, release, result, holders)
             yield release, result
 
 

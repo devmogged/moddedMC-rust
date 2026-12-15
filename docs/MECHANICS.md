@@ -160,7 +160,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Skillet, placed and handheld
 - [x] Comfort and nourishment effects
 - [x] Rich soil, compost and mushroom colonies
-- [x] Wild crops and their generation
+- [x] Wild crops and their generation, plus [dispenser fertilization and saved harvest ages](../tests/scenarios/farmersdelight-dispenser-crops.txt)
 - [x] Pies, cakes and placed feasts
 - [x] Chest loot
 - [x] Standard crafting and cooking recipes, including the three configurable crop crates (#18, #3358, #3379)

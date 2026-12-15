@@ -1,0 +1,220 @@
+// Generated from CropBlock subclasses by scripts/port_crops.py.
+use std::{collections::HashMap, sync::OnceLock};
+
+use moddedmc_api::{
+    InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
+    content::{self, Block, BlockUpdate, State, World, WorldExtension},
+    effects,
+    interaction::{self, InteractionExtension, UseOnBlock, UseResult},
+};
+
+struct Crop {
+    id: &'static str,
+    label: &'static str,
+    seed: &'static str,
+    item_model: &'static str,
+    physical: &'static str,
+    // State properties, model and selection box height in pixels.
+    ages: &'static [(&'static str, &'static str, f64)],
+}
+
+#[rustfmt::skip]
+const CROPS: &[Crop] = &[
+@CROPS@
+];
+
+pub fn start() -> Result<(), InterfaceUnavailable> {
+    let content = content::require()?;
+    content.require_block_entityless()?;
+    content.require_block_itemless()?;
+    content.require_state_shapes()?;
+    content.require_can_survive()?;
+    content.require_random_tick()?;
+    for ext in [
+        WorldExtension::RawBrightness,
+        WorldExtension::Surface,
+        WorldExtension::CompareTransition,
+        WorldExtension::CompareState,
+        WorldExtension::Random,
+    ] {
+        content.require_extension(ext)?;
+    }
+    content::state_properties::require()?;
+    effects::require()?;
+    interaction::require()?.require_extension(InteractionExtension::Bonemeal)
+}
+
+pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let content = content::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let interaction = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for crop in CROPS {
+        let states: Vec<_> = crop.ages.iter().map(|&(properties, model, _)| State {
+            properties,
+            physical: crop.physical,
+            model,
+            rotating_model: "",
+            x: 0,
+            y: 0,
+            orientation: [0., 0., 0., 1.],
+            shape: &[],
+        }).collect();
+        content.add_block(registry, &Block {
+            id: crop.id,
+            display_name: crop.label,
+            entity: "",
+            item_model: crop.item_model,
+            states: &states,
+        }, None)?;
+        content.set_block_entityless(registry, crop.id)?;
+        content.set_block_itemless(registry, crop.id, Some(crop.seed))?;
+        for &(properties, _, height) in crop.ages {
+            let outline = abi::CollisionBox {
+                min: [0.; 3],
+                max: [1., height / 16., 1.],
+            };
+            content.set_state_shapes(registry, &format!("{}[{properties}]", crop.id), &[], &[outline], None)?;
+        }
+    }
+    let names: Vec<_> = CROPS.iter().map(|crop| crop.id).collect();
+    content.on_can_survive(registry, survives)?;
+    content.on_random_tick(registry, &names, tick)?;
+    interaction.on_use_on_block(registry, plant)?;
+    interaction.on_bonemeal(registry, |world, _, pos, state| {
+        let Some((ages, age)) = states().and_then(|s| s.crop(state)) else {
+            return false;
+        };
+        if age + 1 == ages.len() {
+            return false;
+        }
+        world.random_int(4).is_some_and(|extra| {
+            let next = (age + 2 + extra as usize).min(ages.len() - 1);
+            world.compare_state(pos, state, ages[next])
+        })
+    })
+}
+
+struct States {
+    blocks: content::state_properties::StateProperties,
+    soil: HashMap<u32, f32>,
+    age: HashMap<u32, (usize, usize)>,
+    crops: Vec<Vec<u32>>,
+}
+
+impl States {
+    fn crop(&self, state: u32) -> Option<(&[u32], usize)> {
+        let &(kind, age) = self.age.get(&state)?;
+        Some((&self.crops[kind], age))
+    }
+}
+
+// Registry IDs are assigned after all mods have registered their content.
+fn states() -> Option<&'static States> {
+    static IDS: OnceLock<Option<States>> = OnceLock::new();
+    IDS.get_or_init(|| {
+        let content = content::require().ok()?;
+        let blocks = content::state_properties::require().ok()?;
+        let mut soil = HashMap::new();
+        for block in ["minecraft:farmland", "farmersdelight:rich_soil_farmland"] {
+            for moisture in 0..=7 {
+                if let Some(id) = content.state(&format!("{block}[moisture={moisture}]")) {
+                    soil.insert(id, if moisture == 0 { 1. } else { 3. });
+                }
+            }
+        }
+        let mut age = HashMap::new();
+        let mut crops = Vec::new();
+        for (kind, crop) in CROPS.iter().enumerate() {
+            let mut ids = Vec::new();
+            for &(properties, _, _) in crop.ages {
+                let state = content.state(&format!("{}[{properties}]", crop.id))?;
+                age.insert(state, (kind, ids.len()));
+                ids.push(state);
+            }
+            crops.push(ids);
+        }
+        Some(States { blocks, soil, age, crops })
+    }).as_ref()
+}
+
+fn at(world: World<'_>, pos: Pos) -> Option<u32> {
+    let mut result = [abi::UNLOADED_STATE];
+    (world.read(&[pos], &mut result) && result[0] != abi::UNLOADED_STATE).then_some(result[0])
+}
+
+fn survives(world: World<'_>, pos: Pos, state: u32) -> bool {
+    let Some(ids) = states() else { return true };
+    !ids.age.contains_key(&state)
+        || (at(world, pos.offset(0, -1, 0)).is_some_and(|id| ids.soil.contains_key(&id))
+            && (world.raw_brightness(pos, 0).is_some_and(|light| light >= 8) || world.can_see_sky(pos)))
+}
+
+fn plant(args: &mut UseOnBlock<'_>) -> UseResult {
+    let Some(kind) = CROPS.iter().position(|crop| crop.seed == args.item) else {
+        return UseResult::Pass;
+    };
+    let Some(ids) = states() else { return UseResult::Fail };
+    let replaceable = |pos| {
+        let id = at(args.world, pos)?;
+        ids.blocks.get(id)?.replaceable.then_some((pos, id))
+    };
+    let Some((pos, before)) = replaceable(args.position).or_else(|| {
+        let (x, y, z) = match args.face {
+            0 => (0, -1, 0),
+            1 => (0, 1, 0),
+            2 => (0, 0, -1),
+            3 => (0, 0, 1),
+            4 => (-1, 0, 0),
+            5 => (1, 0, 0),
+            _ => return None,
+        };
+        replaceable(args.position.offset(x, y, z))
+    }) else { return UseResult::Pass };
+    let state = ids.crops[kind][0];
+    if !survives(args.world, pos, state) {
+        // Some planting items are also food.
+        return UseResult::Pass;
+    }
+    let update = BlockUpdate { position: pos, state, flags: abi::UPDATE_ALL };
+    if !args.world.compare_transition(update, before, Some(("minecraft:block_place", pos.center(), None))) {
+        return UseResult::Fail;
+    }
+    if !args.creative {
+        args.stack.shrink(1);
+    }
+    if let Ok(effects) = effects::require() {
+        effects.play_sound(args.world, pos.center(), "minecraft:item.crop.plant", abi::SOUND_BLOCKS, 1., 0.8);
+    }
+    UseResult::Success
+}
+
+fn tick(world: World<'_>, pos: Pos, state: u32) {
+    let Some(ids) = states() else { return };
+    let Some((ages, age)) = ids.crop(state) else { return };
+    let Some(&next) = ages.get(age + 1) else { return };
+    if world.raw_brightness(pos, 0).is_none_or(|light| light < 9) {
+        return;
+    }
+    // CropBlock.getGrowthSpeed weights surrounding farmland at one quarter,
+    // with one crowding penalty for diagonals or rows crossing on both axes.
+    let cells: [_; 9] = std::array::from_fn(|i| pos.offset(i as i32 / 3 - 1, 0, i as i32 % 3 - 1));
+    let mut soil = [abi::UNLOADED_STATE; 9];
+    let mut neighbors = soil;
+    if !world.read(&cells.map(|p| p.offset(0, -1, 0)), &mut soil)
+        || !world.read(&cells, &mut neighbors)
+    {
+        return;
+    }
+    let mut speed = 1.0_f32;
+    for (i, id) in soil.iter().enumerate() {
+        if let Some(&weight) = ids.soil.get(id) {
+            speed += if i == 4 { weight } else { weight * 0.25 };
+        }
+    }
+    let same = |i: usize| ages.contains(&neighbors[i]);
+    if ((same(1) || same(7)) && (same(3) || same(5))) || [0, 2, 6, 8].into_iter().any(same) {
+        speed *= 0.5;
+    }
+    if world.random_int((25.0 / speed) as i32 + 1) == Some(0) {
+        world.compare_state(pos, state, next);
+    }
+}

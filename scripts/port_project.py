@@ -12,6 +12,7 @@ import port_batch
 import port_catalog
 import port_crafting
 import port_creatures
+import port_crops
 import port_depot
 import port_entity_bindings
 import port_filter_probe
@@ -73,6 +74,7 @@ def package_id(entry, source):
 def modules(port, release, declarations, review, *, block_fuels=False):
     items, item_skips = declarations["items"]
     blocks, block_skips = declarations["blocks"]
+    crops, crop_skips = declarations.get("crops", ({}, {}))
     mobs = declarations.get("creatures")
     eggs = port_creatures.eggs(declarations)
     if conflict := items.keys() & blocks.keys():
@@ -86,6 +88,9 @@ def modules(port, release, declarations, review, *, block_fuels=False):
                                   block_fuels=block_fuels)
     else:
         files = port_jar.scaffold(port)
+    if crops:
+        files.update(port_crops.outputs(port, release, crops, items))
+    review.extend(dict(kind="crop", path=k, reason=v) for k, v in crop_skips.items())
     if mobs:
         review.extend(mobs.review)
     for kind, supported, skipped in (("item", items, item_skips), ("block", blocks, block_skips)):
@@ -150,7 +155,7 @@ def merge_tag(path, value, resources):
     return (json.dumps({"values": old["values"] + additions}, indent=2) + "\n").encode()
 
 
-def select(release, registered, dependencies, resources, review, excluded):
+def select(release, registered, dependencies, resources, review, excluded, *, crops=()):
     """Validate each resource separately. Preserve complete ingredient alternatives."""
     by_type = {t: f for f, kinds in port_recipes.FAMILIES.items() for t in kinds}
     groups, queries = defaultdict(list), {}
@@ -174,7 +179,8 @@ def select(release, registered, dependencies, resources, review, excluded):
                     raise ValueError("empty tag")
                 for member in value["values"]:
                     key, required = port_jar.tag_member(member)
-                    if required and not (path.split("/")[2] == "block" and key.startswith("minecraft:")):
+                    block = path.split("/")[2] == "block"
+                    if required and not (block and (key.startswith("minecraft:") or key in crops)):
                         require_item(key, registered, dependencies)
                 resources[path] = merge_tag(path, value, resources) if path in resources else raw
             elif kind == "recipe":
@@ -377,7 +383,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     providers = set(dependencies)
     if native:
         providers.update(source.get("mods", ()))
-    groups, queries = select(release, registered, providers, resources, review, excluded or {})
+    crops = declarations.get("crops", ({}, {}))[0]
+    groups, queries = select(release, registered, providers, resources, review, excluded or {}, crops=crops)
     # Resolve examples from the actual selected tag files, never from an unrelated port.
     port_jar.write_files({data / p: raw for p, raw in resources.items() if p.split("/")[1] == "tags"})
 
@@ -399,6 +406,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
                   cases=cases, unlocks=unlocks, review=review, java=sorted(java),
                   other_data=sorted(other_data), resources=sorted(resources),
                   active_data=len(release.data), unselected=sorted(release.data.keys() - resources.keys()))
+    if crops:
+        report["crops"] = crops
     if any(maps.values()):
         report["item_maps"] = maps
     if blocks:
@@ -432,9 +441,10 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
         register_maps = bool(maps["compost"] or maps["block_fuels"])
         if register_maps:
             files[port / port_item_maps.OUTPUT] = port_item_maps.module(maps)
-        if guarded or report.get("creatures") or register_maps:
+        if guarded or report.get("creatures") or register_maps or crops:
             files[port / "src/lib.rs"] = port_native.library(
                 items, blocks, filters=bool(guarded), entities=bool(report.get("creatures")), maps=register_maps,
+                crops=bool(crops),
                 eggs=bool(mobs and mobs.rules.get("egg")),
                 goals=mobs.rules["goal"] if mobs else None, sounds=bool(mobs and mobs.sounds))
         if catalog:
@@ -450,6 +460,8 @@ def prepare(directory, pair, source, package, dependencies, excluded, *, native=
     # gameplay script must be identical in isolated and joint trials.
     if not siblings or len(siblings.packages) == 1:
         station_steps.extend(steps)
+    if crops:
+        station_steps.append("\n".join(port_crops.steps(crops)) + "\n")
     if "item_maps" in report:
         station_steps.append("\n".join(port_item_maps.steps(maps)) + "\n")
     return report, Selection(resources, queries, station_steps, {} if native else files)

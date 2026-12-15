@@ -277,6 +277,17 @@ def item_components(factory, modifiers, methods, values, holders=None):
     return components, meat, remainder
 
 
+def item_label(reg, ns, path):
+    label = reg.labels.get(ns, {}).get(f"item.{ns}.{path.replace('/', '.')}")
+    if label is AMBIGUOUS:
+        raise ValueError("ambiguous item label")
+    if not isinstance(label, str) or not label or len(label) > 256 or not label.isprintable():
+        raise ValueError("missing or invalid item label")
+    if f"{ns}:{path}" not in reg.models:
+        raise ValueError("missing item model")
+    return label
+
+
 def analyze(reg, methods, holders=None):
     values = foods(methods, holders)
     generated, skipped = {}, {}
@@ -289,13 +300,7 @@ def analyze(reg, methods, holders=None):
             if len(key) > 256 or not all(identifier(part) for part in (ns, *path.split("/"))):
                 raise ValueError("invalid resource key")
             components, meat, remainder = item_components(factory, modifiers, methods, values, holders)
-            label = reg.labels.get(ns, {}).get(f"item.{ns}.{path.replace('/', '.')}")
-            if label is AMBIGUOUS:
-                raise ValueError("ambiguous item label")
-            if not isinstance(label, str) or not label or len(label) > 256 or not label.isprintable():
-                raise ValueError("missing or invalid item label")
-            if key not in reg.models:
-                raise ValueError("missing item model")
+            label = item_label(reg, ns, path)
             generated[key] = {"label": label, "model": f"{ns}:item/{path}", "components": components,
                               "factory": list(factory) if factory else None}
             if meat:

@@ -255,7 +255,8 @@ def build(data, native, entries):
                              registry_references=references,
                              breeding=ai["breeding"],
                              existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
-                             items=declarations["items"], blocks=declarations["blocks"], generated=outputs,
+                             items=declarations["items"], blocks=declarations["blocks"], crops=declarations["crops"],
+                             generated=outputs,
                              goals=goal_report(ai, port, gaps, outputs), entities=ai["entities"], hooks=event_counts,
                              nested=events["nested"], warnings=events["review"]))
     # Count each affected class only once per port, even with several target selectors.
@@ -302,14 +303,14 @@ def summary(report, limit):
     print("Read-only release plan. Counts are candidates, not verified gameplay.")
     if not report["registry_sha256"]:
         print("Skipped native ID checks. Engine registry assets are unavailable.")
-    print("Items Blocks Mobs Eggs Goals Data+ Review  Release")
+    print("Items Blocks Crops Mobs Eggs Goals Data+ Review  Release")
     outputs = []
     for row in report["releases"]:
         data = Counter(candidate["status"] for candidate in row["candidates"])
         ready = data["add"] + data["update"]
         source = Path(row["jar"]).name
         port = row["port"] if row["existing"] else row["port"] + " (new)"
-        print(f"{len(row['items']['supported']):5} {len(row['blocks']['supported']):6} "
+        print(f"{len(row['items']['supported']):5} {len(row['blocks']['supported']):6} {len(row['crops']['supported']):5} "
               f"{len(row['entities']['supported']):4} {len(row['entities']['eggs']):4} {row['goals']['supported']:5} "
               f"{ready:5} {data.total()-ready:6}  {source} -> {port}")
         refs = row["registry_references"]

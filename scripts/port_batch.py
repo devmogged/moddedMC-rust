@@ -115,7 +115,7 @@ def review_methods(report, limit):
 def native_report(entries):
     from port_native import release_pairs
     releases, groups, seen = [], defaultdict(Counter), set()
-    for entry, release, declarations, updates in release_pairs(entries, ("items", "blocks")):
+    for entry, release, declarations, updates in release_pairs(entries, ("items", "blocks", "crops")):
         key = (Path(entry["port"]).resolve(), release.sha256)
         if key in seen:
             raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
@@ -135,18 +135,19 @@ def native_report(entries):
 def review_native(report, limit):
     releases = report["releases"]
     print(f"Scanned {len(releases)} releases. Counts cover recognized declarations only.")
-    for kind in ("items", "blocks"):
+    for kind in ("items", "blocks", "crops"):
         supported = sum(len(row[kind]["supported"]) for row in releases)
         skipped = sum(len(row[kind]["skipped"]) for row in releases)
         print(f"{kind}: {supported} supported, {skipped} skipped")
-    print("Items  Blocks  Release (+new, ~changed, -removed or unsupported)")
+    print("Items  Blocks  Crops  Release (+new, ~changed, -removed or unsupported)")
     for row in releases:
         summary = ""
         if "against" in row:
-            for kind in ("items", "blocks"):
+            for kind in ("items", "blocks", "crops"):
                 delta = row[kind]
                 summary += f"  {kind} +{len(delta['added'])} ~{len(delta['changed'])} -{len(delta['removed_or_unsupported'])}"
-        print(f"{len(row['items']['supported']):5}  {len(row['blocks']['supported']):6}  {Path(row['jar']).name}{summary}")
+        print(f"{len(row['items']['supported']):5}  {len(row['blocks']['supported']):6}  "
+              f"{len(row['crops']['supported']):5}  {Path(row['jar']).name}{summary}")
     print("Ports  Skips  Shared reasons for review")
     for gap in report["gaps"][:limit]:
         print(f"{len(gap['ports']):5}  {gap['total']:5}  {gap['kind']} / {gap['reason']}")
