@@ -19,6 +19,7 @@ from port_depot import TYPES as DEPOT_TYPES
 from port_processing import FAN_TYPES, GRIND_TYPES
 from port_mechanical import TYPE as MECHANICAL
 from port_pot import TYPE as POT
+from port_board import TYPE as BOARD
 from port_jar import CONDITIONS, Release, decode, plan, scaffold, target_recipe, write_files
 from port_trial import build_and_run, new_workspace
 
@@ -26,7 +27,7 @@ FAMILIES = {
     "craft": TYPES, "stonecut": {"minecraft:stonecutting"}, "cook": set(STATIONS),
     "smith": {"minecraft:smithing_transform"},
     "basin": BASIN_TYPES, "grind": GRIND_TYPES, "fan": FAN_TYPES, "depot": DEPOT_TYPES,
-    "mechanical": {MECHANICAL}, "pot": {POT},
+    "mechanical": {MECHANICAL}, "pot": {POT}, "board": {BOARD},
 }
 
 

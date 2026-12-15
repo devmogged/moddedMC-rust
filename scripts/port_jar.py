@@ -521,7 +521,8 @@ def summary(report):
         print(f"{row['status']}: {row['path']}")
     for key, label in [("crafts", "Crafting"), ("cuts", "Stonecutter"), ("cooks", "Cooking"),
                        ("basins", "Basin"), ("grinds", "Grinding"), ("fans", "Fan"), ("depots", "Depot"),
-                       ("mechanical", "Mechanical crafting"), ("pots", "Cooking pot"), ("smiths", "Smithing")]:
+                       ("mechanical", "Mechanical crafting"), ("pots", "Cooking pot"), ("boards", "Cutting board"),
+                       ("smiths", "Smithing")]:
         if key not in report:
             continue
         print(f"{label} checks:", len(report[key]), "skipped:", len(report["skipped"]))
@@ -594,7 +595,7 @@ def run(args):
             blocked = True
     for key, destination in (("cuts", args.stonecut), ("cooks", args.cook), ("basins", args.basin),
                              ("grinds", args.grind), ("fans", args.fan), ("depots", args.depot),
-                             ("mechanical", args.mechanical), ("pots", args.pot),
+                             ("mechanical", args.mechanical), ("pots", args.pot), ("boards", args.board),
                              ("smiths", args.smith), ("crafts", args.craft)):
         if not destination:
             continue
@@ -653,6 +654,7 @@ def main(argv=None):
     action.add_argument("--smith", type=Path, help="check smithing transforms and consumption at a smithing table")
     action.add_argument("--cook", type=Path, help="check cooking time, consumption and outputs in ticking stations")
     action.add_argument("--pot", type=Path, help="check cooking time, consumption and output in Farmer's Delight pots")
+    action.add_argument("--board", type=Path, help="check cutting board tools, ingredient debit, wear and outputs")
     action.add_argument("--basin", type=Path, help="check powered Create mixing and compacting recipes")
     action.add_argument("--grind", type=Path, help="check powered Create millstones and crushing wheels")
     action.add_argument("--fan", type=Path, help="check powered Create haunting and splashing")
@@ -674,7 +676,7 @@ def main(argv=None):
     if args.methods and not args.against:
         parser.error("--methods requires --against")
     scenario = (args.craft or args.stonecut or args.smith or args.cook or args.basin or args.grind
-                or args.fan or args.depot or args.mechanical or args.pot)
+                or args.fan or args.depot or args.mechanical or args.pot or args.board)
     if args.extend_tags and (not args.port or not args.select or args.init or scenario or args.wear):
         parser.error("--extend-tags needs --select and an existing --port, without scenarios")
     if args.compat_tags and (not args.port or args.against or args.extend_tags or args.init or scenario or args.wear):
@@ -688,7 +690,7 @@ def main(argv=None):
     if args.init and (not args.write or args.against):
         parser.error("--init requires a full import with --write and no --against")
     if not scenario and (args.ingredient or args.mod or args.partial or args.filtered_pack):
-        parser.error("scenario options require --craft, --stonecut, --smith, --cook, --pot, --basin, --grind, --fan, --depot or --mechanical")
+        parser.error("scenario options require --craft, --stonecut, --smith, --cook, --pot, --board, --basin, --grind, --fan, --depot or --mechanical")
     if not args.craft and (args.polymorph or args.retry_failed or args.ingredient_tags):
         parser.error("--polymorph, --retry-failed and --ingredient-tags require --craft")
     if args.item_alias and not (args.stonecut or args.cook):
