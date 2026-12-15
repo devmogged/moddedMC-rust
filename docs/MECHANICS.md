@@ -291,7 +291,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Client checks
 
 ## Sophisticated Backpacks
-- [x] Linked storage
+- [x] Linked storage and [tier upgrades with contents](../tests/scenarios/sophisticated-backpacks-tier.txt). The six tier defaults come from [the release](../mods/sophisticated-backpacks/settings-rules.json).
 - [x] Cooking upgrades
 - [x] Anvil, void, compacting and infinity upgrades
 - [x] Loot and dye
@@ -309,7 +309,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Tanks and fluid routing
 - [x] Sorting
 - [x] [Tank columns](../tests/scenarios/sophisticated-storage-tank-columns.txt) share capacity, upgrade together and split on mining. [Packed columns](../tests/client/sophisticated-storage-non-player-tank-tnt.txt) retain their fluids and joined models through destruction, pickup, restart and relocation.
-- [ ] Remaining upgrades and settings
+- [ ] Remaining upgrades and settings. [Generated defaults](PORT-IMPORT.md#generate-release-settings-and-verify-saved-slots) cover all 48 block variants. [Inventory](../tests/scenarios/sophisticated-storage-item-inventory-slots.txt) and [upgrade](../tests/scenarios/sophisticated-storage-item-upgrade-slots.txt) checks cover overrides and existing saves.
 - [ ] Full client screens
 
 ## Steam 'n' Rails

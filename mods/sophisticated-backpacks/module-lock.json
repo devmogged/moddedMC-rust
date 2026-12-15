@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "sophisticatedbackpacks"
+  ],
+  "modules": {
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "557f43d577949e341eb2674d95bed12547a3e76bb25809fc57c2d69ec00f2f7e"
+      },
+      "sha256": "af136bd39ddbb019c506b5c08c86fb139413cb075b660ef7323bc58c194792bc"
+    }
+  },
+  "package": "sophisticated-backpacks",
+  "sha256": "fcaafa92564f786513d7ab34f418ecf9a48c2b4988d921396ae5c722aeb8dffc"
+}
