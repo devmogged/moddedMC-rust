@@ -155,7 +155,7 @@ def main(argv=None):
     parser.add_argument("--methods", action="store_true", help="compare Java methods for entries with against (JDK 25+)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true", help="plan native work and check reviewed AI and spawn outputs")
-    parser.add_argument("--port-dir", type=Path, help="Rust port for a single JAR with --plan or --modules")
+    parser.add_argument("--port-dir", type=Path, help="Rust port for one JAR with --plan, --modules or --verify-actions")
     parser.add_argument("--against", type=Path, help="previous release for a single JAR with --port-dir")
     mode.add_argument("--modules", action="store_true", help="check or refresh reviewed Rust modules in existing ports")
     parser.add_argument("--adopt", nargs="+", metavar="FAMILY", help="record matching policy-generated modules")
@@ -166,6 +166,10 @@ def main(argv=None):
     mode.add_argument("--native", action="store_true",
                       help="rank shared item and block registration gaps, including release changes")
     mode.add_argument("--trial", action="store_true", help="build and exercise isolated generated ports")
+    mode.add_argument("--verify-actions", type=Path, metavar="MODS",
+                      help="run affected gameplay checks with trusted native packages")
+    parser.add_argument("--scenario", action="append", default=[], help="use this local server scenario by name")
+    parser.add_argument("--no-cache", action="store_true", help="force fresh server runs with --verify-actions")
     mode.add_argument("--verify-items", type=Path, metavar="MODS",
                       help="compare item IDs and supported components with trusted .mmc packages")
     mode.add_argument("--verify-mobs", type=Path, metavar="MODS",
@@ -192,8 +196,12 @@ def main(argv=None):
         parser.error("--limit must be positive")
     if (args.blocks or args.eat) and not args.trial:
         parser.error("--blocks and --eat require --trial")
-    verifying = (args.verify_items or args.verify_mobs or args.verify_materials
+    verifying = (args.verify_actions or args.verify_items or args.verify_mobs or args.verify_materials
                  or args.verify_tags or args.verify_recipes or args.verify_filters)
+    if (args.scenario or args.no_cache) and not args.verify_actions:
+        parser.error("--scenario and --no-cache require --verify-actions")
+    if args.scenario and (args.select or args.against):
+        parser.error("choose explicit scenarios or handler selection, not both")
     if args.select and not (verifying or args.hooks):
         parser.error("--select requires --hooks or a verification mode")
     if args.with_package and not verifying:
@@ -208,8 +216,8 @@ def main(argv=None):
         parser.error("--bin-dir requires a trial or verification mode")
     if args.blocks and args.eat:
         parser.error("--eat requires an item trial")
-    if args.port_dir and not ((args.plan or args.modules) and args.manifest.suffix.lower() == ".jar"):
-        parser.error("--port-dir requires --plan or --modules and a single JAR")
+    if args.port_dir and not ((args.plan or args.modules or args.verify_actions) and args.manifest.suffix.lower() == ".jar"):
+        parser.error("--port-dir requires --plan, --modules or --verify-actions and a single JAR")
     if (args.write or args.adopt) and not args.modules:
         parser.error("--write and --adopt require --modules")
     if args.against and not args.port_dir:
@@ -221,7 +229,7 @@ def main(argv=None):
     if (args.trial or verifying or args.native or args.hooks or args.goals or args.modules) and (args.recipe_type or args.methods):
         parser.error("--recipe-type and --methods are for release scans")
     try:
-        if args.plan or args.modules:
+        if args.plan or args.modules or args.verify_actions:
             if args.manifest.suffix.lower() == ".jar":
                 if not args.port_dir:
                     parser.error("provide the existing or prospective --port-dir for this JAR")
@@ -230,12 +238,16 @@ def main(argv=None):
                     entries[0]["against"] = str(args.against)
             else:
                 entries, _ = decode(args.manifest.read_bytes(), args.manifest)
-            if args.modules:
-                import port_modules
+            if args.modules or args.verify_actions:
                 if not isinstance(entries, list) or not entries:
                     raise ValueError("expected a nonempty JSON array of releases")
                 for entry in entries:
                     validate(entry)
+            if args.verify_actions:
+                import port_checks
+                return port_checks.verify(entries, args)
+            if args.modules:
+                import port_modules
                 rows = port_modules.refresh(entries, args.adopt or (), write=args.write, explicit=bool(args.port_dir))
                 if args.json:
                     print(json.dumps(rows, sort_keys=True, indent=2))

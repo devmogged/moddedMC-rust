@@ -48,6 +48,7 @@ param(
     [string]$ModsDirectory,
     [switch]$Benchmark,    # save process timings and one-second working-set samples as JSON lines
     [switch]$Vanilla,      # configure a clean vanilla Java server when benchmarking
+    [switch]$FailFast,     # stop after the first failed step in an isolated gameplay check
     [switch]$NoCache        # rerun even if this exact experiment already passed (see Get-ScenarioKey)
 )
 $ErrorActionPreference = 'Stop'
@@ -125,6 +126,7 @@ function Resolve-ConfigDestination([string]$Path) {
     $candidate
 }
 
+$newRunDir = -not (Test-Path -LiteralPath $RunDir)
 $startsEmpty = $Fresh -or -not (Get-ChildItem $RunDir -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'mods')
 if ($Fresh -and (Test-Path $RunDir)) { Get-ChildItem $RunDir | Remove-Item -Recurse -Force }
 $modsPath = Join-Path $RunDir 'mods'
@@ -187,22 +189,47 @@ function Get-ScenarioKey {
         }
     }
     $parts.Add("tree $(git -C $root rev-parse 'HEAD^{tree}') dirty $((git -C $root status --porcelain=v1 --untracked-files=all) -join ';') $((git -C $root diff HEAD) -join "`n")")
-    $parts.Add("jars $env:MODDEDMC_ASSET_JARS")
+    # The host tries explicit archives in order, then the cache directories above the world.
+    # A release update can replace an archive without changing its path.
+    $parts.Add("scenario-v2 jars $env:MODDEDMC_ASSET_JARS")
+    if ($env:MODDEDMC_ASSET_JARS) {
+        foreach ($jar in $env:MODDEDMC_ASSET_JARS.Split([IO.Path]::PathSeparator)) {
+            if ($jar) {
+                $source = if ([IO.Path]::IsPathRooted($jar)) { $jar } else { Join-Path $RunDir $jar }
+                $parts.Add("asset $(& $fileHash $source)")
+            }
+        }
+    }
+    for ($dir = [IO.DirectoryInfo]::new($RunDir); $dir; $dir = $dir.Parent) {
+        $folder = Join-Path $dir.FullName 'cache'
+        foreach ($jar in @(Get-ChildItem -LiteralPath $folder -Filter '*.jar' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            $parts.Add("fallback $($jar.FullName) $(& $fileHash $jar.FullName)")
+        }
+    }
     -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($parts -join "`n")) | ForEach-Object { $_.ToString('x2') })
 }
 $cacheFile = $null
+$packageHashes = [Collections.Generic.List[string]]::new()
 if ($startsEmpty -and -not $Benchmark -and -not $NoCache -and $env:MMC_SCENARIO_CACHE -ne 'off') {
-    $cacheFile = Join-Path $mainCache "scenario-results\$(Get-ScenarioKey).json"
+    $cacheKey = Get-ScenarioKey
+    $cacheFile = Join-Path $mainCache "scenario-results\$cacheKey.json"
     if (Test-Path -LiteralPath $cacheFile) {
         $hit = Get-Content -LiteralPath $cacheFile -Raw | ConvertFrom-Json
-        Write-Host "all checks passed (cached: identical inputs passed at $($hit.passed), log $($hit.log); -NoCache reruns)" -ForegroundColor Green
-        exit 0
+        if ($hit.key -ceq $cacheKey) {
+            Write-Host "[scenario] cached $cacheKey $($hit.passed)"
+            foreach ($entry in $hit.packages) { Write-Host $entry }
+            Write-Host "all checks passed (cached: identical inputs passed at $($hit.passed), log $($hit.log); -NoCache reruns)" -ForegroundColor Green
+            if ($newRunDir -and -not $Keep) { Remove-Item -LiteralPath $RunDir -Recurse -Force }
+            exit 0
+        }
     }
+    Write-Host "[scenario] fresh $cacheKey"
 }
 function Save-ScenarioPass([string]$LogPath) {
     if (-not $cacheFile) { return }
     New-Item -ItemType Directory -Force (Split-Path $cacheFile) | Out-Null
-    @{ passed = (Get-Date).ToUniversalTime().ToString('o'); scenario = $Scenario; log = $LogPath } | ConvertTo-Json -Compress |
+    @{ key = $cacheKey; passed = (Get-Date).ToUniversalTime().ToString('o'); scenario = $Scenario
+       log = $LogPath; packages = $packageHashes.ToArray() } | ConvertTo-Json -Compress |
         Set-Content -LiteralPath $cacheFile -Encoding utf8
 }
 
@@ -294,6 +321,7 @@ function Start-Server([string]$CrashBoundary = '', [switch]$DuringRecovery) {
     foreach ($archive in Get-StagedModFiles) {
         $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash
         $entry = "[mods] SHA256 $hash $($archive.Name)"
+        $packageHashes.Add($entry)
         Write-Host $entry
         $script:log.Enqueue($entry)
     }
@@ -651,6 +679,11 @@ try {
                         Write-Host "  ok: $($new[$i])" -ForegroundColor Green
                         $consumed = [Math]::Max($consumed, $i + 1)
                     } else {
+                        if ($FailFast -and $new.Count) {
+                            foreach ($reply in @($new | Select-Object -Last 3)) {
+                                Write-Host "  observed: $($reply.Substring(0, [Math]::Min(240, $reply.Length)))"
+                            }
+                        }
                         Write-Host "  FAIL: no line matches /$pattern/" -ForegroundColor Red
                         $failures++
                     }
@@ -698,6 +731,13 @@ try {
                 Get-NewLines | Out-Null
             }
             default { throw "unknown scenario verb: $verb" }
+        }
+        if ($FailFast -and $failures) {
+            if ($script:p -and -not $script:p.HasExited) {
+                $script:p.StandardInput.WriteLine('stop')
+                $null = $script:p.WaitForExit(10000)
+            }
+            break
         }
     }
     if ($timers.Count) { throw "Unfinished benchmark timers: $($timers.Keys -join ', ')" }

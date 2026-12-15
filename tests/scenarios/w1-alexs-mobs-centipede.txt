@@ -7,7 +7,8 @@ cmd gamerule minecraft:spawn_mobs false
 cmd difficulty normal
 cmd gamemode creative tester
 cmd tp tester 1025.5 105 1025.5
-cmd forceload add 1025 1025
+cmd forceload add 1015 1015 1035 1035
+await-cmd 30 ^Test passed && execute if loaded 1015 104 1015 if loaded 1015 104 1035 if loaded 1035 104 1015 if loaded 1035 104 1035
 cmd fill 1015 104 1015 1035 104 1035 minecraft:stone
 await 15 Successfully filled|No blocks were filled
 cmd fill 1015 105 1015 1035 110 1035 minecraft:air

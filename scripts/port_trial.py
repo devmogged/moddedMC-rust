@@ -93,7 +93,7 @@ def binaries(args):
 
 
 def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None, *, manifests=None,
-                  capture=None):
+                  capture=None, reuse=False, fail_fast=False):
     if not 1 <= args.port_number <= 65535:
         raise ValueError("invalid trial port")
     shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -120,8 +120,12 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     run = ROOT / "run" / directory.name
     if run.exists():
         raise ValueError(f"trial directory already exists: {run}")
-    params = ["-Scenario", recipe, "-Exe", server, "-BotExe", bot, "-ModsDirectory", mods, "-NoCache",
+    params = ["-Scenario", recipe, "-Exe", server, "-BotExe", bot, "-ModsDirectory", mods,
               "-Port", str(args.port_number), "-Compression", "-Seed", "12345", "-SimulationDistance", "4"]
+    if not reuse or capture:
+        params.append("-NoCache")
+    if fail_fast:
+        params.append("-FailFast")
     log = directory / "scenario.log"
     if capture:
         # Retain the server pack just long enough to read its actual model allocations.
