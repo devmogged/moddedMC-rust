@@ -16,10 +16,11 @@ pub const KIND: &str = "alexsmobs:skunk";
 const SPRAYED: &str = "alexsmobs:skunk_spray";
 pub const SPRAY: u64 = 0x534b_5501;
 pub const PANIC: u64 = 0x534b_5502;
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::SKUNK.calm();
 pub const TEMPT: u64 = 0x534b_5503;
 pub const AVOID: u64 = 0x534b_5504;
 pub const WANDER: u64 = 0x534b_5505;
-const FOOD: &str = "alexsmobs:skunk_breedables";
+const FOOD: &str = crate::release_diets::food::SKUNK;
 const FEARS: &str = "alexsmobs:skunk_fears";
 const BIOMES: &str = "#minecraft:is_overworld&#minecraft:is_forest&!#minecraft:is_savanna&!#forge:is_cold/overworld&!minecraft:sparse_jungle|minecraft:cherry_grove|terralith:birch_taiga|terralith:blooming_valley|terralith:mirage_isles|terralith:lavender_valley|terralith:lavender_forest|terralith:moonlight_grove|terralith:moonlight_valley|terralith:sakura_grove|terralith:sakura_valley|terralith:temperate_highlands";
 
@@ -135,17 +136,6 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     } else {
         UseResult::Fail
     }
-}
-fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
-    items::nearest(world, mob, 10., |e| {
-        e.registry_id() == "minecraft:player"
-            && e.flags() & entities::ENTITY_ALIVE != 0
-            && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
-            && [e.player_selected_slot(), Some(40)]
-                .into_iter()
-                .flatten()
-                .any(|slot| e.player_inventory_item(slot).is_some_and(|id| food(&id)))
-    })
 }
 fn feared(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
     let (Ok(m), Ok(t), Ok(g)) = (
@@ -383,7 +373,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             s.save(mob);
             return false;
         }
-        let Some((_, at)) = tempting(world, mob) else {
+        let Some((_, at)) = items::nearest(world, mob, 10., |player| LURE.attracts(player)) else {
             return false;
         };
         return match phase {
@@ -393,7 +383,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 if items::distance(v.position, at) < 2.5 {
                     ai.stop(mob);
                 } else {
-                    ai.walk_to(mob, at, 1.1);
+                    ai.walk_to(mob, at, LURE.speed);
                 }
                 false
             }
@@ -523,7 +513,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for (key, priority, controls) in [
         (SPRAY, 1, goal_control::MOVE | goal_control::LOOK),
         (PANIC, 1, goal_control::MOVE),
-        (TEMPT, 3, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (AVOID, 3, goal_control::MOVE),
         (WANDER, 4, goal_control::MOVE),
     ] {

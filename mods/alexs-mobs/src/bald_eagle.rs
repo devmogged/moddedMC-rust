@@ -64,7 +64,7 @@ pub const TEMPT: u64 = 63154;
 pub const WANDER: u64 = 63155;
 const FOOD: &str = "alexsmobs:bald_eagle_foodstuffs";
 const TAME: &str = "alexsmobs:bald_eagle_tameables";
-const BREED: &str = "alexsmobs:bald_eagle_breedables";
+const BREED: &str = crate::release_diets::food::BALD_EAGLE;
 const PREY: &str = "alexsmobs:bald_eagle_targets";
 const GLOVE: &str = "alexsmobs:falconry_glove";
 const LAUNCH: &str = "alexsmobs:falconry_launch";
@@ -911,17 +911,6 @@ fn attack(world: World<'_>, eagle: Entity<'_>, state: &State, target: i32, damag
 pub fn owns(key: u64) -> bool {
     matches!(key, SIT | FOLLOW | TACKLE | TEMPT | WANDER)
 }
-fn tempting(e: Entity<'_>) -> bool {
-    e.registry_id() == "minecraft:player"
-        && [
-            e.player_selected_slot()
-                .and_then(|slot| e.player_inventory_item(slot)),
-            e.player_inventory_item(40),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|item| items::tagged(TAME, &item) || items::tagged(FOOD, &item))
-}
 pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let (Ok(m), Ok(es), Ok(ai), Some(v)) = (
         mobs::require(),
@@ -932,6 +921,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     let mut s = State::load(mob);
+    if key == TEMPT && phase == goal_phase::STOP {
+        return super::food::goal(phase, world, mob);
+    }
     if s.controlled {
         return false;
     }
@@ -962,6 +954,9 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if seated {
         return false;
+    }
+    if key == TEMPT {
+        return super::food::goal(phase, world, mob);
     }
     if key == FOLLOW {
         if s.command != 1 {
@@ -1088,23 +1083,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         s.save(mob);
         return false;
     }
-    if key == TEMPT {
-        let Some((_, at)) = items::nearest(world, mob, 10., tempting) else {
-            return false;
-        };
-        if start || continuing {
-            return true;
-        }
-        if phase == goal_phase::TICK {
-            ai.look_at(mob, at);
-            if items::distance(v.position, at) < 2.5 {
-                ai.stop(mob);
-            } else {
-                ai.walk_to(mob, at, 1.1);
-            }
-        }
-        return false;
-    }
     if key != WANDER || s.launched || (prey.is_some() && m.passengers(mob).is_empty()) {
         return false;
     }
@@ -1189,7 +1167,11 @@ fn register_behavior(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (SIT, 1, goal_control::MOVE | goal_control::JUMP),
         (FOLLOW, 2, goal_control::MOVE | goal_control::LOOK),
         (TACKLE, 3, goal_control::MOVE | goal_control::LOOK),
-        (TEMPT, 6, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            super::release_diets::Tempt::BALD_EAGLE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (WANDER, 7, goal_control::MOVE),
     ] {
         ai.add_goal(

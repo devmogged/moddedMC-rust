@@ -20,9 +20,10 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:terrapin";
 pub const BUCKET: &str = "alexsmobs:terrapin_bucket";
 pub const EGG: &str = "alexsmobs:terrapin_egg";
-const BREED: &str = "alexsmobs:terrapin_breedables";
+const BREED: &str = crate::release_diets::food::TERRAPIN;
 const EGG_PARENTS: &str = "alexsmobs:terrapin_parents";
 pub const WATER: u64 = 0x5445_0001;
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::TERRAPIN.calm();
 pub const TEMPT: u64 = 0x5445_0002;
 pub const WANDER: u64 = 0x5445_0003;
 pub const MATE: u64 = 0x5445_0004;
@@ -669,17 +670,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     }
     if key == TEMPT || key == MATE {
         let target = if key == TEMPT {
-            nearest(world, e, 10., |o| {
-                o.registry_id() == "minecraft:player"
-                    && o.flags() & entities::ENTITY_ALIVE != 0
-                    && m.game_mode(o) != Some(3)
-                    && moddedmc_api::equipment::require().is_ok_and(|eq| {
-                        [true, false].into_iter().any(|hand| {
-                            eq.living_held_item(o, hand)
-                                .is_some_and(|id| tagged("item", BREED, &id))
-                        })
-                    })
-            })
+            nearest(world, e, 10., |o| LURE.attracts(o))
         } else if !s.egg && m.age(e) == Some(0) && m.is_in_love(e) == Some(true) {
             nearest(world, e, 8., |o| {
                 m.kind(o) == Some(KIND)
@@ -699,7 +690,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
                     if key == TEMPT && dist(v.position, at) < 6.25 {
                         ai.stop(e);
                     } else {
-                        ai.walk_to(e, at, if key == TEMPT { 1.1 } else { 1. });
+                        ai.walk_to(e, at, if key == TEMPT { LURE.speed } else { 1. });
                     }
                     if key == MATE {
                         s.courtship += 1;
@@ -1278,7 +1269,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (BREATHE, 0, goal_control::MOVE | goal_control::LOOK),
         (MATE, 1, goal_control::MOVE | goal_control::LOOK),
         (LAY_EGG, 1, goal_control::MOVE | goal_control::LOOK),
-        (TEMPT, 2, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (WATER, 3, goal_control::MOVE | goal_control::LOOK),
         (WANDER, 4, goal_control::MOVE),
         (LAND_WANDER, 7, goal_control::MOVE),

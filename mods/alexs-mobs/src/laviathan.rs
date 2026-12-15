@@ -14,11 +14,12 @@ use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:laviathan";
 pub const PANIC: u64 = 64681;
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::LAVIATHAN.calm();
 pub const TEMPT: u64 = 64682;
 pub const FIND_LIQUID: u64 = 64683;
 pub const SWIM: u64 = 64684;
 const FOOD: &str = "alexsmobs:laviathan_foodstuffs";
-const BREED: &str = "alexsmobs:laviathan_breedables";
+const BREED: &str = crate::release_diets::food::LAVIATHAN;
 const HEIGHT: f64 = 2.4_f32 as f64;
 const NORMAL_LOOT: &str = "alexsmobs:entities/laviathan";
 const OBSIDIAN_LOOT: &str = "alexsmobs:entities/laviathan_obsidian";
@@ -295,18 +296,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
         if ridden || s.tempt_cooldown > 0 {
             return false;
         }
-        let nearest = items::nearest(world, mob, 10., |player| {
-            player.registry_id() == "minecraft:player"
-                && m.game_mode(player) != Some(3)
-                && [player.player_selected_slot(), Some(40)]
-                    .into_iter()
-                    .flatten()
-                    .any(|slot| {
-                        player
-                            .player_inventory_item(slot)
-                            .is_some_and(|id| items::tagged(FOOD, &id) || items::tagged(BREED, &id))
-                    })
-        });
+        let nearest = items::nearest(world, mob, 10., |player| LURE.attracts(player));
         if phase == goal_phase::TICK
             && let Some((_, at)) = nearest
         {
@@ -314,7 +304,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if items::distance(v.position, at) < 2.5 {
                 ai.stop(mob);
             } else {
-                ai.walk_to(mob, at, 1.1);
+                ai.walk_to(mob, at, LURE.speed);
             }
         }
         return matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE) && nearest.is_some();
@@ -952,7 +942,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
         (PANIC, 0, goal_control::MOVE),
-        (TEMPT, 3, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (FIND_LIQUID, 4, goal_control::MOVE | goal_control::LOOK),
         (SWIM, 5, goal_control::MOVE),
     ] {

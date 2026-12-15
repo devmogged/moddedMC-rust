@@ -22,7 +22,7 @@ pub const MELEE: u64 = 63782;
 pub const RETALIATION: u64 = 63783;
 const WIDTH: f64 = 2.2_f32 as f64;
 const FOOD: &str = "alexsmobs:tusklin_foodstuffs";
-const BREED: &str = "alexsmobs:tusklin_breedables";
+const BREED: &str = crate::release_diets::food::TUSKLIN;
 const SHOES: &str = "alexsmobs:pigshoes";
 // ItemPigshoes.java:15–24: enchantability 1, non-curse ARMOR_FEET enchantments.
 const SHOE_ENCHANTMENTS: &[&str] = &[

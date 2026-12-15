@@ -14,13 +14,14 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:rain_frog";
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::RAIN_FROG.calm();
 pub const TEMPT: u64 = 659811;
 pub const AVOID: u64 = 659812;
 pub const BURROW: u64 = 659813;
 pub const WANDER: u64 = 659814;
 pub const ITEMS: u64 = 659815;
 const INSECTS: &str = "alexsmobs:insect_items";
-const FOOD: &str = "alexsmobs:rain_frog_breedables";
+const FOOD: &str = crate::release_diets::food::RAIN_FROG;
 const BIOMES: &str = "minecraft:desert|terralith:ancient_sands|terralith:desert_canyon|terralith:desert_oasis|terralith:desert_spires|terralith:sandstone_valley|terralith:red_oasis";
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -188,16 +189,6 @@ fn food(id: &str) -> bool {
 fn insect(id: &str) -> bool {
     items::tagged(INSECTS, id)
 }
-fn tempting(world: World<'_>, mob: Entity<'_>) -> Option<(i32, [f64; 3])> {
-    items::nearest(world, mob, 10., |e| {
-        e.registry_id() == "minecraft:player"
-            && mobs::require().ok().and_then(|m| m.game_mode(e)) != Some(3)
-            && [e.player_selected_slot(), Some(40)]
-                .into_iter()
-                .flatten()
-                .any(|slot| e.player_inventory_item(slot).is_some_and(|id| food(&id)))
-    })
-}
 fn dropped(world: World<'_>, mob: Entity<'_>) -> Option<i32> {
     let st = stacks::require().ok()?;
     let es = entities::require().ok()?;
@@ -325,7 +316,8 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                 s.save(mob);
                 return false;
             }
-            let Some((_, at)) = tempting(world, mob) else {
+            let Some((_, at)) = items::nearest(world, mob, 10., |player| LURE.attracts(player))
+            else {
                 return false;
             };
             match phase {
@@ -335,7 +327,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                     if items::distance(v.position, at) < 2.5 {
                         ai.stop(mob);
                     } else {
-                        ai.walk_to(mob, at, 1.);
+                        ai.walk_to(mob, at, LURE.speed);
                     }
                 }
                 _ => {}
@@ -671,7 +663,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ai = mob_ai::require().map_err(missing)?;
     ai.replace_goals(reg, KIND)?;
     for (key, priority, controls) in [
-        (TEMPT, 1, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (ITEMS, 1, goal_control::MOVE | goal_control::TARGET),
         (AVOID, 3, goal_control::MOVE),
         (BURROW, 5, goal_control::MOVE),

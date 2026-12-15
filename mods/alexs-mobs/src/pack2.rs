@@ -230,7 +230,8 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
     if super::pack6h_lasso::interact(click) == UseResult::Success {
         return UseResult::Success;
     }
-    match click.mob.and_then(|mob| mobs::require().ok()?.kind(mob)) {
+    let kind = click.mob.and_then(|mob| mobs::require().ok()?.kind(mob));
+    let result = match kind {
         Some(super::GAZELLE) => super::gazelle_interact(click),
         Some(super::desert::ROADRUNNER | super::desert::RATTLESNAKE) => {
             super::desert::interact(click)
@@ -288,7 +289,21 @@ pub(super) fn use_mob(click: &mut UseMob<'_>) -> UseResult {
             super::insects::interact(click)
         }
         _ => super::pack3::use_mob(click),
+    };
+    // A pass must not feed the vanilla carrier after a datapack replaces the species' food.
+    if result == UseResult::Pass
+        && let Some(tag) = kind.and_then(super::release_diets::food::for_kind)
+        && let Some(mob) = click.mob
+        && let Some(item) = click
+            .stack
+            .read()
+            .and_then(|raw| super::pack2_items::item(&raw))
+        && mobs::require().is_ok_and(|m| m.is_breeding_food(mob, &item))
+        && !super::pack2_items::tagged(tag, &item)
+    {
+        return UseResult::Fail;
     }
+    result
 }
 
 fn floor_matches(world: World<'_>, pos: Pos, tag: &str) -> bool {

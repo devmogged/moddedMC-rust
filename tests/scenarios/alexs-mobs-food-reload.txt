@@ -1,0 +1,57 @@
+# A living bison must recheck its own tag after reload, even on a cow carrier.
+mods target/mods/alexs-mobs.mmc
+datapack tests/fixtures/alexs-mobs-food bison-diet
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd datapack disable "file/bison-diet"
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await 15 \[bot\] teleported to .*1028\.5.*185\.0.*1026\.5
+cmd forceload add 1028 1028
+await-cmd 20 ^Test passed && execute if loaded 1028 184 1028
+cmd fill 1024 184 1024 1039 184 1039 minecraft:stone
+cmd fill 1024 185 1024 1039 192 1039 minecraft:air
+cmd summon minecraft:cow 1028.5 185 1029.5 {PersistenceRequired:1b,NoAI:1b,Tags:["herd"],data:{moddedmc:{mob:"alexsmobs:bison"}}}
+await-cmd 10 ^Test passed && execute if entity @e[tag=herd,nbt={data:{moddedmc:{mob:"alexsmobs:bison"}}}]
+cmd gamemode survival keeper
+bot hotbar 0
+cmd item replace entity keeper hotbar.0 with minecraft:wheat 2
+await-cmd 5 Found 2 matching item && clear keeper #alexsmobs:bison_breedables 0
+cmd datapack enable "file/bison-diet" last
+await 20 Loaded datapack 'bison-diet'
+await-cmd 8 No items were found && clear keeper #alexsmobs:bison_breedables 0
+bot use-entity cow 1028.5 185 1029.5 main
+wait 0.5
+await-cmd 5 Found 2 matching item && clear keeper minecraft:wheat 0
+cmd item replace entity keeper hotbar.0 with minecraft:carrot 2
+await-cmd 5 Found 2 matching item && clear keeper #alexsmobs:bison_breedables 0
+bot use-entity cow 1028.5 185 1029.5 main
+await-cmd 5 following entity data: [1-6][0-9][0-9]$ && data get entity @e[tag=herd,limit=1] InLove
+await-cmd 5 Found 1 matching item && clear keeper minecraft:carrot 0
+cmd data merge entity @e[tag=herd,limit=1] {NoAI:0b,InLove:0,Age:0}
+cmd tp keeper 1028.5 185 1036.5
+await-cmd 15 ^Test passed && execute if entity @e[tag=herd,x=1028.5,y=185,z=1036.5,distance=..3.5]
+cmd datapack disable "file/bison-diet"
+await-cmd 10 No items were found && clear keeper #alexsmobs:bison_breedables 0
+await-cmd 5 following entity data: .*Next: && data get entity @e[tag=herd,limit=1] data."alexsmobs:tempt"
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart keeper
+await 25 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1028.5 185 1026.5
+await-cmd 25 ^Test passed && execute if entity @e[tag=herd,nbt={data:{moddedmc:{mob:"alexsmobs:bison"}}}]
+cmd tp @e[tag=herd] 1028.5 185 1034.5
+cmd item replace entity keeper weapon.mainhand with minecraft:air
+cmd item replace entity keeper weapon.offhand with minecraft:wheat
+await-cmd 10 Found 1 matching item && clear keeper #alexsmobs:bison_breedables 0
+await-cmd 20 ^Test passed && execute if entity @e[tag=herd,x=1028.5,y=185,z=1026.5,distance=..3.5]
+reject (?i)panicked|\[bot\] error
+bot quit
+stop

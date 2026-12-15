@@ -217,7 +217,9 @@ def module(chosen):
     if foods:
         lines.extend(["", "#[rustfmt::skip]", "pub(super) mod food {"])
         lines.extend(f'    pub(crate) const {stem}: &str = "{tag}";' for stem, tag in foods)
-        lines.append("}")
+        lines.extend(["", "    pub(crate) fn for_kind(kind: &str) -> Option<&'static str> {", "        match kind {"])
+        lines.extend(f'            "{kind}" => Some({symbol(kind)}),' for kind, row in chosen.items() if "food" in row)
+        lines.extend(["            _ => None,", "        }", "    }", "}"])
     tempt = {kind: row["tempt"] for kind, row in chosen.items() if "tempt" in row}
     if tempt:
         lines.extend([

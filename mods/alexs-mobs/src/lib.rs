@@ -103,6 +103,7 @@ mod pupfish_colony;
 mod raccoon;
 mod rain_frog;
 mod rainbow_glass;
+mod release_diets;
 mod release_eggs;
 mod release_goals;
 mod rhinoceros;
@@ -548,7 +549,7 @@ fn gazelle_interact(
         .stack
         .read()
         .and_then(|raw| pack2_items::item(&raw))
-        .is_some_and(|id| pack2_items::tagged("alexsmobs:gazelle_breedables", &id))
+        .is_some_and(|id| pack2_items::tagged(crate::release_diets::food::GAZELLE, &id))
         && m.feed_breeding(mob, player, &mut click.stack)
     {
         UseResult::Success
@@ -1571,6 +1572,7 @@ impl Mod for AlexsMobs {
             pack5::SERPENT,
             pack2::CROCODILE,
             caiman::KIND,
+            catfish::KIND,
             pack5::TOAD,
         ] {
             physics.configure(reg, kind, travel_override)?;
@@ -1813,6 +1815,7 @@ fn travel_override(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
         Some(pack5::SERPENT) => bone_serpent::travel(mob),
         Some(pack2::CROCODILE) => crocodile::water_travel(mob, input),
         Some(caiman::KIND) => caiman::water_travel(mob, input),
+        Some(catfish::KIND) => semi_aquatic::travel(mob, input, false, false, false),
         Some(pack5::TOAD) => pack5::toad_water_travel(mob, input),
         _ => false,
     }

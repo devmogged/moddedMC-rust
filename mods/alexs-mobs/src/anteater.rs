@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:anteater";
 const ANT: &str = "alexsmobs:leafcutter_ant";
 const FOOD: &str = "alexsmobs:anteater_foodstuffs";
-const BREED: &str = "alexsmobs:anteater_breedables";
+const BREED: &str = crate::release_diets::food::ANTEATER;
 const INSECTS: &str = "alexsmobs:insect_items";
 pub const TARGET: u64 = 66191;
 pub const MELEE: u64 = 66192;
@@ -629,7 +629,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (super::pack3::RIDE_PARENT, 5, goal_control::MOVE),
         (
             super::food::TEMPT,
-            6,
+            super::release_diets::Tempt::ANTEATER.priority,
             goal_control::MOVE | goal_control::LOOK,
         ),
     ] {

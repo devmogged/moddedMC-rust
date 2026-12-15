@@ -451,7 +451,7 @@ pub(super) fn interact(click: &mut UseMob<'_>) -> UseResult {
     let Some(item) = items::item(&raw) else {
         return UseResult::Pass;
     };
-    if items::tagged("alexsmobs:mungus_breedables", &item) {
+    if items::tagged(crate::release_diets::food::MUNGUS, &item) {
         return if m.feed_breeding(mob, player, &mut click.stack) {
             UseResult::Success
         } else {

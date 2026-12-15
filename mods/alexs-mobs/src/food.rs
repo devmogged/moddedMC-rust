@@ -1,4 +1,5 @@
 //! Released TemptGoal variants and their item tags.
+use super::release_diets::Tempt;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
@@ -210,26 +211,26 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         .register_context_pools(reg, leaf_loot)?;
     let ai = mob_ai::require().map_err(missing)?;
     for (kind, priority) in [
-        (super::bison::KIND, 4),
-        (super::moose::KIND, 7),
-        (super::GAZELLE, 4),
-        (super::desert::ROADRUNNER, 4),
-        ("alexsmobs:elephant", 4),
+        (super::bison::KIND, Tempt::BISON.priority),
+        (super::moose::KIND, Tempt::MOOSE.priority),
+        (super::GAZELLE, Tempt::GAZELLE.priority),
+        (super::desert::ROADRUNNER, Tempt::ROADRUNNER.priority),
+        ("alexsmobs:elephant", Tempt::ELEPHANT.priority),
         ("alexsmobs:gorilla", 4),
-        ("alexsmobs:kangaroo", 4),
+        ("alexsmobs:kangaroo", Tempt::KANGAROO.priority),
         ("alexsmobs:emu", 4),
         ("alexsmobs:capuchin_monkey", 4),
-        ("alexsmobs:hummingbird", 2),
-        ("alexsmobs:fly", 2),
-        ("alexsmobs:cockroach", 3),
+        ("alexsmobs:hummingbird", Tempt::HUMMINGBIRD.priority),
+        ("alexsmobs:fly", Tempt::FLY.priority),
+        ("alexsmobs:cockroach", Tempt::COCKROACH.priority),
         ("alexsmobs:leafcutter_ant", 3),
         (super::pack6a::ENDERGRADE, 3),
-        (super::shoebill::KIND, 5),
-        (super::pack5::ANACONDA, 4),
+        (super::shoebill::KIND, Tempt::SHOEBILL.priority),
+        (super::pack5::ANACONDA, Tempt::ANACONDA.priority),
         (super::pack5::KOMODO, 5),
-        (super::pack5::TOAD, 4),
-        (super::pack5::HAWK, 7),
-        (super::gelada_monkey::KIND, 6),
+        (super::pack5::TOAD, Tempt::WARPED_TOAD.priority),
+        (super::pack5::HAWK, Tempt::TARANTULA_HAWK.priority),
+        (super::gelada_monkey::KIND, Tempt::GELADA_MONKEY.priority),
     ] {
         ai.add_goal(
             reg,
@@ -246,48 +247,43 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 
 fn food_tags(kind: &str) -> &'static [&'static str] {
     match kind {
-        super::anteater::KIND => &["alexsmobs:anteater_foodstuffs"],
-        super::bison::KIND => &["alexsmobs:bison_breedables"],
-        super::moose::KIND => &["alexsmobs:moose_breedables"],
-        super::GAZELLE => &["alexsmobs:gazelle_breedables"],
-        super::desert::ROADRUNNER => &["alexsmobs:roadrunner_breedables"],
-        "alexsmobs:hummingbird" => &["alexsmobs:hummingbird_breedables"],
-        "alexsmobs:fly" => &["alexsmobs:fly_breedables", "alexsmobs:fly_foodstuffs"],
-        "alexsmobs:cockroach" => &["alexsmobs:cockroach_foodstuffs"],
         "alexsmobs:leafcutter_ant" => &["alexsmobs:leafcutter_ant_foodstuffs"],
-        "alexsmobs:elephant" => &["alexsmobs:elephant_tameables"],
         "alexsmobs:gorilla" => &["alexsmobs:gorilla_tameables"],
-        "alexsmobs:kangaroo" => &["alexsmobs:kangaroo_tameables"],
         "alexsmobs:emu" => &["alexsmobs:emu_breedables"],
         "alexsmobs:capuchin_monkey" => &["alexsmobs:capuchin_monkey_tameables"],
         super::pack6a::ENDERGRADE => &["alexsmobs:endergrade_breedables"],
-        super::shoebill::KIND => &["alexsmobs:shoebill_foodstuffs"],
-        super::pack5::ANACONDA => &["alexsmobs:anaconda_foodstuffs"],
         super::pack5::KOMODO => &["alexsmobs:komodo_dragon_tameables"],
-        super::pack5::TOAD => &["alexsmobs:warped_toad_foodstuffs"],
-        super::gelada_monkey::KIND => &[
-            "alexsmobs:gelada_monkey_breedables",
-            "alexsmobs:gelada_monkey_land_clearing_foods",
-        ],
-        super::pack5::HAWK => &[
-            "alexsmobs:tarantula_hawk_breedables",
-            "alexsmobs:tarantula_hawk_tameables",
-            "alexsmobs:tarantula_hawk_foodstuffs",
-        ],
-        _ => &[],
+        _ => Tempt::for_kind(kind).map_or(&[], |rule| rule.tags),
     }
 }
 
-fn speed(kind: &str) -> f64 {
-    match kind {
-        super::bison::KIND => 1.,
-        "alexsmobs:elephant" | "alexsmobs:hummingbird" | "alexsmobs:cockroach" => 1.,
-        "alexsmobs:fly" | super::pack5::ANACONDA => 1.25,
-        super::pack5::TOAD => 1.,
-        super::gelada_monkey::KIND => 1.,
-        "alexsmobs:kangaroo" | super::anteater::KIND => 1.2,
-        _ => 1.1,
+impl Tempt {
+    // Species with their own movement callbacks do not implement the scare checks.
+    pub(super) const fn calm(self) -> Self {
+        assert!(!self.can_scare, "review scare behavior for this goal");
+        self
     }
+
+    pub(super) fn attracts(&self, player: Entity<'_>) -> bool {
+        player.registry_id() == "minecraft:player"
+            && player.flags() & entities::ENTITY_ALIVE != 0
+            && mobs::require().ok().and_then(|m| m.game_mode(player)) != Some(3)
+            && holding(player, self.tags)
+    }
+}
+
+fn holding(player: Entity<'_>, food: &[&str]) -> bool {
+    let Ok(tags) = tags::require() else {
+        return false;
+    };
+    [player.player_selected_slot(), Some(40)]
+        .into_iter()
+        .flatten()
+        .any(|slot| {
+            player
+                .player_inventory_item(slot)
+                .is_some_and(|item| food.iter().any(|tag| tags.contains("item", tag, &item)))
+        })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -394,11 +390,7 @@ fn sample(world: World<'_>, target: Target) -> Option<ScareSample> {
 }
 
 fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
-    let (entities, mobs, tags) = (
-        entities::require().ok()?,
-        mobs::require().ok()?,
-        tags::require().ok()?,
-    );
+    let (entities, mobs) = (entities::require().ok()?, mobs::require().ok()?);
     let kind = mobs.kind(mob)?;
     // Gorilla uses TameableAITempt, which only runs before taming.
     if kind == "alexsmobs:gorilla" && super::pack3::owner(mob).is_some() {
@@ -425,15 +417,7 @@ fn nearest(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
                     if distance > 100. {
                         return None;
                     }
-                    let held = [player.player_selected_slot(), Some(40)]
-                        .into_iter()
-                        .flatten()
-                        .any(|slot| {
-                            player.player_inventory_item(slot).is_some_and(|item| {
-                                food.iter().any(|tag| tags.contains("item", tag, &item))
-                            })
-                        });
-                    if !held {
+                    if !holding(player, food) {
                         return None;
                     }
                     Some((
@@ -479,8 +463,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             let Some(target) = nearest(world, mob) else {
                 return false;
             };
-            if mobs::require().ok().and_then(|mobs| mobs.kind(mob))
-                == Some("alexsmobs:capuchin_monkey")
+            let kind = mobs::require().ok().and_then(|mobs| mobs.kind(mob));
+            if kind == Some("alexsmobs:capuchin_monkey")
+                || kind
+                    .and_then(Tempt::for_kind)
+                    .is_some_and(|rule| rule.can_scare)
             {
                 let (Some(current), Some(view)) = (sample(world, target), mob.view()) else {
                     return false;
@@ -548,7 +535,11 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                         mobs.passengers(mob).is_empty(),
                     );
                 } else {
-                    ai.walk_to(mob, position, speed(mobs.kind(mob).unwrap_or_default()));
+                    let speed = mobs
+                        .kind(mob)
+                        .and_then(Tempt::for_kind)
+                        .map_or(1.1, |rule| rule.speed);
+                    ai.walk_to(mob, position, speed);
                 }
                 true
             });

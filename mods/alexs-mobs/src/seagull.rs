@@ -180,7 +180,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
         .stack
         .read()
         .and_then(|b| items::item(&b))
-        .is_some_and(|id| items::tagged(BREED, &id))
+        .is_some_and(|id| items::tagged(crate::release_diets::food::SEAGULL, &id))
         && m.feed_breeding(mob, player, &mut click.stack)
     {
         return UseResult::Success;

@@ -16,12 +16,13 @@ pub const SIT: u64 = 0x4d53_1001;
 pub const FOLLOW: u64 = 0x4d53_1002;
 pub const ATTACK: u64 = 0x4d53_1003;
 pub const WATER: u64 = 0x4d53_1004;
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::MUDSKIPPER.calm();
 pub const TEMPT: u64 = 0x4d53_1005;
 pub const DISPLAY: u64 = 0x4d53_1006;
 pub const WANDER: u64 = 0x4d53_1007;
 pub const BUCKET: &str = "alexsmobs:mudskipper_bucket";
 const TAME: &str = "alexsmobs:mudskipper_tameables";
-const BREED: &str = "alexsmobs:mudskipper_breedables";
+const BREED: &str = crate::release_diets::food::MUDSKIPPER;
 const FOOD: &str = "alexsmobs:mudskipper_foodstuffs";
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -725,24 +726,13 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if s.tempt_cooldown > 0 {
                 return false;
             }
-            let Some((_, at)) = items::nearest(world, mob, 10., |e| {
-                e.registry_id() == "minecraft:player"
-                    && m.game_mode(e) != Some(3)
-                    && [
-                        e.player_selected_slot()
-                            .and_then(|i| e.player_inventory_item(i)),
-                        e.player_inventory_item(40),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .any(|id| items::tagged(TAME, &id))
-            }) else {
+            let Some((_, at)) = items::nearest(world, mob, 10., |e| LURE.attracts(e)) else {
                 return false;
             };
             if tick {
                 ai.look_at(mob, at);
                 if items::distance(v.position, at) > 2.5 {
-                    ai.walk_to(mob, at, 1.1);
+                    ai.walk_to(mob, at, LURE.speed);
                 } else {
                     ai.stop(mob);
                 }
@@ -1113,7 +1103,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (FOLLOW, 1, goal_control::MOVE | goal_control::LOOK),
         (ATTACK, 2, goal_control::MOVE | goal_control::LOOK),
         (WATER, 3, goal_control::MOVE | goal_control::LOOK),
-        (TEMPT, 4, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (DISPLAY, 7, goal_control::MOVE | goal_control::LOOK),
         (WANDER, 8, goal_control::MOVE),
     ] {

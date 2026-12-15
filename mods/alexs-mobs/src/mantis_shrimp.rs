@@ -17,6 +17,7 @@ pub const SIT: u64 = 63041;
 pub const FOLLOW: u64 = 63042;
 pub const MELEE: u64 = 63043;
 pub const WATER: u64 = 63044;
+const LURE: super::release_diets::Tempt = super::release_diets::Tempt::MANTIS_SHRIMP.calm();
 pub const TEMPT: u64 = 63045;
 pub const WANDER: u64 = 63046;
 pub const BREAK: u64 = 63047;
@@ -1024,18 +1025,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
             if phase == goal_phase::CAN_START && !s.can_start_temptation() {
                 return false;
             }
-            let near = items::nearest(world, mob, 10., |p| {
-                p.registry_id() == "minecraft:player"
-                    && m.game_mode(p) != Some(3)
-                    && [p.player_selected_slot(), Some(40)]
-                        .into_iter()
-                        .flatten()
-                        .any(|slot| {
-                            p.player_inventory_item(slot).is_some_and(|i| {
-                                items::tagged(TAME, &i) || items::tagged(BREED, &i)
-                            })
-                        })
-            });
+            let near = items::nearest(world, mob, 10., |p| LURE.attracts(p));
             match phase {
                 goal_phase::CAN_START | goal_phase::CONTINUE => near.is_some(),
                 goal_phase::TICK => {
@@ -1044,7 +1034,7 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
                         if items::distance(v.position, at) < 2.5 {
                             ai.stop(mob);
                         } else {
-                            ai.walk_to(mob, at, 1.);
+                            ai.walk_to(mob, at, LURE.speed);
                         }
                     }
                     false
@@ -1196,7 +1186,11 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         (FOLLOW, 2, goal_control::MOVE | goal_control::LOOK),
         (MELEE, 3, goal_control::MOVE | goal_control::LOOK),
         (WATER, 4, goal_control::MOVE),
-        (TEMPT, 6, goal_control::MOVE | goal_control::LOOK),
+        (
+            TEMPT,
+            LURE.priority,
+            goal_control::MOVE | goal_control::LOOK,
+        ),
         (WANDER, 7, goal_control::MOVE),
     ] {
         ai.add_goal(

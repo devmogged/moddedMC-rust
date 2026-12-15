@@ -2150,7 +2150,7 @@ pub fn breeding_tag(kind: &str, tamed: bool) -> Option<&'static str> {
         "alexsmobs:gorilla" if tamed => Some("alexsmobs:gorilla_breedables"),
         "alexsmobs:capuchin_monkey" if tamed => Some("alexsmobs:capuchin_monkey_breedables"),
         "alexsmobs:kangaroo" => Some("alexsmobs:kangaroo_breedables"),
-        "alexsmobs:emu" => Some("alexsmobs:emu_breedables"),
+        "alexsmobs:emu" => Some(crate::release_diets::food::EMU),
         _ => None,
     }
 }
