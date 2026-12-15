@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "curios"
+  ],
+  "modules": {
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "37c4a67d9cd6878e42cc775984156a97965f1cf59bcfe943a8e9963626ae28cb"
+      },
+      "sha256": "a7aa11b9f9dc24f77c310c3ed2260afe2040ad63969b9491d034d3c5be6651e1"
+    }
+  },
+  "package": "curios",
+  "sha256": "fe3579152ce3d281fcb309132ef7145b1c5c59f4dd5ac72715d169c015a77f1f"
+}

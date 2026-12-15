@@ -342,6 +342,9 @@ def reason(name, value, recipe_types):
             except ValueError as error:
                 return str(error)
     elif kind == "curios":
+        if name.split("/")[2] == "slots":
+            from port_curios import addition
+            return None if addition(name, value) else "review Curios slot definition"
         slots = value.get("slots")
         if (name.split("/")[2] != "entities" or set(value) != {"entities", "slots"}
                 or value["entities"] not in (["minecraft:player"], ["player"])
@@ -617,7 +620,19 @@ def run(args):
             raise ValueError("scenario needs a new .txt file")
         if blocked or any(reason(name, after.data[name][0], set()) for name in selected):
             raise ValueError("review the selected accessory data before generating a scenario")
-        script, report["accessories"] = scenario(args.port.name, after, selected)
+        extra = []
+        for port, jar in args.wear_with:
+            source = Release(jar)
+            paths = sorted(name for name in source.data if name.split("/")[1] == "curios"
+                           or name.startswith("curios/tags/item/"))
+            for row, _ in plan(source, None, port, paths, set()):
+                name = row["path"]
+                if row["status"] != "match" or reason(name, source.data[name][0], set()):
+                    raise ValueError(f"review {port.name} accessory resource {name}")
+            extra.append((port.name, source, paths))
+        if extra:
+            report["wear_with"] = {name: source.sha256 for name, source, _ in extra}
+        script, report["accessories"] = scenario(args.port.name, after, selected, extra)
         files[args.wear] = script.encode()
     if args.json:
         print(json.dumps(report, sort_keys=True, indent=2))
@@ -661,6 +676,8 @@ def main(argv=None):
     action.add_argument("--mechanical", type=Path, help="check powered Create mechanical crafting grids")
     action.add_argument("--depot", type=Path, help="check powered Create pressing, cutting and deploying")
     action.add_argument("--wear", type=Path, help="equip and retrieve each item from a Curios slot")
+    parser.add_argument("--wear-with", nargs=2, type=Path, action="append", default=[],
+                        metavar=("PORT", "JAR"), help="include another release-matched add-on in --wear")
     parser.add_argument("--filtered-pack", type=Path, help="test only recipes retained in a host-filtered pack")
     parser.add_argument("--polymorph", action="store_true", help="load Polymorph and choose each recipe by ID")
     parser.add_argument("--retry-failed", type=Path, help="retry only failures from a scenario.ps1 console transcript")
@@ -681,8 +698,10 @@ def main(argv=None):
         parser.error("--extend-tags needs --select and an existing --port, without scenarios")
     if args.compat_tags and (not args.port or args.against or args.extend_tags or args.init or scenario or args.wear):
         parser.error("--compat-tags needs an existing --port without other import modes")
+    if args.wear_with and not args.wear:
+        parser.error("--wear-with requires --wear")
     if args.wear and args.against:
-        parser.error("--wear needs both the slot and item tag from one release, omit --against")
+        parser.error("--wear needs complete accessory declarations, omit --against")
     if (args.write or args.check or scenario or args.wear) and not args.port:
         parser.error("writes, checks and scenarios require --port")
     if (args.write or scenario or args.wear) and not args.select:

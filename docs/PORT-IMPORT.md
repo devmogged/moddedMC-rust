@@ -321,13 +321,18 @@ python scripts/port_jar.py cache/new.jar --port mods/demo --select "demo/recipe/
 
 ## Check a Curios accessory
 
-For an add-on assigning one player slot, select the declaration and its item tag together.
+## Test accessory layouts across releases
+
+Select the player declarations, slot additions and item tags together. Use `--write` first to import a missing resource, or `--against cache/old.jar --check` to review a release update. Each optional `--wear-with` takes a second port and its matching release. Additional ports must already match the release resources. Check the generated scenario with only the listed native packages, the default Curios menu settings and a fresh world.
 
 ```sh
-python scripts/port_jar.py cache/bags.jar --port mods/sophisticated-backpacks --select "*/curios/entities/*" --select "curios/tags/item/back.json" --wear cache/wear.txt
+python scripts/port_jar.py cache/ssn.jar --port mods/storagenetwork --select "*/curios/*" --select "curios/tags/item/*" --wear cache/wear.txt --wear-with mods/create cache/create.jar --wear-with mods/sophisticated-backpacks cache/bags.jar --json
+scripts/scenario.ps1 -Scenario cache/wear.txt -NoCache -FailFast
 ```
 
-Use the same selection with `--write` to import the two files, or with `--against cache/old.jar --check` to check a release update. An unchanged path still matches a selection and produces no work. Simple player slot lists are supported. Custom predicates, slot definitions and non-player selectors need review. Run the generated scenario with just the add-on and Curios. It shift-clicks every direct item into the worn slot, closes and reopens the menu and verifies that the same item returns to inventory. Keybinds, upgrades and other behavior while worn need separate tests.
+The generator reads the native Curios presets, sorts by order and ID, and adds unconditional `ADD` sizes. It fills as many slots as the distinct item IDs allow, restarts with the first group equipped, then retrieves each item from its predicted menu index. The test waits for menu contents and checks server inventory counts even when several items share a client model. JSON records physical indices and the additional release digests. Ambiguous or nested tags, custom predicates, non-player assignments, slot removal and layouts exceeding one default page need review. Keybinds and accessory effects have separate tests.
+
+For custom servers, [curios.json](../tests/fixtures/curios-paged.json) under `config/curios/` sets `menu.minimumColumns` (1–8), `menu.maxSlotsPerPage` (1–48), `keepCurios` (`DEFAULT`, `ON`, `OFF`) and the release's semicolon-separated slot list. Config assignments apply after slot definitions and before entity assignments. Hidden slots remain available to integrations. After a slot shrinks or disappears, occupied surplus cells are take-only. The [restart scenario](../tests/scenarios/curios-pages.txt) exercises both death rules and removal. Cosmetic slots, per-slot icons and render overrides still need separate presentation support.
 
 ## Try a recipe add-on from scratch
 

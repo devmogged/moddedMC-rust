@@ -140,6 +140,52 @@ class ImportTest(unittest.TestCase):
             self.invoke(self.jar(files), "--port", self.crate, "--select", "*", "--wear", scenario, status=2)
             self.assertFalse(scenario.exists())
 
+    def test_wear_uses_preset_order_additive_capacity_and_matched_companions(self):
+        other = self.jar({
+            "data/demo/curios/entities/player.json": {"entities": ["player"], "slots": ["back"]},
+            "data/curios/tags/item/back.json": {"values": ["demo:bag"]},
+        }, "bags.jar")
+        self.invoke(other, "--port", self.crate, "--select", "*", "--init", "--write")
+        files = {
+            "data/second/curios/entities/player.json": {"entities": ["player"], "slots": ["charm", "head"]},
+            "data/curios/tags/item/head.json": {"values": ["second:hat"]},
+            "data/curios/tags/item/charm.json": {"values": ["second:a", "second:b", "second:c"]},
+            "data/second/curios/slots/charm.json": {"operation": "ADD", "size": 1},
+        }
+        jar = self.jar(files)
+        port = self.root / "second"
+        scenario = self.root / "joint.txt"
+        args = ["--port", port, "--select", "*", "--wear", scenario, "--wear-with", self.crate, other]
+        self.invoke(jar, "--port", port, "--select", "*", "--init", "--write")
+        report = self.invoke(jar, *args)
+        self.assertEqual([(c["item"], c["index"]) for c in report["accessories"]],
+                         [("second:hat", 0), ("demo:bag", 1), ("second:a", 2), ("second:b", 3), ("second:c", 2)])
+        script = scenario.read_text()
+        self.assertLess(script.index("stop\nstart"), script.index("bot inventory-click 3 shift-left"))
+        scenario.unlink()
+        (self.crate / "resources/data/curios/tags/item/back.json").write_text('{"values": []}')
+        self.assertIn("review demo", self.invoke(jar, *args, status=2))
+        self.assertFalse(scenario.exists())
+
+    def test_wear_refuses_ambiguous_tags_and_unsafe_slot_operations(self):
+        self.init(self.jar({RECIPE: SHAPED}))
+        files = {
+            "data/demo/curios/entities/player.json": {"entities": ["player"], "slots": ["charm", "head"]},
+            "data/curios/tags/item/head.json": {"values": ["demo:hat"]},
+            "data/curios/tags/item/charm.json": {"values": ["demo:hat"]},
+        }
+        scenario = self.root / "joint.txt"
+        args = ["--port", self.crate, "--select", "*", "--wear", scenario]
+        self.assertIn("ambiguous", self.invoke(self.jar(files), *args, status=2))
+        files["data/curios/tags/item/charm.json"] = {"values": ["demo:amulet"]}
+        for definition in ({"operation": "remove", "size": 1}, {"operation": "ADD", "size": True},
+                           {"operation": "ADD", "size": 2, "validators": ["demo:any"]}):
+            files["data/demo/curios/slots/charm.json"] = definition
+            self.invoke(self.jar(files), *args, status=2)
+            self.invoke(self.jar(files), "--port", self.crate, "--select", "*", "--write", status=1)
+            self.assertFalse(scenario.exists())
+            self.assertFalse((self.crate / "resources/data/demo/curios/slots/charm.json").exists())
+
     def test_extend_tags_preserves_local_members_and_stops_before_destructive_changes(self):
         path = "data/demo/tags/items/components.json"
         other = "data/demo/tags/items/added.json"
