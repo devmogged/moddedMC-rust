@@ -339,6 +339,44 @@ unsafe extern "C" fn update_worn(raw: WorldRef, tick: u64, item: Str, wearers: S
     unsafe { refresh(raw, tick, item, &worn) }
 }
 
+fn collect_frames<'a>(
+    world: &World,
+    players: &'a [std::sync::Arc<Player>],
+    item: &str,
+    worn: &[Uuid],
+    has_sent: bool,
+) -> (Vec<(&'a std::sync::Arc<Player>, Option<Frame>)>, bool) {
+    let mut any_frame = false;
+    let mut frames = Vec::new();
+    if has_sent {
+        frames.reserve(players.len());
+        for player in players {
+            let elsewhere = worn.contains(&player.gameprofile.id);
+            let frame = inspect(world, player, item, elsewhere);
+            any_frame |= frame.is_some();
+            frames.push((player, frame));
+        }
+    } else {
+        for (idx, player) in players.iter().enumerate() {
+            let elsewhere = worn.contains(&player.gameprofile.id);
+            let frame = inspect(world, player, item, elsewhere);
+            if frame.is_some() {
+                if !any_frame {
+                    any_frame = true;
+                    frames.reserve(players.len());
+                    for prev in &players[..idx] {
+                        frames.push((prev, None));
+                    }
+                }
+                frames.push((player, frame));
+            } else if any_frame {
+                frames.push((player, None));
+            }
+        }
+    }
+    (frames, any_frame)
+}
+
 /// # Safety
 /// `raw` and `item` are the live world and item id lent by the calling mod.
 unsafe fn refresh(raw: WorldRef, tick: u64, item: Str, worn: &[Uuid]) -> bool {
@@ -369,36 +407,9 @@ unsafe fn refresh(raw: WorldRef, tick: u64, item: Str, worn: &[Uuid]) -> bool {
         return true;
     }
     let has_sent = HAS_SENT.load(std::sync::atomic::Ordering::Acquire);
-    let mut any_frame = false;
-    let mut frames: Vec<_> = Vec::new();
-    if has_sent {
-        frames.reserve(players.len());
-        for player in players.iter() {
-            let elsewhere = worn.contains(&player.gameprofile.id);
-            let frame = inspect(world, player, item, elsewhere);
-            any_frame |= frame.is_some();
-            frames.push((player, frame));
-        }
-    } else {
-        for (idx, player) in players.iter().enumerate() {
-            let elsewhere = worn.contains(&player.gameprofile.id);
-            let frame = inspect(world, player, item, elsewhere);
-            if frame.is_some() {
-                if !any_frame {
-                    any_frame = true;
-                    frames.reserve(players.len());
-                    for prev in &players[..idx] {
-                        frames.push((prev, None));
-                    }
-                }
-                frames.push((player, frame));
-            } else if any_frame {
-                frames.push((player, None));
-            }
-        }
-        if !any_frame {
-            return true;
-        }
+    let (frames, any_frame) = collect_frames(world, &players, item, worn, has_sent);
+    if !has_sent && !any_frame {
+        return true;
     }
     let mut cache = crate::lock(&SENT);
     if !any_frame
