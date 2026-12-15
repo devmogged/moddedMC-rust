@@ -1,0 +1,49 @@
+# The three direct SemiAquaticPathNavigator users in Alex's Mobs 1.22.9.
+seed 12345
+area 0 148 0 15 164 15
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd fill 0 149 0 15 161 15 minecraft:glass
+cmd fill 1 150 1 14 160 14 minecraft:water
+cmd fill 0 162 0 15 164 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+# The player sinks to the tank floor while the camera settles.
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-18}
+client wait_chunks {"timeout_ms":60000}
+cmd summon alexsmobs:sea_bear 8.5 154 10.5 {UUID:[I;0,0,0,4097],PersistenceRequired:1b,Tags:["swimmer"]}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=swimmer,type=alexsmobs:sea_bear]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000001001","expected":{"logical_type":"alexsmobs:sea_bear","carrier_type":"minecraft:cod"}}
+client assert_no_render_errors
+cmd kill @e[tag=swimmer]
+client-step 24 wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=swimmer]
+expect ^Test passed
+cmd summon alexsmobs:hammerhead_shark 8.5 154 10.5 {UUID:[I;0,0,0,4098],PersistenceRequired:1b,Tags:["swimmer"]}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=swimmer,type=alexsmobs:hammerhead_shark]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000001002","expected":{"logical_type":"alexsmobs:hammerhead_shark","carrier_type":"minecraft:cod"}}
+client assert_no_render_errors
+cmd kill @e[tag=swimmer]
+client-step 24 wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=swimmer]
+expect ^Test passed
+cmd summon alexsmobs:skelewag 8.5 154 10.5 {UUID:[I;0,0,0,4099],PersistenceRequired:1b,Tags:["swimmer"]}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @e[tag=swimmer,type=alexsmobs:skelewag]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000001003","expected":{"logical_type":"alexsmobs:skelewag","carrier_type":"minecraft:drowned"}}
+client assert_no_render_errors
+cmd kill @e[tag=swimmer]
+client-step 24 wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=swimmer]
+expect ^Test passed
+client assert_no_render_errors
+client disconnect
+stop

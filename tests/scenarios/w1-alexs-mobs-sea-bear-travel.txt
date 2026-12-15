@@ -1,0 +1,48 @@
+# A Sea Bear in POINT delegates to ordinary water travel, then resumes its own drag.
+mods target/mods/alexs-mobs.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 45 ^Test passed && execute if loaded 1031 183 1031
+cmd fill 1026 180 1026 1036 194 1036 minecraft:stone
+cmd fill 1027 181 1027 1035 193 1035 minecraft:water
+cmd tick freeze
+await 10 The game is frozen
+cmd summon alexsmobs:sea_bear 1031.5 183 1031.5 {PersistenceRequired:1b}
+await-cmd 5 ^Test passed && execute if entity @e[type=alexsmobs:sea_bear,limit=1]
+cmd attribute @e[type=alexsmobs:sea_bear,limit=1] minecraft:movement_speed base set 0
+cmd tick step 5
+wait 0.5
+# Legacy three-slot state {"animation":"Point","tick":0,"cooldown":40,"destinations":[null,null,[1,2,3]]}
+cmd data merge entity @e[type=alexsmobs:sea_bear,limit=1] {Motion:[0.3d,0.5d,0d],data:{moddedmc:{state:[B;123b,34b,97b,110b,105b,109b,97b,116b,105b,111b,110b,34b,58b,34b,80b,111b,105b,110b,116b,34b,44b,34b,116b,105b,99b,107b,34b,58b,48b,44b,34b,99b,111b,111b,108b,100b,111b,119b,110b,34b,58b,52b,48b,44b,34b,100b,101b,115b,116b,105b,110b,97b,116b,105b,111b,110b,115b,34b,58b,91b,110b,117b,108b,108b,44b,110b,117b,108b,108b,44b,91b,49b,44b,50b,44b,51b,93b,93b,125b]}}}
+await-cmd 5 following entity data: 0\.5d$ && data get entity @e[type=alexsmobs:sea_bear,limit=1] Motion[1]
+cmd tick step 1
+wait 0.5
+await-cmd 5 following entity data: 0\.399d$ && data get entity @e[type=alexsmobs:sea_bear,limit=1] Motion[1]
+await-cmd 5 following entity data: 0d$ && data get entity @e[type=alexsmobs:sea_bear,limit=1] Motion[0]
+cmd tick step 25
+wait 1.75
+cmd data merge entity @e[type=alexsmobs:sea_bear,limit=1] {Motion:[0d,0.5d,0d]}
+await-cmd 5 following entity data: 0\.5d$ && data get entity @e[type=alexsmobs:sea_bear,limit=1] Motion[1]
+cmd tick step 1
+wait 0.5
+await-cmd 5 following entity data: 0\.4495d$ && data get entity @e[type=alexsmobs:sea_bear,limit=1] Motion[1]
+# With a live target, normal travel no longer applies the idle sink.
+cmd tp @e[type=alexsmobs:sea_bear,limit=1] 1029.5 184 1031.5
+cmd data merge entity @e[type=alexsmobs:sea_bear,limit=1] {Motion:[0d,0d,0d]}
+cmd summon minecraft:pig 1034.5 184 1031.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd item replace entity @e[type=minecraft:pig,limit=1] armor.head with alexsmobs:sombrero
+await-cmd 5 following entity data: "alexsmobs:sombrero"$ && data get entity @e[type=minecraft:pig,limit=1] equipment.head.id
+cmd tick unfreeze
+await-cmd 10 goals alexsmobs:sea_bear .*running=\[(?:[^,\]]+,)*custom:651802[,\]] && moddedmc goals alexsmobs:sea_bear
+cmd tick freeze
+await 10 The game is frozen
+cmd data merge entity @e[type=alexsmobs:sea_bear,limit=1] {Motion:[0d,0.5d,0d]}
+await-cmd 5 following entity data: 0\.5d$ && data get entity @e[type=alexsmobs:sea_bear,limit=1] Motion[1]
+cmd tick step 1
+wait 0.5
+await-cmd 5 following entity data: 0\.4545d$ && data get entity @e[type=alexsmobs:sea_bear,limit=1] Motion[1]
+cmd tick unfreeze
+reject (?i)panicked|trapped|failed to register
+stop

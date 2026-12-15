@@ -1559,12 +1559,7 @@ impl Mod for AlexsMobs {
         ] {
             ai.configure_navigator(reg, kind, MobNavigator::Swimming)?;
         }
-        for kind in [
-            alligator_snapping_turtle::KIND,
-            pack5::ANACONDA,
-            pack6a::SHARK,
-            skelewag::KIND,
-        ] {
+        for kind in [alligator_snapping_turtle::KIND, pack5::ANACONDA] {
             ai.configure_navigator(reg, kind, MobNavigator::Amphibious)?;
         }
         ai.configure_navigator(reg, pack6a::ORCA, MobNavigator::BreachingSwimmer)?;

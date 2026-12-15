@@ -6,6 +6,7 @@ from pathlib import Path
 
 import port_egg_bindings
 import port_entity_bindings
+import port_goal_bindings
 import port_goals
 import port_jar
 import port_mob_sounds
@@ -47,6 +48,13 @@ class Creatures:
                 separate, entity_rules=self.rules["entity"])
         files[port / "src/release_entities.rs"] = port_entity_bindings.module(entities)
         for name, rules in self.rules.items():
+            if name == "adapters":
+                # The generated crate may contain only a subset of the original family.
+                selected = [dict(spec, species=[kind]) for kind, group in sorted(rules.items())
+                            if kind in self.goals for spec in group.values()]
+                if selected:
+                    files[port / port_goal_bindings.ADAPTERS] = (json.dumps(selected, indent=2) + "\n").encode()
+                continue
             if rules:
                 files[port / f"{name}-rules.json"] = (json.dumps(rules, indent=2) + "\n").encode()
         if self.goals:
@@ -72,7 +80,7 @@ def read(path, value_type=dict):
 
 
 def policies(paths):
-    rules = dict(entity={}, goal={}, sound={}, egg={})
+    rules = dict(entity={}, goal={}, sound={}, egg={}, adapters={})
     for path in paths:
         directory = path.is_dir()
         species = read(path / "entity-rules.json" if directory else path)
@@ -87,6 +95,8 @@ def policies(paths):
                     if missing := selected.keys() - species.keys():
                         raise ValueError(f"{file}: no entity rule for {min(missing)}")
                     rules[name].update(selected)
+            goal_rules = {k: rules["goal"][k] for k in species if k in rules["goal"]}
+            rules["adapters"].update(port_goal_bindings.adapters(path / "goal-rules.json", goal_rules))
     return rules
 
 
@@ -121,6 +131,7 @@ def select(row, rules):
     catalog = row["entities"]
     selected = bindings(row, rules["entity"], rules.get("egg"))
     review = []
+    adapters = rules.get("adapters", {})
     for key, spec in selected.items():
         for name in ("goal", "sound"):
             rule = rules[name].get(key)
@@ -129,14 +140,16 @@ def select(row, rules):
             if (rule.get("class") != spec["class"] or rule.get("carrier", spec["carrier"]) != spec["carrier"]):
                 raise ValueError(f"{key}: {name} rule targets a different class or carrier")
             if (name == "goal" and isinstance(rule.get("goals"), list)
-                    and any(isinstance(goal, dict) for goal in rule["goals"])):
+                    and (any(isinstance(goal, dict) for goal in rule["goals"])
+                         or any("rust" in spec for spec in adapters.get(key, {}).values()))):
                 # Stateful adapters require the owning Rust type and callback implementation.
                 review.append(dict(kind=name, path=key, reason="requires handwritten goal code"))
                 del rules[name][key]
             if name == "sound" and rule.get("catalog_only"):
                 review.append(dict(kind=name, path=key, reason="requires handwritten sound handling"))
                 del rules[name][key]
-    goals = (port_goals.select(row["classes"], rules["goal"], row["controllers"]) if rules["goal"] else {})
+    goals = (port_goals.select(row["classes"], rules["goal"], row["controllers"], adapters=adapters)
+             if rules["goal"] else {})
     sounds = (port_mob_sounds.select(row["sounds"]["classes"], rules["sound"]) if rules["sound"] else {})
     palette = port_egg_bindings.colors(row["release"], catalog) if catalog["eggs"] else None
     return Creatures(selected, rules, goals, sounds, palette, review)

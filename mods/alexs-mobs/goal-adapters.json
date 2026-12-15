@@ -45,5 +45,24 @@
       "alexsmobs:frilled_shark",
       "alexsmobs:triops"
     ]
+  },
+  {
+    "bind": "com/github/alexthe666/alexsmobs/entity/EntitySeaBear$1",
+    "sha256": "5ac812fb648a1f7f52c6b4d3412595c7000a1fefc295d8da99d67590424cdc95",
+    "parents": {
+      "com/github/alexthe666/alexsmobs/entity/ai/AnimalAISwimBottom": "2279a823616d68416964b54ff59a29e71ad36498dc19d3e91f509ed4c417290e"
+    },
+    "descriptor": "(Lcom/github/alexthe666/alexsmobs/entity/EntitySeaBear;Lnet/minecraft/world/entity/PathfinderMob;DI)V",
+    "ranges": [[1.0, 1.0], [7, 7]],
+    "rust": "crate::wander::Bottom",
+    "check": "bottom-swimming",
+    "controls": ["MOVE", "REDUCED_TICK"],
+    "species": ["alexsmobs:sea_bear"]
+  },
+  {
+    "bind": "com/github/alexthe666/alexsmobs/entity/ai/SemiAquaticPathNavigator",
+    "sha256": "c72fbc386010c9b27ccf2c425ec59cf2492211bb3ae9425498d609b715d33d57",
+    "navigator": "AmphibiousSwimmer",
+    "species": ["alexsmobs:hammerhead_shark", "alexsmobs:sea_bear", "alexsmobs:skelewag"]
   }
 ]

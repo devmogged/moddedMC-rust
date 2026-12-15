@@ -11,6 +11,7 @@ impl crate::wander::Bottom {
             "alexsmobs:blobfish" => Some((1.0, 7)),
             "alexsmobs:catfish" => Some((1.0, 7)),
             "alexsmobs:frilled_shark" => Some((0.800000011920929, 7)),
+            "alexsmobs:sea_bear" => Some((1.0, 7)),
             "alexsmobs:triops" => Some((1.0, 7)),
             _ => None,
         }
@@ -54,6 +55,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::mob_ai::require_goals()?;
     moddedmc_api::mob_ai::require()?.require_extension(moddedmc_api::mob_ai::MobAiExtension::NavigationGoals)?;
     moddedmc_api::mob_ai::require()?.require_extension(moddedmc_api::mob_ai::MobAiExtension::RandomSwimming)?;
+    moddedmc_api::mob_ai::require()?.require_extension(moddedmc_api::mob_ai::MobAiExtension::NavigatorSelection)?;
     moddedmc_api::mobs::require()?.require_extension(moddedmc_api::mobs::MobsExtension::LogicalBreeding)?;
     moddedmc_api::mobs::require()?.require_extension(moddedmc_api::mobs::MobsExtension::CarrierBreeding)?;
     moddedmc_api::mob_ai::require()?;
@@ -197,6 +199,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         "alexsmobs:hammerhead_shark" => {
             goals.add(registry, kind, 1, NativeGoal::TryFindWater)?;
             ai.add_random_swimming(registry, kind, 4, 0.6000000238418579, 7)?;
+            ai.configure_navigator(registry, kind, moddedmc_api::abi::MobNavigator::AmphibiousSwimmer)?;
         }
         "alexsmobs:jerboa" => {
             mobs.add_breeding_goal(registry, kind, 2, 1.0)?;
@@ -252,11 +255,17 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
             mobs.add_breeding_goal(registry, kind, 3, 1.0)?;
             stateful.add::<crate::wander::Ranged>(registry, &Goal { kind, key: 0x3379_7569_8c4a_b130, priority: 6, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
         }
-        "alexsmobs:sea_bear" | "alexsmobs:skelewag" => {
+        "alexsmobs:sea_bear" => {
             goals.add(registry, kind, 1, NativeGoal::TryFindWater)?;
+            stateful.add::<crate::wander::Bottom>(registry, &Goal { kind, key: 0x5ac8_12fb_648a_1f7f, priority: 4, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
+            ai.configure_navigator(registry, kind, moddedmc_api::abi::MobNavigator::AmphibiousSwimmer)?;
         }
         "alexsmobs:seal" => {
             mobs.add_carrier_breeding_goal(registry, kind, 2, 1.0)?;
+        }
+        "alexsmobs:skelewag" => {
+            goals.add(registry, kind, 1, NativeGoal::TryFindWater)?;
+            ai.configure_navigator(registry, kind, moddedmc_api::abi::MobNavigator::AmphibiousSwimmer)?;
         }
         "alexsmobs:snow_leopard" => {
             ai.add_navigation_goal(registry, kind, native_goal_kind::BABY_ESCAPE_DANGER, 2, 1.25)?;

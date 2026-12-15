@@ -145,7 +145,10 @@ Use a joint trial for up to 32 releases that belong in the same pack. Give unrel
 
 Both batch tools accept repeated `--creatures` arguments. Pass a reviewed
 `entity-rules.json` file, or pass its directory to include the reviewed
-`goal-rules.json`, `sound-rules.json` and `egg-rules.json` there too.
+`goal-rules.json`, `goal-adapters.json`, `sound-rules.json` and `egg-rules.json` there too.
+The generated crate retains verified navigator bindings for its selected
+species. A goal set that calls a port's own Rust implementation stays in the
+review list as a unit, so a standalone trial cannot install half a selector.
 A separate egg policy selects only the listed species, looks up each
 constructor by its holder and preserves the egg's carrier and rarity.
 An inline egg and a separate binding for the same mob conflict.
@@ -751,14 +754,15 @@ from that callback. Returning false leaves movement to the carrier. For a clean
 update use `--write --against cache/old.jar` with the original selection, adding
 `--against-motion cache/old-motion-rules.json` when the selection changed.
 
-The action check uses a dispenser and a real spawn egg for each selected species.
+The action check uses the single known egg through a dispenser, or a direct
+registered summon if no egg was found.
 It sets movement speed to zero to isolate one tick of buoyancy, drag and sinking
 in water and, where supported, lava. A reviewed extra vertical multiplier in the
 entity tick needs a class digest in [motion-checks.json](../mods/alexs-mobs/motion-checks.json).
 For a handwritten callback, supply the same class digest and the expected
 vertical `drag` and idle `sink` in that file for the water check. Test other
-branches separately. The report lists species missing a check or a unique
-spawn egg. Use `--select demo:fish` for one
+branches separately. The report lists species missing a check or with ambiguous
+spawn eggs. Use `--select demo:fish` for one
 species or `--against cache/old.jar` for changed species and controllers. Run
 separate pursuit, obstacle and reload checks with normal steering enabled.
 
@@ -828,6 +832,15 @@ List the selected constructor names in release order, including repeated registr
 
 The `controllers` report covers the same species. A direct water navigation factory can be selected with `"navigator": "WaterBoundPathNavigation"`. For a literal vanilla smooth swimming controller, select `"move_control": "SmoothSwimmingMoveControl"`. Both keys sit beside `goals`. The importer reads the turn limits, water and land speed multipliers and gravity flag. It leaves custom navigation, conditional assignments and conflicting constructors for review. Check inherited controllers and later changes in other classes before accepting a suggestion. A changed or missing selection stops regeneration.
 
+For a shared direct subclass of `WaterBoundPathNavigation`, `--plan --goal-adapters`
+groups exact factories under `selector: navigator`. Review the helper's node
+evaluator, stability check, water penalty and waypoint rules. Copy its draft
+into `goal-adapters.json` with a reviewed `navigator` value of `Swimming`,
+`BreachingSwimmer` or `AmphibiousSwimmer`. See [Alex's Mobs](../mods/alexs-mobs/goal-adapters.json).
+A changed helper digest, conditional factory, dynamic replacement or duplicate
+profile stops generation. An anonymous subclass can change destination rules
+and needs its own review.
+
 For a custom goal with a `binding` in the report, implement `mob_ai::StatefulGoal` in the port. Check the constructor, initial fields and each phase against the release. In the `goals` list, put an object in place of the constructor name. Copy the full JVM class name from `constructor` to `bind`, the class digest from `binding.sha256` to `sha256` and set `rust` to the type path, for example `crate::aquatic::FindWater`. The generator reads priority, selector, control flags and tick cadence. It accepts direct subclasses with simple owner arguments and constant flags. It never infers the custom goal's behavior from the class name.
 
 The class digest binds the reviewed Rust behavior to the exact Java class. A changed class prevents generation until you check the changes and update its digest. Recheck the parent entity, called helpers and mixins separately. With `--against`, the old class reconstructs the expected existing Rust file. A changed type path or list of selected constructors needs a manual migration.
@@ -872,6 +885,8 @@ shares one walking goal with different intervals, speeds and search radii.
 The generator adds `Self::release_parameters(kind)` on the Rust goal type.
 It returns a typed tuple for the selected species. Only literal Java
 `int`, `float` and `double` operands within the reviewed limits qualify.
+For an anonymous subclass, the reader checks the enclosing instance before
+matching numeric arguments. Keep both the subclass and parent hashes.
 Review parameter changes in the generated diff when updating the release.
 
 For a shared movement test, set `"check": "bottom-swimming"` on the
@@ -879,10 +894,12 @@ adapter or add another [local template](../scripts/port_goals/bottom-swimming.tx
 Both `--movement` and `--goals ... --scenario` run the setup once and expand
 the lines between `# @each` and `# @end` for each selected species. Use
 `{{kind}}` for its ID, `{{pattern}}` in a regular expression and `{{goal}}`
-for the native goal key derived from the reviewed class. A template that
-uses `{{egg}}` needs one unambiguous release egg per species. Use that egg
-for movement checks that depend on attributes. Putting a species tag on a
-vanilla carrier leaves it with the carrier's movement speed.
+for the native goal key derived from the reviewed class. Use `{{egg}}` for a
+single identified release egg. A template can prefix egg-only lines with
+`# @egg ` and the alternative registered summon with `# @summon `.
+This fallback requires a scanned release with no identified egg for that
+species. Multiple eggs still require review. Both paths use the registered
+attributes and geometry.
 
 Changing the helper bytes, fixed arguments, overload, selector or number of calls
 stops regeneration for that binding. New species need review. The goal

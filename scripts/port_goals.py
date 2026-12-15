@@ -34,6 +34,7 @@ class GoalMethods:
                     self.names.add(namespace + ":" + key[len(prefix):])
         if (kind != "class" or name.startswith("META-INF/")
                 or not (b"Goal" in raw or b"m_8099_" in raw
+                        or b"net/minecraft/world/entity/ai/navigation/WaterBoundPathNavigation" in raw
                         or b"Lnet/minecraft/world/entity/ai/control/MoveControl;" in raw
                         or b"(Lnet/minecraft/world/phys/Vec3;)V" in raw and (b"travel" in raw or b"m_7023_" in raw)
                         or b"/registries/DeferredRegister" in raw or b"isFood" in raw or b"m_6898_" in raw
@@ -249,12 +250,13 @@ def navigation_factory(methods):
     factories = [code for (name, _), code in methods.items() if name in {"m_6037_", "createNavigation"}]
     if len(factories) != 1 or any(name == "<dynamicNavigation>" for name, _ in methods):
         return None
-    for name in NAVIGATORS:
-        ty = NAVIGATOR + name
-        if factories[0] == [("NEW", ty), ("DUP",), ("ALOAD_0",), ("ALOAD_1",),
-                            ("INVOKESPECIAL", ty, "<init>", "(" + MOB + "Lnet/minecraft/world/level/Level;)V"),
-                            ("ARETURN",)]:
-            return name
+    code, = factories
+    if code and code[0][0] == "NEW":
+        ty = code[0][1]
+        if code == [("NEW", ty), ("DUP",), ("ALOAD_0",), ("ALOAD_1",),
+                    ("INVOKESPECIAL", ty, "<init>", "(" + MOB + "Lnet/minecraft/world/level/Level;)V"),
+                    ("ARETURN",)]:
+            return ty
     return None
 
 
@@ -360,8 +362,13 @@ def goal_classes(visitor, methods, hashes):
                                   {"review": "conditional, replaced or nonliteral swimming control"})
         if any(method in {"m_6037_", "createNavigation"} for method, _ in detail):
             entry = controllers.setdefault(owner, {})
-            if navigator := navigation_factory(detail):
-                entry["navigator"] = navigator
+            navigator = navigation_factory(detail)
+            if navigator in {NAVIGATOR + name for name in NAVIGATORS}:
+                entry["navigator"] = navigator.removeprefix(NAVIGATOR)
+            elif (parents.get(navigator) == NAVIGATOR + "WaterBoundPathNavigation"
+                  and (digest := hashes.get(("class", navigator + ".class")))):
+                entry["navigation_binding"] = dict(bind=navigator, sha256=digest)
+                entry["navigation_review"] = "review water navigation overrides before choosing a host profile"
             else:
                 entry["navigation_review"] = "custom, conditional or replaced navigator"
     return dict(sorted(classes.items())), controllers
@@ -417,14 +424,15 @@ def select(classes, policy, controllers=None, *, baseline=False, adapters=None):
         raise ValueError("expected a nonempty map from species IDs to goal selections")
     result = {}
     for kind, rule in sorted(policy.items()):
-        shared = (adapters or {}).get(kind, {})
+        bindings = (adapters or {}).get(kind, {})
+        shared = {k: v for k, v in bindings.items() if "navigator" not in v}
         if (not resource(kind) or not isinstance(rule, dict) or rule.keys() - {
                 "class", "goals", "carrier", "carrier_breeding", "move_control", "navigator", "replace_carrier_goals"}
                 or "carrier" in rule and not resource(rule["carrier"])
                 or type(rule.get("replace_carrier_goals", False)) is not bool
                 or rule.get("replace_carrier_goals") and kind.startswith("minecraft:")
                 or not isinstance(rule.get("class"), str) or type(rule.get("carrier_breeding", False)) is not bool
-                or not isinstance(rule.get("goals"), list) or not (rule["goals"] or shared)):
+                or not isinstance(rule.get("goals"), list) or not (rule["goals"] or bindings)):
             raise ValueError(f"invalid goal selection for {kind}")
         owner = rule["class"].replace(".", "/")
         if owner not in classes:
@@ -490,7 +498,14 @@ def select(classes, policy, controllers=None, *, baseline=False, adapters=None):
         result[kind] = [dict(priority=row["priority"], sdk=row["sdk"] if "breeding" not in row["sdk"]
                              else dict(row["sdk"], carrier=rule.get("carrier_breeding", False))) for row in chosen]
         control = (controllers or {}).get(owner, {})
-        if "navigator" in rule:
+        navigation = [v for v in bindings.values() if "navigator" in v]
+        if navigation:
+            contract = control.get("navigation_binding", {})
+            if (len(navigation) != 1 or "navigator" in rule or contract.get("bind") != navigation[0]["bind"]
+                    or not baseline and contract.get("sha256") != navigation[0]["sha256"]):
+                raise ValueError(f"{kind}: missing, changed or ambiguous navigator for {owner}")
+            result[kind].append(dict(sdk={"navigator": navigation[0]["navigator"]}))
+        elif "navigator" in rule:
             if not control.get("navigator") or control["navigator"] != rule["navigator"]:
                 raise ValueError(f"{kind}: missing or unsupported navigator for {owner}")
             result[kind].append(dict(sdk={"navigator": NAVIGATORS[control["navigator"]]}))

@@ -298,6 +298,13 @@ class GoalTest(JavaFixture):
                     protected void registerGoals() { goalSelector.addGoal(1, new FloatGoal(this)); }
                     PathNavigation createNavigation(Level l) { return new WaterBoundPathNavigation(this, l); }
                 }
+                class Shore extends WaterBoundPathNavigation {
+                    Shore(Mob m, Level l) { super(m, l); }
+                }
+                class Diver extends Mob {
+                    protected void registerGoals() { goalSelector.addGoal(1, new FloatGoal(this)); }
+                    PathNavigation createNavigation(Level l) { return new Shore(this, l); }
+                }
                 class Replaced extends Mob {
                     Replaced() { moveControl = new SmoothSwimmingMoveControl(this, 85, 10, 1F, 0.65F, true); }
                     protected void registerGoals() { goalSelector.addGoal(1, new FloatGoal(this)); }
@@ -342,6 +349,27 @@ class GoalTest(JavaFixture):
                 goals.select(classes, {"demo:swimmer": rule}, controls)
         bare = goals.suggestions(classes, {"demo:swimmer"})
         self.assertNotIn("steering", goals.module(goals.select(classes, bare, controls)).decode())
+        binding = controls["demo/Diver"]["navigation_binding"]
+        rule = {"demo:diver": {"class": "demo/Diver", "goals": ["FloatGoal"]}}
+        spec = dict(binding, navigator="AmphibiousSwimmer", species=list(rule))
+        self.assertNotIn("configure_navigator", goals.module(goals.select(classes, rule, controls)).decode())
+
+        def select_nav():
+            path = self.root / "goal-adapters.json"
+            path.write_text(json.dumps([spec]))
+            return goals.select(classes, rule, controls, adapters=port_goal_bindings.adapters(path, rule))
+
+        self.assertIn("MobNavigator::AmphibiousSwimmer", goals.module(select_nav()).decode())
+        rule["demo:diver"]["class"] = "demo/Replaced"
+        with self.assertRaisesRegex(ValueError, "navigator"):
+            select_nav()
+        rule["demo:diver"]["class"] = "demo/Diver"
+        spec["sha256"] = "a" * 64
+        with self.assertRaisesRegex(ValueError, "navigator"):
+            select_nav()
+        spec["navigator"] = "Unknown"
+        with self.assertRaisesRegex(ValueError, "invalid navigator"):
+            select_nav()
 
     def test_timed_targets_preserve_flags_and_reject_predicates(self):
         self.compile_fixture({
@@ -505,6 +533,13 @@ class GoalTest(JavaFixture):
                 class C extends Mob {
                     protected void registerGoals() { goalSelector.addGoal(2, new Nest(this, 101, 1.0)); }
                 }
+                class F extends Mob {
+                    protected void registerGoals() {
+                        goalSelector.addGoal(5, new Nest(this, 102, 0.5) {
+                            Mob parent() { return F.this; }
+                        });
+                    }
+                }
                 class D extends Mob {
                     int ticks;
                     protected void registerGoals() { goalSelector.addGoal(2, new Nest(this, ticks, 1.0)); }
@@ -523,13 +558,14 @@ class GoalTest(JavaFixture):
         })
         jar = self.root / "nest.jar"
         with zipfile.ZipFile(jar, "w") as archive:
-            for name in ("A", "B", "C", "D", "Nest", "E", "E$1", "SharedGoal"):
+            for name in ("A", "B", "C", "D", "Nest", "E", "E$1", "SharedGoal", "F", "F$1"):
                 path = f"demo/{name}.class"
                 archive.write(self.root / path, path)
         _, classes, _, _ = goals.extract(jar)
         groups = port_goal_bindings.families(classes)
         common, single = [g for g in groups if g["bind"] == "demo/Nest"]
-        anonymous, = [g for g in groups if g["bind"] != "demo/Nest"]
+        anonymous, = [g for g in groups if g["bind"] == "demo/E$1"]
+        captured, = [g for g in groups if g["bind"] == "demo/F$1"]
         self.assertEqual(anonymous["arguments"], ["THIS", "INT 1"])
         self.assertEqual(list(anonymous["parents"]), ["demo/SharedGoal"])
         self.assertEqual(common["arguments"], ["INT 100", "DOUBLE 1.0"])
@@ -574,6 +610,12 @@ class GoalTest(JavaFixture):
         self.assertIn(f'custom:{int(spec["sha256"][:16], 16)}', script)
         self.assertNotIn("{{kind}}", script)
         self.assertEqual(goals.module(select()).decode(), rust)
+        checks = port_goal_checks.cases(policy, select(), eggs={"demo:red_egg": eggs["demo:red_egg"]})
+        mixed = port_goal_checks.scenario("demo", checks).decode()
+        self.assertIn("cmd summon demo:a ", mixed)
+        self.assertNotIn("cmd summon demo:b ", mixed)
+        self.assertEqual(mixed.count("minecraft:dispenser[facing=up]"), 1)
+        self.assertIn("container.0 with demo:red_egg", mixed)
         with self.assertRaisesRegex(ValueError, "demo:a: .*unique release spawn egg"):
             port_goal_checks.scenario("demo", port_goal_checks.cases(policy, select()))
         eggs["demo:other_egg"] = {"entity": "demo:a"}
@@ -620,6 +662,16 @@ class GoalTest(JavaFixture):
         spec.update(controls=["MOVE"], rust="crate::pets::Follow", species=list(policy))
         self.assertIn("crate::pets::Follow", goals.module(select()).decode())
         spec["parents"] = {"demo/SharedGoal": "a" * 64}
+        with self.assertRaisesRegex(ValueError, "changed or ambiguous"):
+            select()
+        policy = {"demo:f": {"class": "demo/F", "goals": []}}
+        spec = {k: captured[k] for k in ("bind", "sha256", "descriptor", "parents")}
+        spec.update(controls=["MOVE"], rust="crate::layers::Nest", species=list(policy),
+                    ranges=[[100, 102], [0.5, 1.0]])
+        self.assertIn('"demo:f" => Some((102, 0.5))', goals.module(select()).decode())
+        with self.assertRaisesRegex(ValueError, "numeric range"):
+            port_goal_bindings.parameters(anonymous, [[0, 1]])
+        spec["parents"] = {"demo/Nest": "b" * 64}
         with self.assertRaisesRegex(ValueError, "changed or ambiguous"):
             select()
 

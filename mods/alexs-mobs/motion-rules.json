@@ -12,6 +12,11 @@
     "alexsmobs:flying_fish": "com/github/alexthe666/alexsmobs/entity/EntityFlyingFish",
     "alexsmobs:frilled_shark": "com/github/alexthe666/alexsmobs/entity/EntityFrilledShark",
     "alexsmobs:hammerhead_shark": "com/github/alexthe666/alexsmobs/entity/EntityHammerheadShark",
+    "alexsmobs:sea_bear": {
+      "bind": "com/github/alexthe666/alexsmobs/entity/EntitySeaBear",
+      "sha256": "837656004fc1736856f5933fbbfa0d33262b174a4aa53b1b3e1d7c6a13ce5bd5",
+      "rust": "crate::sea_bear::swim"
+    },
     "alexsmobs:skelewag": "com/github/alexthe666/alexsmobs/entity/EntitySkelewag",
     "alexsmobs:stradpole": "com/github/alexthe666/alexsmobs/entity/EntityStradpole",
     "alexsmobs:triops": {
