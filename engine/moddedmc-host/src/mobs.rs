@@ -2562,6 +2562,7 @@ unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
 #[derive(Clone, Copy, Default)]
 struct Lifecycle {
     configured: bool,
+    ground_movement: bool,
     suppress: u8,
     tick: Option<abi::MobTickFn>,
     travel: Option<abi::MobTravelFn>,
@@ -2895,6 +2896,7 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
             config.suppress & abi::carrier_behavior::SLIME != 0,
             native_flags::SLIME,
         ),
+        (config.ground_movement, native_flags::GROUND_MOVEMENT),
         (config.tick.is_some(), native_flags::TICK),
         (config.travel.is_some(), native_flags::TRAVEL),
         (config.physics.is_some(), native_flags::REPLACE_TRAVEL),
@@ -3523,6 +3525,24 @@ pub fn staged_fish(staged: &[Registration], kind: &str) -> bool {
 
 pub fn staged_mob(staged: &[Registration], kind: &str) -> bool {
     staged.iter().any(|mob| mob.id == kind)
+}
+
+pub fn stage_ground_movement(staged: &mut [Registration], kind: &str) -> i32 {
+    let Some(mob) = staged.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    let config = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if config.ground_movement {
+        return code::DUPLICATE_ID;
+    }
+    config.ground_movement = true;
+    code::OK
+}
+
+pub fn uses_ground_movement(staged: &[Registration], kind: &str) -> bool {
+    let ground = |mob: &Registration| mob.lifecycle.is_some_and(|config| config.ground_movement);
+    staged.iter().find(|mob| mob.id == kind).is_some_and(ground)
+        || types().get(kind).is_some_and(ground)
 }
 
 pub fn target_carrier(kind: &str) -> Option<(&'static str, &'static EntityType)> {
