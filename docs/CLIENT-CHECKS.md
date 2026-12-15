@@ -2079,6 +2079,22 @@ The Java 26.3 harness checks [equipment and egg models](../tests/client/legendar
   the archive SHA-256 was `169664A26C98EC907838E0E489291EFC1276817B1BDC4A0B010C1DB8F422577F` and
   the report SHA-256 was `69C28F21D4D5B95BAE5A4323A090E4F19C55122592139A21911FC7C788E21A1C`.
   Evidence is under `cache/sol-quark-static-client-crab-items-02` in the Sol Quark worktree.
+### Alex's Mobs and Alex's Caves guides
+
+- **[auto]** [Both books](../tests/client/alex-guides.txt) passed all 51 steps
+  with the local 1.22.9 and 2.0.2 assets on Java 26.3. The captures show
+  the release index order, Grizzly Bear text, Toxic Caves beside five hidden
+  titles, and its Introduction. The client clicked the links, heard the
+  opening and page turn and retained the book. Report SHA-256
+  `f162ab5683dc794f6457077a97778f872c427448a77a23147686f09606fbde23`.
+- **[review]** Compare the guide illustrations, entity previews, recipe widgets,
+  original typography, translations and close sound. The dialogs currently
+  provide English text and links. Full text requires the local release packs.
+- **[review]** In the [juvenile escape check](../tests/client/alexs-mobs-juvenile-escape.txt),
+  inspect the two groups before and after injury. All eight distance and
+  species assertions passed in the combined client run. The four captures show
+  dispersal, but the client still renders the vanilla carrier models.
+
 ### Full-pack terrain carrier checks
 
 - **[review]** Open the barrel in [the underground cabin](../tests/client/alexscaves-underground-cabin.txt), take paper and an Abyssal Chasm tablet, then solve three rounds at the table. Check the resulting Cave Codex names that biome. The [bot](../tests/scenarios/alexscaves-underground-cabins.txt) verifies the successful outcome and research after restart. The [client check](../tests/client/alexscaves-spelunkery-table.txt) covers the screen, sounds and interrupted translation.

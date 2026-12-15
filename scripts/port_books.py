@@ -172,6 +172,47 @@ def resources(book):
             for key, body in book["text"].items() if body}
 
 
+def scenario(book, policy, package, item, research):
+    """Open every release entry and prove the local text reached the dialog."""
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", package) or not identifier(package):
+        raise ValueError("invalid package")
+    location(item)
+    lines = [f"mods target/mods/{package}.mmc", "start", "cmd difficulty peaceful", "botstart reader",
+             r"await 30 \[bot\] joined as reader", "cmd gamemode survival reader",
+             f"cmd item replace entity reader hotbar.0 with {item}", "bot hotbar 0",
+             f"await-cmd 8 Found 1 matching item && clear reader {item} 0",
+             "bot use-item main", r"await 8 \[bot\] dialog: .*" + re.escape(book["entries"]["root"]["title"])]
+    levels = {}
+    for entry in book["entries"].values():
+        if entry["requires"]:
+            region, category = entry["requires"].rsplit("_", 1)
+            levels[region] = max(levels.get(region, 0), policy["categories"].index(category) + 1)
+    if levels:
+        if not research or not re.fullmatch("[A-Za-z][A-Za-z0-9_]*", research[1]):
+            raise ValueError("supply the reviewed --research ITEM FIELD to unlock chapters")
+        unlock, field = research
+        location(unlock)
+        for region, count in sorted(levels.items()):
+            lines.append(f'cmd item replace entity reader weapon.offhand with {unlock}'
+                         f'[minecraft:custom_data={{{field}:"{region}"}}] {count}')
+            lines.append(f"await-cmd 8 Found {count} matching item && clear reader {unlock} 0")
+            for remaining in reversed(range(count)):
+                lines.append("bot use-item off")
+                reply = f"Found {remaining} matching item" if remaining else "No items were found"
+                lines.append(f"await-cmd 8 {reply} && clear reader {unlock} 0")
+    for key, entry in book["entries"].items():
+        # The protocol bot prints printable ASCII. Do not mistake a title or a fallback for prose.
+        marker = re.search(r"[A-Za-z][a-zA-Z ,'.-]{12,32}", book["text"][key][:180])
+        if not marker or not entry["title"].isascii():
+            raise ValueError(f"{key}: no printable title or first-page sample")
+        lines.extend([f'bot click {book["id"]}/entry/{key}',
+                      r"await 8 \[bot\] dialog: (?=.*title " + re.escape(entry["title"]) +
+                      r").*contents .*" + re.escape(marker[0].strip())])
+    lines.extend([f"await-cmd 8 Found 1 matching item && clear reader {item} 0",
+                  r"reject (?i)panicked|trapped|\[bot\] error", "bot quit", "stop"])
+    return ("\n".join(lines) + "\n").encode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
@@ -180,11 +221,15 @@ def main():
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--pack", action="store_true", help="emit verified local resources for pack-mod")
+    mode.add_argument("--scenario", type=Path, help="write a local all-entry text check")
+    parser.add_argument("--item", help="book item ID for the scenario")
+    parser.add_argument("--research", nargs=2, metavar=("ITEM", "FIELD"), help="unlock one level per item use")
     parser.add_argument("--optional", action="store_true", help="allow an asset pack without this book")
     args = parser.parse_args()
     try:
         rules = safe_path(args.port / "book-rules.json")
-        book = select(args.archive, decode(rules.read_bytes(), rules)[0], optional=args.optional and args.pack)
+        policy = decode(rules.read_bytes(), rules)[0]
+        book = select(args.archive, policy, optional=args.optional and args.pack)
         if book is None:
             print("{}")
             return 0
@@ -195,6 +240,14 @@ def main():
                 raise ValueError(f"{output}: book content differs from the reviewed module")
             print(json.dumps(resources(book), separators=(",", ":")))
             return 0
+        if args.scenario:
+            from port_probe import package_name
+            if args.scenario.suffix != ".txt" or args.scenario.exists():
+                raise ValueError("choose a new .txt scenario")
+            if changes:
+                raise ValueError("verify the generated module before testing entries")
+            raw = scenario(book, policy, package_name(args.port), args.item, args.research)
+            write_files({args.scenario: raw})
         print(json.dumps(dict(summary(book), changed=bool(changes))))
         if args.write:
             write_files(changes)

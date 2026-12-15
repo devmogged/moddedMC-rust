@@ -75,6 +75,21 @@ class Books(unittest.TestCase):
         book = port_books.select(self.jar(), self.policy)
         self.assertEqual(book["entries"]["root"]["links"], ["reef/fish"])
 
+    def test_live_checks_gate_every_step_and_quote_dialog_text(self):
+        self.text["root"] = "This is the start.\n{Fish|reef/fish.json}"
+        self.text["reef/fish"] = "This is a rare fish."
+        book = port_books.select(self.jar(), self.policy)
+        args = (book, self.policy, "demo", "demo:guide")
+        with self.assertRaisesRegex(ValueError, "research"):
+            port_books.scenario(*args, None)
+        with self.assertRaisesRegex(ValueError, "research"):
+            port_books.scenario(*args, ["demo:codex", "Name\nstop"])
+        script = port_books.scenario(*args, ["demo:codex", "Name"]).decode()
+        self.assertIn('Name:"demo:blue_reef"}] 2', script)
+        self.assertEqual(script.count("bot use-item off"), 2)
+        self.assertIn("bot click demo:guide/entry/reef/fish", script)
+        self.assertIn(r"contents .*This\ is\ a\ rare\ fish\.", script)
+
     def test_unknown_condition_or_broken_link_refuses_the_whole_guide(self):
         for bad in ["../other", "unknown", "root"]:
             self.text["root"] = "{Fish|" + bad + ".json}"
