@@ -53,6 +53,7 @@ pub fn require_goals() -> Result<MobGoals, InterfaceUnavailable> {
 #[derive(Clone, Copy)]
 pub enum NativeGoal<'a> {
     Swim,
+    TryFindWater,
     SitWhenOrderedTo,
     FollowOwner {
         speed: f64,
@@ -106,6 +107,7 @@ impl MobGoals {
         };
         def.goal = match goal {
             NativeGoal::Swim => id::SWIM,
+            NativeGoal::TryFindWater => id::TRY_FIND_WATER,
             NativeGoal::SitWhenOrderedTo => id::SIT_WHEN_ORDERED_TO,
             NativeGoal::FollowOwner { speed, start, stop } => {
                 def.speed = speed;

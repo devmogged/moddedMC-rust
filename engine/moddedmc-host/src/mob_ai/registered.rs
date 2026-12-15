@@ -18,6 +18,7 @@ use pumpkin_core::entity::{
             revenge::RevengeGoal,
             sit_when_ordered_to::SitWhenOrderedToGoal,
             swim::SwimGoal,
+            try_find_water::TryFindWaterGoal,
         },
         target_match::TargetMatch,
     },
@@ -92,6 +93,7 @@ unsafe extern "C" fn add_target(
 #[derive(Clone, Copy)]
 pub(super) enum Native {
     Swim,
+    TryFindWater,
     Sit,
     Follow(f64, f32, f32),
     Leap(f32),
@@ -141,6 +143,7 @@ impl Native {
         let range = def.distance.is_finite() && def.distance > 0.;
         Some(match def.goal {
             id::SWIM => Self::Swim,
+            id::TRY_FIND_WATER => Self::TryFindWater,
             id::SIT_WHEN_ORDERED_TO => Self::Sit,
             id::FOLLOW_OWNER
                 if speed && range && (0.0..def.distance).contains(&def.stop_distance) =>
@@ -179,6 +182,7 @@ impl Native {
         let targets = &me.target_selector;
         match self {
             Self::Swim => goals.add_goal(priority, Box::new(SwimGoal::default())),
+            Self::TryFindWater => goals.add_goal(priority, Box::new(TryFindWaterGoal::new())),
             Self::Sit => goals.add_goal(priority, Box::new(SitWhenOrderedToGoal::new())),
             Self::Follow(speed, start, stop) => {
                 goals.add_goal(priority, FollowOwnerGoal::new(speed, start, stop));

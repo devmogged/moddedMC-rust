@@ -18,6 +18,7 @@ const GRAZER: &str = "host-vanilla-spawn-fixture:grazer";
 const PET: &str = "host-vanilla-spawn-fixture:pet";
 const PONY: &str = "host-vanilla-spawn-fixture:pony";
 const HERD: &str = "host-vanilla-spawn-fixture:herd";
+const STRANDED: &str = "host-vanilla-spawn-fixture:stranded";
 const LOGICAL: &str = "host-vanilla-spawn-fixture:mob";
 
 const GOAL: Goal<'static> = Goal {
@@ -176,6 +177,7 @@ impl Mod for Fixture {
             (HUNTER, "minecraft:wolf"),
             (GRAZER, "minecraft:pig"),
             (HERD, "minecraft:cow"),
+            (STRANDED, "minecraft:pig"),
         ] {
             mobs.add_mob(
                 reg,
@@ -188,6 +190,7 @@ impl Mod for Fixture {
             ai.replace_goals(reg, id)?;
         }
         ai.add_navigation_goal(reg, HERD, native_goal_kind::BABY_ESCAPE_DANGER, 1, 1.25)?;
+        goals.add(reg, STRANDED, 1, NativeGoal::TryFindWater)?;
         veto.register_active_filter(reg, HUNTER, can_target)?;
         let timed =
             mob_ai::require_timed_goals().map_err(|_| RegistrationError::InvalidDefinition)?;

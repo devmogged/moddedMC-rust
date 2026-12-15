@@ -1,0 +1,29 @@
+# A stranded mob steers toward the first water cell in scan order. Three blocks away is out of range.
+mods target/fixtures/host_vanilla_spawn_fixture.dll
+start
+await 10 registered mob host-vanilla-spawn-fixture:stranded
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 35 ^Test passed && execute if loaded 1024 180 1024 if loaded 1055 180 1055
+cmd fill 1024 178 1024 1055 179 1055 minecraft:stone
+cmd fill 1024 180 1024 1055 186 1055 minecraft:air
+cmd setblock 1030 179 1040 minecraft:water
+cmd setblock 1034 179 1040 minecraft:water
+cmd setblock 1050 179 1040 minecraft:water
+cmd summon minecraft:pig 1032.5 180 1040.5 {Tags:["near"],PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:stranded"}}}
+cmd summon minecraft:pig 1047.5 180 1040.5 {Tags:["far"],PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:stranded"}}}
+await-cmd 8 ^Test passed && execute positioned 1031.5 180 1040.5 if entity @e[tag=near,distance=..0.92]
+await-cmd 5 ^Test passed && execute positioned 1047.5 180 1040.5 if entity @e[tag=far,distance=..0.01]
+cmd save-all flush
+await 20 Saved the game
+stop
+
+start
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed && execute positioned 1047.5 180 1040.5 if entity @e[tag=far,distance=..0.01]
+# Give the restored mob a new opportunity to start after it touches ground again.
+cmd setblock 1049 179 1040 minecraft:water
+cmd tp @e[tag=far,limit=1] 1047.5 181 1040.5
+await-cmd 8 ^Test passed && execute positioned 1048.5 180 1040.5 if entity @e[tag=far,distance=..0.92]
+reject (?i)panicked|trapped|failed to register
+stop
