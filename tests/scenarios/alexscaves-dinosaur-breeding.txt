@@ -1,0 +1,62 @@
+# Survival courtship produces one carried egg. Restart in between mating and laying.
+mods target/mods/alexscaves.mmc
+start
+await 20 registered content block alexscaves:grottoceratops_egg
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed && execute if loaded 1031 150 1031
+cmd fill 1026 149 1026 1036 155 1036 minecraft:stone
+cmd fill 1027 150 1027 1035 154 1035 minecraft:air
+cmd fill 1027 149 1027 1035 149 1035 minecraft:packed_ice
+cmd setblock 1031 149 1031 minecraft:dirt
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd tp keeper 1031.5 150 1029.5
+await 15 \[bot\] teleported to .*1031\.5.*1029\.5
+cmd gamemode survival keeper
+cmd summon minecraft:ravager 1030.25 150 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["parents","left"],data:{moddedmc:{mob:"alexscaves:grottoceratops"}}}
+cmd summon minecraft:ravager 1032.75 150 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["parents","right"],data:{moddedmc:{mob:"alexscaves:grottoceratops"}}}
+bot hotbar 0
+cmd item replace entity keeper hotbar.0 with minecraft:wheat
+await-cmd 5 Found 1 matching item && clear keeper minecraft:wheat 0
+bot interact ravager 1030.25 150 1031.5 main
+await 8 \[bot\] did: interact
+await-cmd 5 Found 1 matching item && clear keeper minecraft:wheat 0
+cmd item replace entity keeper hotbar.0 with alexscaves:tree_star 2
+await-cmd 5 Found 2 matching item && clear keeper alexscaves:tree_star 0
+bot interact ravager 1030.25 150 1031.5 main
+await-cmd 5 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=left,limit=1] InLove
+bot interact ravager 1032.75 150 1031.5 main
+await-cmd 5 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=right,limit=1] InLove
+await-cmd 5 No items were found && clear keeper alexscaves:tree_star 0
+cmd tick freeze
+await 8 The game is frozen
+bot quit
+cmd data merge entity @e[tag=left,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=right,limit=1] {NoAI:0b}
+cmd tick step 80
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[tag=parents,nbt={InLove:0}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=parents,nbt={data:{moddedmc:{state:[B;69b,103b,103b]}}}]
+await-cmd 5 ^Test passed\. Count: 2$ && execute if block 1031 150 1031 minecraft:air if entity @e[type=minecraft:ravager]
+cmd save-all flush
+await 30 Saved the game
+stop
+start
+await 20 registered content block alexscaves:grottoceratops_egg
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 30 ^Test passed && execute if loaded 1031 150 1031
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=parents,nbt={data:{moddedmc:{state:[B;69b,103b,103b]}}}]
+await-cmd 5 following entity data: 5[0-9]{3}$ && data get entity @e[tag=parents,limit=1] BreedingCooldown
+cmd tick step 140
+await-cmd 12 ^Test passed && execute if block 1031 150 1031 alexscaves:grottoceratops_egg[hatch=0,needs_player=false] if block 1031 149 1031 alexscaves:fern_thatch
+await-cmd 5 ^Test passed && execute unless entity @e[tag=parents,nbt={data:{moddedmc:{state:[B;69b,103b,103b]}}}]
+cmd gamerule minecraft:random_tick_speed 4096
+cmd tick unfreeze
+await-cmd 20 ^Test passed\. Count: 3$ && execute if block 1031 150 1031 minecraft:air if entity @e[type=minecraft:ravager]
+await-cmd 5 following entity data: -23[0-9]{3}$ && data get entity @e[tag=!parents,nbt={data:{moddedmc:{mob:"alexscaves:grottoceratops"}}},limit=1] Age
+reject (?i)panicked|trapped|failed to register
+stop

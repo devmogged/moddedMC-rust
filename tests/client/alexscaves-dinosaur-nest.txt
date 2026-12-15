@@ -1,0 +1,57 @@
+# Feed two adults, wait for their egg, then let it hatch.
+seed 12345
+area -6 145 -6 6 160 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:random_tick_speed 0
+cmd fill -6 149 -6 6 149 6 minecraft:packed_ice
+cmd setblock 0 149 0 minecraft:dirt
+cmd fill -6 150 -6 6 157 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-1.75],"yaw":0,"pitch":8}
+client wait_chunks {"timeout_ms":60000}
+cmd summon minecraft:ravager -0.75 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["left","adult"],data:{moddedmc:{mob:"alexscaves:grottoceratops"}}}
+cmd summon minecraft:ravager 1.75 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["right","adult"],data:{moddedmc:{mob:"alexscaves:grottoceratops"}}}
+cmd item replace entity TestClient hotbar.0 with alexscaves:tree_star 2
+client-step 12 wait_ticks {"ticks":12}
+client hotbar_select {"slot":0}
+client look_at {"pos":[-0.75,151.3,0.5]}
+live 60000
+client assert_pick {"expected":{"type":"entity"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":12}
+cmd data get entity @e[tag=left,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd clear TestClient alexscaves:tree_star 0
+expect Found 1 matching
+client look_at {"pos":[1.75,151.3,0.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":12}
+cmd data get entity @e[tag=right,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd clear TestClient alexscaves:tree_star 0
+expect No items were found
+cmd data merge entity @e[tag=left,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=right,limit=1] {NoAI:0b}
+client wait_ticks {"ticks":205,"timeout_ms":22000}
+cmd execute if block 0 150 0 alexscaves:grottoceratops_egg if block 0 149 0 alexscaves:fern_thatch if entity @e[tag=adult,nbt={InLove:0}]
+expect ^Test passed\. Count: 2$
+cmd tp TestClient 0.5 150 -5.5 0 6
+client wait_ticks {"ticks":12}
+client screenshot {"name":"dinosaur-nest","hide_hud":true}
+cmd gamerule minecraft:random_tick_speed 4096
+client wait_ticks {"ticks":180,"timeout_ms":20000}
+cmd execute if block 0 150 0 minecraft:air if entity @e[nbt={data:{moddedmc:{mob:"alexscaves:grottoceratops"}}}]
+expect ^Test passed\. Count: 3$
+cmd data get entity @e[tag=!adult,type=minecraft:ravager,limit=1] Age
+expect following entity data: -23[0-9]{3}$
+freeze
+client screenshot {"name":"dinosaur-family","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

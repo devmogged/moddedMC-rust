@@ -19,9 +19,10 @@
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {
-        "goal-rules.json": "1fbc6bb2dd7ba532a79e57119b56cb65e31ddf9100e5469a835eb46cb608ff74"
+        "goal-adapters.json": "87a5e38ca1ab499d28e06a4b9608cb3b140e077368f6a492d6d1c604ae88f467",
+        "goal-rules.json": "6efb39a544fca3eec8df3128a2ea99d6e3017df7abda8bc334c38c2a267374ed"
       },
-      "sha256": "34ad57fd5cff5dfb0dd3a56fef528dfd42b0710952a81c1bca4346c5466f3745"
+      "sha256": "67c7f8bf48fbf74aa0068b895cbca14b7df7aa513a489e1a47d8c07449ac0e52"
     },
     "sound": {
       "path": "src/release_sounds.rs",

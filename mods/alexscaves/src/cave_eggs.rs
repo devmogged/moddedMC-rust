@@ -1,9 +1,9 @@
 use moddedmc_api::{
-    RegistrationError, Registry,
-    abi::CollisionBox,
+    Pos, RegistrationError, Registry,
+    abi::{BlockUpdate, CollisionBox},
     block_physics::BlockPhysics,
-    content::{Content, placement},
-    items,
+    content::{self, Content, World, placement},
+    effects, entities, items, mobs, tags,
 };
 
 use crate::{
@@ -12,13 +12,49 @@ use crate::{
 };
 
 const EGGS: &[(&str, &str, u8, u8, bool)] = &[
-    ("subterranodon_egg", "Subterranodon Egg", 8, 9, true),
-    ("vallumraptor_egg", "Vallumraptor Egg", 8, 9, true),
-    ("grottoceratops_egg", "Grottoceratops Egg", 8, 10, false),
-    ("tremorsaurus_egg", "Tremorsaurus Egg", 10, 16, false),
-    ("relicheirus_egg", "Relicheirus Egg", 14, 16, false),
-    ("atlatitan_egg", "Atlatitan Egg", 16, 16, false),
-    ("tremorzilla_egg", "Tremorzilla Egg", 10, 16, false),
+    (
+        "alexscaves:subterranodon_egg",
+        "Subterranodon Egg",
+        8,
+        9,
+        true,
+    ),
+    (
+        "alexscaves:vallumraptor_egg",
+        "Vallumraptor Egg",
+        8,
+        9,
+        true,
+    ),
+    (
+        "alexscaves:grottoceratops_egg",
+        "Grottoceratops Egg",
+        8,
+        10,
+        false,
+    ),
+    (
+        "alexscaves:tremorsaurus_egg",
+        "Tremorsaurus Egg",
+        10,
+        16,
+        false,
+    ),
+    (
+        "alexscaves:relicheirus_egg",
+        "Relicheirus Egg",
+        14,
+        16,
+        false,
+    ),
+    ("alexscaves:atlatitan_egg", "Atlatitan Egg", 16, 16, false),
+    (
+        "alexscaves:tremorzilla_egg",
+        "Tremorzilla Egg",
+        10,
+        16,
+        false,
+    ),
 ];
 
 fn properties(count: u8, hatch: u8, needs_player: bool, multiple: bool) -> String {
@@ -35,11 +71,11 @@ pub(crate) fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     let placement = placement::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for &(path, label, width, height, multiple) in EGGS {
+    for &(id, label, width, height, multiple) in EGGS {
+        let path = id.trim_start_matches("alexscaves:");
         let mut variants = Vec::new();
         let mut shapes = Vec::new();
         let tremorzilla = path == "tremorzilla_egg";
-        let id = format!("alexscaves:{path}");
         let template = "minecraft:turtle_egg";
         for count in 1..=if multiple { 4 } else { 1 } {
             let (width, height) = if count > 1 { (14, 7) } else { (width, height) };
@@ -88,15 +124,9 @@ pub(crate) fn register(
                 tool_required: false,
             },
         )?;
-        content.set_block_entityless(registry, &id)?;
+        content.set_block_entityless(registry, id)?;
         if multiple {
-            placement.set(
-                registry,
-                &id,
-                crate::native_place,
-                crate::can_replace,
-                false,
-            )?;
+            placement.set(registry, id, crate::native_place, crate::can_replace, false)?;
         }
         for (variant, shape) in variants.iter().zip(shapes) {
             content.set_state_shapes(
@@ -117,37 +147,67 @@ pub(crate) fn register(
             })).map_err(|_| RegistrationError::InvalidDefinition)?;
             items::require_block_defaults()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
-                .set(registry, &id, &bytes)?;
+                .set(registry, id, &bytes)?;
         }
     }
     Ok(())
 }
 
-fn multiple(state: u32) -> Option<(String, u8, u8, bool)> {
+pub(crate) fn species() -> impl Iterator<Item = &'static str> {
+    EGGS.iter().map(|egg| egg.0.trim_end_matches("_egg"))
+}
+
+pub(crate) fn incubating() -> impl Iterator<Item = &'static str> {
+    // TremorzillaEggBlock.canHatchAt always returns false.
+    EGGS.iter()
+        .map(|egg| egg.0)
+        .filter(|id| *id != "alexscaves:tremorzilla_egg")
+}
+
+struct Clutch {
+    id: &'static str,
+    count: u8,
+    hatch: u8,
+    needs_player: bool,
+    multiple: bool,
+}
+
+impl Clutch {
+    fn state(&self) -> Option<u32> {
+        let values = properties(self.count, self.hatch, self.needs_player, self.multiple);
+        CONTENT.get()?.state(&format!("{}[{values}]", self.id))
+    }
+}
+
+fn clutch(state: u32) -> Option<Clutch> {
     let described = CONTENT.get()?.describe_state(state)?;
     let (id, properties) = described.strip_suffix(']')?.split_once('[')?;
-    if !matches!(
-        id,
-        "alexscaves:subterranodon_egg" | "alexscaves:vallumraptor_egg"
-    ) {
-        return None;
-    }
+    let &(id, _, _, _, multiple) = EGGS.iter().find(|entry| entry.0 == id)?;
     let mut values = properties.split(',');
-    let count = values.next()?.strip_prefix("eggs=")?.parse().ok()?;
+    let count = if multiple {
+        values.next()?.strip_prefix("eggs=")?.parse().ok()?
+    } else {
+        1
+    };
     let hatch = values.next()?.strip_prefix("hatch=")?.parse().ok()?;
     let needs_player = values.next()?.strip_prefix("needs_player=")?.parse().ok()?;
-    Some((id.to_owned(), count, hatch, needs_player))
+    Some(Clutch {
+        id,
+        count,
+        hatch,
+        needs_player,
+        multiple,
+    })
 }
 
 pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
-    let (id, ..) = multiple(context.hit.default_state)?;
+    let default = clutch(context.hit.default_state).filter(|egg| egg.multiple)?;
     if context.hit.replacing_same
-        && let Some((_, count, hatch, needs_player)) = multiple(context.hit.existing_state)
+        && let Some(mut egg) = clutch(context.hit.existing_state)
+        && egg.id == default.id
     {
-        CONTENT.get()?.state(&format!(
-            "{id}[{}]",
-            properties((count + 1).min(4), hatch, needs_player, true)
-        ))
+        egg.count = (egg.count + 1).min(4);
+        egg.state()
     } else {
         Some(context.hit.default_state)
     }
@@ -156,6 +216,167 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
 pub(crate) fn can_replace(context: &placement::Context<'_>) -> bool {
     context.hit.replacing_same
         && !context.hit.sneak
-        && multiple(context.hit.existing_state).is_some_and(|(_, count, ..)| count < 4)
-        && multiple(context.hit.default_state).is_some()
+        && clutch(context.hit.existing_state).is_some_and(|egg| egg.multiple && egg.count < 4)
+        && clutch(context.hit.default_state).is_some_and(|egg| egg.multiple)
+}
+
+pub(crate) fn laid_state(world: World<'_>, kind: &str) -> Option<u32> {
+    let &(id, _, _, _, multiple) = EGGS
+        .iter()
+        .find(|egg| egg.0.trim_end_matches("_egg") == kind)?;
+    let count = if multiple {
+        1 + world.random_int(3)? as u8
+    } else {
+        1
+    };
+    Clutch {
+        id,
+        count,
+        hatch: 0,
+        needs_player: false,
+        multiple,
+    }
+    .state()
+}
+
+pub(crate) fn habitat(world: World<'_>, base: Pos) -> Option<u32> {
+    if world.block_solid(base) != Some(true) {
+        return None;
+    }
+    let state = world.block_state(base)?;
+    let description = CONTENT.get()?.describe_state(state)?;
+    let id = description.split('[').next()?;
+    (!tags::require()
+        .ok()?
+        .contains("block", "alexscaves:stops_dinosaur_eggs", id))
+    .then_some(state)
+}
+
+pub(crate) fn center(pos: Pos) -> [f64; 3] {
+    [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5)
+}
+
+pub(crate) fn sound(world: World<'_>, pos: Pos, id: &str, volume: f32) {
+    if let Ok(effects) = effects::require() {
+        let pitch = 0.9 + world.random_float().unwrap_or(0.5) * 0.2;
+        effects.play_sound(world, center(pos), id, effects::SOUND_BLOCKS, volume, pitch);
+    }
+}
+
+fn nearest_player(world: World<'_>, pos: Pos) -> Option<(f64, [u8; 16])> {
+    let entities = entities::require().ok()?;
+    let mobs = mobs::require().ok()?;
+    let [x, y, z] = center(pos);
+    entities
+        .players(world)
+        .into_iter()
+        .filter_map(|id| {
+            entities.with_entity(world, id, |player| {
+                if mobs.game_mode(player)? == 3 {
+                    return None;
+                }
+                let [px, py, pz] = player.view()?.position;
+                let distance = (px - x).powi(2) + (py - y).powi(2) + (pz - z).powi(2);
+                (distance < 225.).then_some((distance, mobs.uuid(player)?))
+            })?
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+pub(crate) fn random_tick(world: World<'_>, pos: Pos, state: u32) -> bool {
+    let Some(egg) = clutch(state) else {
+        return false;
+    };
+    let Some(base) = habitat(
+        world,
+        Pos {
+            y: pos.y - 1,
+            ..pos
+        },
+    ) else {
+        return true;
+    };
+    let thatch = CONTENT
+        .get()
+        .and_then(|c| c.state("alexscaves:fern_thatch"));
+    if world.random_int(if Some(base) == thatch { 10 } else { 20 }) != Some(0) {
+        return true;
+    }
+    let nearest = nearest_player(world, pos);
+    if egg.needs_player && nearest.is_none() {
+        return true;
+    }
+    if egg.hatch < 2 {
+        let next = Clutch {
+            hatch: egg.hatch + 1,
+            ..egg
+        };
+        if let Some(state_next) = next.state()
+            && world.compare_state(pos, state, state_next)
+        {
+            world.emit_game_event("minecraft:block_destroy", center(pos), None);
+            sound(world, pos, "minecraft:block.turtle_egg.crack", 0.7);
+        }
+    } else {
+        hatch(world, pos, state, &egg, nearest);
+    }
+    true
+}
+
+fn hatch(world: World<'_>, pos: Pos, state: u32, egg: &Clutch, nearest: Option<(f64, [u8; 16])>) {
+    let (Some(air), Ok(mobs), Ok(entities)) = (
+        CONTENT.get().and_then(|c| c.state("minecraft:air")),
+        mobs::require(),
+        entities::require(),
+    ) else {
+        return;
+    };
+    if !world.compare_transition(
+        BlockUpdate {
+            position: pos,
+            state: air,
+            flags: content::UPDATE_ALL,
+        },
+        state,
+        Some(("minecraft:block_destroy", center(pos), None)),
+    ) {
+        return;
+    }
+    sound(world, pos, "minecraft:block.turtle_egg.hatch", 0.7);
+    if let Ok(effects) = effects::require() {
+        effects.particles_with_options(
+            world,
+            "minecraft:block",
+            center(pos),
+            [0.28, 0.2, 0.28],
+            0.06,
+            12 * u32::from(egg.count),
+            effects::ParticleOption::Block(state),
+            None,
+        );
+    }
+    let kind = egg.id.trim_end_matches("_egg");
+    let tames = matches!(
+        kind,
+        "alexscaves:subterranodon" | "alexscaves:vallumraptor" | "alexscaves:tremorsaurus"
+    );
+    for i in 0..egg.count {
+        let at = [
+            f64::from(pos.x) + 0.3 + 0.2 * f64::from(i),
+            f64::from(pos.y),
+            f64::from(pos.z) + 0.3,
+        ];
+        if let Some(id) = mobs.spawn(world, kind, at) {
+            entities.with_entity(world, id, |baby| {
+                mobs.set_age(baby, -24000);
+                mobs.make_persistent(baby);
+                if tames
+                    && let Some((distance, owner)) = nearest
+                    && distance < 100.
+                {
+                    mobs.update_native_pet(baby, owner, true);
+                }
+            });
+        }
+    }
 }

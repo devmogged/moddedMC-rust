@@ -27,6 +27,7 @@ pub(crate) fn register_replacements(registry: &mut Registry<'_>) -> Result<(), R
         "alexscaves:gummy_bear",
         "alexscaves:raycat",
         "alexscaves:relicheirus",
+        "alexscaves:subterranodon",
         "alexscaves:tremorsaurus",
         "alexscaves:tremorzilla",
         "alexscaves:vallumraptor",
@@ -48,6 +49,8 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
     match kind {
         "alexscaves:atlatitan" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
+            stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 3, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:tree_star", 4, 1.1, false)?;
             goals.add(registry, kind, 8, NativeGoal::LookAround)?;
         }
@@ -61,6 +64,8 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexscaves:grottoceratops" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
+            stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 3, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:tree_star", 4, 1.1, false)?;
             timed.add_stroll(registry, kind, 6, 1.0, 45)?;
             goals.add(registry, kind, 7, NativeGoal::LookAt { target: "minecraft:player", range: 8.0 })?;
@@ -88,6 +93,8 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexscaves:relicheirus" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
+            stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 3, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:tree_star", 4, 1.1, false)?;
             timed.add_stroll(registry, kind, 7, 1.0, 45)?;
             goals.add(registry, kind, 8, NativeGoal::LookAt { target: "minecraft:player", range: 8.0 })?;
@@ -100,6 +107,19 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
             ai.configure_navigator(registry, kind, moddedmc_api::abi::MobNavigator::Swimming)?;
             steering.smooth_swimming(registry, kind, moddedmc_api::mob_ai::SmoothSwimming { max_turn_x: 85, max_turn_y: 10, water_speed: 0.75, land_speed: 0.5, apply_gravity: false })?;
         }
+        "alexscaves:subterranodon" => {
+            goals.add(registry, kind, 0, NativeGoal::Swim)?;
+            goals.add(registry, kind, 1, NativeGoal::SitWhenOrderedTo)?;
+            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0x8785_0956_d1ef_2c2b, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 5, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            ai.add_vanilla_tempt(registry, kind, "minecraft:cod", 6, 1.1, false)?;
+            ai.add_vanilla_tempt(registry, kind, "minecraft:cooked_cod", 6, 1.1, false)?;
+            ai.add_vanilla_tempt(registry, kind, "alexscaves:cooked_trilocaris_tail", 6, 1.1, false)?;
+            ai.add_vanilla_tempt(registry, kind, "alexscaves:trilocaris_tail", 6, 1.1, false)?;
+            stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 7, controls: goal_control::MOVE | goal_control::JUMP })?;
+            goals.add(registry, kind, 10, NativeGoal::LookAt { target: "minecraft:player", range: 8.0 })?;
+            goals.add(registry, kind, 11, NativeGoal::LookAround)?;
+        }
         "alexscaves:sweetish_fish" => {
             stateful.add::<crate::aquatic_goals::SweetishFish>(registry, &Goal { kind, key: 0x886f_d15b_c180_59d7, priority: 1, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             goals.add(registry, kind, 2, NativeGoal::LookAround)?;
@@ -108,6 +128,10 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexscaves:tremorsaurus" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
+            goals.add(registry, kind, 1, NativeGoal::SitWhenOrderedTo)?;
+            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0xe9e0_2a61_8a11_0a30, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 4, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 5, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:cooked_dinosaur_chop", 6, 1.1, false)?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:dinosaur_chop", 6, 1.1, false)?;
             timed.add_stroll(registry, kind, 7, 1.0, 30)?;
@@ -115,6 +139,10 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
             goals.add(registry, kind, 9, NativeGoal::LookAround)?;
         }
         "alexscaves:tremorzilla" => {
+            goals.add(registry, kind, 0, NativeGoal::SitWhenOrderedTo)?;
+            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0xdc46_5b07_7822_87f5, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 4, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:waste_drum", 5, 1.1, false)?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:nuclear_bomb", 5, 1.1, false)?;
             goals.add(registry, kind, 8, NativeGoal::LookAround)?;
@@ -130,6 +158,9 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         "alexscaves:vallumraptor" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
             goals.add(registry, kind, 1, NativeGoal::SitWhenOrderedTo)?;
+            stateful.add::<crate::dinosaur_pets::Follow>(registry, &Goal { kind, key: 0xf354_81ba_57cf_a3d0, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
+            stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 4, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:dinosaur_nugget", 7, 1.1, false)?;
             goals.add(registry, kind, 12, NativeGoal::LookAt { target: "minecraft:player", range: 8.0 })?;
             goals.add(registry, kind, 13, NativeGoal::LookAround)?;

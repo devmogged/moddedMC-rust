@@ -34,6 +34,7 @@ pub(crate) fn move_control(
 }
 
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
+    crate::dinosaur_breeding::require(content)?;
     crate::release_spawns::require(content)?;
     crate::release_goals::require()?;
     crate::release_entities::require()
@@ -41,7 +42,18 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     crate::release_entities::register(registry)?;
+    crate::dinosaur_breeding::register(registry)?;
     crate::release_spawns::register(registry, crate::release_spawns::allows)?;
     // A logical dinosaur must not hunt players like its ravager carrier.
     crate::release_goals::register_replacements(registry)
+}
+
+pub(crate) fn interact(
+    ctx: &mut moddedmc_api::interaction::UseMob<'_>,
+) -> moddedmc_api::interaction::UseResult {
+    if ctx.mob.map(logical_entity_id) == Some(crate::sea_pig::ID) {
+        crate::sea_pig::feed(ctx)
+    } else {
+        crate::dinosaur_breeding::feed(ctx)
+    }
 }

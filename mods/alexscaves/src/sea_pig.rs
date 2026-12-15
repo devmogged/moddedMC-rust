@@ -35,9 +35,11 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
-    interaction::require()
-        .map_err(missing)?
-        .on_use_mob(registry, ID, feed)?;
+    interaction::require().map_err(missing)?.on_use_mob(
+        registry,
+        ID,
+        crate::mob_catalog::interact,
+    )?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         registry,
         ID,
@@ -55,7 +57,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     )
 }
 
-fn feed(ctx: &mut UseMob<'_>) -> UseResult {
+pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
     let (Some(mob), Some(offered)) = (ctx.mob, ctx.stack.read()) else {
         return UseResult::Pass;
     };
