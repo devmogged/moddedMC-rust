@@ -713,6 +713,11 @@ pub async fn control(
     }
 }
 
+fn is_transport_disconnect(error: &str) -> bool {
+    error.starts_with("Failed to write packet to socket:")
+        || error.starts_with("Failed to flush socket:")
+}
+
 #[expect(
     clippy::print_stdout,
     reason = "reports tick failure to the scenario runner"
@@ -731,7 +736,11 @@ pub async fn realtime(
         heartbeat = (heartbeat + 1) % 20;
         let has_carrot = actions.lock().await.steering_item();
         if let Err(error) = tick(&player, &writer, Mode::Realtime, false, has_carrot).await {
-            println!("[bot] error: {error}");
+            if is_transport_disconnect(&error) {
+                println!("[bot] disconnected: {error}");
+            } else {
+                println!("[bot] error: {error}");
+            }
             std::process::exit(2);
         }
         if heartbeat == 0 {
@@ -821,4 +830,25 @@ pub async fn tick(
         return Err("cannot tick physics before the bot receives its current chunk".into());
     }
     send_framed_packet(&mut *writer, &SClientTickEnd).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_transport_disconnect;
+
+    #[test]
+    fn classifies_socket_write_and_flush_failures_as_disconnects() {
+        assert!(is_transport_disconnect(
+            "Failed to flush socket: Writing packet failed: An established connection was aborted (os error 10053)"
+        ));
+        assert!(is_transport_disconnect(
+            "Failed to write packet to socket: Broken pipe"
+        ));
+        assert!(!is_transport_disconnect(
+            "Failed to serialize packet 12: invalid field"
+        ));
+        assert!(!is_transport_disconnect(
+            "cannot tick physics before the bot receives its current chunk"
+        ));
+    }
 }
