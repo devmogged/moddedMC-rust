@@ -1,0 +1,63 @@
+# A hidden slot does not consume a native position. The same slot type spans both pages.
+seed 12345
+area -8 96 -8 8 112 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/curios-paged.json curios/curios.json
+world-file ../fixtures/curios-test-slots/pack.mcmeta datapacks/curios-test-slots/pack.mcmeta
+world-file ../fixtures/curios-test-slots/data/curios_test/curios/entities/player.json datapacks/curios-test-slots/data/curios_test/curios/entities/player.json
+world-file ../fixtures/curios-test-slots/data/curios/tags/item/charm.json datapacks/curios-test-slots/data/curios/tags/item/charm.json
+world-file ../fixtures/curios-test-slots/data/curios/tags/item/back.json datapacks/curios-test-slots/data/curios/tags/item/back.json
+start
+cmd difficulty peaceful
+cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
+cmd fill -8 100 -8 8 106 8 minecraft:air
+client join
+client wait_resource_pack {"required":false}
+cmd tp TestClient 0.5 100 0.5
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_name="First charm"]
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_name="Second charm"]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","tooltip_slot":8}
+client assert_result {"pointer":"/title","equals":"Curios (1/2)"}
+client assert_result {"pointer":"/slots/8/tooltip/0","equals":"Next Page"}
+client-step 6 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":38,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"First charm"}
+client screenshot {"name":"curios-page-one"}
+client-step 10 slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":7}
+client assert_result {"pointer":"/title","equals":"Curios (2/2)"}
+client assert_result {"pointer":"/slots/7/tooltip/0","equals":"Previous Page"}
+client-step 6 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Second charm"}
+client screenshot {"name":"curios-page-two"}
+client-step 6 close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client-step 12 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client-step 10 slot_click {"slot":8,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Second charm"}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":7,"button":0}
+client read_screen {"tooltip_slot":1}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"First charm"}
+client-step 6 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 6 close_screen
+cmd clear TestClient minecraft:emerald 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:diamond 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:arrow 0
+expect No items were found
+client assert_no_render_errors
+stop
