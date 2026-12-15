@@ -339,6 +339,20 @@ To reuse a review, copy the exact owner and method descriptor into a local [hook
 
 The TSV mode uses the recompiler's frozen manifest and an existing cache. It checks each local file's SHA-512, reports missing releases separately and never downloads a JAR.
 
+### Run the server checks linked to a change
+
+Package the shipping mods and their dependencies first. Supply trusted native packages in one directory. With a release pair the default selection follows method, field and handler changes to the reviewed scenarios in `hook-checks.json`. With one release it considers every local binding. An explicit hook selector runs matching cases even if their Java methods did not change. Use an explicit scenario for mechanics outside the hook index.
+
+```sh
+python scripts/port_batch.py cache/changed.json --verify-actions target/mods
+python scripts/port_batch.py cache/quark.jar --port-dir mods/quark --verify-actions target/mods --select "*EnhancedLaddersModule.onInteract*"
+python scripts/port_batch.py cache/alexsmobs.jar --port-dir mods/alexs-mobs --verify-actions target/mods --scenario alexs-mobs-skreecher-bounds --no-cache
+```
+
+Each distinct scenario runs once, with the named packages from its `mods` line and any explicit `--with-package` additions. The runner stops a failed scenario at its first failed step and continues the batch. Inspect `cache/port-trials/actions-*/results.json` for the inputs, tested package hashes, fresh or cached outcome, first failure, nearby replies and client checks still to run. An empty selection, an affected handler without a linked server check or a failed scenario returns a nonzero exit. Review the source warnings and nested archives separately. A server pass makes no claim about client presentation.
+
+The runner uses the existing scenario cache. Its key includes the runtime, packages, fixtures, checkout and asset archive contents, including fallback JARs. Use `--no-cache` for a new observation. Generated trials and probes still run fresh.
+
 ## Check installed native packages
 
 All verification commands read the package name from the port's `Cargo.toml`, falling back to the folder name when there is no manifest. For a combined port such as `mods/compasses`, list each release JAR under the same port path. The probe loads the native package once and records both releases separately. Combined references must declare distinct mod IDs in Fabric, Forge or NeoForge metadata.
