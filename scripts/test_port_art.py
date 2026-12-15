@@ -1,6 +1,7 @@
 """Regression cases for staging release art for existing native ports."""
 
 import base64
+import hashlib
 import importlib.util
 import io
 import json
@@ -11,6 +12,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import port_art
+import port_art_trial
+import port_model_report
 
 PIXEL = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=")
@@ -31,6 +34,150 @@ class ArtTest(unittest.TestCase):
         with zipfile.ZipFile(self.jar, "w") as jar:
             for name, value in entries.items():
                 jar.writestr(name, value if isinstance(value, bytes) else json.dumps(value))
+
+    def registered(self, *, blocks=None, items=None, special=None, chests=None):
+        path = self.port / "native-models.json"
+        path.write_text(json.dumps(dict(version=1, packaged_only=True,
+                                        pack_sha256=hashlib.sha256(self.jar.read_bytes()).hexdigest(),
+                                        blocks=blocks or {}, items=items or {}, special=special or {}, chests=chests or {})))
+        return path
+
+    def test_report_selects_only_matching_registrations_and_exact_served_archive(self):
+        self.release({"assets/demo/items/red.json": {
+            "model": {"type": "minecraft:model", "model": "minecraft:item/red_dye"}}})
+        ids = {"demo:red": "minecraft:item/red_dye", "other:red": "other:item/red"}
+        path = self.registered(items=ids)
+        report, files = port_art.stage(self.port, [self.jar], registered=path, select=["demo:r*", "demo:red"],
+                                       served=True)
+        self.assertEqual(report["ready"], ["demo:red"])
+        self.assertEqual(report["vanilla"], ["demo:red"])
+        self.assertFalse(files)
+        for pattern in ("demo:absent*", "*:red", "demo:../red", "demo:[r]*"):
+            with self.subTest(pattern=pattern), self.assertRaises(ValueError):
+                port_model_report.selection(path, [pattern])
+        self.release({})
+        with self.assertRaisesRegex(ValueError, "different server pack"):
+            port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], served=True)
+        for key in ("demo:../escape", "demo:a//b", "demo:drive:x", "demo:CON"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "invalid native model registration"):
+                port_model_report.selection(self.registered(items={key: "demo:ok"}), ["demo:*"])
+
+    def test_unavailable_shared_parent_rolls_back_each_failed_tree(self):
+        self.release({"assets/demo/models/item/a.json": {"parent": "demo:missing"},
+                      "assets/demo/models/item/b.json": {"parent": "demo:missing"},
+                      "assets/demo/models/missing.json": {"textures": {"particle": "demo:missing"}},
+                      "assets/demo/models/item/c.json": {"parent": "demo:kept"},
+                      "assets/demo/models/kept.json": {"parent": "minecraft:item/generated"}})
+        path = self.registered(items={f"demo:{k}": f"demo:item/{k}" for k in "abc"})
+        with self.assertRaisesRegex(ValueError, "missing .*missing.png"):
+            port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"])
+        report, files = port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], available=True)
+        self.assertEqual(report["ready"], ["demo:c"])
+        self.assertEqual(set(report["review"]), {"demo:a", "demo:b"})
+        self.assertEqual(set(files), {"assets/demo/models/item/c.json", "assets/demo/models/kept.json"})
+
+    def test_trial_follows_packaged_parents_and_refuses_changes_outside_art(self):
+        package = self.port / "demo.mmc"
+        name = "assets/demo/models/item/test.json"
+        original = b'{"textures":{"particle":"demo:chosen"}}'
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr(name, original)
+            archive.writestr("native.dll", b"unchanged")
+        self.release({name: {"parent": "demo:not_packaged"}, "assets/demo/textures/chosen.png": PIXEL})
+        path = self.registered(items={"demo:test": "demo:item/test"})
+        _, files = port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], packaged=package)
+        self.assertEqual(files, {"assets/demo/textures/chosen.png": PIXEL})
+        before = package.read_bytes()
+        for bad in (name, "native.dll", "assets/demo/../other.json", "assets/demo/textures/code.json",
+                    "assets/demo/moddedmc/item_definitions/a.json", "assets/demo/models/extra.png"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                port_art_trial.extend(package, files | {bad: b"new"})
+            self.assertEqual(package.read_bytes(), before)
+        self.assertEqual(port_art_trial.extend(package, files), files)
+        self.assertFalse(port_art_trial.extend(package, files))
+        with zipfile.ZipFile(package) as archive:
+            self.assertEqual(archive.read(name), original)
+            self.assertEqual(archive.read("native.dll"), b"unchanged")
+
+    def test_multipart_checks_source_arms_and_refuses_substituted_geometry(self):
+        block = "demo:hedge"
+        base = "assets/demo/models/block/post.json"
+        model = {"parent": "minecraft:block/cube_all"}
+        self.release({base: model, "assets/demo/blockstates/hedge.json": {"multipart": [
+            {"apply": {"model": "demo:block/post"}}, {"apply": {"model": "demo:block/arm", "y": 90}}]}})
+        path = self.registered(blocks={block: ["demo:block/post"]}, special={block: "multipart"})
+        with self.assertRaisesRegex(ValueError, "missing .*arm.json"):
+            port_art.stage(self.port, [self.jar], registered=path, select=[block])
+        for parts, reason in (([], "empty composite"), (["demo:moddedmc/multipart/hedge_other/0"], "geometry"),
+                              (["demo:moddedmc/multipart/hedge/0", "moddedmc:block/placeholder"], "placeholder")):
+            self.release({base: model, "assets/demo/items/moddedmc/multipart/hedge.json": {"model": {
+                "type": "minecraft:composite", "models": [{"type": "minecraft:model", "model": p} for p in parts]}}})
+            path = self.registered(blocks={block: ["demo:block/post"]}, special={block: "multipart"})
+            with self.subTest(parts=parts), self.assertRaisesRegex(ValueError, reason):
+                port_art.stage(self.port, [self.jar], registered=path, select=[block], served=True)
+
+    def test_native_item_does_not_accept_a_substitute_even_for_stock_models(self):
+        for model in ("minecraft:item/stone", "moddedmc:block/placeholder"):
+            self.release({"assets/demo/items/test.json": {"model": {"type": "minecraft:model", "model": model}}})
+            path = self.registered(items={"demo:test": "minecraft:item/apple"})
+            with self.assertRaisesRegex(ValueError, "substituted|placeholder"):
+                port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], served=True)
+
+    def test_comparison_manifest_is_refused_before_staging(self):
+        with self.assertRaisesRegex(ValueError, "omit against"):
+            port_art_trial.verify([{"against": "old.jar"}], None)
+
+    def test_packaged_override_is_the_expectation_but_never_a_served_asset(self):
+        package = self.port / "demo.mmc"
+        item = {"model": {"type": "minecraft:model", "model": "demo:item/egg",
+                          "tints": [{"type": "minecraft:constant", "value": 27}]}}
+        model = "assets/demo/models/item/egg.json"
+        name = "assets/demo/items/egg.json"
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("assets/demo/moddedmc/item_definitions/egg.json", json.dumps(item))
+            archive.writestr(model, b'{"parent":"minecraft:item/generated"}')
+
+        def check(entries):
+            self.release(entries)
+            report = self.registered(items={"demo:egg": "minecraft:item/pig_spawn_egg"})
+            return port_art.stage(self.port, [self.jar], registered=report, select=["demo:egg"],
+                                  packaged=package, served=True)[0]
+
+        with self.assertRaisesRegex(ValueError, "missing .*egg.json"):
+            check({name: item})
+        with self.assertRaisesRegex(ValueError, "substituted item definition"):
+            check({name: {"model": item["model"] | {"tints": []}}})
+        result = check({name: item, model: {"parent": "minecraft:item/generated"}})
+        self.assertEqual(result["ready"], ["demo:egg"])
+        self.assertFalse(result["vanilla"])
+
+    def test_chest_needs_both_halves_in_the_pack_and_every_state_in_the_catalog(self):
+        sprites = ["demo:wood/" + side for side in ("single", "left", "right")]
+        self.native("moddedmc/chests/oak.json", sprites)
+        textures = {f"assets/demo/textures/{s.split(':')[1]}.png": PIXEL for s in sprites}
+        self.release(textures)
+
+        def check(served=False):
+            report = self.registered(blocks={"demo:oak": ["minecraft:block/chest"]},
+                                     items={"demo:oak": "minecraft:item/chest"}, chests={"demo:oak": [41, 42]})
+            return port_art.stage(self.port, [self.jar], registered=report, select=["demo:oak"], served=served)
+
+        self.assertEqual(check()[1], textures)
+        catalog = "assets/moddedmc/moddedmc/chest_materials.json"
+        pack = {k.replace("textures/", "textures/entity/chest/"): v for k, v in textures.items()}
+        pack["assets/demo/items/oak.json"] = {"model": {
+            "type": "minecraft:special", "base": "minecraft:item/chest",
+            "model": {"type": "minecraft:chest", "texture": sprites[0]}}}
+        self.release(pack | {catalog: {"41": sprites}})
+        with self.assertRaisesRegex(ValueError, "substituted chest materials"):
+            check(True)
+        pack[catalog] = {"41": sprites, "42": sprites}
+        self.release(pack)
+        self.assertEqual(check(True)[0]["ready"], ["demo:oak"])
+        del pack["assets/demo/textures/entity/chest/wood/right.png"]
+        self.release(pack)
+        with self.assertRaisesRegex(ValueError, "missing .*right.png"):
+            check(True)
 
     def test_only_missing_dependencies_of_local_models_and_all_branches_are_staged(self):
         def model(value):

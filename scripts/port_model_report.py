@@ -1,0 +1,148 @@
+"""Read pre-substitution model references from an opt-in native server run."""
+
+import re
+from fnmatch import fnmatchcase
+
+from port_jar import MAX_ENTRIES, MAX_MEMBER, decode, identifier, safe_path
+
+
+def valid_id(value):
+    if not isinstance(value, str) or len(value) > 1024 or value.count(":") != 1:
+        return False
+    namespace, path = value.split(":")
+    return all(identifier(part) for part in (namespace, *path.split("/")))
+
+
+def selection(path, patterns, served_sha256=None):
+    if safe_path(path).stat().st_size > MAX_MEMBER:
+        raise ValueError("oversized native model report")
+    row = decode(path.read_bytes(), str(path))[0]
+    if (not isinstance(row, dict)
+            or set(row) != {"version", "pack_sha256", "blocks", "items", "special", "chests", "packaged_only"}
+            or type(row["packaged_only"]) is not bool
+            or type(row["version"]) is not int or row["version"] != 1
+            or not isinstance(row["pack_sha256"], str) or not re.fullmatch("[a-f0-9]{64}", row["pack_sha256"])
+            or not isinstance(row["blocks"], dict) or not isinstance(row["items"], dict)
+            or not isinstance(row["special"], dict) or not isinstance(row["chests"], dict)):
+        raise ValueError("invalid native model report")
+    if served_sha256 and served_sha256 != row["pack_sha256"]:
+        raise ValueError("native model report belongs to a different server pack")
+    blocks, items = row["blocks"], row["items"]
+    keys = blocks.keys() | items.keys()
+    if (len(keys) > MAX_ENTRIES or not all(map(valid_id, keys))
+            or not all(isinstance(group, list) and all(map(valid_id, group)) for group in blocks.values())
+            or not all(value == "" or valid_id(value) for value in items.values())
+            or not all(key in blocks and isinstance(ids, list) and ids
+                       and all(type(i) is int and 0 <= i < 2**32 for i in ids)
+                       and len(set(ids)) == len(ids) for key, ids in row["chests"].items())
+            or not all(key in blocks and isinstance(kind, str) and identifier(kind)
+                       for key, kind in row["special"].items())):
+        raise ValueError("invalid native model registration")
+    if not patterns:
+        raise ValueError("select registrations by ID, for example --select 'demo:*'")
+    chosen = set()
+    for pattern in patterns:
+        if not valid_id(pattern.replace("*", "x")) or "*" in pattern.split(":")[0]:
+            raise ValueError(f"invalid registration pattern {pattern!r}")
+        matched = ({key for key in keys if fnmatchcase(key, pattern)}
+                   if "*" in pattern else keys.intersection({pattern}))
+        if not matched:
+            raise ValueError(f"no native registration matches {pattern!r}")
+        chosen.update(matched)
+    return row, sorted(chosen)
+
+
+def references(row, key, override):
+    """Separate the block's state models from the default model in its inventory definition."""
+    if key in row["blocks"] and not (set(row["blocks"][key]) - {"moddedmc:block/empty"}):
+        raise ValueError("no ordinary block model registered")
+    item = None if override else row["items"].get(key)
+    if item in {"", "moddedmc:block/empty"}:
+        raise ValueError("no ordinary item model registered")
+    roots = set(row["blocks"].get(key, []))
+    if item:
+        roots.add(item)
+    if "moddedmc:block/placeholder" in roots:
+        raise ValueError("placeholder registered as a model")
+    return sorted(roots), item
+
+
+def chest(key, states, read, served, catalog):
+    """Trace all three release sprites and the client atlas aliases assigned to each state."""
+    namespace, path = key.split(":")
+    name = f"assets/{namespace}/moddedmc/chests/{path}.json"
+    material = decode(read(name, definition=True), name)[0]
+    if not isinstance(material, list) or len(material) != 3 or not all(map(valid_id, material)):
+        raise ValueError(f"invalid chest materials in {name}")
+    images = []
+    for sprite in material:
+        ns, texture = sprite.split(":")
+        prefix = "entity/chest/" if served else ""
+        images.append(f"assets/{ns}/textures/{prefix}{texture}.png")
+    if served:
+        if not catalog:
+            name = "assets/moddedmc/moddedmc/chest_materials.json"
+            values = decode(read(name), name)[0]
+            if not isinstance(values, dict) or not values:
+                raise ValueError("invalid server chest material catalog")
+            catalog.update(values)
+        if any(catalog.get(str(state)) != material for state in states):
+            raise ValueError(f"server substituted chest materials for {key}")
+    return material[0], images
+
+
+def multipart(kind, key, read):
+    """Read the source models for each arm or condition, including non-default states."""
+    ns, path = key.split(":")
+    name = (f"assets/{ns}/blockstates/{path}.json" if kind
+            else f"assets/minecraft/blockstates/{path}.json")
+    doc = decode(read(name), name)[0]
+    parts = doc.get("multipart") if isinstance(doc, dict) else None
+    if not isinstance(parts, list) or not 1 <= len(parts) <= 64:
+        raise ValueError(f"missing multipart definition in {name}")
+    models = set()
+    for part in parts:
+        apply = part.get("apply") if isinstance(part, dict) else None
+        if (not isinstance(apply, dict) or not valid_id(apply.get("model"))
+                or type(apply.get("uvlock", False)) is not bool
+                or not all(type(apply.get(a, 0)) is int and apply.get(a, 0) in (0, 90, 180, 270)
+                           for a in ("x", "y"))
+                or apply["model"] in {"moddedmc:block/placeholder", "moddedmc:block/empty"}):
+            raise ValueError(f"unsupported multipart model in {name}")
+        models.add(apply["model"])
+    return sorted(models)
+
+
+def projected(kind, key, read, model_ids):
+    """Check the generated display definitions, or the actual stock carrier for a pane."""
+    ns, path = key.split(":")
+    if kind.endswith("_bars"):
+        return multipart(None, f"minecraft:{kind}", read)
+    if kind not in {"pane", "multipart", "wall"}:
+        raise ValueError(f"unknown projection {kind!r} for {key}")
+    if kind == "pane" and path.endswith("_bars"):
+        kind = "bars"
+    prefix = f"moddedmc/{kind}/{path}"
+    variants = [f"{prefix}/{i}" for i in range(16)] if kind in {"bars", "pane"} else [prefix]
+    models = set()
+    for variant in variants:
+        name = f"assets/{ns}/items/{variant}.json"
+        data = decode(read(name), name)[0]
+        model = data.get("model") if isinstance(data, dict) else None
+        if not isinstance(model, dict) or model.get("type") != "minecraft:composite":
+            raise ValueError(f"missing projected parts in {name}")
+        parts = list(model_ids(model))
+        if kind in {"pane", "bars"}:
+            pattern = re.escape(f"{ns}:{prefix}/part_") + r"[0-9]+"
+            if not parts or not all(re.fullmatch(pattern, part) for part in parts):
+                raise ValueError(f"invalid pane geometry in {name}")
+        elif kind == "multipart":
+            if not parts or parts != [f"{ns}:{prefix}/{i}" for i in range(len(model["models"]))]:
+                raise ValueError(f"invalid multipart geometry in {name}")
+        models.update(parts)
+    if kind == "wall":
+        for direction in ("north", "east", "south", "west"):
+            for height in ("low", "tall"):
+                if f"{ns}:{prefix}_{direction}_{height}" not in models:
+                    raise ValueError(f"missing {direction} {height} arm for {key}")
+    return sorted(models)

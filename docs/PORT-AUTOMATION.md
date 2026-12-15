@@ -108,6 +108,10 @@ The [asset reader](PORT-IMPORT.md#stage-and-check-native-display-models) replace
 
 The file count includes parents, textures and animation metadata. The final pack checks cover declared models and their dependencies. Visual review covered only the exercised scenes.
 
+The [registration trial](PORT-IMPORT.md#discover-models-from-installed-packages) checked 2,737 IDs across nine BUJA mods. It served 1,793 before staging and 2,626 after adding 2,794 local files. No previously served ID was lost. The source and final delivery checks agreed on 2,625 IDs, including 601 using only vanilla references. The trial correctly failed on 101 unsupported registrations and 11 delivery gaps. Eighty-eight of the unsupported registrations use dynamic sign appearances.
+
+A focused trial passed all 739 selected IDs across six ports. It covered the two Sophisticated ports, Refined Storage, Simple Storage Network, 32 Legendary Monsters spawn eggs with package-generated tint definitions, and 16 Quark stools and 34 chests. The [stool client check](../tests/client/quark-stools.txt) passed all 72 steps including a piston push and pull. The chest check traced all three sprites and every state in the client material catalog. It did not exercise the chest animation.
+
 ### Transfer recovery checks
 
 Seven old Simple Storage Network scenarios used an obsolete withdrawal gesture or crash commands. One [overflow fixture](../tests/fixtures/storagenetwork-overflow.toml) now generates all seven. The [Refined Storage fixture](../tests/fixtures/refinedstorage-grid-external.toml) uses the same generator for four cases with an inventory destination. All eleven passed on a native server. A marked diamond crossed a chunk boundary into a single ground drop in one setup. Seven marked diamonds moved from a barrel into a player slot in the other. Both setups check rollback before the decision and the committed result on two cold starts. Selecting the action and its expected outcomes still needs review.

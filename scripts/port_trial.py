@@ -94,7 +94,7 @@ def binaries(args):
 
 
 def build_and_run(directory, packages, recipe, args, assets, dependencies=(), verify=None, *, manifests=None,
-                  capture=None, reuse=False, fail_fast=False):
+                  capture=None, reuse=False, fail_fast=False, packaged_art=False):
     if not 1 <= args.port_number <= 65535:
         raise ValueError("invalid trial port")
     shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -118,6 +118,9 @@ def build_and_run(directory, packages, recipe, args, assets, dependencies=(), ve
     built = time.monotonic()
     # The original releases are local asset sources, never placed in the server's mods directory.
     env["MODDEDMC_ASSET_JARS"] = os.pathsep.join(assets)
+    if packaged_art:
+        env["MODDEDMC_HARNESS_MODEL_REPORT"] = "1"
+        env["MODDEDMC_PACKAGED_ASSETS_ONLY"] = "1"
     run = ROOT / "run" / directory.name
     if run.exists():
         raise ValueError(f"trial directory already exists: {run}")
