@@ -3628,7 +3628,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
     if !crate::valid_id(id) {
         return code::INVALID_DEFINITION;
     }
-    if types().contains_key(id) || staging.mobs.iter().any(|m| m.id == id) {
+    if crate::native_entity::name_taken(staging, id) {
         return code::DUPLICATE_ID;
     }
     staging.mobs.push(Registration {
@@ -3660,6 +3660,9 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
     let mut types = types_mut();
     for mut mob in mobs {
         mob.owner = owner;
+        if !pumpkin_core::entity::named_entity::register(mob.id, create_named_mob) {
+            tracing::error!("moddedmc: duplicate named mob {}", mob.id);
+        }
         if mob.spawn_context.is_some() {
             crate::equipment::register_spawn_type(mob.carrier);
         }
@@ -3801,6 +3804,45 @@ pub fn create(
     position: Vector3<f64>,
 ) -> Option<Arc<dyn EntityBase>> {
     create_with_uuid(kind, world, position, Uuid::new_v4())
+}
+
+fn create_named_mob(
+    kind: &str,
+    world: &Arc<World>,
+    position: Vector3<f64>,
+    nbt: Option<&NbtCompound>,
+) -> Option<Arc<dyn EntityBase>> {
+    if let Some(tag) = nbt {
+        // The named summon path inserts one entity. Never silently drop riders.
+        if tag.get("Passengers").is_some() {
+            return None;
+        }
+        // Match Entity::persisted_custom_data before reading NBT can join a team.
+        if let Some(namespace) = ["data", "PumpkinCustomData", "BukkitValues"]
+            .into_iter()
+            .find_map(|key| tag.get_compound(key))
+            .and_then(|data| data.get(NAMESPACE))
+            && let Some(id) = namespace.extract_compound()?.get(TYPE_KEY)
+            && id.extract_string() != Some(kind)
+        {
+            return None;
+        }
+    }
+    let uuid = nbt
+        .and_then(|tag| tag.get_uuid("UUID"))
+        .unwrap_or_else(Uuid::new_v4);
+    let mob = create_with_uuid(kind, world, position, uuid)?;
+    if let Some(tag) = nbt {
+        mob.read_nbt_non_mut(tag);
+        let base = mob.get_entity();
+        // NBT replaces the custom data compound and can move the entity.
+        base.set_custom_data(NAMESPACE, TYPE_KEY, NbtTag::String(kind.into()));
+        base.set_pos(position);
+    } else {
+        mob.get_mob()?.get_mob_entity().finalize_spawn_base();
+    }
+    pumpkin_core::entity::mob::spawn::mark_spawn(mob.as_ref(), EntitySpawnReason::Command);
+    Some(mob)
 }
 
 pub fn create_with_uuid(
@@ -4523,13 +4565,24 @@ pub fn registered_kind(base: &dyn EntityBase) -> Option<&'static str> {
 }
 
 pub fn registered_native_kind(entity: &pumpkin_core::entity::Entity) -> Option<&'static str> {
+    registered_type(entity).map(|(id, _)| id)
+}
+
+pub fn selector_kind(entity: &pumpkin_core::entity::Entity) -> Option<&'static str> {
+    let (id, carrier) = registered_type(entity)?;
+    (entity.entity_type == carrier).then_some(id)
+}
+
+fn registered_type(
+    entity: &pumpkin_core::entity::Entity,
+) -> Option<(&'static str, &'static EntityType)> {
     if !HAS_TYPES.load(Ordering::Acquire) {
         return None;
     }
     let NbtTag::String(name) = entity.get_custom_data(NAMESPACE, TYPE_KEY)? else {
         return None;
     };
-    types().get_key_value(&*name).map(|(id, _)| *id)
+    target_carrier(&name)
 }
 
 /// The registered mod kind or the explicitly supported vanilla villager.

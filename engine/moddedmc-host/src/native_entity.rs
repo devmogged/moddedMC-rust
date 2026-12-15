@@ -554,6 +554,16 @@ fn valid_projectile_name(name: &str) -> bool {
         && pumpkin_util::identifier::Identifier::new(namespace.to_owned(), path.to_owned()).is_ok()
 }
 
+// Mob and actor factories share the command registry, including within a single mod.
+pub fn name_taken(staging: &crate::Staging<'_>, name: &str) -> bool {
+    crate::mobs::staged_mob(&staging.mobs, name)
+        || staging
+            .native_actor
+            .as_ref()
+            .is_some_and(|actor| actor.named_projectiles.iter().any(|(id, _)| id == name))
+        || pumpkin_core::command::argument_types::resource::named_entity_type(name).is_some()
+}
+
 unsafe extern "C" fn stage_named_projectile(
     reg: Reg,
     name: Str,
@@ -595,20 +605,16 @@ unsafe fn stage_named_actor(
     // SAFETY: the name and registration are borrowed through the call.
     let name = unsafe { name.str() };
     // SAFETY: the registration is borrowed through the call.
-    let Some(actor) = (unsafe { native::staging(reg) }).native_actor.as_mut() else {
-        return code::INVALID_DEFINITION;
-    };
+    let staging = unsafe { native::staging(reg) };
     if !valid_projectile_name(name) {
         return code::INVALID_DEFINITION;
     }
-    if actor.named_projectiles.iter().any(|(id, _)| id == name)
-        || PROJECTILES
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains_key(name)
-    {
+    if name_taken(staging, name) {
         return code::DUPLICATE_ID;
     }
+    let Some(actor) = staging.native_actor.as_mut() else {
+        return code::INVALID_DEFINITION;
+    };
     actor.named_projectiles.push((
         name.to_owned(),
         NamedProjectile {

@@ -121,7 +121,10 @@ impl Mod for Fixture {
             &Mob {
                 id: LOGICAL,
                 carrier: "minecraft:zombie",
-                attributes: &[],
+                attributes: &[
+                    ("minecraft:max_health", 37.),
+                    ("minecraft:movement_speed", 0.375),
+                ],
             },
         )?;
         mobs.on_spawn_context(reg, LOGICAL, logical_spawned)?;
@@ -372,7 +375,9 @@ fn logical_spawned(_: World<'_>, entity: Entity<'_>, reason: u32, mut random: Sp
     LOGICAL_SPAWNS.fetch_add(1, Relaxed);
     let passed = matches!(
         reason,
-        vanilla_spawn_reason::PATROL | vanilla_spawn_reason::NATURAL
+        vanilla_spawn_reason::PATROL
+            | vanilla_spawn_reason::NATURAL
+            | vanilla_spawn_reason::COMMAND
     ) && random.below(10).is_some_and(|value| value < 10)
         && mobs::require().ok().and_then(|m| m.kind(entity)) == Some(LOGICAL)
         && mob_ai::require().is_ok_and(|ai| !ai.add_spawn_goal(entity, &GOAL));
