@@ -1,6 +1,7 @@
-//! AnimalAIWanderRanged uses the full interval and only retries failed land searches in water.
+//! Shared stroll goals from Alex's Mobs. Only AnimalAIWanderRanged uses the full interval.
 use moddedmc_api::{
     Pos, abi,
+    block_path::{self, Passage, PathType},
     content::World,
     entities::Entity,
     mob_ai::{self, StatefulGoal},
@@ -8,9 +9,104 @@ use moddedmc_api::{
 };
 
 #[derive(Default)]
+pub(crate) struct Bottom {
+    destination: [f64; 3],
+    speed: f64,
+}
+
+// AnimalAISwimBottom.getPosition checks the water path rule alone when sampling,
+// then both that rule and the fluid tag when scanning the chosen column.
+fn bottom_target(
+    mut sample: impl FnMut() -> Option<Pos>,
+    rise_roll: impl FnOnce() -> Option<i32>,
+    inspect: impl Fn(Pos) -> Option<Passage>,
+) -> Option<[f64; 3]> {
+    let mut target = sample();
+    for _ in 0..10 {
+        if target.is_none_or(|pos| inspect(pos).is_some_and(|p| p.pathfindable)) {
+            break;
+        }
+        target = sample();
+    }
+    // The release draws the rise even on a failed search and keeps the last
+    // non-null sample after ten retries, even if navigation later rejects it.
+    let rise = 1 + rise_roll()?;
+    let mut pos = target?;
+    let swimmable = |at| inspect(at).map(|p| p.water && p.pathfindable);
+    while pos.y > 1 && swimmable(pos)? {
+        pos.y -= 1;
+    }
+    pos.y += 1;
+    for _ in 0..rise {
+        if !swimmable(pos)? {
+            break;
+        }
+        pos.y += 1;
+    }
+    Some(pos.center())
+}
+
+impl StatefulGoal for Bottom {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        let (Ok(m), Ok(ai), Ok(paths)) =
+            (mobs::require(), mob_ai::require(), block_path::require())
+        else {
+            return false;
+        };
+        let Some((speed, interval)) = m.kind(mob).and_then(Self::release_parameters) else {
+            return false;
+        };
+        if !m.passengers(mob).is_empty()
+            || ai.idle_ticks(mob).is_none_or(|ticks| ticks >= 100)
+            || mob.combat_random_int((interval + 1) / 2) != Some(0)
+        {
+            return false;
+        }
+        let Some(at) = bottom_target(
+            || {
+                ai.random_ground_position(mob, 10, 7, false)
+                    .map(Pos::from_coords)
+            },
+            || mob.combat_random_int(3),
+            |pos| paths.inspect(world, pos, PathType::Water),
+        ) else {
+            return false;
+        };
+        self.destination = at;
+        self.speed = speed;
+        true
+    }
+
+    fn should_continue(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
+        mob_ai::require().is_ok_and(|ai| ai.navigating(mob))
+            && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
+    }
+
+    fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
+        if let Ok(ai) = mob_ai::require() {
+            ai.walk_to(mob, self.destination, self.speed);
+        }
+    }
+
+    fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(mob);
+        }
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct Ranged {
     destination: [f64; 3],
     speed: f64,
+}
+
+pub(crate) fn in_water_or_bubble(world: World<'_>, mob: Entity<'_>) -> bool {
+    mob.flags() & abi::ENTITY_IN_WATER != 0
+        || mob.view().is_some_and(|view| {
+            super::pack5::block_at(world, Pos::from_coords(view.position)).as_deref()
+                == Some("minecraft:bubble_column")
+        })
 }
 
 fn can_move(kind: &str, mob: Entity<'_>) -> bool {
@@ -42,11 +138,7 @@ impl StatefulGoal for Ranged {
         {
             return false;
         }
-        let wet = mob.flags() & abi::ENTITY_IN_WATER != 0
-            || mob.view().is_some_and(|view| {
-                super::pack5::block_at(world, Pos::from_coords(view.position)).as_deref()
-                    == Some("minecraft:bubble_column")
-            });
+        let wet = in_water_or_bubble(world, mob);
         let land = || ai.sample_land_pos(mob, horizontal, vertical, None);
         let default = || ai.random_ground_position(mob, 10, 7, false);
         let target = if wet {
@@ -81,5 +173,63 @@ impl StatefulGoal for Ranged {
         if let Ok(ai) = mob_ai::require() {
             ai.stop(mob);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn swimming_stops_at_the_first_blocked_water_cell() {
+        let mut candidates = [8, 11].into_iter();
+        let target = bottom_target(
+            || candidates.next().map(|y| Pos { x: -1, y, z: 3 }),
+            || Some(2),
+            |p| {
+                Some(Passage {
+                    water: p.y <= 12,
+                    pathfindable: (9..=12).contains(&p.y),
+                })
+            },
+        );
+        assert_eq!(target, Some([-0.5, 12.5, 3.5]));
+    }
+
+    #[test]
+    fn dry_samples_are_bounded_and_a_missing_candidate_still_rolls() {
+        let mut count = 0;
+        let dry = |_| {
+            Some(Passage {
+                pathfindable: false,
+                water: false,
+            })
+        };
+        let target = bottom_target(
+            || {
+                count += 1;
+                Some(Pos {
+                    x: count,
+                    y: 10,
+                    z: 1,
+                })
+            },
+            || Some(0),
+            dry,
+        );
+        assert_eq!(target, Some([11.5, 11.5, 1.5]));
+        let mut rolled = false;
+        assert_eq!(
+            bottom_target(
+                || None,
+                || {
+                    rolled = true;
+                    Some(0)
+                },
+                dry
+            ),
+            None
+        );
+        assert!(rolled);
     }
 }

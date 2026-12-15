@@ -23,6 +23,20 @@ def load(port, row, chosen):
         raise ValueError(f"{path}: expected post-travel scaling for selected species")
     checks = {}
     for kind, profile in chosen.items():
+        if "rust" in profile:
+            # The importer makes no claims about the handwritten travel body.
+            if kind not in effects:
+                continue
+            extra = effects[kind]
+            if (not isinstance(extra, dict) or extra.keys() != {"sha256", "drag", "sink"}
+                    or extra["sha256"] != row["motion"]["species"][kind]["sha256"]
+                    or type(extra["drag"]) not in (int, float) or not 0 <= extra["drag"] <= 1
+                    or type(extra["sink"]) not in (int, float) or not -1 <= extra["sink"] <= 0):
+                raise ValueError(f"{kind}: review water drag and idle sink for the custom travel method")
+            if kind in eggs:
+                checks[kind] = dict(egg=eggs[kind], drag=extra["drag"], sink=extra["sink"],
+                                    lava=False, after_y=1.0)
+            continue
         scale = 1.0
         if kind in effects:
             extra = effects[kind]

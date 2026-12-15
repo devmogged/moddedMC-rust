@@ -5,6 +5,19 @@ use moddedmc_api::mob_ai::{Goal, goal_control};
 use moddedmc_api::{InterfaceUnavailable, RegistrationError, Registry};
 
 #[rustfmt::skip]
+impl crate::wander::Bottom {
+    pub(crate) fn release_parameters(kind: &str) -> Option<(f64, i32)> {
+        match kind {
+            "alexsmobs:blobfish" => Some((1.0, 7)),
+            "alexsmobs:catfish" => Some((1.0, 7)),
+            "alexsmobs:frilled_shark" => Some((0.800000011920929, 7)),
+            "alexsmobs:triops" => Some((1.0, 7)),
+            _ => None,
+        }
+    }
+}
+
+#[rustfmt::skip]
 impl crate::wander::Ranged {
     pub(crate) fn release_parameters(kind: &str) -> Option<(i32, f64, i32, i32)> {
         match kind {
@@ -101,9 +114,10 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
             mobs.add_breeding_goal(registry, kind, 4, 1.0)?;
             stateful.add::<crate::wander::Ranged>(registry, &Goal { kind, key: 0x3379_7569_8c4a_b130, priority: 7, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
         }
-        "alexsmobs:blobfish" | "alexsmobs:catfish" => {
+        "alexsmobs:blobfish" => {
             goals.add(registry, kind, 1, NativeGoal::TryFindWater)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::ESCAPE_DANGER, 2, 1.0)?;
+            stateful.add::<crate::wander::Bottom>(registry, &Goal { kind, key: 0x2279_a823_616d_6841, priority: 3, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
         }
         "alexsmobs:blue_jay" | "alexsmobs:laviathan" => {
             mobs.add_breeding_goal(registry, kind, 1, 1.0)?;
@@ -115,6 +129,11 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexsmobs:capuchin_monkey" => {
             mobs.add_breeding_goal(registry, kind, 7, 1.0)?;
+        }
+        "alexsmobs:catfish" => {
+            goals.add(registry, kind, 1, NativeGoal::TryFindWater)?;
+            ai.add_navigation_goal(registry, kind, native_goal_kind::ESCAPE_DANGER, 2, 1.0)?;
+            stateful.add::<crate::wander::Bottom>(registry, &Goal { kind, key: 0x2279_a823_616d_6841, priority: 6, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
         }
         "alexsmobs:cockroach" | "alexsmobs:maned_wolf" | "alexsmobs:potoo" | "alexsmobs:skunk" => {
             mobs.add_breeding_goal(registry, kind, 2, 1.0)?;
@@ -145,6 +164,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexsmobs:frilled_shark" => {
             goals.add(registry, kind, 1, NativeGoal::TryFindWater)?;
+            stateful.add::<crate::wander::Bottom>(registry, &Goal { kind, key: 0x2279_a823_616d_6841, priority: 3, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
             ai.add_random_swimming(registry, kind, 4, 0.800000011920929, 3)?;
             goals.add(registry, kind, 5, NativeGoal::LookAround)?;
         }
@@ -253,6 +273,7 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         "alexsmobs:triops" => {
             goals.add(registry, kind, 2, NativeGoal::TryFindWater)?;
             ai.add_navigation_goal(registry, kind, native_goal_kind::ESCAPE_DANGER, 3, 1.0)?;
+            stateful.add::<crate::wander::Bottom>(registry, &Goal { kind, key: 0x2279_a823_616d_6841, priority: 4, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;
         }
         "alexsmobs:tusklin" => {
             ai.add_navigation_goal(registry, kind, native_goal_kind::BABY_ESCAPE_DANGER, 4, 1.25)?;

@@ -33,17 +33,17 @@
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {
-        "goal-adapters.json": "c32bf8180a929c9ce66892cb6d02b052e0e6f41e1420e6002e9f575d33fa8719",
+        "goal-adapters.json": "da97d9d6c2c591f3d1c838fdff056f37600155c68d4f9e56199d35c8cc7d0e3a",
         "goal-rules.json": "cb789ab7fd964c2b8f48f5c16c9d4c6451ebbd6e0bae78f87fd054e3dd4e53b2"
       },
-      "sha256": "6a395a84b24bd8afd5df2bccdf83f55ae38bf347b80b1ad0a11231881c7dc747"
+      "sha256": "0b99a5e22de9183171045b87bce4ccfaaa4543fefd463ae90ea6231dc4dd12e0"
     },
     "motion": {
       "path": "src/release_motion.rs",
       "rules": {
-        "motion-rules.json": "713aa7fc43961a6ed1d260e6466a6f958e7de8b491ce75d4aa370362efb80d47"
+        "motion-rules.json": "0fc289cbf7dda55bf5b90f8d36dc9733539115932640235cdcae57b1a023e03a"
       },
-      "sha256": "285717eb3c36f9ff13d603a6103c53bb6fef51b655fc871cbb81d6aa5944d0f4"
+      "sha256": "db8d3b89ee4d636ea6438d7db2570908bd3c09b3f5271a4a8681042e294867fe"
     }
   },
   "package": "alexs-mobs",

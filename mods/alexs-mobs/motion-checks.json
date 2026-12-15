@@ -2,5 +2,10 @@
   "alexsmobs:frilled_shark": {
     "sha256": "fbc8e5eb9189937dbf33986037b6a92057771f500e52520af9f2e6a2ef741191",
     "after_y": 0.8
+  },
+  "alexsmobs:triops": {
+    "sha256": "0432b6ce83a7547f4691a1d81ddf636020ac6a773e5d85810f36626ce626cc85",
+    "drag": 0.8,
+    "sink": -0.005
   }
 }

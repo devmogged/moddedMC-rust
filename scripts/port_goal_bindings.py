@@ -288,13 +288,13 @@ def binding(methods, row, signature, digest):
     return dict(controls=flags, sha256=digest)
 
 
-def custom_name(spec):
+def custom_name(spec, subject="goal"):
     if (not isinstance(spec, dict) or spec.keys() != {"bind", "sha256", "rust"}
             or not all(isinstance(value, str) for value in spec.values())
             or not re.fullmatch(r"[A-Za-z0-9_$/]+", spec["bind"])
             or not re.fullmatch(r"[0-9a-f]{64}", spec["sha256"])
             or not re.fullmatch(r"crate(?:::[A-Za-z_][A-Za-z0-9_]*)+", spec["rust"])):
-        raise ValueError("invalid custom goal binding")
+        raise ValueError(f"invalid custom {subject} binding")
     return spec["bind"]
 
 

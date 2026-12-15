@@ -13,6 +13,11 @@
     "alexsmobs:frilled_shark": "com/github/alexthe666/alexsmobs/entity/EntityFrilledShark",
     "alexsmobs:hammerhead_shark": "com/github/alexthe666/alexsmobs/entity/EntityHammerheadShark",
     "alexsmobs:skelewag": "com/github/alexthe666/alexsmobs/entity/EntitySkelewag",
-    "alexsmobs:stradpole": "com/github/alexthe666/alexsmobs/entity/EntityStradpole"
+    "alexsmobs:stradpole": "com/github/alexthe666/alexsmobs/entity/EntityStradpole",
+    "alexsmobs:triops": {
+      "bind": "com/github/alexthe666/alexsmobs/entity/EntityTriops",
+      "sha256": "0432b6ce83a7547f4691a1d81ddf636020ac6a773e5d85810f36626ce626cc85",
+      "rust": "crate::triops::travel"
+    }
   }
 }

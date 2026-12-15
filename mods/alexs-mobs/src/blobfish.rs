@@ -1,4 +1,4 @@
-//! Alex's Mobs 1.22.9, EntityBlobfish and AnimalAISwimBottom.
+//! Alex's Mobs 1.22.9, EntityBlobfish.
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     content::{self, World},
@@ -6,14 +6,12 @@ use moddedmc_api::{
     entities::{self, Entity},
     interaction::{self, UseMob, UseResult},
     items::{self, Item},
-    mob_ai::{self, Goal, goal_control, goal_phase},
     mobs::{self, Mob, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 use serde::{Deserialize, Serialize};
 
 pub const KIND: &str = "alexsmobs:blobfish";
 const BUCKET: &str = "alexsmobs:blobfish_bucket";
-pub const BOTTOM: u64 = 0x424c_4602;
 
 #[derive(Serialize, Deserialize)]
 struct State {
@@ -21,7 +19,6 @@ struct State {
     slimed: bool,
     depressurized: bool,
     air: i32,
-    bottom_destination: Option<[f64; 3]>,
 }
 
 impl Default for State {
@@ -32,7 +29,6 @@ impl Default for State {
             slimed: false,
             depressurized: false,
             air: 300,
-            bottom_destination: None,
         }
     }
 }
@@ -78,10 +74,6 @@ fn pos(v: [f64; 3]) -> Pos {
     Pos::from_coords(v)
 }
 
-fn center(p: Pos) -> [f64; 3] {
-    p.center()
-}
-
 fn water(w: World<'_>, p: Pos) -> bool {
     w.is_water(p)
 }
@@ -102,98 +94,6 @@ pub fn spawn_rule(w: World<'_>, check: &SpawnCheck<'_>) -> bool {
         && water(w, p)
         && water(w, Pos { y: p.y + 1, ..p })
         && super::config::spawn_allowed(KIND)
-}
-
-fn bottom_site(w: World<'_>, p: Pos) -> Option<[f64; 3]> {
-    // AnimalAISwimBottom.java:20–39. Shortcut: the host exposes water and
-    // solidity, not Java's DefaultRandomPos scoring or WATER path predicate.
-    let q = bottom_start(
-        || {
-            Some(Pos {
-                x: p.x + super::random(21) as i32 - 10,
-                y: p.y + super::random(15) as i32 - 7,
-                z: p.z + super::random(21) as i32 - 10,
-            })
-        },
-        |q| water(w, q) && w.block_solid(q) == Some(false),
-    )?;
-    let rise = 1 + super::random(3);
-    Some(center(bottom_destination(q, rise, |p| {
-        water(w, p) && w.block_solid(p) == Some(false)
-    })))
-}
-
-fn bottom_start(
-    mut sample: impl FnMut() -> Option<Pos>,
-    mut pathfindable: impl FnMut(Pos) -> bool,
-) -> Option<Pos> {
-    let mut q = sample()?;
-    for _ in 0..10 {
-        if pathfindable(q) {
-            return Some(q);
-        }
-        q = sample()?;
-    }
-    Some(q)
-}
-
-fn bottom_destination(mut q: Pos, rise: u64, mut swimmable: impl FnMut(Pos) -> bool) -> Pos {
-    while q.y > 1 && swimmable(q) {
-        q.y -= 1;
-    }
-    q.y += 1;
-    for _ in 0..rise {
-        if !swimmable(q) {
-            break;
-        }
-        q.y += 1;
-    }
-    // The release returns the first obstruction too; navigation decides
-    // whether the resulting position is reachable.
-    q
-}
-
-pub fn owns(key: u64) -> bool {
-    key == BOTTOM
-}
-
-pub fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
-    let (Ok(ai), Some(v)) = (mob_ai::require(), mob.view()) else {
-        return false;
-    };
-    let mut s = State::load(mob);
-    let destination = &mut s.bottom_destination;
-    let result = match phase {
-        goal_phase::CAN_START => {
-            let target = if key == BOTTOM
-                && mobs::require().is_ok_and(|m| m.passengers(mob).is_empty())
-                && super::random(7) == 0
-            {
-                bottom_site(world, pos(v.position))
-            } else {
-                None
-            };
-            if let Some(target) = target {
-                *destination = Some(target);
-            }
-            target.is_some()
-        }
-        goal_phase::START => {
-            if let Some(target) = *destination {
-                ai.walk_to(mob, target, 1.);
-            }
-            false
-        }
-        goal_phase::CONTINUE => ai.navigating(mob),
-        goal_phase::STOP => {
-            *destination = None;
-            ai.stop(mob);
-            false
-        }
-        _ => false,
-    };
-    s.save(mob);
-    result
 }
 
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
@@ -222,7 +122,6 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         water(world, q) || world.block_solid(q) == Some(true)
     });
     mob.set_pitch(-(v.motion[1] as f32 * 2.2).to_degrees());
-    // Shortcut: the carrier still supplies travel, drag and land physics.
     if s.slimed {
         m.make_persistent(mob);
     }
@@ -386,16 +285,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         super::spawn_rule,
     )?;
     m.on_death(reg, KIND, death)?;
-    let ai = mob_ai::require().map_err(missing)?;
-    ai.add_goal(
-        reg,
-        &Goal {
-            kind: KIND,
-            key: BOTTOM,
-            priority: 3,
-            controls: goal_control::MOVE,
-        },
-    )?;
     interaction::require()
         .map_err(missing)?
         .on_use_mob(reg, KIND, super::pack2::use_mob)?;

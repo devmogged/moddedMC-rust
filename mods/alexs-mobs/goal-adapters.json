@@ -30,5 +30,20 @@
       "alexsmobs:tiger",
       "alexsmobs:tusklin"
     ]
+  },
+  {
+    "bind": "com/github/alexthe666/alexsmobs/entity/ai/AnimalAISwimBottom",
+    "sha256": "2279a823616d68416964b54ff59a29e71ad36498dc19d3e91f509ed4c417290e",
+    "descriptor": "(Lnet/minecraft/world/entity/PathfinderMob;DI)V",
+    "ranges": [[0.800000011920929, 1.0], [7, 7]],
+    "rust": "crate::wander::Bottom",
+    "check": "bottom-swimming",
+    "controls": ["MOVE", "REDUCED_TICK"],
+    "species": [
+      "alexsmobs:blobfish",
+      "alexsmobs:catfish",
+      "alexsmobs:frilled_shark",
+      "alexsmobs:triops"
+    ]
   }
 ]

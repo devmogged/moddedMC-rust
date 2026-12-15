@@ -700,11 +700,19 @@ step, idle sink and fallback. It refuses changed controller code, extra actions
 and dynamic controller replacements. Review other tick effects and navigation
 separately. The helper digest only covers that class.
 
+If the controller matches but the travel method does extra work, keep the
+method in handwritten Rust. Set the species entry to an object with `bind`
+(the entity class), `sha256` (its class digest) and `rust` (the callback
+path). Review the full method and its dependencies first. The importer still
+checks the controller assignment and its digest. A changed entity class
+stops generation until you review the callback. All species in the library
+use a single registered travel callback, which dispatches to each profile.
+
 Require mob physics, lifecycle, entity movement, water contact and
 `mob_ai::require_aquatic_steering()?`. Include `mod release_motion;` and call
 `release_motion::register(reg, travel_override)?` after registering the species.
 This sets up the controller before any goals run on spawn or reload. Remove
-the old first-tick installation. Call `release_motion::travel(kind, mob, input)`
+the old first-tick installation. Call `release_motion::travel(world, kind, mob, input)`
 from that callback. Returning false leaves movement to the carrier. For a clean
 update use `--write --against cache/old.jar` with the original selection, adding
 `--against-motion cache/old-motion-rules.json` when the selection changed.
@@ -713,7 +721,10 @@ The action check uses a dispenser and a real spawn egg for each selected species
 It sets movement speed to zero to isolate one tick of buoyancy, drag and sinking
 in water and, where supported, lava. A reviewed extra vertical multiplier in the
 entity tick needs a class digest in [motion-checks.json](../mods/alexs-mobs/motion-checks.json).
-The report lists missing or ambiguous eggs. Use `--select demo:fish` for one
+For a handwritten callback, supply the same class digest and the expected
+vertical `drag` and idle `sink` in that file for the water check. Test other
+branches separately. The report lists species missing a check or a unique
+spawn egg. Use `--select demo:fish` for one
 species or `--against cache/old.jar` for changed species and controllers. Run
 separate pursuit, obstacle and reload checks with normal steering enabled.
 

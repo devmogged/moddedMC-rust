@@ -15,7 +15,6 @@ use serde::{Deserialize, Serialize};
 pub const KIND: &str = "alexsmobs:catfish";
 pub const FOOD: u64 = 0x4341_5402;
 pub const LANTERN: u64 = 0x4341_5404;
-pub const BOTTOM: u64 = 0x4341_5405;
 const BIOMES: &str = "minecraft:swamp|minecraft:river|terralith:orchid_swamp|terralith:ice_marsh|terralith:warm_river";
 const HUGE: &str = "#alexsmobs:spawns_huge_catfish";
 const BUCKETS: [&str; 3] = [
@@ -53,7 +52,6 @@ struct State {
     chill: u8,
     food: Option<i32>,
     lantern: Option<[i32; 3]>,
-    wander: Option<[f64; 3]>,
     bucket_health: Option<f32>,
 }
 impl Default for State {
@@ -71,7 +69,6 @@ impl Default for State {
             chill: 0,
             food: None,
             lantern: None,
-            wander: None,
             bucket_health: None,
         }
     }
@@ -504,33 +501,6 @@ fn swallow(world: World<'_>, fish: Entity<'_>, prey: Entity<'_>, s: &mut State) 
         sound(world, v.position, s, "minecraft:entity.generic.eat");
     }
 }
-fn random_water(world: World<'_>, p: Pos, radius: i32, vertical: i32) -> Option<Pos> {
-    for _ in 0..10 {
-        let offset = |r: i32| random((2 * r + 1) as u64) as i32 - r;
-        let q = Pos {
-            x: p.x + offset(radius),
-            y: p.y + offset(vertical),
-            z: p.z + offset(radius),
-        };
-        if water(world, q) && world.block_solid(q) == Some(false) {
-            return Some(q);
-        }
-    }
-    None
-}
-fn bottom(world: World<'_>, mut p: Pos) -> [f64; 3] {
-    while p.y > 1 && water(world, p) && world.block_solid(p) == Some(false) {
-        p.y -= 1;
-    }
-    p.y += 1;
-    for _ in 0..(1 + random(3)) {
-        if !water(world, p) || world.block_solid(p) != Some(false) {
-            break;
-        }
-        p.y += 1;
-    }
-    center(p)
-}
 fn lantern_offsets(radius: i32) -> impl Iterator<Item = (i32, i32)> {
     let signed = |i: i32| if i % 2 == 0 { -i / 2 } else { (i + 1) / 2 };
     (0..=2 * radius).map(signed).flat_map(move |dx| {
@@ -565,7 +535,7 @@ fn find_lantern(world: World<'_>, e: Entity<'_>, p: Pos) -> Option<[i32; 3]> {
     None
 }
 pub fn owns(key: u64) -> bool {
-    matches!(key, FOOD | LANTERN | BOTTOM)
+    matches!(key, FOOD | LANTERN)
 }
 pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
     let (Ok(ai), Ok(es), Some(v)) = (mob_ai::require(), entities::require(), e.view()) else {
@@ -674,26 +644,6 @@ pub fn goal(phase: u32, key: u64, world: World<'_>, e: Entity<'_>) -> bool {
         }
         (LANTERN, goal_phase::STOP) => {
             s.lantern = None;
-            ai.stop(e);
-            false
-        }
-        (BOTTOM, goal_phase::CAN_START) => {
-            s.wander = if in_water && random(7) == 0 {
-                random_water(world, p, 10, 7).map(|q| bottom(world, q))
-            } else {
-                None
-            };
-            s.wander.is_some()
-        }
-        (BOTTOM, goal_phase::CONTINUE) => in_water && s.wander.is_some() && ai.navigating(e),
-        (BOTTOM, goal_phase::START) => {
-            if let Some(at) = s.wander {
-                ai.walk_to(e, at, 1.);
-            }
-            false
-        }
-        (BOTTOM, goal_phase::STOP) => {
-            s.wander = None;
             ai.stop(e);
             false
         }
@@ -957,7 +907,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             goal_control::MOVE | goal_control::LOOK,
         ),
         (LANTERN, 5, goal_control::MOVE),
-        (BOTTOM, 6, goal_control::MOVE),
     ] {
         ai.add_goal(
             reg,
