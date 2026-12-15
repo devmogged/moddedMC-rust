@@ -640,7 +640,7 @@ fn food_goal(phase: u32, world: World<'_>, mob: Entity<'_>, s: &mut State) -> bo
     }
     let result = s.food_search.step(Hunter::SnowLeopard, phase, world, mob);
     if matches!(result, Step::Ate { .. }) {
-        mobs.heal(mob, 5.);
+        mobs.heal(mob, crate::release_diets::pickup_heal::SNOW_LEOPARD);
     }
     matches!(result, Step::Seeking)
 }

@@ -15,7 +15,7 @@ use moddedmc_api::{
 
 const HONEY: &str = "alexsmobs:grizzly_honey";
 const SALMON: &str = "alexsmobs:grizzly_tameables";
-const FOOD: &str = "alexsmobs:grizzly_foodstuffs";
+const FOOD: &str = crate::release_diets::pickup::GRIZZLY_BEAR;
 const FUR_TIMER: &str = "alexsmobs:grizzly_fur_timer";
 const COMMAND: &str = "alexsmobs:grizzly_command";
 const FLEEING_BEE: &str = "alexsmobs:grizzly_fleeing_bee";

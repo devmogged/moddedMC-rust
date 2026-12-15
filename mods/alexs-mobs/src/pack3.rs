@@ -1087,8 +1087,8 @@ pub fn gorilla_hurt(world: World<'_>, mob: Entity<'_>, amount: f32) {
 
 fn food_tag(kind: &str) -> Option<&'static str> {
     match kind {
-        ELEPHANT => Some("alexsmobs:elephant_foodstuffs"),
-        GORILLA => Some("alexsmobs:gorilla_foodstuffs"),
+        ELEPHANT => Some(crate::release_diets::pickup::ELEPHANT),
+        GORILLA => Some(crate::release_diets::pickup::GORILLA),
         _ => None,
     }
 }

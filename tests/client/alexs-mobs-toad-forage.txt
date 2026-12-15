@@ -1,0 +1,37 @@
+# Drop one insect in Survival. The toad heals once and ignores the beef.
+seed 12345
+area -6 145 -6 6 160 6
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 157 6 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-1.5],"yaw":0,"pitch":28}
+client wait_chunks {"timeout_ms":60000}
+cmd alexsmobs warped_toad 0 150 0
+expect Warped Toad spawned:
+cmd tag @e[nbt={data:{moddedmc:{mob:"alexsmobs:warped_toad"}}},limit=1] add forager
+expect Added tag 'forager'
+cmd data merge entity @e[tag=forager,limit=1] {Health:10f}
+cmd summon minecraft:item 0.5 150 0.5 {Tags:["meat"],Item:{id:"minecraft:beef",count:1},PickupDelay:32767s}
+cmd item replace entity TestClient hotbar.0 with alexsmobs:maggot 2
+client-step 12 wait_ticks {"ticks":12}
+client hotbar_select {"slot":0}
+live 20000
+client key_press {"mapping":"key.drop","ticks":1}
+client wait_ticks {"ticks":100}
+cmd clear TestClient alexsmobs:maggot 0
+expect Found 1 matching
+cmd data get entity @e[tag=forager,limit=1] Health
+expect following entity data: 15(?:\.0)?f$
+cmd execute if entity @e[tag=meat] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexsmobs:maggot"}}]
+expect ^Test passed
+freeze
+client screenshot {"name":"warped-toad-fed","hide_hud":true}
+client assert_no_render_errors
+client disconnect
+stop

@@ -9,6 +9,7 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 
 use super::pack2_items::{distance_squared, edible_meat, item, tagged};
+use super::release_diets::{pickup, pickup_heal};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct Search {
@@ -22,6 +23,7 @@ pub(super) enum Hunter {
     SnowLeopard,
     TasmanianDevil,
     Tiger,
+    WarpedToad,
 }
 
 pub(super) enum Step {
@@ -39,13 +41,14 @@ impl Hunter {
             Self::Komodo if tagged("alexsmobs:komodo_dragon_tameables", id) => true,
             Self::TasmanianDevil if id == "minecraft:bone" => true,
             Self::Tiger if id == "minecraft:rotten_flesh" => false,
+            Self::WarpedToad => tagged(pickup::WARPED_TOAD, id),
             _ => edible_meat(id, stack),
         }
     }
 
     fn minimum_age(self) -> i32 {
         match self {
-            Self::Komodo => 0,
+            Self::Komodo | Self::WarpedToad => 0,
             Self::Tiger => 10,
             Self::SnowLeopard | Self::TasmanianDevil => 30,
         }
@@ -182,22 +185,50 @@ impl Search {
 
 pub(super) fn komodo(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     // Keep the search separate from the dragon's saved spit timer.
-    const KEY: &str = "alexsmobs:komodo_food_search";
+    forage(
+        phase,
+        world,
+        mob,
+        Hunter::Komodo,
+        "alexsmobs:komodo_food_search",
+        pickup_heal::KOMODO_DRAGON,
+    )
+}
+
+pub(super) fn warped_toad(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
+    forage(
+        phase,
+        world,
+        mob,
+        Hunter::WarpedToad,
+        "alexsmobs:warped_toad_food_search",
+        pickup_heal::WARPED_TOAD,
+    )
+}
+
+fn forage(
+    phase: u32,
+    world: World<'_>,
+    mob: Entity<'_>,
+    hunter: Hunter,
+    key: &str,
+    heal: f32,
+) -> bool {
     let mut search: Search = mob
-        .opaque_data(KEY)
+        .opaque_data(key)
         .and_then(|raw| serde_json::from_slice(&raw).ok())
         .unwrap_or_default();
     let previous = search;
-    let step = search.step(Hunter::Komodo, phase, world, mob);
+    let step = search.step(hunter, phase, world, mob);
     if search != previous
         && let Ok(raw) = serde_json::to_vec(&search)
     {
-        mob.set_opaque_data(KEY, &raw);
+        mob.set_opaque_data(key, &raw);
     }
     if matches!(step, Step::Ate { .. })
         && let Ok(mobs) = mobs::require()
     {
-        mobs.heal(mob, 10.);
+        mobs.heal(mob, heal);
     }
     matches!(step, Step::Seeking)
 }
