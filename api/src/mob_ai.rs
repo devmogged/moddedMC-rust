@@ -15,6 +15,31 @@ pub use abi::{SmoothSwimming, target_reason};
 pub use abi::{goal_control, goal_phase, native_goal_kind, native_target_predicate};
 
 #[derive(Clone, Copy)]
+pub struct AquaticSteering(&'static abi::MobSteeringV2);
+
+pub fn require_aquatic_steering() -> Result<AquaticSteering, InterfaceUnavailable> {
+    // SAFETY: v2 identifies this independent table.
+    unsafe { crate::require_interface(abi::MOB_STEERING, 2) }.map(AquaticSteering)
+}
+
+impl AquaticSteering {
+    /// Install the same aquatic controller on every spawn and load, before goals run.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        speed: f32,
+        yaw_limit: f32,
+        lava: bool,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registration and kind are borrowed until the call returns.
+        RegistrationError::from_code(unsafe {
+            (self.0.aquatic)(reg.reg, s(kind), speed, yaw_limit, lava)
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct MobSteering(&'static abi::MobSteeringV1);
 
 pub fn require_steering() -> Result<MobSteering, InterfaceUnavailable> {

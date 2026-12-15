@@ -494,6 +494,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOB_GOALS, 2) => ptr::from_ref(&crate::mob_ai::TIMED_GOALS).cast(),
         (abi::MOB_GOALS, 3) => ptr::from_ref(&crate::mob_ai::STATEFUL_GOALS).cast(),
         (abi::MOB_STEERING, 1) => ptr::from_ref(&crate::mob_ai::STEERING).cast(),
+        (abi::MOB_STEERING, 2) => ptr::from_ref(&crate::mob_ai::AQUATIC_STEERING).cast(),
         (abi::MOB_TARGET_VETO, 1) => ptr::from_ref(&crate::mob_ai::TARGET_VETO).cast(),
         (abi::RESOURCES, 1) => {
             native::request_pre_world();

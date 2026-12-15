@@ -1150,6 +1150,16 @@ impl StagedGoal {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Swimming {
+    Smooth(abi::SmoothSwimming),
+    Aquatic {
+        speed: f32,
+        yaw_limit: f32,
+        lava: bool,
+    },
+}
+
 /// The AI a mod stages for one mob type.
 #[derive(Default)]
 pub struct TypeAi {
@@ -1158,7 +1168,7 @@ pub struct TypeAi {
     navigation: Vec<NavigationGoal>,
     native: Vec<(u8, registered::Native)>,
     navigator: Option<abi::MobNavigator>,
-    swimming: Option<abi::SmoothSwimming>,
+    swimming: Option<Swimming>,
     vanilla_tempt: Vec<VanillaTempt>,
     vanilla_avoid: Vec<VanillaAvoid>,
     vanilla_targets: Vec<VanillaTarget>,
@@ -2862,16 +2872,24 @@ fn attach_registered(entity: &Arc<dyn EntityBase>, mob: &dyn Mob, kind: &str) {
         *me.navigator.lock().unwrap_or_else(PoisonError::into_inner) = native_navigator(navigator);
     }
     if let Some(control) = swimming {
-        use pumpkin_core::entity::ai::control::smooth_swimming_move_control::SmoothSwimmingMoveControl;
-        *me.move_control
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Box::new(SmoothSwimmingMoveControl::new(
-            control.max_turn_x,
-            control.max_turn_y,
-            control.water_speed,
-            control.land_speed,
-            control.apply_gravity,
-        ));
+        use pumpkin_core::entity::ai::control::{
+            aquatic_move_control::AquaticMoveControl,
+            smooth_swimming_move_control::SmoothSwimmingMoveControl,
+        };
+        *crate::lock(&me.move_control) = match control {
+            Swimming::Smooth(c) => Box::new(SmoothSwimmingMoveControl::new(
+                c.max_turn_x,
+                c.max_turn_y,
+                c.water_speed,
+                c.land_speed,
+                c.apply_gravity,
+            )),
+            Swimming::Aquatic {
+                speed,
+                yaw_limit,
+                lava,
+            } => Box::new(AquaticMoveControl::new(speed, yaw_limit, lava)),
+        };
     }
     for (priority, goal) in temptations {
         me.goals_selector.add_managed_goal(priority, Box::new(goal));
@@ -3095,6 +3113,33 @@ pub static STEERING: abi::MobSteeringV1 = abi::MobSteeringV1 {
     smooth_swimming,
 };
 
+pub static AQUATIC_STEERING: abi::MobSteeringV2 = abi::MobSteeringV2 {
+    size: size_of::<abi::MobSteeringV2>(),
+    aquatic,
+};
+
+fn valid_aquatic(speed: f32, yaw_limit: f32) -> bool {
+    (0.0..=8.0).contains(&speed) && (0.0..=180.0).contains(&yaw_limit)
+}
+
+unsafe extern "C" fn aquatic(reg: Reg, kind: Str, speed: f32, yaw_limit: f32, lava: bool) -> i32 {
+    if speed == 0.0 || !valid_aquatic(speed, yaw_limit) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and kind are borrowed for this call.
+    unsafe {
+        stage_swimming(
+            reg,
+            kind,
+            Swimming::Aquatic {
+                speed,
+                yaw_limit,
+                lava,
+            },
+        )
+    }
+}
+
 unsafe extern "C" fn smooth_swimming(reg: Reg, kind: Str, control: abi::SmoothSwimming) -> i32 {
     if !(0..=180).contains(&control.max_turn_x)
         || !(0..=180).contains(&control.max_turn_y)
@@ -3103,6 +3148,11 @@ unsafe extern "C" fn smooth_swimming(reg: Reg, kind: Str, control: abi::SmoothSw
     {
         return code::INVALID_DEFINITION;
     }
+    // SAFETY: registration and kind are borrowed for this call.
+    unsafe { stage_swimming(reg, kind, Swimming::Smooth(control)) }
+}
+
+unsafe fn stage_swimming(reg: Reg, kind: Str, control: Swimming) -> i32 {
     // SAFETY: registration and kind are borrowed for this call.
     let Some(ai) = (unsafe { staged(reg, kind) }) else {
         return code::INVALID_DEFINITION;
@@ -3138,11 +3188,7 @@ unsafe extern "C" fn set_aquatic_control(
     use pumpkin_core::entity::ai::control::{
         aquatic_move_control::AquaticMoveControl, move_control::MoveControl,
     };
-    if !multiplier.is_finite()
-        || !(0. ..=8.).contains(&multiplier)
-        || !yaw_limit.is_finite()
-        || !(0. ..=180.).contains(&yaw_limit)
-    {
+    if !valid_aquatic(multiplier, yaw_limit) {
         return false;
     }
     // SAFETY: the entity handle is borrowed for this synchronous callback.

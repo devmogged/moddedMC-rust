@@ -10,11 +10,17 @@ cmd fill 1024 180 1024 1055 186 1055 minecraft:air
 cmd setblock 1030 179 1040 minecraft:water
 cmd setblock 1034 179 1040 minecraft:water
 cmd setblock 1050 179 1040 minecraft:water
+cmd setblock 1030 179 1048 minecraft:water
+cmd summon minecraft:pig 1032.5 180 1048.5 {OnGround:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:swimmer"}}}
 cmd summon minecraft:pig 1032.5 180 1040.5 {Tags:["near"],PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:stranded"}}}
 cmd summon minecraft:pig 1047.5 180 1040.5 {Tags:["far"],PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:stranded"}}}
 await-cmd 8 ^Test passed && execute positioned 1031.5 180 1040.5 if entity @e[tag=near,distance=..0.92]
 await-cmd 5 goals host-vanilla-spawn-fixture:stranded .*last=1030,179,1040 .*running=\[find_water\] && moddedmc goals host-vanilla-spawn-fixture:stranded
 await-cmd 5 goals host-vanilla-spawn-fixture:stranded .*at=1047,180,1040 last=0,0,0 .*running=\[find_water\] && moddedmc goals host-vanilla-spawn-fixture:stranded
+# An aquatic control retains the target while it has no path. The pig control consumes it.
+await-cmd 5 goals host-vanilla-spawn-fixture:swimmer .*last=1030,179,1048 wanted=true running=\[find_water\] && moddedmc goals host-vanilla-spawn-fixture:swimmer
+cmd setblock 1030 179 1048 minecraft:stone
+cmd setblock 1034 179 1048 minecraft:water
 await-cmd 5 ^Test passed && execute positioned 1047.5 180 1040.5 if entity @e[tag=far,distance=..0.01]
 cmd save-all flush
 await 20 Saved the game
@@ -23,6 +29,7 @@ stop
 start
 cmd forceload add 1024 1024 1055 1055
 await-cmd 30 ^Test passed && execute positioned 1047.5 180 1040.5 if entity @e[tag=far,distance=..0.01]
+await-cmd 8 goals host-vanilla-spawn-fixture:swimmer .*last=1034,179,1048 wanted=true running=\[find_water\] && moddedmc goals host-vanilla-spawn-fixture:swimmer
 # Give the restored mob a new opportunity to start after it touches ground again.
 cmd setblock 1049 179 1040 minecraft:water
 cmd tp @e[tag=far,limit=1] 1047.5 181 1040.5
