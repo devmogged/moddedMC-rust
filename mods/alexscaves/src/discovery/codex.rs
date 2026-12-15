@@ -5,8 +5,12 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    InterfaceUnavailable, RegistrationError, Registry,
-    effects::{self, Effects, SOUND_PLAYERS},
+    InterfaceUnavailable, Player, RegistrationError, Registry,
+    content::World,
+    effects::{self, Effects, SOUND_MASTER, SOUND_PLAYERS},
+    entities::Entity,
+    equipment,
+    guide::Visibility,
     interaction::{ItemUse, ItemUseResult, ItemUseStagePhase},
     lifecycle::{self, Lifecycle},
     mobs::{self, Mobs, MobsExtension},
@@ -19,6 +23,9 @@ use moddedmc_api::{
 use serde_json::json;
 
 use super::{CODEX, cave_biome};
+use crate::release_book::BOOK;
+
+const COMPENDIUM: &str = "alexscaves:cave_book";
 
 struct Host {
     mobs: Mobs,
@@ -40,6 +47,9 @@ type Progress = BTreeMap<String, BTreeMap<String, u8>>;
 pub(super) fn require(one_research: bool) -> Result<(), InterfaceUnavailable> {
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
+    equipment::require()?.require_held_item_use_recording()?;
+    let effects = effects::require()?;
+    effects.require_player_sound()?;
     let _ = HOST.set(Host {
         mobs,
         saved: saved_data::require()?,
@@ -48,7 +58,7 @@ pub(super) fn require(one_research: bool) -> Result<(), InterfaceUnavailable> {
             .require_item_use()?,
         messages: lifecycle::require()?.require_components()?,
         swing: player_swing::require()?,
-        effects: effects::require()?,
+        effects,
         one_research,
     });
     Ok(())
@@ -126,7 +136,97 @@ fn message(biome: &str, category: u8, all: bool) -> serde_json::Value {
     component
 }
 
-pub(crate) fn use_codex(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
+fn visibility(
+    requirement: &str,
+    research: Option<&BTreeMap<String, u8>>,
+    creative: bool,
+) -> Visibility {
+    let Some((biome, category)) = requirement.rsplit_once('_') else {
+        return Visibility::Hidden;
+    };
+    let Some(required) = CATEGORIES.iter().position(|&name| name == category) else {
+        return Visibility::Hidden;
+    };
+    let level = research
+        .and_then(|map| map.get(biome))
+        .copied()
+        .unwrap_or(0);
+    // CaveBookScreen lets Creative read ordinary locked entries, never unrevealed secrets.
+    if usize::from(level) >= required {
+        Visibility::Open
+    } else if category == "secrets" {
+        Visibility::Hidden
+    } else if creative {
+        Visibility::Open
+    } else {
+        Visibility::Locked
+    }
+}
+
+fn show_book(world: World<'_>, entity: Entity<'_>, action: &str, opening: bool) -> Option<()> {
+    let host = HOST.get()?;
+    let player = entity.as_player()?;
+    let uuid = u128::from_be_bytes(host.mobs.uuid(entity)?);
+    let progress: Progress = match host.archive.read(world, *PROGRESS.get()?)? {
+        Some(bytes) => serde_json::from_slice(&bytes).ok()?,
+        None => Progress::new(),
+    };
+    let research = progress.get(&format!("{uuid:032x}"));
+    let creative = host.mobs.game_mode(entity) == Some(1);
+    let menu = BOOK.menu(action, |key| visibility(key, research, creative), |entry| {
+        if entry.links.is_empty() {
+            "This entry is unlocked. Its text needs the local Alex's Caves release assets.".into()
+        } else {
+            "Translate Cave Tablets at a Spelunkery Table and use the Cave Codices to unlock new entries.".into()
+        }
+    })?;
+    player.show_menu(&menu);
+    let pos = player.position();
+    let sound = if opening {
+        "alexscaves:cave_book_open"
+    } else {
+        "alexscaves:cave_book_turn"
+    };
+    host.effects.play_player_sound(
+        entity,
+        [pos.x, pos.y, pos.z],
+        sound,
+        SOUND_MASTER,
+        0.25,
+        1.0,
+    );
+    Some(())
+}
+
+pub(crate) fn book_click(player: &Player<'_>, action: &str) {
+    if !action
+        .strip_prefix(BOOK.id)
+        .is_some_and(|tail| tail.starts_with('/'))
+    {
+        return;
+    }
+    player.with_entity_context(|world, entity| {
+        if [entity.player_selected_slot()?, 40]
+            .into_iter()
+            .any(|slot| entity.player_inventory_item(slot).as_deref() == Some(COMPENDIUM))
+        {
+            show_book(world, entity, action, false)?;
+        }
+        Some(())
+    });
+}
+
+pub(crate) fn use_research_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseResult {
+    if ctx.item == COMPENDIUM
+        && let Some(entity) = ctx.player
+        && show_book(ctx.world, entity, &format!("{}/entry/root", BOOK.id), true).is_some()
+    {
+        // JavaClient::use_item already awards the use statistic.
+        if let Ok(equipment) = equipment::require() {
+            equipment.record_held_item_use(entity, COMPENDIUM, false);
+        }
+        return ItemUseResult::Handled;
+    }
     if ctx.item != CODEX {
         return ItemUseResult::Pass;
     }
@@ -214,6 +314,22 @@ fn research(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> Option<ItemUseResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creative_reveals_ordinary_pages_but_not_unresearched_secrets() {
+        let mut research = BTreeMap::from([("alexscaves:toxic_caves".to_owned(), 4)]);
+        let secret = "alexscaves:toxic_caves_secrets";
+        let other = "alexscaves:primordial_caves_mobs";
+        assert!(visibility(other, Some(&research), false) == Visibility::Locked);
+        assert!(visibility(other, Some(&research), true) == Visibility::Open);
+        assert!(visibility(secret, Some(&research), true) == Visibility::Hidden);
+        research.insert("alexscaves:toxic_caves".to_owned(), 5);
+        assert!(visibility(secret, Some(&research), false) == Visibility::Open);
+        assert!(
+            visibility("alexscaves:toxic_caves_unknown", Some(&research), true)
+                == Visibility::Hidden
+        );
+    }
 
     #[test]
     fn only_primordial_and_toxic_caves_have_a_fifth_page() {

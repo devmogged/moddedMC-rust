@@ -1,12 +1,14 @@
 //! The dictionary and inventory icon from Alex's Mobs 1.22.9.
+use crate::release_book::BOOK;
 use fastnbt::Value;
 use moddedmc_api::{
-    Menu, MenuButton, Player, RegistrationError, Registry,
+    Player, RegistrationError, Registry,
     content::World,
     entities::Entity,
+    guide::{Entry, Visibility},
     interaction::{self, UseItem, UseMob, UseResult},
     items::{self, Item},
-    lifecycle, mobs, player_transactions, resources, saved_data, tags,
+    lifecycle, mobs, player_transactions, saved_data, tags,
 };
 
 use std::{
@@ -15,105 +17,9 @@ use std::{
 };
 
 pub(super) const DICTIONARY: &str = "alexsmobs:animal_dictionary";
-const ACTION: &str = "alexsmobs:dictionary/";
-const PAGE: usize = 12;
-const TEXT_PAGE: usize = 700;
 static GIFT: OnceLock<saved_data::Key> = OnceLock::new();
 static GIFT_LOCK: Mutex<()> = Mutex::new(());
 const TAB_ICON: &str = "alexsmobs:tab_icon";
-
-const ENTRIES: &[&str] = &[
-    "alligator_snapping_turtle",
-    "anaconda",
-    "anteater",
-    "bald_eagle",
-    "banana_slug",
-    "bison",
-    "blobfish",
-    "blue_jay",
-    "bone_serpent",
-    "bunfungus",
-    "cachalot_whale",
-    "caiman",
-    "capuchin_monkey",
-    "catfish",
-    "cave_centipede",
-    "cockroach",
-    "comb_jelly",
-    "cosmaw",
-    "cosmic_cod",
-    "crimson_mosquito",
-    "crocodile",
-    "crow",
-    "devils_hole_pupfish",
-    "dropbear",
-    "elephant",
-    "emu",
-    "endergrade",
-    "enderiophage",
-    "farseer",
-    "flutter",
-    "fly",
-    "flying_fish",
-    "frilled_shark",
-    "froststalker",
-    "gazelle",
-    "gelada_monkey",
-    "giant_squid",
-    "gorilla",
-    "grizzly_bear",
-    "guster",
-    "hammerhead_shark",
-    "hummingbird",
-    "jerboa",
-    "kangaroo",
-    "komodo_dragon",
-    "laviathan",
-    "leafcutter_ant",
-    "lobster",
-    "maned_wolf",
-    "mantis_shrimp",
-    "mimic_octopus",
-    "mimicube",
-    "moose",
-    "mudskipper",
-    "mungus",
-    "murmur",
-    "orca",
-    "platypus",
-    "potoo",
-    "raccoon",
-    "rain_frog",
-    "rattlesnake",
-    "rhinoceros",
-    "roadrunner",
-    "rocky_roller",
-    "sea_bear",
-    "seagull",
-    "seal",
-    "shoebill",
-    "skelewag",
-    "skreecher",
-    "skunk",
-    "snow_leopard",
-    "soul_vulture",
-    "spectre",
-    "straddler",
-    "stradpole",
-    "sugar_glider",
-    "sunbird",
-    "tarantula_hawk",
-    "tasmanian_devil",
-    "terrapin",
-    "tiger",
-    "toucan",
-    "triops",
-    "tusklin",
-    "underminer",
-    "void_worm",
-    "warped_mosco",
-    "warped_toad",
-];
 
 fn tab_icon() -> Item<'static> {
     Item {
@@ -189,113 +95,10 @@ fn title(name: &str) -> String {
         .join(" ")
 }
 
-fn button(label: impl Into<String>, action: &str) -> MenuButton {
-    MenuButton {
-        label: label.into(),
-        tooltip: String::new(),
-        action: format!("{ACTION}{action}"),
-    }
-}
-
-fn index(player: &Player<'_>, page: usize) {
-    let pages = ENTRIES.len().div_ceil(PAGE);
-    let page = page.min(pages - 1);
-    let start = page * PAGE;
-    let mut buttons: Vec<_> = ENTRIES
-        .iter()
-        .skip(start)
-        .take(PAGE)
-        .map(|entry| button(title(entry), &format!("entry/{entry}")))
-        .collect();
-    if page == 0 && release_pages("root").is_some() {
-        buttons.push(button("About", "entry/root"));
-    }
-    if page > 0 {
-        buttons.push(button("Previous", &format!("index/{}", page - 1)));
-    }
-    if page + 1 < pages {
-        buttons.push(button("Next", &format!("index/{}", page + 1)));
-    }
-    player.show_menu(&Menu {
-        title: "Animal Dictionary".into(),
-        body: format!(
-            "Species {}?{} of {}",
-            start + 1,
-            (start + PAGE).min(ENTRIES.len()),
-            ENTRIES.len()
-        ),
-        buttons,
-    });
-}
-
-/// The release wraps its prose into fixed-width lines for its own renderer.
-/// Explicit NEWLINE markers, rather than those physical lines, delimit paragraphs.
-fn text_pages(text: &str) -> Vec<String> {
-    let mut pages = Vec::new();
-    let mut page = String::new();
-    for paragraph in text.split("<NEWLINE>") {
-        let mut first = true;
-        for word in paragraph.split_whitespace() {
-            let separator = if page.is_empty() {
-                ""
-            } else if first {
-                "\n\n"
-            } else {
-                " "
-            };
-            if !page.is_empty() && page.len() + separator.len() + word.len() > TEXT_PAGE {
-                pages.push(std::mem::take(&mut page));
-            } else {
-                page.push_str(separator);
-            }
-            page.push_str(word);
-            first = false;
-        }
-    }
-    if !page.is_empty() {
-        pages.push(page);
-    }
-    pages
-}
-
-fn release_pages(name: &str) -> Option<Vec<String>> {
-    let bytes = resources::require()
-        .ok()?
-        .read(&format!("alexsmobs:dictionary/{name}.0.bin"))?;
-    let text = std::str::from_utf8(&bytes).ok()?;
-    let pages = text_pages(text);
-    (!pages.is_empty()).then_some(pages)
-}
-
-fn entry(player: &Player<'_>, name: &str, target: Option<Entity<'_>>, page: usize) {
-    let place = if name == "root" {
-        0
-    } else if let Ok(place) = ENTRIES.binary_search(&name) {
-        place
-    } else {
-        index(player, 0);
-        return;
-    };
-    if let Some(pages) = release_pages(name) {
-        let page = page.min(pages.len() - 1);
-        let mut buttons = vec![button("Index", &format!("index/{}", place / PAGE))];
-        if page > 0 {
-            buttons.push(button("Previous", &format!("entry/{name}/{}", page - 1)));
-        }
-        if page + 1 < pages.len() {
-            buttons.push(button("Next", &format!("entry/{name}/{}", page + 1)));
-        }
-        let heading = if name == "root" {
-            "Animal Dictionary".into()
-        } else {
-            title(name)
-        };
-        player.show_menu(&Menu {
-            title: heading,
-            body: format!("{} / {}\n\n{}", page + 1, pages.len(), pages[page]),
-            buttons,
-        });
-        return;
+fn fallback(entry: &Entry, target: Option<Entity<'_>>) -> String {
+    let name = entry.path;
+    if name == "root" {
+        return "Use the dictionary on a creature to open its entry.".into();
     }
     let mut lines = Vec::new();
     if let Some((health, max)) = target.and_then(|target| mobs::require().ok()?.health(target)) {
@@ -315,18 +118,24 @@ fn entry(player: &Player<'_>, name: &str, target: Option<Entity<'_>>, page: usiz
                     .map(|item| title(item.split_once(':').map_or(item.as_str(), |(_, path)| path)))
                     .collect::<Vec<_>>()
                     .join(", ");
-                lines.push(format!("{label} ? {items}"));
+                lines.push(format!("{label}: {items}"));
             }
         }
     }
     if lines.is_empty() {
         lines.push(format!("alexsmobs:{name}"));
     }
-    player.show_menu(&Menu {
-        title: title(name),
-        body: lines.join("\n"),
-        buttons: vec![button("Index", &format!("index/{}", place / PAGE))],
-    });
+    lines.join("\n")
+}
+
+fn show(player: &Player<'_>, action: &str, target: Option<Entity<'_>>) {
+    if let Some(menu) = BOOK.menu(action, |_| Visibility::Hidden, |e| fallback(e, target)) {
+        player.show_menu(&menu);
+    }
+}
+
+fn index(player: &Player<'_>) {
+    show(player, &format!("{}/index/0", BOOK.id), None);
 }
 
 pub(super) fn use_item(click: &mut UseItem<'_>) -> UseResult {
@@ -336,7 +145,7 @@ pub(super) fn use_item(click: &mut UseItem<'_>) -> UseResult {
         if let Ok(equipment) = moddedmc_api::equipment::require() {
             equipment.record_held_item_use(entity, DICTIONARY, false);
         }
-        index(&player, 0);
+        index(&player);
         UseResult::Consume
     } else {
         UseResult::Pass
@@ -375,28 +184,17 @@ fn use_living(click: &mut UseMob<'_>) -> UseResult {
             "murmur_head" => "murmur",
             other => other,
         };
-        entry(&player, name, Some(target), 0);
+        if BOOK.entries.iter().any(|entry| entry.path == name) {
+            show(&player, &format!("{}/entry/{name}", BOOK.id), Some(target));
+        } else {
+            index(&player);
+        }
     }
     UseResult::Consume
 }
 
 pub(super) fn menu_click(player: &Player<'_>, action: &str) {
-    let Some(action) = action.strip_prefix(ACTION) else {
-        return;
-    };
-    if let Some(name) = action.strip_prefix("entry/") {
-        let (name, page) = name
-            .split_once('/')
-            .map_or((name, Some(0)), |(name, page)| (name, page.parse().ok()));
-        if let Some(page) = page {
-            entry(player, name, None, page);
-        }
-    } else if let Some(page) = action
-        .strip_prefix("index/")
-        .and_then(|value| value.parse().ok())
-    {
-        index(player, page);
-    }
+    show(player, action, None);
 }
 
 fn player_join(world: World<'_>, player: Player<'_>, uuid: [u8; 16]) {

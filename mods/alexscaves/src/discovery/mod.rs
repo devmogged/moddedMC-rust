@@ -180,7 +180,7 @@ pub(crate) fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), 
         .on_use_item(registry, use_item)
 }
 
-pub(crate) use codex::use_codex;
+pub(crate) use codex::{book_click, use_research_item};
 
 fn finish_map(recipe: &Finish<'_>) -> Option<Finished> {
     let codex = fastnbt::from_bytes::<HashMap<String, Value>>(recipe.grid.get(4)?).ok()?;

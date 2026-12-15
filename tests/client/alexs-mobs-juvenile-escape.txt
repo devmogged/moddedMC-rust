@@ -1,0 +1,70 @@
+# Eight release PanicGoal registrations. Use the flat floor for the camera and movement checks.
+seed 12345
+area -20 148 -20 20 158 20
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd fill -20 149 -20 20 149 20 minecraft:stone
+cmd fill -20 150 -20 20 157 20 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-7.5],"yaw":0,"pitch":7}
+client wait_chunks {"timeout_ms":60000}
+cmd summon minecraft:cow -5.5 150 3.5 {Age:-24000,Tags:["juvenile","bison"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:bison"}}}
+cmd summon minecraft:fox -1.5 150 3.5 {Age:-24000,Tags:["juvenile","raccoon"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:raccoon"}}}
+cmd summon minecraft:pig 2.5 150 3.5 {Age:-24000,Tags:["juvenile","tusklin"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:tusklin"}}}
+cmd summon minecraft:cow 6.5 150 3.5 {Age:-24000,Tags:["juvenile","moose"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:moose"}}}
+client-step 4 wait_ticks {"ticks":4}
+client screenshot {"name":"juveniles-1","hide_hud":true}
+cmd damage @e[tag=bison,limit=1] 1 minecraft:in_fire
+expect Applied 1 damage
+cmd damage @e[tag=raccoon,limit=1] 1 minecraft:in_fire
+expect Applied 1 damage
+cmd damage @e[tag=tusklin,limit=1] 1 minecraft:in_fire
+expect Applied 1 damage
+cmd damage @e[tag=moose,limit=1] 1 minecraft:in_fire
+expect Applied 1 damage
+client-step 32 wait_ticks {"ticks":20}
+client screenshot {"name":"escape-1","hide_hud":true}
+cmd execute positioned -5.5 150 3.5 if entity @e[tag=bison,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:bison"}}}]
+expect ^Test passed
+cmd execute positioned -1.5 150 3.5 if entity @e[tag=raccoon,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:raccoon"}}}]
+expect ^Test passed
+cmd execute positioned 2.5 150 3.5 if entity @e[tag=tusklin,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:tusklin"}}}]
+expect ^Test passed
+cmd execute positioned 6.5 150 3.5 if entity @e[tag=moose,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:moose"}}}]
+expect ^Test passed
+cmd kill @e[tag=juvenile]
+tick 22
+cmd summon minecraft:ocelot -5.5 150 3.5 {Age:-24000,Tags:["juvenile","anaconda"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:anaconda"}}}
+cmd summon minecraft:cat -1.5 150 3.5 {Age:-24000,Tags:["juvenile","snow_leopard"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}}
+cmd summon minecraft:cat 2.5 150 3.5 {Age:-24000,Tags:["juvenile","tiger"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:tiger"}}}
+cmd summon minecraft:cow 6.5 150 3.5 {Age:-24000,Tags:["juvenile","rhinoceros"],PersistenceRequired:1b,data:{moddedmc:{mob:"alexsmobs:rhinoceros"}}}
+client-step 4 wait_ticks {"ticks":4}
+client screenshot {"name":"juveniles-2","hide_hud":true}
+cmd damage @e[tag=anaconda,limit=1] 1 minecraft:in_fire
+expect Applied 1 damage
+cmd damage @e[tag=snow_leopard,limit=1] 1 minecraft:in_fire
+expect Applied 1 damage
+cmd damage @e[tag=tiger,limit=1] 1 minecraft:in_fire
+expect Applied 1 damage
+cmd damage @e[tag=rhinoceros,limit=1] 1 minecraft:in_fire
+expect Applied 1 damage
+client-step 32 wait_ticks {"ticks":20}
+client screenshot {"name":"escape-2","hide_hud":true}
+cmd execute positioned -5.5 150 3.5 if entity @e[tag=anaconda,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:anaconda"}}}]
+expect ^Test passed
+cmd execute positioned -1.5 150 3.5 if entity @e[tag=snow_leopard,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:snow_leopard"}}}]
+expect ^Test passed
+cmd execute positioned 2.5 150 3.5 if entity @e[tag=tiger,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:tiger"}}}]
+expect ^Test passed
+cmd execute positioned 6.5 150 3.5 if entity @e[tag=rhinoceros,distance=1.0..,nbt={data:{moddedmc:{mob:"alexsmobs:rhinoceros"}}}]
+expect ^Test passed
+cmd kill @e[tag=juvenile]
+tick 22
+client assert_no_render_errors
+client disconnect
+stop
