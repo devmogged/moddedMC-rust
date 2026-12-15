@@ -23,7 +23,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require()?.require_land_teleport_clear()?;
     effects::require()?.require_particle_options()?;
     mobs::require_custom_breeding()?;
-    mobs::require_behavior()?;
+    mob_ai::require_ground_steering()?;
     mobs::require_policies()?;
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
@@ -36,13 +36,11 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let breeding = mobs::require_custom_breeding().map_err(missing)?;
-    mobs::require_behavior()
+    // SubterranodonEntity starts with switchNavigator(true). A phantom would
+    // otherwise hover above the path even when the ground navigator has a route.
+    mob_ai::require_ground_steering()
         .map_err(missing)?
-        .configure_move_control(
-            registry,
-            "alexscaves:subterranodon",
-            crate::mob_catalog::move_control,
-        )?;
+        .register(registry, "alexscaves:subterranodon")?;
     for kind in cave_eggs::species() {
         breeding.enable(registry, kind)?;
     }

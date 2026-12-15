@@ -29,16 +29,6 @@ pub(crate) fn move_control(
         crate::ferrouslime::ID => crate::ferrouslime::move_control(world, mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
-        // A phantom steers towards its private circle point even when ordered to sit.
-        // Follow owns the flight target. Navigation can still supply a nearby waypoint.
-        "alexscaves:subterranodon" => {
-            if let Some(target) = wanted
-                && mobs::require().is_ok_and(|m| !m.ordered_to_sit(mob))
-            {
-                approach(mob, target, 0.1, 1.);
-            }
-            true
-        }
         _ => false,
     }
 }

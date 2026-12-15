@@ -1,0 +1,113 @@
+seed 12345
+area 0 149 0 15 166 15
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd fill 0 151 0 15 151 15 minecraft:stone
+cmd fill 0 152 0 15 166 15 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+# alexscaves:subterranodon approaches minecraft:cod in the mainhand.
+cmd clear TestClient
+client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient weapon.mainhand with minecraft:cod
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect following entity data: "minecraft:cod"$
+cmd summon minecraft:phantom 8.5 152 11.5 {UUID:[I;0,0,0,3500],PersistenceRequired:1b,Tags:["tempt0"],data:{moddedmc:{mob:"alexscaves:subterranodon"}}}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if entity @e[tag=tempt0,x=8.5,y=152,z=3.5,distance=..4.5,nbt={data:{moddedmc:{mob:"alexscaves:subterranodon"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dac","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+client camera {"pos":[8.5,152,13.5],"yaw":180,"pitch":0}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if entity @e[tag=tempt0,x=8.5,y=152,z=13.5,distance=..4.5,nbt={data:{moddedmc:{mob:"alexscaves:subterranodon"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dac","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+cmd kill @e[tag=tempt0]
+client-step 24 wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=tempt0]
+expect ^Test passed
+# alexscaves:subterranodon approaches minecraft:cooked_cod in the offhand.
+cmd clear TestClient
+client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient weapon.offhand with minecraft:cooked_cod
+cmd data get entity TestClient Inventory[{Slot:-106b}].id
+expect following entity data: "minecraft:cooked_cod"$
+cmd summon minecraft:phantom 8.5 152 11.5 {UUID:[I;0,0,0,3501],PersistenceRequired:1b,Tags:["tempt1"],data:{moddedmc:{mob:"alexscaves:subterranodon"}}}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if entity @e[tag=tempt1,x=8.5,y=152,z=3.5,distance=..4.5,nbt={data:{moddedmc:{mob:"alexscaves:subterranodon"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dad","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+client camera {"pos":[8.5,152,13.5],"yaw":180,"pitch":0}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if entity @e[tag=tempt1,x=8.5,y=152,z=13.5,distance=..4.5,nbt={data:{moddedmc:{mob:"alexscaves:subterranodon"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dad","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+cmd kill @e[tag=tempt1]
+client-step 24 wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=tempt1]
+expect ^Test passed
+# alexscaves:subterranodon approaches alexscaves:cooked_trilocaris_tail in the mainhand.
+cmd clear TestClient
+client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient weapon.mainhand with alexscaves:cooked_trilocaris_tail
+cmd data get entity TestClient Inventory[{Slot:0b}].id
+expect following entity data: "alexscaves:cooked_trilocaris_tail"$
+cmd summon minecraft:phantom 8.5 152 11.5 {UUID:[I;0,0,0,3502],PersistenceRequired:1b,Tags:["tempt2"],data:{moddedmc:{mob:"alexscaves:subterranodon"}}}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if entity @e[tag=tempt2,x=8.5,y=152,z=3.5,distance=..4.5,nbt={data:{moddedmc:{mob:"alexscaves:subterranodon"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dae","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+client camera {"pos":[8.5,152,13.5],"yaw":180,"pitch":0}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if entity @e[tag=tempt2,x=8.5,y=152,z=13.5,distance=..4.5,nbt={data:{moddedmc:{mob:"alexscaves:subterranodon"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000dae","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+cmd kill @e[tag=tempt2]
+client-step 24 wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=tempt2]
+expect ^Test passed
+# alexscaves:subterranodon approaches alexscaves:trilocaris_tail in the offhand.
+cmd clear TestClient
+client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient weapon.offhand with alexscaves:trilocaris_tail
+cmd data get entity TestClient Inventory[{Slot:-106b}].id
+expect following entity data: "alexscaves:trilocaris_tail"$
+cmd summon minecraft:phantom 8.5 152 11.5 {UUID:[I;0,0,0,3503],PersistenceRequired:1b,Tags:["tempt3"],data:{moddedmc:{mob:"alexscaves:subterranodon"}}}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if entity @e[tag=tempt3,x=8.5,y=152,z=3.5,distance=..4.5,nbt={data:{moddedmc:{mob:"alexscaves:subterranodon"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000daf","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+client camera {"pos":[8.5,152,13.5],"yaw":180,"pitch":0}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute if entity @e[tag=tempt3,x=8.5,y=152,z=13.5,distance=..4.5,nbt={data:{moddedmc:{mob:"alexscaves:subterranodon"}}}]
+expect ^Test passed
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000daf","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+cmd kill @e[tag=tempt3]
+client-step 24 wait_ticks {"ticks":24}
+cmd execute unless entity @e[tag=tempt3]
+expect ^Test passed
+
+# A reloaded carrier retains its identity next to a vanilla phantom.
+cmd clear TestClient
+cmd summon minecraft:phantom 8.5 152 8.5 {UUID:[I;0,0,0,3510],NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{mob:"alexscaves:subterranodon"}}}
+client-step 10 wait_ticks {"ticks":10}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000db6","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client camera {"pos":[8.5,152,3.5],"yaw":0,"pitch":0}
+client wait_chunks
+client-step 20 wait_ticks {"ticks":20}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000db6","expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"}}
+cmd summon minecraft:phantom 8.5 152 10.5 {UUID:[I;0,0,0,3511],NoAI:1b,PersistenceRequired:1b}
+client-step 20 wait_ticks {"ticks":20}
+client entity_bounds {"entity":"00000000-0000-0000-0000-000000000db7","expected":{"logical_type":"minecraft:phantom","carrier_type":"minecraft:phantom"}}
+client assert_no_render_errors
+stop
