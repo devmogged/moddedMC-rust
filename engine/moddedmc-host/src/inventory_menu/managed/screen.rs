@@ -678,8 +678,23 @@ impl ManagedScreen {
         self.result_actions != 0
     }
 
-    pub(super) const fn has_catalogue(&self) -> bool {
+    pub(in crate::inventory_menu) const fn has_catalogue(&self) -> bool {
         self.catalogue.is_some()
+    }
+
+    pub(in crate::inventory_menu) fn panel_controls(&self, scroll: [u8; 2]) -> bool {
+        let mask = (1 << scroll[0]) | (1 << scroll[1]);
+        self.has_catalogue() && mask & self.result_actions == 0 && self.has_controls(mask)
+    }
+
+    pub(in crate::inventory_menu) fn panel_action(
+        &mut self,
+        click: GhostClick,
+    ) -> Option<MenuAction> {
+        let callback = Arc::clone(&self.catalogue.as_ref()?.callback);
+        self.inner.wide_drag = None;
+        self.inner.behaviour.drag_slots.clear();
+        Some(Arc::new(move |player| callback(player, &click)))
     }
 
     pub(in crate::inventory_menu) fn allow_catalogue(
@@ -725,8 +740,6 @@ impl ManagedScreen {
             }
             _ => return sample || ((input || from_player) && *action == SlotActionType::QuickMove),
         };
-        self.inner.wide_drag = None;
-        self.inner.behaviour.drag_slots.clear();
         let Some(target) = self.inner.behaviour.slots.get(index) else {
             return true;
         };
@@ -755,8 +768,7 @@ impl ManagedScreen {
             stack,
             cursor: lock(&self.inner.behaviour.cursor_stack).clone(),
         };
-        let callback = Arc::clone(&catalogue.callback);
-        self.pending_action = Some(Arc::new(move |player| callback(player, &click)));
+        self.pending_action = self.panel_action(click);
         true
     }
 

@@ -10768,6 +10768,7 @@ pub fn with_tick_owner(world: WorldRef, owner: usize, run: impl FnOnce()) {
 
 pub fn tick(server: &Arc<Server>, time: u64) {
     crate::inventory_menu::presentation::transfer::tick(server);
+    crate::inventory_menu::presentation::panel::tick();
     let Some(runtime) = RUNTIME.get() else { return };
     // A mod may only subscribe to world ticks (e.g. save-global data) without
     // registering any custom blocks. It still needs its callback every tick.

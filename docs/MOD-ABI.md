@@ -166,6 +166,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1 | `add_recipe`, `add_named_effect` |
 | [moddedmc:carried_item_ticks](#carried-item-ticks-moddedmccarried_item_ticks-v1) | v1 | `register` |
+| [moddedmc:catalogue_panel](#searchable-catalogue-panels-moddedmccatalogue_panel-v1) | v1 | `available`, `show` |
 | [moddedmc:checked_saved_data](#checked-saved-data-moddedmcchecked_saved_data-v1) | v1 | `write`, `commit_menu` |
 | `moddedmc:chunk_tickets` | v1 | `acquire`, `release`, `count` |
 | `moddedmc:chunks` | v1 | `is_generated`, `ensure_generated`, `saved_regions`, `region_status`, `generate_full`, `trim_saved` |
@@ -9388,6 +9389,31 @@ The callback runs outside the screen lock. Its saved stacks are borrowed
 for that call. It may use native container withdrawal and deposit on this
 registered view. The callback must still compare current stock and any
 relevant backing inventory before moving items.
+
+### Searchable catalogue panels (`moddedmc:catalogue_panel` v1)
+
+A panel displays a page of samples without adding inventory slots. Negotiate
+`catalogue_panel::require()` before world load. Use `available(player)` to
+choose the page size. Open the managed menu, allow catalogue controls and
+attach search input before calling `show`. Keep the physical menu usable for
+clients without this extension. The table holds a size and two function
+pointers at bytes 8 and 16 on 64-bit hosts.
+
+Supply the native layout, optional texture, grid origin and dimensions,
+search field and two existing scroll controls. Keep this geometry fixed for
+the life of the view. Supply row-major saved stacks with positive stock totals.
+The grid uses 18-pixel cells, up to 1,024 within a 512 by 640 screen. A page
+has an 8 MiB saved-stack budget and a 512 KiB wire limit. If a refresh is too
+large or changes the layout, the host retires the old page and restores
+the searchable chest. On failure, recompute the physical menu's pagination.
+
+Each successful refresh issues a new page token. The client sends only a
+cell index, click type and button with that token and a sequence number.
+The host checks the active view, player, cursor, cancellation and page again
+before dispatch on the world tick. Use `GhostClick::panel_cell()` to distinguish
+a sample from a physical slot. Empty cells support cursor deposits. As with
+other catalogue controls, compare against live stock and use the existing
+transaction for delivery. The display total grants no right to withdraw.
 
 ### Managed workstation returns (`moddedmc:inventory_menu_return` v1, v2)
 
