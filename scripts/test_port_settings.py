@@ -1,0 +1,121 @@
+"""Exercise class-file extraction, migration guards and live settings fixtures."""
+
+import json
+import zipfile
+
+import port_modules
+import port_settings
+import port_settings_probe
+from port_test_fixture import JavaFixture
+
+SPEC = """
+public class ModConfigSpec {
+    public static class IntValue {}
+    public static class BooleanValue {}
+    public static class Builder {
+        public Builder comment(String s) { return this; }
+        public IntValue defineInRange(String key, int value, int min, int max) { throw new AssertionError(); }
+        public BooleanValue define(String key, boolean value) { throw new AssertionError(); }
+    }
+}"""
+SERVER = """
+import net.neoforged.neoforge.common.ModConfigSpec.*;
+class Server {
+    final IntValue radius;
+    final BooleanValue enabled;
+    final Box crate;
+    Server(Builder b) {
+        radius = b.comment("range: 1 to 10").defineInRange("radius", 3, 1, 10);
+        enabled = b.define("enabled", true);
+        crate = new Box(b, "Oak Crate", 12, 2);
+    }
+    static class Box {
+        final IntValue size, upgrades;
+        Box(Builder b, String name, int count, int extra) {
+            size = b.defineInRange("size", count, 1, 64);
+            upgrades = b.defineInRange("upgrades", extra, 0, 8);
+        }
+    }
+}"""
+BOX = "demo/Server$Box"
+RULES = dict(owner="demo/Server", values={"radius": ["u8", 1, 10], "enabled": ["bool"]},
+             groups={BOX: [["size", "usize", 1, 64], ["upgrades", "u8", 0, 8]]},
+             blocks=dict(namespace="demo", tokens={}, groups={BOX: {"size": "slots:int", "upgrades": "max:byte"}}))
+
+
+class SettingsTest(JavaFixture):
+    def jar(self, name, source=SERVER):
+        self.compile_fixture({port_settings.SPECS[0]: SPEC, "demo/Server": source})
+        archive = self.root / (name + ".jar")
+        with zipfile.ZipFile(archive, "w") as jar:
+            jar.writestr("fabric.mod.json", '{"id":"demo"}')
+            jar.writestr("assets/demo/blockstates/oak_crate.json", "{}")
+            for path in (self.root / "demo").glob("*.class"):
+                jar.write(path, path.relative_to(self.root))
+        return str(archive)
+
+    def test_release_update_replays_profiles_and_never_shrinks_a_saved_capacity(self):
+        old = self.jar("old")
+        fields = port_settings.select(port_settings.scan(old), RULES)
+        scenario = port_settings_probe.scenario(fields, "demo").decode()
+        self.assertIn("demo:oak_crate if data block 1024 150 1024 {slots:12,max:2b}", scenario)
+        self.assertIn("settings-1-0", scenario)
+        self.assertIn("{slots:13,max:3b}", scenario.split("stop\nstart")[1])
+        port = self.root / "native"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="demo"\n')
+        (port / "settings-rules.json").write_text(json.dumps(RULES))
+        output = port / port_settings.OUTPUT
+        output.write_bytes(port_settings.module(fields))
+        self.assertIn("const ENABLED: bool = true;", output.read_text())
+        self.assertIn("const RADIUS: u8 = 3;", output.read_text())
+        entry = dict(jar=old, port=str(port))
+        port_modules.refresh([entry], ["settings"], write=True, explicit=True)
+        newer = self.jar("more", SERVER.replace("12, 2", "24, 3"))
+        port_modules.refresh([dict(entry, jar=newer, against=old)], write=True, explicit=True)
+        self.assertIn("const CRATE: (usize, u8) = (24, 3);", output.read_text())
+        locked = (port / port_modules.LOCK).read_bytes()
+        with self.assertRaisesRegex(ValueError, "review saved data"):
+            port_modules.refresh([dict(entry, against=newer)], write=True, explicit=True)
+        self.assertEqual((port / port_modules.LOCK).read_bytes(), locked)
+        self.assertIn("(24, 3)", output.read_text())
+
+    def test_review_unsafe_sources_and_changed_bindings(self):
+        variants = {
+            "branch": SERVER.replace("12, 2", "b == null ? 3 : 12, 2"),
+            "computed": SERVER.replace("12, 2", "Math.max(4, 12), 2"),
+            "swapped": SERVER.replace("count, 1,", "extra, 1,").replace("extra, 0,", "count, 0,"),
+            "mutable": SERVER.replace("final Box", "Box"),
+            "changed": SERVER.replace("1, 64", "1, 128"),
+            "unbound": SERVER.replace("Oak Crate", "Iron Crate"),
+        }
+        self.compile_fixture({port_settings.SPECS[0]: SPEC, **{
+            "demo/" + name: source.replace("Server", name) for name, source in variants.items()}})
+        jar = self.root / "unsafe.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for path in (self.root / "demo").glob("*.class"):
+                archive.write(path, path.relative_to(self.root))
+            archive.writestr("assets/demo/blockstates/oak_crate.json", "{}")
+        scan = port_settings.scan(jar)
+        for name in variants:
+            with self.subTest(name=name):
+                policy = json.loads(json.dumps(RULES).replace("Server", name))
+                self.assertIn(policy["owner"], scan["owners"])
+                with self.assertRaises(ValueError):
+                    port_settings.select(scan, policy)
+
+    def test_plain_forge_scalar(self):
+        spec = port_settings.SPECS[1]
+        self.compile_fixture({spec: SPEC.replace("ModConfigSpec", "ForgeConfigSpec"),
+                              "demo/Options": """
+            import net.minecraftforge.common.ForgeConfigSpec.*;
+            class Options {
+                final IntValue range;
+                Options(Builder b) { range = b.defineInRange("range", 7, 1, 32); }
+            }"""})
+        jar = self.root / "forge.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.write(self.root / "demo/Options.class", "demo/Options.class")
+        chosen = port_settings.select(port_settings.scan(jar),
+                                      dict(owner="demo/Options", values={"range": ["u32", 1, 32]}))
+        self.assertEqual(chosen["range"]["defaults"], [7])

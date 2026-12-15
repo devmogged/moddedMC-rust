@@ -26,6 +26,7 @@ mod names;
 mod packing;
 mod pages;
 mod release_catalog;
+mod release_settings;
 mod shulkers;
 mod sort_order;
 mod stack_upgrades;

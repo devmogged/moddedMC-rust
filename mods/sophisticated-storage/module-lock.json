@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "sophisticatedstorage"
+  ],
+  "modules": {
+    "settings": {
+      "path": "src/release_settings.rs",
+      "rules": {
+        "settings-rules.json": "1eaef4b0bb6fd51e01bf3758f336c11adcf15108c538d2b88fe28f86ed52ad3e"
+      },
+      "sha256": "933f44d04683672a4f8b079a12c4ba24c5dae4f043608f66f573ba7893d1a94a"
+    }
+  },
+  "package": "sophisticated-storage",
+  "sha256": "e9fc8ad47089ed8603f4d26bf7fe080a2ced42d4b19e0d714d469a1b00048832"
+}

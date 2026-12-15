@@ -1,0 +1,38 @@
+{
+  "owner": "net/p3pp3rf1y/sophisticatedstorage/Config$Server",
+  "values": {
+    "controllerRange": ["u32", 4, 64],
+    "tooManyItemEntityDrops": ["u64", 0, 1000],
+    "limitedBarrelCountDyeingEnabled": ["bool"]
+  },
+  "blocks": {
+    "namespace": "sophisticatedstorage",
+    "tokens": {"Wood": "", "I": "1", "II": "2", "III": "3", "IV": "4"},
+    "groups": {
+      "net/p3pp3rf1y/sophisticatedstorage/Config$Server$StorageConfig": {
+        "inventorySlotCount": "storageInventorySlots:int",
+        "upgradeSlotCount": "storageUpgradeSlots:byte"
+      },
+      "net/p3pp3rf1y/sophisticatedstorage/Config$Server$LimitedBarrelConfig": {
+        "upgradeSlotCount": "storageUpgradeSlots:byte"
+      },
+      "net/p3pp3rf1y/sophisticatedstorage/Config$Server$TankConfig": {
+        "upgradeSlotCount": "tankUpgradeSlots:byte"
+      }
+    }
+  },
+  "groups": {
+    "net/p3pp3rf1y/sophisticatedstorage/Config$Server$StorageConfig": [
+      ["inventorySlotCount", "usize", 1, 180],
+      ["upgradeSlotCount", "usize", 0, 10]
+    ],
+    "net/p3pp3rf1y/sophisticatedstorage/Config$Server$LimitedBarrelConfig": [
+      ["baseSlotLimitMultiplier", "u32", 1, 8192],
+      ["upgradeSlotCount", "usize", 0, 10]
+    ],
+    "net/p3pp3rf1y/sophisticatedstorage/Config$Server$TankConfig": [
+      ["capacity", "u32", 1, 2147483647],
+      ["upgradeSlotCount", "u8", 0, 10]
+    ]
+  }
+}

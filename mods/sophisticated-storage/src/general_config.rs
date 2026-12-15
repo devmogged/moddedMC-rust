@@ -1,6 +1,8 @@
 //! Server settings shared by the controller, limited barrels and packing.
 use std::sync::OnceLock;
 
+use crate::release_settings;
+
 #[derive(Clone, Copy)]
 pub(crate) struct GeneralConfig {
     pub(crate) controller_range: u32,
@@ -11,9 +13,9 @@ pub(crate) struct GeneralConfig {
 impl Default for GeneralConfig {
     fn default() -> Self {
         Self {
-            controller_range: 15,
-            count_dyeing: true,
-            too_many_item_entity_drops: 200,
+            controller_range: release_settings::CONTROLLER_RANGE,
+            count_dyeing: release_settings::LIMITED_BARREL_COUNT_DYEING_ENABLED,
+            too_many_item_entity_drops: release_settings::TOO_MANY_ITEM_ENTITY_DROPS,
         }
     }
 }

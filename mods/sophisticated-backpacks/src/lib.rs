@@ -25,6 +25,7 @@ mod processing;
 mod pump;
 mod recipe_output;
 mod recovery;
+mod release_settings;
 mod restock;
 mod settings;
 mod stack_effects;
@@ -281,14 +282,38 @@ const CONVERSION_ITEMS: &[&str] = &[
     "stack_upgrade_tier_3_to_tier_4_conversion",
 ];
 const INCEPTION: &str = "sophisticatedbackpacks:inception_upgrade";
-const TIERS: [(&str, &str, usize, usize); 6] = [
-    ("backpack", "Backpack", 27, 1),
-    ("copper_backpack", "Copper Backpack", 45, 1),
-    ("iron_backpack", "Iron Backpack", 54, 2),
-    ("gold_backpack", "Gold Backpack", 81, 3),
-    ("diamond_backpack", "Diamond Backpack", 108, 5),
-    ("netherite_backpack", "Netherite Backpack", 120, 7),
-];
+const TIERS: [(&str, &str, usize, usize); 6] = {
+    use release_settings as defaults;
+
+    const fn profile(
+        id: &'static str,
+        name: &'static str,
+        (slots, upgrades): (usize, usize),
+    ) -> (&'static str, &'static str, usize, usize) {
+        (id, name, slots, upgrades)
+    }
+
+    [
+        profile("backpack", "Backpack", defaults::LEATHER_BACKPACK),
+        profile(
+            "copper_backpack",
+            "Copper Backpack",
+            defaults::COPPER_BACKPACK,
+        ),
+        profile("iron_backpack", "Iron Backpack", defaults::IRON_BACKPACK),
+        profile("gold_backpack", "Gold Backpack", defaults::GOLD_BACKPACK),
+        profile(
+            "diamond_backpack",
+            "Diamond Backpack",
+            defaults::DIAMOND_BACKPACK,
+        ),
+        profile(
+            "netherite_backpack",
+            "Netherite Backpack",
+            defaults::NETHERITE_BACKPACK,
+        ),
+    ]
+};
 // Most effects still require additional host support.
 const UPGRADE_ITEMS: &[&str] = &[
     "pickup_upgrade",

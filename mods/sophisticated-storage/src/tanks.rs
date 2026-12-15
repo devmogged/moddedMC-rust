@@ -29,7 +29,7 @@ use crate::{
     blocks::{HORIZONTAL, horizontal_facing},
     controller, filter_menu, filters,
     inventory::{Compound, decode_stack},
-    magnets, packing, stack_upgrades, storage_io, voiding,
+    magnets, packing, release_settings as defaults, stack_upgrades, storage_io, voiding,
 };
 
 const BUCKET: u32 = 1_000;
@@ -60,8 +60,7 @@ struct Tier {
     id: &'static str,
     name: &'static str,
     model: &'static str,
-    capacity: u32,
-    upgrade_slots: u8,
+    defaults: TierConfig,
 }
 
 const TIERS: &[Tier] = &[
@@ -69,43 +68,37 @@ const TIERS: &[Tier] = &[
         id: "sophisticatedstorage:tank",
         name: "Tank",
         model: "sophisticatedstorage:block/tank",
-        capacity: 8_000,
-        upgrade_slots: 1,
+        defaults: TierConfig::new(defaults::WOOD_TANK),
     },
     Tier {
         id: "sophisticatedstorage:copper_tank",
         name: "Copper Tank",
         model: "sophisticatedstorage:block/copper_tank",
-        capacity: 12_000,
-        upgrade_slots: 1,
+        defaults: TierConfig::new(defaults::COPPER_TANK),
     },
     Tier {
         id: "sophisticatedstorage:iron_tank",
         name: "Iron Tank",
         model: "sophisticatedstorage:block/iron_tank",
-        capacity: 16_000,
-        upgrade_slots: 2,
+        defaults: TierConfig::new(defaults::IRON_TANK),
     },
     Tier {
         id: "sophisticatedstorage:gold_tank",
         name: "Gold Tank",
         model: "sophisticatedstorage:block/gold_tank",
-        capacity: 32_000,
-        upgrade_slots: 3,
+        defaults: TierConfig::new(defaults::GOLD_TANK),
     },
     Tier {
         id: "sophisticatedstorage:diamond_tank",
         name: "Diamond Tank",
         model: "sophisticatedstorage:block/diamond_tank",
-        capacity: 64_000,
-        upgrade_slots: 4,
+        defaults: TierConfig::new(defaults::DIAMOND_TANK),
     },
     Tier {
         id: "sophisticatedstorage:netherite_tank",
         name: "Netherite Tank",
         model: "sophisticatedstorage:block/netherite_tank",
-        capacity: 128_000,
-        upgrade_slots: 5,
+        defaults: TierConfig::new(defaults::NETHERITE_TANK),
     },
 ];
 
@@ -116,6 +109,13 @@ struct TierConfig {
 }
 
 impl TierConfig {
+    const fn new((capacity, upgrade_slots): (u32, u8)) -> Self {
+        Self {
+            capacity,
+            upgrade_slots,
+        }
+    }
+
     fn capacity(self, height: usize) -> u32 {
         self.capacity.saturating_mul(height as u32).min(MAX_AMOUNT)
     }
@@ -131,11 +131,11 @@ fn parse_config(bytes: &[u8]) -> Option<HashMap<&'static str, TierConfig>> {
         let entry = entry.as_object()?;
         let capacity = match entry.get("capacity") {
             Some(value) => u32::try_from(value.as_u64()?).ok()?,
-            None => tier.capacity,
+            None => tier.defaults.capacity,
         };
         let upgrade_slots = match entry.get("upgradeSlotCount") {
             Some(value) => u8::try_from(value.as_u64()?).ok()?,
-            None => tier.upgrade_slots,
+            None => tier.defaults.upgrade_slots,
         };
         if !(1..=MAX_AMOUNT).contains(&capacity) || upgrade_slots > 10 {
             return None;
@@ -173,10 +173,7 @@ impl Tier {
             .get()
             .and_then(|config| config.get(self.id))
             .copied()
-            .unwrap_or(TierConfig {
-                capacity: self.capacity,
-                upgrade_slots: self.upgrade_slots,
-            })
+            .unwrap_or(self.defaults)
     }
 
     fn capacity(&self, height: usize) -> u32 {
@@ -1062,7 +1059,7 @@ fn upgraded_state(item: &str, current: &Tier, state: u32) -> Option<u32> {
         return None;
     }
     let target = tier(&format!("sophisticatedstorage:{target}_tank"))?;
-    if target.capacity <= current.capacity {
+    if target.defaults.capacity <= current.defaults.capacity {
         return None;
     }
     let content = API.get()?.content;

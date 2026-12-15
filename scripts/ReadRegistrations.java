@@ -420,8 +420,8 @@ class ReadRegistrations {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
         if (owner.equals("?")) return;
-        if (mode.equals("--tables")) {
-            tables(model, owner);
+        if (mode.equals("--tables") || mode.equals("--settings")) {
+            tables(model, owner, mode.equals("--settings"));
             return;
         }
         boolean voices = mode.equals("--mob-sounds") || mode.equals("--behavior");
@@ -593,7 +593,7 @@ class ReadRegistrations {
 
     // A separate index for finite registry tables. Never expose branches as
     // straight-line facts to the ordinary constructor readers.
-    static void tables(java.lang.classfile.ClassModel model, String owner) throws IOException {
+    static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings) throws IOException {
         var info = new StringBuilder(owner).append("\t<type>\t")
                 .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?"));
         for (var type : model.interfaces()) info.append("\tIMPLEMENTS ").append(symbol(type.asInternalName()));
@@ -621,13 +621,18 @@ class ReadRegistrations {
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
-            if (name.equals("?") || type.equals("?")) continue;
-            tableMethod(owner, method, name, type);
+            if (name.equals("?") || type.equals("?") || (settings && !name.equals("<init>"))) continue;
+            tableMethod(owner, method, name, type, settings);
         }
     }
 
     static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
                             String type) throws IOException {
+        tableMethod(owner, method, name, type, false);
+    }
+
+    static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
+                            String type, boolean settings) throws IOException {
         var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
         if (method.code().isEmpty() || !method.code().get().exceptionHandlers().isEmpty()) {
             emitGoal(row.append("\t?"));
@@ -651,6 +656,8 @@ class ReadRegistrations {
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
                 case InvokeDynamicInstruction d -> tableLambda(d);
                 case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
+                case ConstantInstruction c when settings && c.constantValue() instanceof String s ->
+                        s.length() <= 256 && s.matches("[a-zA-Z0-9_./-]+( [a-zA-Z0-9_./-]+)*") ? "STRING " + s : "TEXT";
                 case ConstantInstruction c when c.constantValue() instanceof String s ->
                         s.length() <= 256 && s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "?";
                 default -> describe(op, true);
