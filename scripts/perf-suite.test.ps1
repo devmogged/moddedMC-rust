@@ -18,6 +18,7 @@ try {
     Set-Content "$fixture/tests/bench/perf-boot.txt" 'start'
     Write-TestArchive 'mods/create.mmc' 'mod.json' '{"id":"create"}'
     Write-TestArchive 'mods/addon.mmc' 'mod.json' '{"id":"addon","dependencies":["create"]}'
+    Write-TestArchive 'mods/createaddition.mmc' 'mod.json' '{"id":"createaddition"}'
     Write-TestArchive 'server.jar' 'version.json' '{"id":"26.3"}'
     $sha = 'f' * 40
     @{ main = $sha; commit = 'e' * 40; merges = @(1..10 | ForEach-Object {
@@ -27,13 +28,22 @@ try {
 param([string]$RunDir, [switch]$Vanilla, [string]$ModsDirectory, [int]$Port)
 $directory = Join-Path (Split-Path $PSScriptRoot -Parent) $RunDir
 New-Item -ItemType Directory -Path "$directory/world", "$directory/mods" -Force | Out-Null
+New-Item -ItemType Directory -Path "$directory/world/region", "$directory/world/entities" -Force | Out-Null
 Set-Content "$directory/world/level.dat" 'test'
 if ($ModsDirectory) { Copy-Item "$ModsDirectory/*.mmc" "$directory/mods" }
 $lines = @('The game time is 10 ticks', '[perf] window start')
 if ($Vanilla) {
+    $header = [byte[]]::new(16384)
+    $header[2] = 2; $header[3] = 1; $header[4094] = 3; $header[4095] = 1
+    [IO.File]::WriteAllBytes("$directory/world/region/r.0.0.mca", $header)
+    [IO.File]::WriteAllBytes("$directory/world/entities/r.0.0.mca", $header)
     $lines += 'Average time per tick: 1.25ms (Target: 50.0ms)'
     $lines += 'Percentiles: P50: 1.1ms P95: 2.1ms P99: 6.5ms. Sample: 100'
 } else {
+    $header = [byte[]]::new(160)
+    [Text.Encoding]::ASCII.GetBytes('PUMP').CopyTo($header, 0)
+    $header[7] = 3; $header[32] = 3; $header[159] = 128
+    [IO.File]::WriteAllBytes("$directory/world/region/r.0.0.pump", $header)
     $lines += 'tick-stats ticks=100 mean_ms=99 p50_ms=1 p95_ms=2 p99_ms=3 max_ms=4'
     $lines += 'tick-stats ticks=100 mean_ms=2 p50_ms=1 p95_ms=2 p99_ms=3 max_ms=4'
     $count = @(Get-ChildItem "$directory/mods" -Filter '*.mmc').Count
@@ -51,16 +61,22 @@ $lines | Set-Content "$directory/scenario.log"
         Server = $exe; BotExe = $exe; ServerCommit = $sha; ModsDirectory = "$fixture/mods"
         Out = "$fixture/results.json"; Reference = "$fixture/ref.json"; PreviousServer = $exe
         PreviousModsDirectory = "$fixture/mods"; JavaExe = $exe; VanillaJar = $exe
-        Only = @('none/perf-boot', 'mod/addon/perf-boot'); PortBase = 30000; IndividualMods = $true
+        Only = @('none/perf-boot', 'mod/*/perf-boot'); PortBase = 30000; IndividualMods = $true
     }
     & "$dir/perf-suite.ps1" @params
     $data = Get-Content "$fixture/results.json" -Raw | ConvertFrom-Json
     $rows = $data.results
-    if ($rows.Count -ne 5 -or ($rows.subject -join ',') -ne 'java,main,previous,main,previous') { throw 'wrong comparison matrix' }
+    if ($rows.Count -ne 7 -or ($rows.subject -join ',') -ne 'java,main,previous,main,previous,main,previous') { throw 'wrong comparison matrix' }
+    if ($data.archives.main.create -ne (Get-FileHash "$fixture/mods/create.mmc").Hash -or
+        $data.archives.previous.addon -ne (Get-FileHash "$fixture/mods/addon.mmc").Hash) { throw 'wrong archive hashes' }
     if ($rows[0].metrics.tick_mean_ms -ne 1.25 -or $rows[0].metrics.tick_p99_ms -ne 6.5) { throw 'wrong Java statistics' }
     if ($rows[1].metrics.tick_mean_ms -ne 2 -or $rows[2].metrics.tps -ne 20) { throw 'wrong Rust statistics' }
     if ($rows[3].metrics.boot_restart_s -ne 0.5 -or ($rows[3].mods -join ',') -ne 'addon,create') { throw 'missing dependency' }
     if ($rows[4].ok -or $rows[4].metrics -or $rows[4].error -notmatch 'Registration failed for addon') { throw 'accepted incomplete pack' }
+    if (($rows[5].mods -join ',') -ne 'createaddition,create' -or !$rows[6].ok) { throw 'missing Create interface provider' }
+    if ($rows[1].metrics.cpu_seconds -ne 0.2 -or $rows[1].metrics.cpu_pct_of_core -ne 2) { throw 'wrong CPU units' }
+    if ($rows[0].metrics.stored_chunks -ne 2 -or $rows[0].metrics.bytes_per_chunk -ne 8192 -or
+        $rows[1].metrics.stored_chunks -ne 3) { throw 'wrong terrain chunk count or bytes' }
     Write-Host 'Performance comparison runner passed'
 } finally {
     if ((Split-Path $dir -Parent) -eq $fixture -and (Split-Path $fixture -Leaf) -like 'perf-test-*') {

@@ -105,6 +105,19 @@ class PerformanceComparison(unittest.TestCase):
         self.assertNotIn("reference", run)
         self.assertEqual(run["results"][0]["subject"], "main")
 
+    def test_archive_hashes_belong_to_each_pack_and_times_keep_submillisecond_resolution(self):
+        raw = self.fixture()
+        raw["archives"] = {role: {f"mod{i}": f"{i:064x}" for i in range(n)}
+                           for role, n in (("main", 33), ("previous", 32))}
+        raw["results"][1]["metrics"].update(boot_restart_s=0.022733709, cpu_seconds=0.25)
+        run = site_perf_history.record(raw)
+        self.assertEqual(len(run["archives"]["previous"]), 32)
+        self.assertEqual(run["results"][1]["metrics"]["boot_restart_s"], 0.022734)
+        self.assertEqual(run["results"][1]["metrics"]["cpu_seconds"], 0.25)
+        del raw["archives"]["main"]["mod2"]
+        with self.assertRaises(ValueError):
+            site_perf_history.record(raw)
+
     def test_reject_ambiguous_or_unrelated_data(self):
         for corrupt in [lambda r: r["reference"].update(main="c" * 40),
                         lambda r: r["reference"]["merges"].pop(),
