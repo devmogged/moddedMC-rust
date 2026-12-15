@@ -118,12 +118,15 @@ class ReadRegistrations {
         System.out.println(row);
     }
 
-    static void goals(java.lang.classfile.ClassModel model, String owner) throws IOException {
+    static void goals(java.lang.classfile.ClassModel model, String owner, boolean behavior) throws IOException {
         boolean directGoal = model.superclass().map(c -> c.asInternalName().equals("net/minecraft/world/entity/ai/goal/Goal"))
                 .orElse(false);
         boolean navigationFactory = model.methods().stream().anyMatch(m ->
                 m.methodName().equalsString("createNavigation") || m.methodName().equalsString("m_6037_"));
-        boolean swimmer = false;
+        boolean swimmer = behavior && model.methods().stream().flatMap(m -> m.code().stream())
+                .anyMatch(code -> code.elementStream().anyMatch(e -> e instanceof FieldInstruction f
+                        && f.opcode() == java.lang.classfile.Opcode.PUTFIELD
+                        && f.type().equalsString("Lnet/minecraft/world/entity/ai/control/MoveControl;")));
         for (var entry : model.constantPool()) {
             if (entry instanceof java.lang.classfile.constantpool.ClassEntry type
                     && type.asInternalName().equals("net/minecraft/world/entity/ai/control/SmoothSwimmingMoveControl")) {
@@ -159,6 +162,11 @@ class ReadRegistrations {
                 default -> false;
             };
             if (method.flags().has(java.lang.reflect.AccessFlag.STATIC)) continue;
+            if (behavior && (name.equals("travel") || name.equals("m_7023_"))
+                    && descriptor.equals("(Lnet/minecraft/world/phys/Vec3;)V")) {
+                tableMethod(owner, method, name, descriptor);
+                continue;
+            }
             if (!detail && !registration && !constructor && !navigation) {
                 if (directGoal && method.code().isPresent() && method.code().get().elementStream().anyMatch(
                         e -> e instanceof InvokeInstruction i && (i.name().equalsString("setFlags") || i.name().equalsString("m_7021_"))))
@@ -329,7 +337,7 @@ class ReadRegistrations {
         boolean entities = mode.equals("--entities") || mode.equals("--behavior");
         if (voices || ai || entities) {
             declarations(model, owner, voices, ai || entities, entities);
-            if (ai) goals(model, owner);
+            if (ai) goals(model, owner, entities);
             return;
         }
         var finalBlocks = new HashSet<String>();
@@ -540,6 +548,7 @@ class ReadRegistrations {
                 case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
                 case InvokeDynamicInstruction d -> tableLambda(d);
+                case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
                 case ConstantInstruction c when c.constantValue() instanceof String s ->
                         s.length() <= 256 && s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "?";
                 default -> describe(op, true);

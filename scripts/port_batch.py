@@ -169,7 +169,9 @@ def main(argv=None):
     mode.add_argument("--verify-actions", type=Path, metavar="MODS",
                       help="run affected gameplay checks with trusted native packages")
     parser.add_argument("--scenario", action="append", default=[], help="use this local server scenario by name")
-    parser.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
+    generated = parser.add_mutually_exclusive_group()
+    generated.add_argument("--diets", action="store_true", help="exercise reviewed adult feeding with --verify-actions")
+    generated.add_argument("--motion", action="store_true", help="exercise reviewed swimming with --verify-actions")
     parser.add_argument("--no-cache", action="store_true", help="force fresh server runs with --verify-actions")
     mode.add_argument("--verify-items", type=Path, metavar="MODS",
                       help="compare item IDs and supported components with trusted .mmc packages")
@@ -199,10 +201,10 @@ def main(argv=None):
         parser.error("--blocks and --eat require --trial")
     verifying = (args.verify_actions or args.verify_items or args.verify_mobs or args.verify_materials
                  or args.verify_tags or args.verify_recipes or args.verify_filters)
-    if (args.scenario or args.no_cache or args.diets) and not args.verify_actions:
-        parser.error("--scenario, --diets and --no-cache require --verify-actions")
-    if args.diets and args.scenario:
-        parser.error("choose generated feeding checks or explicit scenarios")
+    if (args.scenario or args.no_cache or args.diets or args.motion) and not args.verify_actions:
+        parser.error("--scenario, --diets, --motion and --no-cache require --verify-actions")
+    if (args.diets or args.motion) and args.scenario:
+        parser.error("choose generated checks or explicit scenarios")
     if args.scenario and (args.select or args.against):
         parser.error("choose explicit scenarios or handler selection, not both")
     if args.select and not (verifying or args.hooks):

@@ -34,6 +34,8 @@ class GoalMethods:
                     self.names.add(namespace + ":" + key[len(prefix):])
         if (kind != "class" or name.startswith("META-INF/")
                 or not (b"registerGoals" in raw or b"m_8099_" in raw or b"/ai/goal/Goal" in raw
+                        or b"Lnet/minecraft/world/entity/ai/control/MoveControl;" in raw
+                        or b"(Lnet/minecraft/world/phys/Vec3;)V" in raw and (b"travel" in raw or b"m_7023_" in raw)
                         or b"/registries/DeferredRegister" in raw or b"isFood" in raw or b"m_6898_" in raw
                         or b"canTargetItem" in raw or b"onGetItem" in raw
                         or b"(Ljava/lang/String;)Lnet/minecraft/tags/TagKey;" in raw
@@ -440,6 +442,7 @@ def batch(entries, *, with_sounds=False):
         import port_diets
         import port_entities
         import port_mob_sounds
+        import port_motion
         import port_placements
         import port_spawns
         factory, mode = partial(port_mob_sounds.VoiceMethods, goals=True), "--behavior"
@@ -456,6 +459,7 @@ def batch(entries, *, with_sounds=False):
                     row["entities"] = port_entities.catalog(methods)
                     entities = row["entities"]["supported"]
                     row["diets"] = port_diets.analyze(release, methods, classes, entities)
+                    row["motion"] = port_motion.analyze(methods, release.hashes, entities)
                     placements = port_placements.analyze(release, methods, entities)
                     row["spawns"] = port_spawns.candidates(release, placements)
                     profiles = port_mob_sounds.analyze(visitor, release, methods)
@@ -486,6 +490,9 @@ def batch(entries, *, with_sounds=False):
                 row["spawns"]["changed"] = sorted(k for k in old_rules.keys() | new_rules.keys()
                                                   if old_rules.get(k) != new_rules.get(k))
                 row["diets"]["changed"] = port_diets.changes(old["diets"], row["diets"])
+                prior_motion, motion = old["motion"]["species"], row["motion"]["species"]
+                row["motion"]["changed"] = sorted(k for k in prior_motion.keys() | motion.keys()
+                                                  if prior_motion.get(k) != motion.get(k))
             before = old["classes"]
             row["changes"] = dict(previous_sha256=old["sha256"], added=sorted(classes.keys() - before.keys()),
                                   removed=sorted(before.keys() - classes.keys()),

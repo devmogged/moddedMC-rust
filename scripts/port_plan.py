@@ -11,6 +11,7 @@ import port_goals
 import port_hooks
 import port_mob_sounds
 import port_modules
+import port_motion
 import port_spawns
 from port_jar import Release, changed_files, decode, safe_path
 
@@ -76,6 +77,11 @@ def generated(entry, goals, *, products=None):
                 chosen = port_goals.select(goals["classes"], policy, goals.get("controllers"))
                 expected = port_goals.module(chosen, policy)
                 row.update(species=sorted(chosen), registrations=sum(map(len, chosen.values())))
+            elif name == "motion":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_motion.select(goals["motion"], policy)
+                expected = port_motion.module(chosen)
+                row.update(species=sorted(chosen), profiles=len(chosen))
             elif name == "diet":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_diets.select(goals["diets"], policy)
@@ -183,7 +189,12 @@ def build(data, native, entries):
                     rule["use"] = [role for role in rule["use"] if role not in selected_roles]
                     if not rule["use"]:
                         del diets["suggestions"][kind]
-        releases.append(dict(entry, port=port, sounds=sounds, spawns=spawns, diets=diets,
+        motion = ai["motion"]
+        for output in outputs:
+            if output.get("family") == "motion":
+                for kind in output.get("species", []):
+                    motion["candidates"].pop(kind, None)
+        releases.append(dict(entry, port=port, sounds=sounds, spawns=spawns, diets=diets, motion=motion,
                              existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
                              items=declarations["items"], blocks=declarations["blocks"], generated=outputs,
                              goals=goal_report(ai, port, gaps, outputs), entities=ai["entities"], hooks=event_counts,
@@ -218,6 +229,8 @@ def summary(report, limit):
             print(f"    {len(spawns)} species to review with --spawns. Examples: {', '.join(list(spawns)[:3])}")
         if diets := row["diets"]["suggestions"]:
             print(f"    {len(diets)} species to review with --diets. Examples: {', '.join(list(diets)[:3])}")
+        if swimmers := row["motion"]["candidates"]:
+            print(f"    {len(swimmers)} swimming profiles to review with --motion. Examples: {', '.join(list(swimmers)[:3])}")
         if affected := row["diets"].get("changed"):
             print(f"    {len(affected)} changed diet records. See --json for tag and method evidence.")
         if "methods" in row:

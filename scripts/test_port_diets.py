@@ -5,6 +5,7 @@ import json
 import zipfile
 from contextlib import redirect_stdout
 
+import port_checks
 import port_diet_checks
 import port_diets
 import port_entity_bindings
@@ -113,7 +114,7 @@ class DietTest(JavaFixture):
         rules.write_text('{"demo:songbird":{"class":"demo/Finch","use":["food"]}}')
         example = dict(carrier="minecraft:chicken", feed="minecraft:apple", reject="minecraft:wheat_seeds")
         (port / "diet-checks.json").write_text(json.dumps({"demo:songbird": example}))
-        plan = port_diet_checks.plan([dict(port=str(port), jar=jar)], ["demo:song*"], ["helper"])
+        plan = port_checks.generated([dict(port=str(port), jar=jar)], ["demo:song*"], ["helper"], "diets")
         case, = plan["cases"]
         self.assertEqual(case["packages"], ["demo", "helper"])
         self.assertEqual(case["feeding"]["demo:songbird"], dict(example, tag="demo:fruit"))
