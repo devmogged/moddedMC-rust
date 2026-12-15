@@ -336,7 +336,9 @@ impl StatefulGoal for Follow {
                 return;
             }
         }
+        // SubterranodonEntity.setFlying refuses takeoff for hatchlings.
         if owner.flying
+            && mobs.age(mob).is_some_and(|age| age >= 0)
             && mob
                 .view()
                 .is_some_and(|v| distance(v.position, owner.position) > 5.)

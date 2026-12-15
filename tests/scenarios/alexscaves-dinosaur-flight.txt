@@ -34,9 +34,18 @@ await 5 Subterranodon is staying
 bot interact phantom 1028.3 150 1031.3 main
 await 5 Subterranodon is following
 bot input none
-# At eight blocks no teleport can hide a broken flight controller.
+# The newly hatched pet follows on foot, below teleport range.
+await-cmd 5 following entity data: -[0-9]+$ && data get entity @e[type=minecraft:phantom,limit=1] Age
 cmd tp keeper 1036.5 150 1031.5
 await-cmd 10 ^Test passed && execute positioned 1036.5 150 1031.5 if entity @e[type=minecraft:phantom,distance=..4]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:phantom,nbt={OnGround:1b}]
+
+# The adult can also reach the owner on a three-block ledge.
+cmd data merge entity @e[type=minecraft:phantom,limit=1] {Age:0}
+await-cmd 5 following entity data: 0$ && data get entity @e[type=minecraft:phantom,limit=1] Age
+cmd fill 1026 150 1030 1028 152 1032 minecraft:stone
+cmd tp keeper 1027.5 153 1031.5
+await-cmd 10 ^Test passed && execute positioned 1027.5 153 1031.5 if entity @e[type=minecraft:phantom,distance=..2.5,nbt={data:{moddedmc:{mob:"alexscaves:subterranodon"}}}]
 reject (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
