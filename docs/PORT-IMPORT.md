@@ -716,6 +716,16 @@ separate pursuit, obstacle and reload checks with normal steering enabled.
 
 ## Generate native mob goals
 
+Use `moddedmc goals demo:river_fish` in the server console to inspect up to 16 loaded
+members of one registered species in the Overworld. Each line gives the entity ID,
+block position, last move-control target, whether the control still wants that
+target and a snapshot of running goals. `running` includes common native goals
+and `custom:<key>` for callbacks that expose a debug key. An empty list does
+not prove that a goal is absent. The selector may be idle or the goal may have
+no diagnostic name. Use a controlled setup and check the gameplay outcome as
+well. The [water search scenario](../tests/scenarios/host-find-water.txt) checks
+both the steering target and actual movement.
+
 ```sh
 python scripts/port_batch.py cache/releases.json --goals
 python scripts/port_native.py cache/new.jar --goals --json

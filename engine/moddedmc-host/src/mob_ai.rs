@@ -1294,6 +1294,44 @@ unsafe extern "C" fn add_vanilla_target(reg: Reg, def: *const abi::VanillaTarget
     code::OK
 }
 
+/// Take a snapshot for a console query outside the selector tick.
+pub fn running_goals(mob: &dyn Mob) -> String {
+    use pumpkin_core::entity::ai::goal::try_find_water::TryFindWaterGoal;
+
+    let me = mob.get_mob_entity();
+    let goals = &me.goals_selector;
+    let targets = &me.target_selector;
+    let mut active = Vec::new();
+    for (name, running) in [
+        ("find_water", goals.is_running::<TryFindWaterGoal>()),
+        ("swim", goals.is_running::<SwimGoal>()),
+        ("random_swimming", goals.is_running::<RandomSwimmingGoal>()),
+        ("wander", goals.is_running::<WanderAroundGoal>()),
+        ("follow_parent", goals.is_running::<FollowParentGoal>()),
+        ("breed", goals.is_running::<BreedGoal>()),
+        ("tempt", goals.is_running::<TemptGoal>()),
+        ("panic", goals.is_running::<EscapeDangerGoal>()),
+        ("baby_panic", goals.is_running::<BabyEscapeDanger>()),
+        ("melee", goals.is_running::<MeleeAttackGoal>()),
+        ("look_at", goals.is_running::<LookAtEntityGoal>()),
+        ("look_around", goals.is_running::<RandomLookAroundGoal>()),
+        ("target", targets.is_running::<ActiveTargetGoal>()),
+        ("revenge", targets.is_running::<RevengeGoal>()),
+    ] {
+        if running {
+            active.push(name.to_owned());
+        }
+    }
+    for selector in [goals, targets] {
+        for (key, _, running, _) in selector.debug_goals() {
+            if running {
+                active.push(format!("custom:{key}"));
+            }
+        }
+    }
+    active.join(",")
+}
+
 /// Age gates admission only. Growing up during a route does not interrupt it.
 struct BabyEscapeDanger(EscapeDangerGoal);
 

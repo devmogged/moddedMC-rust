@@ -13,6 +13,8 @@ cmd setblock 1050 179 1040 minecraft:water
 cmd summon minecraft:pig 1032.5 180 1040.5 {Tags:["near"],PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:stranded"}}}
 cmd summon minecraft:pig 1047.5 180 1040.5 {Tags:["far"],PersistenceRequired:1b,data:{moddedmc:{mob:"host-vanilla-spawn-fixture:stranded"}}}
 await-cmd 8 ^Test passed && execute positioned 1031.5 180 1040.5 if entity @e[tag=near,distance=..0.92]
+await-cmd 5 goals host-vanilla-spawn-fixture:stranded .*last=1030,179,1040 .*running=\[find_water\] && moddedmc goals host-vanilla-spawn-fixture:stranded
+await-cmd 5 goals host-vanilla-spawn-fixture:stranded .*at=1047,180,1040 last=0,0,0 .*running=\[find_water\] && moddedmc goals host-vanilla-spawn-fixture:stranded
 await-cmd 5 ^Test passed && execute positioned 1047.5 180 1040.5 if entity @e[tag=far,distance=..0.01]
 cmd save-all flush
 await 20 Saved the game
@@ -25,5 +27,6 @@ await-cmd 30 ^Test passed && execute positioned 1047.5 180 1040.5 if entity @e[t
 cmd setblock 1049 179 1040 minecraft:water
 cmd tp @e[tag=far,limit=1] 1047.5 181 1040.5
 await-cmd 8 ^Test passed && execute positioned 1048.5 180 1040.5 if entity @e[tag=far,distance=..0.92]
+await-cmd 5 goals host-vanilla-spawn-fixture:stranded .*last=1049,179,1040 .*running=\[find_water\] && moddedmc goals host-vanilla-spawn-fixture:stranded
 reject (?i)panicked|trapped|failed to register
 stop

@@ -2,6 +2,7 @@
 //!   moddedmc reload                                reload registered mod configurations
 //!   moddedmc place <block-id> <count> <x> <y> <z>   grid of `count` blocks in the overworld
 //!   moddedmc dump <block-id> [limit]                log live blocks and their state bytes
+//!   moddedmc goals <mob-id>                        inspect active goals and steering
 //! Work is queued and done at the start of the next tick.
 
 use std::{fmt::Write as _, sync::Arc};
@@ -41,6 +42,7 @@ pub enum Request {
         block: String,
         limit: usize,
     },
+    Goals(String),
 }
 
 pub struct ConsoleHandler;
@@ -84,7 +86,7 @@ impl EventRwHandler<ServerCommandEvent> for ConsoleHandler {
                 HAS_CONSOLE.store(true, std::sync::atomic::Ordering::Release);
             } else {
                 tracing::warn!(
-                    "usage: moddedmc reload | moddedmc place <block-id> <count> <x> <y> <z> | moddedmc dump <block-id> [limit]"
+                    "usage: moddedmc reload | moddedmc place <block-id> <count> <x> <y> <z> | moddedmc dump <block-id> [limit] | moddedmc goals <mob-id>"
                 );
             }
         })
@@ -95,6 +97,7 @@ fn parse(args: &str) -> Option<Request> {
     let parts: Vec<&str> = args.split_whitespace().collect();
     match parts.as_slice() {
         ["reload"] => Some(Request::Reload),
+        ["goals", kind] if kind.len() <= 256 => Some(Request::Goals((*kind).to_owned())),
         ["place", block, count, x, y, z] => Some(Request::Place {
             block: (*block).to_owned(),
             count: count.parse().ok()?,
@@ -133,6 +136,11 @@ pub fn run_queued(server: &Arc<Server>) {
     for request in requests {
         match request {
             Request::Reload => crate::interfaces::reload_configs(),
+            Request::Goals(kind) => {
+                if let Some(world) = &world {
+                    goals(world, &kind);
+                }
+            }
             Request::Place {
                 block,
                 count,
@@ -148,6 +156,43 @@ pub fn run_queued(server: &Arc<Server>) {
                 }
             }
         }
+    }
+}
+
+fn goals(world: &World, kind: &str) {
+    let entities = world.entities.load_full();
+    let mut found = 0;
+    for entity in entities.iter() {
+        if crate::mobs::registered_kind(entity.as_ref()) != Some(kind) {
+            continue;
+        }
+        let Some(mob) = entity.get_mob() else {
+            continue;
+        };
+        let base = entity.get_entity();
+        let id = base.entity_id;
+        let at = base.block_pos.load().0;
+        let running = crate::mob_ai::running_goals(mob);
+        let (last, wanted) = {
+            let control = lock(&mob.get_mob_entity().move_control);
+            (control.get_wanted_position(), control.has_wanted())
+        };
+        tracing::info!(
+            "goals {kind} id={id} at={},{},{} last={},{},{} wanted={wanted} running=[{running}]",
+            at.x,
+            at.y,
+            at.z,
+            last.x,
+            last.y,
+            last.z
+        );
+        found += 1;
+        if found == 16 {
+            break;
+        }
+    }
+    if found == 0 {
+        tracing::info!("goals {kind} no loaded mobs");
     }
 }
 
