@@ -1,0 +1,14 @@
+{
+  "assets/storagenetwork/textures/gui/expanded.png": {
+    "size": [472, 538],
+    "layers": [
+      {"source":"textures/gui/expandable_head.png","at":[0,0],"size":[256,10]},
+      {"source":"textures/gui/expandable_head_right.png","at":[256,0],"size":[216,10]},
+      {"source":"textures/gui/expandable_row.png","at":[0,10],"size":[256,18],"rows":21},
+      {"source":"textures/gui/expandable_row_right.png","at":[256,10],"size":[216,18],"rows":21},
+      {"source":"textures/gui/expandable_crafting.png","at":[0,388],"size":[256,66]},
+      {"source":"textures/gui/expandable_crafting_right.png","at":[256,388],"size":[216,66]},
+      {"source":"textures/gui/expandable_player.png","at":[0,450],"size":[176,84]}
+    ]
+  }
+}

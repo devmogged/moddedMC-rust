@@ -36,7 +36,7 @@ client hotbar_select {"slot":8}
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
 client look_at {"pos":[0.5,150.5,0.5]}
 client-step 16 use {"ticks":1}
-client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
 # One stone is taken from the player first. Explicitly choose the non-default recipe.
 client-step 12 screen_key {"key":"key.keyboard.r","slot":81}
 client read_screen {"jei_recipe":"polymorph_test:02_echo_shard"}
@@ -82,7 +82,13 @@ cmd item replace block 3 150 0 container.5 with minecraft:oak_planks 8
 cmd item replace entity TestClient hotbar.4 with minecraft:crafting_table
 client-step 12 wait_ticks {"ticks":8}
 client-step 16 use {"ticks":1}
-client-step 12 screen_key {"key":"key.keyboard.r","slot":85}
+# At 640x360 GUI units the entire 472x538 panel scales to fit. Hover the drawn
+# fifth hotbar slot rather than the raw, unscaled position below the window.
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client screen_move {"dx":-99,"dy":167,"rendered":true}
+client wait_ticks {"ticks":4}
+client screenshot {"name":"expanded-table-recipe"}
+client-step 12 screen_key {"key":"key.keyboard.r"}
 client read_screen {"jei_recipe":"minecraft:crafting_table"}
 client-step 16 screen_click {"jei_transfer":"minecraft:crafting_table"}
 client read_screen

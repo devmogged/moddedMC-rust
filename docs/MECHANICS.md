@@ -274,7 +274,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Inventory and Expanded Remotes](../tests/scenarios/storagenetwork-remote-menus.txt) with per-item sorting, shift-click deposits and cross-dimension access
 - [x] [Crafting Remote](../tests/scenarios/storagenetwork-remote-crafting.txt) with per-item shift-craft mode, cross-dimension refill and clear
 - [x] [Closing a crafting or expanded remote](../tests/scenarios/storagenetwork-remote-drops-crash.txt) drops ingredients at the user, even across dimensions. Placed tables return them to inventory.
-- [ ] Match the release's menu layout.
+- [ ] Match the release's menu layout. [Search and row scrolling](../tests/client/storagenetwork-search.txt), [9×8 and 25×21 stock grids](../tests/client/storagenetwork-catalogue.txt) and [JEI crafting transfers](../tests/client/storagenetwork-jei.txt) have client checks. The catalogue buttons, focus and JEI search toggles and auxiliary screens still need release comparison.
 - [x] [Storage Cradle](../tests/scenarios/storagenetwork-cradle.txt) with nine removable shulker boxes or [Refined Storage item disks](../tests/scenarios/storagenetwork-cradle-disk.txt)
 - [x] Cradle [shared crafting](../tests/scenarios/storagenetwork-cradle-shared.txt), [machine transfers](../tests/scenarios/storagenetwork-cradle-machines.txt), [remote use](../tests/scenarios/storagenetwork-cradle-remotes.txt) and [crash recovery](../tests/scenarios/storagenetwork-cradle-crash.txt)
 - [x] [Network Receiver](../tests/scenarios/storagenetwork-receiver.txt) binding, paired chunk loading, Silk Touch recovery and [cross-dimension crafting](../tests/scenarios/storagenetwork-receiver-dimensions.txt)

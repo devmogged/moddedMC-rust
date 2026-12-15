@@ -108,6 +108,19 @@ The [asset reader](PORT-IMPORT.md#stage-and-check-native-display-models) replace
 
 The file count includes parents, textures and animation metadata. The final pack checks cover declared models and their dependencies. Visual review covered only the exercised scenes.
 
+### Native menu checks
+
+[Layout extraction and GUI staging](PORT-IMPORT.md#generate-menu-dimensions-and-stage-gui-art) read the Simple Storage Network 26.1.2-1.13.2 grid enum and confirmed a shared 176×256 size across four constructors. The importer now produces the Rust dimensions, guards layout updates and assembles the expanded background from seven local sprites. Slot coordinates, click policy and transaction bindings needed manual work.
+
+| BUJA release | Declared GUI textures resolved | Scope of verification |
+| --- | ---: | --- |
+| Simple Storage Network 26.1.2-1.13.2 | 5 | All five in the final server pack. Real-client row scrolling, search, JEI, scaled crafting and restart. |
+| Easy Villagers 1.1.49+26.3 | 6 | Local staging. The initial pass rejected the station model's sprite object. |
+| Farmer's Delight 1.3.4 | 40 | Local staging including the native GUI manifest. |
+| Small Ships 2.0.2 | 3 | Local staging including the rename screen. |
+
+The expanded [stock test](../tests/client/storagenetwork-catalogue.txt) uses a framebuffer assertion because the first scaled screen accepted input while clipping the top rows. The test selects the 55th entry without changing the player slot of the same index. After one craft and a restart it expects 64 logs in inventory, 31 in storage and four planks.
+
 ### Repeat the Java release trial
 
 This fixed set of 15 NeoForge 1.21.1 releases exercises different registration styles in food, building and creature mods. The importer has been adapted using these releases. Keep a fresh sample separate when measuring how well a change generalizes.
