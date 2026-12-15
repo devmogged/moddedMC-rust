@@ -8,7 +8,9 @@ from collections import defaultdict
 from contextlib import ExitStack
 from pathlib import Path
 
+import port_model_report
 import port_screen_art
+import port_sign_art
 from port_jar import MAX_ENTRIES, MAX_MEMBER, MAX_TOTAL, decode, identifier, safe_path
 
 ASSET_LIMIT = 8 << 20  # pack-mod.ps1 and the server
@@ -135,7 +137,7 @@ def resolve(report, sources, dependencies, library):
     return selected
 
 
-def item_models(node, depth=0):
+def model_ids(node, depth=0):
     """Visit every branch. A selector's property, tint or case value is not a model ID."""
     if depth > 64 or not isinstance(node, dict) or not isinstance(node.get("type"), str):
         raise ValueError("invalid item model tree")
@@ -143,8 +145,11 @@ def item_models(node, depth=0):
     if kind == "empty":
         return
     if kind == "model":
-        if name := location(node.get("model")):
-            yield name
+        value = node.get("model")
+        location(value)
+        if value == "moddedmc:block/placeholder":
+            raise ValueError("placeholder in item model tree")
+        yield value
         return
     if kind == "condition":
         children = [node.get("on_true"), node.get("on_false")]
@@ -159,24 +164,40 @@ def item_models(node, depth=0):
         children = node["models"]
     else:
         raise ValueError(f"unsupported item model {kind!r}")
+    if not children:
+        raise ValueError(f"empty {kind} branches")
     for child in children:
-        yield from item_models(child, depth + 1)
+        yield from model_ids(child, depth + 1)
 
 
-def stage(port, sources, models=(), *, served=False, screens=False):
+def item_models(node):
+    for model in model_ids(node):
+        if name := location(model):
+            yield name
+
+
+def stage(port, sources, models=(), *, served=False, screens=False, registered=None, select=(), available=False,
+          packaged=None, signs=None):
     """Stage missing files, or verify what the server actually sends for each native definition."""
     if served and len(sources) != 1:
         raise ValueError("specify one server resource pack")
     resources = Path(port).resolve(strict=True) / "resources"
     assets = resources / "assets"
     files = {}
-    visited = set()
+    if not registered and (select or available):
+        raise ValueError("--select and --available require --registered")
+    visited = {}
     active = set()
     size = 0
     parts = 0
     roots = {}
     screen_roots, recipes = {}, {}
+    chest_catalog = {}
     with ExitStack() as stack:
+        package = None
+        if packaged:
+            package = stack.enter_context(zipfile.ZipFile(packaged))
+            namespaces(package)
         archives = []
         hashes = {}
         for source in sources:
@@ -189,12 +210,19 @@ def stage(port, sources, models=(), *, served=False, screens=False):
         def read(name, optional=False, *, definition=False, stage=True):
             nonlocal size
             path = resources / name
-            local = definition or (not served and path.is_file())
+            # Only trusted native descriptors can supply expectations. Served model
+            # and texture bytes must always come from the captured resource pack.
+            shipped = package is not None and (definition or not served) and name in package.NameToInfo
+            if definition and not shipped and (package is not None or not path.is_file()):
+                if optional:
+                    return None
+                raise ValueError(f"missing native definition {name}")
+            local = not shipped and (definition or (not served and path.is_file()))
             if local:
                 safe_path(path)
                 length = path.stat().st_size
             else:
-                providers = [a for a in archives if name in a.NameToInfo]
+                providers = [package] if shipped else [a for a in archives if name in a.NameToInfo]
                 if not providers and optional:
                     return None
                 if len(providers) != 1:
@@ -206,7 +234,7 @@ def stage(port, sources, models=(), *, served=False, screens=False):
             if length > ASSET_LIMIT or size > MAX_TOTAL:
                 raise ValueError(f"asset exceeds import limits: {name}")
             data = path.read_bytes() if local else archive.read(name)
-            if stage and not local and not served:
+            if stage and not local and not served and not shipped:
                 files[name] = data
             return data
 
@@ -218,7 +246,7 @@ def stage(port, sources, models=(), *, served=False, screens=False):
                 return
             if len(visited) >= MAX_ENTRIES or len(active) > 64:
                 raise ValueError(f"{via}: asset reference limit exceeded")
-            visited.add(name)
+            visited[name] = None
             try:
                 if name in recipes and not served:
                     if read(name, optional=True, stage=False) is not None:
@@ -262,6 +290,8 @@ def stage(port, sources, models=(), *, served=False, screens=False):
                     raise ValueError(f"invalid local model path {name}")
                 roots[name] = "native model"
         for pattern in ("*/moddedmc/display_parts.json", "*/moddedmc/item_definitions/**/*.json"):
+            if registered and "item_definitions" in pattern:
+                continue  # Check the selected items below, including package-only overrides.
             for path in sorted(assets.glob(pattern)):
                 name = path.relative_to(resources).as_posix()
                 data = decode(read(name, definition=True), name)[0]
@@ -296,14 +326,88 @@ def stage(port, sources, models=(), *, served=False, screens=False):
             if not screen_roots:
                 raise ValueError(f"no native screen textures under {assets}")
             roots.update(screen_roots)
-        if not roots and not parts:
+        if not roots and not parts and not registered:
             raise ValueError(f"no native model roots under {assets}, supply --model")
         for root, via in sorted(roots.items()):
             visit(root, via)
+        if registered:
+            digest = next(iter(hashes.values())) if served else None
+            row, selected = port_model_report.selection(registered, select, digest)
+            ready, review, vanilla = [], {}, []
+            for key in selected:
+                counts = len(visited), len(files)
+                try:
+                    ns, path = key.split(":")
+                    descriptor = f"assets/{ns}/moddedmc/item_definitions/{path}.json"
+                    override = (read(descriptor, optional=True, definition=True)
+                                if key in row["items"] else None)
+                    ids, item = port_model_report.references(row, key, override is not None)
+                    if override is not None:
+                        document, expected_hash = decode(override, descriptor)
+                        override_ids = list(model_ids(document.get("model"))) if isinstance(document, dict) else []
+                        if not override_ids:
+                            raise ValueError(f"empty native item definition in {descriptor}")
+                        ids.extend(override_ids)
+                        if served:
+                            name = f"assets/{ns}/items/{path}.json"
+                            if decode(read(name), name)[1] != expected_hash:
+                                raise ValueError(f"server substituted item definition in {name}")
+                    chest = None
+                    if states := row["chests"].get(key):
+                        chest, images = port_model_report.chest(key, states, read, served, chest_catalog)
+                        for image in images:
+                            visit(image, key)
+                    if kind := row["special"].get(key):
+                        if kind in port_model_report.SIGNS:
+                            for image in port_sign_art.images(key, kind, signs or {}, read, served):
+                                visit(image, key)
+                        elif served:
+                            ids.extend(port_model_report.projected(kind, key, read, model_ids))
+                        else:
+                            ids.extend(port_model_report.multipart(kind, key, read))
+                    if served and item:
+                        name = location(key, "items")
+                        if not name:
+                            raise ValueError("cannot verify an engine-owned item")
+                        actual = decode(read(name), name)[0]
+                        model = actual.get("model") if isinstance(actual, dict) else None
+                        if chest:
+                            expected = {"type": "minecraft:special", "base": item,
+                                        "model": {"type": "minecraft:chest", "texture": chest}}
+                            observed = model
+                        else:
+                            observed = set(model_ids(model))
+                            expected = ({f"minecraft:item/compass_{n:02}" for n in range(32)}
+                                        if item == "minecraft:item/compass" else {item})
+                        if observed != expected:
+                            raise ValueError(f"server substituted {item} in {name}")
+                    names = [root for value in ids if (root := location(value))]
+                    if served:
+                        names.extend(f"assets/moddedmc/models/{value.split(':')[1]}.json"
+                                     for value in ids if value.startswith("moddedmc:") and value != "moddedmc:block/empty")
+                    for root in names:
+                        visit(root, key)
+                    roots.update(dict.fromkeys(names, key))
+                    if not chest and ids and all(value.startswith("minecraft:") for value in ids) and key not in row["special"]:
+                        vanilla.append(key)
+                    ready.append(key)
+                except ValueError as error:
+                    if not available:
+                        raise ValueError(f"{key}: {error}") from error
+                    # Discard every dependency unique to this registration, including
+                    # unfinished parents. Later registrations must retry a failed root.
+                    active.clear()
+                    for index, length in zip((visited, files), counts):
+                        while len(index) > length:
+                            index.popitem()
+                    review[key] = str(error)
     report = dict(sources=hashes, served=served, display_parts=parts, roots=len(roots), resolved=len(visited),
                   staged=len(files), bytes=sum(map(len, files.values())))
     if screens:
         report.update(screen_textures=len(screen_roots), composed=0 if served else len(recipes))
+    if registered:
+        report.update(registered=len(selected), ready=ready, review=review, vanilla=vanilla,
+                      native_pack=row["pack_sha256"])
     return report, files
 
 
@@ -320,13 +424,18 @@ if __name__ == "__main__":
     parser.add_argument("jars", nargs="+", type=Path)
     parser.add_argument("--port", type=Path, required=True)
     parser.add_argument("--model", action="append", default=[], help="Additional namespace:path model")
+    parser.add_argument("--registered", type=Path, help="Native host's cache/moddedmc/native-models.json")
+    parser.add_argument("--package", type=Path, help="Use the trusted native package's actual asset definitions")
+    parser.add_argument("--select", action="append", default=[], help="Registered ID or namespace:path* pattern")
+    parser.add_argument("--available", action="store_true", help="Report refused registrations and keep complete ones")
     parser.add_argument("--screens", action="store_true", help="Include native GUI textures and reviewed tiled backgrounds")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--out", type=Path, help="New local-only -AssetPack ZIP in cache/ (default: inspect only)")
     mode.add_argument("--served", action="store_true", help="Check the server's resource-pack ZIP against native definitions")
     args = parser.parse_args()
     try:
-        report, files = stage(args.port, args.jars, args.model, served=args.served, screens=args.screens)
+        report, files = stage(args.port, args.jars, args.model, served=args.served, screens=args.screens,
+                              registered=args.registered, select=args.select, available=args.available, packaged=args.package)
         if args.out:
             cache = Path(__file__).resolve().parents[1] / "cache"
             if args.out.suffix != ".zip" or not args.out.resolve().is_relative_to(cache):

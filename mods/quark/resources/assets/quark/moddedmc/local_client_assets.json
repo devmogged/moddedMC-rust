@@ -158,11 +158,8 @@
     "textures/glint/enchanted_item_glint_red.png",
     "textures/glint/enchanted_item_glint_white.png",
     "textures/glint/enchanted_item_glint_yellow.png",
-    "textures/entity/signs/ancient.png",
     "textures/gui/hanging_signs/ancient.png",
-    "textures/entity/signs/azalea.png",
     "textures/gui/hanging_signs/azalea.png",
-    "textures/entity/signs/blossom.png",
     "textures/gui/hanging_signs/blossom.png"
   ],
   "translations": [
@@ -256,13 +253,8 @@
     "quark.subtitles.shiba_eat_arrow",
     "quark.subtitles.shiba_hurt"
   ],
+  "legacy_signs": ["ancient", "azalea", "blossom"],
   "texture_aliases": {
-    "textures/block/moddedmc/signs/standing/ancient.png": "textures/entity/signs/ancient.png",
-    "textures/block/moddedmc/signs/hanging/ancient.png": "textures/entity/signs/hanging/ancient.png",
-    "textures/block/moddedmc/signs/standing/azalea.png": "textures/entity/signs/azalea.png",
-    "textures/block/moddedmc/signs/hanging/azalea.png": "textures/entity/signs/hanging/azalea.png",
-    "textures/block/moddedmc/signs/standing/blossom.png": "textures/entity/signs/blossom.png",
-    "textures/block/moddedmc/signs/hanging/blossom.png": "textures/entity/signs/hanging/blossom.png",
     "textures/entity/toretoise/base.png": "textures/model/entity/toretoise/base.png",
     "textures/entity/toretoise/ore1.png": "textures/model/entity/toretoise/ore1.png",
     "textures/entity/toretoise/ore2.png": "textures/model/entity/toretoise/ore2.png",

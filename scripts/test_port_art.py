@@ -1,19 +1,34 @@
 """Regression cases for staging release art for existing native ports."""
 
 import base64
+import hashlib
 import importlib.util
 import io
 import json
+import struct
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 from unittest.mock import patch
 
 import port_art
+import port_art_trial
+import port_model_report
+import port_sign_art
 
 PIXEL = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=")
+
+
+def sign_png(width, height):
+    def chunk(kind, raw):
+        return struct.pack(">I", len(raw)) + kind + raw + struct.pack(">I", zlib.crc32(kind + raw))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return (PIXEL[:8] + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes((width + 1) * height)))
+            + chunk(b"IEND", b""))
 
 
 class ArtTest(unittest.TestCase):
@@ -31,6 +46,228 @@ class ArtTest(unittest.TestCase):
         with zipfile.ZipFile(self.jar, "w") as jar:
             for name, value in entries.items():
                 jar.writestr(name, value if isinstance(value, bytes) else json.dumps(value))
+
+    def registered(self, *, blocks=None, items=None, special=None, chests=None):
+        path = self.port / "native-models.json"
+        path.write_text(json.dumps(dict(version=1, packaged_only=True,
+                                        pack_sha256=hashlib.sha256(self.jar.read_bytes()).hexdigest(),
+                                        blocks=blocks or {}, items=items or {}, special=special or {}, chests=chests or {})))
+        return path
+
+    def test_report_selects_only_matching_registrations_and_exact_served_archive(self):
+        self.release({"assets/demo/items/red.json": {
+            "model": {"type": "minecraft:model", "model": "minecraft:item/red_dye"}}})
+        ids = {"demo:red": "minecraft:item/red_dye", "other:red": "other:item/red"}
+        path = self.registered(items=ids)
+        report, files = port_art.stage(self.port, [self.jar], registered=path, select=["demo:r*", "demo:red"],
+                                       served=True)
+        self.assertEqual(report["ready"], ["demo:red"])
+        self.assertEqual(report["vanilla"], ["demo:red"])
+        self.assertFalse(files)
+        for pattern in ("demo:absent*", "*:red", "demo:../red", "demo:[r]*"):
+            with self.subTest(pattern=pattern), self.assertRaises(ValueError):
+                port_model_report.selection(path, [pattern])
+        self.release({})
+        with self.assertRaisesRegex(ValueError, "different server pack"):
+            port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], served=True)
+        for key in ("demo:../escape", "demo:a//b", "demo:drive:x", "demo:CON"):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "invalid native model registration"):
+                port_model_report.selection(self.registered(items={key: "demo:ok"}), ["demo:*"])
+
+    def test_unavailable_shared_parent_rolls_back_each_failed_tree(self):
+        self.release({"assets/demo/models/item/a.json": {"parent": "demo:missing"},
+                      "assets/demo/models/item/b.json": {"parent": "demo:missing"},
+                      "assets/demo/models/missing.json": {"textures": {"particle": "demo:missing"}},
+                      "assets/demo/models/item/c.json": {"parent": "demo:kept"},
+                      "assets/demo/models/kept.json": {"parent": "minecraft:item/generated"}})
+        path = self.registered(items={f"demo:{k}": f"demo:item/{k}" for k in "abc"})
+        with self.assertRaisesRegex(ValueError, "missing .*missing.png"):
+            port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"])
+        report, files = port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], available=True)
+        self.assertEqual(report["ready"], ["demo:c"])
+        self.assertEqual(set(report["review"]), {"demo:a", "demo:b"})
+        self.assertEqual(set(files), {"assets/demo/models/item/c.json", "assets/demo/models/kept.json"})
+
+    def test_trial_follows_packaged_parents_and_refuses_changes_outside_art(self):
+        package = self.port / "demo.mmc"
+        name = "assets/demo/models/item/test.json"
+        original = b'{"textures":{"particle":"demo:chosen"}}'
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr(name, original)
+            archive.writestr("native.dll", b"unchanged")
+        self.release({name: {"parent": "demo:not_packaged"}, "assets/demo/textures/chosen.png": PIXEL})
+        path = self.registered(items={"demo:test": "demo:item/test"})
+        _, files = port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], packaged=package)
+        self.assertEqual(files, {"assets/demo/textures/chosen.png": PIXEL})
+        before = package.read_bytes()
+        for bad in (name, "native.dll", "assets/demo/../other.json", "assets/demo/textures/code.json",
+                    "assets/demo/moddedmc/item_definitions/a.json", "assets/demo/models/extra.png"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                port_art_trial.extend(package, files | {bad: b"new"})
+            self.assertEqual(package.read_bytes(), before)
+        self.assertEqual(port_art_trial.extend(package, files), files)
+        self.assertFalse(port_art_trial.extend(package, files))
+        with zipfile.ZipFile(package) as archive:
+            self.assertEqual(archive.read(name), original)
+            self.assertEqual(archive.read("native.dll"), b"unchanged")
+
+    def test_multipart_checks_source_arms_and_refuses_substituted_geometry(self):
+        block = "demo:hedge"
+        base = "assets/demo/models/block/post.json"
+        model = {"parent": "minecraft:block/cube_all"}
+        self.release({base: model, "assets/demo/blockstates/hedge.json": {"multipart": [
+            {"apply": {"model": "demo:block/post"}}, {"apply": {"model": "demo:block/arm", "y": 90}}]}})
+        path = self.registered(blocks={block: ["demo:block/post"]}, special={block: "multipart"})
+        with self.assertRaisesRegex(ValueError, "missing .*arm.json"):
+            port_art.stage(self.port, [self.jar], registered=path, select=[block])
+        for parts, reason in (([], "empty composite"), (["demo:moddedmc/multipart/hedge_other/0"], "geometry"),
+                              (["demo:moddedmc/multipart/hedge/0", "moddedmc:block/placeholder"], "placeholder")):
+            self.release({base: model, "assets/demo/items/moddedmc/multipart/hedge.json": {"model": {
+                "type": "minecraft:composite", "models": [{"type": "minecraft:model", "model": p} for p in parts]}}})
+            path = self.registered(blocks={block: ["demo:block/post"]}, special={block: "multipart"})
+            with self.subTest(parts=parts), self.assertRaisesRegex(ValueError, reason):
+                port_art.stage(self.port, [self.jar], registered=path, select=[block], served=True)
+
+    def test_native_item_does_not_accept_a_substitute_even_for_stock_models(self):
+        for model in ("minecraft:item/stone", "moddedmc:block/placeholder"):
+            self.release({"assets/demo/items/test.json": {"model": {"type": "minecraft:model", "model": model}}})
+            path = self.registered(items={"demo:test": "minecraft:item/apple"})
+            with self.assertRaisesRegex(ValueError, "substituted|placeholder"):
+                port_art.stage(self.port, [self.jar], registered=path, select=["demo:*"], served=True)
+
+    def test_comparison_manifest_is_refused_before_staging(self):
+        with self.assertRaisesRegex(ValueError, "omit against"):
+            port_art_trial.verify([{"against": "old.jar"}], None)
+
+    def test_sign_observation_is_bound_to_placement_and_conflicting_styling_is_rejected(self):
+        key = "demo:blue"
+        placements = port_sign_art.placements([key])
+        log = self.port / "run.log"
+        style = dict(id=key, pos=placements[key], sprite="demo:block/blue", editor="demo:textures/gui/blue.png",
+                     text_brightness=0.6)
+        line = "14:03:01 INFO " + port_sign_art.PREFIX
+        log.write_text(line + json.dumps(style | {"pos": [1, 2, 3]}) + "\n")
+        self.assertFalse(port_sign_art.observe(log, placements))
+        log.write_text(line + json.dumps(style) + "\n")
+        self.assertEqual(port_sign_art.observe(log, placements), {key: style})
+        with log.open("a") as output:
+            output.write(line + json.dumps(style | {"sprite": "demo:block/red"}) + "\n")
+        with self.assertRaisesRegex(ValueError, "conflicting sign observations"):
+            port_sign_art.observe(log, placements)
+        with self.assertRaisesRegex(ValueError, "registered signs"):
+            port_sign_art.placements(["demo:blue\nstop"])
+
+    def test_dynamic_sign_needs_the_declared_sprite_and_editor_after_aliasing(self):
+        key = "demo:sign"
+        self.native("moddedmc/local_client_assets.json", {
+            "texture_aliases": {"textures/block/board.png": "textures/entity/wood.png"}})
+        raw = "assets/demo/textures/entity/wood.png"
+        alias = "assets/demo/textures/block/board.png"
+        editor = "assets/demo/textures/gui/board.png"
+        signs = {key: dict(sprite="demo:block/board", editor="demo:textures/gui/board.png", text_brightness=0.4)}
+        board, gui = sign_png(32, 32), sign_png(24, 26)
+
+        def check(files, *, seen=signs, served=False):
+            self.release(files)
+            report = self.registered(blocks={key: []}, special={key: "sign"})
+            return port_art.stage(self.port, [self.jar], registered=report, select=[key], signs=seen, served=served)
+
+        with self.assertRaisesRegex(ValueError, "no sign appearance"):
+            check({raw: board, editor: gui}, seen={})
+        self.assertEqual(set(check({raw: board, editor: gui})[1]), {raw, editor})
+        with self.assertRaisesRegex(ValueError, "missing .*block/board.png"):
+            check({raw: board, editor: gui}, served=True)
+        with self.assertRaisesRegex(ValueError, "missing .*gui/board.png"):
+            check({alias: board}, served=True)
+        self.assertEqual(check({alias: board, editor: gui}, served=True)[0]["ready"], [key])
+        with self.assertRaisesRegex(ValueError, "invalid sign appearance"):
+            check({}, seen={key: signs[key] | {"text_brightness": True}})
+
+    def test_legacy_sign_sheet_is_staged_once_but_cannot_be_served_as_the_sprite_or_editor(self):
+        self.native("moddedmc/local_client_assets.json", {"legacy_signs": ["yew"]})
+        key = "demo:yew_sign"
+        signs = {key: dict(sprite="demo:block/sign/standing/yew", editor="demo:textures/gui/signs/yew.png",
+                           text_brightness=0.4)}
+        raw = "assets/demo/textures/entity/signs/yew.png"
+        sprite = "assets/demo/textures/block/sign/standing/yew.png"
+        gui = "assets/demo/textures/gui/signs/yew.png"
+
+        def check(files, served=True):
+            self.release(files)
+            report = self.registered(blocks={key: []}, special={key: "sign"})
+            return port_art.stage(self.port, [self.jar], registered=report, select=[key], signs=signs, served=served)
+
+        sheet = sign_png(64, 32)
+        self.assertEqual(check({raw: sheet}, False)[1], {raw: sheet})
+        for board, editor in [(sheet, sign_png(24, 26)), (sign_png(32, 32), sheet)]:
+            with self.assertRaisesRegex(ValueError, "wrong sign layout"):
+                check({sprite: board, gui: editor})
+        self.assertEqual(check({sprite: sign_png(64, 64), gui: sign_png(48, 52)})[0]["ready"], [key])
+
+    def test_sign_clients_choose_editors_from_registered_entities_and_keep_scenes_bounded(self):
+        kinds = {"demo:blue": "hanging_sign", "demo:green": "hanging_sign", "demo:name": "sign"}
+        kinds.update({f"wood{i}:oak": "sign" for i in range(7)})
+        clients = port_sign_art.clients(self.port, kinds, set(kinds))
+        self.assertEqual([len(values) for values in clients.values()], [8, 1])
+        first = (self.port / "client-signs-1.txt").read_text()
+        self.assertIn("with demo:blue", first)
+        self.assertNotIn("demo:green", first)
+        self.assertEqual(first.count(".HangingSignEditScreen"), 1)
+        self.assertEqual(first.count(".SignEditScreen"), 7)
+        self.assertIn("execute if block -7 152 0 demo:blue", first)
+        self.assertIn("execute if block -5 150 0 demo:name", first)
+
+    def test_packaged_override_is_the_expectation_but_never_a_served_asset(self):
+        package = self.port / "demo.mmc"
+        item = {"model": {"type": "minecraft:model", "model": "demo:item/egg",
+                          "tints": [{"type": "minecraft:constant", "value": 27}]}}
+        model = "assets/demo/models/item/egg.json"
+        name = "assets/demo/items/egg.json"
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("assets/demo/moddedmc/item_definitions/egg.json", json.dumps(item))
+            archive.writestr(model, b'{"parent":"minecraft:item/generated"}')
+
+        def check(entries):
+            self.release(entries)
+            report = self.registered(items={"demo:egg": "minecraft:item/pig_spawn_egg"})
+            return port_art.stage(self.port, [self.jar], registered=report, select=["demo:egg"],
+                                  packaged=package, served=True)[0]
+
+        with self.assertRaisesRegex(ValueError, "missing .*egg.json"):
+            check({name: item})
+        with self.assertRaisesRegex(ValueError, "substituted item definition"):
+            check({name: {"model": item["model"] | {"tints": []}}})
+        result = check({name: item, model: {"parent": "minecraft:item/generated"}})
+        self.assertEqual(result["ready"], ["demo:egg"])
+        self.assertFalse(result["vanilla"])
+
+    def test_chest_needs_both_halves_in_the_pack_and_every_state_in_the_catalog(self):
+        sprites = ["demo:wood/" + side for side in ("single", "left", "right")]
+        self.native("moddedmc/chests/oak.json", sprites)
+        textures = {f"assets/demo/textures/{s.split(':')[1]}.png": PIXEL for s in sprites}
+        self.release(textures)
+
+        def check(served=False):
+            report = self.registered(blocks={"demo:oak": ["minecraft:block/chest"]},
+                                     items={"demo:oak": "minecraft:item/chest"}, chests={"demo:oak": [41, 42]})
+            return port_art.stage(self.port, [self.jar], registered=report, select=["demo:oak"], served=served)
+
+        self.assertEqual(check()[1], textures)
+        catalog = "assets/moddedmc/moddedmc/chest_materials.json"
+        pack = {k.replace("textures/", "textures/entity/chest/"): v for k, v in textures.items()}
+        pack["assets/demo/items/oak.json"] = {"model": {
+            "type": "minecraft:special", "base": "minecraft:item/chest",
+            "model": {"type": "minecraft:chest", "texture": sprites[0]}}}
+        self.release(pack | {catalog: {"41": sprites}})
+        with self.assertRaisesRegex(ValueError, "substituted chest materials"):
+            check(True)
+        pack[catalog] = {"41": sprites, "42": sprites}
+        self.release(pack)
+        self.assertEqual(check(True)[0]["ready"], ["demo:oak"])
+        del pack["assets/demo/textures/entity/chest/wood/right.png"]
+        self.release(pack)
+        with self.assertRaisesRegex(ValueError, "missing .*right.png"):
+            check(True)
 
     def test_only_missing_dependencies_of_local_models_and_all_branches_are_staged(self):
         def model(value):

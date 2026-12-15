@@ -1,0 +1,189 @@
+"""Exercise the registration, staging and server projection of trusted native packages."""
+
+import json
+import shutil
+import sys
+import tempfile
+import zipfile
+from collections import Counter
+from pathlib import Path
+
+import port_art
+import port_model_report
+import port_probe
+import port_server
+import port_sign_art
+import port_trial
+from port_jar import identifier
+
+
+def capture(directory, args, names, signs=()):
+    """Demand a fresh native boot, and keep its pack and model report together."""
+    recipe = directory / "models.txt"
+    loaded = " && ".join(rf"moddedmc: loaded {name}\s" for name in sorted(names))
+    positions = port_sign_art.placements(signs)
+    appearances = {}
+    probe = port_sign_art.scenario(positions)
+    recipe.write_text(f"start\nawait-all 45 {loaded}\n{probe}stop\nreject-log (?i)panicked|failed to register\n",
+                      encoding="utf-8")
+    report, pack = directory / "native-models.json", directory / "served.zip"
+
+    def save(run):
+        cache = run / "cache/moddedmc"
+        packs = list(cache.glob("resource-pack-*.zip"))
+        if len(packs) != 1 or not (cache / report.name).is_file():
+            raise ValueError(f"{directory}: expected the server model report and one resource pack")
+        shutil.copyfile(cache / report.name, report)
+        shutil.copyfile(packs[0], pack)
+        if positions:
+            appearances.update(port_sign_art.observe(run / "scenario.log", positions))
+            (directory / "appearances.json").write_text(json.dumps(appearances, sort_keys=True, indent=2) + "\n",
+                                                        encoding="utf-8")
+
+    port_trial.build_and_run(directory, [], recipe, args, [], capture=save, fail_fast=True, packaged_art=True)
+    played = port_server.played(directory / "scenario.log")
+    if played != {name: port_server.digest(directory / "mods" / f"{name}.mmc") for name in names}:
+        raise ValueError(f"{directory}: native package hashes differ from the server log")
+    return dict(pack=pack, report=report, packages=played, sha256=port_server.digest(pack),
+                appearances=appearances)
+
+
+def extend(package, files):
+    """Only append missing models and textures to a trial copy. Never replace a supplied asset."""
+    with zipfile.ZipFile(package, "a") as archive:
+        port_art.namespaces(archive)
+        added = {}
+        for path, raw in sorted(files.items()):
+            parts = path.split("/")
+            if (len(parts) < 4 or parts[0] != "assets" or not all(identifier(part) for part in parts)
+                    or not ((parts[2] in {"models", "blockstates"} and path.endswith(".json"))
+                            or (parts[2] == "textures" and path.endswith((".png", ".png.mcmeta"))))):
+                raise ValueError(f"unexpected staged path {path}")
+            if path in archive.NameToInfo:
+                if archive.getinfo(path).file_size != len(raw) or archive.read(path) != raw:
+                    raise ValueError(f"{package.name} already supplies different bytes for {path}")
+            else:
+                added[path] = raw
+        for path, raw in added.items():
+            archive.writestr(zipfile.ZipInfo(path), raw, compress_type=zipfile.ZIP_DEFLATED)
+    return added
+
+
+def check_served(port, snapshot, selected, package):
+    try:
+        return port_art.stage(port, [snapshot["pack"]], registered=snapshot["report"], select=selected,
+                              served=True, available=True, packaged=package, signs=snapshot["appearances"])[0]
+    except ValueError as error:
+        # An absent native display definition can prevent checking every item in that port.
+        return dict(error=str(error), ready=[], review={})
+
+
+def verify(entries, args):
+    if any("against" in entry for entry in entries):
+        raise ValueError("--verify-art takes the current release only, omit against")
+    parent = port_trial.ROOT / "cache/port-trials"
+    parent.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="art-", dir=parent))
+    print(f"Local art trial in {root}", flush=True, file=sys.stderr)
+    ports, names = {}, set()
+    first, last = root / "before", root / "after"
+    (first / "mods").mkdir(parents=True)
+    for entry in entries:
+        port = Path(entry["port"]).resolve(strict=True)
+        name = port_probe.package_name(port)
+        if name not in ports:
+            port_probe.stage_package(name, first, args.verify_art, "")
+            ports[name] = port, []
+            names.add(name)
+        if ports[name][0] != port:
+            raise ValueError(f"multiple port directories for {name}")
+        ports[name][1].append(Path(entry["jar"]))
+    for name in args.with_package:
+        port_probe.stage_package(name, first, args.verify_art, "")
+        names.add(name)
+    server = port_trial.binaries(args)[0]
+    binary = port_server.digest(server)
+    before = capture(first, args, names)
+    shutil.copytree(first / "mods", last / "mods")
+    selections, ownership = {}, {}
+    for name, (port, _) in ports.items():
+        for path in (port / "resources/assets").iterdir():
+            if path.is_dir() and path.name not in {"minecraft", "moddedmc"}:
+                if ownership.setdefault(path.name, name) != name:
+                    raise ValueError(f"ambiguous asset namespace {path.name}")
+    patterns = args.select or [f"{ns}:*" for ns in ownership]
+    original, keys = port_model_report.selection(before["report"], patterns, before["sha256"])
+    signs = [key for key in keys if original["special"].get(key) in port_model_report.SIGNS]
+    if signs:
+        # Discover IDs before issuing commands. Use the same trusted packages in a fresh world.
+        initial = before
+        before = capture(first, args, names, signs)
+        if (before["packages"] != initial["packages"]
+                or port_model_report.selection(before["report"], patterns, before["sha256"])[0] != original):
+            raise ValueError("native sign discovery inputs changed between boots")
+    for key in keys:
+        if not (name := ownership.get(key.split(":")[0])):
+            raise ValueError(f"no selected port owns {key}")
+        selections.setdefault(name, []).append(key)
+    results = {}
+    for name, selected in selections.items():
+        port, sources = ports[name]
+        result = results[name] = dict(registered=len(selected))
+        result["before"] = check_served(port, before, selected, first / "mods" / f"{name}.mmc")
+        try:
+            stage, files = port_art.stage(port, sources, registered=before["report"], select=selected,
+                                          available=True, packaged=first / "mods" / f"{name}.mmc",
+                                          signs=before["appearances"])
+            result["release"] = stage
+            added = extend(last / "mods" / f"{name}.mmc", files)
+            result["added"] = len(added)
+            if added:
+                port_art.write_pack(root / f"{name}.zip", added)
+        except ValueError as error:
+            result["error"] = str(error)
+    after = capture(last, args, names, signs)
+    if port_server.digest(server) != binary:
+        raise ValueError("server changed during the art trial")
+    final, _ = port_model_report.selection(after["report"], patterns, after["sha256"])
+    if not original["packaged_only"] or not final["packaged_only"]:
+        raise ValueError("expected server boots with release JAR fallbacks disabled")
+    if any(original[k] != final[k] for k in ("items", "blocks", "special", "chests")):
+        raise ValueError("native registrations changed between boots")
+    if before["appearances"] != after["appearances"]:
+        raise ValueError("native sign appearances changed between boots")
+    totals = Counter()
+    for name, selected in selections.items():
+        result = results[name]
+        served = result["after"] = check_served(ports[name][0], after, selected, last / "mods" / f"{name}.mmc")
+        seen = set(result["before"]["ready"])
+        resolved = set(result.get("release", {}).get("ready", []))
+        delivered = set(served["ready"])
+        result["lost"] = sorted(seen - delivered)
+        result["unsupported"] = sorted(set(selected) - resolved)
+        result["undelivered"] = sorted(resolved - delivered)
+        result["verified"] = [] if "error" in result else sorted(resolved & delivered)
+        result["vanilla_only"] = sorted(set(result["verified"]).intersection(served.get("vanilla", [])))
+        totals.update(registered=len(selected), added=result.get("added", 0), before=len(seen), after=len(delivered),
+                      errors=sum("error" in stage for stage in [result, result["before"], served]),
+                      **{k: len(result[k]) for k in ("verified", "lost", "unsupported", "undelivered", "vanilla_only")})
+        if not args.json:
+            start = "unknown" if "error" in result["before"] else str(len(seen))
+            print(f"{name}: {start} served before, {len(delivered)} after, "
+                  f"{len(result['verified'])}/{len(selected)} resolved and served.")
+            for message in [result["before"].get("error"), result.get("error"), served.get("error")]:
+                if message:
+                    print(f"  {message}")
+    verified = {key for row in results.values() for key in row["verified"]}
+    clients = port_sign_art.clients(root, final["special"], verified.intersection(signs, final["items"]))
+    report = dict(output=str(root), server_sha256=binary, totals=dict(totals), releases=results,
+                  signs=dict(selected=len(signs), observed=len(after["appearances"]), clients=clients),
+                  packages=dict(before=before["packages"], after=after["packages"]))
+    (root / "results.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        print(f"{totals['verified']} verified ({totals['vanilla_only']} vanilla only), "
+              f"{totals['unsupported']} unsupported, {totals['undelivered']} undelivered, "
+              f"{totals['lost']} lost, {totals['errors']} errors. See {root / 'results.json'}")
+    return int(not totals["registered"] or totals["verified"] != totals["registered"]
+               or totals["lost"] > 0 or totals["errors"] > 0)

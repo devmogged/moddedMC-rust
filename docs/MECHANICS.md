@@ -20,7 +20,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Candy Cavity generation and creatures
 - [ ] Magnetic Caves creatures and their AI
 - [ ] Tremorzilla and the other boss creatures
-- [ ] Client parity: models, animations, sounds, particles
+- [ ] Client parity: models, animations, sounds, particles. The [dynamic sign trial](PORT-IMPORT.md#check-dynamic-signs) checks both woods and all four mounts. The 26.3 client exercised both Pewen editors.
 
 ## Alex's Mobs
 - [x] Crow, raccoon and mimic octopus
@@ -222,7 +222,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Piston push and sticky pull](../tests/scenarios/quark-stool-piston.txt) keep the original stool and rider together across a chunk boundary. The [26.3 client check](../tests/client/quark-stools.txt) covers both directions, dismount and comparator reset (#2092).
 - [ ] Remaining default modules (#2092)
 - [ ] Remaining mobs
-- [ ] Client parity. The optional [Totem of Holding](../tests/client/quark-totem-curios.txt) spins, restores a worn charm and disappears after recovery. Use the [local model pack](PORT-IMPORT.md#stage-and-check-native-display-models).
+- [ ] Client parity. The optional [Totem of Holding](../tests/client/quark-totem-curios.txt) spins, restores a worn charm and disappears after recovery. Use the [local model pack](PORT-IMPORT.md#stage-and-check-native-display-models). The [sign trial](PORT-IMPORT.md#check-dynamic-signs) checks all twelve mounts and exercises both Ancient editors.
 
 ## Recruits
 - [x] Recruitment

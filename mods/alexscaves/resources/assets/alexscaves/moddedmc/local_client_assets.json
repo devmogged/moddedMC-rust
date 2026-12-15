@@ -1,9 +1,12 @@
 {
   "equipment_overlays": true,
+  "legacy_signs": ["pewen", "thornwood"],
   "texture_aliases": {
     "textures/mob_effect/heart_overlay/irradiated.png": "textures/misc/potion_effect_hud_overlays.png"
   },
   "textures": [
+    "textures/gui/hanging_signs/pewen.png",
+    "textures/gui/hanging_signs/thornwood.png",
     "textures/misc/potion_effect_hud_overlays.png",
     "textures/entity/irradiated.png",
     "textures/misc/map/default_background.png",

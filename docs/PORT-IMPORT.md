@@ -263,7 +263,36 @@ Build the native library before packaging. Run the [isolated client](CLIENT-HARN
 
 The reader starts from local model JSON, display parts and explicit item definitions. It follows selectors, conditionals, range dispatch, composites, parents, named textures and animation metadata. Add `--model namespace:path` for a registration supplied by code. Local files win. Pass additional release JARs as positional arguments for missing assets. A missing file, conflicting providers, a parent cycle or an unsupported loader stops staging before writing the ZIP.
 
-`--served` checks the display and item definitions against the final pack and follows their models and textures using that pack alone. A substituted model or placeholder texture fails even if the client logs no render error. Unused local models are excluded from this check. It cannot verify a custom mesh, sound, pose or a model registered only in code without an explicit root. Exercise those paths separately.
+`--served` checks the display and item definitions against the final pack and follows their models and textures using that pack alone. A substituted model or placeholder texture fails even if the client logs no render error. Unused local models are excluded from this check. Exercise custom meshes, sound, poses and motion separately.
+
+### Discover models from installed packages
+
+Build the current pack server and bot. Supply a directory of **trusted native packages** and the matching local release JARs. Only the native packages execute. A manifest is an array of `{"port":"mods/demo","jar":"cache/demo.jar"}` entries. Use a separate run for each version.
+
+```powershell
+python scripts/port_batch.py cache/port-jars/Quark-4.1-490.jar --port-dir mods/quark --verify-art target/mods --select "quark:*_stool" --select "quark:*_chest"
+python scripts/port_batch.py cache/releases.json --verify-art target/mods --with-package curios --port-number 25587
+```
+
+The first boot records block and item models before substitution. The importer follows native item overrides, multipart branches, pane masks, wall arms and single and double chest materials. It appends only missing art to disposable copies. Registrations must stay the same across boots. Every boot disables fallback to local JARs. The result directory under `cache/port-trials/` contains the private ZIP additions, packages, reports, hashes and the actual served packs. Use `after/mods` with the isolated client. Never publish these artifacts without checking permissions.
+
+### Check dynamic signs
+
+Select sign registrations with `--verify-art` and, for example, `--select "quark:*_sign"`.
+The importer discovers sign and hanging sign block entities, then places up to 512 selected
+blocks in a fresh supported grid before and after staging. The host records only the ID,
+position, sprite, editor and brightness. Every placed block must report the same appearance
+both times. The trial checks the PNG dimensions for each sprite and editor, including
+[legacy sign sheets](COMPANION.md) declared in `legacy_signs`.
+
+Run the emitted `client-signs-*.txt` with the matching `after/mods` and packaged assets only.
+They use one item per namespace and editor type, type a label and check the saved text.
+Inspect the editor and world captures for centred posts, complete boards and visible chains.
+The server check alone cannot prove how a renderer samples those pixels.
+
+`results.json` separates unsupported source dependencies, files resolved but undelivered, and IDs lost since the first boot. Any unresolved ID, loss or capture error fails the run. `vanilla_only` counts IDs verified solely against stock model references. It does not establish that the original mod used stock art. Use a client scenario to check the visible result.
+
+For a separate client run, set `MODDEDMC_HARNESS_MODEL_REPORT=1` and `MODDEDMC_PACKAGED_ASSETS_ONLY=1` in the isolated process. Pass its `cache/moddedmc/native-models.json` through `--registered` to `port_art.py`, along with `--select` and the exact `--package`. Add `--available` to isolate incomplete dependency trees. In `--served` mode the report must match the ZIP's SHA-256. The native package supplies expected definitions only. Missing delivered textures always fail.
 
 ## Generate menu dimensions and stage GUI art
 
